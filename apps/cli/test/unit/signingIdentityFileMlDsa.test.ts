@@ -13,6 +13,7 @@ import {
   loadSigningIdentity,
   saveSigningIdentity,
 } from "../../src/signingIdentityFile";
+import { pathAsShellWord } from "../platformPaths";
 
 // This runtime does ML-DSA-87; the loader is put on one that verifies it and
 // cannot sign with it, as a runtime without ML-DSA-87 signing would be.
@@ -57,7 +58,7 @@ test("a dual identity is refused for signing where ML-DSA-87 signing is unavaila
   expect((err as Error).message).toBe(expected);
   expect(sanitizeErrorForDisplay(err)).toBe(expected);
   expect(nextStepBeneathFailure(err)).toBe(
-    `  alcove identity fingerprint --identity-file ${idPath} --force --identity NAME`,
+    `  alcove identity fingerprint --identity-file ${pathAsShellWord(idPath)} --force --identity NAME`,
   );
   expect(await loadSigningCertificate(idPath)).toEqual(id.certificate);
 });

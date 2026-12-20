@@ -29,6 +29,11 @@ import {
   snapshotDiagnosticSinkAndLevel,
 } from "../../loggingTestSupport";
 import { captureProcessExit } from "../../exitCapture";
+import { pathAsShellWord, platformAbsolutePath } from "../../platformPaths";
+import {
+  withConfigHome,
+  withSigningEnvironment,
+} from "../../signingEnvironment";
 
 let dir: string;
 const noopLog = { warn: () => {}, info: () => {} };
@@ -432,7 +437,7 @@ test("--force over an identity this version cannot move ends its message with th
   expect(
     message.endsWith(
       "--force regenerates it.\n" +
-        `  alcove identity fingerprint --identity-file ${idPath} --force --identity NAME`,
+        `  alcove identity fingerprint --identity-file ${pathAsShellWord(idPath)} --force --identity NAME`,
     ),
   ).toBe(true);
 });
@@ -1278,37 +1283,13 @@ async function runFingerprint(options: Record<string, unknown>): Promise<{
   };
 }
 
-/** Run `body` with the signing-folder variables set as given, `undefined`
- * deleting one, restoring them afterwards. */
-async function withSigningEnvironment<T>(
-  variables: Record<string, string | undefined>,
-  body: () => Promise<T>,
-): Promise<T> {
-  const previous = Object.fromEntries(
-    Object.keys(variables).map((name) => [name, process.env[name]]),
-  );
-  for (const [name, value] of Object.entries(variables)) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
-  }
-  try {
-    return await body();
-  } finally {
-    for (const [name, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  }
-}
-
 test("with no path named, the handler creates the identity in an owner-only signing folder and prints only its fingerprint", async () => {
   const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));
   try {
     const folder = path.join(configHome, "alcove");
     const idPath = path.join(folder, "alcove-signing-identity.json");
-    const { stdout, stderr, thrown } = await withSigningEnvironment(
-      { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
-      () => runFingerprint({ identity: "Party A" }),
+    const { stdout, stderr, thrown } = await withConfigHome(configHome, () =>
+      runFingerprint({ identity: "Party A" }),
     );
     expect(thrown).toBeUndefined();
     const stored = await loadSigningIdentity(idPath);
@@ -1335,9 +1316,8 @@ test.skipIf(process.platform === "win32").each([0o000, 0o022])(
     const previous = process.umask(umask);
     try {
       const folder = path.join(configHome, "alcove");
-      const { thrown } = await withSigningEnvironment(
-        { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
-        () => runFingerprint({ identity: "Party A" }),
+      const { thrown } = await withConfigHome(configHome, () =>
+        runFingerprint({ identity: "Party A" }),
       );
       expect(thrown).toBeUndefined();
       expect(fs.statSync(folder).mode & 0o777).toBe(0o700);
@@ -1356,10 +1336,7 @@ test("a second run with no path named loads the same identity rather than making
   const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));
   try {
     const run = () =>
-      withSigningEnvironment(
-        { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
-        () => runFingerprint({ identity: "Party A" }),
-      );
+      withConfigHome(configHome, () => runFingerprint({ identity: "Party A" }));
     const first = await run();
     const second = await run();
     expect(second.thrown).toBeUndefined();
@@ -1380,9 +1357,8 @@ test.skipIf(process.platform === "win32")(
       fs.mkdirSync(folder, { mode: 0o700 });
       const linkPath = path.join(folder, "alcove-signing-identity.json");
       fs.symlinkSync(path.join(folder, "missing.json"), linkPath);
-      const { stdout, stderr, thrown } = await withSigningEnvironment(
-        { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
-        () => runFingerprint({ identity: "Party A" }),
+      const { stdout, stderr, thrown } = await withConfigHome(configHome, () =>
+        runFingerprint({ identity: "Party A" }),
       );
       expect((thrown as Error).message).toBe("exit:64");
       expect(stdout).toBe("");
@@ -1650,9 +1626,8 @@ describe("a named identity path under the image's signing folder with nothing mo
     const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));
     try {
       const named = path.join(dir, "run-signing", "mine.json");
-      const { thrown } = await withSigningEnvironment(
-        { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
-        () => runFingerprint({ identity: "Party A", "identity-file": named }),
+      const { thrown } = await withConfigHome(configHome, () =>
+        runFingerprint({ identity: "Party A", "identity-file": named }),
       );
       expect(thrown).toBeUndefined();
       expect(await loadSigningIdentity(named)).toBeDefined();
@@ -1685,9 +1660,8 @@ test("an identity named by --identity-file that does not exist is created there,
   const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-xdg-"));
   try {
     const idPath = path.join(dir, "named.json");
-    const { thrown, stderr } = await withSigningEnvironment(
-      { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
-      () => runFingerprint({ identity: "Party A", "identity-file": idPath }),
+    const { thrown, stderr } = await withConfigHome(configHome, () =>
+      runFingerprint({ identity: "Party A", "identity-file": idPath }),
     );
     expect(thrown).toBeUndefined();
     expect(fs.existsSync(idPath)).toBe(true);
@@ -1711,9 +1685,8 @@ test("a different identity beside the configuration from the one in the signing 
     await writeIdentityOfVersion(inFolder, SIGNING_IDENTITY_V2_VERSION);
     await writeIdentityOfVersion(beside, SIGNING_IDENTITY_V2_VERSION);
     fs.writeFileSync(path.join(dir, "alcove.yaml"), "signing:\n  mode: none\n");
-    const { stdout, stderr, thrown } = await withSigningEnvironment(
-      { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
-      () => runFingerprint({}),
+    const { stdout, stderr, thrown } = await withConfigHome(configHome, () =>
+      runFingerprint({}),
     );
     expect(thrown).toBeUndefined();
     const stored = await loadSigningIdentity(inFolder);
@@ -1741,9 +1714,8 @@ test("an identity beside the configuration while the signing folder is on a host
     );
     await writeIdentityOfVersion(beside, SIGNING_IDENTITY_V2_VERSION);
     fs.writeFileSync(path.join(dir, "alcove.yaml"), "signing:\n  mode: none\n");
-    const { thrown, stderr } = await withSigningEnvironment(
-      { XDG_CONFIG_HOME: configHome, ALCOVE_SIGNING_DIR: undefined },
-      () => runFingerprint({}),
+    const { thrown, stderr } = await withConfigHome(configHome, () =>
+      runFingerprint({}),
     );
     expect(thrown).toBeUndefined();
     expect(stderr).toContain(
@@ -2493,6 +2465,7 @@ test("readConfigHints reads a relative identity_file the working directory holds
 });
 
 test("readConfigHints reads identity and identity_file from YAML", () => {
+  const identityFile = platformAbsolutePath("/keys/id.json");
   const cfg = path.join(dir, "alcove.yaml");
   fs.writeFileSync(
     cfg,
@@ -2500,14 +2473,14 @@ test("readConfigHints reads identity and identity_file from YAML", () => {
       "linkage_terms:",
       "  identity: Party From Config",
       "signing:",
-      "  identity_file: /keys/id.json",
+      `  identity_file: ${identityFile}`,
     ].join("\n"),
   );
   expect(readConfigHints(cfg, true)).toEqual({
     configFile: cfg,
     identity: "Party From Config",
-    identityFile: "/keys/id.json",
-    identityFileAsWritten: "/keys/id.json",
+    identityFile,
+    identityFileAsWritten: identityFile,
   });
 });
 

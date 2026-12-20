@@ -626,8 +626,10 @@ The line is declared in `@alcove/cli-contract` (`CheckOutput`, `CHECK_OUTPUT_VER
 The command reads and validates the configuration as `alcove config show` does, then checks, as the process running it sees them, each shared folder of a `filedrop` connection and each local file a setting the run reads names: each `@path` reference, `signing.identity_file` where `signing.mode` is `certificate`, and `key_store.auth.service_account_token`.
 A relative path is resolved against the folder holding the configuration, as a run resolves it.
 Where the `key_store` block writes no `key_store.auth.service_account_token`, the file a run reads by default, `/var/run/secrets/kubernetes.io/serviceaccount/token`, is checked at that setting.
-A folder is checked as a run checks it before it connects: it is there, is a folder, and can be read and written.
-A file is checked for its type and for read access, and is not opened.
+A folder is checked as a run checks it before it connects: it is there, is a folder, can be listed, and can be read and written.
+On Windows, a folder that can be read but not written to is not reported, since only writing to it would show that.
+A file is opened for reading, checked to be a file, and closed with nothing read.
+A named pipe or a device at the path is opened too, so a program waiting to write to that pipe sees it opened and closed.
 Each check is bounded by the connection's `server_connect_timeout_ms`, and one that outlasts it is reported as a folder that could not be read and written, or a file that cannot be read.
 A path is resolved before the checks start, with no time limit, as a run resolves it, so a relative path into a mount that does not answer holds the command, as it holds a run.
 

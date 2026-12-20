@@ -1232,6 +1232,45 @@ describe("connect retry and timeout", () => {
     }
   });
 
+  test("retries a folder whose listing is refused, then succeeds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const spy = vi.spyOn(fs, "opendir").mockRejectedValueOnce(
+      Object.assign(new Error("EPERM: operation not permitted"), {
+        code: "EPERM",
+      }),
+    );
+    try {
+      const p = client.connect({
+        path: dir,
+        maxReconnectAttempts: 1,
+        connectTimeoutMs: 5_000,
+      });
+      await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+      await vi.advanceTimersByTimeAsync(1_001);
+      await p;
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(client.connectRetryCount).toBe(1);
+    } finally {
+      spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  test("a folder whose listing is refused fails with the run's read/write text", async () => {
+    const spy = vi.spyOn(fs, "opendir").mockRejectedValue(
+      Object.assign(new Error("EPERM: operation not permitted"), {
+        code: "EPERM",
+      }),
+    );
+    try {
+      await expect(
+        client.connect({ path: dir, maxReconnectAttempts: 0 }),
+      ).rejects.toThrow(`cannot read/write filedrop directory: ${dir}: EPERM`);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("throws after exhausting maxReconnectAttempts", async () => {
     vi.useFakeTimers();
     let calls = 0;

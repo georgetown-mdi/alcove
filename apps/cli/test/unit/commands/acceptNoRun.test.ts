@@ -127,6 +127,7 @@ import {
 } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
 import { pathAsShellWord } from "../../platformPaths";
+import { configHomeVariables } from "../../signingEnvironment";
 
 const promptConfirmMock = vi.mocked(promptConfirmOrClosed);
 const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
@@ -1613,7 +1614,6 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
 
   describe("with a signing identity at the default location", () => {
     let configHome: string;
-    let previousConfigHome: string | undefined;
     let identityPath: string;
     beforeEach(async () => {
       configHome = fs.mkdtempSync(path.join(dir, "config-home-"));
@@ -1624,13 +1624,13 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         "alcove-signing-identity.json",
       );
       await writeSigningIdentity("Agency B", identityPath);
-      previousConfigHome = process.env["XDG_CONFIG_HOME"];
-      process.env["XDG_CONFIG_HOME"] = configHome;
+      for (const [name, value] of Object.entries(
+        configHomeVariables(configHome),
+      ))
+        vi.stubEnv(name, value);
     });
     afterEach(() => {
-      if (previousConfigHome === undefined)
-        delete process.env["XDG_CONFIG_HOME"];
-      else process.env["XDG_CONFIG_HOME"] = previousConfigHome;
+      vi.unstubAllEnvs();
     });
 
     test("a fresh webrtc acceptance signs with it, says so, and writes no identity_file", async () => {

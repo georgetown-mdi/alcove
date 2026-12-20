@@ -10,6 +10,7 @@ import {
   snakeizeKeys,
 } from "@alcove/core";
 import { saveConfig } from "../../src/config";
+import { platformAbsolutePath } from "../platformPaths";
 
 // The command line's editor for a setting is the configuration file itself, so
 // its round trip is a load, an edit, and a save (docs/EXCHANGE_REFERENCE.md,
@@ -105,18 +106,21 @@ function sftpConnection(variant: Variant, server: Record<string, unknown>) {
   };
 }
 
+const secretReference = (name: string) =>
+  `@${platformAbsolutePath(`/run/secrets/${name}`)}`;
+
 const sftpKeyConnection = (variant: Variant) =>
   sftpConnection(variant, {
     inboundPath: text(variant, "/in"),
     outboundPath: text(variant, "/out"),
-    privateKey: text(variant, "@/run/secrets/key"),
-    privateKeyPassphrase: text(variant, "@/run/secrets/passphrase"),
+    privateKey: text(variant, secretReference("key")),
+    privateKeyPassphrase: text(variant, secretReference("passphrase")),
   });
 
 const sftpPasswordConnection = (variant: Variant) =>
   sftpConnection(variant, {
     path: text(variant, "/exchange"),
-    password: text(variant, "@/run/secrets/password"),
+    password: text(variant, secretReference("password")),
     keyboardInteractive: flipped(variant, false),
   });
 
@@ -222,7 +226,10 @@ function documentSettings(variant: Variant) {
     authentication: { tokenMaxAgeDays: doubled(variant, 30) },
     signing: {
       mode: pick(variant, "certificate", "session-derived"),
-      identityFile: text(variant, "/home/county/identity.json"),
+      identityFile: text(
+        variant,
+        platformAbsolutePath("/home/county/identity.json"),
+      ),
       partnerFingerprint: `${pick(variant, "C", "D").repeat(42)}A`,
     },
     retentionDisposition: text(variant, "Filed for seven years."),

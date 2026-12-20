@@ -23,6 +23,7 @@ import {
   loadSigningIdentity,
   saveSigningIdentity,
 } from "../../src/signingIdentityFile";
+import { pathAsShellWord } from "../platformPaths";
 
 const IDENTITY_FAMILY = SIGNING_IDENTITY_V2_VERSION.slice(
   0,
@@ -124,7 +125,7 @@ test("a v1 file holding a v2 certificate is refused by both loaders", async () =
         `new one on their side, from their refusal of it.`,
     );
     expect(nextStepBeneathFailure(err)).toBe(
-      `  alcove identity fingerprint --identity-file ${idPath} --force --identity NAME`,
+      `  alcove identity fingerprint --identity-file ${pathAsShellWord(idPath)} --force --identity NAME`,
     );
   }
 });
@@ -281,7 +282,7 @@ test.each([
       expect(sanitizeErrorForDisplay(err)).toBe(expected);
       expect(nextStepBeneathFailure(err)).toBe(
         commandBelow
-          ? `  alcove identity fingerprint --identity-file ${idPath} --force --identity NAME`
+          ? `  alcove identity fingerprint --identity-file ${pathAsShellWord(idPath)} --force --identity NAME`
           : undefined,
       );
     }

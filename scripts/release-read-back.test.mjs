@@ -642,33 +642,40 @@ describe("verify-release.yaml", () => {
     }
   }
 
-  it("files a failed check under its header and a run failure apart from it, in the release's one issue", () => {
-    const issues = filedIssues(
-      [
-        "v1.0.0 signature ghcr.io/a@sha256:0",
-        "v1.0.0 run The tag check of docker.io/a:1.0.0 did not complete (timed out), so it says nothing about the release. The run's log, linked above, has the detail.",
-        "v1.0.1 run The run stopped before it finished the verification, so it did not show the release to pass or fail. The run's log, linked above, says where it stopped.",
-      ].join("\n"),
-    );
-    expect(issues.map(([title]) => title)).toEqual([
-      "Release v1.0.0 failed its post-release verification",
-      "Release v1.0.1 failed its post-release verification",
-    ]);
-    const [failedRelease, runFailure] = issues.map(([, body]) => body);
-    expect(failedRelease).toContain(
-      "Each failed check and its reference:\n\n```\nsignature ghcr.io/a@sha256:0\n```",
-    );
-    expect(failedRelease).toContain(
-      "The run also did not complete these, which says nothing about the release:\n\n```\nThe tag check of docker.io/a:1.0.0 did not complete (timed out)",
-    );
-    expect(runFailure).not.toContain("Each failed check and its reference");
-    expect(runFailure).toContain(
-      "did not complete, so the run failed. No check of it failed: https://example.test/run/1",
-    );
-    expect(runFailure).toContain(
-      "The run's log, linked above, says where it stopped.",
-    );
-  });
+  // The step calls `mapfile`, which the bash macOS ships lacks; the workflow
+  // runs on Ubuntu.
+  const itOnBashMapfile = it.skipIf(process.platform !== "linux");
+
+  itOnBashMapfile(
+    "files a failed check under its header and a run failure apart from it, in the release's one issue",
+    () => {
+      const issues = filedIssues(
+        [
+          "v1.0.0 signature ghcr.io/a@sha256:0",
+          "v1.0.0 run The tag check of docker.io/a:1.0.0 did not complete (timed out), so it says nothing about the release. The run's log, linked above, has the detail.",
+          "v1.0.1 run The run stopped before it finished the verification, so it did not show the release to pass or fail. The run's log, linked above, says where it stopped.",
+        ].join("\n"),
+      );
+      expect(issues.map(([title]) => title)).toEqual([
+        "Release v1.0.0 failed its post-release verification",
+        "Release v1.0.1 failed its post-release verification",
+      ]);
+      const [failedRelease, runFailure] = issues.map(([, body]) => body);
+      expect(failedRelease).toContain(
+        "Each failed check and its reference:\n\n```\nsignature ghcr.io/a@sha256:0\n```",
+      );
+      expect(failedRelease).toContain(
+        "The run also did not complete these, which says nothing about the release:\n\n```\nThe tag check of docker.io/a:1.0.0 did not complete (timed out)",
+      );
+      expect(runFailure).not.toContain("Each failed check and its reference");
+      expect(runFailure).toContain(
+        "did not complete, so the run failed. No check of it failed: https://example.test/run/1",
+      );
+      expect(runFailure).toContain(
+        "The run's log, linked above, says where it stopped.",
+      );
+    },
+  );
 
   it("verifies a release's tag push or a dispatched version, read-only, with the script and the version alone", () => {
     expect(verify.if).toBe(

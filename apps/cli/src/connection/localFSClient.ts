@@ -103,6 +103,20 @@ async function liesBeneathNonFolder(target: string): Promise<boolean> {
 }
 
 /**
+ * Opens the folder at `dirPath` to list it, reads one entry, and closes it,
+ * failing where this process may not read the folder. On Windows `fs.access`
+ * does not read access lists, so only listing the folder shows a refusal.
+ */
+export async function assertFolderLists(dirPath: string): Promise<void> {
+  const folder = await fs.opendir(dirPath, { bufferSize: 1 });
+  try {
+    await folder.read();
+  } finally {
+    await folder.close();
+  }
+}
+
+/**
  * The run's folder check: fails with a `folder-missing` cause when nothing
  * usable as a folder is at `dirPath`, else with the generic access failure the
  * connect loop retries.
@@ -112,6 +126,7 @@ export async function checkFiledropDirectory(dirPath: string): Promise<void> {
     await fs.access(dirPath, fs.constants.R_OK | fs.constants.W_OK);
     if (!(await fs.stat(dirPath)).isDirectory())
       throw folderMissingError(dirPath, "ENOTDIR");
+    await assertFolderLists(dirPath);
   } catch (err: unknown) {
     if (failureCauseOf(err) !== undefined) throw err;
     const code = (err as { code?: unknown } | null)?.code;
@@ -393,7 +408,7 @@ export class LocalFSClient implements FileTransportClient {
         "maxReconnectAttempts must be non-negative",
       );
 
-    // fs.access on a stalled NFS/CIFS hard mount blocks a libuv thread-pool
+    // A call on a stalled NFS/CIFS hard mount blocks a libuv thread-pool
     // worker, not the event loop, so setTimeout fires normally and this race
     // enforces the per-attempt deadline rather than waiting out the OS-level
     // retry window (which can run several minutes); see the shouldRetry
@@ -415,7 +430,7 @@ export class LocalFSClient implements FileTransportClient {
       maxReconnects,
       1_000,
       // A TimeoutError means the mount did not answer within the budget; the
-      // abandoned stat/access keeps its thread-pool worker (neither takes an
+      // abandoned call keeps its thread-pool worker (none of them takes an
       // AbortSignal, and libuv cannot cancel already-dispatched work), so a
       // retry would only strand another worker toward exhausting the
       // default 4-thread pool. A timeout is therefore terminal, as is a

@@ -20,7 +20,7 @@ import {
   settingsUnreadBy,
   warnOfNonPortableSavedPaths,
 } from "../../../src/config/configFilePaths";
-import { parentThroughLink } from "../../platformPaths";
+import { parentThroughLink, platformAbsolutePath } from "../../platformPaths";
 
 let root: string;
 let folder: string;
@@ -87,10 +87,11 @@ describe("resolveConfigFilePaths", () => {
   });
 
   test("makes each relative path in the file absolute against its folder", () => {
+    const absoluteKey = `@${platformAbsolutePath("/abs/id_ed25519")}`;
     const resolved = resolveConfigFilePaths(
       sftpSpec({
         password: "@secrets/pw",
-        privateKey: "@/abs/id_ed25519",
+        privateKey: absoluteKey,
         privateKeyPassphrase: "inline",
         hostKeyFingerprint: ["@pins/a", "SHA256:literal"],
         provision: { url: "https://p.example.org", auth: { bearer: "@b" } },
@@ -100,7 +101,7 @@ describe("resolveConfigFilePaths", () => {
     if (resolved.connection.channel !== "sftp") throw new Error("not sftp");
     const { server, providerOptions } = resolved.connection;
     expect(server.password).toBe(`@${path.join(folder, "secrets", "pw")}`);
-    expect(server.privateKey).toBe("@/abs/id_ed25519");
+    expect(server.privateKey).toBe(absoluteKey);
     expect(server.privateKeyPassphrase).toBe("inline");
     expect(server.hostKeyFingerprint).toEqual([
       `@${path.join(folder, "pins", "a")}`,

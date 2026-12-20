@@ -88,7 +88,11 @@ import {
   sampleToken,
 } from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
-import { pathAsDisplayed, pathAsShellWord } from "../../platformPaths";
+import {
+  pathAsDisplayed,
+  pathAsShellWord,
+  platformAbsolutePath,
+} from "../../platformPaths";
 import {
   generateSharedSecret,
   prepareForOnlineExchange,
@@ -1351,7 +1355,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
         extra: {
           signing: {
             mode: "certificate" as const,
-            identityFile: "/run/signing/id.json",
+            identityFile: platformAbsolutePath("/run/signing/id.json"),
           },
         },
         line: "signing.partner_fingerprint: set by the exchange to the fingerprint your partner presents at first contact",
@@ -1393,7 +1397,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
           extra: {
             signing: {
               mode: "certificate" as const,
-              identityFile: "/run/signing/id.json",
+              identityFile: platformAbsolutePath("/run/signing/id.json"),
             },
           },
         });

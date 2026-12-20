@@ -5458,7 +5458,7 @@ test("a signing identity file inside the shared folder is warned of on both sink
   expect(identityEvents[0].message).toContain(pathAsDisplayed(sharedIdentity));
   expect(
     mockState.warnings.filter((m) =>
-      m.includes(`signing identity file ${pathAsDisplayed(sharedIdentity)}`),
+      m.includes(`signing identity file ${sharedIdentity}`),
     ),
   ).toHaveLength(1);
 }, 20_000);

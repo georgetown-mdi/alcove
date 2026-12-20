@@ -58,6 +58,17 @@ export function pathAsShellWord(localPath: string): string {
 }
 
 /**
+ * A shared folder's path as a run opens it and as messages name it: with
+ * forward slashes, which Windows accepts too, whatever the configuration
+ * writes.
+ *
+ * @internal test-only helper
+ */
+export function sharedFolderAsOpened(folder: string): string {
+  return path.sep === "\\" ? folder.replaceAll("\\", "/") : folder;
+}
+
+/**
  * The absolute path this platform maps a POSIX-shaped fixture path to: the
  * path itself off Windows, and the same directories under the current drive on
  * it (`/mnt/share` -> `C:\mnt\share`).

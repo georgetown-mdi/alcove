@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { describe, expect, test, vi } from "vitest";
 import type { Argv } from "yargs";
@@ -85,6 +85,10 @@ import {
   snapshotDiagnosticSinkAndLevel,
 } from "../../loggingTestSupport";
 import { captureProcessExit, runToExit } from "../../exitCapture";
+import {
+  withConfigHome,
+  withSigningEnvironment,
+} from "../../signingEnvironment";
 
 // The main thread's heap limit as the heap check reads it, when a test sets one.
 const heapLimit = vi.hoisted(() => ({
@@ -2806,21 +2810,6 @@ describe("handler", () => {
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
 
-  /** Run `body` with the default signing folder at `<configHome>/alcove`. */
-  async function withConfigHome<T>(
-    configHome: string,
-    body: () => Promise<T>,
-  ): Promise<T> {
-    const previous = process.env["XDG_CONFIG_HOME"];
-    process.env["XDG_CONFIG_HOME"] = configHome;
-    try {
-      return await body();
-    } finally {
-      if (previous === undefined) delete process.env["XDG_CONFIG_HOME"];
-      else process.env["XDG_CONFIG_HOME"] = previous;
-    }
-  }
-
   test("with no identity path named, no signing identity file but the one at the default location is read", async () => {
     // A run naming no identity looks only where `alcove identity fingerprint` would
     // have put one: a read anywhere else would open a file holding a private
@@ -2874,10 +2863,7 @@ describe("handler", () => {
       const configPath = writeYaml(
         `signing:\n  mode: certificate\n  partner_fingerprint: ${pin}\n`,
       );
-      const beside = join(
-        fs.realpathSync(join(configPath, "..")),
-        ".alcove-signing-identity.json",
-      );
+      const beside = join(dirname(configPath), ".alcove-signing-identity.json");
       if (withIdentity)
         writeFileSync(beside, readFileSync(identityPath, "utf8"), {
           mode: 0o600,
@@ -2885,32 +2871,10 @@ describe("handler", () => {
       return { signedPath, configPath, beside };
     }
 
-    /** Run with the signing folder variables as given, `undefined` deleting one. */
-    async function withSigningVariables<T>(
-      variables: Record<string, string | undefined>,
-      body: () => Promise<T>,
-    ): Promise<T> {
-      const previous = Object.fromEntries(
-        Object.keys(variables).map((name) => [name, process.env[name]]),
-      );
-      for (const [name, value] of Object.entries(variables)) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
-      }
-      try {
-        return await body();
-      } finally {
-        for (const [name, value] of Object.entries(previous)) {
-          if (value === undefined) delete process.env[name];
-          else process.env[name] = value;
-        }
-      }
-    }
-
     test("in the image with nothing mounted, it draws no warning about the unmounted folder, and still anchors", async () => {
       const { signedPath, configPath } = await besideConfiguration(true);
       const unmounted = join(tmp(), "run-signing");
-      const { stdout, stderr, exits } = await withSigningVariables(
+      const { stdout, stderr, exits } = await withSigningEnvironment(
         { ALCOVE_SIGNING_DIR: unmounted },
         () =>
           runVerify({
@@ -2929,7 +2893,7 @@ describe("handler", () => {
       const { signedPath, configPath, beside } =
         await besideConfiguration(true);
       const unmounted = join(tmp(), "run-signing");
-      const { stdout, stderr, exits } = await withSigningVariables(
+      const { stdout, stderr, exits } = await withSigningEnvironment(
         { ALCOVE_SIGNING_DIR: unmounted },
         () =>
           runVerify({
@@ -2951,7 +2915,7 @@ describe("handler", () => {
       const { signedPath, configPath, beside } =
         await besideConfiguration(true);
       writeOlderFormatIdentity(beside);
-      const { stderr, exits } = await withSigningVariables(
+      const { stderr, exits } = await withSigningEnvironment(
         { ALCOVE_SIGNING_DIR: join(tmp(), "run-signing") },
         () =>
           runVerify({
@@ -2977,18 +2941,12 @@ describe("handler", () => {
       const configHome = tmp();
       const folder = join(configHome, "alcove");
       mkdirSync(folder, { mode: 0o700 });
-      const { stdout, stderr, exits } = await withSigningVariables(
-        {
-          XDG_CONFIG_HOME: configHome,
-          LOCALAPPDATA: configHome,
-          ALCOVE_SIGNING_DIR: undefined,
-        },
-        () =>
-          runVerify({
-            record: signedPath,
-            "log-level": "warn",
-            "config-file": configPath,
-          }),
+      const { stdout, stderr, exits } = await withConfigHome(configHome, () =>
+        runVerify({
+          record: signedPath,
+          "log-level": "warn",
+          "config-file": configPath,
+        }),
       );
       expect(exits).toEqual([]);
       expect(stdout).toContain("is your own signing identity's certificate");
@@ -3001,7 +2959,7 @@ describe("handler", () => {
     test("with no identity there, it gives no location warning", async () => {
       const { signedPath, configPath } = await besideConfiguration(false);
       const unmounted = join(tmp(), "run-signing");
-      const { stdout, stderr, exits } = await withSigningVariables(
+      const { stdout, stderr, exits } = await withSigningEnvironment(
         { ALCOVE_SIGNING_DIR: unmounted },
         () =>
           runVerify({

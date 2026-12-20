@@ -39,7 +39,10 @@ import {
   settingsUnreadBy,
 } from "../config/configFilePaths";
 import { readConfigAsWritten } from "../config/exchangeConfig";
-import { checkFiledropDirectory } from "../connection/localFSClient";
+import {
+  assertFolderLists,
+  checkFiledropDirectory,
+} from "../connection/localFSClient";
 import { gatherRelayCandidate } from "../connection/webrtc/weriftPeer";
 import { CHECK_DOC_URL } from "../docLinks";
 import {
@@ -164,8 +167,10 @@ async function nothingAt(checked: string): Promise<boolean> {
 /**
  * The problem with the file `named` names, if any. A missing file whose
  * folder is not there either is remedied by mounting that folder, and one
- * this process is refused access to by granting it. The file is opened for
- * nothing: only its type and this process's access are checked.
+ * this process is refused access to by granting it. The path is opened and
+ * closed with nothing read: on Windows `fs.access` does not read access lists,
+ * so only opening a file shows a refusal. The open does not wait for a named
+ * pipe's writer (`O_NONBLOCK`, absent on Windows).
  */
 async function fileProblem({
   setting,
@@ -181,10 +186,23 @@ async function fileProblem({
     );
   let isFile: boolean;
   try {
-    isFile = (await fs.stat(file)).isFile();
+    const opened = await fs.open(
+      file,
+      fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0),
+    );
+    try {
+      isFile = (await opened.stat()).isFile();
+    } finally {
+      await opened.close();
+    }
   } catch (err) {
     const code = errnoOf(err);
-    if (code !== "ENOENT" && code !== "ENOTDIR") return unreadable(err);
+    if (code !== "ENOENT" && code !== "ENOTDIR") {
+      const found = await fs.stat(file).catch(() => undefined);
+      return found && !found.isFile()
+        ? problem(setting, "notAFile", file, changeSetting)
+        : unreadable(err);
+    }
     const folder = path.dirname(file);
     return problem(
       setting,
@@ -195,23 +213,18 @@ async function fileProblem({
         : changeSetting,
     );
   }
-  if (!isFile) return problem(setting, "notAFile", file, changeSetting);
-  try {
-    await fs.access(file, fs.constants.R_OK);
-    return undefined;
-  } catch (err) {
-    return unreadable(err);
-  }
+  return isFile ? undefined : problem(setting, "notAFile", file, changeSetting);
 }
 
 /**
  * Whether this process is refused read and write access to `folder`. The
- * run's folder check reports such a failure without its code, so the access
- * call is made again to read it.
+ * run's folder check reports such a failure without its code, so its calls
+ * are made again to read it.
  */
 async function folderAccessRefused(folder: string): Promise<boolean> {
   try {
     await fs.access(folder, fs.constants.R_OK | fs.constants.W_OK);
+    await assertFolderLists(folder);
     return false;
   } catch (err) {
     return accessRefused(err);
@@ -779,7 +792,8 @@ export function builder(cmd: Argv): Argv {
           "answers, as alcove relay check does. Each problem is printed with\n" +
           "its setting, its cause, and what to do, and the command then\n" +
           "exits 78. Runs no exchange and writes nothing; without --relay it\n" +
-          "contacts no host and reads no key file or credential file.",
+          "contacts no host, and reads no key file and no credential file's\n" +
+          "contents.",
       )
       .epilog(`See ${CHECK_DOC_URL}`)
       .option("config-file", {

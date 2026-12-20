@@ -21,6 +21,11 @@ import { platformAbsolutePath } from "../../platformPaths";
 const FINGERPRINT_A = `SHA256:${"A".repeat(43)}`;
 const FINGERPRINT_B = `SHA256:${"B".repeat(42)}A`;
 
+const PASSWORD = `@${platformAbsolutePath("/run/secrets/sftp-password")}`;
+const PRIVATE_KEY = `@${platformAbsolutePath("/run/secrets/id_alcove")}`;
+const PASSPHRASE = `@${platformAbsolutePath("/run/secrets/passphrase")}`;
+const IDENTITY_FILE = platformAbsolutePath("/run/signing/identity.json");
+
 let dir: string;
 let configFile: string;
 let keyFile: string;
@@ -114,7 +119,7 @@ describe("an sftp invitation", () => {
   test("takes the sign-in flags into the server block, each credential as given", async () => {
     const { exit, stderr } = await accept(SFTP_ENDPOINT, [
       "--server-username=agency-b",
-      "--server-password=@/run/secrets/sftp-password",
+      `--server-password=${PASSWORD}`,
       "--server-keyboard-interactive",
       `--server-host-key-fingerprint=${FINGERPRINT_A}`,
       `--server-host-key-fingerprint=${FINGERPRINT_B}`,
@@ -125,7 +130,7 @@ describe("an sftp invitation", () => {
       host: "sftp.example.org",
       path: "/drop",
       username: "agency-b",
-      password: "@/run/secrets/sftp-password",
+      password: PASSWORD,
       keyboard_interactive: true,
       host_key_fingerprint: [FINGERPRINT_A, FINGERPRINT_B],
     });
@@ -134,16 +139,16 @@ describe("an sftp invitation", () => {
   test("a private key and its passphrase", async () => {
     const { exit } = await accept(SFTP_ENDPOINT, [
       "--server-username=agency-b",
-      "--server-private-key=@/run/secrets/id_alcove",
-      "--server-private-key-passphrase=@/run/secrets/passphrase",
+      `--server-private-key=${PRIVATE_KEY}`,
+      `--server-private-key-passphrase=${PASSPHRASE}`,
       `--server-host-key-fingerprint=${FINGERPRINT_A}`,
     ]);
     expect(exit).toBe("");
     expect(writtenSpec().connection).toMatchObject({
       channel: "sftp",
       server: {
-        privateKey: "@/run/secrets/id_alcove",
-        privateKeyPassphrase: "@/run/secrets/passphrase",
+        privateKey: PRIVATE_KEY,
+        privateKeyPassphrase: PASSPHRASE,
         hostKeyFingerprint: FINGERPRINT_A,
       },
     });
@@ -256,7 +261,7 @@ describe("the line after the configuration is written", () => {
     [
       "the sftp sign-in flags",
       SFTP_ENDPOINT,
-      ["--server-username=agency-b", "--server-password=@/run/secrets/pw"],
+      ["--server-username=agency-b", `--server-password=${PASSWORD}`],
     ],
     [
       "--folder-path on a shared folder",
@@ -342,7 +347,7 @@ describe("the console's acceptance: alcove accept, then alcove config set", () =
       "retention_disposition=Filed with the records office",
       "authentication.token_max_age_days=30",
       "signing.mode=certificate",
-      "--identity-file=/run/signing/identity.json",
+      `--identity-file=${IDENTITY_FILE}`,
       `--terms-file=${termsPath}`,
     ]);
     expect(stderr).not.toContain("[ERROR]");
@@ -373,7 +378,7 @@ describe("the console's acceptance: alcove accept, then alcove config set", () =
       authentication: { tokenMaxAgeDays: 30 },
       signing: {
         mode: "certificate",
-        identityFile: "/run/signing/identity.json",
+        identityFile: IDENTITY_FILE,
       },
     });
     expect(spec.signing?.partnerFingerprint).toBe(pinned?.partnerFingerprint);

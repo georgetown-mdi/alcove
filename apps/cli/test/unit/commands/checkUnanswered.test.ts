@@ -8,6 +8,7 @@ import { CHECK_PROBLEMS_EXIT_CODE } from "@alcove/cli-contract";
 
 import { buildCli } from "../../../src/cliParser";
 import { armProcessReturnGate } from "../../../src/util/exitGate";
+import { sharedFolderAsOpened } from "../../platformPaths";
 
 // A folder on a hung mount: each stat or access of a path under one named
 // `never-answers` is a request that never completes.
@@ -149,7 +150,7 @@ test.each([[[]], [["--json"]]])(
       configFile,
       ...extra,
     ]);
-    expect(stdout).toContain(hung);
+    expect(stdout).toContain(sharedFolderAsOpened(hung));
     expect(stderr).not.toContain("still held open");
     expect(stderr).not.toContain("report this");
     expect(events).toEqual([
