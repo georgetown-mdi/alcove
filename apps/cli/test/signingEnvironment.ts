@@ -1,3 +1,7 @@
+import fs from "node:fs";
+
+import { expect } from "vitest";
+
 /**
  * The variables that put the default signing folder at `<configHome>/alcove`
  * on any platform: `LOCALAPPDATA` on Windows, `XDG_CONFIG_HOME` elsewhere.
@@ -8,6 +12,16 @@ export function configHomeVariables(
   configHome: string,
 ): Record<string, string> {
   return { XDG_CONFIG_HOME: configHome, LOCALAPPDATA: configHome };
+}
+
+/**
+ * Fail where Alcove put anything in the per-user folder `configHome`. Windows
+ * itself writes there, so the folder need not be empty.
+ *
+ * @internal test-only helper
+ */
+export function expectNoSigningFolder(configHome: string): void {
+  expect(fs.readdirSync(configHome)).not.toContain("alcove");
 }
 
 /**

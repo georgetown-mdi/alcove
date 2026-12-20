@@ -27,7 +27,10 @@ import { nextStepBeneathFailure } from "../../../src/util/exit";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 import { pathAsShellWord, platformAbsolutePath } from "../../platformPaths";
-import { withConfigHome } from "../../signingEnvironment";
+import {
+  expectNoSigningFolder,
+  withConfigHome,
+} from "../../signingEnvironment";
 
 const silentLog = getLogger("invite-signing-fingerprint-test");
 silentLog.setLevel("silent");
@@ -153,7 +156,7 @@ test("validateInvite: certificate mode with no identity at the default location 
     `  alcove identity fingerprint --config-file ${pathAsShellWord(configPath)}`,
   );
   expect(fs.existsSync(keyPath)).toBe(false);
-  expect(fs.readdirSync(configHome)).toEqual([]);
+  expectNoSigningFolder(configHome);
 });
 
 test("validateInvite: a named signing identity file that does not exist is refused before the mint, never replaced by the default", async () => {

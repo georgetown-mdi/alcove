@@ -25,7 +25,10 @@ import { resolveSigningPersist } from "../../../src/commands/exchange";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { nextStepBeneathFailure } from "../../../src/util/exit";
 import { pathAsShellWord } from "../../platformPaths";
-import { withConfigHome } from "../../signingEnvironment";
+import {
+  expectNoSigningFolder,
+  withConfigHome,
+} from "../../signingEnvironment";
 
 let dir: string;
 
@@ -280,7 +283,7 @@ test("certificate mode naming no identity file signs with one beside the configu
     resolveSigningPersist({ mode: "certificate" }, "Party A", configPath()),
   );
   expect(resolved!.identityFilePath).toBe(identityPath);
-  expect(fs.readdirSync(configHome)).toEqual([]);
+  expectNoSigningFolder(configHome);
 });
 
 test("certificate mode with no identity at the default location is refused, naming the folder and the command that makes one", async () => {
@@ -304,7 +307,7 @@ test("certificate mode with no identity at the default location is refused, nami
     `  alcove identity fingerprint --config-file ${pathAsShellWord(configPath())}`,
   );
   // Refusing creates nothing: only `alcove identity fingerprint` writes an identity.
-  expect(fs.readdirSync(configHome)).toEqual([]);
+  expectNoSigningFolder(configHome);
   expect(fs.readdirSync(dir).sort()).toEqual([path.basename(configHome)]);
 });
 
