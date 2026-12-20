@@ -1,0 +1,415 @@
+# The relay playbook
+
+Open this page when a relay alarm email or an AWS abuse notice arrives.
+
+One AWS server runs the relays and the coordination service for the hosted web
+application. It stops itself once it has sent about $1 of traffic in a day, so
+a wrong guess here is cheap. Take the time to look before you act.
+
+## First five minutes
+
+1. **Write down the time in UTC** and start a private log, on paper or in a
+   local file outside this checkout. This repository is public.
+2. **Run the diagnosis** from your own machine. It changes nothing:
+
+   ```sh
+   export AWS_PROFILE=<member-account profile> AWS_REGION=us-west-2
+   infra/relay/aws/diagnose.sh
+   ```
+
+   If it says AWS did not accept a sign-in, run `aws sso login` and try again.
+3. **Read the COST lines.** "The last hour, if it went on" is the one to judge
+   by. The newest five minutes jump around: one large exchange can make them
+   look alarming. A quiet relay reads `under $0.01 a day`.
+4. **Find your row:**
+   - The email names `alcove-relay-shutoff-day` or `alcove-relay-shutoff-hour`:
+     [the server shut itself off](#the-server-shut-itself-off).
+   - Anything else: [what you see, what it is, what to do](#what-you-see-what-it-is-what-to-do).
+5. **Act, or close it.** If the row says there is nothing to do, write that in
+   the log and stop.
+
+With only a phone: if the cost is climbing and you cannot run anything, stop
+the server from the EC2 console ([response 6](#6-stop-the-server)). Do not
+start it from there.
+
+## The server shut itself off
+
+**What it means.** The server sent more than 11 GB, about $1 of traffic, within
+a day or within an hour. The alarm stopped it, and traffic charges have
+stopped with it.
+
+**What users see.** No new exchange that uses the project's coordination
+service or relays can start. That includes every browser-to-browser exchange
+in the hosted web application, because the coordination service is on the same
+server.
+
+**Before you turn it on.** Nothing is urgent: the server costs nothing in
+traffic while it is off.
+
+- Run `diagnose.sh`. Its traffic and cost figures still work. It ends with
+  `NOT READ: the server is off, so the part that reads the host did not run.`
+  That is expected.
+- Look at the hours that sent the most, and at bytes out against bytes in.
+  Compare them with [the table](#what-you-see-what-it-is-what-to-do).
+- About three and a half of the largest exchanges in one day are enough to trip
+  it, so this can be ordinary use.
+
+**Turn it on** with the script, which tells you what it allows and asks first:
+
+```sh
+infra/relay/aws/turn-on.sh
+```
+
+Run `diagnose.sh` again a few minutes later, when the host can answer. **A day
+later**, put the normal limit back:
+
+```sh
+infra/relay/aws/turn-on.sh --restore
+```
+
+**Do not start it from the AWS console.** The one-day alarm acts only when it
+changes to ALARM. It stays in ALARM until the old traffic is over a day old, so
+it does not stop the server a second time. Only the one-hour alarm is left:
+steady use could cost about $11 a day at 5 GB an hour, and up to about $24 a
+day just under the one-hour limit.
+
+**Do not set the alarm to OK by hand.** It trips again within about two minutes
+and stops the server.
+
+**If it trips a second time,** leave it off until you know the cause.
+
+**After a flood, to bring back only the coordination service,** turn the server
+on, then run [response 5](#5-stop-the-relays-keep-the-coordination-service) at
+once.
+
+## What it costs
+
+Traffic out costs $0.09 a GB.
+
+| GB out in an hour | dollars a day, if it went on |
+| --- | --- |
+| 0.46 | $0.99, the shutoff's 11 GB spread over a day |
+| 1 | $2.16 |
+| 5 | $10.80 |
+| 11 | $23.76 |
+
+- **The limit.** Abuse can cost about $1 before the server stops, plus whatever
+  it sends in the minutes before the alarm acts. CloudWatch gets the traffic
+  figures every five minutes.
+- **A fast flood can pass the limit in those minutes.** The server's sustained
+  rate is 0.032 Gbps, but its peak is 5 Gbps, and one minute at the peak is
+  37.5 GB, about $3.40. How long it can hold the peak has not been measured.
+- **After a restart,** `turn-on.sh` allows about $1 more at first, and about $2
+  in the following day.
+
+## What you see, what it is, what to do
+
+| What `diagnose.sh` shows | What it is | What to do |
+| --- | --- | --- |
+| Short bursts, about 3 bytes out for each byte in, many registrar 401s, no new keys | Web scanning | [Nothing](#1-nothing) |
+| Keys held or new keys, and bytes in about equal to bytes out | Ordinary heavy use | Do not block it. The largest measured exchange moves 3.2 GB, about $0.29. If it runs an hour, the cost line projects about $7 a day. Look again in an hour before you act |
+| The same shape, with new keys rising hour after hour and no matching use of the web application | Strangers using the relay | [Turn enrollment without a token off](#4-turn-enrollment-without-a-token-off). Block an address that stands out |
+| Traffic far above normal, with one address far ahead in the connection table | A flood from one address | [Block it](#2-block-an-address) |
+| The same, with many addresses | A flood from many | [Stop the relays](#5-stop-the-relays-keep-the-coordination-service). If it goes on, [stop the server](#6-stop-the-server) |
+| The same, with few or no connections listed | Possibly a UDP flood. The table lists TCP connections only | [Find the senders](#finding-udp-senders), then treat it as one address or many |
+| Failed relay logins, 93 in all, between 09:00 and 11:00 UTC or just after a restart | The daily `verify.sh` testing the relay | Nothing |
+| Failed relay logins at other times, or many more of them | Someone guessing credentials | Nothing, unless the cost is rising too. Then block the address |
+| Traffic out with almost nothing in, or a program or connection that is not in [the normal list](#what-is-normal-on-the-host) | Signs that someone else runs code on the host | [Stop the server](#6-stop-the-server). Then follow [Stop or roll back the relay host](../../docs/INCIDENT_RESPONSE.md#stop-or-roll-back-the-relay-host): replace the host, do not clean it |
+
+### What is normal on the host
+
+- **Connections the host itself opened:** only the AWS Session Manager agent, to
+  port 443. Its program names are cut short, such as `ssm-agent-worke` and
+  `ssm-session-wor`.
+- **Programs holding UDP sockets:** only `chronyd`, `systemd-network` and
+  `turnserver`.
+
+### An AWS abuse notice
+
+1. Run `diagnose.sh`, find the row above, and act on it.
+2. Reply to that same email with the subject unchanged, within the deadline the
+   notice states. Say what you found and what you did so that it does not
+   happen again.
+
+AWS's guidance: [reports of abuse](https://repost.aws/knowledge-center/aws-abuse-report)
+and [questions about notices](https://repost.aws/articles/ARi420OrIGR0y_9pOOker1QQ/abuse-notice-faqs).
+
+### A root shell on the host
+
+`diagnose.sh` prints the instance id. From your own machine:
+
+```sh
+aws ssm start-session --target <instance id>
+sudo -i
+```
+
+If the host does not answer, restart it from the EC2 console (Instance state,
+Reboot instance). That clears any address you blocked. If it still does not
+answer, [stop the server](#6-stop-the-server).
+
+### Finding UDP senders
+
+As root on the host. This prints up to 500 packets, or stops after 20 seconds.
+The sender is the address before the `>`:
+
+```sh
+timeout 20 tcpdump -nn -q -i any -c 500 udp
+```
+
+### By alarm
+
+What each alarm adds to the table. The thresholds, and how each is derived, are
+in [the README](README.md#the-alarms). Commands here run as root on the host
+unless they say otherwise.
+
+- **`alcove-relay-network-out`.** One hour sent more than any hour of the month
+  the threshold came from. Use the table. The relay logs no successful session
+  and no byte count, so its journal cannot tie traffic to an exchange.
+- **`alcove-relay-tokenless-enrollments`, and the refusal alarms
+  `rate-limit`, `client-cap` and `tokenless-ceiling`.** Many new keys, or a
+  client past a registrar limit. The registrar logs no address. An address that
+  stays in the connection table while the counts rise is the likeliest source:
+  block it. If the enrollments come from many addresses, or the ceiling refused
+  any, turn enrollment without a token off.
+- **`alcove-relay-busy-refusals`.** Every registrar connection slot was taken.
+  Each connection lasts at most 3 seconds, so the source shows only while it
+  goes on. Block the address holding the most connections.
+- **`alcove-relay-websocket-pairing-cap-refusals` and
+  `alcove-relay-websocket-upgrade-cap-refusals`.** The WebSocket relay was
+  full. Its counts are under `-- the WebSocket relay` in the diagnosis, and the
+  registrar's are under `-- the registrar`. The WebSocket relay logs no address,
+  but the front names each address past its own limit for one address:
+
+  ```sh
+  journalctl -u alcove-relay-front.service --since -1h | grep 'limiting connections by zone'
+  ```
+
+  Block an address that holds many connections. If none stands out, it is use
+  by many people past the cap. A higher `RELAY_MAX_PAIRINGS` and a larger
+  server answer that, and it can wait until morning.
+- **`alcove-account-estimated-charges`.** The account's bill, not only the
+  relay's. From your own machine, list the month by type of use:
+
+  ```sh
+  aws ce get-cost-and-usage --time-period Start=<first of the month>,End=<tomorrow> \
+    --granularity MONTHLY --metrics UnblendedCost --group-by Type=DIMENSION,Key=USAGE_TYPE
+  ```
+
+  Data transfer out is the relay's traffic: use the table. Anything else is not
+  the relay.
+- **`alcove-relay-publisher-heartbeat`.** No counts have arrived for two days,
+  so the alarms on those counts cannot fire. Expected if the server is off.
+  Otherwise the last lines here name the cause:
+
+  ```sh
+  journalctl -u alcove-relay-metrics.service --since -3days
+  systemctl list-timers alcove-relay-metrics.timer
+  ```
+
+  The cause is one of three: CloudWatch refused the counts, a counts file
+  cannot be read, or there is none because the registrar is not running. After
+  the fix, run `systemctl start alcove-relay-metrics.service`. The alarm
+  returns to OK at the next day's heartbeat.
+
+## Responses
+
+Least disruptive first. Commands run
+[as root on the host](#a-root-shell-on-the-host) unless they say otherwise.
+
+**Where these have been run.** None has been run on the production host.
+
+- **In a container** with the relay's real install: 2 for an IPv4 address, 3,
+  4, 5, and their undo commands.
+- **On AWS, on a throwaway server:** the steps `turn-on.sh` takes. The script
+  itself, with `--restore`, has run only against a stand-in for AWS.
+- **Not run:** `ip6tables`, the `tcpdump` command, the root shell commands, the
+  `aws ce` command, `aws ec2 stop-instances` as written in 6, and a block
+  across a reboot of the host.
+
+### 1. Nothing
+
+Scanning and ordinary use cost cents, and the shutoff limits the rest. Blocking
+a scanner achieves nothing, because another takes its place. Blocking a user
+breaks their exchange. Write down what you saw and when you will look again.
+
+### 2. Block an address
+
+```sh
+iptables -I INPUT -s <address> -j DROP
+iptables -I OUTPUT -d <address> -j DROP
+```
+
+Then end the connections it already has open. The block only stalls those:
+
+```sh
+ss -K -tn state established '( sport = :443 )' dst <address>
+```
+
+For an IPv6 address, use `ip6tables` in the first two.
+
+- **Users lose:** everything on this server, for everyone behind that address.
+  An office or a campus can share one.
+- **Check:** `iptables -S INPUT` and `iptables -S OUTPUT` each list the rule,
+  and `diagnose.sh` no longer lists the address.
+- **Undo:** the same two lines with `-D` in place of `-I`. Repeat until
+  `iptables -S` no longer lists the address.
+- **Lasts:** through a docker restart, which the daily OS update can cause.
+  Assume a reboot or a stop of the server clears it.
+
+### 3. Revoke an exchange
+
+Only when you know which exchange it is. The registrar's journal names each one
+as it enrolls:
+
+```sh
+journalctl -u alcove-relay-registrar.service --since -1h | grep 'credential issuance:'
+/opt/alcove-relay/revoke-exchange.sh <exchange-id>
+```
+
+- **Users lose:** new relayed connections for that one exchange. A relayed
+  connection already open is not cut, so block its address as well.
+- **Check:** it prints `revoked exchange`. A second run says the id is not
+  registered.
+- **Undo:** none to run. A browser enrolls its key again at its next run, so
+  this alone does not keep anyone out. A key registered by hand is registered
+  again with `register-exchange.sh`.
+- **Lasts:** through a reboot and the daily jobs, until the key is enrolled
+  again.
+
+### 4. Turn enrollment without a token off
+
+```sh
+sed -i 's/^ALCOVE_RELAY_REGISTRAR_TOKENLESS_ENROLLMENT=.*/ALCOVE_RELAY_REGISTRAR_TOKENLESS_ENROLLMENT=off/' /etc/alcove-relay/relay.env
+systemctl restart alcove-relay-registrar.service
+```
+
+- **Users lose:** the project's relay, for new browser runs. Those still try to
+  connect directly, and fail where a network blocks that. Keys already enrolled
+  work until they lapse, within 70 minutes.
+- **Check:** `grep TOKENLESS /etc/alcove-relay/relay.env` says `off`,
+  `systemctl is-active alcove-relay-registrar.service` says `active`, and
+  `diagnose.sh` shows no new keys in the hours after.
+- **Undo:** the same two commands with `on` at the end of the new value.
+- **Lasts:** through a restart and the daily jobs. The setting is in a file the
+  installer leaves alone.
+
+### 5. Stop the relays, keep the coordination service
+
+Between 08:00 and 11:00 UTC, first run
+`systemctl is-active alcove-host-pull.service`. If it says `activating`, a daily
+job is running, and stopping the relays during one has not been tested: wait
+for it to end, or stop the server instead.
+
+Run both lines, in this order:
+
+```sh
+systemctl disable --now alcove-host-pull.timer alcove-relay-verify.timer
+systemctl disable --now alcove-relay-websocket.service alcove-relay-registrar.service alcove-relay.service
+```
+
+A plain `systemctl stop` does not hold. The daily verification starts the relay
+again, and the daily host pull enables and restarts all three. Leave
+`alcove-relay-front.service` running: the coordination service is behind it.
+
+- **Users lose:** the project's relay. Parties that use it also lose its STUN
+  server, which is the same service, so some exchanges that would connect
+  directly fail too. Runs that do not use the project's relay are unaffected.
+- **Check:** `diagnose.sh` shows the three services `inactive, disabled at
+  boot`, both daily timers `inactive`, and `alcove-relay-front` and
+  `alcove-broker` `active`.
+- **Undo:**
+
+  ```sh
+  systemctl enable --now alcove-relay.service alcove-relay-registrar.service alcove-relay-websocket.service
+  systemctl enable --now alcove-relay-verify.timer alcove-host-pull.timer
+  ```
+
+- **Lasts:** through a reboot and the daily jobs, until you undo it. Until then
+  the host takes no new commits from `main`.
+
+### 6. Stop the server
+
+From your own machine, with the instance id `diagnose.sh` prints, or from the
+EC2 console (Instance state, Stop instance; never Terminate):
+
+```sh
+aws ec2 stop-instances --instance-ids <instance id>
+```
+
+- **Users lose:** the relays and the coordination service, as when
+  [the server shuts itself off](#the-server-shut-itself-off).
+- **Check:** `diagnose.sh` says the instance is `stopped`.
+- **Undo:** `infra/relay/aws/turn-on.sh`, and `--restore` a day later. Not the
+  console.
+- **Lasts:** until you start it. The address, the journal and the keys survive.
+  Firewall rules do not, so add any block again after the start.
+
+## While it is going on
+
+- **Reduce the harm first,** then look for the cause.
+- **Change one thing at a time,** and check it before the next.
+- **Log each action** with its UTC time, the command, and what you saw.
+- **Set a time to look again.** The traffic figures arrive every five minutes,
+  so 15 minutes is soon enough to see whether a change worked.
+- **Hand over with the log.** Say what is in force, what you were about to try,
+  and when to look next.
+- **Call the co-owner** when you cannot sign in, when the host looks
+  compromised, when the shutoff trips a second time, when you cannot meet an
+  AWS deadline, or when you are too tired to go on.
+
+More on this: [Google's chapter on incident response](https://sre.google/sre-book/incident-response/).
+
+## Evidence and privacy
+
+- **Save the diagnosis before you stop anything.** What is connected at this
+  moment is gone after a stop:
+
+  ```sh
+  infra/relay/aws/diagnose.sh > <a file outside this checkout>
+  ```
+
+- **Leave the journal on the host.** [PRIVACY.md](../../PRIVACY.md#hosted-web-application)
+  says nothing copies it elsewhere. It survives a stop, and it is kept for
+  about 90 days, less if it reaches its size limits. Write down the times that
+  matter, not the lines.
+- **Addresses are personal to users.** Keep them out of this repository, its
+  issues and its pull requests. Keep the saved diagnosis and your log private.
+- **Delete what you saved** when the matter is closed.
+- **Do not turn on coturn's `verbose` setting.** It logs each session's address
+  and byte counts, which
+  [the README](README.md#what-a-relay-from-this-template-logs-keeps-and-does)
+  says this relay does not keep.
+
+## Telling users
+
+When a response takes the service away from users, tell them as
+[Tell users](../../docs/INCIDENT_RESPONSE.md#tell-users) describes. Name the
+service, when it stopped, and what to do meanwhile. Name no address and no
+exchange.
+
+## What else goes red while the server is off
+
+These are expected. Do not chase them.
+
+| What | When |
+| --- | --- |
+| The `nightly_relay_deployment.yaml` workflow | Daily at 11:23 UTC while the server is off. With response 5 in force, once `main` has held commits the host has not taken for 48 hours |
+| The `alcove-relay-publisher-heartbeat` alarm | After two days off |
+| The weekly drift check of `infra/relay-cloud` | From `turn-on.sh` until `turn-on.sh --restore` |
+
+Do not apply `infra/relay-cloud` before `--restore`. It puts the normal limit
+back early, which can stop the server.
+
+## Closing it
+
+1. Undo every block and stop, and run the check for each.
+2. Run `turn-on.sh --restore` if you used `turn-on.sh` and a day has passed.
+3. Run `diagnose.sh` once more. Every service is `active`, and the cost is back
+   to normal.
+4. Record what happened, what it cost, and what would have made it quicker. Put
+   it on the private project board, with no addresses.
+5. Correct this page where it was wrong or slow, including the list of what has
+   been run.
+6. Raise a threshold only by [the README's rule](README.md#the-alarms) for it,
+   never to quiet an alarm.
+7. Delete the evidence you saved.

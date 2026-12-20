@@ -164,8 +164,8 @@ your own environment:
   closed during the TLS handshake, and with the bound removed that ninth
   socket was upgraded.
 - [The counts publisher and the alarms](#monitoring) ran on the project's
-  relay host on 2026-10-15; [the runbook's block
-  command](#when-an-alarm-fires) has not yet run there, and
+  relay host on 2026-10-15; [the playbook's
+  responses](PLAYBOOK.md#responses) have not yet run there, and
   `alcove-relay-busy-refusals` is not yet created there. The tests drive the
   publisher against a stubbed `aws` and hold its timer out of the busy hours.
 
@@ -265,6 +265,8 @@ when its operator runs `install.sh` from that commit's checkout.
 | `certs/` | ACME renewal by TLS-ALPN-01 or DNS-01: the timer and its unit, `renew.sh`, the deploy hook, and the example of `acme.env` |
 | `aws/` | The AWS-specific half: instance provisioning, the IMDSv2 external-address helper, the registrar's counts publisher, and the demo box's stop/start scripts |
 | `aws/publish-metrics.sh`, `aws/alcove-relay-metrics.service`, `.timer` | Publishes the registrar's and the WebSocket relay's counts to CloudWatch every 5 minutes outside the host's busy hours, where `relay.env` names a region. See [Monitoring](#monitoring) |
+| `PLAYBOOK.md` | What to do when an alarm email or an AWS abuse notice arrives: how to tell what is happening, what it costs, and each response with its undo |
+| `aws/diagnose.sh` | Prints the relay's alarms, traffic and cost, and what its host sees, run from the owner's machine. It changes nothing. [The playbook](PLAYBOOK.md) says what its answers mean |
 | `aws/turn-on.sh` | Starts the server after a shutoff alarm stopped it, run from the owner's machine. See [The alarms](#the-alarms), Starting the server after a shutoff |
 
 ## coturn's settings
@@ -1491,97 +1493,9 @@ what this start allows, and asks before it changes anything.
 
 ### When an alarm fires
 
-On the relay host, as root. What is happening now, for any alarm:
-
-```sh
-cat /var/lib/alcove-relay/registrar-counters
-cat /var/lib/alcove-relay-websocket/counters
-# Client connections on 443 by address, most first.
-ss -Htn state established '( sport = :443 )' | awk '{print $4}' | sed 's/:[0-9]*$//' | sort | uniq -c | sort -rn | head
-```
-
-- **`alcove-relay-network-out`.** `ss -tin state established '( sport = :443 )'`
-  lists each client connection with `bytes_acked`, the bytes sent to it; the
-  addresses holding most of them are where the traffic goes. coturn logs no
-  line for an allocation and no byte count
-  ([the deployment record](../../docs/notes/webrtc-relay-deployment.md#what-the-relay-host-keeps)),
-  so its journal cannot trace the traffic to an exchange; `journalctl -u
-  alcove-relay.service --since -1h | grep -c 'are wrong'` counts failed
-  authentications, a client guessing credentials. The front's journal
-  (`journalctl -u alcove-relay-front.service`) names a client address beside
-  the service port when a service refused or reset it, and its `limiting
-  connections by zone` lines name each address the WebSocket relay's bound
-  refused. Block the addresses sending most of the traffic; revoke an
-  exchange known to be theirs.
-- **`alcove-relay-tokenless-enrollments` and the three refusal alarms.** The
-  registrar's journal (`journalctl -u alcove-relay-registrar.service --since
-  -1h`) has one line per request, naming its method, path and status, and a
-  `credential issuance:` line for each exchange written. It logs no address,
-  so an address that keeps appearing in the connection count above while the
-  counts rise is the likeliest source: block it. Enrollments above the
-  threshold from many addresses, or any ceiling refusal, mean turning
-  enrollment without a token off.
-- **`alcove-relay-busy-refusals`.** Every connection slot was taken. The
-  registrar's journal names no address, so while the flood lasts, the
-  address holding most connections in the connection count above is the
-  likeliest source: block it. Run the count again with the registrar's own
-  port (`ALCOVE_RELAY_REGISTRAR_PORT`) in place of 443, since a client can
-  reach either. Each connection lasts at most 3 seconds, so once the flood
-  stops the count shows nothing.
-- **`alcove-relay-websocket-pairing-cap-refusals` and
-  `alcove-relay-websocket-upgrade-cap-refusals`.** `journalctl -u
-  alcove-relay-websocket.service --since -1h | grep 'at its pairing cap'`
-  has one line for each minute that held a refusal. The relay sees every
-  connection from `127.0.0.1` and names no exchange and no address, so the
-  connection count above is where an address stands out; the front's
-  journal (`journalctl -u alcove-relay-front.service`) names each address
-  the relay's bound of 8 sockets refused (`limiting connections by zone`).
-  Block an address holding many connections; revoke an exchange known to be
-  its. Refusals with no address standing out are use across many addresses
-  past the cap, which a higher `RELAY_MAX_PAIRINGS` and a larger instance
-  answer, the owner's call.
-- **`alcove-account-estimated-charges`.** The month's cost by usage type:
-  `aws ce get-cost-and-usage --time-period Start=<first of the month>,End=<tomorrow>
-  --granularity MONTHLY --metrics UnblendedCost --group-by
-  Type=DIMENSION,Key=USAGE_TYPE`, from a machine holding the account's
-  credentials. Data transfer out of the instance is the relay's traffic: as
-  for `alcove-relay-network-out`. Anything else is not the relay's.
-- **`alcove-relay-publisher-heartbeat`.** The publisher has sent nothing for
-  two UTC days, so the alarms on the published counts would not fire either.
-  `journalctl -u alcove-relay-metrics.service --since -3days` names the cause
-  on its last lines: CloudWatch refusing the publish (the instance role's
-  permission, or the network), a counters file it cannot read or that is
-  malformed, or no counters file, where the registrar is not running.
-  `systemctl list-timers alcove-relay-metrics.timer` shows whether the timer
-  still runs. After the fix, `systemctl start alcove-relay-metrics.service`
-  runs it once, and the alarm returns to OK at the next day's heartbeat.
-
-The responses:
-
-- **Revoke an exchange.** `revoke-exchange.sh <exchange-id>`
-  ([Per-exchange keys](#per-exchange-keys)). An allocation already open is not
-  cut, so block its client's address too.
-- **Block an address at the 443 front.** Insert a rule that drops its
-  traffic to port 443:
-
-  ```sh
-  iptables -I INPUT -s <address> -p tcp --dport 443 -j DROP
-  ```
-
-  Use `ip6tables` for an IPv6 address. A new connection from it is dropped; an
-  open one gets nothing more through, and the front closes it after at most
-  900 s idle ([The 443 front](#the-443-front), Bounds). The rules last until a
-  reboot. `iptables -L INPUT -n --line-numbers` lists them with their numbers;
-  `iptables -D INPUT <number>` removes one. On a host that has `nft` instead,
-  `nft add rule` into an `input` chain with `ip saddr <address> tcp dport 443
-  drop` does the same, and `nft -a list ruleset` shows the handle that
-  `nft delete rule` takes.
-- **Turn enrollment without a token off.** Set
-  `ALCOVE_RELAY_REGISTRAR_TOKENLESS_ENROLLMENT=off` in `relay.env`, then
-  `systemctl restart alcove-relay-registrar.service`
-  ([The registrar](#the-registrar), Enrollment without a token). A browser run
-  then enrolls nothing and dials without the default relay, by STUN alone,
-  until it is turned back on; rows already enrolled lapse within 70 minutes.
+Open [the playbook](PLAYBOOK.md). It starts with
+`aws/diagnose.sh`, and has what each alarm means, what to do
+about it, and how to undo that.
 
 ## Portability
 
