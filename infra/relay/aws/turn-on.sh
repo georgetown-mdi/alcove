@@ -164,6 +164,8 @@ if [ "$RESTORE" = yes ]; then
 fi
 
 ACTION="start the server"
+# What a failure to ready the alarm leaves behind.
+LEFT="This did not start the server."
 case "$STATE" in
   stopped) ;;
   pending | running)
@@ -176,6 +178,7 @@ case "$STATE" in
     fi
     say "The server is already $STATE, but the one-day alarm reads $ALARM_STATE and would not stop it."
     ACTION="leave the server running"
+    LEFT="The server is still running, and the one-day alarm is not ready to stop it. To stop it yourself, run: aws ec2 stop-instances --instance-ids $INSTANCE"
     ;;
   *) die "the server is $STATE. Nothing was changed. Run this again in a few minutes." ;;
 esac
@@ -194,14 +197,14 @@ say "It allows up to $(traffic "$RAISED") in the following day before the server
 confirm "Set the one-day threshold to $(traffic "$RAISED") and $ACTION?"
 
 set_threshold "$RAISED" \
-  || die "could not change the alarm $DAY_ALARM. This did not start the server. Run this again."
+  || die "could not change the alarm $DAY_ALARM. Run this again. $LEFT"
 
 say "Waiting for the one-day alarm to read OK."
 checks=0
 until [ "$(field "$(alarms)" "$DAY_ALARM" .StateValue)" = OK ]; do
   checks=$((checks + 1))
   [ "$checks" -lt "$OK_CHECKS" ] \
-    || die "the alarm $DAY_ALARM did not read OK within $((OK_CHECKS * OK_CHECK_SECONDS / 60)) minutes, so this did not start the server. The threshold stays at $(traffic "$RAISED"). Run this again; if it fails again, read the alarm's history in the CloudWatch console."
+    || die "the alarm $DAY_ALARM did not read OK within $((OK_CHECKS * OK_CHECK_SECONDS / 60)) minutes. The threshold stays at $(traffic "$RAISED"). Run this again; if it fails again, read the alarm's history in the CloudWatch console. $LEFT"
   sleep "$OK_CHECK_SECONDS"
 done
 

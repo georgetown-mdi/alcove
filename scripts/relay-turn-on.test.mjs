@@ -287,6 +287,7 @@ describe("turn-on.sh", () => {
     expect(result.sleeps).toBeLessThan(100);
     expect(result.stderr).toContain("did not read OK within 10 minutes");
     expect(result.stderr).toContain("Run this again");
+    expect(result.stderr).toContain("did not start the server");
   });
 
   it.each([
@@ -355,6 +356,20 @@ describe("turn-on.sh", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("did not start the server");
     expect(result.names).not.toContain(START);
+  });
+
+  it.each([
+    ["never reads OK", { okAfter: 1_000_000 }],
+    ["cannot be changed", { fails: PUT }],
+  ])("says a running server still runs where the alarm %s", (_, overrides) => {
+    const instances = [{ id: INSTANCE, state: "running" }];
+    const result = run({ args: ["--yes"], instances, ...overrides });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("The server is still running");
+    expect(result.stderr).toContain(
+      `aws ec2 stop-instances --instance-ids ${INSTANCE}`,
+    );
+    expect(result.stderr).not.toContain("did not start the server");
   });
 
   it("puts a running server back under an alarm still in ALARM", () => {

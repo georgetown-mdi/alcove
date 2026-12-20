@@ -265,7 +265,8 @@ Then end the connections it already has open. The block only stalls those:
 ss -K -tn state established dst <address>
 ```
 
-For an IPv6 address, use `ip6tables` in the first two.
+For an IPv6 address, use `ip6tables` in the first two, and write the address in
+the third as `'[<address>]'`, quotes and brackets included.
 
 Never block `127.0.0.1` or the server's own address. The services on the server
 reach each other there, so a block can take all of them down.
