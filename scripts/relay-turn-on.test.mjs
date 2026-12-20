@@ -310,6 +310,27 @@ describe("turn-on.sh", () => {
       { instances: [{ id: "i-1", state: "stopped" }] },
     ],
     [
+      `the actions of the alarm ${DAY} are switched off`,
+      {
+        alarms: [
+          { ...alarm(DAY, 86400, "ALARM"), ActionsEnabled: false },
+          alarm(HOUR, 3600, "OK"),
+        ],
+      },
+    ],
+    [
+      `the alarm ${DAY} has no action that stops the server`,
+      {
+        alarms: [
+          {
+            ...alarm(DAY, 86400, "ALARM"),
+            AlarmActions: ["arn:aws:sns:topic"],
+          },
+          alarm(HOUR, 3600, "OK"),
+        ],
+      },
+    ],
+    [
       "the server is stopping",
       { instances: [{ id: INSTANCE, state: "stopping" }] },
     ],

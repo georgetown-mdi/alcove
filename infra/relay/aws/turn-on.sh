@@ -18,10 +18,11 @@
 # where the server sent traffic in the last hour and that alarm is not already in
 # ALARM.
 #
-# Traffic sent in the minutes before an alarm acts is on top, and CloudWatch can
-# miss it. Measured 2026-12-20 over a private network: a server of this size,
-# flooding at full speed, sent 48.1 GB ($4.33 at $0.09 a GB) before the one-day
-# alarm stopped it, 14.8 GB of it recorded.
+# Traffic sent in the minutes before an alarm acts is on top: about $4 at the
+# relays' own limits, and at the server's full speed $4.33 and $5.01 in two
+# measured runs, or about $18 with the worst timing, by arithmetic. A stopped
+# server's last figures never reach CloudWatch, so the cost printed here can be
+# low (infra/relay/PLAYBOOK.md, What it costs).
 #
 # The declared amount is the one-hour alarm's threshold, which nothing here
 # changes. AWS_PROFILE and AWS_REGION come from the environment. Needs the AWS
@@ -108,6 +109,10 @@ done
 WATCHED="$(field "$ALARMS" "$DAY_ALARM" '(.Dimensions[]? | select(.Name == "InstanceId") | .Value)')"
 [ "$WATCHED" = "$INSTANCE" ] \
   || die "the alarm $DAY_ALARM watches another instance, not the relay, so nothing would stop the server again. Nothing was changed. Apply infra/relay-cloud, then run this again."
+[ "$(field "$ALARMS" "$DAY_ALARM" '(.ActionsEnabled | tostring)')" = true ] \
+  || die "the actions of the alarm $DAY_ALARM are switched off, so nothing would stop the server again. Nothing was changed. Apply infra/relay-cloud, then run this again."
+[ -n "$(field "$ALARMS" "$DAY_ALARM" '(.AlarmActions[]? | select(endswith(":ec2:stop")))')" ] \
+  || die "the alarm $DAY_ALARM has no action that stops the server, so nothing would stop it again. Nothing was changed. Apply infra/relay-cloud, then run this again."
 
 DECLARED="$(field "$ALARMS" "$HOUR_ALARM" '(.Threshold | floor)')"
 CURRENT="$(field "$ALARMS" "$DAY_ALARM" '(.Threshold | floor)')"
@@ -142,7 +147,7 @@ set_threshold() {
   aws cloudwatch put-metric-alarm --cli-input-json "$alarm"
 }
 
-say "Recorded as sent in the last day: $(traffic "$SENT"). After a fast flood the real figure can be several times that."
+say "Recorded as sent in the last day: $(traffic "$SENT"). A stopped server's last figures are never recorded, so the AWS bill can be higher."
 
 if [ "$RESTORE" = yes ]; then
   if [ "$CURRENT" = "$DECLARED" ]; then

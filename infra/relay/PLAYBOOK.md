@@ -3,10 +3,10 @@
 Open this page when a relay alarm email or an AWS abuse notice arrives.
 
 One AWS server runs the relays and the coordination service for the hosted web
-application. It stops itself once it has sent about $1 of traffic in a day. In
-a test, a flood at full speed sent $4 to $5 of traffic before the stop took
-effect ([What it costs](#what-it-costs)). A wrong guess here is cheap, so take
-the time to look before you act.
+application. It stops itself once it has sent about $1 of traffic in a day. The
+stop takes some minutes to act, so a fast flood costs more: about $4 through
+the relays, and at the server's full speed about $18 at worst
+([What it costs](#what-it-costs)). Take the time to look before you act.
 
 ## First five minutes
 
@@ -98,23 +98,27 @@ Traffic out costs $0.09 a GB.
 - **The limit.** Abuse can cost about $1 before the server stops, plus whatever
   it sends in the minutes before the alarm acts. CloudWatch gets the traffic
   figures every five minutes.
-- **A fast flood passes the limit in those minutes.** Measured 2026-12-20 on
-  throwaway servers of this size, each flooding another server over a private
-  network until a one-day alarm at 11 GB stopped it:
-
-  | traffic reports | received from the server before it stopped | at $0.09 a GB | recorded as sent |
-  | --- | --- | --- | --- |
-  | every five minutes, as the relay has | 48.1 GB | $4.33 | 14.8 GB |
-  | every minute | 55.7 GB | $5.01 | 19.7 GB |
-
-  Each flood lasted under two minutes, and the fullest minute carried 34.3 GB,
-  about $3.08. This is one run of each, and the five-minute report happened to
-  come within about a minute of the start. A flood that starts just after a
-  report could run for about five minutes more; that has not been measured.
-- **The recorded figures are too low after a flood.** CloudWatch never got the
-  traffic of the last moments before the stop, as the last column shows.
-  `diagnose.sh` and `turn-on.sh` read those figures, so after a shutoff the
-  real cost can be several times what they print.
+- **What an outsider can make the relays send** is held by their own limits:
+  80 MB a second through coturn
+  ([webrtc-relay-deployment.md](../../docs/notes/webrtc-relay-deployment.md#aggregate-counters-and-the-egress-alarm-proposed))
+  and 48 MB a second through the WebSocket relay
+  ([WEBSOCKET_RELAY.md, Quotas](../../docs/spec/WEBSOCKET_RELAY.md#quotas)).
+  Together that is about 7.7 GB a minute, $0.69, so about $4 in six minutes.
+  This is arithmetic, not a measurement.
+- **The server's full speed is higher.** Reaching it takes someone running code
+  on the host, or a flood of some other kind. Measured 2026-12-20 over a
+  private network, two throwaway servers of this size sent about 34 GB a
+  minute, $3.08. The 11 GB one-day alarm stopped them after about 75 to 80
+  seconds, at 48 GB and 56 GB: $4.33 and $5.01.
+- **The worst timing costs more.** In that test the traffic figures arrived
+  about a minute into the flood. A flood that starts just after a report can
+  run about six minutes first, about $18 at that speed. That is arithmetic:
+  neither that timing nor whether the server holds the speed past 80 seconds
+  has been measured.
+- **The cost lines can read low after a shutoff.** A stopped server's last
+  figures never reach CloudWatch: in that test it recorded 15 GB and 20 GB.
+  `diagnose.sh` and `turn-on.sh` print what it recorded. The AWS bill is the
+  true figure.
 - **After a restart,** `turn-on.sh` allows about $1 more at first, or less where
   the server sent traffic in the last hour, and about $2 in the following day.
 
