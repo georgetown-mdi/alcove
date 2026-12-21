@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 
 import { describe, expect, test, vi } from "vitest";
 import type { Argv } from "yargs";
@@ -1527,6 +1527,53 @@ describe("handler", () => {
     // anchored without a second value on the command line.
     expect(stdout).toContain("is your own signing identity's certificate");
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+  });
+
+  describe("an identity file named with a .. through a missing folder", () => {
+    const throughMissing = (identityPath: string): string =>
+      `${dirname(identityPath)}${sep}gone${sep}..${sep}${basename(identityPath)}`;
+
+    test("--identity-file anchors where the named path resolves", async () => {
+      const { signedPath, identityPath, pin } = await exchangeArtifacts();
+      const named = throughMissing(identityPath);
+      const { stdout, exits } = await runVerify({
+        record: signedPath,
+        "partner-fingerprint": pin,
+        "identity-file": named,
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("is your own signing identity's certificate");
+      expect(fs.existsSync(join(dirname(identityPath), "gone"))).toBe(false);
+    });
+
+    test("--identity-file that resolves to nothing names the resolved path", async () => {
+      const { signedPath, pin } = await exchangeArtifacts();
+      const folder = tmp();
+      const { stderr, exits } = await runVerify({
+        record: signedPath,
+        "partner-fingerprint": pin,
+        "identity-file": `${folder}${sep}gone${sep}..${sep}absent.json`,
+      });
+      expect(exits).toEqual([64]);
+      expect(stderr).toContain(
+        `which resolves to ${join(fs.realpathSync(folder), "absent.json")}`,
+      );
+    });
+
+    test("the configuration's identity_file anchors where the named path resolves", async () => {
+      const { recordPath, signedPath, identityPath, pin } =
+        await exchangeArtifacts();
+      const { stdout, exits } = await runVerify({
+        record: recordPath,
+        "signed-record": signedPath,
+        "config-file": writeYaml(
+          `signing:\n  mode: certificate\n  partner_fingerprint: ${pin}\n` +
+            `  identity_file: ${JSON.stringify(throughMissing(identityPath))}\n`,
+        ),
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain("is your own signing identity's certificate");
+    });
   });
 
   test("a configured identity file that does not exist warns instead of vanishing", async () => {

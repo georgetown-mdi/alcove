@@ -78,6 +78,8 @@ import {
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import {
   locateOwnSigningIdentity,
+  namedIdentityFile,
+  resolveNamedFile,
   signingIdentitySourceWords,
   warnOfSigningIdentityLocation,
 } from "../signingIdentityLocation";
@@ -2364,6 +2366,8 @@ function identityFileOrigin(
  */
 function acceptWrongNameRefusal(params: {
   identityFile: string;
+  /** The file `identityFile` resolves to, where it is not the file it names. */
+  resolvedFile?: string;
   namedBy: IdentityFileNamedBy;
   boundName: string;
   termsIdentity: string;
@@ -2372,6 +2376,7 @@ function acceptWrongNameRefusal(params: {
 }): UsageError {
   const { identityFile, namedBy, boundName, termsIdentity, configPath } =
     params;
+  const file = namedIdentityFile(identityFile, params.resolvedFile);
   const create = `create an identity for "${termsIdentity}" at another path with the command below, with PATH replaced by that path, and name that path in ${identityFileSetting(namedBy)}`;
   const origin = identityFileOrigin(namedBy, configPath);
   const stateName = params.keptConfiguration
@@ -2382,12 +2387,8 @@ function acceptWrongNameRefusal(params: {
   const unstatable = reasonTermsCannotStateIdentity(boundName);
   const message =
     unstatable === undefined
-      ? messageWithOperatorText`the signing identity file ${operatorSuppliedText(
-          identityFile,
-        )}, ${origin}, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse its certificate and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
-      : messageWithOperatorText`the signing identity file ${operatorSuppliedText(
-          identityFile,
-        )}, ${origin}, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse its certificate and nothing was written. To proceed, ${create}.`;
+      ? messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to the name "${boundName}", but your name in these terms is "${termsIdentity}", so your partner would refuse its certificate and nothing was written. If "${boundName}" is your name in these terms, ${stateName} and run this command again; otherwise ${create}.`
+      : messageWithOperatorText`the signing identity file ${file}, ${origin}, is bound to a name linkage terms cannot hold (${unstatable}), so your partner would refuse its certificate and nothing was written. To proceed, ${create}.`;
   return withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
@@ -2524,7 +2525,7 @@ async function acceptSigningIdentity(params: {
     keptIdentityFile ??
     pathToWriteInConfigFile(configPath, "--identity-file", identityFile)
       .written;
-  const identityPath = expandTilde(identityFile);
+  const identityPath = resolveNamedFile(expandTilde(identityFile));
   const identity = await loadAcceptSigningIdentity({
     identityPath,
     shownFile: identityFile,
@@ -2693,6 +2694,7 @@ async function loadAcceptSigningIdentity(params: {
       if (certificateAuthorizesIdentity(certificate, termsIdentity)) return;
       throw acceptWrongNameRefusal({
         identityFile: shownFile,
+        resolvedFile: params.identityPath,
         namedBy,
         boundName: certificate.identity,
         termsIdentity,
@@ -2702,8 +2704,9 @@ async function loadAcceptSigningIdentity(params: {
     },
   );
   if (identity !== undefined) return identity;
-  const message = messageWithOperatorText`no signing identity file is at ${operatorSuppliedText(
+  const message = messageWithOperatorText`no signing identity file is at ${namedIdentityFile(
     shownFile,
+    params.identityPath,
   )}, ${identityFileOrigin(namedBy, configPath)}, so nothing was written. Create one there with the command below, then run this command again.`;
   throw withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),

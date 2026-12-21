@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -7,7 +7,7 @@ import {
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/cli-contract/signing-identity-location";
 import type {
-  SigningIdentityLocation,
+  SigningIdentityLocation as ContractSigningIdentityLocation,
   SigningIdentityLocationInput,
   SigningIdentitySource,
   SigningIdentityUnavailable,
@@ -18,17 +18,29 @@ import {
   operatorSuppliedText,
   UsageError,
 } from "@alcove/core";
+import type { MessageWithOperatorText } from "@alcove/core";
 
 import { expandTilde } from "./fileUtils";
 import { configFileArgument, shownPath } from "./util/commandLine";
 import { withCommandsToCopy } from "./util/exit";
+
+const PATH_SEPARATORS = path.sep === "\\" ? /[\\/]+/ : /\/+/;
 
 // The CLI's side of the shared rule for where the signing identity is
 // (@alcove/cli-contract/signing-identity-location): the words a run uses to
 // name the file it signs with, and the warnings and refusals a default
 // location brings.
 
-export type { SigningIdentityLocation, SigningIdentityUnavailable };
+export type { SigningIdentityUnavailable };
+
+/**
+ * Where the signing identity is. A path the operator named is already
+ * resolved by {@link locateOwnSigningIdentity}, and `namedAs` holds it as the
+ * operator wrote it where that differs.
+ */
+export type SigningIdentityLocation = ContractSigningIdentityLocation & {
+  namedAs?: string;
+};
 
 /**
  * What the operator reads about signing when an identity is first made: what
@@ -66,7 +78,9 @@ export function isDefaultLocation(location: SigningIdentityLocation): boolean {
  * This party's signing identity location: `--identity-file` (`flag`, a `~`
  * expanded), else `signing.identity_file` (`configured`, already resolved
  * against the configuration's folder), else a default one, with `configFile`
- * the configuration in use.
+ * the configuration in use. A named path is resolved here, through the links
+ * and `..` of its folders, so every command reads and writes the one place it
+ * names. A link at the file's own name stays as named.
  */
 export function locateOwnSigningIdentity(params: {
   flag?: string | undefined;
@@ -74,7 +88,7 @@ export function locateOwnSigningIdentity(params: {
   configFile?: string | undefined;
   environment?: SigningIdentityLocationInput["environment"];
 }): SigningIdentityLocation | SigningIdentityUnavailable {
-  return locateSigningIdentity({
+  const located = locateSigningIdentity({
     ...(params.flag !== undefined && { flagPath: expandTilde(params.flag) }),
     ...(params.configured !== undefined && {
       configuredPath: expandTilde(params.configured),
@@ -84,6 +98,15 @@ export function locateOwnSigningIdentity(params: {
       environment: params.environment,
     }),
   });
+  if (
+    located.kind !== "located" ||
+    (located.source !== "flag" && located.source !== "configuration")
+  )
+    return located;
+  const resolved = resolveNamedFile(located.path);
+  return resolved === located.path
+    ? located
+    : { ...located, path: resolved, namedAs: located.path };
 }
 
 /** The line a signing run logs before it connects, naming the file. */
@@ -199,10 +222,70 @@ export function identityInSharedFolderError(
 }
 
 /**
+ * `named` with its links followed and its `..` applied the way the operating
+ * system reads it: the deepest existing part of the path is resolved through
+ * its links, and what follows it, which names nothing yet, has its `.`, `..`
+ * and repeated separators applied as written.
+ */
+export function resolveNamedPath(named: string): string {
+  const absolute = path.isAbsolute(named) ? named : path.resolve(named);
+  const { root } = path.parse(absolute);
+  const parts = absolute
+    .slice(root.length)
+    .split(PATH_SEPARATORS)
+    .filter((part) => part !== "" && part !== ".");
+  for (let existing = parts.length; existing >= 0; existing -= 1) {
+    let base: string;
+    try {
+      base = realpathSync(root + parts.slice(0, existing).join(path.sep));
+    } catch {
+      continue;
+    }
+    return parts
+      .slice(existing)
+      .reduce(
+        (resolved, part) =>
+          part === ".." ? path.dirname(resolved) : path.join(resolved, part),
+        base,
+      );
+  }
+  return path.resolve(named);
+}
+
+/**
+ * `named` with the folder it is in resolved by {@link resolveNamedPath} and
+ * its own name kept, so a link at the identity file stays a link. Every
+ * command that opens a path the operator named for a signing identity opens
+ * this.
+ */
+export function resolveNamedFile(named: string): string {
+  const name = path.basename(named);
+  if (name === "" || name === "." || name === "..")
+    return resolveNamedPath(named);
+  return path.join(resolveNamedPath(path.dirname(named)), name);
+}
+
+/**
+ * A signing identity file as a message names it: `typed`, as the operator
+ * wrote it, and where `resolved` ({@link resolveNamedFile}) is another file
+ * than `typed` writes, where it resolves to.
+ */
+export function namedIdentityFile(
+  typed: string,
+  resolved: string | undefined,
+): MessageWithOperatorText {
+  const expanded = expandTilde(typed);
+  return resolved === undefined ||
+    resolved === (path.isAbsolute(expanded) ? expanded : path.resolve(expanded))
+    ? messageWithOperatorText`${operatorSuppliedText(typed)}`
+    : messageWithOperatorText`${operatorSuppliedText(typed)} (which resolves to ${operatorSuppliedText(resolved)})`;
+}
+
+/**
  * The image's signing folder, where `location` is a path the operator named
- * that lies under it while nothing is mounted there; `undefined` otherwise,
- * and always outside the image. Both paths are compared after resolving `.`,
- * `..` and repeated separators.
+ * that is the folder or lies under it while nothing is mounted there;
+ * `undefined` otherwise, and always outside the image. Both paths are compared
+ * after {@link resolveNamedPath}.
  */
 export function unmountedSigningFolderHolding(
   location: SigningIdentityLocation,
@@ -220,11 +303,10 @@ export function unmountedSigningFolderHolding(
     // Nothing is there, which is the case this looks for.
   }
   const relative = path.relative(
-    path.resolve(folder.folder),
-    path.resolve(location.path),
+    resolveNamedPath(folder.folder),
+    resolveNamedPath(location.path),
   );
-  return relative !== "" &&
-    relative !== ".." &&
+  return relative !== ".." &&
     !relative.startsWith(`..${path.sep}`) &&
     !path.isAbsolute(relative)
     ? folder.folder
@@ -240,9 +322,15 @@ export function identityInUnmountedFolderError(
   location: SigningIdentityLocation,
   unmountedFolder: string,
 ): UsageError {
+  const named = location.namedAs ?? location.path;
+  const resolved = resolveNamedPath(location.path);
   const message = messageWithOperatorText`your signing identity would be written at ${operatorSuppliedText(
-    location.path,
-  )}, under ${operatorSuppliedText(
+    named,
+  )}${
+    named === resolved
+      ? ""
+      : messageWithOperatorText`, which resolves to ${operatorSuppliedText(resolved)}`
+  }, under ${operatorSuppliedText(
     unmountedFolder,
   )} where nothing is mounted, so it would be kept inside the container and lost when the container is removed; nothing was written. Mount a folder at ${operatorSuppliedText(
     unmountedFolder,

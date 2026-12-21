@@ -1847,6 +1847,46 @@ describe("alcove accept over a kept configuration and its key file", () => {
       });
     });
 
+    test("--identity-file named with a .. through a missing folder is read where it resolves", async () => {
+      const identityFile = path.join(dir, "signing-identity.json");
+      saveSigningIdentity(
+        identityFile,
+        await generateSigningIdentity("Agency B"),
+      );
+      const files = keptFiles();
+      const { exitCalls, stderr } = await accept(
+        files,
+        signingToken(),
+        "yes",
+        { url: "sftp://sftp.example.org/drop", input: inputFile() },
+        {
+          "identity-file": `${dir}${path.sep}gone${path.sep}..${path.sep}signing-identity.json`,
+        },
+      );
+      expect(exitCalls).toEqual([]);
+      expect(stderr).not.toContain("no signing identity file is at");
+      expect(runExchangeMock).toHaveBeenCalledTimes(1);
+      expect(fs.existsSync(path.join(dir, "gone"))).toBe(false);
+    });
+
+    test("a missing --identity-file named through a missing folder is refused naming where it resolves", async () => {
+      const files = keptFiles();
+      const named = `${dir}${path.sep}gone${path.sep}..${path.sep}absent.json`;
+      const { exitCalls, stderr } = await accept(
+        files,
+        signingToken(),
+        "yes",
+        { url: "sftp://sftp.example.org/drop", input: inputFile() },
+        { "identity-file": named },
+      );
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain(
+        `no signing identity file is at ${named} (which resolves to ` +
+          `${path.join(fs.realpathSync(dir), "absent.json")}), the path --identity-file names`,
+      );
+      expect(runExchangeMock).not.toHaveBeenCalled();
+    });
+
     /**
      * Kept files whose configuration states `signing.identity_file:
      * signing-identity.json` against its own folder, `dir`, with an identity

@@ -168,7 +168,7 @@ test("the not-found refusal names a relative path as written beside the absolute
       "gone/../id.json",
     ),
   ).rejects.toThrow(
-    `found at ${identityFile}, the path signing.identity_file 'gone/../id.json' names`,
+    `found at ${path.join(fs.realpathSync(dir), "id.json")}, the path signing.identity_file 'gone/../id.json' names`,
   );
 });
 
