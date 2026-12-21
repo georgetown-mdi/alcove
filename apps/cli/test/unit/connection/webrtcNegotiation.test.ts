@@ -3164,6 +3164,99 @@ test("the channel-open ceiling on an attempt another follows reports a path fail
   expect(await settlementOf(session)).toBe("waiting");
 });
 
+test("a peer connection that fails on an attempt another follows starts the next attempt, as the acceptor", async () => {
+  captureDiagnostics();
+  const failures: Array<WebRtcPathFailure> = [];
+  const reasons: Array<AttemptStartReason> = [];
+  holdAttemptClock();
+  const { sockets, peers, session } = await startRendezvous({
+    role: "acceptor",
+    attemptMs: ONE_MINUTE_MS,
+    rendezvousTimeoutMs: TEN_MINUTES_MS,
+    onPathFailed: (failure) => failures.push(failure),
+    attemptIceServers: recordingAttemptIceServers(reasons),
+  });
+  peers[0].failConnection();
+  await settleRegistration(sockets, 2);
+  expect(failures).toEqual(["connection-failed"]);
+  expect(reasons).toEqual([{ kind: "channel-not-opened" }]);
+  expect(peers).toHaveLength(2);
+  expect(peers[0].closeCalls).toBe(1);
+  expect(await settlementOf(session)).toBe("waiting");
+});
+
+test("a channel that closes unopened while a failed connection is diagnosed does not end the wait", async () => {
+  captureDiagnostics();
+  holdAttemptClock();
+  const { sockets, peers, session } = await startRendezvous({
+    role: "acceptor",
+    attemptMs: ONE_MINUTE_MS,
+    rendezvousTimeoutMs: TEN_MINUTES_MS,
+  });
+  peers[0].failConnection();
+  peers[0].channels[0].onclose?.();
+  await settleRegistration(sockets, 2);
+  expect(peers).toHaveLength(2);
+  expect(await settlementOf(session)).toBe("waiting");
+});
+
+test("a channel that closes unopened while the last attempt's failed connection is diagnosed fails with the diagnosis", async () => {
+  const { peer, session } = await startRendezvous({
+    role: "acceptor",
+    rendezvousTimeoutMs: 2_000,
+  });
+  const failed = expect(session).rejects.toThrow("no network path");
+  peer.failConnection();
+  peer.channels[0].onclose?.();
+  await failed;
+});
+
+test("a peer connection that fails on an attempt another follows starts the next attempt, as the inviter", async () => {
+  captureDiagnostics();
+  const failures: Array<WebRtcPathFailure> = [];
+  const reasons: Array<AttemptStartReason> = [];
+  holdAttemptClock();
+  const { socket, sockets, peers, session, acceptorId } = await startRendezvous(
+    {
+      role: "inviter",
+      attemptMs: ONE_MINUTE_MS,
+      rendezvousTimeoutMs: TEN_MINUTES_MS,
+      onPathFailed: (failure) => failures.push(failure),
+      attemptIceServers: recordingAttemptIceServers(reasons),
+    },
+  );
+  offer(socket, acceptorId, "dc_gone");
+  await waitFor(
+    () => socket.ofType(BROKER_MESSAGE.answer).length === 1,
+    NEGOTIATION_POLL,
+  );
+  peers[0].failConnection();
+  await settleRegistration(sockets, 2);
+  expect(failures).toEqual(["connection-failed"]);
+  expect(reasons).toEqual([{ kind: "channel-not-opened" }]);
+  expect(peers).toHaveLength(2);
+  expect(peers[0].closeCalls).toBe(1);
+  expect(await settlementOf(session)).toBe("waiting");
+});
+
+test("a peer connection that fails on the last attempt fails the wait with the diagnosis, as the inviter", async () => {
+  const failures: Array<WebRtcPathFailure> = [];
+  const { socket, sockets, peer, session, acceptorId } = await startRendezvous({
+    role: "inviter",
+    rendezvousTimeoutMs: 2_000,
+    onPathFailed: (failure) => failures.push(failure),
+  });
+  offer(socket, acceptorId, "dc_gone");
+  await waitFor(
+    () => socket.ofType(BROKER_MESSAGE.answer).length === 1,
+    NEGOTIATION_POLL,
+  );
+  peer.failConnection();
+  await expect(session).rejects.toThrow("no network path");
+  expect(failures).toEqual(["connection-failed"]);
+  expect(sockets).toHaveLength(1);
+});
+
 test("a first registration the coordination server drops reports a path failure", async () => {
   const failures: Array<WebRtcPathFailure> = [];
   const { socket, session } = await startRendezvous({
