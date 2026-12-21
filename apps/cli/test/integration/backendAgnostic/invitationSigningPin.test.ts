@@ -417,7 +417,7 @@ test(
       "To create a signing identity and sign, run:",
     );
     expect(accept.stderr).toContain(
-      `alcove exchange --config-file ${path.join(work, "b.yaml")} ` +
+      `alcove exchange --config-file=${path.join(work, "b.yaml")} ` +
         `--key-file ${path.join(work, "b.key")} INPUT_FILE`,
     );
     expect(resultFilesIn(path.join(work, "b-out"))).toEqual([]);
