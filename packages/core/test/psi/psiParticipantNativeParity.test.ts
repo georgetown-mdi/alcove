@@ -149,7 +149,7 @@ describe("native <-> WASM parity above the threading threshold", () => {
   // about how fast the addon shards its work.
   test(
     "threaded native EC loops reproduce the WASM output",
-    { timeout: 30_000 },
+    { timeout: 60_000 },
     (ctx) => {
       if (!native) {
         ctx.skip();

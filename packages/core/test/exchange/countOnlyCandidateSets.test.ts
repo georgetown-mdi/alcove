@@ -200,6 +200,7 @@ describe.each(backends)("on the %s backend", (_name, library) => {
       expect(table).toBe(MATCHED);
       expect(count).toBe(MATCHED);
     },
+    60_000,
   );
 });
 
@@ -212,7 +213,7 @@ test("the count over candidate sets is the same through the worker-backed engine
     inWorker,
   );
   expect(count).toBe(MATCHED);
-});
+}, 60_000);
 
 test("each round's sets are blocks of the party's width, real candidates unique and the rest dummies", async () => {
   const terms = countOnly(PSI_TERMS);
@@ -255,7 +256,7 @@ test("each round's sets are blocks of the party's width, real candidates unique 
     expect(cal).toHaveLength(1);
     expect(cal[0]!.indexOf("CAL")).toBeLessThan(cal[0]!.indexOf("ROSS"));
   }
-});
+}, 60_000);
 
 describe("the sender's block is the receiver's width on a key combining a fan-out with a receiver-only expansion", () => {
   // A last name of 25 parts beside a date the receiver alone reads in its

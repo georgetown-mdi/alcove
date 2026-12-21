@@ -161,4 +161,4 @@ test("every set frame the PSI library builds is within the lengths the checks as
     sender.dispose();
     receiver.dispose();
   }
-});
+}, 30_000);

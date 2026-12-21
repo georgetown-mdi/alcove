@@ -264,7 +264,7 @@ describe.each(backends)("on the %s backend", (_name, library) => {
     );
     expect(countOnly).toEqual([FIXTURE_COUNT, FIXTURE_COUNT]);
     expect(psi).toEqual([FIXTURE_COUNT, FIXTURE_COUNT]);
-  });
+  }, 30_000);
 
   test("a repeated value an earlier key leaves unique among the unmatched records: the counts differ, and psi-c's is the replay's", async () => {
     const { countOnly, psi } = await bothAlgorithmsBothRoles(

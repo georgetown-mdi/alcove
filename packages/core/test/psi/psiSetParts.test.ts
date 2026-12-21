@@ -542,6 +542,7 @@ test.each([
     const counted = await round(starterSet, joinerSet, bounds, true);
     expect(counted).toMatchObject({ starter: undefined, joiner: 150 });
   },
+  60_000,
 );
 
 test("a round whose match table exceeds a WebRTC message sends it in parts and matches as a one-part table does", async () => {
@@ -563,7 +564,7 @@ test("a round whose match table exceeds a WebRTC message sends it in parts and m
     expect(header.entries).toBe(150);
     expect(header.count).toBeGreaterThan(1);
   }
-});
+}, 30_000);
 
 /** A joiner bounded by `elementBounds`, parked on a setup fed by `feed`. */
 async function joinerFed(

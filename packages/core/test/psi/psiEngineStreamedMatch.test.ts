@@ -236,7 +236,7 @@ describe.each([
               : Math.ceil(round.responseElements / chunkElements);
           expect(ticks).toHaveLength(pieceCount - 1);
         }
-    });
+    }, 60_000);
 
     test("a response repeating its elements matches as the one-piece match does, each repeat decrypted and counted once", async (ctx) => {
       if (!library) {

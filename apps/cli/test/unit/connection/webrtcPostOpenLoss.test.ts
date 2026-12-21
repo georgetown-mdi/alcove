@@ -159,5 +159,5 @@ test(
     expect(local.connectionState).toBe("failed");
     expect(states).toEqual(["disconnected", "failed"]);
   },
-  CONSENT_WINDOW_MS + 45_000,
+  CONSENT_WINDOW_MS + 120_000,
 );

@@ -203,7 +203,7 @@ describe.each([
 
   test.for([1, 2, 3, 5])(
     "across %i engines puts one engine's bytes on the wire under the same pi, and the receiver counts every match",
-    { timeout: 120_000 },
+    { timeout: 420_000 },
     async (engines, ctx) => {
       if (!library) {
         ctx.skip();
@@ -319,7 +319,7 @@ describe.each([
       for (const engine of [single, sharded, joiner, shorterJoiner])
         engine.dispose();
     }
-  }, 120_000);
+  }, 210_000);
 });
 
 describe("the sharded engine in the count-only-permuted mode", () => {

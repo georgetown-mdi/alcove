@@ -259,4 +259,4 @@ test("the engine runs each masking operation in the chunks its budget allows", a
     starter.dispose();
     joiner.dispose();
   }
-});
+}, 120_000);

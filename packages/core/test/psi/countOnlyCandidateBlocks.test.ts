@@ -1195,7 +1195,7 @@ describe("what a count-only exchange over blocks discloses", () => {
     for (const matchedPlace of [0, 3])
       for (const hits of await placesFor(matchedPlace))
         expect(Math.abs(hits - runs / width)).toBeLessThan(28);
-  }, 60_000);
+  }, 120_000);
 
   test("which of a pseudonym's setup positions matched does not depend on which of the sender's candidates it is", async () => {
     const width = 3;

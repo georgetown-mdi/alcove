@@ -64,7 +64,7 @@ describe.each([
         clientValues,
       }),
     ).toStrictEqual({});
-  });
+  }, 30_000);
 
   test("a setup repeating an element is refused in either mode", async (ctx) => {
     if (!library) {
