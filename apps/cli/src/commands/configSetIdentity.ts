@@ -6,7 +6,7 @@ import {
   sanitizeErrorForDisplay,
   UsageError,
 } from "@alcove/core";
-import type { OwnCertificateFingerprints } from "@alcove/core";
+import type { CertificateBody, OwnCertificateFingerprints } from "@alcove/core";
 
 import {
   pathsNameOneFile,
@@ -53,24 +53,41 @@ async function settle(
   }
 }
 
+/** What reading the signing identity file `--identity-file` names found. */
+export type GivenIdentityRead =
+  | Exclude<IdentityRead, { kind: "found" }>
+  | {
+      kind: "found";
+      fingerprints: OwnCertificateFingerprints;
+      certificate: CertificateBody;
+    };
+
 /**
  * The identity at `given`, a path on the command line, loaded as a run that
  * signs with it loads it, its private keys included.
  */
-export function readGivenIdentity(given: string): Promise<IdentityRead> {
-  return settle(async () => {
+export async function readGivenIdentity(
+  given: string,
+): Promise<GivenIdentityRead> {
+  try {
     const loaded = await loadSigningIdentityFile(expandTilde(given));
-    if (loaded === undefined) return undefined;
+    if (loaded === undefined) return { kind: "missing" };
     const { certificate, succession } = loaded.identity;
     return {
-      certificate: await computeCertificateFingerprint(certificate),
-      ...(succession !== undefined && {
-        predecessor: await computeCertificateFingerprint(
-          succession.certificate,
-        ),
-      }),
+      kind: "found",
+      fingerprints: {
+        certificate: await computeCertificateFingerprint(certificate),
+        ...(succession !== undefined && {
+          predecessor: await computeCertificateFingerprint(
+            succession.certificate,
+          ),
+        }),
+      },
+      certificate,
     };
-  });
+  } catch (error) {
+    return { kind: "refused", error };
+  }
 }
 
 /**
@@ -150,15 +167,19 @@ export async function identityFileChangeNotice(params: {
   );
   let now: string;
   let afterRead: IdentityRead;
+  let nowUnusable: string | undefined;
   if (after !== undefined) {
     now = `${IDENTITY_FILE_SETTING} now names ${shownPath(after)}`;
     afterRead = params.afterRead ?? (await readGivenIdentity(after));
   } else {
     const location = locateOwnSigningIdentity({ configFile: configPath });
     if (location.kind === "unavailable") {
-      now =
-        "the configuration names no signing identity file, and no default " +
-        "location can hold one";
+      now = `${IDENTITY_FILE_SETTING} is removed`;
+      nowUnusable =
+        `${now}, and there is no default location for a signing identity, ` +
+        "so a signed exchange cannot run until you name an identity file " +
+        `with alcove config set${configFileArgument(configPath)} ` +
+        "--identity-file PATH.";
       afterRead = { kind: "missing" };
     } else {
       now =
@@ -176,7 +197,9 @@ export async function identityFileChangeNotice(params: {
       : "the fingerprint of the identity it named before";
   const consequence =
     `A partner who pinned ${pinned} refuses your signed exchanges until ` +
-    "they accept a new invitation you create with alcove invite.";
+    "they check your new fingerprint with you and trust it on their side " +
+    "with alcove config set --partner-fingerprint, or accept a new " +
+    "invitation you create with alcove invite.";
   if (beforeRead.kind === "found" && afterRead.kind === "found") {
     if (sameIdentity(beforeRead.fingerprints, afterRead.fingerprints))
       return undefined;
@@ -188,11 +211,12 @@ export async function identityFileChangeNotice(params: {
     );
   }
   const nowFound =
-    afterRead.kind === "found"
+    nowUnusable ??
+    (afterRead.kind === "found"
       ? `${now}, fingerprint ${afterRead.fingerprints.certificate}.`
       : afterRead.kind === "missing"
         ? `${now}, where there is no signing identity yet.`
-        : `${now}, where the signing identity ${unreadReason(afterRead)}.`;
+        : `${now}, where the signing identity ${unreadReason(afterRead)}.`);
   const beforeLost =
     beforeRead.kind === "found"
       ? ""

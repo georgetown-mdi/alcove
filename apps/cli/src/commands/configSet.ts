@@ -51,6 +51,7 @@ import {
   warnConnectionPerPollShortInterval,
   warnLowPollingFrequency,
 } from "../optionDefinitions";
+import { warnOnIdentityDivergence } from "../signingIdentityDivergence";
 import { runOrExit } from "../util/exit";
 import {
   csvDelimiterFlag,
@@ -813,7 +814,9 @@ export function builder(cmd: Argv): Argv {
             "the flag without its dashes, or the KEY. --identity-file in\n" +
             "place of a stated signing identity file must name an identity\n" +
             "that loads, and a different identity is warned of: a partner\n" +
-            "who pinned the old one refuses your signed exchanges.\n" +
+            "who pinned the old one refuses your signed exchanges until\n" +
+            "they trust the new fingerprint with 'alcove config set\n" +
+            "--partner-fingerprint'.\n" +
             "--terms-file replaces whole terms blocks. The --vault flags\n" +
             "write the key_store block, which keeps the shared secret in\n" +
             "Vault, and --unset key_store removes it; 'alcove config\n" +
@@ -952,6 +955,12 @@ export async function handler(argv: Arguments): Promise<void> {
         });
         if (notice !== undefined) log.warn(notice);
       }
+      if (identityChange !== undefined && givenIdentity?.kind === "found")
+        warnOnIdentityDivergence(
+          givenIdentity.certificate,
+          spec.linkageTerms.identity,
+          log,
+        );
       const keyStoreNotice = keyStoreChangeNotice(
         before.keyStore,
         spec.keyStore,

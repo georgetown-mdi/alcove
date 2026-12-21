@@ -1917,10 +1917,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       "--identity-file over a configuration naming another file prints the config set command, which reaches a shell whole for a path with %s",
       async (_case, name) => {
         const input = writeInput();
-        const options = await keptSigningConfiguration(
-          input,
-          await writeSigningIdentity(),
-        );
+        const configured = await writeSigningIdentity();
+        const options = await keptSigningConfiguration(input, configured);
         const flagged = await writeSigningIdentity(
           "Agency B",
           path.join(dir, name),
@@ -1934,8 +1932,13 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           ),
         );
         expect(stderr).toContain(
-          "To sign with the identity --identity-file names instead, run " +
-            "this once it finishes:\n" +
+          `If this acceptance runs the exchange, it signs with ${configured}, ` +
+            "and your partner pins that identity. To sign with the identity " +
+            "--identity-file names after that, run the command below once " +
+            "this acceptance finishes; your partner then refuses your signed " +
+            "exchanges until they check your new fingerprint with you and " +
+            "trust it on their side with alcove config set " +
+            "--partner-fingerprint:\n" +
             `  alcove config set --config-file ${pathAsShellWord(options.configFile)} ` +
             `--identity-file ${pathAsShellWord(flagged)}\n`,
         );
@@ -1972,6 +1975,34 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         expect(path.resolve(dir, written)).toBe(flagged);
       },
     );
+
+    test("--identity-file over a configuration naming another file, under --no-run, prints the config set command with no pin clause", async () => {
+      const input = writeInput();
+      const options = await keptSigningConfiguration(
+        input,
+        await writeSigningIdentity(),
+      );
+      const flagged = await writeSigningIdentity(
+        "Agency B",
+        path.join(dir, "flagged.json"),
+      );
+      const stderr = await runHandler(
+        keptArgv(
+          options,
+          await encodeInvitation(signingToken(undefined, [REQUESTED])),
+          input,
+          { "identity-file": flagged, run: false },
+        ),
+      );
+      expect(stderr).toContain(
+        "which it keeps. To sign with the identity --identity-file names " +
+          "instead, run this once it finishes:\n" +
+          `  alcove config set --config-file ${pathAsShellWord(options.configFile)} ` +
+          `--identity-file ${pathAsShellWord(flagged)}\n`,
+      );
+      expect(stderr).not.toContain("partner-fingerprint");
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    });
 
     test.each([
       {

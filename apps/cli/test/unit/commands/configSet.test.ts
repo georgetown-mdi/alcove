@@ -792,7 +792,10 @@ describe("signing.identity_file", () => {
   });
 
   describe("in place of the file the configuration names", () => {
-    const PIN_BROKEN = "refuses your signed exchanges until they accept a new";
+    const PIN_BROKEN =
+      "refuses your signed exchanges until they check your new fingerprint " +
+      "with you and trust it on their side with alcove config set " +
+      "--partner-fingerprint, or accept a new";
 
     /** A configuration naming `stated` as its signing identity file. */
     function seedNaming(stated: string): string {
@@ -867,6 +870,41 @@ describe("signing.identity_file", () => {
           `${oldFingerprint} ${PIN_BROKEN} invitation you create with ` +
           "alcove invite.",
       );
+      expect(stderr).not.toContain("linkage_terms.identity");
+    });
+
+    test("an identity bound to a name other than linkage_terms.identity is written with a warning", async () => {
+      const old = path.join(dir, "old.json");
+      const other = path.join(dir, "other.json");
+      await identityAt(old);
+      await identityAt(other, await generateSigningIdentity("Agency B"));
+      seedNaming(old);
+      const { exit, stderr } = await runSet(["--identity-file", other]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(other);
+      expect(stderr).toContain(
+        'the signing identity is bound to "Agency B", which differs from ' +
+          'linkage_terms.identity "Test Party" in the config. Your partner ' +
+          "verifies a receipt against the identity in the agreed terms, so " +
+          "they will reject a receipt signed under this certificate, and an " +
+          "exchange configured this way is refused before it runs. Set " +
+          "linkage_terms.identity to the name the identity is bound to, or " +
+          "create a new identity",
+      );
+    });
+
+    test("an identity bound to another name is written with the warning where the file named none", async () => {
+      const other = path.join(dir, "other.json");
+      await identityAt(other, await generateSigningIdentity("Agency B"));
+      seed(`${FILEDROP}signing:\n  mode: certificate\n`);
+      const { exit, stderr } = await runSet(["--identity-file", other]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(other);
+      expect(stderr).toContain(
+        'the signing identity is bound to "Agency B", which differs from ' +
+          'linkage_terms.identity "Test Party"',
+      );
+      expect(stderr).not.toContain(PIN_BROKEN);
     });
 
     test("an identity named before that is not there is replaced with the notice", async () => {
