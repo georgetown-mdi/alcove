@@ -65,6 +65,7 @@ a restatement.
 | [linkage-rule-grounding.md](linkage-rule-grounding.md) | The rationale behind the linkage rules | built |
 | [lockless-rendezvous-barrier.md](lockless-rendezvous-barrier.md) | An asymmetric rendezvous barrier | withdrawn |
 | [managed-exchange-design.md](managed-exchange-design.md) | The recurring web exchange's design | built |
+| [native-install.md](native-install.md) | A native install of the CLI and console beside the container | open |
 | [one-sided-disclosure.md](one-sided-disclosure.md) | One-sided linkage disclosure | built |
 | [one-sided-fuzzy-expansion.md](one-sided-fuzzy-expansion.md) | Which party expands fuzzy variants | built |
 | [operator-message-control-characters.md](operator-message-control-characters.md) | Control characters in an operator-facing message | built |

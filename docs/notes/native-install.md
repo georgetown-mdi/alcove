@@ -1,0 +1,351 @@
+---
+title: "A Native Install Beside the Container"
+---
+
+# A native install of the CLI and console beside the container
+
+_Status: open. This note designs a native installable Alcove, the full CLI and the console installed without a container, offered caveat emptor beside the container image, which stays the recommended default.
+It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
+The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
+The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
+Nothing is built.
+See [docs/notes/README.md](README.md)._
+
+## The request
+
+Some agencies the project has worked with want an easier way to run Alcove than Docker.
+The owner, 2026-12-21, verbatim: "We're willing to give up on hardening, but as caveat-emptor option. I personally wouldn't recommend new agencies use it, but some we've developed trust with are looking for an easier option. I think we would want to maximize convenience. It should go without saying that the container version will be the recommended, default option."
+
+So the goals, in order:
+
+- The container image stays the recommended default, and every install instruction says so first.
+- The native install is for convenience: an installer that puts `alcove` on the PATH, and a double-click entry that starts the console and opens it in the browser.
+- It gives up the container's hardening, and says plainly what it gives up.
+
+## Labels in this note
+
+- **Measured**: read from the repository at the commit this note landed on, or from a CI run log.
+- **Advisory**: from memory or reasoning, with no tool driven. The environment this note was written in has no network access beyond an allowlist, so no installer builder, signing tool or Windows host was driven for this note. Each advisory claim that decides the route has a probe item in [The build split](#the-build-split).
+
+## What the image runs (measured)
+
+The image is Node, one `/app` tree and a 25-line dispatch script.
+Nothing in the tree is specific to Alpine Linux.
+
+| What the image does | Where | Native equivalent |
+| --- | --- | --- |
+| Runs Node 26 (`node:26-alpine`, pinned by digest) | `Dockerfile` | A pinned official Node 26 runtime for the platform (`node.exe` on Windows) |
+| Installs the production tree with `npm ci --omit=dev --omit=optional -w packages/core -w apps/cli` | `Dockerfile` | The same tree. It is JavaScript plus the PSI engine tarball, which holds every platform's prebuild |
+| Ships the CLI bundle and the PSI worker file beside it | `Dockerfile`; `apps/cli/src/psiWorkerHost.ts` | The same files |
+| Ships the console's client build and its server bundle, which serves the client from the folder beside it | `Dockerfile`; `apps/web/server/console/main.ts` | The same files |
+| Dispatches in `docker-entrypoint.sh`: `serve` runs the console server, any other argument vector runs the CLI with `--expose-gc`, both under a heap ceiling set through `NODE_OPTIONS` | `docker-entrypoint.sh` | A launcher doing the same dispatch |
+| Sets `VITE_DEPLOYMENT_PROFILE=console`, `HOST=0.0.0.0`, `JOB_CLI_BINARY` and `ALCOVE_SIGNING_DIR=/run/signing` | `Dockerfile` | The launcher sets the first and third; `HOST` stays unset, so the server binds `127.0.0.1` (`apps/web/server/console/start.ts`); `ALCOVE_SIGNING_DIR` stays unset ([The signing identity's location](#the-signing-identitys-location)) |
+| Installs `samba-client` for `alcove doctor probe` | `Dockerfile`; `apps/cli/src/doctor/probe.ts` | None ([doctor probe](#doctor-probe-without-smbclient)) |
+| Runs as an unprivileged user; `/app` is root-owned so the process cannot rewrite its own code; only `/work`, `/run/alcove` and the home folder `/home/node` are writable | `Dockerfile` | Program files are read-only only under a per-machine install (advisory) |
+| Sees only what is mounted | `docs/CONSOLE.md` | Sees everything the operator's account can |
+| Runs in a network namespace the host can close (`--network none`) or allowlist | `docs/DEPLOYMENT.md`, Restricting the container's outbound network access | A firewall rule by program path, set by the host's administrator (advisory) |
+| Has a `-fips` variant on a validated module | `Dockerfile.fips`; `docs/RELEASES.md` | None. The native install is a non-FIPS artifact and makes the default image's claim: it embeds no validated cryptographic module |
+| Is signed with Cosign and has a build provenance attestation | `docs/RELEASES.md`, Verifying a Release | A build provenance attestation on the release asset, as the hosted web manifest has, plus an Authenticode signature ([Signing, distribution and updates](#signing-distribution-and-updates)) |
+
+The production tree links the workspace packages: `node_modules/@alcove/core` and `node_modules/@alcove/cli-contract` are symbolic links into `packages/` (measured in a workspace install).
+A Windows archive or installer does not keep them as links (advisory), so the packaging step copies their targets in place.
+
+## What the engine ships per platform (measured)
+
+The vendored engine tarball under `lib/` holds N-API prebuilds for:
+
+- `win32-x64`
+- `darwin-x64` and `darwin-arm64`
+- `linux-x64` and `linux-arm64`, each in glibc and musl builds
+
+It also holds WebAssembly builds for Node, the web and a worker, with the module embedded in the JavaScript.
+There is no `win32-arm64` prebuild.
+The CLI loads the native addon where a prebuild resolves and falls back to WebAssembly where none does, and reports an addon that fails to load rather than dropping it (`apps/cli/src/psiBackend.ts`).
+WebAssembly is "roughly an order of magnitude" slower ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
+
+The Windows and macOS addons are built and load-tested by the engine's build workflow but not compared by its rebuild-from-source check; they rest on the provenance attestation alone ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)).
+The default image ships the musl addon, which that check does compare.
+A native Windows install therefore ships an addon with a weaker supply-chain check than the image's, and the native page says so.
+
+## What already runs on Windows (measured)
+
+- The nightly Platform Tests workflow runs the CLI's unit project on `windows-latest` (`.github/workflows/nightly_platform.yaml`). The run of 2026-12-21 passed.
+- The CLI has Windows code: an owner-only writer and an over-permissive check through PowerShell and `icacls` (`apps/cli/src/fileUtils.ts`), and a signing-identity default of `%LOCALAPPDATA%\alcove` (`packages/cli-contract/src/signingIdentityLocation.ts`).
+- The web app renders a Task Scheduler line (`apps/web/src/psi/managed/recurringHandoff.ts`).
+
+Never run on Windows:
+
+- the CLI's integration, WebRTC and SFTP suites;
+- a two-party exchange between native Windows processes;
+- a shared-folder exchange over an SMB share through the Windows redirector;
+- the console server. `apps/web/src/jobs` and `apps/web/server` hold no `win32`, `icacls` or `process.platform` reference.
+
+## The packaging route
+
+### Chosen: a pinned Node runtime and the image's tree, behind a signed launcher, in an installer
+
+The install holds the image's `/app` tree, a pinned official Node runtime, and a small compiled `alcove.exe` launcher, delivered by an MSI installer.
+The owner, 2026-12-21, took this route: "Ok, we can use your recommendation for now."
+
+What the installer does:
+
+- It installs per user by default, so no administrator is needed, and per machine when IT deploys it (advisory: one MSI can offer both).
+- It puts `alcove` on the PATH, so `alcove exchange` works in PowerShell and Command Prompt.
+- It adds a Start-menu entry, "Alcove console", that starts the console on the remembered working folder and opens it in the default browser.
+- It registers an uninstall entry. It changes nothing else on the system: no firewall rule, no service, no stored credential, no scheduled task.
+
+What the launcher does, the native `docker-entrypoint.sh`:
+
+- `alcove <args>` runs `node.exe --expose-gc <install>\app\apps\cli\dist\index.js <args>` with the image's heap ceiling in `NODE_OPTIONS`, and exits with its code.
+- `alcove serve` sets the console's variables (`VITE_DEPLOYMENT_PROFILE=console`, `JOB_CLI_BINARY`, `JOB_DATA_ROOT`, `JOB_SFTP_CREDENTIAL_DIR`), runs the console server, waits for it to listen, and opens the browser at its address. Its console window stays open while it runs, so the operator can see it is running and stop it.
+- It chooses the working folder and opens the folder dialog for the console's Change folder control ([The working folder](#the-working-folder)).
+- When port 3000 is in use it picks a free port (the server today refuses a port in use, `apps/web/server/console/start.ts`).
+- It keeps a per-user record under the user's own `%LOCALAPPDATA%\alcove`: the consoles it started, each with its folder and port, and the one remembered working folder.
+
+How the launcher uses the record, as the owner chose on 2026-12-21 ("1"):
+
+- A start on a folder with a running console opens that console in the browser.
+- A start on another folder starts a second console on a free port.
+- Change folder moves the running console to the new folder.
+- The launcher never opens a console its record does not name, since on a shared host another user's console can listen on the same loopback ([The console's loopback API](#the-consoles-loopback-api-on-a-multi-user-windows-host)).
+
+The launcher is compiled, not a script:
+
+- A `.cmd` file cannot hold an Authenticode signature and a `.ps1` file runs under the machine's script policy (advisory); application control in a managed shop may block either.
+- The engine under `engine/` is already C++, so a launcher of about 200 lines in C adds no language to the repository. It is built on a `windows-latest` runner. Building it there is a probe in the first item.
+
+Why this route:
+
+- Every code path runs as it runs in the image: the console's respawn of the CLI with `process.execPath`, the worker file beside the bundle, and prebuild resolution relative to the installed package.
+- Node's own `node.exe` keeps its upstream signature (advisory), so only the launcher, the MSI and possibly the addon need ours.
+- An MSI is the form winget, Intune and Group Policy deploy (advisory), which suits a shop whose IT installs software for its staff.
+
+### Set aside
+
+- **Bundled Node plus the app tree as a bare zip.** It is the chosen route without the installer. It is the first build step, because the CI job tests it, but users get the installer: a zip puts nothing on the PATH and adds no Start-menu entry, so it falls short of the convenience target.
+- **A Node single-executable application.** The CLI's Rollup build keeps every dependency external so the addon's prebuilds resolve relative to the installed package (`apps/cli/rollup.config.ts`). A single executable would still need the `.node` addon, the worker file and the console's client files on disk, so it becomes a folder anyway. In it, `process.execPath` is the application itself (advisory), so the console's `spawn(process.execPath, ["--expose-gc", <cli>, ...])` (`apps/web/src/jobs/cliDriver.ts`) needs rework. Injecting the application into `node.exe` voids Node's signature, so the whole runtime must be re-signed. Whether the current single-executable configuration accepts `execArgv` and an ESM entry is unverified. It costs more than the chosen route and gives nothing a user sees.
+- **`npm install -g`.** `apps/cli` is `"private": true` and depends on `file:` packages (`apps/cli/package.json`), which would all have to be published. The console is not part of `apps/cli`, so the install would have no console. The user needs Node 26 already, and their install runs ssh2's install script under their own npm policy, not the repository's `allowScripts` ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-install-script-policy-allowscripts)). It suits developers; an agency that finds running a container inconvenient finds installing and maintaining Node no easier.
+- **Electron or Tauri.** A window gives nothing over the default browser at `127.0.0.1`. Electron's `process.execPath` starts Electron again, and the console's child environment forwards only nine variables (`sanitizedChildEnv`, `apps/web/src/jobs/cliDriver.ts`), so `ELECTRON_RUN_AS_NODE` would not reach the child. Tauri still needs a Node sidecar for the console server, which is the chosen route plus a window and a Rust toolchain. Either adds a browser engine to sign, update and support.
+- **MSIX.** An app execution alias would give the double-click entry and the command in one package, with clean removal and updates through an `.appinstaller` file (advisory). At full trust it is no sandbox, so it adds packaging over an MSI without adding protection. AppContainer would restore a folder boundary but collides with CLI path arguments, SMB shares and the console's loopback server (advisory). An MSIX must be signed before it installs at all, and Store distribution needs a Partner Center account (advisory). It remains a possible later wrapper over the same tree if an agency's IT asks for MSIX.
+- **A WSL distribution built from the image.** It keeps the Linux artifact and a boundary close to the container's: `/etc/wsl.conf` can turn off automount and interop and mount one folder (advisory). It is the least convenient route: it needs WSL2 enabled, which policy or VDI without nested virtualization often prevents, an administrator for the first install, and `wsl -d Alcove -- alcove ...` for every command (advisory). It is not offered ([Platforms and their order](#platforms-and-their-order)).
+
+## Platforms and their order
+
+The owner accepted this order on 2026-12-21 ("That sounds fine"):
+
+1. **Windows x64, now.** The agencies asking run Windows. The `win32-x64` prebuild exists and the CLI's unit suite runs nightly there.
+2. **Windows on ARM, tested, not built.** There is no `win32-arm64` prebuild. The x64 install may run under the system's x64 emulation and load the x64 addon (advisory); an arm64 runtime would run PSI in WebAssembly, roughly ten times slower. The release ships x64 only, item 12 tests it under emulation on a real host, and the native page states the result.
+3. **macOS (arm64 and x64), when a Mac user without Docker asks.** The prebuilds exist and the CLI's unit suite runs nightly on macOS. A macOS install needs a Developer ID signature and Apple notarization of the runtime, the launcher and the addon (advisory), which needs an Apple Developer account. The console would also need the CLI's macOS extended-ACL strip (`stripExtendedAcls`, `apps/cli/src/fileUtils.ts`) for anything it writes.
+4. **No Linux build.** A Linux user already runs the container natively, so a native build adds little convenience.
+5. **No WSL distribution** ([Set aside](#set-aside)).
+
+## What the native install must do itself
+
+Each place the container does work for the console or CLI, with its resolution.
+
+### The console's credential scratch folder
+
+- **Today (measured).** A pasted SFTP secret is written under `/run/alcove/sftp-credentials` (`apps/web/src/jobs/sftpScratch.ts`), relocatable with `JOB_SFTP_CREDENTIAL_DIR` ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md)). Owner-only access is `chmod` to `0700` and `0600` alone (`sftpScratch.ts`, `apps/web/src/jobs/workdir.ts`). On Windows `chmod` does not narrow the access list (advisory).
+- **Resolution.** The launcher sets `JOB_SFTP_CREDENTIAL_DIR` to `%LOCALAPPDATA%\alcove\sftp-credentials`, outside any synced folder and outside the working folder ([The working folder](#the-working-folder) states what that rules out). The secret is written by the CLI, whose owner-only writer already sets a restricted access list on Windows (`writeFileOwnerOnly` and `restrictNewFileToOwnerOnWindows`, `apps/cli/src/fileUtils.ts`): a CLI command takes the secret on standard input and writes it. That keeps the console from doing the CLI's work, as the decided console design asks ([console-cli-view.md](console-cli-view.md)). The alternative, moving the writer into a package the console imports, keeps a second writer of secrets in console code.
+- The same applies to the console's job workdirs (`workdir.ts`), which hold run files at `0600`.
+
+### How the console starts the CLI child
+
+- **Today (measured).** The console runs `spawn(process.execPath, ["--expose-gc", ...argv])` with stdio `["ignore", "ignore", "pipe", "pipe"]`, reading the CLI's event stream on file descriptor 3, under a child environment of nine forwarded variables (`apps/web/src/jobs/cliDriver.ts`).
+- **Resolution.** Under the chosen route `process.execPath` is the bundled `node.exe` and `JOB_CLI_BINARY` names the installed CLI, so the spawn is unchanged.
+- **What the Windows console leg must measure.** Three things are unmeasured on Windows:
+  - **The child environment.** The forwarded list holds no Windows variable. The CLI reads `LOCALAPPDATA` for its signing folder (`signingIdentityLocation.ts`), and Windows programs commonly need `SYSTEMROOT`, `USERPROFILE`, `TEMP` and `TMP` (advisory). The list gains the Windows names the leg shows are needed.
+  - **The event stream on descriptor 3** through a Windows pipe (advisory: Node supports extra stdio pipes there).
+  - **Stopping a run.** The console's cancel sends `SIGINT`, then `SIGTERM`, then `SIGKILL` (`apps/web/server/console/routes/$jobId/cancel.ts`, `apps/web/src/jobs/capturedCliChild.ts`). On Windows, Node ends a child abruptly for any of them (advisory), so the CLI's interrupt cleanup would not run. The server's own shutdown listens for `SIGINT` and `SIGTERM` only (`apps/web/server/console/shutdown.ts`), and closing its window may deliver neither (advisory). The console item chooses a stop request the CLI can act on, such as closing its standard input, and the leg tests it.
+
+### The working folder
+
+- **Today.** The console works on one mounted working folder (`JOB_DATA_ROOT`), with optional separate input and shared-folder mounts ([CONSOLE.md](../CONSOLE.md)).
+- **The constraint (measured).** At start the console refuses a credential scratch folder nested in the working folder in either direction ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md), Boot sweep and containment assertion). Every per-user location on Windows, `%LOCALAPPDATA%` and `%TEMP%` among them, is under `%USERPROFILE%` by default (advisory). So the working folder cannot be `%USERPROFILE%`, a drive root, or any other folder that contains `%LOCALAPPDATA%\alcove\sftp-credentials`.
+
+The owner, 2026-12-21: "Presumably, a native app won't be locked into pre-set paths and will support changing them. We can start with a reasonable default and resume to wherever it was last used?"
+So:
+
+- **The default.** The first start opens `%USERPROFILE%\Alcove`, created if missing. It does not contain `%LOCALAPPDATA%`, and `%LOCALAPPDATA%` does not contain it, so the console starts there. It is not under `Documents`, which many managed Windows hosts redirect to OneDrive (advisory).
+- **The remembered folder.** The launcher remembers one last-used folder in its per-user record, and the Start-menu entry reopens it. It is one folder, not a list: the console works on one exchange at a time. A remembered folder that is gone, or on a disconnected drive, falls back to the default, and the console window says so.
+- **Change folder.** A control in the console restarts the console on another folder, which becomes the remembered one. A browser page cannot hand the server a folder's path, so the launcher opens the real Windows folder dialog on the desktop; a box to paste a path is the fallback. The Windows console test checks that the dialog does not open behind the browser window.
+- **From a terminal.** `alcove serve` uses the current folder, except that from the home folder or a drive root it uses the remembered folder, since a terminal opens in `%USERPROFILE%` by default (advisory).
+- **A home folder chosen by hand** is refused by the server's existing start-up rule. Its message says plainly that Alcove keeps its own credential folder inside that folder, and to pick or make a folder for the exchange. The launcher does no check of its own before starting the server.
+- **Input and shared folders.** A shared folder or input file is a path in the configuration, which the CLI reads directly. The decided console design leaves open how the container's fixed mount paths cover a separate input folder and split shared folders ([console-cli-view.md](console-cli-view.md#4-the-container-as-the-runtime)). A native install has no mounts, so that question does not arise for it: `alcove check` gives its verdict on any path.
+
+### The signing identity's location
+
+- **Today (measured).** In the image `ALCOVE_SIGNING_DIR=/run/signing`. The console composes an explicit `signing.identity_file` from `signingIdentityPath(dataRoot)` for every job (`apps/web/src/jobs/signingIdentity.ts`), so the key is in the working folder unless the operator points it elsewhere ([console-signing-identity-custody.md](console-signing-identity-custody.md)).
+- **Resolution.** The owner chose on 2026-12-21 ("B") that the native console keeps the key in `%LOCALAPPDATA%\alcove`, the native CLI's own Windows default (`packages/cli-contract/src/signingIdentityLocation.ts`): one key per Windows account, which the operator can still point elsewhere.
+  - Switching folders never makes a new key: every working folder signs with the account's one key.
+  - The default key is never in a roaming or synced folder. `AppData\Local` is not copied to a roaming profile server (advisory), and it is outside `Documents` and any OneDrive redirection.
+  - The launcher leaves `ALCOVE_SIGNING_DIR` unset, so the console and the CLI used alone, from a terminal or Task Scheduler, find the same key.
+- **The container console** keeps its working-folder default under the custody note's ruling, which applies to the container unchanged ([console-signing-identity-custody.md](console-signing-identity-custody.md#why-the-default-location-stays)). The native page states the difference in a sentence.
+
+### Hand-off and graduation lines
+
+- **Today (measured).** The console prints `docker run` lines naming the image registry and digest (`apps/web/src/jobs/consoleImage.ts`), and launcher lines (`apps/web/src/jobs/launcherHandoff.ts`), which are being removed with the host launchers. Its remedy copy tells the operator to add mounts to `docker run` (for example in `apps/web/src/jobs/sftpServer.ts`).
+- **Resolution.** On a native install, graduation is the same command in the same folder: `alcove exchange ...`, and a Task Scheduler line that runs it with the working folder as its start folder. No container path is translated to a host path. A scheduled task should name a shared folder by UNC path, since mapped drives are not present for it (advisory). Remedy copy that names a mount names the folder instead.
+- The console learns it is native from the launcher, for example by a variable the launcher sets, and picks the lines by that.
+- The CLI's own messages already qualify their Docker advice ("with docker, add -it", `apps/cli/src/failureRemedy.ts`), so they read correctly natively.
+
+### The console's loopback API on a multi-user Windows host
+
+- **Today (measured).** The job API has no authentication and must be reachable only from the operator's own machine ([CONSOLE.md](../CONSOLE.md#reachable-only-where-you-publish-it)). It refuses a request whose `Host` header is not a loopback name, which stops DNS rebinding ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md)).
+- **What changes natively.** On a Remote Desktop host or shared VDI, every signed-in user shares the loopback interface (advisory). Another user could then drive the console, which runs with the operator's file access. In the container, Docker Desktop is rarely present on such hosts (advisory).
+- **Resolution.** No token, as in the container. The owner, 2026-12-21, on a per-start token: "That sounds over built and unasked for". The native page says plainly that on a shared Remote Desktop or virtual-desktop machine, other signed-in users can reach the console, so it is for a machine only the operator uses.
+
+### `doctor probe` without smbclient
+
+- **Today (measured).** `doctor probe` checks a shared folder over SMB with `smbclient` from the image and nothing mounted; its first check is that `smbclient` is available (`apps/cli/src/doctor/probe.ts`). `doctor mount` runs the rendezvous operations over a path with Node's file system calls (`apps/cli/src/doctor/mount.ts`).
+- **Resolution.** On Windows the system reaches the share itself, so `doctor mount` on the UNC path is the native check. `doctor probe` keeps its `smbclient` check, and on a native install its message names `doctor mount`. Whether `doctor mount` and a shared-folder exchange behave correctly over the Windows redirector is unmeasured, and is a probe in item 12.
+
+## The documentation posture
+
+### Container first, everywhere
+
+Every install instruction names the container image first, as the recommended default.
+The native install appears after it, under a heading that says it is not recommended for new agencies, with a link to its page.
+That covers the README, [DEPLOYMENT.md](../DEPLOYMENT.md), [CLI.md](../CLI.md), [CONSOLE.md](../CONSOLE.md) and the site's guides.
+
+### The native page
+
+A new overview page, `docs/NATIVE_INSTALL.md`, states plainly what the native install gives up:
+
+- **Confinement to mounted folders.** The CLI and the console can read and write everything the operator's account can.
+- **The network namespace.** There is no `--network none` and no allowlist of the container's own; outbound access is whatever the host allows.
+- **Read-only program files.** A per-user install puts Alcove's code where the operator's account can change it.
+- **A machine of its own.** On a shared Remote Desktop or virtual-desktop machine, other signed-in users can reach the console, so it is for a machine only the operator uses.
+- **The `-fips` variant.** The native install embeds no validated cryptographic module, as the default image does not.
+- **`doctor probe` and the image's supply-chain checks.** It ships the Windows addon, which the engine's rebuild check does not compare, and is verified by attestation and Authenticode rather than Cosign.
+
+It also states that the native console keeps the signing key in `%LOCALAPPDATA%\alcove` where the container console keeps it in the working folder, and what item 12 found for Windows on ARM.
+
+It then gives an optional hardening recipe, which items 12 and 14 test on a real Windows host:
+
+- install per machine, so program files are read-only to the operator;
+- run the console and the scheduled task as a dedicated low-privilege account;
+- grant that account NTFS access to the one working folder and the shared folder only;
+- add a Windows Defender Firewall outbound rule by program path for the installed `node.exe`, allowing only the SFTP server, the shared folder's server or the relay the exchange needs.
+
+### Existing docs that change
+
+- [COMPLIANCE.md](../COMPLIANCE.md), the plan table's "A native Windows artifact" row: "Today a Windows host runs the container image, started by `Start-Alcove.ps1`" becomes a statement that a Windows host runs the container image, the recommended default, or the non-FIPS native install. The row's FIPS deferral and its triggers are unchanged. The FIPS answers that name "the default container image and the browser application" add the native install, and SI-7 adds its signature and attestation.
+- [RELEASES.md](../RELEASES.md): the artifact table, and verifying and updating the native install.
+- [SECURITY_DESIGN.md](../SECURITY_DESIGN.md): the console's trust boundary on a native install, including that other users of a shared host can reach it.
+- [THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md) and [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md): the shipped Windows addon and the pinned Node runtime.
+- [DESIGN.md](../DESIGN.md), Architecture, and the opening of [CONSOLE.md](../CONSOLE.md), which call the CLI containerized.
+- `CHANGELOG.md` takes an entry when the installer first ships, as a new capability ([CONTRIBUTING.md](../../CONTRIBUTING.md#changelog)).
+
+### The product wording
+
+The owner, 2026-12-21, on whom the install is for: "It's not to agencies that can't run the container. It's more that they find it inconvenient to do so."
+He ratified the wording below ("Sounds good."); item 4 applies it.
+
+`CLAUDE.md`, Applications, the CLI bullet, from "**Command line application** (`apps/cli`, containerized): conducts ..." to:
+
+> **Command line application** (`apps/cli`): conducts SFTP, synced-folder (filedrop), and WebRTC exchanges. It ships as a container image, the recommended default, and as a native install offered caveat emptor to agencies that find running a container inconvenient, which gives up the container's confinement (`docs/notes/native-install.md`).
+
+`CLAUDE.md`, Applications, the console bullet:
+
+- "a local, single-owner PROTOTYPING GUI for the containerized CLI" becomes "a local, single-owner PROTOTYPING GUI for the CLI, in the container or the native install";
+- "It operates on one mounted working directory" becomes "It operates on one working directory: a mount in the container, or the folder the operator picks in the native install";
+- "the plain CLI plus cron/scheduler" is unchanged.
+
+`.claude/product-principles.md`, "The console's browser does no exchange work", from "The console drives the process in the container, which is the thing that can be locked down" to:
+
+> The console drives the CLI process: in the container by default, which is the thing that can be locked down, or in the native install, where the operator's account is the only bound and the documentation says so.
+
+### How the double-click entry differs from the host launchers
+
+The host launchers are being removed.
+The owner, 2026-12-19, verbatim: "I guess what I don't understand is why we bridged the gap from helping users run in the recommended way (docker invocations where they can see what is happening and know how their data will be accessed), to just running it for them." and "Just running random powershell or command scripts will likely be treated with justified skepticism."
+
+The native entry is not a launcher revived:
+
+- The launchers were scripts downloaded beside the image that ran Docker on the user's behalf: they chose mounts, prompted for share passwords and made network-share volumes.
+- The native entry is part of the Alcove program, installed by a signed installer that the agency's IT reviews and approves as it does any software.
+- It starts only Alcove's own console, in a window the operator sees, and changes nothing else on the system: no volume, firewall rule, stored credential or scheduled task.
+- The trust question becomes the ordinary one for installed software, whether to trust this signed program, rather than what a script will do.
+
+## Signing, distribution and updates
+
+### Steps that need an owner account or a host
+
+- **Code signing.** An Authenticode identity for the launcher and the MSI, by a route not yet chosen ([The code-signing route](#the-code-signing-route)). Its credential becomes a release secret, or a federated identity the release workflow assumes. A new certificate builds SmartScreen reputation over time, so early downloads may warn (advisory).
+- **The addon's signature.** Whether the packaging job also signs the shipped `.node` addon, which changes its bytes from the attested tarball's, is decided once item 12 shows how application control treats an unsigned addon; the first signed release (item 10) ships it as attested.
+- **winget.** A pull request to the winget package repository per release, from an account the owner holds (advisory).
+- **MSIX or the Microsoft Store.** Not in this plan. It needs a Partner Center account if taken later.
+- **Apple notarization.** Only once macOS is taken up: an Apple Developer account and notarization per release.
+- **A real Windows host.** For the hardening recipe, the multi-user loopback check, SMB through the redirector, application control, Windows on ARM, the folder dialog's placement, and SFTP and WebRTC exchanges over a real network. `windows-latest` cannot stand in for these.
+
+### How a user verifies and updates
+
+- **Verify.** The release attaches the MSI with a build provenance attestation, which a user checks with `gh attestation verify <file> --repo georgetown-mdi/alcove`, and its Authenticode signature, which Windows shows in the installer's prompt and `Get-AuthenticodeSignature` prints.
+- **Update.** There is no `docker pull` of a signed digest. A user or their IT runs `winget upgrade` or installs the newer MSI over the old one. The install does not update itself.
+
+## The CI job on the packaged artifact
+
+A workflow of its own, `native_package.yaml`, with a job named "Packaged exchange (Windows)", on `windows-latest`.
+It covers all three channels the CLI conducts, as the owner chose on 2026-12-21 ("Option 1"), as far as a runner can stand in.
+It:
+
+- installs the built artifact (the zip first, the MSI once it exists) as a user would, and runs `alcove check`;
+- runs a two-party shared-folder exchange between two installed `alcove` processes on `test_data/`;
+- runs a two-party SFTP exchange between two installed `alcove` processes through an SFTP server the job starts on the runner, such as the OpenSSH Server Windows ships as an optional feature (advisory: unmeasured on the runner);
+- runs a two-party WebRTC exchange between two installed `alcove` processes through a coordination server the job reaches, either the shared one or one it starts from `packages/peerjs-broker`; both parties on one runner connect without a relay (advisory);
+- once the console is native, starts `alcove serve`, drives the job API, runs one exchange between a console-started CLI and a terminal `alcove`, starts a second console on another folder, and changes folder through the paste box.
+
+What a runner cannot stand in for goes to the real-host items: an SFTP server off the machine, WebRTC through the host's own network and the relay, and the folder dialog, which needs a desktop and a browser window (advisory).
+
+When it runs, as the owner chose on 2026-12-21 ("Releases shouldn't contain issues that would prevent the installer from working, but we don't need to test the thing all the time."):
+
+- It gates attaching the installer to a release: the release does not attach the MSI unless the job passed on the tag's commit. It does not gate the container images.
+- It runs nightly, and on pull requests that change the packaging (the launcher, the installer definition, the packaging workflow), not on other pull requests.
+- It is not a required check on pull requests into `staging`, in line with the nightly Windows leg, which is not a required check (the header of `.github/workflows/nightly_platform.yaml`).
+
+## Sequencing
+
+- There is no CLI-only native release. The owner, 2026-12-21: "it's not really worth much to potential users unless it has parity since they've been suffering through Docker". The installer is published only once the console runs natively.
+- The CLI items come first in the build order, since the console items wait on the console's rebuild as a view over the CLI ([console-cli-view.md](console-cli-view.md)). That rebuild shrinks the console code to port: it removes the folder substitution, path conversion and console-side reads that assume mounts. The native console items wait on its steps 1 and 2, and the remedy wording on step 3.
+- Publication, meaning signing and release attachment, the native install page and winget, depends on the console items.
+
+## The build split
+
+Sizes are estimates of changed lines.
+
+| # | Item | Size | Depends on |
+| --- | --- | --- | --- |
+| 1 | Build the native launcher: `alcove.exe` in C, the entrypoint's dispatch and heap ceiling, built on `windows-latest`, with a test holding its heap ceiling equal to the image's. Probe: building it on the runner | 300-500 | none |
+| 2 | Assemble the native Windows tree: the image's production tree with workspace links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact | 300-600 | 1 |
+| 3 | Add the packaged-exchange job: install the zip, `alcove check`, and two-party shared-folder, SFTP and WebRTC exchanges from the installed copy, with the SFTP server and coordination server the job needs; nightly and on packaging changes | 500-900 | 2 |
+| 4 | Apply the ratified product wording, and point `doctor probe` at `doctor mount` on a native install | 150-250 | none |
+| 5 | Build the MSI: per-user default with per-machine option, PATH entry, uninstall; the job installs the MSI silently. Probe: WiX on the runner | 400-700 | 2, 3 |
+| 6 | Run the console natively, part 1: secrets written by the CLI with a restricted access list, the Windows child environment, a stop request the CLI acts on, the signing key in `%LOCALAPPDATA%\alcove`; in the launcher, the default and remembered working folder with its fallback, the terminal's home-folder and drive-root rule, port handling and the per-user console record; the server's plain refusal of a home folder; the "Alcove console" Start-menu entry in the MSI | 600-1000 | console-cli-view steps 1-2, 1, 5 |
+| 7 | Run the console natively, part 2: the Change folder control, the launcher's Windows folder dialog, the paste-a-path fallback, and the restart that moves the running console | 300-500 | 6 |
+| 8 | Run the console natively, part 3: native hand-off and graduation lines (`alcove exchange` and Task Scheduler), remedy copy naming folders, not mounts | 400-800 | 6, console-cli-view step 3 |
+| 9 | Add the console to the packaged-exchange job: `alcove serve`, the job API, one console-started exchange, a second console, Change folder by pasted path | 300-500 | 3, 7 |
+| 10 | Sign and publish: choose the code-signing route, Authenticode on the launcher and MSI, the release attaches the MSI with an attestation, gated on the packaged-exchange job | 300-600 | 5, 8, 9, owner's signing arrangement |
+| 11 | Write the native install page and change the existing docs ([The documentation posture](#the-documentation-posture)), with the changelog entry | 400-800 | 10 |
+| 12 | Measure the CLI install on a real Windows host: the hardening recipe's install and account steps for a scheduled `alcove exchange`, SMB through the redirector with `doctor mount`, application control on the addon, the x64 install on Windows on ARM, an SFTP exchange with a server off the machine and a WebRTC exchange through the host's network and the relay; record the results and correct the native page | 200-400 | 10, 11 |
+| 13 | Submit to winget per release, as a release-checklist step | 150-300 | 10, owner's account |
+| 14 | Measure the console on a real Windows host: the console under the hardening recipe, the multi-user loopback check, the per-user console record, the folder dialog opening in front of the browser window, and a remembered folder on a disconnected drive; record the results and correct the native page | 150-300 | 7, 12 |
+
+Items 1 to 5 build and test the CLI install, and items 6 to 9 add the console.
+Items 10, 11 and 13 publish it, after the console items; items 12 and 14 measure it on a real host.
+A macOS build, if taken, is a separate split after item 14.
+
+## The code-signing route
+
+This is the one decision still open.
+The owner, 2026-12-21: "Don't pick now." The choice waits on the owner's arrangement for the project, and item 10 makes it when it starts.
+The routes, none picked, and no university IT account assumed:
+
+- **Microsoft's Trusted Signing,** possibly as an individual developer (advisory).
+- **A code-signing certificate held in a certificate authority's cloud key service.**
+- **A certificate on a hardware token.** Each signed release then needs the machine the token is in.
+
+## Limits
+
+No installer builder, signing tool, Windows host or Node single-executable build was driven for this note.
+Every advisory claim above is a reasoned expectation; the probes are in items 1, 3, 5, 9, 12 and 14.
