@@ -90,6 +90,9 @@ export interface PeerRunConnectionOptions {
   /** Takes a channel that did not open as a path failure
    * ({@link openPeerMessageConnection}). */
   onPathFailed?: (failure: WebRtcPathFailure) => void;
+  /** The partner opened the channel, so its settings are read once it is open
+   * ({@link openPeerMessageConnection}). */
+  partnerOpenedChannel?: boolean;
 }
 
 /**
@@ -157,6 +160,9 @@ export async function openPeerRunConnection(
       signal,
       ...(options.onPathFailed !== undefined && {
         onPathFailed: options.onPathFailed,
+      }),
+      ...(options.partnerOpenedChannel === true && {
+        partnerOpenedChannel: true,
       }),
     });
     return { connection, release };

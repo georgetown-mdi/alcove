@@ -7,6 +7,7 @@
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
+  PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
@@ -46,6 +47,12 @@ import type {
  * computer read them; shared by the one-shot exchange and the console. */
 export const UNREAD_MESSAGES_OVER_LIMIT_TITLE =
   "This computer could not keep up with your partner";
+
+/** The title over a run that refused the data channel its partner opened as
+ * able to lose or reorder messages; shared by the one-shot exchange and the
+ * console. */
+export const PARTNER_CHANNEL_NOT_RELIABLE_TITLE =
+  "Your partner's data channel was refused";
 
 /** The title over a run whose connection to the coordination server failed
  * or ended; shared by the one-shot exchange and the console. */
@@ -177,8 +184,7 @@ const WEB_FAILURE_REMEDIES: {
   "relay-key-refused": ({ state }) => WEB_RELAY_KEY_REFUSED_REMEDIES[state],
   "relay-proof-expired": relayProofExpiredRemedy,
   "relay-connection-failed": relayConnectionFailedRemedy,
-  // Raised only by the command-line tool, on the channel its partner opens.
-  "partner-channel-not-reliable": undefined,
+  "partner-channel-not-reliable": () => PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   // Raised by a scheduled run, whose exchange page runs it attended.
   "sftp-host-key-not-pinned": () =>
     "Open the exchange, run it once, and trust the server's key when asked.",

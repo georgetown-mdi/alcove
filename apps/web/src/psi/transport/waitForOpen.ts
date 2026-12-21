@@ -28,14 +28,21 @@ const DEFAULT_OPEN_TIMEOUT_MS = 30_000;
  * ({@link withIceServerFailure}).
  *
  * `onPathFailed` takes the failure a run's relay fallback starts on: the
- * timeout's, or a pre-open `error` or `close`'s.
+ * timeout's, or a pre-open `error` or `close`'s. `refuseOpened` is asked once
+ * the channel is open, in the same turn as the open, and an error it returns
+ * rejects the wait as it is, with no path failure.
  */
 export function waitForConnectionOpen(
   conn: DataConnection,
   timeoutMs: number = DEFAULT_OPEN_TIMEOUT_MS,
   onPathFailed?: (failure: WebRtcPathFailure) => void,
+  refuseOpened?: (conn: DataConnection) => Error | undefined,
 ): Promise<void> {
-  if (conn.open) return Promise.resolve();
+  const refusalOf = (): Promise<void> => {
+    const refusal = refuseOpened?.(conn);
+    return refusal === undefined ? Promise.resolve() : Promise.reject(refusal);
+  };
+  if (conn.open) return refusalOf();
   watchIceGathering(conn);
   let detach = () => {};
   const opened = new Promise<void>((resolve, reject) => {
@@ -66,5 +73,6 @@ export function waitForConnectionOpen(
         ? withIceServerFailure(conn, err, err instanceof TimeoutError)
         : err;
     })
+    .then(refusalOf)
     .finally(detach);
 }

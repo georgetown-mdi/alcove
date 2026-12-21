@@ -868,6 +868,7 @@ export function runManagedExchangeInBrowser(
           onCloseOutcome: emitCloseWarning,
           signal: webRtcSignal,
           onPathFailed,
+          partnerOpenedChannel: acquisition.side === "inviter",
         });
       },
     });

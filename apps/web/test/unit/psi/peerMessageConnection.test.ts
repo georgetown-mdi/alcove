@@ -106,6 +106,62 @@ describe("openPeerMessageConnection", () => {
     expect(await mc.receive()).toEqual({ hello: "world" });
   });
 
+  test.each([
+    ["unordered", { ordered: false, maxRetransmits: null }],
+    ["with maxRetransmits", { ordered: true, maxRetransmits: 0 }],
+    ["with maxPacketLifeTime", { ordered: true, maxPacketLifeTime: 500 }],
+  ])(
+    "refuses a partner's channel %s once it opens, and closes it",
+    async (_name, settings) => {
+      const { fake, conn } = makeConn(false);
+      Object.assign(fake.dataChannel, settings);
+      // As PeerJS does: a hard close ends the connection's open state.
+      fake.close.mockImplementation((options?: { flush?: boolean }) => {
+        if (options?.flush) return;
+        fake.open = false;
+        fake.torndown = true;
+      });
+      const opened = openPeerMessageConnection(conn, {
+        partnerOpenedChannel: true,
+      });
+      fake.open = true;
+      fake.emit("open");
+
+      const err = await opened.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConnectionError);
+      expect(failureCauseOf(err)).toEqual({
+        kind: "partner-channel-not-reliable",
+      });
+      expect(fake.torndown).toBe(true);
+    },
+  );
+
+  test("takes a partner's ordered channel that sets neither limit", async () => {
+    const { fake, conn } = makeConn(false);
+    Object.assign(fake.dataChannel, {
+      ordered: true,
+      maxRetransmits: null,
+      maxPacketLifeTime: null,
+    });
+    const opened = openPeerMessageConnection(conn, {
+      partnerOpenedChannel: true,
+    });
+    fake.open = true;
+    fake.emit("open");
+    const mc = await opened;
+    fake.emit("data", { hello: "world" }, 20);
+    expect(await mc.receive()).toEqual({ hello: "world" });
+  });
+
+  test("reads no settings of a channel this side opened", async () => {
+    const { fake, conn } = makeConn(false);
+    Object.assign(fake.dataChannel, { ordered: false });
+    const opened = openPeerMessageConnection(conn);
+    fake.open = true;
+    fake.emit("open");
+    await expect(opened).resolves.toBeDefined();
+  });
+
   test("rejects an over-cap delivered binary frame as a terminal protocol error", async () => {
     // The delivered-frame safety check: an over-cap Uint8Array arriving on the data
     // event fails the exchange rather than being handed to receive(). A tiny cap

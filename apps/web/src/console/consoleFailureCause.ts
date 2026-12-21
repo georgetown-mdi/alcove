@@ -27,6 +27,7 @@ import {
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   RELAY_CONNECTION_FAILED_TITLE,
   RELAY_KEY_REFUSED_TITLE,
   RELAY_PROOF_EXPIRED_TITLE,
@@ -375,7 +376,7 @@ const CONSOLE_FAILURE_REMEDIES: {
     remedy: relayConnectionFailedRemedy(cause),
   }),
   "partner-channel-not-reliable": () => ({
-    title: "Your partner's data channel was refused",
+    title: PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
     remedy: PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   }),
   // A connection the console authors is saved with the server's key, so only

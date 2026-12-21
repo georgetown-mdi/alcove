@@ -5,6 +5,7 @@ import {
   ConnectionError,
   QueuedMessageConnection,
   asConnectionError,
+  failureCauseOf,
 } from "@alcove/core";
 
 import {
@@ -16,6 +17,7 @@ import {
   assertIterativePackingSupported,
   packOutboundFramesIteratively,
 } from "./iterativePacking";
+import { partnerChannelRefusal } from "./partnerChannel";
 import { redactErrorIds } from "./peerLogging";
 import { waitForConnectionOpen } from "./waitForOpen";
 import { waitForPeerClose } from "./waitForPeerClose";
@@ -76,7 +78,11 @@ const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  *                 `signal` cuts the close-drain wait short, since core's
  *                 `MessageConnection.close()` takes no arguments of its own.
  *                 `onPathFailed` takes a failed open as a path failure
- *                 ({@link waitForConnectionOpen}).
+ *                 ({@link waitForConnectionOpen}). `partnerOpenedChannel`
+ *                 says the partner opened the channel, so once it is open
+ *                 the run reads its settings and refuses one that can lose
+ *                 or reorder a frame ({@link partnerChannelRefusal}), with
+ *                 no path failure and so no fallback.
  */
 export async function openPeerMessageConnection(
   conn: DataConnection,
@@ -89,6 +95,7 @@ export async function openPeerMessageConnection(
     onCloseOutcome?: (outcome: PeerCloseOutcome) => void;
     signal?: AbortSignal;
     onPathFailed?: (failure: WebRtcPathFailure) => void;
+    partnerOpenedChannel?: boolean;
   },
 ): Promise<MessageConnection> {
   // Validate the PeerJS internals assumption before attaching any listener or
@@ -102,6 +109,7 @@ export async function openPeerMessageConnection(
     conn,
     options?.openTimeoutMs,
     options?.onPathFailed,
+    options?.partnerOpenedChannel === true ? partnerChannelRefusal : undefined,
   );
   const mc = new QueuedMessageConnection(
     (controls) => {
@@ -207,7 +215,11 @@ export async function openPeerMessageConnection(
     await opened;
   } catch (err) {
     // The open handshake failed; tear down the half-open channel and its
-    // listeners so it does not linger before re-throwing the open error.
+    // listeners so it does not linger before re-throwing the open error. A
+    // refused channel is open, and the flushing close would wait on the
+    // partner that opened it to close it in turn.
+    if (failureCauseOf(err)?.kind === "partner-channel-not-reliable")
+      conn.close();
     await mc.close();
     // waitForConnectionOpen rejects with a bare Error (timeout, pre-open
     // error/close), so tag it as a `transport` ConnectionError at the boundary;

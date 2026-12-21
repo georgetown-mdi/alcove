@@ -4,6 +4,7 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   ConnectionError,
   MATCHES_OVER_LIMIT_REMEDY,
+  PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
@@ -281,6 +282,35 @@ test.each(["inviter", "acceptor"] as const)(
       );
       expect(failure.retry).toBe("offered");
     }
+  },
+);
+
+test.each(["inviter", "acceptor"] as const)(
+  "a partner's channel refused as unreliable on the %s seat states core's sentence and remedy, and offers no retry",
+  (seat) => {
+    const cause = { kind: "partner-channel-not-reliable" } as const;
+    const refusal = markFailureCause(
+      new ConnectionError(failureCauseSentence(cause), "protocol"),
+      cause,
+    );
+    for (const error of [
+      refusal,
+      new ConnectionError("receive failed", "transport", { cause: refusal }),
+    ]) {
+      const failure = failureFor("exchange", error, {
+        seat,
+        channel: "webrtc",
+      });
+      expect(failure.category).toBe("config");
+      expect(failure.title).toBe("Your partner's data channel was refused");
+      expect(failure.message).toBe(
+        "Your partner opened a data channel that can lose or reorder " +
+          "messages, so this run refused it before anything was sent. " +
+          PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+      );
+      expect(failure.retry).toBe("withheld");
+    }
+    expect(webRemedyForCause(cause)).toBe(PARTNER_CHANNEL_NOT_RELIABLE_REMEDY);
   },
 );
 

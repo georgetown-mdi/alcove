@@ -9,6 +9,7 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
+  PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   PeerAbortError,
@@ -118,6 +119,7 @@ import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal"
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
+  PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   UNREAD_MESSAGES_OVER_LIMIT_TITLE,
   relayFailureTitle,
   sftpFailureTitle,
@@ -1406,6 +1408,16 @@ function failureContentFor(
       title: UNREAD_MESSAGES_OVER_LIMIT_TITLE,
       message: `${failureCauseSentence(ownCause)} ${UNREAD_MESSAGES_OVER_LIMIT_REMEDY}`,
     };
+  // The channel the partner opened can lose or reorder messages, and this
+  // browser refused it before any frame: no setting here changes what the
+  // partner's software opens, so the `config` category withholds the retry.
+  if (ownCause?.kind === "partner-channel-not-reliable")
+    return {
+      category: "config",
+      settingsCannotResolve: true,
+      title: PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
+      message: `${failureCauseSentence(ownCause)} ${PARTNER_CHANNEL_NOT_RELIABLE_REMEDY}`,
+    };
   // This browser's connection to the coordination server failed: core's
   // sentence and remedy, which the connection copy below would leave to the
   // report.
@@ -2135,6 +2147,7 @@ export function useInviterExchange({
             signal: webRtcSignal,
             onCloseOutcome,
             onPathFailed,
+            partnerOpenedChannel: true,
           });
         },
       });

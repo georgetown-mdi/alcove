@@ -209,7 +209,7 @@ export function openOneShotPeerConnection(
   peer: Peer,
   conn: DataConnection,
   context: Pick<AcquireContext, "signal" | "onCloseOutcome"> &
-    Pick<WebRtcPathHooks, "onPathFailed">,
+    Pick<WebRtcPathHooks, "onPathFailed"> & { partnerOpenedChannel?: boolean },
 ): Promise<RunConnection> {
   return openPeerRunConnection(peer, conn, {
     signal: context.signal,
@@ -218,6 +218,9 @@ export function openOneShotPeerConnection(
     closeChannelOnAbort: true,
     ...(context.onPathFailed !== undefined && {
       onPathFailed: context.onPathFailed,
+    }),
+    ...(context.partnerOpenedChannel === true && {
+      partnerOpenedChannel: true,
     }),
   });
 }
