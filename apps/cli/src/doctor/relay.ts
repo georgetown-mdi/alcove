@@ -52,8 +52,9 @@ import type { InvitationRelayEnrollment } from "../invitationRelayEnrollment";
 import {
   type OutboundAccess,
   outboundAccessStep,
+  TRUST_THE_NETWORK_CA,
   turnRelayOutboundAccess,
-  urlOutboundAccess,
+  unreachedUrlOutboundAccess,
 } from "../outboundAccess";
 import type { DoctorCheckRecord, DoctorReport } from "./verdict";
 import { askWebSocketRelay } from "./websocketRelay";
@@ -426,10 +427,6 @@ export const TURN_CREDENTIAL_REFUSED_CODES: ReadonlyArray<number> = [401, 441];
 
 export { TURN_SERVER_NOT_REACHED_CODE };
 
-const TRUST_THE_NETWORK_CA =
-  "add its certificate authority to this machine's trust store, or name a " +
-  "file holding it in NODE_EXTRA_CA_CERTS";
-
 const RUN_AGAIN = "then run this check again.";
 
 /** What a TURN relay that refused the credential the check presented means. */
@@ -677,6 +674,14 @@ const WEBSOCKET_NOT_REACHED_MEANING = WEBSOCKET_RELAY_NOT_REACHED_MEANING;
 const WEBSOCKET_NOT_REACHED_ACTION = WEBSOCKET_RELAY_NOT_REACHED_ACTION;
 
 /**
+ * What to do about an invitation's WebSocket relay whose host name did not
+ * resolve or that gave no answer: opening outbound access fixes neither.
+ */
+const ASK_PARTNER_ABOUT_RELAY =
+  "Ask your partner whether the relay their invitation names is up and its " +
+  `url is right, ${RUN_AGAIN}`;
+
+/**
  * The check record of the WebSocket relay at `position` (from 1) a run dials,
  * given what the relay answered and the enrollment made before it was asked,
  * if any.
@@ -725,12 +730,16 @@ function webSocketRelayCheckRecord(
         outcome: "unexpected_message",
       });
     case "not_reached": {
-      const access =
-        relay.source === "invitation" ? urlOutboundAccess(url) : undefined;
+      const fromInvitation = relay.source === "invitation";
+      const access = fromInvitation
+        ? unreachedUrlOutboundAccess(url, answer.failure)
+        : undefined;
       const reach =
-        access === undefined
-          ? WEBSOCKET_NOT_REACHED_ACTION
-          : outboundAccessAction(access);
+        access !== undefined
+          ? outboundAccessAction(access)
+          : fromInvitation && answer.failure !== "no-connection"
+            ? ASK_PARTNER_ABOUT_RELAY
+            : WEBSOCKET_NOT_REACHED_ACTION;
       return withHeadline(
         {
           id,

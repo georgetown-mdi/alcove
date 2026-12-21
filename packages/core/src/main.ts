@@ -54,6 +54,7 @@ export {
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
+  RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,

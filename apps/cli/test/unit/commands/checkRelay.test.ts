@@ -244,6 +244,7 @@ describe("alcove check --relay", () => {
     gathered.answers.set(OWN_TURN, { gathered: false, errorCodes: [701] });
     gathered.websocket.set(OWN_WEBSOCKET, {
       outcome: "not_reached",
+      failure: "no-connection",
       certificateNotChecked: false,
     });
     const { exitCode, stdout } = await check("--relay", "--json");
@@ -341,7 +342,12 @@ describe("alcove check --relay", () => {
         "    To fix, give this host outbound access to relay.example.org on " +
           `${protocol.toUpperCase()} port ${port}: have that port opened in ` +
           "this network's firewall or proxy, or run from a network that " +
-          "allows it.",
+          "allows it." +
+          (url.startsWith("turns:")
+            ? " If this network intercepts TLS, add its certificate " +
+              "authority to this machine's trust store, or name a file " +
+              "holding it in NODE_EXTRA_CA_CERTS."
+            : ""),
       );
     },
   );
@@ -401,6 +407,7 @@ describe("alcove check --relay", () => {
       writeWebrtc({ invitation_relay: { websocket: url } });
       gathered.websocket.set(url, {
         outcome: "not_reached",
+        failure: "no-connection",
         certificateNotChecked: false,
       });
       expect(await relayProblems()).toEqual([
@@ -412,6 +419,31 @@ describe("alcove check --relay", () => {
             host: "relay.example.org",
             port,
             protocol: "tcp",
+          },
+        },
+      ]);
+    },
+  );
+
+  test.each([
+    ["name-not-resolved", "its host name did not resolve"],
+    ["no-answer", "its socket opened and closed, or the bound ran out"],
+  ] as const)(
+    "remedies the invitation's WebSocket relay not reached with %s (%s) by asking the partner",
+    async (failure, _what) => {
+      writeWebrtc(INVITATION_RELAYS);
+      gathered.websocket.set(INVITATION_WEBSOCKET, {
+        outcome: "not_reached",
+        failure,
+        certificateNotChecked: false,
+      });
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.invitation_relay.websocket",
+          cause: { kind: "relayNotReached", url: INVITATION_WEBSOCKET },
+          remedy: {
+            kind: "askPartner",
+            setting: "connection.invitation_relay.websocket",
           },
         },
       ]);

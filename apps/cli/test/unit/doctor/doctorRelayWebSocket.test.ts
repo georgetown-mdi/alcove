@@ -165,13 +165,19 @@ async function relayDial(url = OWN_WEBSOCKET): Promise<WebSocketRelayDial> {
   return dial;
 }
 
-function harness(certificate?: string) {
+function harness(certificate?: string, resolves: boolean = true) {
   const sockets: Array<FakeRelaySocket> = [];
   const probed: Array<{ host: string; port: number; secure: boolean }> = [];
+  const looked: string[] = [];
   return {
     sockets,
     probed,
+    looked,
     options: {
+      nameResolves: (host: string) => {
+        looked.push(host);
+        return Promise.resolve(resolves);
+      },
       socketFactory: (url: string): WebSocket => {
         const socket = new FakeRelaySocket(url);
         sockets.push(socket);
@@ -356,7 +362,7 @@ describe("asking one WebSocket relay", () => {
   });
 
   test("a socket that closes before it opens with a certificate that verified is not reached", async () => {
-    const { sockets, probed, options } = harness(undefined);
+    const { sockets, probed, looked, options } = harness(undefined);
     const asking = askWebSocketRelay(
       await relayDial(),
       new AbortController().signal,
@@ -367,11 +373,31 @@ describe("asking one WebSocket relay", () => {
 
     await expect(asking).resolves.toEqual({
       outcome: "not_reached",
+      failure: "no-connection",
       certificateNotChecked: false,
     });
+    expect(looked).toEqual(["own-relay.example.org"]);
     expect(probed).toEqual([
       { host: "own-relay.example.org", port: 443, secure: true },
     ]);
+  });
+
+  test("a socket that closes before it opens, to a host name that does not resolve, is not reached for its name and no certificate is checked", async () => {
+    const { sockets, probed, options } = harness(undefined, false);
+    const asking = askWebSocketRelay(
+      await relayDial(),
+      new AbortController().signal,
+      options,
+    );
+    const [first] = await dialed(sockets, 2);
+    first!.closedByRelay(1006);
+
+    await expect(asking).resolves.toEqual({
+      outcome: "not_reached",
+      failure: "name-not-resolved",
+      certificateNotChecked: false,
+    });
+    expect(probed).toEqual([]);
   });
 
   test("a socket that opens and then drops is not reached, and no certificate is checked", async () => {
@@ -387,6 +413,7 @@ describe("asking one WebSocket relay", () => {
 
     await expect(asking).resolves.toEqual({
       outcome: "not_reached",
+      failure: "no-answer",
       certificateNotChecked: false,
     });
     expect(probed).toEqual([]);
@@ -403,6 +430,7 @@ describe("asking one WebSocket relay", () => {
 
     await expect(asking).resolves.toEqual({
       outcome: "not_reached",
+      failure: "no-answer",
       certificateNotChecked: false,
     });
     expect(first!.closeCalls).toEqual([1000]);
@@ -899,7 +927,11 @@ test("a relay that is not reached fails the check, distinct from not admitted", 
   writeConfig(webrtcConnection({ websocket_relay: OWN_WEBSOCKET }));
 
   const { report } = await check({
-    [OWN_WEBSOCKET]: { outcome: "not_reached", certificateNotChecked: false },
+    [OWN_WEBSOCKET]: {
+      outcome: "not_reached",
+      failure: "no-connection",
+      certificateNotChecked: false,
+    },
   });
 
   const record = only(report, "websocket_1");
@@ -946,7 +978,11 @@ test("a run with environment proxying on is told the certificate was not checked
   writeConfig(webrtcConnection({ websocket_relay: OWN_WEBSOCKET }));
 
   const { report } = await check({
-    [OWN_WEBSOCKET]: { outcome: "not_reached", certificateNotChecked: true },
+    [OWN_WEBSOCKET]: {
+      outcome: "not_reached",
+      failure: "no-connection",
+      certificateNotChecked: true,
+    },
   });
 
   const record = only(report, "websocket_1");
@@ -964,7 +1000,11 @@ test.each([false, true])(
     );
 
     const { report } = await check({
-      [INVITATION_WEBSOCKET]: { outcome: "not_reached", certificateNotChecked },
+      [INVITATION_WEBSOCKET]: {
+        outcome: "not_reached",
+        failure: "no-connection",
+        certificateNotChecked,
+      },
     });
 
     const access =
@@ -980,6 +1020,49 @@ test.each([false, true])(
     );
   },
 );
+
+test.each(["name-not-resolved", "no-answer"] as const)(
+  "the invitation's WebSocket relay not reached with %s asks the partner, not for outbound access",
+  async (failure) => {
+    writeConfig(
+      webrtcConnection({
+        invitation_relay: { websocket: INVITATION_WEBSOCKET },
+      }),
+    );
+
+    const { report } = await check({
+      [INVITATION_WEBSOCKET]: {
+        outcome: "not_reached",
+        failure,
+        certificateNotChecked: false,
+      },
+    });
+
+    const { action } = only(report, "websocket_1");
+    expect(action).toBe(
+      "Ask your partner whether the relay their invitation names is up and " +
+        "its url is right, then run this check again.",
+    );
+    expect(action).not.toContain("outbound access");
+  },
+);
+
+test("an own WebSocket relay not reached with a name that did not resolve keeps the check-the-url action", async () => {
+  writeConfig(webrtcConnection({ websocket_relay: OWN_WEBSOCKET }));
+
+  const { report } = await check({
+    [OWN_WEBSOCKET]: {
+      outcome: "not_reached",
+      failure: "name-not-resolved",
+      certificateNotChecked: false,
+    },
+  });
+
+  expect(only(report, "websocket_1").action).toBe(
+    "Check that this host can reach the relay and that the url names its " +
+      "address and path, then run this check again.",
+  );
+});
 
 test("a WebSocket relay allowed_relays leaves out is not asked, and the statement names it", async () => {
   writeConfig(

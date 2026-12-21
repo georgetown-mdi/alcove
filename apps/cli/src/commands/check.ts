@@ -63,9 +63,11 @@ import {
 } from "../optionDefinitions";
 import {
   outboundAccessStep,
+  TRUST_THE_NETWORK_CA,
   turnRelayOutboundAccess,
-  urlOutboundAccess,
+  unreachedUrlOutboundAccess,
 } from "../outboundAccess";
+import type { UnreachableFailure } from "../outboundAccess";
 import { assertIdentityMatchesAgreedTerms } from "../signingIdentityDivergence";
 import {
   IdentityFormatVersionError,
@@ -547,21 +549,29 @@ function registrarProblem(
 }
 
 /**
+ * How a relay was not reached, where it was: a TURN relay, whose answer does
+ * not say why, or a WebSocket relay, by the class of its failure.
+ */
+type NotReached = "turn" | UnreachableFailure;
+
+/**
  * The remedy for a relay the partner's invitation named: opening outbound
- * access to one this host did not reach, else asking the partner.
+ * access to one this host made no connection to, else asking the partner. A
+ * TURN relay's answer does not tell a name that did not resolve from no
+ * answer, so a TURN relay not reached is remedied by opening outbound access.
  */
 function invitationRelayRemedy(
   setting: string,
   kind: CheckRelayCauseKind,
   url: string,
-  isTurn: boolean,
+  notReached: NotReached | undefined,
 ): CheckRemedy {
   const access =
-    kind === "relayNotReached"
-      ? isTurn
+    kind !== "relayNotReached" || notReached === undefined
+      ? undefined
+      : notReached === "turn"
         ? turnRelayOutboundAccess(url)
-        : urlOutboundAccess(url)
-      : undefined;
+        : unreachedUrlOutboundAccess(url, notReached);
   return access ?? { kind: "askPartner", setting };
 }
 
@@ -628,13 +638,13 @@ async function relayProblems(
     kind: CheckRelayCauseKind,
     url: string,
     fromInvitation: boolean,
-    isTurn: boolean,
+    notReached: NotReached | undefined,
     ownRemedy: CheckRemedy = { kind: "changeSetting", setting },
   ): CheckProblem => ({
     setting,
     cause: { kind, url },
     remedy: fromInvitation
-      ? invitationRelayRemedy(setting, kind, url, isTurn)
+      ? invitationRelayRemedy(setting, kind, url, notReached)
       : ownRemedy,
   });
   const problems: CheckProblem[] =
@@ -658,7 +668,7 @@ async function relayProblems(
         turnKind,
         server.url,
         server.source === "invitation",
-        true,
+        "turn",
         enrolls
           ? {
               kind: "runCommand",
@@ -690,7 +700,7 @@ async function relayProblems(
         kind,
         relay.url,
         fromInvitation,
-        false,
+        answer?.outcome === "not_reached" ? answer.failure : undefined,
       ),
     );
   });
@@ -814,7 +824,7 @@ function causeText(
 }
 
 /** What each remedy tells the operator to do about a problem of `cause`. */
-function remedyText(remedy: CheckRemedy, cause: CheckCauseKind): string {
+function remedyText(remedy: CheckRemedy, cause: CheckProblem["cause"]): string {
   switch (remedy.kind) {
     case "changeSetting":
       return `set ${sanitizeForDisplay(remedy.setting)} in the config file.`;
@@ -833,17 +843,22 @@ function remedyText(remedy: CheckRemedy, cause: CheckCauseKind): string {
     case "grantAccess":
       return (
         "give the user this process runs as permission to " +
-        `${cause === "folderUnreachable" ? "read and write in" : "read"} ` +
+        `${cause.kind === "folderUnreachable" ? "read and write in" : "read"} ` +
         `${shownPath(remedy.path)}; in a container, that is the user the ` +
         "container runs as."
       );
     case "updateAlcove":
       return "run the newer version of Alcove that wrote it.";
     case "openOutboundAccess":
-      return `${outboundAccessStep({
-        ...remedy,
-        host: sanitizeForDisplay(remedy.host),
-      })}.`;
+      return (
+        `${outboundAccessStep({
+          ...remedy,
+          host: sanitizeForDisplay(remedy.host),
+        })}.` +
+        (cause.kind === "relayNotReached" && cause.url.startsWith("turns:")
+          ? ` If this network intercepts TLS, ${TRUST_THE_NETWORK_CA}.`
+          : "")
+      );
   }
 }
 
@@ -872,7 +887,7 @@ export function problemsReport(
           ? shownPath(cause.path)
           : redactAndSanitizeForDisplay(cause.url),
       )}`,
-      `    To fix, ${remedyText(remedy, cause.kind)}`,
+      `    To fix, ${remedyText(remedy, cause)}`,
     );
   }
   return lines.join("\n");

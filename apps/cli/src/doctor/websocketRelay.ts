@@ -1,8 +1,14 @@
-import { isWebSocketRelayRefusal } from "@alcove/core";
+import { lookup } from "node:dns/promises";
+
+import {
+  isWebSocketRelayRefusal,
+  RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES,
+} from "@alcove/core";
 import { WebSocketRelayCloseCode } from "@alcove/core/websocket-relay";
 
 import {
   askSignalingCertificate,
+  environmentProxyingConfigured,
   probeSignalingCertificate,
 } from "../connection/webrtc/signalingTls";
 import type {
@@ -17,6 +23,7 @@ import type {
   ParkedWebSocketRelay,
   WebSocketRelayDial,
 } from "../connection/webrtc/websocketRelayConnection";
+import type { UnreachableFailure } from "../outboundAccess";
 
 // Whether a WebSocket relay a run dials admits the run's proof, asked through
 // the run's own relay transport (parkWebSocketRelay): the same derivation, the
@@ -42,6 +49,12 @@ export type WebSocketRelayAnswer =
   | { outcome: "unexpected_message" }
   | {
       outcome: "not_reached";
+      /**
+       * Why: the socket never opened to a resolved host (`no-connection`), the
+       * host name did not resolve (`name-not-resolved`), or the socket opened
+       * and closed, or the bound ran out, with no answer (`no-answer`).
+       */
+      failure: UnreachableFailure;
       /** The run has environment proxying on, so no certificate was checked. */
       certificateNotChecked: boolean;
     }
@@ -62,7 +75,32 @@ export interface WebSocketRelayAskOptions {
   socketFactory?: (url: string) => WebSocket;
   /** Tests only. */
   certificateProbe?: SignalingCertificateProbe;
+  /** Tests only. */
+  nameResolves?: NameResolves;
 }
+
+/** Whether `host` resolves to an address, until `signal` aborts. */
+export type NameResolves = (
+  host: string,
+  signal: AbortSignal,
+) => Promise<boolean | "aborted">;
+
+/** Look `host` up as a dial does; a literal address needs no lookup. */
+const hostResolves: NameResolves = async (host, signal) => {
+  if (host.startsWith("[")) return true;
+  const aborted = new Promise<"aborted">((resolve) => {
+    if (signal.aborted) resolve("aborted");
+    signal.addEventListener("abort", () => resolve("aborted"), { once: true });
+  });
+  const looked = lookup(host).then(
+    () => true,
+    (error: unknown) =>
+      !RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES.some(
+        (code) => code === (error as { code?: unknown } | null)?.code,
+      ),
+  );
+  return Promise.race([looked, aborted]);
+};
 
 /** Two sockets in one role: the relay refuses the second it admits as role taken. */
 const ADMISSION_SOCKETS = 2;
@@ -82,16 +120,38 @@ function tlsEndpointOf(url: string): TlsEndpoint | undefined {
 
 /**
  * The answer for a socket that closed before it opened: what the certificate
- * check says about the relay's endpoint, as a failed signaling socket is told.
+ * check says about the relay's endpoint, as a failed signaling socket is told,
+ * after whether its host name resolves. Where Node's environment proxying is
+ * on, the proxy resolves the name, so none is looked up.
  */
 async function unopenedAnswer(
   url: string,
   probe: SignalingCertificateProbe,
+  nameResolves: NameResolves,
   signal: AbortSignal,
 ): Promise<WebSocketRelayAnswer> {
   const endpoint = tlsEndpointOf(url);
   if (endpoint === undefined)
-    return { outcome: "not_reached", certificateNotChecked: false };
+    return {
+      outcome: "not_reached",
+      failure: "no-connection",
+      certificateNotChecked: false,
+    };
+  if (!environmentProxyingConfigured()) {
+    const resolves = await nameResolves(endpoint.host, signal);
+    if (resolves === "aborted")
+      return {
+        outcome: "not_reached",
+        failure: "no-answer",
+        certificateNotChecked: false,
+      };
+    if (!resolves)
+      return {
+        outcome: "not_reached",
+        failure: "name-not-resolved",
+        certificateNotChecked: false,
+      };
+  }
   let certificate: Awaited<ReturnType<typeof askSignalingCertificate>>;
   try {
     certificate = await askSignalingCertificate(endpoint, probe, signal);
@@ -102,6 +162,7 @@ async function unopenedAnswer(
     return { outcome: "certificate_not_verified" };
   return {
     outcome: "not_reached",
+    failure: "no-connection",
     certificateNotChecked: certificate?.kind === "not-checked-proxied",
   };
 }
@@ -143,7 +204,11 @@ export function askWebSocketRelay(
       if (conclude()) resolve(value);
     }
     function onAbort(): void {
-      answer({ outcome: "not_reached", certificateNotChecked: false });
+      answer({
+        outcome: "not_reached",
+        failure: "no-answer",
+        certificateNotChecked: false,
+      });
     }
     function onSocketClose(index: number, code: number, opened: boolean) {
       if (concluded) return;
@@ -167,11 +232,16 @@ export function askWebSocketRelay(
           }),
         });
       if (opened)
-        return answer({ outcome: "not_reached", certificateNotChecked: false });
+        return answer({
+          outcome: "not_reached",
+          failure: "no-answer",
+          certificateNotChecked: false,
+        });
       if (conclude())
         void unopenedAnswer(
           dial.url,
           options.certificateProbe ?? probeSignalingCertificate,
+          options.nameResolves ?? hostResolves,
           signal,
         ).then(resolve);
     }

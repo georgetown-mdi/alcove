@@ -5,6 +5,20 @@
 
 import type { CheckRemedy } from "@alcove/cli-contract";
 import { turnUrlRelay, turnUrlTransport } from "@alcove/core";
+import type { RelayRegistrarUnreachableFailure } from "@alcove/core";
+
+/**
+ * Why an invitation's relay or registrar was not reached, by class: no
+ * connection to its resolved host was made (`no-connection`), its host name
+ * did not resolve (`name-not-resolved`), or it did not answer (`no-answer`).
+ * Only `no-connection` is remedied by opening outbound access.
+ */
+export type UnreachableFailure = RelayRegistrarUnreachableFailure["failure"];
+
+/** What to do on a network that intercepts TLS, as a clause for a sentence. */
+export const TRUST_THE_NETWORK_CA =
+  "add its certificate authority to this machine's trust store, or name a " +
+  "file holding it in NODE_EXTRA_CA_CERTS";
 
 /** The `openOutboundAccess` remedy: the host, port and protocol to open. */
 export type OutboundAccess = Extract<
@@ -57,6 +71,17 @@ export function urlOutboundAccess(url: string): OutboundAccess | undefined {
     port: parsed.port === "" ? defaultPort : Number(parsed.port),
     protocol: "tcp",
   };
+}
+
+/**
+ * {@link urlOutboundAccess} for a relay whose url was not reached by
+ * `failure`; `undefined` unless no connection was made to the host.
+ */
+export function unreachedUrlOutboundAccess(
+  url: string,
+  failure: UnreachableFailure,
+): OutboundAccess | undefined {
+  return failure === "no-connection" ? urlOutboundAccess(url) : undefined;
 }
 
 /**
