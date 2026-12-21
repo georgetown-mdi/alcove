@@ -28,12 +28,15 @@ test("an absent path is unreadable with ENOENT", () => {
     expect(errnoOf(result.error)).toBe("ENOENT");
 });
 
-test("an over-long name is unreadable with ENAMETOOLONG", () => {
-  const result = classifyKeyPath(path.join(dir, "x".repeat(300)));
-  expect(result.kind).toBe("unreadable");
-  if (result.kind === "unreadable")
-    expect(errnoOf(result.error)).toBe("ENAMETOOLONG");
-});
+test.skipIf(process.platform === "win32")(
+  "an over-long name is unreadable with ENAMETOOLONG",
+  () => {
+    const result = classifyKeyPath(path.join(dir, "x".repeat(300)));
+    expect(result.kind).toBe("unreadable");
+    if (result.kind === "unreadable")
+      expect(errnoOf(result.error)).toBe("ENAMETOOLONG");
+  },
+);
 
 test("a regular file is a regular file, its own target", () => {
   const file = path.join(dir, "key");
@@ -41,29 +44,35 @@ test("a regular file is a regular file, its own target", () => {
   expect(classifyKeyPath(file)).toEqual({ kind: "regular-file", target: file });
 });
 
-test("a link to a regular file is a regular file with the resolved target", () => {
-  const file = path.join(dir, "key");
-  const link = path.join(dir, "link");
-  fs.writeFileSync(file, "x");
-  fs.symlinkSync(file, link);
-  expect(classifyKeyPath(link)).toEqual({
-    kind: "regular-file",
-    target: fs.realpathSync(file),
-  });
-});
+test.skipIf(process.platform === "win32")(
+  "a link to a regular file is a regular file with the resolved target",
+  () => {
+    const file = path.join(dir, "key");
+    const link = path.join(dir, "link");
+    fs.writeFileSync(file, "x");
+    fs.symlinkSync(file, link);
+    expect(classifyKeyPath(link)).toEqual({
+      kind: "regular-file",
+      target: fs.realpathSync(file),
+    });
+  },
+);
 
-test("a link through another link resolves every link", () => {
-  const file = path.join(dir, "key");
-  const first = path.join(dir, "first");
-  const second = path.join(dir, "second");
-  fs.writeFileSync(file, "x");
-  fs.symlinkSync(file, first);
-  fs.symlinkSync(first, second);
-  expect(classifyKeyPath(second)).toEqual({
-    kind: "regular-file",
-    target: fs.realpathSync(file),
-  });
-});
+test.skipIf(process.platform === "win32")(
+  "a link through another link resolves every link",
+  () => {
+    const file = path.join(dir, "key");
+    const first = path.join(dir, "first");
+    const second = path.join(dir, "second");
+    fs.writeFileSync(file, "x");
+    fs.symlinkSync(file, first);
+    fs.symlinkSync(first, second);
+    expect(classifyKeyPath(second)).toEqual({
+      kind: "regular-file",
+      target: fs.realpathSync(file),
+    });
+  },
+);
 
 test("a folder is a not-regular directory", () => {
   const folder = path.join(dir, "folder");
@@ -75,17 +84,20 @@ test("a folder is a not-regular directory", () => {
   });
 });
 
-test("a link to a folder is a not-regular directory at the resolved target", () => {
-  const folder = path.join(dir, "folder");
-  const link = path.join(dir, "link");
-  fs.mkdirSync(folder);
-  fs.symlinkSync(folder, link);
-  expect(classifyKeyPath(link)).toEqual({
-    kind: "not-regular-file",
-    target: fs.realpathSync(folder),
-    entry: "directory",
-  });
-});
+test.skipIf(process.platform === "win32")(
+  "a link to a folder is a not-regular directory at the resolved target",
+  () => {
+    const folder = path.join(dir, "folder");
+    const link = path.join(dir, "link");
+    fs.mkdirSync(folder);
+    fs.symlinkSync(folder, link);
+    expect(classifyKeyPath(link)).toEqual({
+      kind: "not-regular-file",
+      target: fs.realpathSync(folder),
+      entry: "directory",
+    });
+  },
+);
 
 test.skipIf(process.platform === "win32")(
   "a socket is a not-regular non-regular filesystem entry",
@@ -105,55 +117,67 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-test("a link naming no file is a dangling link", () => {
-  const link = path.join(dir, "link");
-  fs.symlinkSync(path.join(dir, "missing"), link);
-  const result = classifyKeyPath(link);
-  expect(result.kind).toBe("dangling-link");
-  if (result.kind === "dangling-link")
-    expect(errnoOf(result.error)).toBe("ENOENT");
-});
+test.skipIf(process.platform === "win32")(
+  "a link naming no file is a dangling link",
+  () => {
+    const link = path.join(dir, "link");
+    fs.symlinkSync(path.join(dir, "missing"), link);
+    const result = classifyKeyPath(link);
+    expect(result.kind).toBe("dangling-link");
+    if (result.kind === "dangling-link")
+      expect(errnoOf(result.error)).toBe("ENOENT");
+  },
+);
 
-test("links that loop back on themselves are a looping link", () => {
-  const a = path.join(dir, "a");
-  const b = path.join(dir, "b");
-  fs.symlinkSync(b, a);
-  fs.symlinkSync(a, b);
-  const result = classifyKeyPath(a);
-  expect(result.kind).toBe("looping-link");
-  if (result.kind === "looping-link")
-    expect(errnoOf(result.error)).toBe("ELOOP");
-});
+test.skipIf(process.platform === "win32")(
+  "links that loop back on themselves are a looping link",
+  () => {
+    const a = path.join(dir, "a");
+    const b = path.join(dir, "b");
+    fs.symlinkSync(b, a);
+    fs.symlinkSync(a, b);
+    const result = classifyKeyPath(a);
+    expect(result.kind).toBe("looping-link");
+    if (result.kind === "looping-link")
+      expect(errnoOf(result.error)).toBe("ELOOP");
+  },
+);
 
-test("a link that cannot be resolved for another reason is unfollowable", () => {
-  const link = path.join(dir, "link");
-  fs.symlinkSync(path.join(dir, "missing"), link);
-  vi.spyOn(fs, "realpathSync").mockImplementation(() => {
-    throw Object.assign(new Error("EACCES: permission denied"), {
-      code: "EACCES",
+test.skipIf(process.platform === "win32")(
+  "a link that cannot be resolved for another reason is unfollowable",
+  () => {
+    const link = path.join(dir, "link");
+    fs.symlinkSync(path.join(dir, "missing"), link);
+    vi.spyOn(fs, "realpathSync").mockImplementation(() => {
+      throw Object.assign(new Error("EACCES: permission denied"), {
+        code: "EACCES",
+      });
     });
-  });
-  const result = classifyKeyPath(link);
-  expect(result.kind).toBe("unfollowable-link");
-  if (result.kind === "unfollowable-link")
-    expect(errnoOf(result.error)).toBe("EACCES");
-});
+    const result = classifyKeyPath(link);
+    expect(result.kind).toBe("unfollowable-link");
+    if (result.kind === "unfollowable-link")
+      expect(errnoOf(result.error)).toBe("EACCES");
+  },
+);
 
-test("a link whose target cannot be looked up after resolving is reported with the target", () => {
-  const file = path.join(dir, "key");
-  const link = path.join(dir, "link");
-  fs.writeFileSync(file, "x");
-  fs.symlinkSync(file, link);
-  const real = fs.lstatSync;
-  vi.spyOn(fs, "lstatSync").mockImplementation(((p: fs.PathLike) => {
-    if (p === fs.realpathSync(file))
-      throw Object.assign(new Error("ENOENT: gone"), { code: "ENOENT" });
-    return real(p);
-  }) as typeof fs.lstatSync);
-  const result = classifyKeyPath(link);
-  expect(result.kind).toBe("link-target-unreadable");
-  if (result.kind === "link-target-unreadable") {
-    expect(result.target).toBe(fs.realpathSync(file));
-    expect(errnoOf(result.error)).toBe("ENOENT");
-  }
-});
+test.skipIf(process.platform === "win32")(
+  "a link whose target cannot be looked up after resolving is reported with the target",
+  () => {
+    const file = path.join(dir, "key");
+    const link = path.join(dir, "link");
+    fs.writeFileSync(file, "x");
+    fs.symlinkSync(file, link);
+    const real = fs.lstatSync;
+    vi.spyOn(fs, "lstatSync").mockImplementation(((p: fs.PathLike) => {
+      if (p === fs.realpathSync(file))
+        throw Object.assign(new Error("ENOENT: gone"), { code: "ENOENT" });
+      return real(p);
+    }) as typeof fs.lstatSync);
+    const result = classifyKeyPath(link);
+    expect(result.kind).toBe("link-target-unreadable");
+    if (result.kind === "link-target-unreadable") {
+      expect(result.target).toBe(fs.realpathSync(file));
+      expect(errnoOf(result.error)).toBe("ENOENT");
+    }
+  },
+);
