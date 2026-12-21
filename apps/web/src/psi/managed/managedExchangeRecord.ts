@@ -446,6 +446,10 @@ export type ManagedExchangeRunOutcome =
  * too: its remedy is the partner's stopping signing for this exchange, or a
  * signed exchange set up again; on an exchange that signs, it means the
  * partner holds another fingerprint for this party. A
+ * `"partner-channel-not-reliable"` stop (this run refused the data channel its
+ * partner opened, which can lose or reorder a message) is met when the channel
+ * opens, before any frame is read, and is not retryable: the partner's software
+ * opens the channel the same way at every run. A
  * `"refused-partner-certificate"` stop (this run refused the certificate the
  * partner presented: unreadable, not its own, not for the partner's name, or
  * not the fingerprint the exchange pinned) is met at the terms exchange,
@@ -485,6 +489,7 @@ export type ManagedExchangeFailureKind =
   | "partner-refused-terms"
   | "partner-protocol-refusal"
   | "partner-refused-certificate"
+  | "partner-channel-not-reliable"
   | "refused-partner-certificate"
   | "partner-stopped-signing"
   | "signing-identity-missing"
@@ -897,6 +902,7 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
       "partner-refused-terms",
       "partner-protocol-refusal",
       "partner-refused-certificate",
+      "partner-channel-not-reliable",
       "refused-partner-certificate",
       "partner-stopped-signing",
       "signing-identity-missing",

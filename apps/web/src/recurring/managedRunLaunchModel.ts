@@ -750,6 +750,12 @@ function partnerChannelNotReliableFailure(
   };
 }
 
+/** {@link partnerChannelNotReliableFailure} read back from the record, which
+ * holds the kind and no free text: the cause carries no parameter, so the
+ * state is the one the live run shows. */
+const RECORDED_PARTNER_CHANNEL_NOT_RELIABLE_FAILURE: ManagedRunFailure =
+  partnerChannelNotReliableFailure({ kind: "partner-channel-not-reliable" });
+
 /** {@link partnerRefusedCertificateFailure} read back from the record, which
  * does not hold which refusal it was: an exchange that signs presents a
  * certificate, so its partner refused another fingerprint, and one that signs
@@ -1179,6 +1185,8 @@ export function managedRunTierFailure(
       return PARTNER_REFUSED_TERMS_FAILURE;
     case "partner-refused-certificate":
       return recordedPartnerRefusedCertificateFailure(record);
+    case "partner-channel-not-reliable":
+      return RECORDED_PARTNER_CHANNEL_NOT_RELIABLE_FAILURE;
     case "refused-partner-certificate":
       return refusedPartnerCertificateFailure(
         record,
@@ -1314,6 +1322,7 @@ export const MANAGED_RUN_NON_DISCLOSURE_ATTESTATION: Readonly<
   "partner-storage": "none",
   "partner-refused-terms": "alert-copy",
   "partner-refused-certificate": "none",
+  "partner-channel-not-reliable": "none",
   "refused-partner-certificate": "alert-copy",
   "partner-stopped-signing": "alert-copy",
   "signing-identity-missing": "alert-copy",

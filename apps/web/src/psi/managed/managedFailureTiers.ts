@@ -48,6 +48,9 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  *   stopped this one, which signs none or signs with an identity the partner
  *   did not pin (the partner stops signing for this exchange or replaces its
  *   pin, or a signing exchange is set up).
+ * - `"partner-channel-not-reliable"` -- this run refused the data channel the
+ *   partner opened, which can lose or reorder a message (the partner connects
+ *   with the Alcove web app or command-line application).
  * - `"refused-partner-certificate"` -- this exchange signs and refused the
  *   certificate the partner presented, before any key or data moved (the
  *   operator trusts the presented fingerprint, or the partner signs as
@@ -101,6 +104,7 @@ export type ManagedFailureTier =
   | "partner-storage"
   | "partner-refused-terms"
   | "partner-refused-certificate"
+  | "partner-channel-not-reliable"
   | "refused-partner-certificate"
   | "partner-stopped-signing"
   | "signing-identity-missing"
@@ -335,6 +339,8 @@ function recordedFailureTier(
     return "partner-refused-terms";
   if (lastRun.failureKind === "partner-refused-certificate")
     return "partner-refused-certificate";
+  if (lastRun.failureKind === "partner-channel-not-reliable")
+    return "partner-channel-not-reliable";
   if (lastRun.failureKind === "refused-partner-certificate")
     return "refused-partner-certificate";
   if (lastRun.failureKind === "partner-stopped-signing")

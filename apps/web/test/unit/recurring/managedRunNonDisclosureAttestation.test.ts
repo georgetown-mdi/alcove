@@ -94,6 +94,10 @@ const TIER_EVIDENCE: Record<
     record({ lastRun: failed("partner-refused-certificate") }),
     undefined,
   ],
+  "partner-channel-not-reliable": [
+    record({ lastRun: failed("partner-channel-not-reliable") }),
+    undefined,
+  ],
   "refused-partner-certificate": [
     record({ lastRun: failed("refused-partner-certificate") }),
     undefined,

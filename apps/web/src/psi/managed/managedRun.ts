@@ -442,6 +442,12 @@ function isPartnerRefusedCertificate(error: unknown): boolean {
   return failureCauseOf(error)?.kind === "partner-refused-certificate";
 }
 
+// This run's refusal of the data channel the partner opened: the partner's
+// software opens it the same way at every run.
+function isPartnerChannelNotReliable(error: unknown): boolean {
+  return failureCauseOf(error)?.kind === "partner-channel-not-reliable";
+}
+
 // Each refusal's message is its registered literal, or, for a divergent
 // certificate, starts with it and states both fingerprints after it.
 const OWN_PARTNER_CERTIFICATE_REFUSALS: ReadonlyArray<string> = Object.values(
@@ -550,7 +556,11 @@ function ownPartnerCertificateRefusal(error: unknown): string | undefined {
  * identically until the two parties agree on them. The partner's abort over
  * this party's signing certificate (core's `partner-refused-certificate`
  * cause) records `partner-refused-certificate`: the partner refuses the same
- * way until one side changes how it signs. This run's own refusal of the
+ * way until one side changes how it signs. A failure holding core's
+ * `partner-channel-not-reliable` cause (this run refused the data channel the
+ * partner opened) records `partner-channel-not-reliable` whether or not the
+ * data exchange began: the refusal is made when the channel opens, and the
+ * partner opens it the same way at every run. This run's own refusal of the
  * certificate the partner presented ({@link isRefusedPartnerCertificate})
  * records `refused-partner-certificate`: it is raised at the terms exchange,
  * before any linkage key or data moves, and refuses identically until the pin
@@ -631,6 +641,8 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "partner-refused-terms");
   if (isPartnerRefusedCertificate(error))
     return failedRun(at, "failed", "partner-refused-certificate");
+  if (isPartnerChannelNotReliable(error))
+    return failedRun(at, "failed", "partner-channel-not-reliable");
   if (isPartnerStoppedSigning(error))
     return failedRun(at, "failed", "partner-stopped-signing");
   if (isRefusedPartnerCertificate(error)) {
@@ -761,8 +773,7 @@ export function benignRerunOutcome(
   if (termsDifferenceRefusedBy(error) === "partner")
     return "partner-refused-terms";
   if (isPartnerRefusedCertificate(error)) return "partner-refused-certificate";
-  if (failureCauseOf(error)?.kind === "partner-channel-not-reliable")
-    return "partner-channel-not-reliable";
+  if (isPartnerChannelNotReliable(error)) return "partner-channel-not-reliable";
   if (isPartnerStoppedSigning(error)) return "partner-stopped-signing";
   if (isRefusedPartnerCertificate(error)) return "refused-partner-certificate";
   if (error instanceof ManagedSigningIdentityMissingError)
