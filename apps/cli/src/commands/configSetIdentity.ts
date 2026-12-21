@@ -2,7 +2,6 @@ import {
   computeCertificateFingerprint,
   keepOperatorSuppliedText,
   messageWithOperatorText,
-  operatorSuppliedText,
   sanitizeErrorForDisplay,
   UsageError,
 } from "@alcove/core";
@@ -19,6 +18,8 @@ import {
 } from "../signingIdentityFile";
 import {
   locateOwnSigningIdentity,
+  namedIdentityFile,
+  resolveNamedFile,
   signingIdentitySourceWords,
 } from "../signingIdentityLocation";
 import {
@@ -70,7 +71,9 @@ export async function readGivenIdentity(
   given: string,
 ): Promise<GivenIdentityRead> {
   try {
-    const loaded = await loadSigningIdentityFile(expandTilde(given));
+    const loaded = await loadSigningIdentityFile(
+      resolveNamedFile(expandTilde(given)),
+    );
     if (loaded === undefined) return { kind: "missing" };
     const { certificate, succession } = loaded.identity;
     return {
@@ -110,8 +113,9 @@ export function refuseUnloadedReplacement(params: {
   )
     return;
   if (read.kind === "refused") throw read.error;
-  const message = messageWithOperatorText`no signing identity file is at ${operatorSuppliedText(
+  const message = messageWithOperatorText`no signing identity file is at ${namedIdentityFile(
     given,
+    resolveNamedFile(expandTilde(given)),
   )}, the path --identity-file names, so nothing was written. Create one there with the command below, then run this command again.`;
   throw withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
@@ -161,7 +165,9 @@ export async function identityFileChangeNotice(params: {
   const { configPath, before, after } = params;
   const beforeRead = await settle(() =>
     loadOwnCertificateFingerprints(
-      resolveConfigFilePath(configPath, IDENTITY_FILE_SETTING, before),
+      resolveNamedFile(
+        resolveConfigFilePath(configPath, IDENTITY_FILE_SETTING, before),
+      ),
       before,
     ),
   );

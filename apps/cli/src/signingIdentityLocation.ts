@@ -18,6 +18,7 @@ import {
   operatorSuppliedText,
   UsageError,
 } from "@alcove/core";
+import type { MessageWithOperatorText } from "@alcove/core";
 
 import { expandTilde } from "./fileUtils";
 import { configFileArgument, shownPath } from "./util/commandLine";
@@ -253,13 +254,30 @@ export function resolveNamedPath(named: string): string {
 
 /**
  * `named` with the folder it is in resolved by {@link resolveNamedPath} and
- * its own name kept, so a link at the identity file stays a link.
+ * its own name kept, so a link at the identity file stays a link. Every
+ * command that opens a path the operator named for a signing identity opens
+ * this.
  */
-function resolveNamedFile(named: string): string {
+export function resolveNamedFile(named: string): string {
   const name = path.basename(named);
   if (name === "" || name === "." || name === "..")
     return resolveNamedPath(named);
   return path.join(resolveNamedPath(path.dirname(named)), name);
+}
+
+/**
+ * A signing identity file as a message names it: `typed`, as the operator
+ * wrote it, and where `resolved` ({@link resolveNamedFile}) is another file
+ * than `typed` writes, where it resolves to.
+ */
+export function namedIdentityFile(
+  typed: string,
+  resolved: string | undefined,
+): MessageWithOperatorText {
+  return resolved === undefined ||
+    resolved === (path.isAbsolute(typed) ? typed : path.resolve(typed))
+    ? messageWithOperatorText`${operatorSuppliedText(typed)}`
+    : messageWithOperatorText`${operatorSuppliedText(typed)} (which resolves to ${operatorSuppliedText(resolved)})`;
 }
 
 /**

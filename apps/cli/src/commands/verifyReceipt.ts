@@ -95,6 +95,8 @@ import { openInputSource } from "../util/dataIo";
 import {
   anchoringWithLine,
   locateOwnSigningIdentity,
+  namedIdentityFile,
+  resolveNamedFile,
   warnOfSigningIdentityLocation,
 } from "../signingIdentityLocation";
 import {
@@ -1240,10 +1242,12 @@ async function identityAnchorAt(
 async function namedLocalIdentity(
   identityFileArg: string,
 ): Promise<LocalIdentityAnchor> {
-  const named = await identityAnchorAt(expandTilde(identityFileArg), "named");
+  const identityPath = resolveNamedFile(expandTilde(identityFileArg));
+  const named = await identityAnchorAt(identityPath, "named");
   if (named === undefined) {
-    const message = messageWithOperatorText`signing identity file ${operatorSuppliedText(
+    const message = messageWithOperatorText`signing identity file ${namedIdentityFile(
       identityFileArg,
+      identityPath,
     )} does not exist`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
@@ -1263,7 +1267,7 @@ async function foundLocalIdentity(
   asWritten: string,
   log: { warn: (message: string) => void },
 ): Promise<LocalIdentityAnchor | undefined> {
-  const target = expandTilde(identityPath);
+  const target = resolveNamedFile(expandTilde(identityPath));
   let resolved: LocalIdentityAnchor | undefined;
   try {
     resolved = await identityAnchorAt(target, "resolved", asWritten);
