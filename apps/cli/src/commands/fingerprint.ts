@@ -55,6 +55,7 @@ import {
   EXCHANGE_CONFIG_FILE_DESCRIPTION,
   namedConfigFileFlag,
 } from "../optionDefinitions";
+import { classifyKeyPath } from "../keyPathClassification";
 import { sharedFolderHolding } from "../resultFile";
 import type { SharedFolderConnection } from "../resultFile";
 import { parseSensitiveJson } from "../sensitiveFile";
@@ -540,42 +541,32 @@ export async function resolveSigningIdentity(
  * @throws {UsageError} naming the path, with nothing written.
  */
 function assertIdentityPathCanBeWritten(identityPath: string): void {
-  let stat: fs.Stats;
-  try {
-    stat = fs.lstatSync(identityPath);
-  } catch {
+  const classification = classifyKeyPath(identityPath);
+  if (
+    classification.kind === "unreadable" ||
+    classification.kind === "regular-file"
+  )
     return;
+  if (classification.kind === "not-regular-file") {
+    const through =
+      classification.target === identityPath
+        ? messageWithOperatorText``
+        : messageWithOperatorText`, through a link to ${operatorSuppliedText(classification.target)}`;
+    throw usageErrorNamingPath(
+      messageWithOperatorText`signing identity file ${operatorSuppliedText(
+        identityPath,
+      )} exists but is not a regular file (${classification.entry}${through}). Remove or rename it, or name another identity file; nothing was written.`,
+    );
   }
-  let target = identityPath;
-  if (stat.isSymbolicLink()) {
-    try {
-      target = fs.realpathSync(identityPath);
-      stat = fs.statSync(target);
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      const why =
-        code === "ENOENT"
-          ? messageWithOperatorText`names no file`
-          : messageWithOperatorText`cannot be followed (${code ?? String(err)})`;
-      throw usageErrorNamingPath(
-        messageWithOperatorText`signing identity file ${operatorSuppliedText(
-          identityPath,
-        )} is a symbolic link that ${why}. Point the link at the identity file, or name the identity file itself; nothing was written.`,
-      );
-    }
-  }
-  if (stat.isFile()) return;
-  const kind = stat.isDirectory()
-    ? "directory"
-    : "non-regular filesystem entry";
-  const through =
-    target === identityPath
-      ? messageWithOperatorText``
-      : messageWithOperatorText`, through a link to ${operatorSuppliedText(target)}`;
+  const code = (classification.error as NodeJS.ErrnoException).code;
+  const why =
+    code === "ENOENT"
+      ? messageWithOperatorText`names no file`
+      : messageWithOperatorText`cannot be followed (${code ?? String(classification.error)})`;
   throw usageErrorNamingPath(
     messageWithOperatorText`signing identity file ${operatorSuppliedText(
       identityPath,
-    )} exists but is not a regular file (${kind}${through}). Remove or rename it, or name another identity file; nothing was written.`,
+    )} is a symbolic link that ${why}. Point the link at the identity file, or name the identity file itself; nothing was written.`,
   );
 }
 
