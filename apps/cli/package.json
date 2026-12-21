@@ -34,13 +34,13 @@
   },
   "devDependencies": {
     "@alcove/testkit": "file:../../packages/testkit",
-    "@rollup/plugin-commonjs": "^29.1.1",
+    "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-json": "^6.2.0",
     "@rollup/plugin-node-resolve": "^16.1.0",
     "@rollup/plugin-typescript": "^12.4.0",
     "@types/ssh2": "~1.15.6",
     "@types/yargs": "^17.0.33",
-    "rollup": "^4.70.2",
+    "rollup": "^4.71.0",
     "tsx": "^4.23.16",
     "vitest": "^5.0.5"
   }
