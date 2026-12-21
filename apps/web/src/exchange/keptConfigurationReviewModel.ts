@@ -109,6 +109,11 @@ export const KEPT_CONFIGURATION_NAME_NOTE =
   "Your name in these terms is the one your alcove.yaml states, under " +
   "linkage_terms.identity.";
 
+/** The consent step's lead-in where the kept file's identity was read, so the
+ * key is not named twice. */
+export const KEPT_CONFIGURATION_NAME_STATED =
+  "Your name in these terms is the one your alcove.yaml states:";
+
 const KEPT_IDENTITY_KEY = "linkage_terms.identity";
 const KEPT_DEDUPLICATE_KEY = "linkage_terms.deduplicate";
 

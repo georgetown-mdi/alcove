@@ -174,6 +174,7 @@ import { APPLIANCE_FILE_ASSURANCE, FILE_ASSURANCE_LINE } from "./fileAssurance";
 import {
   KEPT_CONFIGURATION_CONSENT,
   KEPT_CONFIGURATION_NAME_NOTE,
+  KEPT_CONFIGURATION_NAME_STATED,
   acceptorOfferedControls,
   keptConfigurationOf,
   keptIdentityLine,
@@ -1867,10 +1868,11 @@ function AcceptorInvitationScreen({
               />
             ) : (
               <Text size="sm" mt="md">
-                {KEPT_CONFIGURATION_NAME_NOTE}
-                {identityLine !== undefined && (
+                {identityLine === undefined ? (
+                  KEPT_CONFIGURATION_NAME_NOTE
+                ) : (
                   <>
-                    {" "}
+                    {KEPT_CONFIGURATION_NAME_STATED}{" "}
                     <ReviewLine line={identityLine} />
                   </>
                 )}
