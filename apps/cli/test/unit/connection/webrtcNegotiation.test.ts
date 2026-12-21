@@ -3185,6 +3185,21 @@ test("a peer connection that fails on an attempt another follows starts the next
   expect(await settlementOf(session)).toBe("waiting");
 });
 
+test("a channel that closes unopened while a failed connection is diagnosed does not end the wait", async () => {
+  captureDiagnostics();
+  holdAttemptClock();
+  const { sockets, peers, session } = await startRendezvous({
+    role: "acceptor",
+    attemptMs: ONE_MINUTE_MS,
+    rendezvousTimeoutMs: TEN_MINUTES_MS,
+  });
+  peers[0].failConnection();
+  peers[0].channels[0].onclose?.();
+  await settleRegistration(sockets, 2);
+  expect(peers).toHaveLength(2);
+  expect(await settlementOf(session)).toBe("waiting");
+});
+
 test("a peer connection that fails on an attempt another follows starts the next attempt, as the inviter", async () => {
   captureDiagnostics();
   const failures: Array<WebRtcPathFailure> = [];

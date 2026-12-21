@@ -1854,6 +1854,8 @@ class Negotiation {
   private plan: AttemptPlan | undefined;
   /** Set once the run has settled, after which nothing is left to time out. */
   private finished = false;
+  /** Set while a non-final attempt's diagnosis is read, before it ends unmet. */
+  private diagnosingUnmet = false;
   /** Set once the attempt ended unmet, which may precede {@link run}. */
   private ended: AttemptEnd | undefined;
   private settle:
@@ -2026,6 +2028,7 @@ class Negotiation {
       await this.failWithIceDiagnosis(summary);
       return;
     }
+    this.diagnosingUnmet = true;
     const diagnosis = await this.iceDiagnosis(summary);
     if (this.settled) return;
     log.info(
@@ -2487,6 +2490,7 @@ class Negotiation {
     }
     channel.onopen = settleOpen;
     channel.onclose = () => {
+      if (this.diagnosingUnmet) return;
       this.stopChannelOpenDeadline();
       this.pathFailed("connection-failed");
       this.fail(
