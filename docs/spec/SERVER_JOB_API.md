@@ -517,7 +517,7 @@ An inviter's pair is written by `POST /api/jobs/invitation` ([Invite invocation]
 - **The file's channel is the run's.** Over a kept file, the browser takes the transport from the listed `connection.channel` of the answer it holds, for the mint's `channel` and the run's, never from a choice on the steps. A webrtc invitation made over it is offered as text with no link, since the file names a coordination server's own address or none, and no web app to open a link in.
 - **Kept means there before the page's own mint.** Once the page has minted, the file there is kept only where the mint's `filesKept` named it; an `alcove.yaml` that mint wrote is not, and the steps keep their own settings beside it.
 
-Limit: whether the page sends a request for its own connection or for the kept file follows the answer it last read, so a file removed after that read and before the click (before a return to the tab re-reads it) makes the mint compose from the console's own connection on the channel the page showed, or refuse where none is set up.
+Limit: whether the page sends a request for its own connection or for the kept file follows the answer it last read, so a file removed after that read and before the click (before a return to the tab re-reads it) makes the mint compose from the console's own connection on the channel the page showed, or refuse where none is set up. A file that appears in that interval is the reverse case: the CLI mints from it while the page runs on the channel it showed. A read that lands during the page's own mint can list the file that mint is writing, and the page holds that answer until the next return to the tab, even when a failed mint removes the file.
 
 ### Running an opened configuration in place
 
