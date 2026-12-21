@@ -444,7 +444,7 @@ function isPartnerRefusedCertificate(error: unknown): boolean {
 
 // This run's refusal of the data channel the partner opened: the partner's
 // software opens it the same way at every run.
-function isPartnerChannelNotReliable(error: unknown): boolean {
+export function isPartnerChannelNotReliable(error: unknown): boolean {
   return failureCauseOf(error)?.kind === "partner-channel-not-reliable";
 }
 

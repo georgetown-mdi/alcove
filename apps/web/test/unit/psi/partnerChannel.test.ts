@@ -73,6 +73,23 @@ describe("partnerChannelRefusal", () => {
       failureCauseOf(partnerChannelRefusal(connWith(undefined).conn)),
     ).toEqual({ kind: "partner-channel-not-reliable" });
   });
+
+  test.each(["ordered", "maxRetransmits", "maxPacketLifeTime"] as const)(
+    "refuses a channel whose %s cannot be read",
+    (setting) => {
+      const channel = { ...RELIABLE };
+      Object.defineProperty(channel, setting, {
+        get() {
+          throw new Error("the setting cannot be read");
+        },
+      });
+      const refusal = partnerChannelRefusal(connWith(channel).conn);
+      expect(refusal?.kind).toBe("protocol");
+      expect(failureCauseOf(refusal)).toEqual({
+        kind: "partner-channel-not-reliable",
+      });
+    },
+  );
 });
 
 describe("waitForConnectionOpen with a refusal of the opened channel", () => {

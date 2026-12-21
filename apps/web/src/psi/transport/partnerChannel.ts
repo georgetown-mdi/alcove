@@ -40,10 +40,14 @@ function deliversEveryMessageInOrder(channel: {
 export function partnerChannelRefusal(
   conn: DataConnection,
 ): ConnectionError | undefined {
-  const channel = (conn as { dataChannel?: RTCDataChannel | undefined })
-    .dataChannel;
-  if (channel !== undefined && deliversEveryMessageInOrder(channel))
-    return undefined;
+  try {
+    const channel = (conn as { dataChannel?: RTCDataChannel | undefined })
+      .dataChannel;
+    if (channel !== undefined && deliversEveryMessageInOrder(channel))
+      return undefined;
+  } catch {
+    // A channel whose settings cannot be read is refused like an unreliable one.
+  }
   return markFailureCause(
     new ConnectionError(
       failureCauseSentence(PARTNER_CHANNEL_NOT_RELIABLE),
