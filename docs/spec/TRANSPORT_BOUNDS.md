@@ -20,8 +20,8 @@ No platform limit anchors it: the transport sends a frame as raw bytes and never
 
 This is the static safety check for every frame but the single-pass request and reply.
 Each of those two is held instead to a per-exchange cap derived from the exchanged record counts (see [Single-pass per-exchange cap](#single-pass-per-exchange-cap) below), which may be above or below this value for that one read.
-As a headroom check against the realistic worst-case legitimate frame: the largest PSI frame is one part of a party's encrypted set sent as raw elliptic-curve points, **35 bytes per element** on the wire (see [PROTOCOL.md](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)), encoded with no base64url expansion, and a sender fills each part to this bound and no further (see [PSI set parts: the combined bound](#psi-set-parts-the-combined-bound) below).
-512 MiB is therefore on the order of 15 million elements a part.
+As a headroom check against the realistic worst-case legitimate frame: the largest PSI frame is one part of a party's encrypted set sent as raw elliptic-curve points, **49 bytes per element** on the wire (see [PROTOCOL.md](PROTOCOL.md#psi-set-framing)), encoded with no base64url expansion, and a sender fills each part to this bound and no further (see [PSI set parts: the combined bound](#psi-set-parts-the-combined-bound) below).
+512 MiB is therefore on the order of 11 million elements a part.
 
 **Enforcement.**
 The bound is enforced at the transport read layer, which is the meaningful enforcement point.
@@ -88,7 +88,7 @@ The security-relevant properties here:
 - **Between two command-line parties over WebRTC no value-slot budget applies.**
   The limits are the derived caps, each message past the per-frame bound sent in parts, the set maximums, and the memory check each party makes at the terms exchange on the message it reads and the message it sends ([Memory a message in parts takes](#memory-a-message-in-parts-takes)), which `--allow-memory-shortfall` turns into a warning.
 - **Over file-sync no value-slot budget applies.**
-  The limits are the derived caps, the AEAD's limit on one frame on an encrypted connection under envelope version 1, the set maximum the reply's `uint32` lengths impose (`MAX_SINGLE_PASS_SET_ELEMENTS`, 122,713,351 distinct values), and the memory checks, specified [in PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
+  The limits are the derived caps, the AEAD's limit on one frame on an encrypted connection under envelope version 1, the set maximum the reply's `uint32` lengths impose (`MAX_SINGLE_PASS_SET_ELEMENTS`, 87,652,393 distinct values), and the memory checks, specified [in PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
   A set over the maximum is refused before masking, and the partner is told.
   A frame over the AEAD's limit is refused before the write, once masking has built it, and the partner is told.
   Envelope version 2 sets no such limit ([The AEAD's limit on one frame](#inbound-frame-size-bound), above).
@@ -104,59 +104,54 @@ The security-relevant properties here:
   The receiver checks the row count packed into the reply against the record count the sender sent on the terms exchange -- no greater, and dividing it into a whole fan-out factor -- and checks the index-table length the frame actually holds, both before either count drives any allocation.
   Combined with the truncated/oversized-length decode guards, the reply decode stays bounded against malformed or adversarial framing.
   Each decoded record count additionally has an explicit [`MAX_RECORD_COUNT`](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute) upper bound at its wire schema (`recordCountField` on the terms-exchange envelope, `packages/core/src/protocolSetup.ts`), so a count above it is a clean `protocol` abort at decode; its value and what that bound buys the cell-count gate are specified there.
-- **Declared PSI element counts are bounded by a wire-format scan before deserialization.**
-  Both the single-pass and the cascade decode paths hand a partner-supplied PSI setup / request / response to `@openmined/psi.js` `deserializeBinary`, which allocates one JS byte-slice object per declared repeated `bytes` entry.
-  So a frame *within* the byte cap yet packed with minimal empty entries (up to ~frameBytes/2 of them) would exhaust memory **inside `deserializeBinary` itself**, before any post-deserialize count could run.
-  The measured per-entry allocation, the amplification factor it implies, and the worst-case allocation this ceiling holds it to are specified in [PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute).
-  The enforcement point is here: the participant scans the protobuf wire format and counts the declared elements without materializing them (`countDeclaredPsiElements`, `packages/core/src/connection/psiElementScan.ts`), rejecting an over-declared frame at the call site in `participant.ts` **before `deserializeBinary` is called**; the scan stops as soon as the count exceeds the ceiling, so an over-declared frame costs O(ceiling), not O(frame).
+- **PSI element counts are bounded by the set's length before the engine reads it.**
+  A partner-supplied PSI setup, request or response is packed 49-byte points with no framing ([PROTOCOL.md, PSI set framing](PROTOCOL.md#psi-set-framing)), so its element count is its byte length over 49, and no set is decoded into JavaScript objects.
+  The enforcement point is here: the participant reads the count from the length (`psiSetElementCount`, `packages/core/src/connection/psiElementScan.ts`) and refuses a length that is not a multiple of 49, or a count over the ceiling, at the call site in `participant.ts` **before any byte of the set reaches the engine**.
   The ceiling is the smallest of up to three bounds.
   The first, on a setup or a request, is the value slot count `effectiveKeyCount * recordCount` for the relevant party (the sender's set for a setup, the receiver's for a request -- `psiElementBounds`, `singlePassSizing.ts`), read from the agreed terms and the exchanged record counts alone so both parties compute it identically and it never rejects a legitimate frame; on a response, which re-encrypts this party's own request, it is that request's element count (below).
   The second is the absolute `MAX_PSI_DECODE_ELEMENTS`, the protocol's per-set maximum of 2^24 elements ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)), which is what binds a cascade frame whose partner over-declares its record count (the authenticated bound alone is inflatable there, up to `MAX_RECORD_COUNT`).
-  A single-pass setup or request is held instead to `MAX_SINGLE_PASS_SET_ELEMENTS`, 122,713,351 elements, the most whose setup length the reply's `uint32` field states ([PROTOCOL.md, The limits over file-sync](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
+  A single-pass setup or request is held instead to `MAX_SINGLE_PASS_SET_ELEMENTS`, 87,652,393 elements, the most whose setup length the reply's `uint32` field states ([PROTOCOL.md, The limits over file-sync](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
   The third, on a cascade or count-only setup or request, which hold the partner's own set, is this party's receive ceiling, the figure it stated on the terms exchange ([PROTOCOL.md, The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
-  On every path the scan also refuses an element that is not 33 bytes long, so a frame's decode holds at most what an honest frame of its size holds ([PROTOCOL.md](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute), "Every element is 33 bytes").
-  The scan reads only the stable protobuf wire format (never the library API) but assumes the message structure (the element list is top-level on a Request/Response, one submessage deep on a ServerSetup); an equivalence test pins the scan count against the library's and must be re-verified on an `@openmined/psi.js` upgrade.
-  This is the raw-protobuf analogue of the WebRTC path's BinaryPack structure scan below, and it governs both transports (the web path sends the PSI frame as a `bin` whose size the WebRTC bound caps, but whose inner protobuf this scan is what bounds).
-  A non-Raw server setup holds a single bounded byte blob rather than a repeated element list, so it cannot amplify; it is rejected as a clean protocol abort, by the scan when that blob is not 33 bytes long and downstream otherwise (it is not the reveal-intersection Raw structure this protocol uses).
+  On every path the length check counts every element at 49 bytes, so the engine's memory for a set follows the set's byte length; an element of that length that is not a canonical compressed P-384 point is refused by the engine.
 
 As net-new security behavior modifying the channel-hardening frame-size control, this is subject to the explicit security review required by [CONTRIBUTING](../../CONTRIBUTING.md#dependency-policy) before release.
 
 ### PSI set parts: the combined bound
 
 A cascade or count-only round sends each PSI set in parts, each its own frame.
-The receiver joins a request's or a response's parts before the element scan above, and scans a setup's part by part as it hands each to the engine's streamed match, never joining it ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts), where the header, the part size, and the refusals are specified).
+The receiver joins a request's or a response's parts before the length check above, and checks a setup's length at its first part as it hands each part to the engine's streamed match, never joining it ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts), where the header, the part size, and the refusals are specified).
 The bounds that hold over partner content:
 
 - **Each part is held to the per-frame bound.**
   A part is an ordinary frame at the transport read gate -- `MAX_FRAME_SIZE_BYTES` on file-sync, [`MAX_WEBRTC_FRAME_BYTES`](#webrtc-data-channel-inbound-bound) on the WebRTC data channel -- so splitting widens no per-frame bound.
 - **The joined set is held to the authenticated record counts.**
-  The first part declares the set's byte length, and the receiver refuses a length over `min(n, MAX_PSI_DECODE_ELEMENTS) * 35 + 6` (`psiSetByteBound`, `packages/core/src/psi/psiSetParts.ts`), `n` being the element bound `psiElementBounds` derives from the agreed terms and the exchanged record counts, before it allocates the buffer a set is joined into or hands any of a setup to the engine; a response is held to the request this party sent instead (below).
+  The first part declares the set's byte length, and the receiver refuses a length over `min(n, MAX_PSI_DECODE_ELEMENTS) * 49` (`psiSetByteBound`, `packages/core/src/psi/psiSetParts.ts`), `n` being the element bound `psiElementBounds` derives from the agreed terms and the exchanged record counts, before it allocates the buffer a set is joined into or hands any of a setup to the engine; a response is held to the request this party sent instead (below).
   Each party also holds a setup or a request, the sets that hold the partner's values, to its own receive ceiling there (below).
   Every later part must declare the same length and part count, and no part may run past that length, so across all parts a partner cannot make this party hold more set bytes than the counts admit.
   A sender refuses its own set over `MAX_PSI_DECODE_ELEMENTS` values, or over the receive ceiling the partner stated, before sending any part, with an abort in its place, so a conforming party's oversized set ends as its own too-large refusal rather than as this refusal on the receiver.
 - **Missing, repeated, and out-of-turn parts are refused from the header alone**, each with a `ProtocolRefusalError`, and an abort frame in place of any part ends the round as a peer termination.
-  None of these, nor any part after it, reaches the element scan, the decode or the engine.
-- **A setup's element count is held part by part.**
-  The element scan runs over each part of a setup as it arrives, carried from part to part, and a part that takes the declared count past the bound is refused before it reaches the engine, so the engine never holds more of the partner's setup elements than the bound admits.
+  None of these, nor any part after it, reaches the length check or the engine.
+- **A setup's element count is held at its first part.**
+  The first part declares the whole setup's length, so the length check holds the setup's element count to the bound before any part reaches the engine, and the engine never holds more of the partner's setup elements than the bound admits.
 
 While a request or a response is joined the receiver holds its buffer, and while a setup arrives the engine holds the elements of the parts before the current one; either way the receiver also holds the parts the transport has delivered but the round has not yet read; the inbound queue bounds the latter by count and by bytes, as the [WebRTC data-channel inbound bound](#webrtc-data-channel-inbound-bound) states for every frame.
 
 **A browser holds a partner's set to the measured ceiling.**
-The combined bound admits a set of up to 587,202,566 bytes at `MAX_PSI_DECODE_ELEMENTS`, more than twice the 256 MiB browser-tab memory envelope the [wire-byte cap](#webrtc-data-channel-inbound-bound) justifies for one frame.
+The combined bound admits a set of up to 822,083,584 bytes at `MAX_PSI_DECODE_ELEMENTS`, more than three times the 256 MiB browser-tab memory envelope the [wire-byte cap](#webrtc-data-channel-inbound-bound) justifies for one frame.
 A browser party states a receive ceiling of `BROWSER_PSI_SET_MAX_ELEMENTS` = 8,388,608 on the terms exchange, the largest same-size round measured to complete in a browser tab in both PSI roles ([PROTOCOL.md, What a browser tab can match](PROTOCOL.md#what-a-browser-tab-can-match), [The receive ceiling](PROTOCOL.md#the-receive-ceiling)).
-It holds a setup or a request to `min(n, MAX_PSI_DECODE_ELEMENTS, 8,388,608) * 35 + 6` bytes, at most 293,601,286, at the first part, before a joined buffer is allocated or any of a setup reaches the engine, and the set's declared element count to `min(n, MAX_PSI_DECODE_ELEMENTS, 8,388,608)` at the element scan above.
-A set at the ceiling is past one frame, so the partner sends it in two parts, each held to the per-frame bound; the set the browser holds is then up to 293,601,286 bytes, above the one-frame envelope, and that size is what the measured rounds held.
+It holds a setup or a request to `min(n, MAX_PSI_DECODE_ELEMENTS, 8,388,608) * 49` bytes, at most 411,041,792, at the first part, before a joined buffer is allocated or any of a setup reaches the engine, and the set's element count to `min(n, MAX_PSI_DECODE_ELEMENTS, 8,388,608)` at the length check above.
+A set at the ceiling is past one frame, so the partner sends it in two parts, each held to the per-frame bound; the set the browser holds is then up to 411,041,792 bytes, above the one-frame envelope; the measured rounds held a set of that element count on the P-256 suite, at 35 bytes an element.
 A declared length over the combined bound stays a `ProtocolRefusalError`; one within it but over the ceiling is refused as this party's capacity, a `RoundCapacityError` with the fixed abort reason sent to the partner, before any allocation either way.
 
 - **The ceiling is measured in both roles.**
-  The browser's engine sizes each masking call to its memory budget and holds the setup at a fixed slot per element (below).
+  The browser's engine sizes each masking call to its memory budget and holds the setup's points in its own memory (below).
   A same-size round completed in Chromium at 8,388,608 a side with the browser as the starter and as the joiner, on a host with 31 GB of memory; at 10,000,000 a side the joiner completed and the starter's worker ran out of JavaScript heap answering the partner's request.
   The rounds handed each set to the tab directly rather than over the data channel, so the two-part receive at the ceiling is outside what they measured.
   A same-size round at the ceiling through the application wrap was measured in both roles on that host, the joiner's round receiving the partner's setup in two parts, and a partner's set at the ceiling received through the wrap was measured in both roles in the development container ([PROTOCOL.md, What a browser tab can match](PROTOCOL.md#what-a-browser-tab-can-match)).
 - **A response is held to the request this party sent.**
-  A response re-encrypts the request element for element and drops the request's framing, so it is never longer.
-  A receiver refuses a response whose declared length exceeds the byte length of the request it sent, naming both lengths, at the first part before it allocates the joined buffer, and again before decode, where the element scan holds the response to the request's element count (`participant.ts`).
-  A response with fewer elements than the request, or none, is refused after the scan, before decode, naming both counts.
+  A response re-encrypts the request element for element, so it is the request's length.
+  A receiver refuses a response whose declared length exceeds the byte length of the request it sent, naming both lengths, at the first part before it allocates the joined buffer, and again before the match, where the length check holds the response to the request's element count (`participant.ts`).
+  A response with fewer elements than the request, or none, is refused after the length check, before the match, naming both counts.
   A response arriving when every request this party sent has already been answered, or before it sent any, is refused.
   A partner can therefore make a party allocate no more for a response than the request that party built itself, below any receive ceiling it stated.
 - **The command-line application states the protocol's maximum** as its receive ceiling, so it holds every set to the combined bound, and its memory below that is checked against the partner's record count rather than stated ([FILE_SYNC_MEMORY.md, The partner's round](FILE_SYNC_MEMORY.md#the-partners-round)).
@@ -199,16 +194,16 @@ Each is the receiving engine's own call pattern:
 
 - **No wire bound changes.**
   Every frame, its bytes and their order are what an engine running each operation as one call sends and receives, so the per-frame bound, the combined bound and the receive ceiling above hold as stated.
-  The association table the streamed match returns is put in the order the library's one-call match returns it before the joiner sends it.
+  The joiner puts the association table the streamed match returns in partner index order, ties by local index, before it sends it.
 - **Nothing more is disclosed.**
   The count-only response, which holds the byte-order shuffle, is fed to the streamed match whole and in its own order; the engine counts the setup elements it marks once the whole response is fed, and no per-piece count leaves it.
   The result equals the one-call result ([PSI_C.md, PSI-C](PSI_C.md#psi-c)).
 - **The engine reads the partner's bytes itself.**
-  The streamed match's reader walks the setup and the response across piece boundaries and refuses any field but an element entry, an entry over 33 bytes, an over-wide length, bytes after the setup's one `Raw` data structure, and a setup or response ending inside an entry.
+  The streamed match reads the setup and the response as packed 49-byte points across piece boundaries, and refuses a setup or response ending inside a point and a response point that is not a canonical compressed P-384 point.
   A refused setup is discarded.
-  The element scan has bounded the setup's element count before each part reaches the reader.
+  The length check has bounded the setup's element count before any part reaches the engine.
 - **A setup not strictly ascending is refused.**
-  The streamed match refuses it as the setup arrives, at the piece that shows it and before the joiner sends its request, as a protocol error whose text holds no partner bytes ([PROTOCOL.md, The single-pass dataset ceiling: receiver memory and masking compute](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)); the check is linear in a count the element scan has already bounded.
+  The streamed match refuses it as the setup arrives, at the piece that shows it and before the joiner sends its request, as a protocol error whose text holds no partner bytes ([PROTOCOL.md, The single-pass dataset ceiling: receiver memory and masking compute](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)); the check is linear in a count the length check has already bounded.
 - **The streamed match decrypts the response once.**
   Its cost follows the response's element count, which the request this party sent bounds, whatever the partner sends.
 - **A partner's request size sets only the number of masking chunks.**
@@ -344,7 +339,7 @@ The bound acts on every datagram the data channel delivers, before the applicati
 No existing control reaches this transport.
 The web path applies core's `EncryptedMessageConnection` over the data channel (`apps/web/src/psi/authenticateExchange.ts`), but that wrapper's ~512 MiB `MAX_FRAME_SIZE_BYTES` check reads a frame only after the transport has reassembled it, so it does not bound reassembly.
 The only inbound limiters that do apply are core's count/structure bounds on the *parsed* payload-exchange message (the web wire is BinaryPack, not JSON, but those bounds act on the deserialized structure either way) and the `QueuedMessageConnection` bounds below, which count a frame only once it is delivered -- none a bound on a frame while it is reassembled.
-The large raw PSI set frame -- one party's full encrypted set as raw elliptic-curve points, **35 bytes per element** on the wire (see [PROTOCOL.md](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)) -- is sent as a single binary `Uint8Array` that, left unbounded, PeerJS reassembles with no byte cap.
+The large raw PSI set frame -- one party's full encrypted set as raw elliptic-curve points, **49 bytes per element** on the wire (see [PROTOCOL.md](PROTOCOL.md#psi-set-framing)) -- is sent as a single binary `Uint8Array` that, left unbounded, PeerJS reassembles with no byte cap.
 
 The control is one reassembler on every inbound path.
 The fixed constants below and the `scanFrameStructure` structural pre-scan they parameterize live in `@alcove/core` (`packages/core/src/connection/binaryPackBounds.ts`), and so does the reassembler that applies them: `BoundedInboundFrames` (`packages/core/src/connection/webrtcInboundBounds.ts`), which takes no limit from its caller and decodes through core's PeerJS framing (`packages/core/src/connection/peerjsWire.ts`).
@@ -532,19 +527,19 @@ A message handed over without a length that is a whole number of bytes fails the
 The file-sync poll loop holds what it reads ahead of the consumer to its inbound cap ([Inbound frame-size bound](#inbound-frame-size-bound), "Read-ahead"), but a data channel pushes its frames, so on this transport the frames a sender sends back to back queue while the consumer is busy: the parts of a setup arrive while the engine matches the parts before them.
 The byte bound is derived from the longest run of frames the set maximum bounds that a sender sends without waiting for a reply.
 That run is the count-only crossing: having sent its response to round r's request, a count-only sender sends round r+1's setup and its index table, while the receiver may not yet have read the response.
-It is seven frames at the wire cap:
+It is nine frames at the wire cap:
 
-- **Round r's response, three frames.**
-  A response holds no more than the request this party sent, so at most the largest set any receiver admits, `psiSetByteBound` at `MAX_PSI_DECODE_ELEMENTS`, 587,202,566 bytes ([PSI set parts: the combined bound](#psi-set-parts-the-combined-bound)).
-  Sent in parts sized to this cap under the encryption envelope, it takes three frames (`MAX_PSI_SET_WEBRTC_FRAMES`).
-- **Round r+1's setup, three frames, or two for a browser party.**
-  A setup holds the partner's values, which this party's receive ceiling bounds: the protocol's maximum for the command-line application, three frames, and `BROWSER_PSI_SET_MAX_ELEMENTS` for a browser party, 293,601,286 bytes, which takes two (`BROWSER_PSI_SET_WEBRTC_FRAMES`).
+- **Round r's response, four frames.**
+  A response holds no more than the request this party sent, so at most the largest set any receiver admits, `psiSetByteBound` at `MAX_PSI_DECODE_ELEMENTS`, 822,083,584 bytes ([PSI set parts: the combined bound](#psi-set-parts-the-combined-bound)).
+  Sent in parts sized to this cap under the encryption envelope, it takes four frames (`MAX_PSI_SET_WEBRTC_FRAMES`).
+- **Round r+1's setup, four frames, or two for a browser party.**
+  A setup holds the partner's values, which this party's receive ceiling bounds: the protocol's maximum for the command-line application, four frames, and `BROWSER_PSI_SET_MAX_ELEMENTS` for a browser party, 411,041,792 bytes, which takes two (`BROWSER_PSI_SET_WEBRTC_FRAMES`).
 - **The index table, one frame.**
 
 `messageConnection.test.ts` holds both set counts to the part size the sender uses (`psiSetPartPayloadBytes`), under both envelope versions.
-Each frame is at most `MAX_WEBRTC_FRAME_BYTES`, so the bound is **`DEFAULT_QUEUE_BYTE_CAPACITY` = 7 x 268,435,456 = 1,879,048,192 bytes**, and for a browser party **`BROWSER_QUEUE_BYTE_CAPACITY` = 6 x 268,435,456 = 1,610,612,736 bytes**.
+Each frame is at most `MAX_WEBRTC_FRAME_BYTES`, so the bound is **`DEFAULT_QUEUE_BYTE_CAPACITY` = 9 x 268,435,456 = 2,415,919,104 bytes**, and for a browser party **`BROWSER_QUEUE_BYTE_CAPACITY` = 7 x 268,435,456 = 1,879,048,192 bytes**.
 Both are computed from those constants (`countOnlyRunAheadBytes`), and `messageConnection.test.ts` holds them to the derivation.
-The other runs the set maximum bounds are shorter: a single PSI set is three frames, and a round's association table, its two index lists and their grouping, comes to at most 402,653,232 bytes, which `messageConnection.test.ts` derives from the part bounds and holds below both byte bounds.
+The other runs the set maximum bounds are shorter: a single PSI set is four frames, and a round's association table, its two index lists and their grouping, comes to at most 402,653,232 bytes, which `messageConnection.test.ts` derives from the part bounds and holds below both byte bounds.
 
 **Still-working frames.**
 Through the PSI phase the partner sends a still-working frame at least every 30 s ([WEBRTC_TRANSPORT.md, The wait through a partner's PSI step](WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)), and a party running its own operation does not receive them.

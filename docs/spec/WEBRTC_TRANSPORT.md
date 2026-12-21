@@ -722,7 +722,8 @@ Where the memory goes:
 - **The transport's buffers are small beside it.** The main thread's
   ArrayBuffers were at most 0.61 GB at a peak. They were highest just after
   the sender's encryption of the receiver's set left the worker for the
-  channel: 295 to 315 bytes a record, where an encoded element is 35 bytes
+  channel: 295 to 315 bytes a record, measured on the P-256 suite, where an
+  encoded element was 35 bytes; on the P-384 suite it is 49
   ([PROTOCOL.md](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)).
   They hold the PSI sets the main thread passes between the worker and the
   channel, both directions' framing copies, and werift's datagrams. Of
