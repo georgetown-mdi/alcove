@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
   closeSync,
@@ -13,20 +13,17 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import {
-  arch,
-  availableParallelism,
-  cpus,
-  loadavg,
-  platform,
-  tmpdir,
-} from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 
+import {
+  ResidentSetMeter,
+  describeHost,
+  wholeNumber,
+  type HostDescription,
+} from "@alcove/testkit/benchMeasurement";
 import type {
   PackedBytes,
   PackedEngine,
@@ -114,10 +111,9 @@ export interface BenchMemory {
 }
 
 /** The JSON line one run prints. */
-export interface BenchRecord extends BenchSpec {
+export interface BenchRecord extends BenchSpec, HostDescription {
   readonly date: string;
   readonly backend: "native" | "wasm";
-  readonly engineVersion: string;
   /** The measured average, which the memory target is computed from. */
   readonly measuredValueBytes: number;
   readonly memory: BenchMemory;
@@ -126,11 +122,6 @@ export interface BenchRecord extends BenchSpec {
   readonly medianSecondsPerElement: number;
   /** Seconds in each engine call of the first pass. */
   readonly firstPassSeconds: Readonly<Record<string, number>>;
-  readonly host: string;
-  readonly cpu: string;
-  readonly hardwareThreads: number;
-  readonly nodeVersion: string;
-  readonly loadAverageOneMinute: number;
 }
 
 const SERVER_KEY = psiTestKey(0x11);
@@ -661,72 +652,6 @@ interface MemoryMeter {
   end(): BenchMemory;
 }
 
-function collectGarbage(): void {
-  setFlagsFromString("--expose-gc");
-  (runInNewContext("gc") as () => void)();
-}
-
-const statusBytes = (field: "VmRSS" | "VmHWM"): number => {
-  const status = readFileSync("/proc/self/status", "utf8");
-  const match = new RegExp(`^${field}:\\s+(\\d+) kB$`, "m").exec(status);
-  if (!match) throw new Error(`/proc/self/status has no ${field}`);
-  return Number(match[1]) * 1024;
-};
-
-class ResidentSetMeter implements MemoryMeter {
-  private beforeBytes = 0;
-  private highWaterBeforeBytes = 0;
-  private highWaterReset = false;
-
-  private residentBytes(): number {
-    if (platform() === "linux") return statusBytes("VmRSS");
-    if (platform() === "win32") return process.memoryUsage.rss();
-    // On macOS process.memoryUsage.rss() is not the quantity maxRSS peaks at.
-    const rss = execFileSync("ps", ["-o", "rss=", "-p", String(process.pid)], {
-      encoding: "utf8",
-    });
-    return Number(rss) * 1024;
-  }
-
-  private highWaterBytes(): number {
-    return platform() === "linux"
-      ? statusBytes("VmHWM")
-      : process.resourceUsage().maxRSS * 1024;
-  }
-
-  begin(): void {
-    collectGarbage();
-    if (platform() === "linux") {
-      try {
-        writeFileSync("/proc/self/clear_refs", "5");
-        // Read back, since a kernel or container may accept the write and
-        // leave the mark where it was.
-        this.highWaterReset =
-          this.highWaterBytes() - this.residentBytes() < MIB;
-      } catch {
-        this.highWaterReset = false;
-      }
-    }
-    this.highWaterBeforeBytes = this.highWaterBytes();
-    this.beforeBytes = this.residentBytes();
-  }
-
-  end(): BenchMemory {
-    const peakBytes = this.highWaterBytes();
-    const added = Math.max(0, peakBytes - this.beforeBytes);
-    const peakIsTheCalls =
-      this.highWaterReset || peakBytes > this.highWaterBeforeBytes;
-    return {
-      measure: "resident set",
-      beforeBytes: this.beforeBytes,
-      peakBytes,
-      addedLowerBytes: peakIsTheCalls ? added : 0,
-      addedUpperBytes: added,
-      highWaterReset: this.highWaterReset,
-    };
-  }
-}
-
 type ResizeHeap = (requestedBytes: number) => unknown;
 
 /**
@@ -982,13 +907,6 @@ export function summarize(records: ReadonlyArray<BenchRecord>): string {
 // ---------------------------------------------------------------------------
 // The program
 
-function wholeNumber(name: string, text: string, least: number): number {
-  const value = Number(text);
-  if (!Number.isSafeInteger(value) || value < least)
-    throw new Error(`--${name} takes a whole number of at least ${least}`);
-  return value;
-}
-
 /** Reads and checks the flags of `run`. */
 export function parseRunFlags(args: string[]): {
   spec: BenchSpec;
@@ -1061,22 +979,6 @@ async function loadWasm(): Promise<PackedEngine> {
   return load();
 }
 
-function engineVersion(): string {
-  const manifest = fileURLToPath(
-    new URL("package.json", import.meta.resolve("@openmined/psi.js")),
-  );
-  return (JSON.parse(readFileSync(manifest, "utf8")) as { version: string })
-    .version;
-}
-
-function hostName(): string {
-  if (platform() !== "linux") return `${platform()}-${arch()}`;
-  const { header } = process.report.getReport() as {
-    header: { glibcVersionRuntime?: string };
-  };
-  return `linux-${arch()}-${header.glibcVersionRuntime ? "glibc" : "musl"}`;
-}
-
 // The child that makes the points: this file as `prepare`, with `run`'s flags.
 function prepareInChild(
   args: string[],
@@ -1126,7 +1028,7 @@ async function run(args: string[]): Promise<void> {
     const memory = meter.end();
     const passes = [firstPassSeconds];
     while (passes.length < repeats) passes.push(operation.pass());
-    const loadAverageOneMinute = loadavg()[0]!;
+    const host = describeHost(import.meta.resolve("@openmined/psi.js"));
     operation.check(8);
 
     const secondsPerElement = passes.map(
@@ -1138,17 +1040,12 @@ async function run(args: string[]): Promise<void> {
       date: new Date().toISOString(),
       ...spec,
       backend,
-      engineVersion: engineVersion(),
       measuredValueBytes: operation.measuredValueBytes,
       memory,
       secondsPerElement,
       medianSecondsPerElement: median(secondsPerElement),
       firstPassSeconds,
-      host: hostName(),
-      cpu: cpus()[0]?.model.trim() ?? "unknown",
-      hardwareThreads: availableParallelism(),
-      nodeVersion: process.version,
-      loadAverageOneMinute,
+      ...host,
     };
     const line = JSON.stringify(record);
     console.log(line);
