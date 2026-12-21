@@ -24,9 +24,12 @@ Shipped in a published beta, 0.9.0-beta.2 or earlier:
 - Removal of the unused `connection.ice_provision` setting: a configuration that states it is refused at load
 - The one-field key warning on the CLI's own displays
 
-Still to build, the user-facing work it waits on:
+Built since 0.9.0-beta.2, for the next published release:
 
 - P-384 in place of P-256 for the private set intersection's masking, on a rebuilt PSI engine, as a flag day: a party on an earlier build and one on 0.9.0 refuse each other before any linkage data moves, naming the side to update ([psi-p384-data-path.md](notes/psi-p384-data-path.md))
+
+Still to build, the user-facing work it waits on:
+
 - Fewer warnings: a warning shown only where the operator has something to do, and failure advice written the same way on every path that ends a run
 - Faster and lighter large exchanges in the browser: the answering party's PSI step spread across workers, and fewer copies of each frame in memory
 - Screen-reader passes (NVDA on Windows, VoiceOver on a Mac) over the web application and the console, and a Voluntary Product Accessibility Template (VPAT) generated from the [accessibility self-assessment](ACCESSIBILITY.md) and kept current as the applications change

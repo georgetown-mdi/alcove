@@ -4,7 +4,8 @@ title: "PSI Masking Curve Spike"
 
 # PSI masking curve spike: P-384 against P-256
 
-_Status: measured on 2026-12-10; nothing here is decided or built. It records
+_Status: measured on 2026-12-10; the switch it informed is decided and built, as
+[psi-p384-data-path.md](psi-p384-data-path.md) records. It records
 the size, time and memory of the PSI engine's masking on P-384 against P-256,
 from a spike branch of the engine fork that is never merged. The run and this
 record are agent-written, each a proposal until the owner ratifies it. Nothing

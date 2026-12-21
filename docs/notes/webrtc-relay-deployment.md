@@ -775,18 +775,18 @@ The values `render-config.sh` substitutes by default, reviewed against the
 largest exchange the specification sizes. `max-bps` is bytes a second for one
 session, each direction separately (coturn's help text, below).
 
-**What one exchange moves.** A PSI round moves `35 * (2*D_recv + D_send)` bytes,
-at 35 bytes an encrypted element: the receiver's set once each way and the
+**What one exchange moves.** A PSI round moves `49 * (2*D_recv + D_send)` bytes,
+at 49 bytes an encrypted element: the receiver's set once each way and the
 sender's once
 ([PROTOCOL.md](../spec/PROTOCOL.md#role-resolution-and-work-minimization)). At
-the largest measured exchange, 7,700,000 records a side over four linking keys
+the largest exchange measured, on P-256, 7,700,000 records a side over four linking keys
 ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#a-round-between-two-hosts)),
 with one distinct value a record:
 
-- a round's larger direction, sender to receiver: `35 * 2 * 7,700,000` =
-  539,000,000 bytes;
-- a round, both directions: `35 * 3 * 7,700,000` = 808,500,000 bytes;
-- four rounds: about 3,234,000,000 bytes, before the lists of matched records.
+- a round's larger direction, sender to receiver: `49 * 2 * 7,700,000` =
+  754,600,000 bytes;
+- a round, both directions: `49 * 3 * 7,700,000` = 1,131,900,000 bytes;
+- four rounds: about 4,527,600,000 bytes, before the lists of matched records.
 
 The largest single frame either party sends is `MAX_WEBRTC_FRAME_BYTES`,
 268,435,456 bytes, and the clean close waits 5 min for the last frames to
@@ -797,7 +797,7 @@ exchanges the relay has carried move tens of kilobytes.
 | --- | --- | --- | --- |
 | `user-quota` | 6 | one allocation a party; each party mints its own username, and two parties on one relay at most two | kept |
 | `total-quota` | 40 | two allocations an exchange at most, so 20 concurrent relayed exchanges, each lingering up to `max-allocate-lifetime` after its run; held under the 49-port relay range in `relay.env.example` | kept |
-| `max-bps` | 2,000,000 | bytes a second a session, each direction: the largest frame takes 268,435,456 / 2,000,000 = 134 s, inside the 300 s close drain, and a round's larger direction 539,000,000 / 2,000,000 = 270 s | kept |
+| `max-bps` | 2,000,000 | bytes a second a session, each direction: the largest frame takes 268,435,456 / 2,000,000 = 134 s, inside the 300 s close drain, and a round's larger direction 754,600,000 / 2,000,000 = 377 s | kept |
 | `max-allocate-lifetime` | 600 s | a lifetime between refreshes, not a bound on the exchange: the 7,700,000-record exchange ran 25 minutes on a LAN, so relayed it needs its client to refresh, which RFC 8656 provides for; that werift and the browser do so past 600 s is unmeasured | kept |
 
 **The `max-bps` unit.** coturn's help text defines it as the default maximum
@@ -824,8 +824,9 @@ session finishes, so a long-lived session is not counted until it closes.
 
 **Egress alarm, proposed: a CloudWatch alarm on the instance's `NetworkOut`
 sum over one hour above 5 GB, notifying the relay owner through an SNS topic.**
-The threshold is about one and a half of the largest exchange above (3.2 GB),
-so one exchange does not trip it and two concurrent ones may. At `total-quota`
+The threshold is a little over the PSI traffic of the largest exchange above (4.5 GB),
+which leaves out relay framing and the lists of matched records, so the largest
+exchange can trip it on its own and two concurrent ones do. At `total-quota`
 40 and 2,000,000 bytes a second an allocation, the most the
 relay forwards is 80 MB a second, about 288 GB an hour, which trips it within
 the first period.

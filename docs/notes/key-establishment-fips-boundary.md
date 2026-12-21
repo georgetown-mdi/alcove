@@ -321,7 +321,7 @@ Of the three public-key uses in Alcove's own protocol, only the key agreement
 has a post-quantum form: key-exchange suite 4 adds ML-KEM-1024 to P-256 ECDH
 where both parties' runtimes pass its detection. The key agreement on suite 3
 (P-256 ECDH), the certificate and receipt signatures (ECDSA over P-256), and
-the private set intersection's group (P-256) are not post-quantum. This
+the private set intersection's group (P-384) are not post-quantum. This
 section records what the publications date, a position for each use, and what
 stays open.
 
@@ -447,25 +447,25 @@ deadline for systems in its categories.
 
 The signature plan is part of the open decision below.
 
-### The private set intersection's group: P-256
+### The private set intersection's group: P-384
 
-The masking is an elliptic-curve construction over P-256 that no NIST
+The masking is an elliptic-curve construction over P-384 that no NIST
 publication specifies
 ([COMPLIANCE.md, SC-13](../COMPLIANCE.md#nist-sp-800-53)), so no row of Table 2
 or Table 4 names it.
 
 **Replacement.** No source in this project's documentation or its reference
 material describes a quantum-safe private
-set intersection construction. Whether one exists that could replace the P-256
+set intersection construction. Whether one exists that could replace the P-384
 group is an open question, not a claim either way.
 
 **What the spec establishes about the elements.** Each party's key is a random
-scalar in the P-256 group, held only in memory for the exchange, and the wire
+scalar in the P-384 group, held only in memory for the exchange, and the wire
 contains each party's values under its own key and one party's values under both
 keys ([PROTOCOL.md](../spec/PROTOCOL.md#psi-base-function)). A value enters as
 a hashed PSI set element
 ([PROTOCOL.md](../spec/PROTOCOL.md#linkage-participation-the-role-axis)), and
-an encrypted element is a compressed P-256 point
+an encrypted element is a compressed P-384 point
 ([PROTOCOL.md](../spec/PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)).
 The privacy of a non-matching value rests on neither side being able to strip
 the other's key, and a linkage key built from too little PII is open to brute
@@ -474,11 +474,12 @@ force
 
 **What the spec establishes.** The spec states the cipher's algebra
 ([The masking map](../spec/PROTOCOL.md#the-masking-map)): an element is the
-hashed value's curve point, found by try-and-increment over SHA-256 on P-256,
-multiplied by the party's scalar, and a known answer computed with Node's
-`crypto` measures the shipped engine against that map on both backends
+hashed value's curve point, found by the RFC 9380 hash to the curve for the suite
+`P384_XMD:SHA-384_SSWU_RO_`, multiplied by the party's scalar, and a known
+answer from an independent implementation of that map measures the shipped
+engine against it on both backends
 ([COMPLIANCE.md](../COMPLIANCE.md#cryptographic-algorithm-inventory), note 1).
-So solving the discrete log on P-256 recovers a party's scalar from the
+So solving the discrete log on P-384 recovers a party's scalar from the
 elements a transcript contains, and removing the scalars leaves the hashed
 values, which a dictionary search over candidate identifiers matches: the
 brute force a weak linkage key is already open to, extended to every linkage
