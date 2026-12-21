@@ -33,6 +33,11 @@ function SettingList({
           <List.Item key={row.key}>
             <span className={styles.mono}>{row.key}</span>:{" "}
             <span className={styles.mono}>{row.value}</span>
+            {row.problems.map((problem) => (
+              <Text key={problem} size="sm">
+                Problem: {problem}
+              </Text>
+            ))}
           </List.Item>
         ))}
       </List>

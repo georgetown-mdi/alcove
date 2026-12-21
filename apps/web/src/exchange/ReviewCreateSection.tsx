@@ -380,7 +380,8 @@ export function ReviewCreateSection({
   };
   /** What the page read of an `alcove.yaml` in the console's working
    * folder, which an invitation made here is made over: its settings stand
-   * in for the run settings cards. Undefined where the folder holds none. */
+   * in for the transport choice, the connection cards, and the run settings
+   * cards. Undefined where the folder holds none. */
   keptConfiguration?: KeptConfigurationView;
 }) {
   const consoleBuild = isConsoleBuild();
@@ -445,10 +446,14 @@ export function ReviewCreateSection({
     },
     openedChannel,
   );
+  // An opened configuration makes no invitation, whether this step runs it or
+  // withholds the run, so the step offers no invitation duration.
+  const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
   // An sftp exchange chosen to run here cannot be created until a connection is
   // set up: block the seal and say so, rather than minting a code with no
   // rendezvous.
-  const connectionIncomplete = transport === "sftp" && sftpAuthoringRequired;
+  const connectionAuthoringIncomplete =
+    transport === "sftp" && sftpAuthoringRequired;
   const hostedSftpHeld = transport === "sftp" ? hostedSftp?.held : undefined;
   // Likewise a WebRTC exchange with no coordination server to name.
   // A run of an opened configuration in place dials the server its file names,
@@ -461,7 +466,7 @@ export function ReviewCreateSection({
     openedChannel === "sftp" && transport === "sftp" && !sftpDisabled
       ? openedSftpServer
       : undefined;
-  const coordinationServerHeld =
+  const coordinationServerUnset =
     transport !== "webrtc" || webrtcDisabled
       ? undefined
       : showsOpenedServer
@@ -473,6 +478,16 @@ export function ReviewCreateSection({
           : signalingServer === null
             ? COORDINATION_SERVER_MISSING
             : undefined;
+  // An invitation made over a kept alcove.yaml takes that file's transport,
+  // connection, and settings, so the file's values stand in for their
+  // controls and nothing is held back on them.
+  const { kept, controls, connectionIncomplete, coordinationServerHeld } =
+    reviewCreateKeptControls({
+      keptConfiguration,
+      makesInvitation,
+      connectionIncomplete: connectionAuthoringIncomplete,
+      coordinationServerHeld: coordinationServerUnset,
+    });
   // A card disabled after it was chosen, as by opening a configuration on
   // another channel, holds the create with the card's own reason.
   const transportUnavailable = !disabledFor(transport)
@@ -492,16 +507,7 @@ export function ReviewCreateSection({
     transport !== "browser" &&
     available.options.find((option) => option.transport === transport)
       ?.runMode === "server-job";
-  // An opened configuration makes no invitation, whether this step runs it or
-  // withholds the run, so the step offers no invitation duration.
-  const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
-  // An invitation made over a kept alcove.yaml takes that file's settings, so
-  // the file's values stand in for the cards.
-  const keptControls = reviewCreateKeptControls(
-    keptConfiguration,
-    makesInvitation,
-  );
-  const exchangeFilesOffered = consoleRun && keptControls.settingsCards;
+  const exchangeFilesOffered = consoleRun && controls;
   // A WebRTC run has no folder whose files these settings handle.
   const fileSyncRun = exchangeFilesOffered && transport !== "webrtc";
   const connectionSettingsEditable =
@@ -618,248 +624,248 @@ export function ReviewCreateSection({
           </p>
         </>
       )}
-      <fieldset className={styles.fieldset}>
-        <legend>How will this exchange run?</legend>
-        <div
-          className={
-            transport === "browser"
-              ? `${styles.radioCard} ${styles.radioCardSelected}`
-              : styles.radioCard
-          }
-        >
-          <Radio
-            name="transport"
-            checked={transport === "browser"}
-            disabled={browserDisabled}
-            onChange={() => onTransport("browser")}
-            label={browserLabel}
-            description={browserDescription}
-          />
-          {transport === "browser" && makesInvitation && (
-            <>
-              {connectionSettings !== undefined && (
-                <>
-                  <ExchangeConnectionSettings
-                    text={connectionSettings.values}
-                    errors={connectionSettings.errors}
-                    fixed={connectionSettings.fixed}
-                    onChange={connectionSettings.onChange}
-                    showServer
-                  />
-                  <DefaultRelayNotice
-                    ownRelay={connectionSettings.ownRelay}
-                    switchedOn={connectionSettings.values.defaultRelayOn}
-                  />
-                </>
-              )}
-              {allowedRelays !== undefined && (
-                <AllowedRelaysField
-                  value={allowedRelays.value}
-                  error={allowedRelays.error}
-                  fixed={allowedRelays.fixed}
-                  liveError
-                  onChange={allowedRelays.onChange}
-                  scope={CREATED_INVITATION_ALLOWED_RELAYS_SCOPE}
-                  guideUrl={ALLOWED_RELAYS_GUIDE_URL}
-                  mt="md"
-                />
-              )}
-            </>
-          )}
-        </div>
-        <div
-          className={
-            transport === "sftp"
-              ? `${styles.radioCard} ${styles.radioCardSelected}`
-              : styles.radioCard
-          }
-        >
-          <Radio
-            name="transport"
-            checked={transport === "sftp"}
-            disabled={sftpDisabled}
-            onChange={() => onTransport("sftp")}
-            label={sftpLabel}
-            description={sftpDescription}
-          />
-          {shownSftpServer !== undefined && (
-            <Stack gap="xs" mt="xs">
-              <Text size="sm">
-                Connects to{" "}
-                <span className={styles.mono}>
-                  {sanitizeForDisplay(sftpConnectionLabel(shownSftpServer))}
-                </span>
-                {shownSftpServer.username !== undefined && (
-                  <>
-                    {" "}
-                    as{" "}
-                    <span className={styles.mono}>
-                      {sanitizeForDisplay(shownSftpServer.username)}
-                    </span>
-                  </>
-                )}
-                {shownSftpServer.credentialMethod !== undefined &&
-                  (shownSftpServer.credentialMethod === "password"
-                    ? ", signing in with a password"
-                    : ", signing in with a private key")}
-                .
-              </Text>
-              <Text size="sm" c="dimmed">
-                {OPENED_SFTP_SERVER_NOTE}
-              </Text>
-              {openedCredentials}
-            </Stack>
-          )}
-          {transport === "sftp" &&
-            consoleBuild &&
-            !sftpDisabled &&
-            shownSftpServer === undefined && (
-              <SftpConnectionCard
-                connection={sftpConnection ?? null}
-                loadedForm={loadedSftpForm}
-                saveFilePreferred={sftpSaveFilePreferred}
-                retainFiles={exchangeFiles.retainFiles}
-                probeCeremony="exchange"
-                onAuthored={onAuthorConnection}
-                onCleared={onClearConnection}
-                onUseCli={onUseCliForSftp}
-                onRunHere={onRunHereForSftp}
-              />
-            )}
-          {transport === "sftp" &&
-            !consoleBuild &&
-            makesInvitation &&
-            (hostedSftp === undefined ? (
-              sftpSaveFilePreferred && (
-                <Group mt="xs">
-                  <Button
-                    variant="default"
-                    size="xs"
-                    className={styles.wrapLabel}
-                    onClick={onRunHereForSftp}
-                  >
-                    Run it in this browser instead
-                  </Button>
-                </Group>
-              )
-            ) : (
-              <Stack gap="md" mt="xs">
-                {!hostedSftp.fixed && (
-                  <SftpRelaySetting onChange={hostedSftp.onRelayChange} />
-                )}
-                <HostedSftpConnectionFields
-                  values={hostedSftp.values}
-                  errors={hostedSftp.errors}
-                  onChange={hostedSftp.onChange}
-                  password={hostedSftp.password}
-                  onPasswordChange={hostedSftp.onPasswordChange}
-                  fixed={hostedSftp.fixed}
-                />
-                {!hostedSftp.fixed && (
-                  <Group>
-                    <Button
-                      variant="default"
-                      size="xs"
-                      className={styles.wrapLabel}
-                      onClick={onUseCliForSftp}
-                    >
-                      Run it in my own command-line tool instead
-                    </Button>
-                  </Group>
-                )}
-              </Stack>
-            ))}
-        </div>
-        <div
-          className={
-            transport === "filedrop"
-              ? `${styles.radioCard} ${styles.radioCardSelected}`
-              : styles.radioCard
-          }
-        >
-          <Radio
-            name="transport"
-            checked={transport === "filedrop"}
-            disabled={filedropDisabled}
-            onChange={() => onTransport("filedrop")}
-            label={filedropLabel}
-            description={filedropDescription}
-          />
-          {transport === "filedrop" && consoleRun && (
-            <SharedFolderExposureNotice
-              rendezvous={rendezvous}
-              mintsInvitation
-            />
-          )}
-        </div>
-        {webrtcOffered && (
+      {controls && (
+        <fieldset className={styles.fieldset}>
+          <legend>How will this exchange run?</legend>
           <div
             className={
-              transport === "webrtc"
+              transport === "browser"
                 ? `${styles.radioCard} ${styles.radioCardSelected}`
                 : styles.radioCard
             }
           >
             <Radio
               name="transport"
-              checked={transport === "webrtc"}
-              disabled={webrtcDisabled}
-              onChange={() => onTransport("webrtc")}
-              label={webrtcLabel}
-              description={webrtcDescription}
+              checked={transport === "browser"}
+              disabled={browserDisabled}
+              onChange={() => onTransport("browser")}
+              label={browserLabel}
+              description={browserDescription}
             />
-            {showsOpenedServer && openedSignalingServer !== undefined && (
+            {transport === "browser" && makesInvitation && (
+              <>
+                {connectionSettings !== undefined && (
+                  <>
+                    <ExchangeConnectionSettings
+                      text={connectionSettings.values}
+                      errors={connectionSettings.errors}
+                      fixed={connectionSettings.fixed}
+                      onChange={connectionSettings.onChange}
+                      showServer
+                    />
+                    <DefaultRelayNotice
+                      ownRelay={connectionSettings.ownRelay}
+                      switchedOn={connectionSettings.values.defaultRelayOn}
+                    />
+                  </>
+                )}
+                {allowedRelays !== undefined && (
+                  <AllowedRelaysField
+                    value={allowedRelays.value}
+                    error={allowedRelays.error}
+                    fixed={allowedRelays.fixed}
+                    liveError
+                    onChange={allowedRelays.onChange}
+                    scope={CREATED_INVITATION_ALLOWED_RELAYS_SCOPE}
+                    guideUrl={ALLOWED_RELAYS_GUIDE_URL}
+                    mt="md"
+                  />
+                )}
+              </>
+            )}
+          </div>
+          <div
+            className={
+              transport === "sftp"
+                ? `${styles.radioCard} ${styles.radioCardSelected}`
+                : styles.radioCard
+            }
+          >
+            <Radio
+              name="transport"
+              checked={transport === "sftp"}
+              disabled={sftpDisabled}
+              onChange={() => onTransport("sftp")}
+              label={sftpLabel}
+              description={sftpDescription}
+            />
+            {shownSftpServer !== undefined && (
               <Stack gap="xs" mt="xs">
                 <Text size="sm">
-                  Connects through{" "}
+                  Connects to{" "}
                   <span className={styles.mono}>
-                    {sanitizeForDisplay(openedSignalingServer)}
+                    {sanitizeForDisplay(sftpConnectionLabel(shownSftpServer))}
                   </span>
+                  {shownSftpServer.username !== undefined && (
+                    <>
+                      {" "}
+                      as{" "}
+                      <span className={styles.mono}>
+                        {sanitizeForDisplay(shownSftpServer.username)}
+                      </span>
+                    </>
+                  )}
+                  {shownSftpServer.credentialMethod !== undefined &&
+                    (shownSftpServer.credentialMethod === "password"
+                      ? ", signing in with a password"
+                      : ", signing in with a private key")}
                   .
                 </Text>
-                {openedRelayTurnUrls.length > 0 && (
-                  <Text size="sm">
-                    Relays through{" "}
-                    <span className={styles.mono}>
-                      {sanitizeForDisplay(openedRelayTurnUrls.join(", "))}
-                    </span>{" "}
-                    when a direct connection fails.
-                  </Text>
-                )}
-                {openedAllowedRelays !== undefined &&
-                  (openedAllowedRelays.length > 0 ? (
-                    <Text size="sm">
-                      Allowed relays:{" "}
-                      <span className={styles.mono}>
-                        {sanitizeForDisplay(openedAllowedRelays.join(", "))}
-                      </span>
-                      . {OPENED_ALLOWED_RELAYS_ONLY}
-                    </Text>
-                  ) : (
-                    <Text size="sm">{OPENED_NO_ALLOWED_RELAYS}</Text>
-                  ))}
                 <Text size="sm" c="dimmed">
-                  {OPENED_SIGNALING_SERVER_NOTE}
+                  {OPENED_SFTP_SERVER_NOTE}
                 </Text>
-                {openedRelayTurnUrls.length > 0 && <RelayCheckPanel />}
+                {openedCredentials}
               </Stack>
             )}
-            {transport === "webrtc" &&
-              !webrtcDisabled &&
-              !showsOpenedServer && (
-                <SignalingServerCard
-                  server={signalingServer}
-                  onSet={(server) => onSignalingServer?.(server)}
-                  onCleared={() => onSignalingServer?.(null)}
+            {transport === "sftp" &&
+              consoleBuild &&
+              !sftpDisabled &&
+              shownSftpServer === undefined && (
+                <SftpConnectionCard
+                  connection={sftpConnection ?? null}
+                  loadedForm={loadedSftpForm}
+                  saveFilePreferred={sftpSaveFilePreferred}
+                  retainFiles={exchangeFiles.retainFiles}
+                  probeCeremony="exchange"
+                  onAuthored={onAuthorConnection}
+                  onCleared={onClearConnection}
+                  onUseCli={onUseCliForSftp}
+                  onRunHere={onRunHereForSftp}
                 />
               )}
+            {transport === "sftp" &&
+              !consoleBuild &&
+              makesInvitation &&
+              (hostedSftp === undefined ? (
+                sftpSaveFilePreferred && (
+                  <Group mt="xs">
+                    <Button
+                      variant="default"
+                      size="xs"
+                      className={styles.wrapLabel}
+                      onClick={onRunHereForSftp}
+                    >
+                      Run it in this browser instead
+                    </Button>
+                  </Group>
+                )
+              ) : (
+                <Stack gap="md" mt="xs">
+                  {!hostedSftp.fixed && (
+                    <SftpRelaySetting onChange={hostedSftp.onRelayChange} />
+                  )}
+                  <HostedSftpConnectionFields
+                    values={hostedSftp.values}
+                    errors={hostedSftp.errors}
+                    onChange={hostedSftp.onChange}
+                    password={hostedSftp.password}
+                    onPasswordChange={hostedSftp.onPasswordChange}
+                    fixed={hostedSftp.fixed}
+                  />
+                  {!hostedSftp.fixed && (
+                    <Group>
+                      <Button
+                        variant="default"
+                        size="xs"
+                        className={styles.wrapLabel}
+                        onClick={onUseCliForSftp}
+                      >
+                        Run it in my own command-line tool instead
+                      </Button>
+                    </Group>
+                  )}
+                </Stack>
+              ))}
           </div>
-        )}
-        <p className={`${styles.small} ${styles.sub}`}>{capabilityNote}</p>
-      </fieldset>
-      {keptControls.kept !== undefined && (
-        <KeptConfigurationSettings view={keptControls.kept} />
+          <div
+            className={
+              transport === "filedrop"
+                ? `${styles.radioCard} ${styles.radioCardSelected}`
+                : styles.radioCard
+            }
+          >
+            <Radio
+              name="transport"
+              checked={transport === "filedrop"}
+              disabled={filedropDisabled}
+              onChange={() => onTransport("filedrop")}
+              label={filedropLabel}
+              description={filedropDescription}
+            />
+            {transport === "filedrop" && consoleRun && (
+              <SharedFolderExposureNotice
+                rendezvous={rendezvous}
+                mintsInvitation
+              />
+            )}
+          </div>
+          {webrtcOffered && (
+            <div
+              className={
+                transport === "webrtc"
+                  ? `${styles.radioCard} ${styles.radioCardSelected}`
+                  : styles.radioCard
+              }
+            >
+              <Radio
+                name="transport"
+                checked={transport === "webrtc"}
+                disabled={webrtcDisabled}
+                onChange={() => onTransport("webrtc")}
+                label={webrtcLabel}
+                description={webrtcDescription}
+              />
+              {showsOpenedServer && openedSignalingServer !== undefined && (
+                <Stack gap="xs" mt="xs">
+                  <Text size="sm">
+                    Connects through{" "}
+                    <span className={styles.mono}>
+                      {sanitizeForDisplay(openedSignalingServer)}
+                    </span>
+                    .
+                  </Text>
+                  {openedRelayTurnUrls.length > 0 && (
+                    <Text size="sm">
+                      Relays through{" "}
+                      <span className={styles.mono}>
+                        {sanitizeForDisplay(openedRelayTurnUrls.join(", "))}
+                      </span>{" "}
+                      when a direct connection fails.
+                    </Text>
+                  )}
+                  {openedAllowedRelays !== undefined &&
+                    (openedAllowedRelays.length > 0 ? (
+                      <Text size="sm">
+                        Allowed relays:{" "}
+                        <span className={styles.mono}>
+                          {sanitizeForDisplay(openedAllowedRelays.join(", "))}
+                        </span>
+                        . {OPENED_ALLOWED_RELAYS_ONLY}
+                      </Text>
+                    ) : (
+                      <Text size="sm">{OPENED_NO_ALLOWED_RELAYS}</Text>
+                    ))}
+                  <Text size="sm" c="dimmed">
+                    {OPENED_SIGNALING_SERVER_NOTE}
+                  </Text>
+                  {openedRelayTurnUrls.length > 0 && <RelayCheckPanel />}
+                </Stack>
+              )}
+              {transport === "webrtc" &&
+                !webrtcDisabled &&
+                !showsOpenedServer && (
+                  <SignalingServerCard
+                    server={signalingServer}
+                    onSet={(server) => onSignalingServer?.(server)}
+                    onCleared={() => onSignalingServer?.(null)}
+                  />
+                )}
+            </div>
+          )}
+          <p className={`${styles.small} ${styles.sub}`}>{capabilityNote}</p>
+        </fieldset>
       )}
+      {kept !== undefined && <KeptConfigurationSettings view={kept} />}
       {exchangeFilesOffered && (
         <>
           {connectionSettingsEditable ? (
@@ -927,7 +933,7 @@ export function ReviewCreateSection({
               csv,
               transport,
               transportRunMode(available, transport),
-              { makesInvitation },
+              { makesInvitation, statesTransport: controls },
             ).map((row) => (
               <tr key={row.label}>
                 <th scope="row">{row.label}</th>

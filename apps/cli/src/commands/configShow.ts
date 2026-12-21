@@ -1,6 +1,7 @@
 import type { Argv, Arguments } from "yargs";
 
 import {
+  CONFIG_SETTING_PROBLEM_TEXT,
   CONFIG_SHOW_OUTPUT_VERSION,
   type ConfigSettingProblem,
   type ConfigSettingSource,
@@ -19,11 +20,7 @@ import {
 } from "@alcove/core";
 import type { ExchangeSpec } from "@alcove/core";
 
-import {
-  CONFIG_PLACEHOLDER_PREFIX,
-  configPlaceholderFields,
-  DEFAULT_CONFIG_PATH,
-} from "../config";
+import { configPlaceholderFields, DEFAULT_CONFIG_PATH } from "../config";
 import {
   SFTP_CREDENTIAL_SETTING_NAMES,
   settingsUnreadBy,
@@ -326,22 +323,6 @@ export function configSettings(configFile: string): ConfigShowSetting[] {
   });
 }
 
-/** What each problem tells the operator: what is wrong, then what to do. */
-const PROBLEM_TEXT: Readonly<Record<ConfigSettingProblem, string>> = {
-  placeholder:
-    `This is still a ${CONFIG_PLACEHOLDER_PREFIX}... placeholder. Replace ` +
-    "it with this exchange's value.",
-  typedCredential:
-    "The credential is written here as typed. Put it in a file of its own " +
-    'and give that file\'s path here with a leading @, such as "@./secret.txt".',
-  ignored:
-    "A run does not read this here: the shared secret and its expiry come " +
-    "from the key file or the key store. Remove the line.",
-  unread:
-    "A run with this configuration's other settings does not read it. " +
-    "Remove it, or change the setting that makes a run skip it.",
-};
-
 /**
  * A value as the listing shows it: text, a list or a block as JSON, escaped
  * once, so a tab reads `\t`, a backslash `\\`, and a character outside
@@ -385,7 +366,7 @@ export function settingsListing(
       `  ${sanitizeForDisplay(setting.key)}: ${shownSetting(setting)}`,
     );
     for (const problem of setting.problems ?? [])
-      lines.push(`    Problem: ${PROBLEM_TEXT[problem]}`);
+      lines.push(`    Problem: ${CONFIG_SETTING_PROBLEM_TEXT[problem]}`);
   }
   return lines.join("\n");
 }

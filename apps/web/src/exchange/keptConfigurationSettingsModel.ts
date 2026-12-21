@@ -7,6 +7,7 @@
  * setting the CLI did not list.
  */
 
+import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
 import { sanitizeForDisplay } from "@alcove/core";
 
 import { cliMessageSentence } from "@console/consoleInvitationModel";
@@ -49,15 +50,56 @@ export function keptConfigurationView(
   return undefined;
 }
 
-/** One setting as the page lists it. */
+/** The mint this page made, as its answer reported it: whether it ran over
+ * an `alcove.yaml` already in the working folder. */
+export interface PageMint {
+  mintedOverKeptConfiguration: boolean;
+}
+
+/**
+ * The kept `alcove.yaml`: one that was in the working folder before this
+ * page's own mint. Before the page mints, the CLI's listing of the folder's
+ * file (`answer`) says whether one is there. Once the page has minted
+ * (`pageMint`), the file there is kept only where the mint's answer reported
+ * it was already there, and is otherwise the one that mint wrote.
+ */
+export function keptConfiguration(
+  answer: WorkingFolderSettingsAnswer | undefined,
+  pageMint: PageMint | undefined,
+): KeptConfigurationView | undefined {
+  if (pageMint === undefined) return keptConfigurationView(answer);
+  if (!pageMint.mintedOverKeptConfiguration) return undefined;
+  return keptConfigurationView(answer) ?? { kind: "unread" };
+}
+
+/**
+ * The kept `alcove.yaml` an action decides from, read by `read` when the
+ * action runs rather than taken from an earlier read: a file moved out since
+ * then leaves none, and a file that appeared is kept. The answer comes back
+ * too, for the page to show.
+ */
+export async function keptConfigurationAtAction(
+  read: () => Promise<WorkingFolderSettingsAnswer>,
+  pageMint: PageMint | undefined,
+): Promise<{
+  answer: WorkingFolderSettingsAnswer;
+  kept: KeptConfigurationView | undefined;
+}> {
+  const answer = await read();
+  return { answer, kept: keptConfiguration(answer, pageMint) };
+}
+
+/** One setting as the page lists it, with what the CLI says is wrong with
+ * it, in the CLI's own words. */
 export interface KeptSettingRow {
   key: string;
   value: string;
+  problems: ReadonlyArray<string>;
 }
 
 /** The settings the page lists: the connection's, and the rest. The terms
- * are not listed: the line names them, and the share step states the
- * invitation's. */
+ * are not listed, save one with a problem: the line names them, and the
+ * share step states the invitation's. */
 export interface KeptSettingGroups {
   connection: ReadonlyArray<KeptSettingRow>;
   settings: ReadonlyArray<KeptSettingRow>;
@@ -105,7 +147,8 @@ function hasValue(setting: ConfigShowSetting): boolean {
   );
 }
 
-/** `settings` as the page lists them, in the CLI's order. */
+/** `settings` as the page lists them, in the CLI's order. A setting with a
+ * problem is listed whatever its block. */
 export function keptSettingGroups(
   settings: ReadonlyArray<ConfigShowSetting>,
 ): KeptSettingGroups {
@@ -113,10 +156,18 @@ export function keptSettingGroups(
   const rest: Array<KeptSettingRow> = [];
   for (const setting of settings) {
     const block = blockOf(setting.key);
-    if (UNLISTED_BLOCKS.includes(block) || !hasValue(setting)) continue;
+    const problems = (setting.problems ?? []).map(
+      (problem) => CONFIG_SETTING_PROBLEM_TEXT[problem],
+    );
+    if (
+      problems.length === 0 &&
+      (UNLISTED_BLOCKS.includes(block) || !hasValue(setting))
+    )
+      continue;
     const row = {
       key: sanitizeForDisplay(setting.key),
       value: keptSettingValue(setting),
+      problems,
     };
     (block === "connection" ? connection : rest).push(row);
   }
@@ -134,14 +185,41 @@ export function keptConfigurationRefusal(
 }
 
 /**
- * Which of its own controls the review-and-create step offers: none of the
- * run settings cards over a kept `alcove.yaml` an invitation is made over,
- * whose values the step shows in their place.
+ * What the review-and-create step offers and holds the create on. Over a
+ * kept `alcove.yaml` an invitation is made over (`kept`), the file sets the
+ * transport, the connection, and the run settings, so the step offers none
+ * of their controls (`controls` false), shows the file's values in their
+ * place, and holds nothing back on them: neither an SFTP connection still to
+ * be set up (`connectionIncomplete`) nor a coordination server not yet set
+ * (`coordinationServerHeld`).
  */
-export function reviewCreateKeptControls(
-  keptConfiguration: KeptConfigurationView | undefined,
-  makesInvitation: boolean,
-): { settingsCards: boolean; kept: KeptConfigurationView | undefined } {
-  const kept = makesInvitation ? keptConfiguration : undefined;
-  return { settingsCards: kept === undefined, kept };
+export function reviewCreateKeptControls({
+  keptConfiguration: kept,
+  makesInvitation,
+  connectionIncomplete,
+  coordinationServerHeld,
+}: {
+  keptConfiguration: KeptConfigurationView | undefined;
+  makesInvitation: boolean;
+  connectionIncomplete: boolean;
+  coordinationServerHeld: string | undefined;
+}): {
+  kept: KeptConfigurationView | undefined;
+  controls: boolean;
+  connectionIncomplete: boolean;
+  coordinationServerHeld: string | undefined;
+} {
+  if (!makesInvitation || kept === undefined)
+    return {
+      kept: undefined,
+      controls: true,
+      connectionIncomplete,
+      coordinationServerHeld,
+    };
+  return {
+    kept,
+    controls: false,
+    connectionIncomplete: false,
+    coordinationServerHeld: undefined,
+  };
 }

@@ -1,7 +1,14 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  CONFIG_SETTING_PROBLEMS,
+  CONFIG_SETTING_PROBLEM_TEXT,
+} from "@alcove/cli-contract";
+
+import {
   KEPT_CONFIGURATION_SETTINGS_LINE,
+  keptConfiguration,
+  keptConfigurationAtAction,
   keptConfigurationRefusal,
   keptConfigurationView,
   keptSettingGroups,
@@ -11,6 +18,7 @@ import { saveLeadCopy, saveSurfaceShape } from "@exchange/saveExchangeModel";
 
 import type { ConfigShowSetting } from "@alcove/cli-contract";
 import type { KeptConfigurationView } from "@exchange/keptConfigurationSettingsModel";
+import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 // What the console's inviter pages show over an alcove.yaml kept in the
 // working folder: the CLI's listing of its settings, read-only, under one
@@ -44,24 +52,79 @@ describe("the kept alcove.yaml's settings as the page lists them", () => {
   test("lists the connection and the other settings, not the terms", () => {
     expect(keptSettingGroups(SETTINGS)).toEqual({
       connection: [
-        { key: "connection.channel", value: "sftp" },
-        { key: "connection.server.host", value: "kept.example" },
-        { key: "connection.server.port", value: "22" },
+        { key: "connection.channel", value: "sftp", problems: [] },
+        { key: "connection.server.host", value: "kept.example", problems: [] },
+        { key: "connection.server.port", value: "22", problems: [] },
         {
           key: "connection.server.password",
           value: "present (value not shown)",
+          problems: [],
         },
         {
           key: "connection.turn[0].url",
           value: "turn:t:3478 (recorded from your partner's invitation)",
+          problems: [],
         },
-        { key: "connection.options.allowed", value: '["a","b"]' },
+        {
+          key: "connection.options.allowed",
+          value: '["a","b"]',
+          problems: [],
+        },
       ],
       settings: [
-        { key: "csv_delimiter", value: "\\x09" },
-        { key: "include_own_columns", value: "none (default)" },
+        { key: "csv_delimiter", value: "\\x09", problems: [] },
+        {
+          key: "include_own_columns",
+          value: "none (default)",
+          problems: [],
+        },
       ],
     });
+  });
+
+  test.each(CONFIG_SETTING_PROBLEMS)(
+    "states a setting's %s problem beside it in the CLI's own words",
+    (problem) => {
+      const [row] = keptSettingGroups([
+        {
+          key: "connection.server.username",
+          source: "file",
+          value: "REPLACE_WITH_SFTP_USERNAME",
+          problems: [problem],
+        },
+      ]).connection;
+      expect(row.problems).toEqual([CONFIG_SETTING_PROBLEM_TEXT[problem]]);
+    },
+  );
+
+  test("states the placeholder problem in the words the CLI's listing prints", () => {
+    const [row] = keptSettingGroups([
+      {
+        key: "connection.server.host",
+        source: "file",
+        value: "REPLACE_WITH_SFTP_HOST",
+        problems: ["placeholder"],
+      },
+    ]).connection;
+    expect(row.problems).toEqual([
+      "This is still a REPLACE_WITH_... placeholder. Replace it with this " +
+        "exchange's value.",
+    ]);
+  });
+
+  test("lists a setting with a problem even in a block the page does not list", () => {
+    const groups = keptSettingGroups([
+      {
+        key: "linkage_terms.identity",
+        source: "file",
+        value: "REPLACE_WITH_YOUR_IDENTITY",
+        problems: ["placeholder"],
+      },
+      { key: "linkage_terms.algorithm", source: "file", value: "psi" },
+    ]);
+    expect(groups.settings.map((row) => row.key)).toEqual([
+      "linkage_terms.identity",
+    ]);
   });
 
   test("leaves out a setting the file does not state and the run gives no value", () => {
@@ -113,18 +176,101 @@ describe("the kept alcove.yaml's settings as the page lists them", () => {
   });
 });
 
-describe("the create step", () => {
-  test("with no kept alcove.yaml offers its run settings cards", () => {
-    expect(reviewCreateKeptControls(undefined, true)).toEqual({
-      settingsCards: true,
-      kept: undefined,
-    });
+describe("which alcove.yaml is kept", () => {
+  const shownAnswer: WorkingFolderSettingsAnswer = {
+    kind: "shown",
+    settings: SETTINGS,
+  };
+
+  test("before the page mints, the one the CLI lists in the folder", () => {
+    expect(keptConfiguration(shownAnswer, undefined)).toEqual(SHOWN);
+    expect(keptConfiguration({ kind: "absent" }, undefined)).toBeUndefined();
   });
 
-  test("over a kept alcove.yaml shows its settings in place of the cards", () => {
-    expect(reviewCreateKeptControls(SHOWN, true)).toEqual({
-      settingsCards: false,
+  test("not the console's own, written by an ordinary mint this page made", () => {
+    expect(
+      keptConfiguration(shownAnswer, { mintedOverKeptConfiguration: false }),
+    ).toBeUndefined();
+  });
+
+  test("after a mint over one, that file, whatever the read since", () => {
+    const pageMint = { mintedOverKeptConfiguration: true };
+    expect(keptConfiguration(shownAnswer, pageMint)).toEqual(SHOWN);
+    expect(keptConfiguration({ kind: "unavailable" }, pageMint)).toEqual({
+      kind: "unread",
+    });
+  });
+});
+
+describe("a create decides from the folder as it is at the click", () => {
+  test("a file moved out since the step read it leaves none kept", async () => {
+    const stepRead = keptConfiguration(
+      { kind: "shown", settings: SETTINGS },
+      undefined,
+    );
+    expect(stepRead).toEqual(SHOWN);
+    const { answer, kept } = await keptConfigurationAtAction(
+      () => Promise.resolve({ kind: "absent" }),
+      undefined,
+    );
+    expect(answer).toEqual({ kind: "absent" });
+    expect(kept).toBeUndefined();
+  });
+
+  test("a file that appeared since the step read it is kept", async () => {
+    expect(keptConfiguration({ kind: "absent" }, undefined)).toBeUndefined();
+    const { kept } = await keptConfigurationAtAction(
+      () => Promise.resolve({ kind: "shown", settings: SETTINGS }),
+      undefined,
+    );
+    expect(kept).toEqual(SHOWN);
+  });
+
+  test("a read that does not answer leaves none kept, as the step's controls are then shown", async () => {
+    const { kept } = await keptConfigurationAtAction(
+      () => Promise.resolve({ kind: "unavailable" }),
+      undefined,
+    );
+    expect(kept).toBeUndefined();
+  });
+
+  test("re-creating over the console's own files keeps none", async () => {
+    const { kept } = await keptConfigurationAtAction(
+      () => Promise.resolve({ kind: "shown", settings: SETTINGS }),
+      { mintedOverKeptConfiguration: false },
+    );
+    expect(kept).toBeUndefined();
+  });
+});
+
+describe("the create step", () => {
+  const HELD = {
+    connectionIncomplete: true,
+    coordinationServerHeld: "Set a coordination server.",
+  };
+
+  test("with no kept alcove.yaml offers its controls and holds the create on them", () => {
+    expect(
+      reviewCreateKeptControls({
+        keptConfiguration: undefined,
+        makesInvitation: true,
+        ...HELD,
+      }),
+    ).toEqual({ kept: undefined, controls: true, ...HELD });
+  });
+
+  test("over a kept alcove.yaml withholds the transport, connection, and settings controls and holds nothing on them", () => {
+    expect(
+      reviewCreateKeptControls({
+        keptConfiguration: SHOWN,
+        makesInvitation: true,
+        ...HELD,
+      }),
+    ).toEqual({
       kept: SHOWN,
+      controls: false,
+      connectionIncomplete: false,
+      coordinationServerHeld: undefined,
     });
   });
 
@@ -134,14 +280,23 @@ describe("the create step", () => {
       error: "e",
       cliMessage: null,
     };
-    expect(reviewCreateKeptControls(refused, true).settingsCards).toBe(false);
+    const shape = reviewCreateKeptControls({
+      keptConfiguration: refused,
+      makesInvitation: true,
+      ...HELD,
+    });
+    expect(shape.controls).toBe(false);
+    expect(shape.connectionIncomplete).toBe(false);
   });
 
-  test("leaves an opened configuration's run, which makes no invitation, to its own cards", () => {
-    expect(reviewCreateKeptControls(SHOWN, false)).toEqual({
-      settingsCards: true,
-      kept: undefined,
-    });
+  test("leaves an opened configuration's run, which makes no invitation, to its own controls", () => {
+    expect(
+      reviewCreateKeptControls({
+        keptConfiguration: SHOWN,
+        makesInvitation: false,
+        ...HELD,
+      }),
+    ).toEqual({ kept: undefined, controls: true, ...HELD });
   });
 });
 

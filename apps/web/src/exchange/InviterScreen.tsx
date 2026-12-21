@@ -264,10 +264,13 @@ import {
   shareStepStatements,
 } from "./keptConfigurationShareStep";
 import {
+  keptConfiguration,
+  keptConfigurationAtAction,
+} from "./keptConfigurationSettingsModel";
+import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
 } from "./keptConfigurationAcceptKit";
-import { keptConfigurationView } from "./keptConfigurationSettingsModel";
 import { sampleInviterFile } from "./sampleData";
 
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
@@ -358,6 +361,10 @@ import type {
   HeldTermsPreview,
   TermsSaveAndMakeState,
 } from "@console/termsUpdateModel";
+import type {
+  KeptConfigurationView,
+  PageMint,
+} from "./keptConfigurationSettingsModel";
 import type {
   ManageOfferChoices,
   ManagedDepositInputs,
@@ -650,8 +657,8 @@ export function InviterScreen() {
 
   // The settings of an alcove.yaml in the working folder, which an invitation
   // made here takes in place of these steps', read from alcove config show
-  // each time the operator reaches the step that creates the invitation and
-  // after a save there.
+  // each time the operator reaches the step that creates the invitation, after
+  // a save there, and by each create.
   const [workingFolderSettings, setWorkingFolderSettings] = useState<
     WorkingFolderSettingsAnswer | undefined
   >(undefined);
@@ -666,10 +673,6 @@ export function InviterScreen() {
       cancelled = true;
     };
   }, [section, savedExchange]);
-  const keptConfiguration =
-    mountedConfiguration.status === "opened"
-      ? undefined
-      : keptConfigurationView(workingFolderSettings);
 
   // Each open and each close of the mounted configuration starts a generation,
   // and so does each answer after which the console may have written it and
@@ -1362,6 +1365,29 @@ export function InviterScreen() {
     shareMintedOverKeptConfiguration: mintedOverKeptConfigurationState,
     saved: savedExchange,
   });
+  const pageMint: PageMint | undefined =
+    committed.invitation === undefined
+      ? undefined
+      : { mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration };
+  // An opened configuration's flow already runs from the file.
+  const keptConfigurationShown =
+    mountedConfiguration.status === "opened"
+      ? undefined
+      : keptConfiguration(workingFolderSettings, pageMint);
+  // A create decides from the folder as alcove config show finds it then,
+  // not as the step last read it, and the step then shows that read.
+  async function keptConfigurationAtCreate(): Promise<
+    KeptConfigurationView | undefined
+  > {
+    if (!isConsoleBuild() || mountedConfiguration.status === "opened")
+      return undefined;
+    const { answer, kept } = await keptConfigurationAtAction(
+      fetchWorkingFolderSettings,
+      pageMint,
+    );
+    setWorkingFolderSettings(answer);
+    return kept;
+  }
   const shareStatements = shareStepStatements({
     invitation: committed.invitation,
     mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration,
@@ -2088,6 +2114,14 @@ export function InviterScreen() {
       goTo("save");
       return;
     }
+    // An invitation made over a kept alcove.yaml takes the file's transport
+    // and connection, so none of this page's is read or checked for it.
+    let overKeptConfiguration = false;
+    if (isConsoleBuild() && !continuesOpenedExchange) {
+      dispatch({ type: "mint-started" });
+      overKeptConfiguration = (await keptConfigurationAtCreate()) !== undefined;
+      dispatch({ type: "mint-finished" });
+    }
     // An sftp server-job run authors the invitation's endpoint from the
     // authored connection's locator -- the same connectionEndpoint field the
     // save surface's free-text fields feed -- so the partner's CLI meets the
@@ -2105,7 +2139,9 @@ export function InviterScreen() {
     const recordMint = (minted: MintedConsoleInvitation) => {
       mintReport.minted = minted;
     };
-    if (
+    if (overKeptConfiguration && transport !== "browser") {
+      consoleMint = consoleInvitationMint(transport, recordMint);
+    } else if (
       transport === "webrtc" &&
       continuesOpenedExchange &&
       openedRunsInPlace
@@ -2451,8 +2487,12 @@ export function InviterScreen() {
     // Over an alcove.yaml already there, the file names the server, so the
     // surface offers no fields and the mint sends none.
     const workingFolder = isConsoleBuild() && cliTransport === "sftp";
-    const overKeptConfiguration =
-      workingFolder && keptConfiguration !== undefined;
+    let overKeptConfiguration = false;
+    if (workingFolder) {
+      dispatch({ type: "save-started" });
+      overKeptConfiguration = (await keptConfigurationAtCreate()) !== undefined;
+      dispatch({ type: "save-finished" });
+    }
     if (
       !overKeptConfiguration &&
       saveExchangeError(cliTransport, saveFields) !== undefined
@@ -3008,8 +3048,8 @@ export function InviterScreen() {
                     }
                   : {})}
                 rendezvous={rendezvous}
-                {...(keptConfiguration !== undefined
-                  ? { keptConfiguration }
+                {...(keptConfigurationShown !== undefined
+                  ? { keptConfiguration: keptConfigurationShown }
                   : {})}
                 exchangeFiles={exchangeFiles}
                 onExchangeFiles={(draft) =>
@@ -3372,7 +3412,9 @@ export function InviterScreen() {
             saving={saving}
             alert={saveAlert}
             workingFolder={isConsoleBuild() && transport === "sftp"}
-            {...(keptConfiguration !== undefined ? { keptConfiguration } : {})}
+            {...(keptConfigurationShown !== undefined
+              ? { keptConfiguration: keptConfigurationShown }
+              : {})}
             signs={receipts.mode === "certificate"}
             onFields={(fields) =>
               dispatch({ type: "save-fields-changed", fields })

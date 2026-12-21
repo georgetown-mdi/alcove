@@ -1,3 +1,4 @@
+import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/cli-contract";
 import type { ConnectionConfig, ExchangeSpec } from "@alcove/core";
 import {
   keepOperatorSuppliedText,
@@ -113,12 +114,7 @@ export type {
  */
 export const DEFAULT_CONFIG_PATH = "./alcove.yaml";
 
-/**
- * The prefix every fill-this-in value a written configuration holds begins
- * with: the `init` template's and the provisioning commands' host, username,
- * directory, and identity placeholders.
- */
-export const CONFIG_PLACEHOLDER_PREFIX = "REPLACE_WITH_";
+export { CONFIG_PLACEHOLDER_PREFIX };
 
 /**
  * The dotted, snake_case paths of the string values under `value` that still
