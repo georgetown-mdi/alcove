@@ -11,6 +11,8 @@ import {
 } from "@alcove/core";
 
 import { ownerOnlyTempPath, warnIfHardLinked } from "./fileUtils";
+import { classifyKeyPath } from "./keyPathClassification";
+import type { NotRegularEntry } from "./keyPathClassification";
 
 /** The consequence every pre-flight rejection states. */
 const FAILS_AFTER_KEY_EXCHANGE =
@@ -55,11 +57,8 @@ function keyPathUncheckableError(
 function notRegularFileError(
   keyFilePath: string,
   linkedTo: string,
-  stat: fs.Stats,
+  kind: NotRegularEntry,
 ): UsageError {
-  const kind = stat.isDirectory()
-    ? "directory"
-    : "non-regular filesystem entry";
   const through =
     linkedTo === keyFilePath
       ? messageWithOperatorText``
@@ -71,22 +70,14 @@ function notRegularFileError(
 }
 
 /**
- * The file the symlink at `keyFilePath` names, every link followed. A link
- * naming nothing is refused naming the link, since saving the rotated key
- * writes through it and would have no file to replace; any other failure to
- * resolve it is refused as an uncheckable path.
+ * Refuse a symbolic link that names no file, naming the link: saving the
+ * rotated key writes through it and would have no file to replace.
  */
-function linkedKeyFile(keyFilePath: string): string {
-  try {
-    return fs.realpathSync(keyFilePath);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT")
-      throw keyPathUncheckableError(keyFilePath, err);
-    const message = messageWithOperatorText`key file ${operatorSuppliedText(
-      keyFilePath,
-    )} is a symbolic link that names no file. Point the link at the key file, or name the key file itself, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
-    throw keepOperatorSuppliedText(new UsageError(message.text), message);
-  }
+function danglingKeyLinkError(keyFilePath: string): UsageError {
+  const message = messageWithOperatorText`key file ${operatorSuppliedText(
+    keyFilePath,
+  )} is a symbolic link that names no file. Point the link at the key file, or name the key file itself, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+  return keepOperatorSuppliedText(new UsageError(message.text), message);
 }
 
 /**
@@ -180,23 +171,29 @@ export function preflightKeyFilePath(
   // saveKeyFile writes through a symlink to the file it names, renaming a temp
   // file onto that file in its own directory, so every check below tests the
   // file a link names and that file's directory.
-  let targetStat: fs.Stats | undefined;
+  const classification = classifyKeyPath(kfp);
+  if (classification.kind === "dangling-link") throw danglingKeyLinkError(kfp);
+  if (
+    classification.kind === "looping-link" ||
+    classification.kind === "unfollowable-link"
+  )
+    throw keyPathUncheckableError(kfp, classification.error);
+  const keyFileExists = classification.kind === "regular-file";
   let target = kfp;
-  try {
-    targetStat = fs.lstatSync(kfp);
-    if (targetStat.isSymbolicLink()) {
-      target = linkedKeyFile(kfp);
-      targetStat = fs.lstatSync(target);
-    }
-  } catch (err) {
-    if (err instanceof UsageError) throw err;
+  if (
+    classification.kind === "unreadable" ||
+    classification.kind === "link-target-unreadable"
+  ) {
+    if (classification.kind === "link-target-unreadable")
+      target = classification.target;
+    const err = classification.error;
     const code = (err as NodeJS.ErrnoException).code;
-    // Fall through (leaving targetStat undefined) only for ENOENT, ENOTDIR,
-    // EACCES, and ELOOP -- the codes the downstream parent/probe checks
-    // re-encounter and re-classify with actionable guidance. Any other code
-    // (above all ENAMETOOLONG, which those checks do not reproduce) stops
-    // pre-flight here, so it does not wrongly pass and leave saveKeyFile to
-    // fail post-handshake, after the secret has rotated.
+    // Fall through only for ENOENT, ENOTDIR, EACCES, and ELOOP -- the codes
+    // the downstream parent/probe checks re-encounter and re-classify with
+    // actionable guidance. Any other code (above all ENAMETOOLONG, which those
+    // checks do not reproduce) stops pre-flight here, so it does not wrongly
+    // pass and leave saveKeyFile to fail post-handshake, after the secret has
+    // rotated.
     if (code === "ENAMETOOLONG") throw nameTooLongError(kfp, kfp);
     if (
       code !== "ENOENT" &&
@@ -205,13 +202,11 @@ export function preflightKeyFilePath(
       code !== "ELOOP"
     )
       throw keyPathUncheckableError(kfp, err);
+  } else if (classification.kind === "not-regular-file") {
+    throw notRegularFileError(kfp, classification.target, classification.entry);
+  } else {
+    target = classification.target;
   }
-  // The directory/special-node rejection runs outside the try because it
-  // applies only when lstat SUCCEEDED and returned a stat (a non-file node);
-  // gating it on targetStat being set keeps the "lstat threw" errno handling
-  // above and this "lstat returned a bad node" check as separate concerns.
-  if (targetStat && !targetStat.isFile())
-    throw notRegularFileError(kfp, target, targetStat);
   // Pre-validate the parent: create it if missing (mirroring saveKeyFile's
   // `mkdirSync({ recursive: true })`) and confirm it is a directory, so
   // saveKeyFile cannot fail here after the handshake (see the JSDoc above).
@@ -357,13 +352,12 @@ export function preflightKeyFilePath(
   }
   // A bind mount of the key file alone passes every check above, but the
   // rename that saves the rotated key fails EBUSY on a mount point.
-  if (targetStat !== undefined && keyFileIsMountPoint(target)) {
+  if (keyFileExists && keyFileIsMountPoint(target)) {
     const message = messageWithOperatorText`key file ${operatorSuppliedText(
       target,
     )} is a mount point of its own, and saving the rotated key renames a new file over it, which a mount point refuses. Mount the directory that holds the key file instead, and name the file inside it with --key-file, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
-  if (targetStat !== undefined)
-    warnIfHardLinked(kfp, "key file", "shared secret", log);
+  if (keyFileExists) warnIfHardLinked(kfp, "key file", "shared secret", log);
   return kfp;
 }
