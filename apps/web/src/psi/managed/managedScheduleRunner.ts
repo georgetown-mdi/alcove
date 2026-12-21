@@ -75,6 +75,10 @@ import {
   advanceManagedScheduleAfterWindow,
   catchUpManagedSchedule,
 } from "./managedSchedule";
+import {
+  isPartnerChannelNotReliable,
+  isSigningCertificateRefusal,
+} from "./managedRun";
 import { ManagedExchangeExpiredError } from "./managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "./managedExchangeLock";
 import { ManagedExchangeNotRunnableError } from "./managedExchangeRun";
@@ -85,7 +89,6 @@ import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { RotationPersistError } from "./managedRunRotate";
-import { isSigningCertificateRefusal } from "./managedRun";
 
 import type {
   ManagedDefaultRelayRefusalField,
@@ -750,8 +753,10 @@ interface ManagedScheduleWindowVerdict {
  * secret ({@link ./managedRunRotate.ts}, `storeRotatedSecret`), and so is a
  * {@link ManagedExchangeSecretChangedError}, the rotation write's safety
  * check, and a {@link PartnerSecretNotSavedError}, the partner's abort read
- * after this side stored that rotation. Any failure past the data-exchange
- * phase boundary postdates the handshake.
+ * after this side stored that rotation. A refused partner data channel
+ * ({@link isPartnerChannelNotReliable}) is read only once the partner's channel
+ * opened. Any failure past the data-exchange phase boundary postdates the
+ * handshake.
  *
  * Every other failure the mapper classifies -- a lapsed bound, a stored copy
  * the run cannot use, an unusable input, a terms
@@ -768,6 +773,7 @@ function attemptProvesContact(
     error instanceof RotationPersistError ||
     error instanceof ManagedExchangeSecretChangedError ||
     error instanceof PartnerSecretNotSavedError ||
+    isPartnerChannelNotReliable(error) ||
     isTrustBoundaryFailure(classifyFailure(error))
   );
 }
@@ -788,7 +794,8 @@ function attemptProvesContact(
  * failure -- a lapsed bound, a stored copy the run cannot use, a
  * refused saved signaling address, a provider TURN key with no token saved
  * or whose token or id the provider refused, a signing identity this browser does not
- * hold, a signing certificate either party refused, an unusable input, a
+ * hold, a signing certificate either party refused, a data channel the
+ * partner opened that can lose or reorder a message, an unusable input, a
  * terms shortfall, a
  * refused disclosure, a relay key registration the registrar refused, a
  * failed rotation persist, a rotation the safety check refused over a
@@ -832,6 +839,8 @@ function managedScheduleWindowVerdict(
   // certificate also meets: the run records it as its own benign kind, so the
   // window raises no condition over it.
   if (isSigningCertificateRefusal(error))
+    return { disposition: "failed", retryable: false, provesContact };
+  if (isPartnerChannelNotReliable(error))
     return { disposition: "failed", retryable: false, provesContact };
   if (isTrustBoundaryFailure(classifyFailure(error)))
     return {

@@ -332,6 +332,10 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
     { tier: "terms-shortfall", lastRun: failed("terms-shortfall") },
     { tier: "too-large", lastRun: failed("too-large") },
     { tier: "unexplained", lastRun: failed("auth") },
+    {
+      tier: "partner-channel-not-reliable",
+      lastRun: failed("partner-channel-not-reliable"),
+    },
   ];
 
   for (const { tier, lastRun } of cases)
@@ -348,6 +352,28 @@ describe("betweenVisitNotice: the failures that need the operator", () => {
       expect(notice?.title).toBe(alertTitle(tier));
       expect(notice?.tag).toContain(tier);
     });
+
+  test("a scheduled run that refused its partner's data channel says so, that every later window stops the same way, and the remedy", () => {
+    const notice = betweenVisitNotice({
+      record: record({ lastRun: failed("partner-channel-not-reliable") }),
+      local: undefined,
+      caughtUpMisses: 0,
+      disposition: "failed",
+      now: NOW,
+    });
+
+    expect(notice).toEqual({
+      kind: "partner-channel-not-reliable",
+      title: "Your partner's data channel was refused",
+      body:
+        "Riverbend quarterly stopped because your partner opened a data " +
+        "channel that can lose or reorder messages, so this run refused it, " +
+        "and every later window stops the same way. Ask your partner to " +
+        "connect with the Alcove web app or command-line application, then " +
+        "run the exchange again.",
+      tag: "riverbend|partner-channel-not-reliable",
+    });
+  });
 
   test("a scheduled run of an exchange that signs names each signing stop and its remedy", () => {
     const signingRecord = (lastRun: ManagedExchangeLastRun) =>

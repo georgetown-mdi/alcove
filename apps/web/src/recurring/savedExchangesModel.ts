@@ -226,6 +226,8 @@ function tierStatus(
       return signs
         ? `Last run stopped: your partner has a different fingerprint for you (${at}); ask your partner to check your fingerprint with you and trust it`
         : `Last run stopped: your partner signs receipts and this exchange does not (${at}); ask your partner to stop signing receipts for it`;
+    case "partner-channel-not-reliable":
+      return `Last run stopped: your partner's data channel was refused (${at}); ask your partner to connect with the Alcove web app or command-line application`;
     case "refused-partner-certificate":
       if (trust === "trustable" && replacedOn !== undefined)
         return `Last run stopped (${at}): your partner presented the signing certificate they replaced; ask them to sign with their current one`;

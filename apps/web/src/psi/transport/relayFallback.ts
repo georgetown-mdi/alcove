@@ -2,6 +2,7 @@ import {
   ConnectionError,
   InternalConsistencyError,
   deriveRelayKey,
+  failureCauseOf,
   getLogger,
   raceWebRtcAgainstRelays,
 } from "@alcove/core";
@@ -61,8 +62,9 @@ function relayOrigin(url: string): string {
 
 /**
  * The web application's side of the race: a relay connection holds nothing
- * beside its socket, a failure of kind `security` stays fatal after a path
- * failure, and a relay is named by its origin.
+ * beside its socket, a failure of kind `security` and a partner's channel
+ * refused as unreliable stay fatal after a path failure, and a relay is named
+ * by its origin.
  *
  * @internal
  */
@@ -71,7 +73,8 @@ export const WEB_RELAY_FALLBACK: RelayFallbackAdapter<RunConnection> = {
   fromRelay: (connection) => ({ connection, release: () => {} }),
   closeUnused,
   isFatal: (error) =>
-    error instanceof ConnectionError && error.kind === "security",
+    (error instanceof ConnectionError && error.kind === "security") ||
+    failureCauseOf(error)?.kind === "partner-channel-not-reliable",
   displayUrl: relayOrigin,
   describeWebRtcFailure: () => "the WebRTC connection did not open",
   displayRefusal: (refusal) => refusal.message,

@@ -5,8 +5,10 @@ import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PeerAbortError,
   ReceiptVerificationError,
+  failureCauseSentence,
   generateSharedSecret,
   getDefaultLinkageTerms,
+  markFailureCause,
 } from "@alcove/core";
 import { beforeEach, describe, expect, test } from "vitest";
 
@@ -928,6 +930,33 @@ describe("a window whose attempts do not agree", () => {
     expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
   });
 
+  test("leaves the window failed when a refused partner data channel trails the no-show waits", async () => {
+    // The partner's channel opened here, so promoting this window to "missed"
+    // on the earlier waits would count a coordination miss against a partner
+    // that was met.
+    const cause = { kind: "partner-channel-not-reliable" } as const;
+    const runner = harness({
+      records: [recordWith()],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        ...noShowScript(),
+        {
+          kind: "fail",
+          error: markFailureCause(
+            new ConnectionError(failureCauseSentence(cause), "protocol"),
+            cause,
+          ),
+        },
+      ],
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(2);
+    expect(entry.disposition).toBe("failed");
+    expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
+  });
+
   test("takes the success when any attempt completed the exchange", async () => {
     const runner = harness({
       records: [recordWith()],
@@ -1225,6 +1254,37 @@ describe("a window of an exchange that signs, whose run could not sign or check 
       records: [record],
       startAt: "2026-01-06T14:00:00.000Z",
       script: [{ kind: "fail", error }],
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(1);
+    expect(entry.disposition).toBe("failed");
+    expect(runner.advances[0].advance.standingCondition).toBeUndefined();
+    expect(runner.stored.get(record.id)?.standingCondition).toEqual(
+      NO_STANDING_CONDITION,
+    );
+  });
+});
+
+describe("a window whose run refused the data channel the partner opened", () => {
+  // The partner's software opens its channel the same way at every window, so
+  // the window ends at the first attempt and raises no standing condition.
+  test("one attempt, and no standing condition", async () => {
+    const record = recordWith();
+    const cause = { kind: "partner-channel-not-reliable" } as const;
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        {
+          kind: "fail",
+          error: markFailureCause(
+            new ConnectionError(failureCauseSentence(cause), "protocol"),
+            cause,
+          ),
+        },
+      ],
     });
 
     const [entry] = await tickManagedSchedules(runner.seams);

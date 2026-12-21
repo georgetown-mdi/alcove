@@ -21,6 +21,7 @@
  */
 
 import {
+  PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   TURN_PROVIDER_NAMES,
 } from "@alcove/core";
@@ -41,6 +42,7 @@ import {
   IMPORTED_FAILURE_TITLE,
   INPUT_FAILURE_TITLE,
   PARTIAL_ROTATION_FAILURE_TITLE,
+  PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   PARTNER_PINNED_OTHER_FINGERPRINT_PROBLEM,
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
   PARTNER_PINNED_OTHER_FINGERPRINT_TITLE,
@@ -117,6 +119,7 @@ export type BetweenVisitNoticeKind =
   | "partner-storage"
   | "partner-refused-terms"
   | "partner-refused-certificate"
+  | "partner-channel-not-reliable"
   | "refused-partner-certificate"
   | "partner-stopped-signing"
   | "signing-identity-missing"
@@ -182,6 +185,7 @@ const NOTICE_TITLES: Record<
   "partner-storage": PARTNER_SECRET_NOT_SAVED_TITLE,
   "partner-refused-terms": TERMS_DIFFERENCE_TITLE,
   "partner-refused-certificate": PARTNER_REFUSED_CERTIFICATE_TITLE,
+  "partner-channel-not-reliable": PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   "refused-partner-certificate": REFUSED_PARTNER_CERTIFICATE_TITLE,
   "partner-stopped-signing": PARTNER_STOPPED_SIGNING_TITLE,
   "signing-identity-missing": RECORDED_SIGNING_IDENTITY_MISSING_TITLE,
@@ -203,6 +207,7 @@ const NOTIFIED_FAILURE_TIERS: ReadonlySet<ManagedFailureTier> = new Set([
   "partner-storage",
   "partner-refused-terms",
   "partner-refused-certificate",
+  "partner-channel-not-reliable",
   "refused-partner-certificate",
   "partner-stopped-signing",
   "signing-identity-missing",
@@ -475,6 +480,17 @@ function failureNotice(
       tag: noticeTag(record.id, "partner-refused-certificate"),
     };
   }
+  if (tier === "partner-channel-not-reliable")
+    return {
+      kind: "partner-channel-not-reliable",
+      title: NOTICE_TITLES["partner-channel-not-reliable"],
+      body:
+        `${name} stopped because your partner opened a data channel that ` +
+        `can lose or reorder messages, so this run refused it, and every ` +
+        `later window stops the same way. ` +
+        PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
+      tag: noticeTag(record.id, "partner-channel-not-reliable"),
+    };
   if (tier === "refused-partner-certificate") {
     // A scheduled run never trusts the certificate: the notice sends the
     // operator to the page, which shows both fingerprints and the control.

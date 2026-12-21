@@ -433,6 +433,8 @@ const FAILURE_KIND_LABELS: Record<
   "partner-refused-terms": "your partner's run refused your linkage terms",
   "partner-refused-certificate":
     "your partner's run refused how this exchange signs receipts",
+  "partner-channel-not-reliable":
+    "your partner opened a data channel that can lose or reorder messages",
   "refused-partner-certificate":
     "your partner's signing certificate was refused",
   "partner-stopped-signing":
@@ -518,7 +520,8 @@ const OUTCOME_UNCERTAIN = `The run did not complete. ${DELIVERY_NOT_RECORDED}; c
  * partner's abort in place of its set, at the same point),
  * `"partner-storage"` and `"partner-refused-certificate"` (the partner's
  * abort after the terms exchange, which this party may have answered with a
- * set first),
+ * set first), `"partner-channel-not-reliable"` (stamped whether or not the
+ * data exchange began, so it proves nothing),
  * `"partner-protocol-refusal"` (this browser's refusal of partner data at any
  * point after the handshake), `"partner-stop-at-matching-start"`,
  * `"partner-stopped-responding"` and

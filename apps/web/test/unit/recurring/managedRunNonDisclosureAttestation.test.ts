@@ -44,6 +44,7 @@ const NON_DISCLOSURE_PHRASES: ReadonlyArray<RegExp> = [
   /partner was not contacted/i,
   /stopped before (reading|connecting)/i,
   /before any linkage key or data was sent/i,
+  /before anything was sent/i,
 ];
 
 function attestsNonDisclosure(copy: string): boolean {
@@ -92,6 +93,10 @@ const TIER_EVIDENCE: Record<
   ],
   "partner-refused-certificate": [
     record({ lastRun: failed("partner-refused-certificate") }),
+    undefined,
+  ],
+  "partner-channel-not-reliable": [
+    record({ lastRun: failed("partner-channel-not-reliable") }),
     undefined,
   ],
   "refused-partner-certificate": [

@@ -73,6 +73,7 @@ export const WEB_FILES = [
   "apps/web/src/psi/transport/peerMessageConnection.ts",
   "apps/web/src/psi/transport/waitForConnection.ts",
   "apps/web/src/psi/transport/peerLogging.ts",
+  "apps/web/src/psi/transport/partnerChannel.ts",
   "apps/web/src/psi/managed/managedExchangeRecord.ts",
   "apps/web/src/psi/managed/managedFailureCopy.ts",
   "apps/web/src/psi/transport/boundedReassembly.ts",
