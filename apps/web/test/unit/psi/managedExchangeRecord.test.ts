@@ -62,6 +62,7 @@ import {
   partitionReadableManagedExchanges,
   partnerCertificateTrust,
   recentRunsOf,
+  refusedRelayUrlOf,
   replacedPartnerCertificateOn,
   rotationHistoryAfterRetiring,
   runRotationPrevious,
@@ -4375,13 +4376,13 @@ describe("the exchange's own relays and default relay switch", () => {
     );
   });
 
-  test("a stored stun entry joining urls with commas reads as those urls, leaving out one not valid", () => {
-    const commaStun = "stun:a.org:3478,b.org,https://c.org";
-    const split = ["stun:a.org:3478", "stun:b.org"];
+  /** A record stored with `commaStun` as the one stun entry of its own relay
+   * and its connection, as a build before the split wrote it. */
+  function storedWithStunEntry(commaStun: string): unknown {
     const record = buildManagedExchangeRecord(newExchange());
     if (record.exchangeFile.connection.channel !== "webrtc")
       throw new Error("not a webrtc record");
-    const stored = {
+    return {
       ...record,
       ownRelay: { turn: [], stun: [commaStun] },
       exchangeFile: {
@@ -4393,12 +4394,68 @@ describe("the exchange's own relays and default relay switch", () => {
         },
       },
     };
-    const read = parseManagedExchangeRecord(stored);
+  }
+
+  test("a stored stun entry joining urls with commas reads as those urls", () => {
+    const split = ["stun:a.org:3478", "stun:b.org"];
+    const read = parseManagedExchangeRecord(
+      storedWithStunEntry("stun:a.org:3478,b.org"),
+    );
     expect(read.ownRelay?.stun).toEqual(split);
     expect(read.exchangeFile.connection).toMatchObject({
       stun: split,
       invitationRelay: { stun: split },
     });
+  });
+
+  test("a stored stun entry joining a url that is not valid is refused, naming the url by position and never its text", () => {
+    let thrown: unknown;
+    try {
+      parseManagedExchangeRecord(
+        storedWithStunEntry("stun:a.org:3478,b.org,https://SECRET.org"),
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ZodError);
+    expect(refusedRelayUrlOf(thrown)).toEqual({
+      kind: "stun",
+      reason:
+        "the 3rd stun url in the 1st entry must begin with stun: or stuns:, " +
+        "for example stun:stun.example.org:3478",
+    });
+    expect(JSON.stringify(refusedRelayUrlOf(thrown))).not.toContain("SECRET");
+  });
+
+  test("a stored turn entry with a trailing comma is refused, naming the empty part", () => {
+    const record = buildManagedExchangeRecord(newExchange());
+    let thrown: unknown;
+    try {
+      parseManagedExchangeRecord({
+        ...record,
+        ownRelay: { turn: ["turns:relay.example.org:443,"], stun: [] },
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(refusedRelayUrlOf(thrown)).toEqual({
+      kind: "turn",
+      reason:
+        "the 2nd turn url in the 1st entry is empty; remove the extra comma",
+    });
+  });
+
+  test("a read failing for another reason names no relay url", () => {
+    expect(refusedRelayUrlOf(new Error("not a zod error"))).toBeUndefined();
+    const record = buildManagedExchangeRecord(newExchange());
+    let thrown: unknown;
+    try {
+      parseManagedExchangeRecord({ ...record, label: 7 });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ZodError);
+    expect(refusedRelayUrlOf(thrown)).toBeUndefined();
   });
 
   test("a switch stored as false is refused", () => {

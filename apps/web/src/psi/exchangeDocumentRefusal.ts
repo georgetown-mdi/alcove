@@ -10,8 +10,9 @@
  * is named").
  *
  * Only NAMES leave here. A setting's value can be a credential, an address, or a
- * path, so no Zod issue message and no document value ever enters a refusal: a
- * built-in Zod code composes the offending value into its own message.
+ * path, so no document value ever enters a refusal, and no Zod issue message
+ * but core's relay url refusal ({@link relayUrlRefusalSentences}): a built-in
+ * Zod code composes the offending value into its own message.
  *
  * The two readers word their own sentences around this list. What an operator
  * does about a stored field they cannot see differs from what they do about a
@@ -20,7 +21,11 @@
  * console owns the mount and takes credentials and paths.
  */
 
-import { UNALLOCATED_SERVER_HOST_MESSAGE, snakeizeKey } from "@alcove/core";
+import {
+  UNALLOCATED_SERVER_HOST_MESSAGE,
+  isRelayUrlRefusalIssue,
+  snakeizeKey,
+} from "@alcove/core";
 
 import type { ZodError } from "zod";
 
@@ -160,6 +165,20 @@ export function refusedDocumentFields(
         .flatMap((issue) => refusedFields(issue, document)),
     ),
   ];
+}
+
+/**
+ * Each relay url refusal a schema refusal holds, as `In <field>, <why>.`, the
+ * field as the FILE spells it: the first {@link MAX_REFUSED_FIELDS_NAMED}.
+ * Core words it by the url's position and its fix and never by its text
+ * ({@link isRelayUrlRefusalIssue}), so it is the one issue message a refusal
+ * shows.
+ */
+export function relayUrlRefusalSentences(error: ZodError): Array<string> {
+  return error.issues
+    .filter((issue) => isRelayUrlRefusalIssue(issue))
+    .slice(0, MAX_REFUSED_FIELDS_NAMED)
+    .map((issue) => `In ${documentFieldPath(issue.path)}, ${issue.message}.`);
 }
 
 /**

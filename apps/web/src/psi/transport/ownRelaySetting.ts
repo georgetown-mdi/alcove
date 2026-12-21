@@ -22,8 +22,8 @@ import {
   webSocketRelayUrlSchema,
 } from "@alcove/core";
 
-import type { RelayUrlRead, TurnProviderEntry } from "@alcove/core";
 import type { RelayLocator } from "./rendezvous";
+import type { TurnProviderEntry } from "@alcove/core";
 
 /** How many urls each list holds at most. */
 export const MAX_RELAY_URLS = 8;
@@ -32,19 +32,12 @@ export const MAX_RELAY_URLS = 8;
 export const MAX_RELAY_URL_LENGTH = 1024;
 
 // An entry joining several urls with commas names each (core's
-// `relayUrlListSchema`), under `read`'s rule; past the limit, `leave-out`
-// leaves the urls out where `refuse` refuses the list.
-const relayListSchema = (kind: "turn" | "stun", read: RelayUrlRead) =>
+// `relayUrlListSchema`), and the list holds at most MAX_RELAY_URLS of them.
+const relayListSchema = (kind: "turn" | "stun") =>
   z
     .array(z.string().check(maxCodeUnits(MAX_RELAY_URL_LENGTH)))
     .max(MAX_RELAY_URLS)
-    .pipe(relayUrlListSchema(kind, read))
-    .transform((urls) =>
-      read === "leave-out" ? urls.slice(0, MAX_RELAY_URLS) : urls,
-    )
-    .refine((urls) => urls.length <= MAX_RELAY_URLS, {
-      message: `a ${kind} list holds at most ${MAX_RELAY_URLS} urls`,
-    });
+    .pipe(relayUrlListSchema(kind, MAX_RELAY_URLS));
 
 const WebSocketUrlSchema = webSocketRelayUrlSchema("the WebSocket relay url");
 
@@ -57,12 +50,12 @@ const OwnRelayProviderSchema: z.ZodType<OwnRelayProvider> = z.strictObject({
   keyId: TurnProviderKeyIdSchema,
 });
 
-const ownRelayFields = (read: RelayUrlRead) => ({
-  turn: relayListSchema("turn", read),
-  stun: relayListSchema("stun", read),
+const ownRelayFields = {
+  turn: relayListSchema("turn"),
+  stun: relayListSchema("stun"),
   websocket: WebSocketUrlSchema.optional(),
   provider: OwnRelayProviderSchema.optional(),
-});
+};
 
 function namesARelay(value: {
   turn: ReadonlyArray<string>;
@@ -90,20 +83,11 @@ export interface OwnRelay extends RelayLocator {
 /**
  * The validator of an {@link OwnRelay} an exchange keeps: the url grammar
  * and list bounds of its Connection settings, and at least one url or a
- * provider's key.
+ * provider's key. A relay read back from storage is read under it too, so a
+ * url it refuses is refused there as well.
  */
 export const OwnRelaySchema: z.ZodType<OwnRelay> = z
-  .strictObject(ownRelayFields("refuse"))
-  .refine(namesARelay, { message: "a relay names no url" });
-
-/**
- * {@link OwnRelaySchema} for a relay read back from storage: a url of an entry
- * joining several with commas that is not valid is left out rather than
- * refused (core's `RelayUrlRead`). The Connection settings and an imported
- * file read under {@link OwnRelaySchema}.
- */
-export const StoredOwnRelaySchema: z.ZodType<OwnRelay> = z
-  .strictObject(ownRelayFields("leave-out"))
+  .strictObject(ownRelayFields)
   .refine(namesARelay, { message: "a relay names no url" });
 
 /** An exchange's own relay as a run reads it. */

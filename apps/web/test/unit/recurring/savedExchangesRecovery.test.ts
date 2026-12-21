@@ -145,6 +145,46 @@ describe("recoveryRow", () => {
     expect(row.lastRunAt).toBeUndefined();
     expect(row.unreadable).toBe(true);
     expect(row.migrationFailure).toBeUndefined();
+    expect(row.relayUrlRefusal).toBeUndefined();
+  });
+
+  test("an unreadable entry whose relay url was refused names the setting, the url's position, the reason and the fix", () => {
+    const row = recoveryRow({
+      kind: "unreadable",
+      id: "bad-key",
+      backedUp: false,
+      relayUrlRefusal: {
+        kind: "stun",
+        reason:
+          "the 2nd stun url in the 1st entry must begin with stun: or " +
+          "stuns:, for example stun:stun.example.org:3478",
+      },
+    });
+
+    expect(row.label).toBe(UNREADABLE_RECORD_LABEL);
+    expect(row.relayUrlRefusal).toBe(
+      "Its STUN server urls hold one this app does not accept: the 2nd stun " +
+        "url in the 1st entry must begin with stun: or stuns:, for example " +
+        "stun:stun.example.org:3478. Remove this record, then set up the " +
+        "exchange again.",
+    );
+    expect(recoveryRowOpens(row)).toBe(false);
+    expect(savedExchangesFailedCauses([row])).toEqual([
+      UNREADABLE_RECORDS_CAUSE,
+    ]);
+  });
+
+  test("a relay url refusal is escaped for display", () => {
+    const row = recoveryRow({
+      kind: "unreadable",
+      id: "bad-key",
+      backedUp: false,
+      relayUrlRefusal: { kind: "turn", reason: "x\u202ey" },
+    });
+    expect(row.relayUrlRefusal).toBe(
+      "Its TURN server urls hold one this app does not accept: x\\u202ey. " +
+        "Remove this record, then set up the exchange again.",
+    );
   });
 
   test("an unreadable entry whose migration failed shows the refusal, escaped", () => {

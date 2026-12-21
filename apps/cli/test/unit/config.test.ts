@@ -26,12 +26,10 @@ import {
   UsageError,
 } from "@alcove/core";
 import {
-  installCapturedLogsInterceptor,
   NAME_SHAPE_MESSAGE,
   operatorSuppliedSpans,
   validateCompatibility,
   controlCharacterMarker,
-  withCapturedLogs,
 } from "@alcove/core/testing";
 import {
   applyConnectionOverrides,
@@ -69,10 +67,6 @@ import type {
   Metadata,
   SFTPConnectionConfig,
 } from "@alcove/core";
-
-// Installed before any test creates the config logger, so a test that
-// captures its warnings sees them whatever ran earlier in the file.
-installCapturedLogsInterceptor();
 
 const baseSFTP: ConnectionConfig = {
   channel: "sftp",
@@ -2018,18 +2012,13 @@ describe("loadConfigWebRTCConnection", () => {
     ]);
   });
 
-  test("leaves out, for an invitation, a url of a joined stun entry that is not valid, and warns", () => {
+  test("refuses, for an invitation, a joined stun entry one of whose urls is not valid", () => {
     const configPath = writeStun("stun:a.example.org,ftp:b.example.org");
-    const [connection, logs] = withCapturedLogs(() =>
-      loadConfigWebRTCConnection(configPath),
+    expect(() => loadConfigWebRTCConnection(configPath)).toThrow(UsageError);
+    expect(() => loadConfigWebRTCConnection(configPath)).toThrow(
+      "connection.stun.0: the 2nd stun url in the 1st entry must begin with " +
+        "stun: or stuns:",
     );
-    expect(connection).toHaveProperty("stun", ["stun:a.example.org"]);
-    expect(logs.map((entry) => entry.message)).toEqual([
-      expect.stringContaining(
-        "connection.stun: the 2nd stun url in the 1st entry must begin with " +
-          "stun: or stuns:",
-      ),
-    ]);
   });
 
   test("keeps a websocket_relay written in canonical form", () => {

@@ -55,6 +55,7 @@ import {
   managedSftpRunTarget,
   parseManagedExchangeRecord,
   partitionReadableManagedExchanges,
+  refusedRelayUrlOf,
   runnableManagedExchangeOrRefuse,
   safeParseManagedExchangeRecord,
   standingCompromiseResponse,
@@ -523,6 +524,12 @@ export async function listReadableManagedExchanges(): Promise<ManagedExchangeRea
   );
 }
 
+/** The relay url a stored record's read refused: its kind, and core's reason
+ * naming it by position ({@link refusedRelayUrlOf}). */
+export type ManagedStoredRelayUrlRefusal = NonNullable<
+  ReturnType<typeof refusedRelayUrlOf>
+>;
+
 /**
  * One entry in the diagnostic read: for a stored key, either the display essentials
  * the entry parsed to (`readable`) or an unreadable marker (`unreadable`) holding
@@ -535,10 +542,12 @@ export async function listReadableManagedExchanges(): Promise<ManagedExchangeRea
  * readable entry whose sibling entry does not parse holds `stateUnreadable`:
  * its page cannot load, so nothing it holds can be exported first. An
  * unreadable entry whose migration failed holds the refusal
- * (`migrationFailure`), its message naming the versions and the cause. A
- * record whose `schemaVersion` is later than this build's is `later-version`
- * instead: a later build wrote it, and this page is behind rather than the
- * record damaged.
+ * (`migrationFailure`), its message naming the versions and the cause, and
+ * one whose read refused a relay url holds the url's kind and the reason
+ * (`relayUrlRefusal`), which names the url by position and never by its
+ * text. A record whose `schemaVersion` is later than this build's is
+ * `later-version` instead: a later build wrote it, and this page is behind
+ * rather than the record damaged.
  */
 export type ManagedExchangeDiagnosticEntry =
   | {
@@ -554,6 +563,7 @@ export type ManagedExchangeDiagnosticEntry =
       backedUp: boolean;
       folderBackup?: ManagedFolderBackupLocation;
       migrationFailure?: FormatMigrationError;
+      relayUrlRefusal?: ManagedStoredRelayUrlRefusal;
     }
   | {
       kind: "later-version";
@@ -572,7 +582,8 @@ export type ManagedExchangeDiagnosticEntry =
  *
  * SECURITY: entries hold display essentials only (label, side, dates, key) plus
  * the sibling custody, which has no secret material and no rotation epoch, and
- * a failed migration's refusal, whose message names versions and no value; the
+ * a failed migration's refusal, whose message names versions and no value, and
+ * a refused relay url's reason, which names its position and no value; the
  * `sharedSecret`, the document, the folder handle, and the backup marker's timestamp
  * never leave the diagnostic extraction. Keyed off the store's own keys rather than
  * the parsed records, so an unreadable entry still yields a key to delete by.
@@ -647,10 +658,18 @@ export async function listManagedExchangesDiagnostic(): Promise<
         ...(error instanceof FormatMigrationError
           ? { migrationFailure: error }
           : {}),
+        ...relayUrlRefusalOf(error),
       });
     }
   }
   return entries;
+}
+
+function relayUrlRefusalOf(error: unknown): {
+  relayUrlRefusal?: ManagedStoredRelayUrlRefusal;
+} {
+  const refusal = refusedRelayUrlOf(error);
+  return refusal !== undefined ? { relayUrlRefusal: refusal } : {};
 }
 
 /** What a sibling entry states about one record's custody, for the diagnostic read:

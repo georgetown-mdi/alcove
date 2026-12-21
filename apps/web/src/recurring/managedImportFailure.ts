@@ -31,7 +31,12 @@
 
 import { ZodError } from "zod";
 
-import { FormatMigrationError, sanitizeErrorForDisplay } from "@alcove/core";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  FormatMigrationError,
+  sanitizeErrorForDisplay,
+  sanitizeForDisplay,
+} from "@alcove/core";
 
 import {
   ManagedConfigurationRefusedError,
@@ -43,6 +48,7 @@ import {
   ManagedImportBackupNotConfigurationError,
   ManagedImportChosenCopyError,
 } from "@psi/managed/managedExchangeImport";
+import { refusedRelayUrlOf } from "@psi/managed/managedExchangeRecord";
 
 import type { ManagedChosenCopyRefusal } from "@psi/managed/managedExchangeImport";
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
@@ -72,7 +78,9 @@ export const UNRECOGNIZED_IMPORT_REASON =
  * A file at an earlier artifact version whose migration failed raises a
  * {@link FormatMigrationError}, which states its own versions and cause and is
  * escaped the same way: it would otherwise read as the newer-build case below,
- * whose remedies an older file does not have. A schema rejection anywhere else in the
+ * whose remedies an older file does not have. A backup holding a relay url
+ * this app refuses names it ({@link backupRelayUrlRefusedReason}), since a
+ * newer build refuses it too. A schema rejection anywhere else in the
  * parse-and-reconstruct -- the artifact's own strict schema, the embedded exchange
  * document, or the reconstructed record -- raises a {@link ZodError}, and that is
  * the version-difference case. Everything else, a failed parse and a store that
@@ -84,9 +92,30 @@ export function importFailureReason(error: unknown): string {
     error instanceof FormatMigrationError
   )
     return sanitizeErrorForDisplay(error);
+  const relayUrl = refusedRelayUrlOf(error);
+  if (relayUrl !== undefined)
+    return sanitizeForDisplay(backupRelayUrlRefusedReason(relayUrl), {
+      maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+    });
   return error instanceof ZodError
     ? UNRECOGNIZED_IMPORT_REASON
     : UNREADABLE_IMPORT_REASON;
+}
+
+/** What a backup restore refused for a relay url says: the setting, core's
+ * reason naming the url by position, and the fix. */
+export function backupRelayUrlRefusedReason({
+  kind,
+  reason,
+}: {
+  kind: "stun" | "turn";
+  reason: string;
+}): string {
+  return (
+    `This backup file's ${kind.toUpperCase()} server urls hold one this app ` +
+    `does not accept: ${reason}. Correct that url in the backup file and ` +
+    "import it again, or set up the exchange again."
+  );
 }
 
 /** The configuration-only import's file is not a document this app can parse,

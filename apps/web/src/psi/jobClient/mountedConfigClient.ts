@@ -52,9 +52,6 @@ export type MountedConfigurationAnswer =
       signingPathSettings?: Array<string>;
       folderPathSettings?: Array<string>;
       relayRegistrarNamed?: true;
-      /** Each url of a comma-joined relay entry the read left out, as
-       * `<setting>: <why>`. */
-      relayUrlsLeftOut?: Array<string>;
       /** The `.alcove.key` beside the configuration would refuse its run: none
        * is there, the file is not a key file, or a newer Alcove wrote it. */
       keyFileFault?: "absent" | "invalid" | "newer";
@@ -198,10 +195,6 @@ export async function fetchMountedConfiguration(
         : namesOf(body.suppliedCredentials);
     const signingPathSettings = namesOf(body.signingPathSettings);
     const folderPathSettings = namesOf(body.folderPathSettings);
-    const relayUrlsLeftOut =
-      body.relayUrlsLeftOut === undefined
-        ? undefined
-        : namesOf(body.relayUrlsLeftOut);
     const { relayRegistrarNamed, keyFileFault } = body;
     const inPlaceSigningIdentity =
       body.inPlaceSigningIdentity === undefined
@@ -218,7 +211,6 @@ export async function fetchMountedConfiguration(
       suppliedCredentials === null ||
       signingPathSettings === null ||
       folderPathSettings === null ||
-      relayUrlsLeftOut === null ||
       (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
       (keyFileFault !== undefined &&
         keyFileFault !== "absent" &&
@@ -241,9 +233,6 @@ export async function fetchMountedConfiguration(
       folderPathSettings,
       ...(relayRegistrarNamed === true
         ? { relayRegistrarNamed: true as const }
-        : {}),
-      ...(relayUrlsLeftOut !== undefined && relayUrlsLeftOut.length > 0
-        ? { relayUrlsLeftOut }
         : {}),
       ...(keyFileFault !== undefined ? { keyFileFault } : {}),
       ...(inPlaceSigningIdentity !== undefined

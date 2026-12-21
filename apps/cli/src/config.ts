@@ -96,7 +96,6 @@ export {
   PROVISIONED_SERVER_ADDRESS_WRITES,
   readConfigDocument,
   readConfigLinkageSource,
-  warnOfRelayUrlsLeftOut,
 } from "./config/loaders";
 export type {
   ConfigLinkageSource,

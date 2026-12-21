@@ -577,45 +577,26 @@ describe("alcove config show, a list read to other entries than it wrote", () =>
     ).toHaveLength(2);
   });
 
-  test("a url the file read leaves out does not shift the entries after it", async () => {
+  test("a url of a joined entry that is not valid refuses the file, naming the url by position and never its text", async () => {
     writeConfig(
       webrtcWithTurn([
         {
-          url: "turn:a.example.org:3478,ftp:bad,turn:c.example.org:3478",
+          url: "turn:a.example.org:3478,ftp:SECRETHOST,turn:c.example.org:3478",
           username: "first",
           credential: "@./first.txt",
         },
-        {
-          url: "turn:d.example.org:3478",
-          username: "second",
-          credential: "REPLACE_WITH_SECOND_CREDENTIAL",
-        },
       ]),
     );
-    const output = await showJson();
-    expect(
-      output.settings
-        .filter((setting) => setting.key.endsWith(".url"))
-        .map(({ key, source, value }) => [key, source, value]),
-    ).toEqual([
-      ["connection.turn[0].url", "file", "turn:a.example.org:3478"],
-      ["connection.turn[1].url", "file", "turn:c.example.org:3478"],
-      ["connection.turn[2].url", "file", "turn:d.example.org:3478"],
-    ]);
-    expect(settingAt(output, "connection.turn[1].username")).toMatchObject({
-      source: "file",
-      value: "first",
-    });
-    expect(settingAt(output, "connection.turn[2].username")).toMatchObject({
-      source: "file",
-      value: "second",
-    });
-    expect(
-      settingAt(output, "connection.turn[2].credential")?.problems,
-    ).toEqual(["placeholder"]);
-    expect(
-      settingAt(output, "connection.turn[1].credential")?.problems,
-    ).toBeUndefined();
+    for (const args of [[], ["--json"]]) {
+      const { exit, stdout, stderr } = await show(...args);
+      expect(exit).toBe("exit:64");
+      expect(stdout).toBe("");
+      expect(stderr).toContain(
+        "connection.turn.0.url: the 2nd turn url in the 1st entry must " +
+          "begin with turn: or turns:",
+      );
+      expect(stderr).not.toContain("SECRETHOST");
+    }
   });
 
   test("a field the written entry does not state is not listed as the file's, and a default stays a default", async () => {

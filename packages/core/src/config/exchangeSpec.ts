@@ -21,11 +21,7 @@ import {
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
 } from "../csvDelimiter.js";
-import {
-  AuthenticationSchema,
-  ConnectionConfigSchema,
-  StoredConnectionConfigSchema,
-} from "./connection.js";
+import { AuthenticationSchema, ConnectionConfigSchema } from "./connection.js";
 import type { ConnectionConfig } from "./connection.js";
 import { StandardizationSchema } from "./standardizationSchema.js";
 import { MetadataSchema, OwnColumnSelectionSchema } from "./metadata.js";
@@ -62,15 +58,6 @@ import { SigningConfigSchema } from "./signing.js";
  * apply it to.
  */
 export const ExchangeSpecSchema = exchangeSpecSchema(ConnectionConfigSchema);
-
-/**
- * {@link ExchangeSpecSchema} for a saved document read back
- * ({@link parseStoredExchangeSpec}): its connection reads under
- * {@link StoredConnectionConfigSchema}.
- */
-export const StoredExchangeSpecSchema = exchangeSpecSchema(
-  StoredConnectionConfigSchema,
-);
 
 function exchangeSpecSchema(connection: z.ZodType<ConnectionConfig>) {
   return z
@@ -243,34 +230,6 @@ export function safeParseExchangeSpec(
   policy: FormatVersionPolicy = EXCHANGE_FILE_VERSION_POLICY,
 ): z.ZodSafeParseResult<ExchangeSpec> {
   return safeParseWith(ExchangeSpecSchema, raw, policy);
-}
-
-/**
- * {@link parseExchangeSpec} for a saved document read back: a configuration
- * file a run loads, the console opens or the web app imports, a document this
- * app stored, or one restored from a backup. The same refusals, but a url of a
- * comma-joined relay entry that is not valid is left out
- * ({@link StoredExchangeSpecSchema}); `relayUrlsLeftOut` names each. A
- * document a user or a partner gives, other than a backup, is read under
- * {@link parseExchangeSpec}.
- *
- * @throws {ZodError} as {@link parseExchangeSpec} does.
- */
-export function parseStoredExchangeSpec(
-  raw: unknown,
-  policy: FormatVersionPolicy = EXCHANGE_FILE_VERSION_POLICY,
-): ExchangeSpec {
-  const result = safeParseStoredExchangeSpec(raw, policy);
-  if (!result.success) throw result.error;
-  return result.data;
-}
-
-/** Non-throwing version of {@link parseStoredExchangeSpec}. */
-export function safeParseStoredExchangeSpec(
-  raw: unknown,
-  policy: FormatVersionPolicy = EXCHANGE_FILE_VERSION_POLICY,
-): z.ZodSafeParseResult<ExchangeSpec> {
-  return safeParseWith(StoredExchangeSpecSchema, raw, policy);
 }
 
 function safeParseWith(

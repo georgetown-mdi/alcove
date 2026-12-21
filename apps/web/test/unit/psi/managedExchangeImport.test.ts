@@ -342,7 +342,7 @@ describe("importManagedExchangeFile routes by what the file is", () => {
     expect(deps.installed).toHaveLength(1);
   });
 
-  test("a configuration whose relay entry joins a url that is not valid names it on the result", async () => {
+  test("a configuration whose relay entry joins a url that is not valid is refused, naming it, and installs nothing", async () => {
     const deps = recordingDeps();
     const source = configurationBytes().replace(
       /^connection:\n/m,
@@ -350,19 +350,16 @@ describe("importManagedExchangeFile routes by what the file is", () => {
         "      - stun:a.example.org:3478,https://b.example\n",
     );
 
-    const { record, relayUrlsLeftOut } = await importManagedExchangeFile(
-      source,
-      deps,
+    await expect(importManagedExchangeFile(source, deps)).rejects.toMatchObject(
+      {
+        name: "ManagedConfigurationRefusedError",
+        message: expect.stringContaining(
+          "In connection.invitation_relay.stun[0], the 2nd stun url in the " +
+            "1st entry must begin with stun: or stuns:",
+        ),
+      },
     );
-
-    expect(record.exchangeFile.connection).toMatchObject({
-      invitationRelay: { stun: ["stun:a.example.org:3478"] },
-    });
-    expect(relayUrlsLeftOut).toEqual([
-      expect.stringMatching(
-        /^connection\.invitation_relay\.stun: the 2nd stun url /,
-      ),
-    ]);
+    expect(deps.installed).toEqual([]);
   });
 
   test("a configuration reconciles against nothing and marks nothing", async () => {

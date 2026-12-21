@@ -17,6 +17,7 @@ import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
   parseManagedExchangeRecord,
+  refusedRelayUrlOf,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -147,18 +148,41 @@ describe("export/import round-trip", () => {
   });
 
   test("restores the backup of a record whose own relay holds a stun entry joining urls with commas, as those urls", () => {
-    const commaStun = "stun:a.org:3478,b.org,https://c.org";
     const built = buildManagedExchangeRecord(newExchange());
     const stored = runnableManagedExchangeOrRefuse(
       parseManagedExchangeRecord({
         ...built,
-        ownRelay: { turn: [], stun: [commaStun] },
+        ownRelay: { turn: [], stun: ["stun:a.org:3478,b.org"] },
       }),
     );
     const restored = importManagedExchangeArtifact(
       serializeManagedExchangeArtifact(encodeManagedExchangeArtifact(stored)),
     ).record;
     expect(restored.ownRelay?.stun).toEqual(["stun:a.org:3478", "stun:b.org"]);
+  });
+
+  test("refuses the backup of a record whose own relay holds a stun entry joining a url that is not valid, naming it by position", () => {
+    const stored = runnableRecord(newExchange());
+    const artifact = encodeManagedExchangeArtifact(stored) as unknown as {
+      local: Record<string, unknown>;
+    };
+    artifact.local.ownRelay = {
+      turn: [],
+      stun: ["stun:a.org:3478,b.org,https://SECRET.org"],
+    };
+    let thrown: unknown;
+    try {
+      importManagedExchangeArtifact(JSON.stringify(artifact));
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ZodError);
+    expect(refusedRelayUrlOf(thrown)).toEqual({
+      kind: "stun",
+      reason:
+        "the 3rd stun url in the 1st entry must begin with stun: or stuns:, " +
+        "for example stun:stun.example.org:3478",
+    });
   });
 
   test("keeps the run bookkeeping across the round trip", () => {

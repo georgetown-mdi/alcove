@@ -454,9 +454,9 @@ export {
   WRITE_WITHOUT_RENAMING_KEY,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
+  isRelayUrlRefusalIssue,
   readRelayUrlValue,
   relayUrlListSchema,
-  relayUrlsLeftOut,
   turnEntryWrittenIndexes,
   splitRelayUrlValue,
   StunUrlSchema,
@@ -471,7 +471,7 @@ export {
   relayLocatorSchema,
   safeParseConnectionConfig,
   safeParseConnectionConfigAwaitingAddress,
-  safeParseStoredConnectionConfigAwaitingAddress,
+  safeParseConnectionRelayUrls,
   safeParseFileSyncOptions,
   statesServerHost,
   TURN_PROVIDERS,
@@ -533,8 +533,6 @@ export type {
   HttpAuth,
   RelayHostAndPort,
   RelayLocator,
-  RelayUrlLeftOut,
-  RelayUrlRead,
   RelayUrlValue,
   RelayRegistrar,
   ServerProvision,
@@ -580,11 +578,8 @@ export { getDefaultStandardization } from "./defaults/builtInStandardization";
 export { lastNameColumn } from "./personColumns";
 export {
   ExchangeSpecSchema,
-  StoredExchangeSpecSchema,
   atLowestExchangeFileVersion,
   parseExchangeSpec,
-  parseStoredExchangeSpec,
-  safeParseStoredExchangeSpec,
   safeParseExchangeSpec,
 } from "./config/exchangeSpec";
 export type { ExchangeSpec } from "./config/exchangeSpec";
@@ -689,7 +684,6 @@ export {
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_INVITATION_LIFETIME_SECONDS,
   decodeInvitation,
-  decodeStoredInvitation,
   encodeInvitation,
   endpointRequiresRetainedFiles,
   hasExpiryInstantPassed,

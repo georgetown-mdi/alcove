@@ -178,6 +178,41 @@ describe("a backup file the artifact schema rejects", () => {
   });
 });
 
+describe("a backup file holding a relay url this app refuses", () => {
+  test("names the setting, the url's position, the reason and the fix, never the url, for its own relay", () => {
+    const document = artifactDocument();
+    document.local = {
+      ...(document.local as Record<string, unknown>),
+      ownRelay: { turn: [], stun: ["stun:a.example.org,ftp:SECRET.example"] },
+    };
+
+    const reason = reasonForImporting(serialize(document));
+
+    expect(reason).toBe(
+      "This backup file's STUN server urls hold one this app does not " +
+        "accept: the 2nd stun url in the 1st entry must begin with stun: or " +
+        "stuns:, for example stun:stun.example.org:3478. Correct that url in " +
+        "the backup file and import it again, or set up the exchange again.",
+    );
+    expect(reason).not.toContain("SECRET");
+  });
+
+  test("names an empty part of its embedded document's turn entry", () => {
+    const document = artifactDocument();
+    document.exchangeDocument = (document.exchangeDocument as string).replace(
+      /^connection:\n/m,
+      "connection:\n  invitation_relay:\n    turn:\n" +
+        "      - turns:relay.example.org:443,\n",
+    );
+
+    expect(reasonForImporting(serialize(document))).toContain(
+      "This backup file's TURN server urls hold one this app does not " +
+        "accept: the 2nd turn url in the 1st entry is empty; remove the " +
+        "extra comma.",
+    );
+  });
+});
+
 describe("a command-line configuration off the exchange-file schema", () => {
   test("names the fields to fix, in the spelling the file writes them", () => {
     const document = configurationDocument();
