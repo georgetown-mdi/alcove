@@ -21,10 +21,9 @@ import { afterEach, describe, expect, it } from "vitest";
 // certificate where the real client would, and the deploy hook beside the
 // copied renew.sh is a stub, so the test needs no root, no network and no DNS.
 //
-// What it cannot reach: whether the real client accepts those arguments,
-// writes the challenge where the CNAME points, or answers a TLS-ALPN-01
-// validation the front passes it. A Let's Encrypt staging issuance on the host
-// proves that (infra/relay/README.md, Certificates).
+// What it cannot reach: whether the real client accepts those arguments or
+// answers a TLS-ALPN-01 validation the front passes it. A Let's Encrypt staging
+// issuance on the host proves that (infra/relay/README.md, Certificates).
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -34,7 +33,6 @@ const RENEW = resolve(repoRoot, "infra/relay/certs/renew.sh");
 const REALM = "turn.example.org";
 const REGISTRAR = "registrar.example.org";
 const WEBSOCKET = "relay.example.org";
-const CHALLENGE_DOMAIN = "challenge.example.net";
 
 // The loopback port the 443 front passes a TLS-ALPN-01 validation to.
 const ACME_TLS_PORT = /^ACME_TLS_PORT=(\d+)$/m.exec(
@@ -54,7 +52,7 @@ const writeStub = (path, body) => {
   chmodSync(path, 0o755);
 };
 
-const fixtureHost = ({ client, challengeDomain, challenge }) => {
+const fixtureHost = ({ client, challenge }) => {
   const root = mkdtempSync(join(tmpdir(), "relay-cert-renew-"));
   tmpDirs.push(root);
   const bin = join(root, "bin");
@@ -108,7 +106,6 @@ const fixtureHost = ({ client, challengeDomain, challenge }) => {
         ? []
         : [`ALCOVE_RELAY_ACME_CHALLENGE=${challenge}`]),
       "ALCOVE_RELAY_DNS_PROVIDER=cloudflare",
-      `ALCOVE_RELAY_ACME_CHALLENGE_DOMAIN=${challengeDomain ?? ""}`,
       "CLOUDFLARE_DNS_API_TOKEN=placeholder-not-a-token",
       "",
     ].join("\n"),
@@ -152,52 +149,19 @@ const namesAfter = (args, flag) =>
   args.flatMap((arg, index) => (arg === flag ? [args[index + 1]] : []));
 
 describe("the relay certificate renewal", () => {
-  it("passes acme.sh the challenge domain after every name when one is set", () => {
-    const args = fixtureHost({
-      client: "acme.sh",
-      challengeDomain: CHALLENGE_DOMAIN,
-    }).run();
-    const start = args.indexOf("-d");
-    expect(args.slice(start, start + 12)).toEqual([
-      "-d",
-      REALM,
-      "--challenge-alias",
-      CHALLENGE_DOMAIN,
-      "-d",
-      REGISTRAR,
-      "--challenge-alias",
-      CHALLENGE_DOMAIN,
-      "-d",
-      WEBSOCKET,
-      "--challenge-alias",
-      CHALLENGE_DOMAIN,
-    ]);
-  });
-
-  it("passes acme.sh no challenge alias when no challenge domain is set", () => {
-    const args = fixtureHost({ client: "acme.sh", challengeDomain: "" }).run();
+  it("gives acme.sh every name and no challenge alias", () => {
+    const args = fixtureHost({ client: "acme.sh" }).run();
     expect(namesAfter(args, "-d")).toEqual([REALM, REGISTRAR, WEBSOCKET]);
     expect(args).not.toContain("--challenge-alias");
   });
 
-  it("gives lego the same arguments whether or not a challenge domain is set", () => {
-    const withDomain = fixtureHost({
-      client: "lego",
-      challengeDomain: CHALLENGE_DOMAIN,
-    }).run();
-    const withoutDomain = fixtureHost({
-      client: "lego",
-      challengeDomain: "",
-    }).run();
-    expect(namesAfter(withDomain, "--domains")).toEqual([
+  it("gives lego every name", () => {
+    const args = fixtureHost({ client: "lego" }).run();
+    expect(namesAfter(args, "--domains")).toEqual([
       REALM,
       REGISTRAR,
       WEBSOCKET,
     ]);
-    expect(withDomain.join("\n")).not.toContain(CHALLENGE_DOMAIN);
-    const withoutPath = (args) =>
-      args.filter((_, index) => args[index - 1] !== "--path");
-    expect(withoutPath(withDomain)).toEqual(withoutPath(withoutDomain));
   });
 });
 

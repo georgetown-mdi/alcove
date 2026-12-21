@@ -37,17 +37,10 @@ What the install depends on:
 - **The names are unproxied.** The ACME TLS-ALPN-01 challenge is answered on
   443 at the name's address, and the certificate is issued for the name. One
   name serves as the TURN realm, the certificate subject, and the host in the
-  `turns:` URL a partner is given. The host holds no DNS credential
-  ([Certificates](../README.md#certificates)).
-
-**Under DNS-01 only, an `_acme-challenge` CNAME for each of those names**,
-into a challenge-only zone on a domain registered for nothing else, so the
-host's DNS token can edit that zone alone and no record that serves a name
-([Certificates, Delegated renewal](../README.md#certificates)). Register the
-domain and add its zone before creating the CNAMEs, which otherwise point at
-a name anyone can register. The project's are declared in
-[`infra/hosted`](../../hosted/README.md#delegated-acme-challenges). Without
-them, the token needs the zone that holds the names.
+  `turns:` URL a partner is given. The host renews by TLS-ALPN-01 and holds
+  no DNS credential, and no DNS token exists for the relay
+  ([Certificates](../README.md#certificates)). A forced issuance of all four
+  names against Let's Encrypt's staging directory passed there on 2026-12-21.
 
 ## Ports
 

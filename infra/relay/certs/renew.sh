@@ -15,7 +15,8 @@
 #
 # A real Let's Encrypt certificate has been issued through this script, by
 # DNS-01 through Cloudflare, on the 2026-09-03/04 live run (infra/relay/README.md,
-# Design records and tests). TLS-ALPN-01 has not yet issued one on the host.
+# Design records and tests). A forced Let's Encrypt staging issuance of every
+# name by TLS-ALPN-01 passed on the host on 2026-12-21.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -62,8 +63,6 @@ case "$CHALLENGE" in
   dns-01) VIA="by DNS-01 through $PROVIDER" ;;
   *) die "ALCOVE_RELAY_ACME_CHALLENGE is '$CHALLENGE' in $ACME_ENV; set it to tls-alpn-01 or dns-01" ;;
 esac
-# Per-client behavior: README.md, Certificates, Delegated renewal.
-CHALLENGE_DOMAIN="${ALCOVE_RELAY_ACME_CHALLENGE_DOMAIN:-}"
 
 # The registrar's own name and the WebSocket relay's, where the host's 443
 # front routes each, are further names on the same certificate. The realm
@@ -71,18 +70,13 @@ CHALLENGE_DOMAIN="${ALCOVE_RELAY_ACME_CHALLENGE_DOMAIN:-}"
 # before a name was set does not cover it until a forced renewal
 # (ALCOVE_RELAY_RENEW_FORCE=1) reissues it; verify.sh's probe of that service
 # fails until then.
-#
-# acme.sh gets --challenge-alias after every -d, so each name is paired with
-# the alias however acme.sh matches the two.
-ACMESH_ALIAS=()
-[ -z "$CHALLENGE_DOMAIN" ] || ACMESH_ALIAS=(--challenge-alias "$CHALLENGE_DOMAIN")
 LEGO_DOMAINS=(--domains "$REALM")
-ACMESH_DOMAINS=(-d "$REALM" ${ACMESH_ALIAS[@]+"${ACMESH_ALIAS[@]}"})
+ACMESH_DOMAINS=(-d "$REALM")
 NAMES="$REALM"
 for name in "${ALCOVE_RELAY_REGISTRAR_NAME:-}" "${ALCOVE_RELAY_WEBSOCKET_NAME:-}"; do
   if [ -n "$name" ] && [ "$name" != "$REALM" ]; then
     LEGO_DOMAINS+=(--domains "$name")
-    ACMESH_DOMAINS+=(-d "$name" ${ACMESH_ALIAS[@]+"${ACMESH_ALIAS[@]}"})
+    ACMESH_DOMAINS+=(-d "$name")
     NAMES="$NAMES and $name"
   fi
 done
