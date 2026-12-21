@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { LinkageKey } from "../../src/config/linkageTermsSchema";
 import {
@@ -9,15 +9,22 @@ import {
   StandardizedField,
   StandardizedKeyIterable,
 } from "../../src/standardization";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import {
+  maskedSet,
+  referenceAssociationTable,
+  referenceSetup,
+  reMaskedSet,
+} from "../utils/packedPsiReference";
 
 // A row holding a lone surrogate is read through the production key pipeline,
 // and the key strings it yields go to the WebAssembly and the N-API bindings
 // unchanged. The two must produce the same bytes for them, which they do only
 // while the pipeline hands them well-formed strings.
 
-const SERVER_KEY = Uint8Array.from(Buffer.from("00" + "11".repeat(31), "hex"));
-const CLIENT_KEY = Uint8Array.from(Buffer.from("00" + "22".repeat(31), "hex"));
+const SERVER_KEY = psiTestKey(0x11);
+const CLIENT_KEY = psiTestKey(0x22);
 
 const toHex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
 
@@ -64,39 +71,29 @@ interface EngineRun {
 }
 
 const runOn = (
-  psi: PSILibrary,
+  psi: PackedEngine,
   serverStrings: string[],
   clientStrings: string[],
 ): EngineRun => {
-  const server = psi.server!.createFromKey(SERVER_KEY, true);
-  const client = psi.client!.createFromKey(CLIENT_KEY, true);
-  try {
-    const setup = server.createSetupMessage(
-      0,
-      -1,
-      serverStrings,
-      psi.dataStructure.Raw,
-      [],
-    );
-    const request = client.createRequest(clientStrings);
-    const response = server.processRequest(request);
-    return {
-      setupHex: toHex(setup.serializeBinary()),
-      requestHex: toHex(request.serializeBinary()),
-      responseHex: toHex(response.serializeBinary()),
-      associationTable: client
-        .getAssociationTable(setup, response)
-        .map((row) => [...row]),
-    };
-  } finally {
-    server.delete();
-    client.delete();
-  }
+  const { setup } = referenceSetup(psi, SERVER_KEY, serverStrings);
+  const request = maskedSet(psi, CLIENT_KEY, clientStrings);
+  const response = reMaskedSet(psi, SERVER_KEY, request);
+  return {
+    setupHex: toHex(setup),
+    requestHex: toHex(request),
+    responseHex: toHex(response),
+    associationTable: referenceAssociationTable(
+      psi,
+      CLIENT_KEY,
+      setup,
+      response,
+    ),
+  };
 };
 
 describe("key strings built from a row with a lone surrogate", () => {
-  let wasm: PSILibrary;
-  let native: PSILibrary | undefined;
+  let wasm: PackedEngine;
+  let native: PackedEngine | undefined;
 
   beforeAll(async () => {
     wasm = await PSI();

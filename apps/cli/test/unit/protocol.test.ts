@@ -490,6 +490,7 @@ import {
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
   minimalPreparedExchange,
+  PROTOCOL_VERSION,
 } from "@alcove/core/testing";
 import type {
   AssociationTable,
@@ -3384,7 +3385,10 @@ test("an unkeyed run uses the version the real rendezvous selected", async () =>
     () => null,
     "real",
   );
-  expect(exchangeOptions.map((o) => o.unkeyedProtocolVersion)).toEqual([1, 1]);
+  expect(exchangeOptions.map((o) => o.unkeyedProtocolVersion)).toEqual([
+    PROTOCOL_VERSION,
+    PROTOCOL_VERSION,
+  ]);
 });
 
 test.each([

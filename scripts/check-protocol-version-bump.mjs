@@ -83,12 +83,17 @@ export const COVERED_VECTORS = [
   {
     vectors: "psi-engine-wire-vectors.json",
     reason:
-      "the byte-for-byte output of the four PSI engine operations, which is what the linkage rounds' setup, request, and response frames carry; a peer on another build reads these bytes.",
+      "the byte-for-byte packed sets the PSI engine operations make -- a setup, a request and a response of 49-byte P-384 points -- which is what the linkage rounds' setup, request, and response frames carry; a peer on another build reads these bytes.",
   },
   {
     vectors: "psi-intersection-vectors.json",
     reason:
       "the resolved intersection membership and the association/permutation mapping back to input rows -- what message 3's association table states and what both parties must resolve identically.",
+  },
+  {
+    vectors: "psi-p384-masking-vectors.json",
+    reason:
+      "the P-384 masking every PSI element is made by -- the RFC 9380 map under the tag `ALCOVE-PSI-V02-with-P384_XMD:SHA-384_SSWU_RO_`, the masked, re-masked and unmasked points, and the encodings a party refuses -- so a peer on another build masks a value to the same point.",
   },
   {
     vectors: "psi-set-part-vectors.json",
@@ -138,11 +143,6 @@ export const UNCOVERED_VECTORS = [
     vectors: "psi-prebuild-manifest.json",
     versionedBy:
       "the vendored lib/*.tgz it re-derives: a build-input manifest, not a wire artifact.",
-  },
-  {
-    vectors: "psi-p384-masking-vectors.json",
-    versionedBy:
-      "the `V02` of the domain separation tag it pins, `ALCOVE-PSI-V02-with-P384_XMD:SHA-384_SSWU_RO_`, whose change is a new protocol version (docs/notes/psi-p384-data-path.md, Domain separation tag). It is a reference for a masking suite no build uses yet: no frame at PROTOCOL_VERSION 1 contains these points.",
   },
   {
     vectors: "receipt-terms-derivation-vectors.json",

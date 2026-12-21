@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { createMessagePipe } from "../../src/connection/messageConnection";
 import type { CountOnlyRoundWidths } from "../../src/psi/countOnlyRounds";
@@ -87,16 +87,24 @@ function roundSets(round: number): {
   return { sender, receiver };
 }
 
-type Library = PSILibrary;
+type Library = PackedEngine;
 type Role = "starter" | "joiner";
 type EngineFactory = (library: Library, role: Role) => PsiEngine;
 
-function keyed(library: Library): Library {
-  return fixedKeyPsiLibrary(library, SERVER_KEY, CLIENT_KEY);
+function keyed(library: Library, role: Role): Library {
+  return fixedKeyPsiLibrary(
+    library,
+    role === "starter" ? SERVER_KEY : CLIENT_KEY,
+  );
 }
 
 const inProcess: EngineFactory = (library, role) =>
-  new InProcessPsiEngine(keyed(library), role, role, "count-only-permuted");
+  new InProcessPsiEngine(
+    keyed(library, role),
+    role,
+    role,
+    "count-only-permuted",
+  );
 
 function workerEngine(
   library: Library,
@@ -105,7 +113,7 @@ function workerEngine(
 ): WorkerPsiEngine {
   let deliver: (response: PsiWorkerResponse) => void = () => {};
   const dispatch = servePsiWorker(
-    keyed(library),
+    keyed(library, role),
     { role, id: role, mode },
     (response) => deliver(structuredClone(response)),
   );
@@ -124,7 +132,6 @@ const workerBacked: EngineFactory = (library, role) =>
 
 const sharded: EngineFactory = (library, role) =>
   new ShardedPsiEngine(
-    library,
     role,
     "count-only-permuted",
     inProcess(library, role),
@@ -218,9 +225,9 @@ async function exchange(
 const ONE_ELEMENT_PER_RECORD_DIGESTS = {
   count: 2,
   senderFrames:
-    "9808e9dc1949c8ddc94274ea3a9c5b78ba204597a732d8cb1840c146ddd40c3b",
+    "073f33c3808d14aa749233df18be8c18a875bc6289a039c9aaf5b31868c05529",
   receiverFrames:
-    "81d47f33cc558320f05203b7b1986e5b8ffcd5027f163a67e9dda567422c3fdd",
+    "f4546b3fb1cba030e0ca8a3e2d24085c9a054356b3641aa4a51af561a5d4662e",
 };
 
 describe("a count-only exchange whose rounds all have width 1", () => {

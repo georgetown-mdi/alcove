@@ -1,14 +1,11 @@
 {
-  "description": "Byte-for-byte known-answer vectors for the four @openmined/psi.js engine operations (createSetupMessage, createRequest, processRequest, getAssociationTable) over NIST P-256 with reveal-intersection and the Raw data structure. Each output is the exact serialized wire bytes the vendored WASM engine emits for the fixed server/client keys and inputs below. This is the interop anchor for the native N-API addon (board item 199653275): a native operation must reproduce these bytes to be byte-for-byte interoperable with the WASM build. Distinct from the resolved-projection KAT of item 207302520. Regenerate with generate-psi-engine-wire-vectors.mjs in this directory.",
-  "curve": "NIST P-256",
-  "revealIntersection": true,
-  "dataStructure": "Raw",
-  "createSetupMessage": {
-    "fpr": 0,
-    "numClientInputs": -1
-  },
-  "serverKeyHex": "0011111111111111111111111111111111111111111111111111111111111111",
-  "clientKeyHex": "0022222222222222222222222222222222222222222222222222222222222222",
+  "description": "Byte-for-byte known-answer vectors for the PSI sets of protocol version 2: a setup, a request and a response, each packed 49-byte compressed P-384 points, with the setup's sorting permutation (entry j is the input index of sorted point j) and the association table (client request indices, then the setup positions they match, in request order). Each output is the exact bytes the vendored WebAssembly engine makes for the fixed keys and inputs below; the native addon must reproduce them. Regenerate with generate-psi-engine-wire-vectors.mjs in this directory.",
+  "protocolVersion": 2,
+  "suite": "P384_XMD:SHA-384_SSWU_RO_",
+  "dst": "ALCOVE-PSI-V02-with-P384_XMD:SHA-384_SSWU_RO_",
+  "pointBytes": 49,
+  "serverKeyHex": "001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+  "clientKeyHex": "002222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222",
   "serverInputs": [
     "Alice",
     "Bob",
@@ -19,24 +16,24 @@
     "Greta"
   ],
   "clientInputs": ["Carol", "Elizabeth", "Henry"],
-  "setupMessageHex": "0af5010a210227111f6aafe384e6d54eea208bfcfa2c7bea806d779edd568a59c892b6af8d820a21024f2a0581aa414cde7abc67bd4dbc4a34668bc797afeb01d613093f244fce6d2e0a21025d749a95778b0f46640d8f1fad573e97151013ef418b8f4f3801eb874b7c1eb30a21026a1a9e765beea400690aec06f5b53a0c50b0a9c19e73d0c49c25416c058b67470a210291e1df63061f812139a71e9cf78a42a7429de49014d7efdbe702a5c6a32051640a2102a17e1093759f6a4dcd13bf4d091ec11aa618b1e045527f9d01f62d9d7a5a9b9b0a2102bf8080cc898044257a78d8289ca2625467fe5ba04ff8c94b45e0e3a5d7352abf",
-  "sortingPermutation": [6, 3, 2, 1, 5, 0, 4],
-  "requestHex": "0801122102dcd3678a729b0df04d5b6c345401acca533c2eed2c0d5b1c4f63b6628a0b9e03122103dd35f8b12f008a336bfdd91d1c623e97fdafde8ad605b7ea0af21718200d3180122103ba7f435e04eb7cd3999a6b9fdb4174df2fe0e7212280bb54a7a6813820f43e1f",
-  "responseHex": "0a2103dcd6d0982f7a8c46cd6c538d75deb81a8835ece24f38873058141585308e55bd0a210255c3b5a40f81417e14b4cf7aa94a74fdb2ce5d6254d0291d9ba47891a60bcbfc0a21029b15fbb09ce2bf00b0118a6403059dcdec18c97fb972558c853b8c577a2afa0c",
+  "setupHex": "022f39332ff10284fd9d24f29980dbbe91050eb874f667f6ea67a239cc422779560bbe618d44c134529689430126ead38b02e3f43d94274159bdd4eec4c5bf2ee1c0413a21eeac041528d48df2aace2f33d25b229616c3234f139e886b8d7e99831a0309797825a8465ada022f1b8636d6b3d34226b6688e64bfaee3cde394bb238a3495cb48402b3114562dca5d608adbf3390316c1a13b6c06b333a614f013202f66b40a9b8d8d81a9ddb4184c3aa24c5d3ff52ab82e6bc0a8c8c6fe00a9bd87a54e6d038f54c9c6ae20e9941bdb0f46d0c4ce796996a74dfe37123de1e6cb2b0d5e0c079d711d34f595e15d9aff4b398144534903dbc7f39ecd7a8bdf6d4c787a3fb87f15557ac4ce53fa808416d5f6433eef10c3aaa49dd3e0fc0ac5c44156a65e96767303f8e3fe234746e3515703aa3083a329d292fbf35d7ad95ebae5626036caa7e87c647f7bc07575553f3687bd793b4611b6",
+  "sortingPermutation": [4, 6, 3, 0, 2, 5, 1],
+  "requestHex": "031d4417e04f5f84374c1db15ccd25a41e70fee08f99465c588b1bd90251dd674b1c5a6baade62dad9aef1934146592a89022d1ef94d20f4361c63f46db25ee6ef85dde11fd1212f2e1e95d48ded20ddcdbbac636aa58520f0fbe738374b618084de03234ed01e4ae23cb0836e440b03cd04dc7dbe2ef8aa3af1ee57f4a5bcfd5581b3bf7228c6708af0eefb3328a3ca35c986",
+  "responseHex": "0253705f69a7a79d9a07597f810eedbb41b0ee9768cd668276f824a894a024e9df29a95e5c631cb7e56497b0762a38d99a0295f1d1c6ef44257f046784089ab2a996eed50d34629a58dfe6d0a5b5a41c862bc472b0f56d8bd62740cc50686a75e7ce02d59390bdd79baae4bd8a92103b01fb3afe52248ad773a0bc7963f6af8e9ead8747547d243d3b40323a819248e0b38185",
   "associationTable": [
     [0, 1],
-    [2, 6]
+    [4, 0]
   ],
   "loneSurrogate": {
     "serverInputs": ["a\ud800b", "c\udc00", "\udc00\ud800", "e😀", "plain"],
     "clientInputs": ["\udc00\ud800", "c\udc00", "a�b", "e😀", "absent"],
-    "setupMessageHex": "0aaf010a210291241aca4d3609ed4f3d64d81627890bc04be7eb5426d852314481a3b72f762e0a21031130b4c10fdac828bdb0aa04d1892cec5020137e86a89196da5548d8ef6d88010a21032c90d39a1611d30f812241fbdda45f981fd898c49f5f77aa526b2335c3b99b8e0a21033994c25de266cec5792d96546fd5be36d6d7afdb53c9bf96f272ec8feead5a3e0a2103e3df6c7e12b8d3f40a8d3f15af7c8231b8258b690843b46515328a78a3e3111b",
-    "sortingPermutation": [3, 2, 0, 4, 1],
-    "requestHex": "0801122103ff8e6f903f163e523eff5502cf6bc4a52b3ac2eda18b1db7fb75dd8b7237f8f21221022487bbfbd9ad72c014c382372328fc6e5a845dfbc1e491dca6649de75dc0ccf81221029aa6d32e1126cbf0a2a65a3702c56453fb48a7e4d2c1472014d2f9d3782d3037122102768f6805377c9ac7644faa54ccec32f4d8f0f575b83a140b6b8fad7de8a34d89122102047a29f99ec08d2d8516902123f1f6da092a28c41139c08c746b46502395f47f",
-    "responseHex": "0a210314400bf8380e4c3043c2bbced4100254338d77e1fab1fb1ea26936141b15a14e0a21029de57b74ccc750bde7662ec1fdf8f9081bd607bf4bbc24c4e3f63586cabafdfe0a21026290d813c275665093cd30d66bffa2b574b66fb12410b7395ac14e924a5204eb0a210397ac291427a5c880603dee4cabe40c6d2fe7df65c85dbd257f5107f01ba230140a2103edc30cd7b32fb843bf029f95761439d85e34f42c337fc9d6fe46311aaeb1feeb",
+    "setupHex": "02d84a91b8a8d18e359a6f7703a1ce3738d65c6e3e7d6a92736a28b57fc64aa0c584656446a085f5f5ca9eae73fe37f60902e9579802f464248371df245b0328da2c95697fac5d885bea9ac28fae511abea205765e1b0b09284a9839f80bb8aeda3a031b2474c83d9760f8ed3628d1fa55b56c3ea89c87f10664e80bd38db21999452751db908e1892ceb806cab01ddcf500ae03736f213c43c4321381a334d4346498be80cddef56c58e8d34c5e189d8670cd5e809879f6d5285065040003fc26eb184b039d1bcb5d5ae09eb4b7eef60a341a2828d9e1681438ee8421b3d1c5ffb3da7b02fc130a575a9e9adea27aa5f96d140ea5",
+    "sortingPermutation": [4, 2, 1, 3, 0],
+    "requestHex": "03a0ca5bba4e3e04d0fa6069e4374142a432dd6b0846470ebf59e1fbada717e4dd7e8fe35720457637b265fbfd3e1e36b1038d1b9328bad8e9a91809bfffc208c3793d7752dfdfe2387044abe4e53c476848fd0403d9326b7f71c67e4225f6f395990229eece68afe66a4daa647ff259c0147380803202380394cab4f49ad5917d23c3ad8e57ef2617c37e5ce125dd9d3b5f6c02c4da3a7d463649fec6433d52f04ba6ffd34d20890caca2b4821d8c7b407b3f9057a09c1ad1e27909fb3144d95c13823c023fcce48a0853c044457f4c22901b9eb4df61cbbb3a1ce4b190254f4a1a7c5357ab1d8daf7f2385c23086e8e40532d7e4",
+    "responseHex": "03a9d3190e8245621ee0e7241065a9ee6e17358c6dc66738212e4ea3c6dc78903b7b1f438381037a36c2df841693035ca2025c0af3e65762987d73e68b1dd1edcb0a8356f5d46a8b78dc212b151c65c53598c2f39e8d04b74b0f534e434965fa0224027d1345541f7bd74bf75e99329de1cf67963d5bc206f46496432ef23159f63396f55233b4c1275ffae0534c69416f87b502c7d9dc11fde1faf3c5fb614194c6225d6ffa9485509416ffc8b3b59df3bc89acde0427bf781f5501f0e94f2ae07f225303c01ec7bad3d0ad6bf15c1ea648f4895dde2e52f8939570401c4370ba11f9d0b8ec9eb4695cae718171ace6a3725a31f4",
     "associationTable": [
-      [3, 0, 2, 1],
-      [0, 1, 2, 4]
+      [0, 1, 2, 3],
+      [1, 2, 4, 3]
     ]
   }
 }

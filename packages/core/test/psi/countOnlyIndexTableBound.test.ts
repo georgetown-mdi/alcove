@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds";
 import {
@@ -85,7 +85,7 @@ test("the index table at the per-set maximum fits one frame on either channel", 
 function participant(
   role: "starter" | "joiner",
   setCeilings: PsiSetCeilings,
-  library: PSILibrary = wasm,
+  library: PackedEngine = wasm,
 ): PSIParticipant {
   const id = role === "starter" ? "server" : "client";
   return new PSIParticipant(

@@ -3,24 +3,24 @@ import { Worker, parentPort, workerData } from "node:worker_threads";
 
 import PSI from "@openmined/psi.js";
 
-import type { Client as PSIClient } from "@openmined/psi.js/implementation/client.d.ts";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
-import type { Server as PSIServer } from "@openmined/psi.js/implementation/server.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
+import { chunkRanges } from "../../src/psi/psiChunks";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
 import {
-  chunkRanges,
-  concatChunkElements,
-  mergeSetupChunks,
-  serializeRequest,
-  serializeResponse,
-  serializeSetup,
-} from "../../src/psi/psiChunks";
+  maskedSet,
+  reMaskedSet,
+  referenceAssociationTable,
+  referenceSetup,
+} from "../utils/packedPsiReference";
 
-import type { MergedPsiSetup, PsiChunkRange } from "../../src/psi/psiChunks";
+import type { PsiChunkRange } from "../../src/psi/psiChunks";
 
 // Evaluation prototype for parallelizing the single-threaded WebAssembly PSI
 // engine by splitting the value set across worker_threads workers, each holding
-// its own WASM instance built from the SAME key via createFromKey. Nothing here
+// its own WASM instance built from the SAME key bytes. Nothing here
 // is on the production path: the shipped engine (packages/core/src/psi) is
 // untouched, and this module exists to measure the arm and to show its output
 // is byte-identical to the single-threaded engine's. Masking is one independent
@@ -37,8 +37,10 @@ import type { MergedPsiSetup, PsiChunkRange } from "../../src/psi/psiChunks";
 // The ranges the split runs on and the merge rules each reassembly below
 // follows live beside the shipped engine that chunks one operation for the
 // same reasons: packages/core/src/psi/psiChunks.ts, whose header states them.
-// The association-table merge, which the shipped engine does not use, is
-// below with its rule.
+// A masked or re-masked set holds its points in input order, so the shards'
+// parts concatenate, and a setup is sorted once over the joined points. The
+// association-table merge, which the shipped engine does not use, is below
+// with its rule.
 
 /** The keys a shard worker builds its own engine instances from. */
 export interface ShardKeys {
@@ -53,16 +55,15 @@ interface ShardWorkerSeed extends ShardKeys {
 type ShardRequestBody =
   | { op: "maskServerValues"; values: string[] }
   | { op: "maskClientValues"; values: string[] }
-  | { op: "reMaskElements"; elements: Uint8Array[] }
+  | { op: "reMaskElements"; elements: Uint8Array }
   | { op: "loadServerSetup"; setupBytes: Uint8Array }
-  | { op: "matchResponseElements"; elements: Uint8Array[] }
+  | { op: "matchResponseElements"; elements: Uint8Array }
   | { op: "reportMemory" };
 
 type ShardRequest = ShardRequestBody & { id: number };
 
 type ShardResult =
-  | { elements: Uint8Array[]; permutation: number[] }
-  | { elements: Uint8Array[] }
+  | { elements: Uint8Array }
   | { localIndices: number[]; partnerIndices: number[] }
   | { processResidentBytes: number; isolateBytes: number }
   | Record<string, never>;
@@ -72,10 +73,6 @@ type ShardReply =
   | { id: number; loadFailed: true; error: string }
   | { id: number; ok: true; result: ShardResult }
   | { id: number; ok: false; error: string };
-
-const REVEAL_INTERSECTION = true;
-const SETUP_FALSE_POSITIVE_RATE = 0.0;
-const SETUP_CLIENT_INPUT_COUNT = -1;
 
 /**
  * One shard's association result, indexed within the shard's own slice of the
@@ -88,12 +85,9 @@ export interface PsiAssociationChunk {
 }
 
 /**
- * Reassembles an association table from per-shard results in the library's
- * order: partner index ascending, ties by local index. That matches a single
- * call for a response of DISTINCT elements, which a conforming partner sends
- * (link.ts masks distinctValues); for an element repeated across shards the
- * pairs match but the tie order differs (measured on both backends: the single
- * call emits [250, 16] before [50, 16], the merge the reverse).
+ * Reassembles an association table from per-shard results in the order the
+ * engine's association table takes: partner index ascending, ties by local
+ * index.
  */
 export function mergeAssociationChunks(
   chunks: ReadonlyArray<PsiAssociationChunk>,
@@ -109,70 +103,77 @@ export function mergeAssociationChunks(
   return [pairs.map((pair) => pair[0]), pairs.map((pair) => pair[1])];
 }
 
-function deserializeElements(
-  psi: PSILibrary,
-  bytes: Uint8Array,
-  kind: "request" | "response",
-): Uint8Array[] {
-  const message =
-    kind === "request"
-      ? psi.request.deserializeBinary(bytes)
-      : psi.response.deserializeBinary(bytes);
-  return message.getEncryptedElementsList_asU8();
+/**
+ * The setup over masked `points` in input order: the points sorted, and the
+ * permutation naming each sorted point's input index.
+ */
+export function sortedSetup(
+  psi: PackedEngine,
+  points: Uint8Array,
+): { setup: Uint8Array; permutation: number[] } {
+  const sorted = psi.allocateBytes(points.byteLength);
+  const permutation = psi.allocateIndices(
+    points.byteLength / PSI_ELEMENT_BYTES,
+  );
+  try {
+    sorted.view().set(points);
+    psi.sortPoints(PSI_ENGINE_SUITE, sorted, permutation);
+    return {
+      setup: sorted.view().slice(),
+      permutation: Array.from(permutation.view()),
+    };
+  } finally {
+    sorted.free();
+    permutation.free();
+  }
+}
+
+/** The shards' packed parts, in shard order, as one set. */
+export function joinedParts(parts: ReadonlyArray<Uint8Array>): Uint8Array {
+  let bytes = 0;
+  for (const part of parts) bytes += part.byteLength;
+  const joined = new Uint8Array(bytes);
+  let at = 0;
+  for (const part of parts) {
+    joined.set(part, at);
+    at += part.byteLength;
+  }
+  return joined;
 }
 
 function serveShardWorker(
   seed: ShardWorkerSeed,
   port: NonNullable<typeof parentPort>,
 ): void {
-  let psi: PSILibrary | undefined;
-  let server: PSIServer | undefined;
-  let client: PSIClient | undefined;
-  let heldSetup:
-    ReturnType<PSILibrary["serverSetup"]["deserializeBinary"]> | undefined;
+  let psi: PackedEngine | undefined;
+  let heldSetup: Uint8Array | undefined;
 
   const run = (request: ShardRequest): ShardResult => {
     const library = psi!;
     switch (request.op) {
-      case "maskServerValues": {
-        const permutation: number[] = [];
-        const setup = server!.createSetupMessage(
-          SETUP_FALSE_POSITIVE_RATE,
-          SETUP_CLIENT_INPUT_COUNT,
-          request.values,
-          library.dataStructure.Raw,
-          permutation,
-        );
+      case "maskServerValues":
         return {
-          elements: setup.getRaw()!.getEncryptedElementsList_asU8(),
-          permutation,
+          elements: maskedSet(library, seed.serverKey, request.values),
         };
-      }
       case "maskClientValues":
         return {
-          elements: client!
-            .createRequest(request.values)
-            .getEncryptedElementsList_asU8(),
+          elements: maskedSet(library, seed.clientKey, request.values),
         };
-      case "reMaskElements": {
-        const shardRequest = library.request.deserializeBinary(
-          serializeRequest(library, request.elements, REVEAL_INTERSECTION),
-        );
+      case "reMaskElements":
         return {
-          elements: server!
-            .processRequest(shardRequest)
-            .getEncryptedElementsList_asU8(),
+          elements: reMaskedSet(library, seed.serverKey, request.elements),
         };
-      }
       case "loadServerSetup":
-        heldSetup = library.serverSetup.deserializeBinary(request.setupBytes);
+        heldSetup = request.setupBytes;
         return {};
       case "matchResponseElements": {
-        const shardResponse = library.response.deserializeBinary(
-          serializeResponse(library, request.elements),
+        const table = referenceAssociationTable(
+          library,
+          seed.clientKey,
+          heldSetup!,
+          request.elements,
         );
-        const table = client!.getAssociationTable(heldSetup!, shardResponse);
-        return { localIndices: table[0]!, partnerIndices: table[1]! };
+        return { localIndices: table[0], partnerIndices: table[1] };
       }
       case "reportMemory": {
         // rss is the whole PROCESS, shared by every thread, so it stands for the
@@ -202,14 +203,6 @@ function serveShardWorker(
   void PSI()
     .then((library) => {
       psi = library;
-      server = library.server!.createFromKey(
-        seed.serverKey,
-        REVEAL_INTERSECTION,
-      );
-      client = library.client!.createFromKey(
-        seed.clientKey,
-        REVEAL_INTERSECTION,
-      );
       port.postMessage({ id: 0, ready: true });
     })
     .catch((failure: unknown) => {
@@ -381,52 +374,48 @@ export class ShardedPsiDriver {
     return this.ranges[shard]!;
   }
 
-  /** Masks the starter's values across the shards, merged into one setup. */
-  maskServerValues(values: ReadonlyArray<string>): Promise<MergedPsiSetup> {
+  /**
+   * Masks the starter's values across the shards, joined in input order; the
+   * caller sorts them into the setup ({@link sortedSetup}).
+   */
+  maskServerValues(values: ReadonlyArray<string>): Promise<Uint8Array> {
+    return this.maskValues("maskServerValues", values);
+  }
+
+  /** Masks the joiner's values across the shards, joined in input order. */
+  maskClientValues(values: ReadonlyArray<string>): Promise<Uint8Array> {
+    return this.maskValues("maskClientValues", values);
+  }
+
+  private maskValues(
+    op: "maskServerValues" | "maskClientValues",
+    values: ReadonlyArray<string>,
+  ): Promise<Uint8Array> {
     return this.runExclusive(async () => {
       this.ranges = chunkRanges(values.length, this.shardCount);
       const results = await this.broadcast((range) => ({
-        op: "maskServerValues",
+        op,
         values: values.slice(range.start, range.end),
       }));
-      return mergeSetupChunks(
-        results.map((result, shard) => ({
-          start: this.ranges[shard]!.start,
-          elements: (result as { elements: Uint8Array[] }).elements,
-          permutation: (result as { permutation: number[] }).permutation,
-        })),
+      return joinedParts(
+        results.map((result) => (result as { elements: Uint8Array }).elements),
       );
     });
   }
 
-  /** Masks the joiner's values across the shards, merged in input order. */
-  maskClientValues(values: ReadonlyArray<string>): Promise<Uint8Array[]> {
+  /** Re-masks the partner's request points across the shards. */
+  reMaskElements(points: Uint8Array): Promise<Uint8Array> {
     return this.runExclusive(async () => {
-      this.ranges = chunkRanges(values.length, this.shardCount);
-      const results = await this.broadcast((range) => ({
-        op: "maskClientValues",
-        values: values.slice(range.start, range.end),
-      }));
-      return concatChunkElements(
-        results.map(
-          (result) => (result as { elements: Uint8Array[] }).elements,
-        ),
+      this.ranges = chunkRanges(
+        points.byteLength / PSI_ELEMENT_BYTES,
+        this.shardCount,
       );
-    });
-  }
-
-  /** Re-masks the partner's request elements across the shards. */
-  reMaskElements(elements: ReadonlyArray<Uint8Array>): Promise<Uint8Array[]> {
-    return this.runExclusive(async () => {
-      this.ranges = chunkRanges(elements.length, this.shardCount);
       const results = await this.broadcast((range) => ({
         op: "reMaskElements",
-        elements: elements.slice(range.start, range.end),
+        elements: pointsIn(points, range),
       }));
-      return concatChunkElements(
-        results.map(
-          (result) => (result as { elements: Uint8Array[] }).elements,
-        ),
+      return joinedParts(
+        results.map((result) => (result as { elements: Uint8Array }).elements),
       );
     });
   }
@@ -443,14 +432,15 @@ export class ShardedPsiDriver {
   }
 
   /** Matches the partner's response across the shards, merged into one table. */
-  matchResponseElements(
-    elements: ReadonlyArray<Uint8Array>,
-  ): Promise<[number[], number[]]> {
+  matchResponseElements(points: Uint8Array): Promise<[number[], number[]]> {
     return this.runExclusive(async () => {
-      this.ranges = chunkRanges(elements.length, this.shardCount);
+      this.ranges = chunkRanges(
+        points.byteLength / PSI_ELEMENT_BYTES,
+        this.shardCount,
+      );
       const results = await this.broadcast((range) => ({
         op: "matchResponseElements",
-        elements: elements.slice(range.start, range.end),
+        elements: pointsIn(points, range),
       }));
       return mergeAssociationChunks(
         results.map((result, shard) => ({
@@ -484,6 +474,14 @@ export class ShardedPsiDriver {
   }
 }
 
+// The points of `range` in a packed set.
+function pointsIn(points: Uint8Array, range: PsiChunkRange): Uint8Array {
+  return points.slice(
+    range.start * PSI_ELEMENT_BYTES,
+    range.end * PSI_ELEMENT_BYTES,
+  );
+}
+
 /** The single-engine output every sharded run is checked against. */
 interface Baseline {
   readonly setupBytes: Uint8Array;
@@ -509,15 +507,9 @@ const OPERATIONS: BenchOperation[] = [
   "matchResponseElements",
 ];
 
-function benchKey(fill: number): Uint8Array {
-  const key = new Uint8Array(32).fill(fill);
-  key[0] = 0x00;
-  return key;
-}
-
 const BENCH_KEYS: ShardKeys = {
-  serverKey: benchKey(0x11),
-  clientKey: benchKey(0x22),
+  serverKey: psiTestKey(0x11),
+  clientKey: psiTestKey(0x22),
 };
 
 async function timed<T>(
@@ -533,38 +525,30 @@ async function measureBaseline(
   clientValues: string[],
 ): Promise<Baseline> {
   const psi = await PSI();
-  const server = psi.server!.createFromKey(
-    BENCH_KEYS.serverKey,
-    REVEAL_INTERSECTION,
-  );
-  const client = psi.client!.createFromKey(
-    BENCH_KEYS.clientKey,
-    REVEAL_INTERSECTION,
-  );
-  const permutation: number[] = [];
   const setup = await timed(() =>
-    server.createSetupMessage(
-      SETUP_FALSE_POSITIVE_RATE,
-      SETUP_CLIENT_INPUT_COUNT,
-      serverValues,
-      psi.dataStructure.Raw,
-      permutation,
+    referenceSetup(psi, BENCH_KEYS.serverKey, serverValues),
+  );
+  const request = await timed(() =>
+    maskedSet(psi, BENCH_KEYS.clientKey, clientValues),
+  );
+  const response = await timed(() =>
+    reMaskedSet(psi, BENCH_KEYS.serverKey, request.value),
+  );
+  const table = await timed(() =>
+    referenceAssociationTable(
+      psi,
+      BENCH_KEYS.clientKey,
+      setup.value.setup,
+      response.value,
     ),
   );
-  const request = await timed(() => client.createRequest(clientValues));
-  const response = await timed(() => server.processRequest(request.value));
-  const table = await timed(() =>
-    client.getAssociationTable(setup.value, response.value),
-  );
   const usage = process.memoryUsage();
-  server.delete();
-  client.delete();
   return {
-    setupBytes: setup.value.serializeBinary(),
-    permutation,
-    requestBytes: request.value.serializeBinary(),
-    responseBytes: response.value.serializeBinary(),
-    table: [table.value[0]!, table.value[1]!],
+    setupBytes: setup.value.setup,
+    permutation: setup.value.permutation,
+    requestBytes: request.value,
+    responseBytes: response.value,
+    table: table.value,
     timings: {
       maskServerValues: setup.ms,
       maskClientValues: request.ms,
@@ -613,44 +597,34 @@ async function measureSharded(
   );
   const driver = startup.value;
   try {
-    const setup = await timed(() => driver.maskServerValues(serverValues));
+    const setup = await timed(async () =>
+      sortedSetup(psi, await driver.maskServerValues(serverValues)),
+    );
     requireIdentical(
       "server setup",
-      sameBytes(
-        serializeSetup(psi, setup.value.elements),
-        baseline.setupBytes,
-      ) && setup.value.permutation.join(",") === baseline.permutation.join(","),
+      sameBytes(setup.value.setup, baseline.setupBytes) &&
+        setup.value.permutation.join(",") === baseline.permutation.join(","),
     );
 
     const request = await timed(() => driver.maskClientValues(clientValues));
-    const requestBytes = serializeRequest(
-      psi,
-      request.value,
-      REVEAL_INTERSECTION,
-    );
     requireIdentical(
       "client request",
-      sameBytes(requestBytes, baseline.requestBytes),
+      sameBytes(request.value, baseline.requestBytes),
     );
 
     const response = await timed(() =>
-      driver.reMaskElements(
-        deserializeElements(psi, baseline.requestBytes, "request"),
-      ),
+      driver.reMaskElements(baseline.requestBytes),
     );
-    const responseBytes = serializeResponse(psi, response.value);
     requireIdentical(
       "server response",
-      sameBytes(responseBytes, baseline.responseBytes),
+      sameBytes(response.value, baseline.responseBytes),
     );
 
     const setupLoad = await timed(() =>
       driver.loadServerSetup(baseline.setupBytes),
     );
     const table = await timed(() =>
-      driver.matchResponseElements(
-        deserializeElements(psi, baseline.responseBytes, "response"),
-      ),
+      driver.matchResponseElements(baseline.responseBytes),
     );
     requireIdentical(
       "association table",

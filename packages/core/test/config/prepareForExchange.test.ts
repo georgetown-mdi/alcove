@@ -35,7 +35,7 @@ import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "../../src/linkageTermsPolic
 import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema";
 import { getLogger } from "../../src/utils/logger";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { ExchangeDataSpec, PreparedExchange } from "../../src/exchange";
 import type { MessageConnection } from "../../src/connection/messageConnection";
@@ -539,7 +539,7 @@ describe("prepareForExchange: a fan-out under psi-c", () => {
     receive: failIfUsed("the connection"),
     close: failIfUsed("the connection"),
   });
-  const unusablePsiLibrary = new Proxy({} as PSILibrary, {
+  const unusablePsiLibrary = new Proxy({} as PackedEngine, {
     get: failIfUsed("the PSI library"),
   });
 
@@ -652,7 +652,7 @@ describe("prepareForExchange: a fan-out transform runs under single-pass", () =>
       "initiator",
       prepared,
       {
-        psiLibrary: new Proxy({} as PSILibrary, {
+        psiLibrary: new Proxy({} as PackedEngine, {
           get: () => {
             throw new Error("the PSI library was used");
           },
@@ -916,7 +916,7 @@ describe("runExchange: an unpinned certificate-mode run that cannot pin is refus
         columns,
       ),
       {
-        psiLibrary: new Proxy({} as PSILibrary, {
+        psiLibrary: new Proxy({} as PackedEngine, {
           get: refuseUse("the PSI library"),
         }),
       },

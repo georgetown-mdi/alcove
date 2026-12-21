@@ -36,7 +36,7 @@ import type {
   PreparedExchange,
   SigningKeyHandle,
 } from "@alcove/core";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 /** The CSV a party links on, parsed through the same core reader both runtimes
  * use, so a divergence here cannot be mistaken for a protocol one. */
@@ -256,7 +256,7 @@ export async function exchangeOver(
     setup.expires,
   );
   const { library } = await loadPsiBackend(
-    { loadWasm: () => PSI() as Promise<PSILibrary> },
+    { loadWasm: () => PSI() as Promise<PackedEngine> },
     { isNode: false },
   );
   // The rotation every authenticated web run passes (runExchangeLifecycle,

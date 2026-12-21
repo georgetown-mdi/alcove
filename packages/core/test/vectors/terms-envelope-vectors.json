@@ -1,6 +1,6 @@
 {
   "description": "Known-answer vectors for the terms-exchange message envelope: the field set, field order, and values each frame slot puts on the wire, captured off a real exchangeTerms run rather than authored. Every piece of per-party, per-run role and bounds metadata rides this envelope beside `linkageTerms` -- the record count, the receive ceiling, the declared effective key count, the protocol version, the save intent, the payload-intent flag, the observed host key, the signing certificate a party that will sign presents, the succession statement beside it, and the responder's wrapped value for the next shared secret on an authenticated run -- and a partner reads each by name, so adding, renaming, dropping, or re-ordering one is a wire-format delta. `linkageTerms` is lifted out of each frame into the `linkageTerms` section below and named per frame by party; the consuming suite rebuilds the full frame from `fields`, `envelope`, and `carriesLinkageTerms`. The terms are fixture input, and what this file pins is the envelope around them. `envelopeFields` is every field each slot ADMITS, read off the schemas; the frames below are what each slot EMITS, and the consuming suite holds their union to it so a field added to a schema cannot ride the wire with no frame pinning it. Replayed by packages/core/test/connection/termsEnvelopeVectors.test.ts; regenerate with generate-terms-envelope-vectors.mjs in this directory.",
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "envelopeFields": {
     "message 1": [
       "linkageTerms",
@@ -283,7 +283,7 @@
           "envelope": {
             "recordCount": 100,
             "receiveCeiling": 7643790,
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "save": true,
             "disclosesPayload": true,
             "hostKey": {
@@ -310,7 +310,7 @@
             "decision": "proceed",
             "recordCount": 250,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "save": true,
             "disclosesPayload": false,
             "hostKey": {
@@ -389,7 +389,7 @@
           "envelope": {
             "recordCount": 7,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1
+            "protocolVersion": 2
           },
           "carriesLinkageTerms": "partyA"
         },
@@ -407,7 +407,7 @@
             "decision": "proceed",
             "recordCount": 0,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1
+            "protocolVersion": 2
           },
           "carriesLinkageTerms": "partyB"
         },
@@ -480,7 +480,7 @@
           "envelope": {
             "recordCount": 100,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "disclosesPayload": true,
             "certificate": {
               "version": "alcove-signing-cert/v1",
@@ -513,7 +513,7 @@
             "decision": "proceed",
             "recordCount": 250,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "disclosesPayload": true,
             "certificate": {
               "version": "alcove-signing-cert/v1",
@@ -624,7 +624,7 @@
           "envelope": {
             "recordCount": 100,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "disclosesPayload": true,
             "certificate": {
               "version": "alcove-signing-cert/v1",
@@ -673,7 +673,7 @@
             "decision": "proceed",
             "recordCount": 250,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "disclosesPayload": true,
             "certificate": {
               "version": "alcove-signing-cert/v1",
@@ -826,7 +826,7 @@
           "envelope": {
             "recordCount": 100,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "disclosesPayload": true,
             "certificate": {
               "version": "alcove-signing-cert/v2",
@@ -880,7 +880,7 @@
             "decision": "proceed",
             "recordCount": 250,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "disclosesPayload": true,
             "certificate": {
               "version": "alcove-signing-cert/v2",
@@ -1004,7 +1004,7 @@
           "envelope": {
             "recordCount": 5,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1
+            "protocolVersion": 2
           },
           "carriesLinkageTerms": "partyA"
         },
@@ -1023,7 +1023,7 @@
             "decision": "proceed",
             "recordCount": 6,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1,
+            "protocolVersion": 2,
             "responderValue": "NDTiUoSeJa3U6m4DRpA40K7lK_FIMOj-ajgLJ5Xd8dLDV-P2CeG6kw"
           },
           "carriesLinkageTerms": "partyB"
@@ -1091,7 +1091,7 @@
           "envelope": {
             "recordCount": 12,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1
+            "protocolVersion": 2
           },
           "carriesLinkageTerms": "partyA"
         },
@@ -1109,7 +1109,7 @@
             "decision": "proceed",
             "recordCount": 34,
             "receiveCeiling": 16777216,
-            "protocolVersion": 1
+            "protocolVersion": 2
           },
           "carriesLinkageTerms": "unnamedParty"
         },
@@ -1163,7 +1163,7 @@
       "envelope": {
         "decision": "abort",
         "abortReasons": ["a fixed reason, standing in for compatibility copy"],
-        "protocolVersion": 1
+        "protocolVersion": 2
       },
       "carriesLinkageTerms": "partyB"
     },

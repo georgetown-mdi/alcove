@@ -6,6 +6,7 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "../../src/connection/messageConnection";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
 import { PartnerProtocolRefusalError, PeerAbortError } from "../../src/errors";
 import { classifyFailure } from "../../src/failureClass";
 import {
@@ -35,16 +36,15 @@ type Change = "shorter" | "empty" | "longer" | "unchanged";
 
 function changedResponse(response: Uint8Array, change: Change): Uint8Array {
   if (change === "unchanged") return response;
-  const message = psiLibrary.response.deserializeBinary(response);
-  const elements = message.getEncryptedElementsList() as Array<Uint8Array>;
-  const kept =
-    change === "shorter"
-      ? elements.slice(0, elements.length - Math.floor(elements.length / 2))
-      : change === "empty"
-        ? []
-        : [...elements, elements[elements.length - 1]!];
-  message.setEncryptedElementsList(kept);
-  return message.serializeBinary();
+  const elements = response.byteLength / PSI_ELEMENT_BYTES;
+  if (change === "longer") {
+    const longer = new Uint8Array(response.byteLength + PSI_ELEMENT_BYTES);
+    longer.set(response);
+    longer.set(response.subarray(-PSI_ELEMENT_BYTES), response.byteLength);
+    return longer;
+  }
+  const kept = change === "shorter" ? elements - Math.floor(elements / 2) : 0;
+  return response.slice(0, kept * PSI_ELEMENT_BYTES);
 }
 
 // The element count a shorter or empty response of `requested` elements has.

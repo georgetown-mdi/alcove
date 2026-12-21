@@ -178,8 +178,9 @@ export function singlePassIrreducibleReplyBytes(
 
 /**
  * Upper bounds on the encrypted-element count a received PSI setup or request may
- * declare, from authenticated sizes only, enforced before `deserializeBinary` in
- * participant.ts. A response is held to the request this party sent instead.
+ * hold, from authenticated sizes only, enforced before the set reaches the PSI
+ * engine in participant.ts. A response is held to the request this party sent
+ * instead.
  */
 export interface PsiElementBounds {
   /** Max elements a received server setup (the sender's masked set) may declare. */

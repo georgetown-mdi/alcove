@@ -36,7 +36,7 @@ import type {
 import type { DataConnection } from "peerjs";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { MatchedPair } from "./legTypes";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";
 import type { SignalingAddress } from "@psi/transport/signalingAddress";
 
@@ -162,7 +162,7 @@ async function authenticateAndRun(params: {
     params.sharedSecret,
     params.expires,
   );
-  const psiLibrary = await (PSI() as Promise<PSILibrary>);
+  const psiLibrary = await (PSI() as Promise<PackedEngine>);
   // The rotation every authenticated web run passes (runExchangeLifecycle,
   // managedRunDriver), holding the next secret in memory as a one-shot run does.
   let nextSecret: string | undefined;

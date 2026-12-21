@@ -26,7 +26,7 @@ import {
 } from "../utils/pspiFixtures.js";
 import { connectRendezvousPair } from "../utils/rendezvousPair.js";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 interface AddressInfo {
   address: string;
@@ -74,7 +74,7 @@ beforeAll(async () => {
   const { inviterPeer, acceptorPeer, inviterConn, acceptorConn } =
     await connectRendezvousPair(sharedSecret, addressInfo);
 
-  const psiLibrary = await (PSI() as Promise<PSILibrary>);
+  const psiLibrary = await (PSI() as Promise<PackedEngine>);
 
   const serverPrepared = prepareForExchange(
     { linkageTerms: { ...firstNameOnlyTerms, identity: "server" } },

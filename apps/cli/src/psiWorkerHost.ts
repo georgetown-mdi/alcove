@@ -16,7 +16,7 @@ import {
   type PsiWorkerRequest,
   type PsiWorkerResponse,
 } from "@alcove/core";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { CliPsiWorkerInit } from "./psiBackend";
 import { raisePsiWorkerHeapLimit, type PsiBackend } from "./psiMemoryBudget";
@@ -81,7 +81,7 @@ export interface PsiWorkerSizing {
  * library the caller selected, and fails to start if that one does not load.
  */
 export function createPsiEngine(
-  library: PSILibrary,
+  library: PackedEngine,
   backend: PsiBackend,
   role: "starter" | "joiner",
   id: string,

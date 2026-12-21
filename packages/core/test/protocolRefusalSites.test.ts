@@ -97,14 +97,15 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
   "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.matchStreamed": [
     PARTNER,
   ],
-  // A count-only-permuted round's partner frames: a request whose parsed
-  // element count is not the declared record count, or of another size than
-  // the exchange's first; an index table of the wrong length, another
-  // length than the first, or not a permutation; a response of the wrong
-  // size, not a list of 33-byte elements, or repeating an element; and any
-  // round call or count after one of those was refused.
+  // A partner's PSI request that is not a whole number of elements, and a
+  // count-only-permuted round's partner frames: a request whose element
+  // count is not the declared record count, or of another size than the
+  // exchange's first; an index table of the wrong length, another length
+  // than the first, or not a permutation; a response of the wrong size, not
+  // a list of 49-byte elements, or repeating an element; and any round call
+  // or count after one of those was refused.
   "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.processClientRequest":
-    [PARTNER],
+    [PARTNER, PARTNER],
   "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.permutedResponse": [
     PARTNER,
   ],
@@ -131,9 +132,12 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
   ],
   "packages/core/src/psi/participant.ts :: PSIParticipant.receivePermutedRound":
     [PARTNER],
-  // The partner's PSI setup is not Raw, or not in ascending order.
-  "packages/core/src/psi/psiWasmBudget.ts :: setupNotRawError": [PARTNER],
+  // The partner's PSI setup is not in ascending order, or ends inside an
+  // element.
   "packages/core/src/psi/psiWasmBudget.ts :: setupNotStrictlyAscendingError": [
+    PARTNER,
+  ],
+  "packages/core/src/psi/psiWasmBudget.ts :: setupNotWholePointsError": [
     PARTNER,
   ],
   // A part of the partner's PSI set breaks the part sequence.

@@ -18,6 +18,7 @@ import {
   psiSetByteBound,
   psiSetPartPayloadBytes,
 } from "../../src/psi/psiSetParts";
+import { PSI_ENCODED_ELEMENT_BYTES } from "../../src/connection/webrtcOutboundBound";
 import { MAX_LINKAGE_ENTRIES } from "../../src/config/linkageTermsSchema";
 import {
   MAX_EFFECTIVE_KEY_COUNT,
@@ -70,13 +71,13 @@ test("the worked exchange derives its reply cap", () => {
       { effectiveKeyCount: 70, recordCount: 150_000 },
       { effectiveKeyCount: 70, recordCount: 5_000 },
     ),
-  ).toBe(491_000_256);
+  ).toBe(642_900_256);
 });
 
-test("the request cap is 35 bytes a value slot of the receiver, plus 2", () => {
+test("the request cap is 49 bytes a value slot of the receiver", () => {
   expect(
     singlePassRequestByteCap({ effectiveKeyCount: 70, recordCount: 5_000 }),
-  ).toBe(35 * 70 * 5_000 + 2);
+  ).toBe(49 * 70 * 5_000);
 });
 
 test("the reply's response term is the request's bytes where they are given", () => {
@@ -85,11 +86,11 @@ test("the reply's response term is the request's bytes where they are given", ()
   const requestCap = singlePassRequestByteCap(receiver);
   // The worked figure docs/spec/PROTOCOL.md states for the limits over file-sync.
   expect(singlePassReplyByteCap(25, sender, receiver, requestCap)).toBe(
-    489_250_258,
+    641_150_256,
   );
-  expect(489_250_258).toBe(491_000_256 - 40 * 70 * 5_000 + requestCap);
+  expect(641_150_256).toBe(642_900_256 - 54 * 70 * 5_000 + requestCap);
   expect(singlePassReplyByteCap(25, sender, receiver, 37)).toBe(
-    491_000_256 - 40 * 70 * 5_000 + 37,
+    642_900_256 - 54 * 70 * 5_000 + 37,
   );
 });
 
@@ -156,21 +157,12 @@ test("psiElementBounds widens with the fanning-out party alone", () => {
 // the protocol's per-set maximum, a set being joined from parts rather than read
 // as one frame. It rests on the numeric properties pinned here.
 
-test("MAX_PSI_DECODE_ELEMENTS is 2^24, admits a full frame's elements, and bounds deserialize memory", () => {
+test("MAX_PSI_DECODE_ELEMENTS is 2^24 and admits a full frame's elements", () => {
   expect(MAX_PSI_DECODE_ELEMENTS).toBe(16_777_216);
-  // At least the most real elements one max-size frame holds (a ~33-byte
-  // curve point plus protobuf framing, ~35 bytes on the wire), so a set that
-  // fits one frame is never refused for its count.
-  const REAL_ELEMENT_WIRE_BYTES = 35;
+  // At least the most elements one max-size frame holds, so a set that fits
+  // one frame is never refused for its count.
   expect(MAX_PSI_DECODE_ELEMENTS).toBeGreaterThanOrEqual(
-    Math.floor(MAX_FRAME_SIZE_BYTES / REAL_ELEMENT_WIRE_BYTES),
-  );
-
-  // At the measured ~211 bytes the protobuf deserializer allocates per
-  // declared element, the worst ceiling-passing set stays under 4 GiB.
-  const DESERIALIZE_BYTES_PER_ELEMENT = 211;
-  expect(MAX_PSI_DECODE_ELEMENTS * DESERIALIZE_BYTES_PER_ELEMENT).toBeLessThan(
-    4 * 1024 ** 3,
+    Math.floor(MAX_FRAME_SIZE_BYTES / PSI_ENCODED_ELEMENT_BYTES),
   );
 });
 
@@ -182,7 +174,7 @@ test("a browser party's ceiling on a partner's set is the largest round measured
   expect(BROWSER_PSI_SET_MAX_ELEMENTS).toBe(8_388_608);
   expect(BROWSER_PSI_SET_MAX_ELEMENTS).toBeLessThan(MAX_PSI_DECODE_ELEMENTS);
   const heldBytes = psiSetByteBound(BROWSER_PSI_SET_MAX_ELEMENTS);
-  expect(heldBytes).toBe(293_601_286);
+  expect(heldBytes).toBe(411_041_792);
   expect(heldBytes).toBeGreaterThan(MAX_WEBRTC_FRAME_BYTES);
   const partBytes = psiSetPartPayloadBytes({
     send: () => Promise.resolve(),

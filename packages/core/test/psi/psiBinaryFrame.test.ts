@@ -15,6 +15,9 @@ import { decodePsiBinaryFrame } from "../../src/psi/psiBinaryFrame";
 import { PsiOperationStoppedError } from "../../src/psi/psiWorkerEngine";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine";
 import { sendAbort } from "../../src/protocolSetup";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
+import { maskedSet } from "../utils/packedPsiReference";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
 import { asOnePsiSetPart } from "../utils/psiSetPart";
 
@@ -47,6 +50,15 @@ async function endOfRoundAfter(frame: unknown): Promise<Error | undefined> {
   const ended = await round;
   await senderConn.close();
   return ended;
+}
+
+// A setup of one real point twice, whole elements but not strictly ascending.
+function repeatedPointSetup(): Uint8Array {
+  const point = maskedSet(psiLibrary, psiTestKey(1), ["Carol"]);
+  const setup = new Uint8Array(2 * PSI_ELEMENT_BYTES);
+  setup.set(point);
+  setup.set(point, PSI_ELEMENT_BYTES);
+  return setup;
 }
 
 // The reason the invitation-term binding puts on its abort, verbatim: a test
@@ -120,7 +132,7 @@ test("a non-binary frame that is no abort is not reported as a refusal", async (
 
 test("a frame delivered as an ArrayBuffer is read as the bytes it holds", async () => {
   // What the browser WebRTC transport delivers for a sent Uint8Array. The
-  // element scan reads an ArrayBuffer as a zero-length frame, so a boundary
+  // length check reads an ArrayBuffer as a zero-length frame, so a boundary
   // that passed one through would take every browser-run frame past the
   // amplification guard uncounted.
   const malformed = await endOfRoundAfter(
@@ -131,13 +143,13 @@ test("a frame delivered as an ArrayBuffer is read as the bytes it holds", async 
     "joiner protocol error: malformed inbound PSI serverSetup frame",
   );
 
-  // And an ArrayBuffer the scan accepts reaches the library, rather than being
-  // classified as the wrong frame before any byte is read.
-  const decoded = await endOfRoundAfter(new ArrayBuffer(0));
+  // And an ArrayBuffer the length check accepts reaches the library, rather
+  // than being classified as the wrong frame before any byte is read.
+  const decoded = await endOfRoundAfter(repeatedPointSetup().buffer);
 
   expect(decoded).not.toBeInstanceOf(PeerAbortError);
   expect(decoded?.message).toBe(
-    "joiner protocol error: PSI server setup is not a Raw data structure",
+    "joiner protocol error: PSI server setup is not in strictly ascending element order",
   );
 });
 
@@ -180,33 +192,38 @@ test("a failure the library did not raise is raised unchanged", async () => {
 });
 
 test("a frame the library cannot read is reported as the frame failing to decode", async () => {
-  // A Raw setup holding a varint field passes the element scan, and the
-  // engine's own reader refuses it.
-  const ended = await endOfRoundAfter(new Uint8Array([0x0a, 0x02, 0x10, 0x01]));
+  // A request of one element that is not a point on the curve passes the
+  // length check, and the engine refuses it.
+  const ended = await revealingSender()
+    .processClientRequest(new Uint8Array(PSI_ELEMENT_BYTES))
+    .then(
+      () => undefined,
+      (err: unknown) => err as Error,
+    );
 
   expect(ended).toBeInstanceOf(ConnectionError);
   expect((ended as ConnectionError).kind).toBe("protocol");
   expect(ended?.message).toBe(
-    "joiner protocol error: inbound PSI serverSetup failed to decode",
+    "sender protocol error: inbound PSI request failed to decode",
   );
-  expect((ended?.cause as Error).message).toMatch(/unexpected field/);
+  expect((ended?.cause as Error).message).toMatch(
+    /is not a canonical compressed P-384 point/,
+  );
 });
 
 test("a frame the engine diagnoses keeps its diagnosis as the top line", async () => {
-  // A server setup that deserializes cleanly and holds no Raw data structure:
-  // the engine states that condition, so re-labeling it "failed to decode"
-  // would report the wrong fault to the operator.
-  const ended = await endOfRoundAfter(new Uint8Array(0));
+  // A server setup of whole elements whose two elements are equal: the
+  // engine states that condition, so re-labeling it "failed to decode" would
+  // report the wrong fault to the operator.
+  const ended = await endOfRoundAfter(repeatedPointSetup());
 
   expect(ended).not.toBeInstanceOf(PeerAbortError);
   expect(ended?.message).toBe(
-    "joiner protocol error: PSI server setup is not a Raw data structure",
+    "joiner protocol error: PSI server setup is not in strictly ascending element order",
   );
 });
 
-// A sender parked on the request frame, which is where the request's reveal
-// flag is compared with the sender's, and a request with the flag cleared, as
-// the library's own client builds one in its cardinality mode.
+// A sender parked on the request frame.
 function revealingSender(): PSIParticipant {
   return new PSIParticipant(
     "sender",
@@ -222,33 +239,6 @@ function revealingSender(): PSIParticipant {
   );
 }
 
-function cardinalityClientRequest(): Uint8Array {
-  const client = psiLibrary.client!.createWithNewKey(false);
-  try {
-    return client.createRequest(["Carol"]).serializeBinary();
-  } finally {
-    client.delete();
-  }
-}
-
-test("a diverging reveal flag ends the round on the divergence, not a decode", async () => {
-  // The request deserializes and is well formed; what disagrees is the mode
-  // the two parties ran. Naming that is the whole point of the check, so it
-  // must stand as the top line rather than sit under "failed to decode".
-  const ended = await revealingSender()
-    .processClientRequest(cardinalityClientRequest())
-    .then(
-      () => undefined,
-      (err: unknown) => err as Error,
-    );
-
-  expect(ended?.message).toBe(
-    "sender protocol error: the partner's PSI request ran the " +
-      "library's cardinality mode, where this exchange runs identifier-revealing",
-  );
-  expect(ended?.message).not.toMatch(/failed to decode/);
-});
-
 test("a role precondition this party broke is not reported as a bad frame", async () => {
   // The engine holds no server, so the call never reaches a decode at all. A
   // local invariant break must not be presented to the operator as the
@@ -261,7 +251,7 @@ test("a role precondition this party broke is not reported as a bad frame", asyn
   );
 
   const ended = await joinerSide
-    .processClientRequest(cardinalityClientRequest())
+    .processClientRequest(maskedSet(psiLibrary, psiTestKey(1), ["Carol"]))
     .then(
       () => undefined,
       (err: unknown) => err as Error,
@@ -273,7 +263,7 @@ test("a role precondition this party broke is not reported as a bad frame", asyn
   expect(ended).not.toBeInstanceOf(ConnectionError);
 });
 
-test("a frame the element scan rejects is unchanged by the classification", async () => {
+test("a frame the length check rejects is unchanged by the classification", async () => {
   // The amplification guard runs on the raw bytes above the library, so a
   // frame it rejects never reaches the decode and keeps the guard's own
   // diagnosis.

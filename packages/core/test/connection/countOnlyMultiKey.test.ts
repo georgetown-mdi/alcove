@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { createMessagePipe } from "../../src/connection/messageConnection";
 import { linkViaCountOnlyPSI } from "../../src/psi/link";
@@ -28,14 +28,16 @@ import { runCascade, tablesOf } from "../utils/support";
 // among the unmatched records, where the count is the reference replay's.
 
 const wasm = await PSI();
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
-const backends: Array<[string, PSILibrary]> = [
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
+const backends: Array<[string, PackedEngine]> = [
   ["wasm", wasm],
-  ...(native === undefined ? [] : [["native", native] as [string, PSILibrary]]),
+  ...(native === undefined
+    ? []
+    : [["native", native] as [string, PackedEngine]]),
 ];
 
 function countOnlyParticipant(
-  library: PSILibrary,
+  library: PackedEngine,
   role: "starter" | "joiner",
 ): PSIParticipant {
   const id = role === "starter" ? "server" : "client";
@@ -51,7 +53,7 @@ function countOnlyParticipant(
 // The count both parties hold after a count-only run, `sender`
 // the PSI sender; the receiver reports it to the sender.
 async function countOnlyCount(
-  library: PSILibrary,
+  library: PackedEngine,
   sender: Records,
   receiver: Records,
 ): Promise<number> {
@@ -95,7 +97,7 @@ async function countOnlyCount(
 // The size of the association table a one-to-one `psi` cascade over the same
 // keys produces, `starter` the PSI sender; both parties hold the same size.
 async function psiTableSize(
-  library: PSILibrary,
+  library: PackedEngine,
   starter: Records,
   joiner: Records,
 ): Promise<number> {
@@ -113,7 +115,7 @@ async function psiTableSize(
 // The four runs over one pair of datasets: each algorithm with either party
 // as the PSI sender.
 async function bothAlgorithmsBothRoles(
-  library: PSILibrary,
+  library: PackedEngine,
   first: Records,
   second: Records,
 ) {

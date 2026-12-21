@@ -9,7 +9,7 @@ import { build } from "esbuild";
 import { chromium } from "playwright";
 
 import type { AddressInfo } from "node:net";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 // What the browser PSI round benches (browserSameSizeRound.ts and
 // browserWrappedRound.ts) share: bundling a page or the shipped PSI worker,
@@ -90,7 +90,7 @@ export async function bundle(
 
 /** The PSI library a Node partner runs: the native addon where one ships. */
 export async function loadPartnerLibrary(): Promise<{
-  library: PSILibrary;
+  library: PackedEngine;
   backend: "native" | "wasm";
 }> {
   try {

@@ -3,6 +3,12 @@ import { readFileSync } from "node:fs";
 
 import { beforeAll, describe, expect, test } from "vitest";
 
+import PSI from "@openmined/psi.js";
+import type { PackedEngine, PackedKey } from "@openmined/psi.js/packed";
+
+import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import { maskedSet, reMaskedSet } from "../utils/packedPsiReference";
 import {
   ALCOVE_DST,
   type AffinePoint,
@@ -31,8 +37,8 @@ import {
 
 // Independent known answer for the P-384 masking: the reference in
 // p384MaskingReference.ts is first held to RFC 9380's own vectors, then to the
-// checked-in psi-p384-masking-vectors.json. No engine call is made here; the
-// engine is compared with the file once it masks at P-384.
+// checked-in psi-p384-masking-vectors.json, and the vendored engine is held to
+// the file on the WebAssembly module and the native addon.
 
 interface MaskingVector {
   maskingKeyHex: string;
@@ -269,3 +275,122 @@ describe("P-384 masking vectors file", () => {
     ]);
   });
 });
+
+const BACKENDS: ReadonlyArray<
+  readonly [string, () => Promise<PackedEngine | undefined>]
+> = [
+  ["WebAssembly", () => PSI()],
+  ["native", () => loadNativeAddonOrSkip()],
+];
+
+const hexBytes = (hex: string): Uint8Array =>
+  Uint8Array.from(Buffer.from(hex, "hex"));
+
+// The match under `key` pairs `response` with `setup` where unmasking a
+// response point under `key` gives the setup point; with one point in each,
+// a pair is the unmasked point equalling the setup's.
+function unmasksTo(
+  psi: PackedEngine,
+  key: Uint8Array,
+  response: Uint8Array,
+  setup: Uint8Array,
+): number {
+  const handle: PackedKey = psi.keyFromBytes(PSI_ENGINE_SUITE, key);
+  const match = handle.createMatch();
+  try {
+    const setupBytes = psi.allocateBytes(setup.byteLength);
+    setupBytes.view().set(setup);
+    match.addSetupPiece(setupBytes);
+    setupBytes.free();
+    match.sealSetup();
+    const responseBytes = psi.allocateBytes(response.byteLength);
+    responseBytes.view().set(response);
+    match.matchResponsePiece(responseBytes);
+    responseBytes.free();
+    return match.finish().matchCount;
+  } finally {
+    match.delete();
+    handle.delete();
+  }
+}
+
+describe.each(BACKENDS)(
+  "the %s engine against the vectors file",
+  (_name, load) => {
+    let psi: PackedEngine | undefined;
+
+    beforeAll(async () => {
+      psi = await load();
+    });
+
+    test("masks, re-masks and unmasks every entry to the file's points", (ctx) => {
+      if (!psi) {
+        ctx.skip();
+        return;
+      }
+      for (const vector of VECTORS_FILE.vectors) {
+        const masked = maskedSet(psi, hexBytes(vector.maskingKeyHex), [
+          vector.input,
+        ]);
+        expect(Buffer.from(masked).toString("hex")).toBe(vector.maskedHex);
+        const reMasked = reMaskedSet(
+          psi,
+          hexBytes(vector.reMaskingKeyHex),
+          masked,
+        );
+        expect(Buffer.from(reMasked).toString("hex")).toBe(vector.reMaskedHex);
+        expect(
+          unmasksTo(
+            psi,
+            hexBytes(vector.maskingKeyHex),
+            hexBytes(vector.reMaskedHex),
+            hexBytes(vector.unmaskedHex),
+          ),
+        ).toBe(1);
+        expect(
+          unmasksTo(
+            psi,
+            hexBytes(vector.maskingKeyHex),
+            hexBytes(vector.reMaskedHex),
+            hexBytes(vector.maskedHex),
+          ),
+        ).toBe(0);
+      }
+    });
+
+    test("refuses to re-mask each encoding the file lists", (ctx) => {
+      if (!psi) {
+        ctx.skip();
+        return;
+      }
+      const key = hexBytes(VECTORS_FILE.vectors[0]!.reMaskingKeyHex);
+      for (const entry of VECTORS_FILE.refusals) {
+        const encoded = hexBytes(entry.hex);
+        expect(() => reMaskedSet(psi!, key, encoded), entry.name).toThrow();
+      }
+      expect(() =>
+        reMaskedSet(psi!, key, hexBytes(refusalHex("xNotOnCurve"))),
+      ).toThrow(
+        /^re-mask input element 0 is not a canonical compressed P-384 point/,
+      );
+    });
+
+    test("refuses a key outside 1 to n-1", (ctx) => {
+      if (!psi) {
+        ctx.skip();
+        return;
+      }
+      for (const scalar of [0n, GROUP_ORDER]) {
+        expect(() =>
+          psi!.keyFromBytes(PSI_ENGINE_SUITE, toFixedBytes(scalar, 48)),
+        ).toThrow(/^the masking key is outside 1 to n-1/);
+      }
+    });
+  },
+);
+
+function refusalHex(name: string): string {
+  const entry = VECTORS_FILE.refusals.find((r) => r.name === name);
+  if (entry === undefined) throw new Error(`no refusal ${name}`);
+  return entry.hex;
+}

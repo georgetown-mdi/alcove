@@ -30,20 +30,52 @@ const PSI_WORKER_BUILD =
 
 const CLIENT_KEY_FILL = 0x22;
 
+// The engine's P-384 suite: its id, key length and compressed point length.
+const P384_SUITE = 0;
+const KEY_BYTES = 48;
+const POINT_BYTES = 49;
+
 // The shipped browser path runs exactly one PSI worker, so every speedup is
 // against the one-worker run and a measurement without it has no baseline.
 const BASELINE_SHARD_COUNT = 1;
 
 const WORKER_SOURCE = `
 importScripts("/psi_wasm_worker.js");
+let engine;
 let client;
 function describe(failure) {
   return failure && failure.message ? failure.message : String(failure);
 }
+function mask(values) {
+  const encoder = new TextEncoder();
+  const encoded = values.map((value) => encoder.encode(value));
+  const length = encoded.reduce((sum, value) => sum + value.byteLength, 0);
+  const packed = engine.allocateBytes(length);
+  const offsets = engine.allocateIndices(encoded.length + 1);
+  const out = engine.allocateBytes(encoded.length * ${POINT_BYTES});
+  try {
+    const packedView = packed.view();
+    const offsetView = offsets.view();
+    let at = 0;
+    encoded.forEach((value, index) => {
+      packedView.set(value, at);
+      offsetView[index] = at;
+      at += value.byteLength;
+    });
+    offsetView[encoded.length] = at;
+    client.maskValues(packed, offsets, out);
+    return Uint8Array.from(out.view());
+  } finally {
+    out.free();
+    offsets.free();
+    packed.free();
+  }
+}
 const ready = PSI().then((library) => {
-  const key = new Uint8Array(32).fill(${CLIENT_KEY_FILL});
+  engine = library;
+  const key = new Uint8Array(${KEY_BYTES}).fill(${CLIENT_KEY_FILL});
   key[0] = 0x00;
-  client = library.client.createFromKey(key, true);
+  client = engine.keyFromBytes(${P384_SUITE}, key);
   postMessage({ ready: true });
 });
 ready.catch((failure) => {
@@ -52,13 +84,11 @@ ready.catch((failure) => {
 onmessage = (event) => {
   void ready
     .then(() => {
-      const elements = client
-        .createRequest(event.data.values)
-        .getEncryptedElementsList_asU8();
+      const elements = mask(event.data.values);
       const heap = self.performance.memory
         ? self.performance.memory.usedJSHeapSize
         : null;
-      postMessage({ elements, heapBytes: heap }, elements.map((e) => e.buffer));
+      postMessage({ elements, heapBytes: heap }, [elements.buffer]);
     })
     .catch((failure) => {
       postMessage({ error: "masking failed: " + describe(failure) });
@@ -134,7 +164,7 @@ window.runShardedMasking = async function (values, shardCount) {
     const ms = performance.now() - started;
     return {
       ms,
-      digest: hex(results.flatMap((result) => Array.from(result.elements))),
+      digest: hex(results.map((result) => result.elements)),
       workerHeapBytes: results.map((result) => result.heapBytes),
       pageHeapBytes: performance.memory ? performance.memory.usedJSHeapSize : null,
     };

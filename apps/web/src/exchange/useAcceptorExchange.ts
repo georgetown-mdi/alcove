@@ -66,7 +66,7 @@ import { openHostedSftpRun } from "./hostedSftpRun";
 import { prepareAcceptorExchange } from "./acceptorExchange";
 import { useFailedRunRecord } from "./useFailedRunRecord";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type {
   AcceptableInvitation,
@@ -526,7 +526,7 @@ export function useAcceptorExchange({
       onRunNotice,
     }: Parameters<Acquire>[0]) => {
       const psi = loadPsiBackend(
-        { loadWasm: () => PSI() as Promise<PSILibrary> },
+        { loadWasm: () => PSI() as Promise<PackedEngine> },
         { isNode: false },
       ).then((selection) => selection.library);
 

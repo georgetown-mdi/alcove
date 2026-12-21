@@ -122,7 +122,7 @@ import type {
   RunExchangeOptions,
 } from "@alcove/core/testing";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SignedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
@@ -346,7 +346,7 @@ vi.mock("@alcove/core", async (importOriginal) => {
     ),
     loadPsiBackend: vi.fn(() =>
       Promise.resolve({
-        library: {} as PSILibrary,
+        library: {} as PackedEngine,
         backend: "wasm",
       } satisfies PsiBackendSelection),
     ),

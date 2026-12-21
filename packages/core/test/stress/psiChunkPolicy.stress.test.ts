@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { psiChunkRanges } from "../../src/psi/psiChunks";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
@@ -22,7 +22,7 @@ const { serverValues, clientValues } = chunkIdentityValues(N);
 const wasm = await PSI();
 // undefined when no prebuild ships for this platform (that leg skips); a broken
 // addon throws through and fails rather than skipping silently.
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
 
 // The counts the policy reports between chunks at this N, so a run that
 // silently took one chunk (and proved nothing) fails instead of passing.

@@ -17,7 +17,7 @@ import { canReachServer } from "../utils/pspiFixtures.js";
 import { connectRendezvousPair } from "../utils/rendezvousPair.js";
 
 import type { MessageConnection } from "@alcove/core";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 /**
  * A cascade's match table sent in parts between two browser parties over a
@@ -123,7 +123,7 @@ test("two browser parties read one match table sent in several parts", async (ct
       ])
     ).map(recording);
 
-    const psiLibrary = await (PSI() as Promise<PSILibrary>);
+    const psiLibrary = await (PSI() as Promise<PackedEngine>);
     const party = (role: "starter" | "joiner") =>
       new PSIParticipant(
         role === "starter" ? "server" : "client",

@@ -2,7 +2,7 @@
 // other in memory, with the roles fixed by the caller rather than resolved
 // from the terms exchange. For terms the terms-exchange parse refuses, so a
 // test can drive what the run does with them past the agreed-terms boundary.
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
 import { psiElementBounds } from "../../src/psi/singlePassSizing";
@@ -105,7 +105,7 @@ export type EngineFor = (
  * browser is a party. `pipeOptions` builds both ends of the in-memory pipe.
  */
 export async function runPsiPhasePair(
-  psiLibrary: PSILibrary,
+  psiLibrary: PackedEngine,
   terms: LinkageTerms,
   receiver: PreparedExchange,
   sender: PreparedExchange,

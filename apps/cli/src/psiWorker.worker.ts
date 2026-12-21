@@ -30,7 +30,7 @@ if (typeof globalWithGc.gc !== "function") {
 // worker_threads entry point for the PSI masking, off the CLI's event-loop-owning
 // thread so a multi-minute round does not starve the SFTP heartbeat. Seeded once
 // with the participant's role and id via workerData; the secret key is generated
-// inside this worker (servePsiWorker's createWithNewKey) and never leaves it.
+// inside this worker (by servePsiWorker) and never leaves it.
 // Design details: docs/spec/PROTOCOL.md, "The single-pass dataset ceiling:
 // receiver memory and masking compute".
 async function main(): Promise<void> {

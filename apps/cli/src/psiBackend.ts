@@ -1,5 +1,5 @@
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { loadPsiBackend } from "@alcove/core";
 import type {
@@ -15,7 +15,7 @@ import type {
  * resolution and the WASM-fallback contract: docs/spec/THIRD_PARTY_CODE.md,
  * "The vendored @openmined/psi.js addon".
  */
-async function loadNativePsiAddon(): Promise<PSILibrary | null> {
+async function loadNativePsiAddon(): Promise<PackedEngine | null> {
   try {
     const { default: loadNativeLibrary } =
       await import("@openmined/psi.js/psi_native_node.js");
@@ -73,8 +73,8 @@ export interface CliPsiWorkerInit extends PsiWorkerInit {
 
 /** The loaders {@link loadNamedCliPsiBackend} calls; a test supplies its own. @internal */
 export interface CliPsiBackendLoaders {
-  loadWasm: () => Promise<PSILibrary>;
-  loadNative: () => Promise<PSILibrary | null>;
+  loadWasm: () => Promise<PackedEngine>;
+  loadNative: () => Promise<PackedEngine | null>;
 }
 
 const CLI_PSI_BACKEND_LOADERS: CliPsiBackendLoaders = {
@@ -90,7 +90,7 @@ const CLI_PSI_BACKEND_LOADERS: CliPsiBackendLoaders = {
 export async function loadNamedCliPsiBackend(
   backend: PsiBackendSelection["backend"],
   loaders: CliPsiBackendLoaders = CLI_PSI_BACKEND_LOADERS,
-): Promise<PSILibrary> {
+): Promise<PackedEngine> {
   switch (backend) {
     case "wasm":
       return loaders.loadWasm();

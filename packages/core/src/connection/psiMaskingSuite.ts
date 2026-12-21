@@ -1,3 +1,5 @@
+import type { PackedSuites } from "@openmined/psi.js/packed";
+
 /**
  * The properties of a PSI masking suite that fix the size of a PSI set on the
  * wire. Every PSI element size, set bound and set ceiling is derived from the
@@ -32,18 +34,22 @@ export interface PsiMaskingSuite {
 }
 
 /**
- * The masking suite this build exchanges with: P-256, its sets in the
- * vendored engine's protobuf messages. An element is 33 bytes, and a protobuf
- * tag and one length byte make it 35 in a set. A server setup's element list
- * adds its own tag and a length varint of at most 5 bytes under any set below
- * 2^35 bytes; measured on the vendored library, a setup of 10^6 values adds 5
- * and one of 7,669,585 or more adds 6, a request adds 2 (its
- * reveal-intersection field), and a response none.
+ * The masking suite this build exchanges with, protocol version 2: P-384
+ * under the RFC 9380 map, its sets packed (docs/spec/PROTOCOL.md, The
+ * masking map). An element is a 49-byte compressed point, and a set is its
+ * elements concatenated with nothing before, between or after them.
  */
 export const PSI_MASKING_SUITE: PsiMaskingSuite = Object.freeze({
-  curve: "P-256",
-  elementBytes: 33,
-  encodedElementBytes: 35,
-  setMaxFramingBytes: 6,
-  requestFramingBytes: 2,
+  curve: "P-384",
+  elementBytes: 49,
+  encodedElementBytes: 49,
+  setMaxFramingBytes: 0,
+  requestFramingBytes: 0,
 });
+
+/**
+ * The vendored engine's identifier for {@link PSI_MASKING_SUITE}. The engine
+ * bundles export its suite table as a type only, so the literal is held to
+ * that type here.
+ */
+export const PSI_ENGINE_SUITE: (typeof PackedSuites)["P384"]["id"] = 0;

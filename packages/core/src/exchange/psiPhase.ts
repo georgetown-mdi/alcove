@@ -17,7 +17,7 @@ import { getLogger } from "../utils/logger.js";
 import { sanitizeErrorForDisplay } from "../utils/sanitizeErrorForDisplay.js";
 import { operationPercentTracker } from "./stillWorking.js";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { LinkageTerms } from "../config/linkageTermsSchema.js";
 import type { PsiElementBounds } from "../psi/singlePassSizing.js";
 import type { MessageConnection } from "../connection/messageConnection.js";
@@ -55,7 +55,7 @@ export function psiParticipantId(isReceiver: boolean): "client" | "server" {
  */
 export async function runPsiPhase(p: {
   conn: MessageConnection;
-  psiLibrary: PSILibrary;
+  psiLibrary: PackedEngine;
   psiEngineFactory: RunExchangeOptions["psiEngineFactory"];
   isReceiver: boolean;
   countOnly: boolean;

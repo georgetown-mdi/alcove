@@ -148,7 +148,6 @@ async function startPrimary(
       return;
     }
     const sharded = new ShardedPsiEngine(
-      loaded.library,
       seed.id,
       seed.mode,
       engine,

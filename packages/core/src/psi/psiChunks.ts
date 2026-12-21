@@ -1,36 +1,14 @@
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
-import type {
-  Request as PSIRequest,
-  Response as PSIResponse,
-  ServerSetup as PSIServerSetup,
-} from "@openmined/psi.js/implementation/proto/psi_pb.d.ts";
 import { InternalConsistencyError } from "../errors";
 
-// Splitting one PSI crypto operation into chunks, and reassembling the chunk
-// results into the message a single call over the whole set produces. The
-// engine (psiEngine.ts) uses it to report a processed count part-way through an
-// operation the library would otherwise run as one blocking call; the sharded
-// engine (shardedPsiEngine.ts) and the worker sharding bench
-// (test/bench/shardedPsiWasmBench.ts) use the same merges across parallel
-// engines built from one key.
-//
-// The merge rules, established by driving the vendored engine rather than read
-// off its source, and pinned by test/psi/psiEngineChunkIdentity.test.ts on
-// every backend the platform has:
-//
-//   - a Raw server setup holds its masked elements sorted by their bytes, and
-//     the sorting permutation maps each sorted position to the input index; the
-//     engine's sort is not stable, so which input index a REPEATED value's
-//     position takes is an artifact of that sort and a merge cannot reproduce
-//     it. The protocol masks distinct values (link.ts masks distinctValues),
-//     which is the condition under which the merged permutation is the
-//     engine's, and equal values mask to equal bytes, so the merged WIRE bytes
-//     match either way;
-//   - a request holds its elements in input order, so chunk results
-//     concatenate;
-//   - a response to a request with the reveal flag set, the only kind the
-//     protocol sends, holds its elements in the request's order, so those
-//     chunk results concatenate too.
+// Splitting one PSI crypto operation into chunks. The engine (psiEngine.ts)
+// uses it to report a processed count part-way through an operation the
+// library would otherwise run as one blocking call; the sharded engine
+// (shardedPsiEngine.ts) splits a request or a response across parallel
+// engines built from one key the same way. A request holds its points in
+// input order, and a response its points in the request's order, so the
+// chunk results concatenate; a setup is sorted once over the whole set.
+// test/psi/psiEngineChunkIdentity.test.ts pins the identity on every backend
+// the platform has.
 
 /** A contiguous slice of a value or element list, covered by one chunk. */
 export interface PsiChunkRange {
@@ -48,9 +26,9 @@ export interface PsiChunkRange {
 export const PSI_CHUNK_MIN_ELEMENTS = 8192;
 
 /**
- * The most chunks one operation is split into. Every chunk costs the match
- * operations a re-read of the whole held server setup, so the overhead grows
- * with the chunk COUNT rather than the chunk size.
+ * The most chunks one operation is split into. Every chunk is one engine call
+ * with buffers of its own, so the overhead grows with the chunk COUNT rather
+ * than the chunk size.
  */
 export const PSI_CHUNK_TARGET_COUNT = 5;
 
@@ -77,8 +55,8 @@ export function psiChunkRanges(total: number): PsiChunkRange[] {
 
 /**
  * Splits `total` items into `count` contiguous ranges whose sizes differ by at
- * most one. Contiguous rather than strided so every merge below can restore an
- * original index from a chunk offset alone.
+ * most one. Contiguous rather than strided so a chunk's results land at its
+ * offset in the whole set.
  */
 export function chunkRanges(total: number, count: number): PsiChunkRange[] {
   const ranges: PsiChunkRange[] = [];
@@ -107,157 +85,4 @@ export function chunkRangesOfSize(
       `the PSI engine's chunkElements option must be a positive integer, not ${String(size)}`,
     );
   return chunkRanges(total, Math.max(1, Math.ceil(total / size)));
-}
-
-/** Orders two masked elements the way the engine's setup sort does. */
-export function compareElementBytes(a: Uint8Array, b: Uint8Array): number {
-  const shared = Math.min(a.length, b.length);
-  for (let index = 0; index < shared; index += 1) {
-    const difference = a[index]! - b[index]!;
-    if (difference !== 0) return difference;
-  }
-  return a.length - b.length;
-}
-
-/** One chunk's masked setup: its own sorted elements and sorting permutation. */
-export interface PsiSetupChunk {
-  readonly start: number;
-  readonly elements: ReadonlyArray<Uint8Array>;
-  readonly permutation: ReadonlyArray<number>;
-}
-
-/** A setup reassembled from chunks: the element order and its permutation. */
-export interface MergedPsiSetup {
-  readonly elements: Uint8Array[];
-  readonly permutation: number[];
-}
-
-/**
- * Reassembles a server setup from chunk results, reproducing the element order
- * and the sorting permutation a single engine emits for the same key and
- * inputs.
- */
-export function mergeSetupChunks(
-  chunks: ReadonlyArray<PsiSetupChunk>,
-): MergedPsiSetup {
-  let total = 0;
-  for (const chunk of chunks) total += chunk.elements.length;
-  const masked = new Array<Uint8Array>(total);
-  const inputIndices = new Int32Array(total);
-  let next = 0;
-  for (const chunk of chunks)
-    for (let position = 0; position < chunk.elements.length; position += 1) {
-      masked[next] = chunk.elements[position]!;
-      inputIndices[next] = chunk.start + chunk.permutation[position]!;
-      next += 1;
-    }
-  // Sorted through an index array rather than through a list of
-  // {element, input index} objects: at the sizes the single-pass ceiling is
-  // derived from, one such object per element is a second materialization of
-  // the whole set, and that ceiling is a bound on transient allocation
-  // (docs/spec/PROTOCOL.md, the single-pass dataset ceiling).
-  const order = new Int32Array(total);
-  for (let index = 0; index < total; index += 1) order[index] = index;
-  order.sort(
-    (left, right) =>
-      compareElementBytes(masked[left]!, masked[right]!) ||
-      inputIndices[left]! - inputIndices[right]!,
-  );
-  const elements = new Array<Uint8Array>(total);
-  const permutation = new Array<number>(total);
-  for (let index = 0; index < total; index += 1) {
-    const source = order[index]!;
-    elements[index] = masked[source]!;
-    permutation[index] = inputIndices[source]!;
-  }
-  return { elements, permutation };
-}
-
-/** Concatenates chunk element lists, which the engine emits in input order. */
-export function concatChunkElements(
-  chunks: ReadonlyArray<ReadonlyArray<Uint8Array>>,
-): Uint8Array[] {
-  return chunks.flatMap((chunk) => [...chunk]);
-}
-
-/**
- * Appends one chunk's masked elements to the message being built, for the
- * merges that are a concatenation in input order -- a request, and a
- * response. Byte-identical to setting the whole list at once, and it never
- * holds a second copy of the elements.
- */
-export function appendChunkElements(
-  message: {
-    addEncryptedElements(value: Uint8Array | string, index?: number): unknown;
-  },
-  elements: ReadonlyArray<Uint8Array>,
-): void {
-  for (const element of elements) message.addEncryptedElements(element);
-}
-
-function toElementList(elements: ReadonlyArray<Uint8Array>): Uint8Array[] {
-  return [...elements];
-}
-
-/** Builds the Raw server setup message `elements` stands for. */
-export function buildSetup(
-  psi: PSILibrary,
-  elements: ReadonlyArray<Uint8Array>,
-): PSIServerSetup {
-  const raw = new psi.serverSetup.RawInfo();
-  raw.setEncryptedElementsList(toElementList(elements));
-  const setup = new psi.serverSetup();
-  setup.setRaw(raw);
-  return setup;
-}
-
-/** Builds the serialized Raw server setup a merged element list stands for. */
-export function serializeSetup(
-  psi: PSILibrary,
-  elements: ReadonlyArray<Uint8Array>,
-): Uint8Array {
-  return buildSetup(psi, elements).serializeBinary();
-}
-
-/**
- * Builds the request message `elements` stands for, under `revealIntersection`
- * -- the flag that rides the request on the wire and that the partner's server
- * enforces agreement on, so it is passed rather than assumed.
- */
-export function buildRequest(
-  psi: PSILibrary,
-  elements: ReadonlyArray<Uint8Array>,
-  revealIntersection: boolean,
-): PSIRequest {
-  const request = new psi.request();
-  request.setRevealIntersection(revealIntersection);
-  request.setEncryptedElementsList(toElementList(elements));
-  return request;
-}
-
-/** Builds the serialized request a merged element list stands for. */
-export function serializeRequest(
-  psi: PSILibrary,
-  elements: ReadonlyArray<Uint8Array>,
-  revealIntersection: boolean,
-): Uint8Array {
-  return buildRequest(psi, elements, revealIntersection).serializeBinary();
-}
-
-/** Builds the response message `elements` stands for. */
-export function buildResponse(
-  psi: PSILibrary,
-  elements: ReadonlyArray<Uint8Array>,
-): PSIResponse {
-  const response = new psi.response();
-  response.setEncryptedElementsList(toElementList(elements));
-  return response;
-}
-
-/** Builds the serialized response a merged element list stands for. */
-export function serializeResponse(
-  psi: PSILibrary,
-  elements: ReadonlyArray<Uint8Array>,
-): Uint8Array {
-  return buildResponse(psi, elements).serializeBinary();
 }

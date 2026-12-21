@@ -27,7 +27,7 @@ import type * as AlcoveCore from "@alcove/core";
 import type { MessageConnection, PsiBackendSelection } from "@alcove/core";
 
 import type { ManagedInputSource } from "../../../src/psi/managed/managedInputHandle.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { RunnableManagedExchangeRecord } from "../../../src/psi/managed/managedExchangeRecord.js";
 
@@ -164,7 +164,7 @@ vi.mock("@alcove/core", async (importOriginal) => {
     assertFirstRoundWithinSetMaximum: vi.fn(() => Promise.resolve()),
     loadPsiBackend: vi.fn(() =>
       Promise.resolve({
-        library: {} as PSILibrary,
+        library: {} as PackedEngine,
         backend: "wasm",
       } satisfies PsiBackendSelection),
     ),
@@ -233,7 +233,7 @@ describe("the PSI engine factory of a web exchange", () => {
           new FakeConn() as unknown as DataConnection,
           context,
         )),
-        psi: Promise.resolve({} as PSILibrary),
+        psi: Promise.resolve({} as PackedEngine),
         prepared: {
           metadata: [],
           linkageTerms: getDefaultLinkageTerms("Pooled factory fixture"),

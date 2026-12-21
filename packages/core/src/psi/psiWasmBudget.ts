@@ -91,10 +91,12 @@ export function setupNotStrictlyAscendingError(
   );
 }
 
-/** The protocol refusal of a partner's setup that is not a Raw data structure. */
-export function setupNotRawError(id: string): PartnerProtocolRefusalError {
+/** The protocol refusal of a partner's setup that ends inside an element. */
+export function setupNotWholePointsError(
+  id: string,
+): PartnerProtocolRefusalError {
   return new PartnerProtocolRefusalError(
-    `${id} protocol error: PSI server setup is not a Raw data structure`,
+    `${id} protocol error: PSI server setup is not a whole number of elements`,
   );
 }
 

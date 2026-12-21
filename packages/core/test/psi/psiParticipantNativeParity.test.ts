@@ -1,12 +1,18 @@
 import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { PSIParticipant } from "../../src/psi/participant";
 import { createMessagePipe } from "../../src/connection/messageConnection";
 import { sortAssociationTable } from "../../src/testing";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import {
+  maskedSet,
+  referenceAssociationTable,
+  referenceSetup,
+  reMaskedSet,
+} from "../utils/packedPsiReference";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
 
 // Cross-backend parity: a party running the native N-API addon and a
@@ -21,7 +27,7 @@ const wasm = await PSI();
 
 // undefined when no prebuild ships for this platform (the tests below skip); a
 // broken addon throws through and fails rather than skipping silently.
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
 
 const serverData = [
   "Alice",
@@ -34,7 +40,7 @@ const serverData = [
 ];
 const clientData = ["Carol", "Elizabeth", "Henry"];
 
-async function runExchange(serverLib: PSILibrary, clientLib: PSILibrary) {
+async function runExchange(serverLib: PackedEngine, clientLib: PackedEngine) {
   const [serverConn, clientConn] = createMessagePipe();
   const server = new PSIParticipant(
     "server",
@@ -102,8 +108,8 @@ describe("native <-> WASM parity above the threading threshold", () => {
   const keyBytes = (hex: string): Uint8Array =>
     Uint8Array.from(Buffer.from(hex, "hex"));
 
-  const serverKeyHex = "42".repeat(32);
-  const clientKeyHex = "17".repeat(32);
+  const serverKey = keyBytes("42".repeat(48));
+  const clientKey = keyBytes("17".repeat(48));
 
   // > 1024 and not a multiple of the shard count, so the remainder split in
   // TransformElements is exercised too.
@@ -118,32 +124,21 @@ describe("native <-> WASM parity above the threading threshold", () => {
     i % 2 === 0 ? `element-${i}` : `client-only-${i}`,
   );
 
-  function runFlow(lib: PSILibrary) {
-    const server = lib.server!.createFromKey(keyBytes(serverKeyHex), true);
-    const client = lib.client!.createFromKey(keyBytes(clientKeyHex), true);
-    try {
-      const setup = server.createSetupMessage(
-        0.001,
-        bigClientData.length,
-        bigServerData,
-        lib.dataStructure.Raw,
-        [],
-      );
-      const request = client.createRequest(bigClientData);
-      const response = server.processRequest(request);
-      const association = client
-        .getAssociationTable(setup, response)
-        .map((row) => [...row]);
-      return {
-        setup: toHex(setup.serializeBinary()),
-        request: toHex(request.serializeBinary()),
-        response: toHex(response.serializeBinary()),
-        association,
-      };
-    } finally {
-      server.delete();
-      client.delete();
-    }
+  function runFlow(lib: PackedEngine) {
+    const { setup, permutation } = referenceSetup(
+      lib,
+      serverKey,
+      bigServerData,
+    );
+    const request = maskedSet(lib, clientKey, bigClientData);
+    const response = reMaskedSet(lib, serverKey, request);
+    return {
+      setup: toHex(setup),
+      permutation,
+      request: toHex(request),
+      response: toHex(response),
+      association: referenceAssociationTable(lib, clientKey, setup, response),
+    };
   }
 
   // Two 1101-element flows, one per backend, are the most arithmetic any test in this

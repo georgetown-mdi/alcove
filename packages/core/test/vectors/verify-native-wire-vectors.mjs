@@ -37,38 +37,84 @@ console.log(
   `runtime libc: ${glibc ? `glibc ${glibc}` : "musl (no glibc runtime)"}`,
 );
 
+const SUITE = 0;
+const POINT_BYTES = fixture.pointBytes;
+
 const psi = await loadNative();
-const server = psi.server.createFromKey(
-  keyBytes(fixture.serverKeyHex),
-  fixture.revealIntersection,
-);
-const client = psi.client.createFromKey(
-  keyBytes(fixture.clientKeyHex),
-  fixture.revealIntersection,
-);
-const sortingPermutation = [];
-const setup = server.createSetupMessage(
-  fixture.createSetupMessage.fpr,
-  fixture.createSetupMessage.numClientInputs,
-  fixture.serverInputs,
-  psi.dataStructure.Raw,
-  sortingPermutation,
-);
-const request = client.createRequest(fixture.clientInputs);
-const response = server.processRequest(request);
-const associationTable = client.getAssociationTable(setup, response);
-const got = {
-  setupMessageHex: toHex(setup.serializeBinary()),
-  sortingPermutation: [...sortingPermutation],
-  requestHex: toHex(request.serializeBinary()),
-  responseHex: toHex(response.serializeBinary()),
-  associationTable: associationTable.map((row) => [...row]),
-};
+
+function copyIn(source) {
+  const bytes = psi.allocateBytes(source.byteLength);
+  bytes.view().set(source);
+  return bytes;
+}
+
+function mask(key, inputs) {
+  const encoded = inputs.map((input) => new TextEncoder().encode(input));
+  const total = encoded.reduce((sum, value) => sum + value.byteLength, 0);
+  const values = psi.allocateBytes(total);
+  const offsets = psi.allocateIndices(encoded.length + 1);
+  const out = psi.allocateBytes(encoded.length * POINT_BYTES);
+  let at = 0;
+  encoded.forEach((value, index) => {
+    values.view().set(value, at);
+    offsets.view()[index] = at;
+    at += value.byteLength;
+  });
+  offsets.view()[encoded.length] = at;
+  key.maskValues(values, offsets, out);
+  const points = out.view().slice();
+  values.free();
+  offsets.free();
+  out.free();
+  return points;
+}
+
+const server = psi.keyFromBytes(SUITE, keyBytes(fixture.serverKeyHex));
+const client = psi.keyFromBytes(SUITE, keyBytes(fixture.clientKeyHex));
+
+const setup = copyIn(mask(server, fixture.serverInputs));
+const permutation = psi.allocateIndices(fixture.serverInputs.length);
+psi.sortPoints(SUITE, setup, permutation);
+const setupBytes = setup.view().slice();
+const sortingPermutation = [...permutation.view()];
+permutation.free();
+
+const request = mask(client, fixture.clientInputs);
+const requestIn = copyIn(request);
+const responseOut = psi.allocateBytes(request.byteLength);
+server.reMaskPoints(requestIn, responseOut);
+const response = responseOut.view().slice();
+requestIn.free();
+responseOut.free();
+
+const match = client.createMatch();
+match.addSetupPiece(setup);
+match.sealSetup();
+setup.free();
+const responseIn = copyIn(response);
+match.matchResponsePiece(responseIn);
+responseIn.free();
+const { matchCount } = match.finish();
+const local = psi.allocateIndices(matchCount);
+const partner = psi.allocateIndices(matchCount);
+match.copyMatches(local, partner);
+const associationTable = [[...local.view()], [...partner.view()]];
+local.free();
+partner.free();
+match.delete();
 server.delete();
 client.delete();
 
+const got = {
+  setupHex: toHex(setupBytes),
+  sortingPermutation,
+  requestHex: toHex(request),
+  responseHex: toHex(response),
+  associationTable,
+};
+
 const fields = [
-  "setupMessageHex",
+  "setupHex",
   "sortingPermutation",
   "requestHex",
   "responseHex",

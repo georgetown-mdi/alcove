@@ -316,6 +316,52 @@ describe("the hello over a handshake", () => {
     expect(initiatorSent[0]).toMatchObject({ kexMsg: "1" });
   });
 
+  // A build of protocol version 1, the P-256 masking, offers [1] and both
+  // envelope versions; this build offers only version 2.
+  test.each([
+    ["initiator", "responder"],
+    ["responder", "initiator"],
+  ] as const)(
+    "this build as %s refuses a protocol-version-1 build before the key exchange completes",
+    async (thisRole, olderRole) => {
+      expect(PROTOCOL_VERSION).toBe(2);
+      expect(supportedVersions().protocol).toEqual([2]);
+      const { initiatorConn, responderConn, initiatorSent, responderSent } =
+        tamperedPipe((frame) => frame);
+      const conns = { initiator: initiatorConn, responder: responderConn };
+      const results = await Promise.allSettled([
+        runKex(conns[thisRole], thisRole, PSK, true),
+        runKex(
+          conns[olderRole],
+          olderRole,
+          PSK,
+          true,
+          { history: [] },
+          offer([1], [1, 2]),
+        ),
+      ]);
+      for (const [result, olderVersion] of [
+        [results[0], "partner"],
+        [results[1], "this-party"],
+      ] as const) {
+        expect(result.status).toBe("rejected");
+        const reason = (result as PromiseRejectedResult).reason as unknown;
+        expect(reason).toBeInstanceOf(PartnerProtocolRefusalError);
+        expect((reason as Error).message).toBe(
+          noCommonVersionMessage(olderVersion),
+        );
+        expect((reason as PartnerProtocolRefusalError).olderVersion).toBe(
+          olderVersion,
+        );
+      }
+      expect(responderSent).toEqual([
+        { kexMsg: "abort", hello: expect.any(String) as string },
+      ]);
+      expect(initiatorSent).toHaveLength(1);
+      expect(initiatorSent[0]).toMatchObject({ kexMsg: "1" });
+    },
+  );
+
   test("the refusal holds nothing the partner authored", () => {
     for (const side of ["this-party", "partner", "unknown"] as const)
       expect(noCommonVersionMessage(side)).not.toMatch(/\d/);
@@ -354,7 +400,7 @@ describe("the hello over a handshake", () => {
       // An added member the reader does not know: the selection is unchanged,
       // so only the transcript tells the two hellos apart.
       const altered = toBase64Url(
-        enc.encode('{"kex":[3],"protocol":[1],"envelope":[1,2],"added":true}'),
+        enc.encode('{"kex":[3],"protocol":[2],"envelope":[1,2],"added":true}'),
       );
       const { initiatorConn, responderConn } = tamperedPipe((frame) =>
         frame.kexMsg === kexMsg ? { ...frame, hello: altered } : frame,
@@ -380,7 +426,7 @@ describe("the hello over a handshake", () => {
     async (_name, kexMsg) => {
       expect(supportedVersions().envelope).toEqual([1, 2]);
       const downgraded = toBase64Url(
-        enc.encode('{"kex":[3],"protocol":[1],"envelope":[1]}'),
+        enc.encode('{"kex":[3],"protocol":[2],"envelope":[1]}'),
       );
       const { initiatorConn, responderConn } = tamperedPipe((frame) =>
         frame.kexMsg === kexMsg ? { ...frame, hello: downgraded } : frame,
@@ -404,7 +450,7 @@ describe("the hello over a handshake", () => {
     const [a, b] = createMessagePipe();
     const responder = runKex(b, "responder", PSK, true);
     const helloBytes = enc.encode(
-      '{"kex":[3],"protocol":[1],"envelope":[1],"later":{"x":1}}',
+      '{"kex":[3],"protocol":[2],"envelope":[1],"later":{"x":1}}',
     );
     const pair = await crypto.subtle.generateKey(ECDH_P256, false, [
       "deriveKey",
@@ -456,7 +502,7 @@ describe("the hello over a handshake", () => {
       ),
     ).toBe(msg2.confirm);
     const withoutMember = await keysOver(
-      enc.encode('{"kex":[3],"protocol":[1],"envelope":[1]}'),
+      enc.encode('{"kex":[3],"protocol":[2],"envelope":[1]}'),
     );
     expect(
       toBase64Url(

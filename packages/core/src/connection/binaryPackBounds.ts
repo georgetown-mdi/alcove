@@ -13,9 +13,6 @@
 // real library by the differential suite. A misparse either refuses the frame
 // early (fail-closed) or runs the cursor off the end, treated as a malformed
 // frame and delegated to the real unpacker.
-//
-// The BinaryPack analogue of the raw-protobuf element-count scan in
-// connection/psiElementScan.ts.
 
 /**
  * Maximum size, in bytes, of a single inbound frame the web WebRTC

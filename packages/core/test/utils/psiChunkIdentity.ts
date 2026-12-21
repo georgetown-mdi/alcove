@@ -1,8 +1,8 @@
 import { expect } from "vitest";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { serializeSetup } from "../../src/psi/psiChunks";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine";
 import { isPsiLibraryFailure, ProtocolRefusalError } from "../../src/errors";
 import { classifyFailure } from "../../src/failureClass";
@@ -11,7 +11,13 @@ import type {
   InProcessPsiEngineOptions,
   PsiEngineMode,
 } from "../../src/psi/psiEngine";
-import { fixedKeyPsiLibrary, psiTestKey } from "./fixedKeyPsiLibrary";
+import { psiTestKey } from "./fixedKeyPsiLibrary";
+import {
+  referenceAssociationTable,
+  referenceSetup,
+  reMaskedSet,
+  maskedSet,
+} from "./packedPsiReference";
 
 // The wire claim the chunked engine rests on: splitting one operation and
 // reassembling the chunk results yields the BYTES a single call over the whole
@@ -22,8 +28,6 @@ import { fixedKeyPsiLibrary, psiTestKey } from "./fixedKeyPsiLibrary";
 
 const SERVER_KEY = psiTestKey(0x11);
 const CLIENT_KEY = psiTestKey(0x22);
-const FALSE_POSITIVE_RATE = 0.0;
-const CLIENT_INPUT_COUNT = -1;
 const MODES: ReadonlyArray<PsiEngineMode> = [
   "identifier-revealing",
   "count-only-permuted",
@@ -43,25 +47,20 @@ export function chunkIdentityValues(total: number): {
 }
 
 function engine(
-  library: PSILibrary,
+  library: PackedEngine,
   role: "starter" | "joiner",
   mode: PsiEngineMode,
   chunkElements: number | undefined,
   maskingMemoryBudgetBytes?: number,
 ): InProcessPsiEngine {
   const options: InProcessPsiEngineOptions = {
+    secretKey: role === "starter" ? SERVER_KEY : CLIENT_KEY,
     ...(chunkElements === undefined ? {} : { chunkElements }),
     ...(maskingMemoryBudgetBytes === undefined
       ? {}
       : { maskingMemoryBudgetBytes }),
   };
-  return new InProcessPsiEngine(
-    fixedKeyPsiLibrary(library, SERVER_KEY, CLIENT_KEY),
-    role,
-    role,
-    mode,
-    options,
-  );
+  return new InProcessPsiEngine(library, role, role, mode, options);
 }
 
 /**
@@ -75,7 +74,7 @@ function engine(
  * engine memory.
  */
 export async function expectChunkedRoundMatchesSingleCall(params: {
-  library: PSILibrary;
+  library: PackedEngine;
   serverValues: ReadonlyArray<string>;
   clientValues: ReadonlyArray<string>;
   chunkElements?: number;
@@ -88,8 +87,6 @@ export async function expectChunkedRoundMatchesSingleCall(params: {
     chunkElements,
     maskingMemoryBudgetBytes,
   } = params;
-  const server = library.server!.createFromKey(SERVER_KEY, true);
-  const client = library.client!.createFromKey(CLIENT_KEY, true);
   const starter = engine(
     library,
     "starter",
@@ -113,74 +110,58 @@ export async function expectChunkedRoundMatchesSingleCall(params: {
   observe(starter);
   observe(joiner);
   try {
-    const sortingPermutation: Array<number> = [];
-    const wholeSetup = server.createSetupMessage(
-      FALSE_POSITIVE_RATE,
-      CLIENT_INPUT_COUNT,
-      serverValues,
-      library.dataStructure.Raw,
-      sortingPermutation,
+    const whole = referenceSetup(library, SERVER_KEY, serverValues);
+    const wholeRequest = maskedSet(library, CLIENT_KEY, clientValues);
+    const wholeResponse = reMaskedSet(library, SERVER_KEY, wholeRequest);
+    const wholeTable = referenceAssociationTable(
+      library,
+      CLIENT_KEY,
+      whole.setup,
+      wholeResponse,
     );
-    const wholeRequest = client.createRequest(clientValues);
-    const wholeResponse = server.processRequest(wholeRequest);
-    const wholeTable = client.getAssociationTable(wholeSetup, wholeResponse);
 
     operation = "createServerSetup";
     const chunkedSetup = await starter.createServerSetup(serverValues);
-    expect(chunkedSetup.setup).toEqual(wholeSetup.serializeBinary());
-    expect(chunkedSetup.permutation).toStrictEqual(sortingPermutation);
+    expect(chunkedSetup.setup).toEqual(whole.setup);
+    expect(chunkedSetup.permutation).toStrictEqual(whole.permutation);
 
     operation = "createClientRequest";
     const chunkedRequest = await joiner.createClientRequest(clientValues);
-    expect(chunkedRequest).toEqual(wholeRequest.serializeBinary());
+    expect(chunkedRequest).toEqual(wholeRequest);
 
     operation = "processClientRequest";
     const chunkedResponse = await starter.processClientRequest(chunkedRequest);
-    expect(chunkedResponse).toEqual(wholeResponse.serializeBinary());
+    expect(chunkedResponse).toEqual(wholeResponse);
 
     operation = "computeAssociationTable";
     await joiner.receiveServerSetup(chunkedSetup.setup);
     expect(await joiner.computeAssociationTable(chunkedResponse)).toStrictEqual(
-      [wholeTable[0], wholeTable[1]],
+      wholeTable,
     );
   } finally {
     starter.dispose();
     joiner.dispose();
-    server.delete();
-    client.delete();
   }
   return processed;
 }
 
 /**
- * A serialized partner setup over `serverValues` whose element at `repeatAt`
- * repeats the element before it.
+ * A partner setup over `serverValues` whose element at `repeatAt` repeats the
+ * element before it.
  */
 export function repeatedSetupElement(params: {
-  library: PSILibrary;
+  library: PackedEngine;
   serverValues: ReadonlyArray<string>;
   repeatAt: number;
 }): Uint8Array {
   const { library, serverValues, repeatAt } = params;
-  const server = library.server!.createFromKey(SERVER_KEY, true);
-  try {
-    const elements = [
-      ...server
-        .createSetupMessage(
-          FALSE_POSITIVE_RATE,
-          CLIENT_INPUT_COUNT,
-          serverValues,
-          library.dataStructure.Raw,
-          [],
-        )
-        .getRaw()!
-        .getEncryptedElementsList_asU8(),
-    ];
-    elements[repeatAt] = elements[repeatAt - 1]!;
-    return serializeSetup(library, elements);
-  } finally {
-    server.delete();
-  }
+  const { setup } = referenceSetup(library, SERVER_KEY, serverValues);
+  setup.copyWithin(
+    repeatAt * PSI_ELEMENT_BYTES,
+    (repeatAt - 1) * PSI_ELEMENT_BYTES,
+    repeatAt * PSI_ELEMENT_BYTES,
+  );
+  return setup;
 }
 
 /**
@@ -190,7 +171,7 @@ export function repeatedSetupElement(params: {
  * never the library's failure.
  */
 export async function expectRepeatedSetupElementRefused(params: {
-  library: PSILibrary;
+  library: PackedEngine;
   serverValues: ReadonlyArray<string>;
   repeatAt: number;
 }): Promise<void> {

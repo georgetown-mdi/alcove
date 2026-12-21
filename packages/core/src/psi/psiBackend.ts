@@ -1,6 +1,6 @@
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
-// Picks the PSILibrary a caller injects (RunExchangeOptions.psiLibrary). The
+// Picks the PackedEngine a caller injects (RunExchangeOptions.psiLibrary). The
 // two backends interoperate byte-for-byte, pinned by the
 // psi-engine-wire-vectors.json fixture. See
 // docs/spec/PROTOCOL.md#psi-base-function.
@@ -20,9 +20,9 @@ interface PsiBackendLoaders {
    * for this platform. Consulted only under Node; a throw falls back to WASM
    * as `null` does. Omit on the browser.
    */
-  readonly loadNative?: () => Promise<PSILibrary | null>;
+  readonly loadNative?: () => Promise<PackedEngine | null>;
   /** Loads the WebAssembly backend from the node or web entry. */
-  readonly loadWasm: () => Promise<PSILibrary>;
+  readonly loadWasm: () => Promise<PackedEngine>;
 }
 
 /** Options controlling {@link loadPsiBackend}. */
@@ -41,7 +41,7 @@ export interface PsiBackendOptions {
 
 /** The engine {@link loadPsiBackend} resolved, and which backend it is. */
 export interface PsiBackendSelection {
-  readonly library: PSILibrary;
+  readonly library: PackedEngine;
   readonly backend: PsiBackendKind;
 }
 

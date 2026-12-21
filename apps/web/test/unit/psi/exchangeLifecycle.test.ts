@@ -80,7 +80,7 @@ import type {
   ResolvedRunShape,
   RunExchangeOptions,
 } from "@alcove/core/testing";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 // runExchange, the open-handshake, and the authenticated key exchange are the
 // heavy operations the owner runs uniformly; mock them so the contract
@@ -255,7 +255,7 @@ function makeResources(overrides?: { peer?: FakePeer; conn?: FakeConn }) {
       conn as unknown as DataConnection,
       context,
     )),
-    psi: Promise.resolve({} as PSILibrary),
+    psi: Promise.resolve({} as PackedEngine),
     prepared: STUB_PREPARED,
   });
   return { acquire, peer, conn };
@@ -372,7 +372,7 @@ describe("runExchangeLifecycle", () => {
         handshakeRole: "responder",
         channel: "sftp",
         observedHostKey,
-        psi: Promise.resolve({} as PSILibrary),
+        psi: Promise.resolve({} as PackedEngine),
         prepared: STUB_PREPARED,
       });
     const s = seams();
@@ -407,7 +407,7 @@ describe("runExchangeLifecycle", () => {
         connection: mc,
         release: () => {},
         handshakeRole: "initiator",
-        psi: Promise.resolve({} as PSILibrary),
+        psi: Promise.resolve({} as PackedEngine),
         prepared: STUB_PREPARED,
       });
 
@@ -430,7 +430,7 @@ describe("runExchangeLifecycle", () => {
       Promise.resolve({
         connection: mc,
         release: () => {},
-        psi: Promise.resolve({} as PSILibrary),
+        psi: Promise.resolve({} as PackedEngine),
         prepared: STUB_PREPARED,
       });
 
@@ -453,7 +453,7 @@ describe("runExchangeLifecycle", () => {
       Promise.resolve({
         connection: mc,
         release,
-        psi: Promise.resolve({} as PSILibrary),
+        psi: Promise.resolve({} as PackedEngine),
         prepared: STUB_PREPARED,
       });
     const s = seams();
@@ -1552,7 +1552,7 @@ describe("runExchangeLifecycle", () => {
       return Promise.resolve({
         connection: mc,
         release,
-        psi: Promise.resolve({} as PSILibrary),
+        psi: Promise.resolve({} as PackedEngine),
         prepared: STUB_PREPARED,
       });
     };
@@ -2158,7 +2158,7 @@ describe("runExchangeLifecycle over a WebSocket relay connection", () => {
       return {
         connection: relayConnection,
         release,
-        psi: Promise.resolve({} as PSILibrary),
+        psi: Promise.resolve({} as PackedEngine),
         prepared: STUB_PREPARED,
       };
     };
@@ -2219,7 +2219,7 @@ describe("the authenticated abort marker", () => {
         release: () => {},
         handshakeRole: "responder",
         abortMarker,
-        psi: Promise.resolve({} as PSILibrary),
+        psi: Promise.resolve({} as PackedEngine),
         prepared: STUB_PREPARED,
       });
     return { acquire, abortMarker };

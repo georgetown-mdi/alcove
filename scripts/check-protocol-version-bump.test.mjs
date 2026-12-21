@@ -188,7 +188,7 @@ describe("the PROTOCOL_VERSION the pin is held against", () => {
   });
 
   it("reads the committed source", () => {
-    expect(protocolVersionFrom(readRoot(PROTOCOL_VERSION_SOURCE))).toBe(1);
+    expect(protocolVersionFrom(readRoot(PROTOCOL_VERSION_SOURCE))).toBe(2);
   });
 });
 

@@ -15,8 +15,11 @@ import {
 // offers in its hello. Bumping it is a change to the hello's offer, made
 // against docs/spec/PROTOCOL.md ("Protocol-version reconcile at the terms
 // exchange"); scripts/check-protocol-version-bump.mjs reads this literal.
+// Version 2 masks under P-384 with packed sets (docs/spec/PROTOCOL.md, PSI
+// set framing); version 1, P-256 in the engine's protobuf sets, is not
+// offered.
 /** @internal exported for the protocol-version tests. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 // The latest encrypted-channel envelope version: byte 0 of each AEAD envelope,
 // and on file-sync byte 0 of each binary message file after a party's first.

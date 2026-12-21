@@ -15,15 +15,13 @@ import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
 import type { PsiElementBounds } from "../../src/psi/singlePassSizing";
 
-// Every element of a partner's PSI setup, request and response must be
-// PSI_ELEMENT_BYTES long, on every channel and strategy, so a frame's decode
-// is held to the rate of an honest frame's (docs/spec/PROTOCOL.md, "Declared
-// PSI element counts are bounded by a wire-format scan before
-// deserialization").
+// A partner's PSI setup, request and response must each be a whole number of
+// PSI_ELEMENT_BYTES-byte elements, on every channel and strategy, and one
+// that is not is refused before any byte of it reaches the engine.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -46,34 +44,17 @@ function participant(
   );
 }
 
-// `count` elements of `bytes` bytes each, distinct and ascending.
-function elements(count: number, bytes: number): Array<Uint8Array> {
-  return Array.from({ length: count }, (_, index) =>
-    new Uint8Array(bytes).fill(index + 1, bytes - 1),
-  );
-}
-function requestOf(list: Array<Uint8Array>): Uint8Array {
-  const request = new psiLibrary.request();
-  request.setRevealIntersection(true);
-  request.setEncryptedElementsList(list);
-  return request.serializeBinary();
-}
-function responseOf(list: Array<Uint8Array>): Uint8Array {
-  const response = new psiLibrary.response();
-  response.setEncryptedElementsList(list);
-  return response.serializeBinary();
-}
-function setupOf(list: Array<Uint8Array>): Uint8Array {
-  const setup = new psiLibrary.serverSetup();
-  const raw = new psiLibrary.serverSetup.RawInfo();
-  raw.setEncryptedElementsList(list);
-  setup.setRaw(raw);
-  return setup.serializeBinary();
+// A set of `count` two-byte elements, distinct and ascending: for the counts
+// used here, never a whole number of PSI_ELEMENT_BYTES-byte elements.
+function shortElements(count: number): Uint8Array {
+  const set = new Uint8Array(2 * count);
+  for (let index = 0; index < count; index += 1) set[2 * index + 1] = index + 1;
+  return set;
 }
 
 // A real round: the sender's setup, the receiver's request and the sender's
 // response to it, each built by `library`.
-async function honestRound(library: PSILibrary = psiLibrary): Promise<{
+async function honestRound(library: PackedEngine = psiLibrary): Promise<{
   setup: Uint8Array;
   request: Uint8Array;
   response: Uint8Array;
@@ -101,27 +82,18 @@ async function honestRound(library: PSILibrary = psiLibrary): Promise<{
   }
 }
 
-// Every element of a round `library` builds is PSI_ELEMENT_BYTES long.
-async function expectElementsOfOneLength(library: PSILibrary): Promise<void> {
+// A round `library` builds holds one PSI_ELEMENT_BYTES-byte compressed point
+// a value, and nothing else.
+async function expectElementsOfOneLength(library: PackedEngine): Promise<void> {
   const { setup, request, response } = await honestRound(library);
-  expect(
-    psiLibrary.serverSetup
-      .deserializeBinary(setup)
-      .getRaw()
-      ?.getEncryptedElementsList_asU8()
-      .map((element) => element.byteLength),
-  ).toEqual(SERVER_VALUES.map(() => PSI_ELEMENT_BYTES));
-  for (const list of [
-    psiLibrary.request
-      .deserializeBinary(request)
-      .getEncryptedElementsList_asU8(),
-    psiLibrary.response
-      .deserializeBinary(response)
-      .getEncryptedElementsList_asU8(),
-  ])
-    expect(list.map((element) => element.byteLength)).toEqual(
-      CLIENT_VALUES.map(() => PSI_ELEMENT_BYTES),
-    );
+  const expectPoints = (set: Uint8Array, count: number) => {
+    expect(set.byteLength).toBe(count * PSI_ELEMENT_BYTES);
+    for (let at = 0; at < set.byteLength; at += PSI_ELEMENT_BYTES)
+      expect([0x02, 0x03]).toContain(set[at]);
+  };
+  expectPoints(setup, SERVER_VALUES.length);
+  expectPoints(request, CLIENT_VALUES.length);
+  expectPoints(response, CLIENT_VALUES.length);
 }
 
 const nativeLibrary = await loadNativeAddonOrSkip();
@@ -138,42 +110,38 @@ describe("the element length", () => {
       },
     );
 
-  test("a request of short elements is refused before decode", async () => {
-    const deserialize = vi.spyOn(psiLibrary.request, "deserializeBinary");
-    const refusal = participant("starter").processClientRequest(
-      requestOf(elements(64, 2)),
-    );
+  test("a request not a whole number of elements is refused before it reaches the engine", async () => {
+    const sender = participant("starter");
+    const allocate = vi.spyOn(psiLibrary, "allocateBytes");
+    const refusal = sender.processClientRequest(shortElements(64));
     await expect(refusal).rejects.toThrow(
       /malformed inbound PSI request frame/,
     );
     await expect(refusal).rejects.toBeInstanceOf(ProtocolRefusalError);
-    expect(deserialize).not.toHaveBeenCalled();
+    expect(allocate).not.toHaveBeenCalled();
   });
 
   test.each([
-    ["one byte short", PSI_ELEMENT_BYTES - 1],
-    ["one byte long", PSI_ELEMENT_BYTES + 1],
-    ["empty", 0],
+    ["one byte short", -1, /malformed inbound PSI response frame/],
+    [
+      "one byte long",
+      1,
+      /inbound PSI response is \d+ bytes, over the \d+ bytes of the request this party sent/,
+    ],
   ])(
-    "a setup and a response with one element %s are refused as malformed",
-    async (_label, bytes) => {
+    "a setup and a response %s of whole elements are refused as malformed",
+    async (_label, change, responseRefusal) => {
       const { setup, response } = await honestRound();
-      const withOdd = (list: Array<Uint8Array>) => [
-        ...list.slice(1),
-        new Uint8Array(bytes),
-      ];
-      const honestSetupList = psiLibrary.serverSetup
-        .deserializeBinary(setup)
-        .getRaw()!
-        .getEncryptedElementsList_asU8();
-      const honestResponseList = psiLibrary.response
-        .deserializeBinary(response)
-        .getEncryptedElementsList_asU8();
+      const resized = (set: Uint8Array) => {
+        const out = new Uint8Array(set.byteLength + change);
+        out.set(set.subarray(0, Math.min(set.byteLength, out.byteLength)));
+        return out;
+      };
 
       const receiver = participant("joiner");
       await receiver.createClientRequest(CLIENT_VALUES);
       const setupRefusal = receiver.computeValueMatches(
-        setupOf(withOdd(honestSetupList)),
+        resized(setup),
         response,
       );
       await expect(setupRefusal).rejects.toThrow(
@@ -184,11 +152,8 @@ describe("the element length", () => {
       const second = participant("joiner");
       await second.createClientRequest(CLIENT_VALUES);
       await expect(
-        second.computeValueMatches(
-          setupOf(honestSetupList),
-          responseOf(withOdd(honestResponseList)),
-        ),
-      ).rejects.toThrow(/malformed inbound PSI response frame/);
+        second.computeValueMatches(setup, resized(response)),
+      ).rejects.toThrow(responseRefusal);
     },
   );
 
@@ -277,7 +242,8 @@ const SENDER = preparedParty("Sender Co", [
 ]);
 
 // The message one engine operation builds, rewritten to hold elements of two
-// bytes: the receiver's request, the sender's setup, or its response.
+// bytes, so not a whole number of elements: the receiver's request, the
+// sender's setup, or its response.
 type Rewritten = "request" | "setup" | "response";
 
 // Each party's in-process engine, the `rewritten` message replaced, and
@@ -299,18 +265,14 @@ function hostileEngines(rewritten: Rewritten, calls: Array<string>) {
             member as (...a: Array<unknown>) => unknown
           ).apply(target, args);
           if (rewritten === "request" && property === "createClientRequest")
-            return requestOf(
-              elements((args[0] as ReadonlyArray<string>).length, 2),
-            );
+            return shortElements((args[0] as ReadonlyArray<string>).length);
           if (rewritten === "setup" && property === "createServerSetup")
             return {
               ...(result as object),
-              setup: setupOf(
-                elements((args[0] as ReadonlyArray<string>).length, 2),
-              ),
+              setup: shortElements((args[0] as ReadonlyArray<string>).length),
             };
           if (rewritten === "response" && property === "processClientRequest")
-            return responseOf(elements(1, 2));
+            return shortElements(1);
           return result;
         };
       },
@@ -338,7 +300,7 @@ describe.each(CHANNELS)("over %s", (_channel, fileSyncFrameBound) => {
   );
 
   test.each(STRATEGIES)(
-    "%s refuses a request of short elements before the engine decodes it",
+    "%s refuses a request not a whole number of elements before it is sent",
     async (_strategy, terms) => {
       const calls: Array<string> = [];
       const outcome = await runPsiPhasePair(
@@ -349,15 +311,15 @@ describe.each(CHANNELS)("over %s", (_channel, fileSyncFrameBound) => {
         hostileEngines("request", calls),
         fileSyncFrameBound,
       );
-      expect(() => phaseResult(outcome.sender)).toThrow(
-        /malformed inbound PSI request frame/,
+      expect(() => phaseResult(outcome.receiver)).toThrow(
+        `is not a whole number of ${String(PSI_ELEMENT_BYTES)}-byte elements`,
       );
       expect(calls).not.toContain("starter processClientRequest");
     },
   );
 
   test.each(STRATEGIES.slice(0, 2))(
-    "%s refuses a setup of short elements before the engine takes it",
+    "%s refuses a setup not a whole number of elements before the engine takes it",
     async (_strategy, terms) => {
       const calls: Array<string> = [];
       const outcome = await runPsiPhasePair(
@@ -380,7 +342,7 @@ describe.each(CHANNELS)("over %s", (_channel, fileSyncFrameBound) => {
   );
 
   test.each(STRATEGIES.slice(0, 2))(
-    "%s refuses a response of short elements before the engine matches it",
+    "%s refuses a response not a whole number of elements before the engine matches it",
     async (_strategy, terms) => {
       const calls: Array<string> = [];
       const outcome = await runPsiPhasePair(

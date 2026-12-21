@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { PSIParticipant } from "../../src/psi/participant";
 import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link";
@@ -32,7 +32,6 @@ import type { Config } from "../../src/types";
 import { sortAssociationTable } from "../../src/testing";
 import { classifyFailure } from "../../src/failureClass";
 import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { serializeSetup } from "../../src/psi/psiChunks";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 import { fanOutFreeBounds } from "../utils/singlePassBounds";
@@ -51,7 +50,7 @@ function inProcessWorkerEngine(
   role: Config["role"],
   id: string,
   options: InProcessPsiEngineOptions = {},
-  library: PSILibrary = psiLibrary,
+  library: PackedEngine = psiLibrary,
   mode: PsiEngineMode = "identifier-revealing",
 ): WorkerPsiEngine {
   let deliver: (response: PsiWorkerResponse) => void = () => {};
@@ -165,14 +164,16 @@ function joinerOver(engine: PsiEngine): PSIParticipant {
   );
 }
 
-// The frames computeValueMatches takes: well-formed and within the element
-// bounds, so the fault under test is the only thing that can fail the call.
+// The frames computeValueMatches takes: an empty setup and response, well
+// formed and within the element bounds, so the fault under test is the only
+// thing that can fail the call.
 function joinerMatchFrames(): [Uint8Array, Uint8Array] {
-  return [
-    new psiLibrary.serverSetup().serializeBinary(),
-    new psiLibrary.response().serializeBinary(),
-  ];
+  return [new Uint8Array(0), new Uint8Array(0)];
 }
+
+// A setup whose last element ends one byte short.
+const partialPointSetup = (): Uint8Array =>
+  new Uint8Array(2 * PSI_ELEMENT_BYTES - 1);
 
 async function rejection(call: Promise<unknown>): Promise<Error | undefined> {
   return call.then(
@@ -261,23 +262,29 @@ test("a worker-backed single-pass exchange yields the correct result", async () 
 
 test("an engine error propagates across the worker boundary", async () => {
   const engine = inProcessWorkerEngine("joiner", "receiver");
-  // A well-formed server setup with no data structure set: the engine's Raw-check
-  // must reject, and the rejection must survive the round trip.
-  const nonRaw = new psiLibrary.serverSetup().serializeBinary();
-  await expect(engine.receiveServerSetup(nonRaw)).rejects.toThrow(
-    /server setup is not a Raw data structure/,
+  // A setup ending inside an element: the engine must reject it at its end,
+  // and the rejection must survive the round trip.
+  await expect(engine.receiveServerSetup(partialPointSetup())).rejects.toThrow(
+    /server setup is not a whole number of elements/,
   );
 });
 
 test("an engine refusal keeps its own message after the worker round trip", async () => {
   const participant = joinerOver(inProcessWorkerEngine("joiner", "receiver"));
-  const [nonRaw, response] = joinerMatchFrames();
+  const [, response] = joinerMatchFrames();
+  const repeated = repeatedSetupElement({
+    library: psiLibrary,
+    serverValues: ["a", "b", "c"],
+    repeatAt: 1,
+  });
 
   const refused = await rejection(
-    participant.computeValueMatches(nonRaw, response),
+    participant.computeValueMatches(repeated, response),
   );
 
-  expect(refused?.message).toMatch(/server setup is not a Raw data structure/);
+  expect(refused?.message).toMatch(
+    /server setup is not in strictly ascending element order/,
+  );
   expect(refused?.message).not.toMatch(/failed to decode/);
 });
 
@@ -285,36 +292,34 @@ test("a library failure stays recognizable after the worker round trip", async (
   // Only the message crosses the boundary, so without the reply's own flag a
   // worker-backed run would raise the library's message with no frame named.
   const participant = joinerOver(inProcessWorkerEngine("joiner", "receiver"));
-  const [, response] = joinerMatchFrames();
+  const [setup] = joinerMatchFrames();
+  await participant.createClientRequest(["a"]);
 
   const failure = await rejection(
     participant.computeValueMatches(
-      new Uint8Array([0x0a, 0x02, 0x10, 0x01]),
-      response,
+      setup,
+      new Uint8Array(PSI_ELEMENT_BYTES).fill(9),
     ),
   );
 
   expect(failure).toBeInstanceOf(ConnectionError);
   expect(failure?.message).toBe(
-    "receiver protocol error: inbound PSI serverSetup failed to decode",
+    "receiver protocol error: inbound PSI response failed to decode",
   );
   expect(isPsiLibraryFailure(failure?.cause)).toBe(true);
+  expect((failure?.cause as Error).message).toBe(
+    "response element 0 is not a canonical compressed P-384 point",
+  );
 });
 
 describe("an engine failure keeps the engine's own status message", () => {
   // A request element that is no curve point passes every check this side runs
   // and fails inside the engine, so what is raised is the engine's status.
   const enginePointDecodeFailure =
-    /^ECGroup::CreateECPoint\(string\) - Could not decode point\./;
-  const undecodableRequest = (): Uint8Array => {
-    const request = new psiLibrary.request();
-    request.setRevealIntersection(true);
-    request.setEncryptedElementsList([
-      new Uint8Array(PSI_ELEMENT_BYTES).fill(9),
-    ]);
-    return request.serializeBinary();
-  };
-  const backends: Array<[string, PSILibrary | undefined]> = [
+    /^re-mask input element 0 is not a canonical compressed P-384 point$/;
+  const undecodableRequest = (): Uint8Array =>
+    new Uint8Array(PSI_ELEMENT_BYTES).fill(9);
+  const backends: Array<[string, PackedEngine | undefined]> = [
     ["WebAssembly build", psiLibrary],
     ["native addon", nativeLibrary],
   ];
@@ -322,7 +327,7 @@ describe("an engine failure keeps the engine's own status message", () => {
   describe.each([
     {
       name: "in-process",
-      create: (library: PSILibrary): PsiEngine =>
+      create: (library: PackedEngine): PsiEngine =>
         new InProcessPsiEngine(
           library,
           "starter",
@@ -332,7 +337,7 @@ describe("an engine failure keeps the engine's own status message", () => {
     },
     {
       name: "worker-backed",
-      create: (library: PSILibrary): PsiEngine =>
+      create: (library: PackedEngine): PsiEngine =>
         inProcessWorkerEngine("starter", "sender", {}, library),
     },
   ])("$name", ({ create }) => {
@@ -361,7 +366,7 @@ describe("an engine failure keeps the engine's own status message", () => {
       ctx.skip();
       return;
     }
-    const messageOn = async (library: PSILibrary): Promise<string> => {
+    const messageOn = async (library: PackedEngine): Promise<string> => {
       const engine = new InProcessPsiEngine(
         library,
         "starter",
@@ -403,7 +408,7 @@ describe("an engine failure keeps the engine's own status message", () => {
     );
     expect(classifyFailure(failure)).toBe("partner-refused");
     expect(sanitizeErrorForDisplay(failure)).toContain(
-      "ECGroup::CreateECPoint(string) - Could not decode point.",
+      "re-mask input element 0 is not a canonical compressed P-384 point",
     );
   });
 });
@@ -433,13 +438,13 @@ test("a response refused as the partner's stays a protocol refusal after the wor
 });
 
 describe.each([
-  { backend: "wasm", library: psiLibrary as PSILibrary | undefined },
+  { backend: "wasm", library: psiLibrary as PackedEngine | undefined },
   { backend: "native", library: nativeLibrary },
 ])("on the $backend backend", ({ library }) => {
   // A starter's setup over `values` with its first two elements swapped, and
   // the response to a request from `engine`, a receiver that holds no setup.
   async function swappedRound(
-    psi: PSILibrary,
+    psi: PackedEngine,
     engine: PsiEngine,
   ): Promise<{ setup: Uint8Array; response: Uint8Array }> {
     const starter = new InProcessPsiEngine(
@@ -450,16 +455,12 @@ describe.each([
     );
     try {
       const { setup } = await starter.createServerSetup(["a", "b", "c", "d"]);
-      const elements = [
-        ...psi.serverSetup
-          .deserializeBinary(setup)
-          .getRaw()!
-          .getEncryptedElementsList_asU8(),
-      ];
-      [elements[0], elements[1]] = [elements[1]!, elements[0]!];
+      const first = setup.slice(0, PSI_ELEMENT_BYTES);
+      setup.copyWithin(0, PSI_ELEMENT_BYTES, 2 * PSI_ELEMENT_BYTES);
+      setup.set(first, PSI_ELEMENT_BYTES);
       const request = await engine.createClientRequest(["b", "c", "e"]);
       const response = await starter.processClientRequest(request);
-      return { setup: serializeSetup(psi, elements), response };
+      return { setup, response };
     } finally {
       starter.dispose();
     }
@@ -468,7 +469,8 @@ describe.each([
   const named = {
     ascending:
       "receiver protocol error: PSI server setup is not in strictly ascending element order",
-    raw: "receiver protocol error: PSI server setup is not a Raw data structure",
+    partial:
+      "receiver protocol error: PSI server setup is not a whole number of elements",
   };
 
   test("a setup out of ascending order, refused as it arrives, stays the partner's refusal after the worker round trip", async (ctx) => {
@@ -519,7 +521,7 @@ describe.each([
     },
   );
 
-  test("a setup that is not a Raw data structure stays the partner's refusal after the worker round trip", async (ctx) => {
+  test("a setup ending inside an element stays the partner's refusal after the worker round trip", async (ctx) => {
     if (!library) {
       ctx.skip();
       return;
@@ -527,10 +529,10 @@ describe.each([
     const engine = inProcessWorkerEngine("joiner", "receiver", {}, library);
     try {
       const refused = await rejection(
-        engine.receiveServerSetup(new library.serverSetup().serializeBinary()),
+        engine.receiveServerSetup(partialPointSetup()),
       );
       expect(refused).toBeInstanceOf(ProtocolRefusalError);
-      expect(refused?.message).toBe(named.raw);
+      expect(refused?.message).toBe(named.partial);
       expect(classifyFailure(refused)).toBe("partner-refused");
     } finally {
       engine.dispose();

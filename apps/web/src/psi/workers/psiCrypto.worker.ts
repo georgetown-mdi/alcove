@@ -7,7 +7,7 @@ import { loadPsiBackend } from "@alcove/core";
 
 import { runPsiCryptoWorker } from "./psiCryptoWorkerProgram";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { PsiCryptoWorkerScope } from "./psiCryptoWorkerProgram";
 
@@ -38,7 +38,7 @@ const scope = globalThis as unknown as PsiCryptoWorkerScope;
 // identical to the main-thread path, which has no native addon.
 runPsiCryptoWorker(scope, () =>
   loadPsiBackend(
-    { loadWasm: () => PSI() as Promise<PSILibrary> },
+    { loadWasm: () => PSI() as Promise<PackedEngine> },
     { isNode: false },
   ),
 );

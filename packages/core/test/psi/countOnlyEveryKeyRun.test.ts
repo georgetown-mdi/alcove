@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import {
   createMessagePipe,
   type MessageConnection,
 } from "../../src/connection/messageConnection";
-import { countDeclaredPsiElements } from "../../src/connection/psiElementScan";
+import {
+  PSI_ELEMENT_BYTES,
+  psiSetElementCount,
+} from "../../src/connection/psiElementScan";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
@@ -31,7 +34,6 @@ import {
 } from "../../src/psi/psiWorkerEngine";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { withUnknownField } from "../utils/paddedPsiRequest";
 import {
   FIXTURE_COUNT,
   RECEIVER,
@@ -49,10 +51,12 @@ import {
 // entitlement).
 
 const wasm = await PSI();
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
-const backends: Array<[string, PSILibrary]> = [
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
+const backends: Array<[string, PackedEngine]> = [
   ["wasm", wasm],
-  ...(native === undefined ? [] : [["native", native] as [string, PSILibrary]]),
+  ...(native === undefined
+    ? []
+    : [["native", native] as [string, PackedEngine]]),
 ];
 
 afterEach(() => vi.restoreAllMocks());
@@ -78,28 +82,11 @@ function tapped(engine: PsiEngine, tap: Tap): PsiEngine {
   });
 }
 
-// A receiver running modified software: each request it builds holds one
-// record fewer than it should, and an unknown field stands in for it,
-// so a wire scan still counts the declared records.
-function padding(engine: PsiEngine): PsiEngine {
-  return new Proxy(engine, {
-    get(target, property) {
-      const member: unknown = Reflect.get(target, property, target);
-      if (typeof member !== "function") return member;
-      if (property !== "createClientRequest")
-        return (member as (...a: Array<unknown>) => unknown).bind(target);
-      return async (values: ReadonlyArray<string>) =>
-        withUnknownField(await target.createClientRequest(values.slice(1)));
-    },
-  });
-}
-
 function participant(
-  library: PSILibrary,
+  library: PackedEngine,
   role: "starter" | "joiner",
   tap: Tap = {},
   inWorker = false,
-  padRequests = false,
 ): PSIParticipant {
   const id = role === "starter" ? "server" : "client";
   const tappedEngine = tapped(
@@ -113,14 +100,14 @@ function participant(
     library,
     { role, verbose: -1 },
     UNBOUNDED_PSI_ELEMENTS,
-    padRequests ? padding(tappedEngine) : tappedEngine,
+    tappedEngine,
   );
 }
 
 // A worker-backed engine served on this thread; structuredClone stands in for
 // the worker boundary, so an index table that could not cross it fails here.
 function workerEngine(
-  library: PSILibrary,
+  library: PackedEngine,
   role: "starter" | "joiner",
   id: string,
 ): WorkerPsiEngine {
@@ -181,7 +168,7 @@ const countReports = (frames: Array<unknown>): Array<unknown> =>
   );
 
 interface RunOptions {
-  library?: PSILibrary;
+  library?: PackedEngine;
   reportCountToSender?: boolean;
   senderTap?: Tap;
   receiverTap?: Tap;
@@ -190,7 +177,6 @@ interface RunOptions {
   senderData?: Array<Array<string | undefined>>;
   receiverConn?: (conn: MessageConnection) => MessageConnection;
   inWorker?: boolean;
-  padReceiverRequests?: boolean;
 }
 
 interface RunOutcome {
@@ -235,7 +221,6 @@ async function run(
     "joiner",
     options.receiverTap,
     options.inWorker,
-    options.padReceiverRequests,
   );
   const settle = (
     conn: MessageConnection,
@@ -364,9 +349,7 @@ test("every round's setup and request have the declared record counts, whatever 
       createPermutedSetup: (values: ReadonlyArray<string>) =>
         setupSizes.push(values.length),
       processClientRequest: (bytes: Uint8Array) =>
-        requestsOnWire.push(
-          countDeclaredPsiElements(bytes, "request", Number.MAX_SAFE_INTEGER),
-        ),
+        requestsOnWire.push(psiSetElementCount(bytes.byteLength)),
     } as Tap,
     receiverTap: {
       createClientRequest: (values: ReadonlyArray<string>) =>
@@ -381,8 +364,12 @@ test("every round's setup and request have the declared record counts, whatever 
   expect(requestsOnWire).toEqual([receiver.length, receiver.length]);
 });
 
-function elementsOf(serialized: Array<Uint8Array>): Array<string> {
-  return serialized.map((element) => Buffer.from(element).toString("hex"));
+function elementsOf(set: Uint8Array): Array<string> {
+  return Array.from({ length: set.length / PSI_ELEMENT_BYTES }, (_, at) =>
+    Buffer.from(
+      set.subarray(at * PSI_ELEMENT_BYTES, (at + 1) * PSI_ELEMENT_BYTES),
+    ).toString("hex"),
+  );
 }
 
 test("a value under two keys gives no equal request or response element across rounds", async () => {
@@ -400,23 +387,11 @@ test("a value under two keys gives no equal request or response element across r
   const outcome = await run(sender, receiver, {
     senderTap: {
       processClientRequest: (bytes: Uint8Array) =>
-        requests.push(
-          elementsOf(
-            wasm.request
-              .deserializeBinary(bytes)
-              .getEncryptedElementsList_asU8(),
-          ),
-        ),
+        requests.push(elementsOf(bytes)),
     } as Tap,
     receiverTap: {
       matchPermutedRound: (bytes: Uint8Array) =>
-        responses.push(
-          elementsOf(
-            wasm.response
-              .deserializeBinary(bytes)
-              .getEncryptedElementsList_asU8(),
-          ),
-        ),
+        responses.push(elementsOf(bytes)),
     } as Tap,
   });
   disposeBoth(outcome);
@@ -437,16 +412,8 @@ test("a request element is deterministic in its input, so the test above would s
     "count-only-permuted",
   );
   const values = ["same", "other"];
-  const once = elementsOf(
-    wasm.request
-      .deserializeBinary(await engine.createClientRequest(values))
-      .getEncryptedElementsList_asU8(),
-  );
-  const twice = elementsOf(
-    wasm.request
-      .deserializeBinary(await engine.createClientRequest(values))
-      .getEncryptedElementsList_asU8(),
-  );
+  const once = elementsOf(await engine.createClientRequest(values));
+  const twice = elementsOf(await engine.createClientRequest(values));
   engine.dispose();
   expect(twice).toEqual(once);
 });
@@ -583,62 +550,6 @@ describe("a frame not of the declared shape is refused as a protocol error", () 
       /PSI request has 64 elements for its 65 declared records/,
     );
   });
-
-  test.for([
-    ["wasm", false],
-    ["native", false],
-    ["worker-backed", true],
-  ] as const)(
-    "a request padded with an unknown field is refused for its parsed count before pi is drawn or any response part is sent, on the %s engine",
-    async ([name, inWorker]) => {
-      const library = name === "native" ? native : wasm;
-      if (library === undefined) return;
-      const scanned = vi.fn();
-      const draw = vi.spyOn(HeldPermutation, "draw");
-      const baseline = await run(SENDER, RECEIVER, {
-        library,
-        inWorker,
-        senderDeclared: {
-          receiverRecords: RECEIVER.length + 1,
-          senderRecords: SENDER.length,
-        },
-      });
-      disposeBoth(baseline);
-      draw.mockClear();
-      const outcome = await run(SENDER, RECEIVER, {
-        library,
-        inWorker,
-        padReceiverRequests: true,
-        senderTap: {
-          processClientRequest: (bytes: Uint8Array) =>
-            scanned(
-              countDeclaredPsiElements(
-                bytes,
-                "request",
-                Number.MAX_SAFE_INTEGER,
-              ),
-            ),
-        } as Tap,
-      });
-      disposeBoth(outcome);
-
-      expect(scanned).toHaveBeenCalledWith(RECEIVER.length);
-      expectProtocolRefusal(
-        outcome,
-        "sender",
-        /PSI request has 63 elements for its 64 declared records/,
-      );
-      // The sender's setup and index table are all it sent before the request,
-      // as when the wire-scan bound refuses the request.
-      expect(outcome.senderSent).toHaveLength(baseline.senderSent.length);
-      // Only `sigma` (the sender's count) and the receiver's request order.
-      expect(
-        draw.mock.results
-          .map((result) => (result.value as HeldPermutation).size)
-          .sort((a, b) => a - b),
-      ).toEqual([SENDER.length, RECEIVER.length]);
-    },
-  );
 
   // The receiver's inbound frames start with round 0's setup, one part at
   // this size, then the round's index table.

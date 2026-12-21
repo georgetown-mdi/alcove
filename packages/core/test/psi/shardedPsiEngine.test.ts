@@ -2,9 +2,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Mock } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { countDeclaredPsiElements } from "../../src/connection/psiElementScan";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
@@ -21,9 +21,8 @@ import {
   shardHelperMode,
   shardStalledError,
 } from "../../src/psi/shardedPsiEngine";
-import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { withUnknownField } from "../utils/paddedPsiRequest";
 
 import type { PsiEngine, PsiEngineMode } from "../../src/psi/psiEngine";
 
@@ -46,30 +45,26 @@ const clientValues = Array.from({ length: TOTAL }, (_, index) => {
 });
 
 const wasm = await PSI();
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
 
 function keyedEngine(
-  library: PSILibrary,
+  library: PackedEngine,
   role: "starter" | "joiner",
   mode: PsiEngineMode,
 ): InProcessPsiEngine {
-  return new InProcessPsiEngine(
-    fixedKeyPsiLibrary(library, SERVER_KEY, CLIENT_KEY),
-    role,
-    role,
-    mode,
-  );
+  return new InProcessPsiEngine(library, role, role, mode, {
+    secretKey: role === "starter" ? SERVER_KEY : CLIENT_KEY,
+  });
 }
 
 function shardedEngine(
-  library: PSILibrary,
+  library: PackedEngine,
   role: "starter" | "joiner",
   mode: PsiEngineMode,
   engines: number,
   minShardElements = MIN_SHARD_ELEMENTS,
 ): ShardedPsiEngine {
   return new ShardedPsiEngine(
-    library,
     role,
     mode,
     keyedEngine(library, role, mode),
@@ -95,20 +90,6 @@ function fixEveryPermutation(): Mock<(size: number) => HeldPermutation> {
     }
     return new HeldPermutation(order.slice());
   });
-}
-
-// A request with the reveal flag cleared, as the library's own client builds
-// one in its cardinality mode: no engine mode builds such a request.
-function cardinalityRequest(
-  library: PSILibrary,
-  values: ReadonlyArray<string>,
-): Uint8Array {
-  const client = library.client!.createWithNewKey(false);
-  try {
-    return client.createRequest(values).serializeBinary();
-  } finally {
-    client.delete();
-  }
 }
 
 describe.each([
@@ -171,7 +152,7 @@ describe.each([
     },
   );
 
-  test("a partner request in the library's cardinality mode is refused as one engine refuses it", async (ctx) => {
+  test("a partner request that is not a whole number of elements is refused as one engine refuses it", async (ctx) => {
     if (!library) {
       ctx.skip();
       return;
@@ -184,14 +165,14 @@ describe.each([
       3,
     );
     try {
-      const request = cardinalityRequest(library, clientValues);
+      const request = new Uint8Array(TOTAL * PSI_ELEMENT_BYTES - 1);
       const refusal = await Promise.resolve()
         .then(() => single.processClientRequest(request))
         .then(
           () => undefined,
           (error: unknown) => error,
         );
-      expect(refusal).toBeInstanceOf(Error);
+      expect(refusal).toBeInstanceOf(PartnerProtocolRefusalError);
       await expect(sharded.processClientRequest(request)).rejects.toThrow(
         (refusal as Error).message,
       );
@@ -351,14 +332,9 @@ describe("the sharded engine in the count-only-permuted mode", () => {
       keyedEngine(wasm, "starter", shardHelperMode(engineMode)),
     );
     return {
-      sharded: new ShardedPsiEngine(
-        wasm,
-        "starter",
-        engineMode,
-        primary,
-        helpers,
-        { minShardElements: MIN_SHARD_ELEMENTS },
-      ),
+      sharded: new ShardedPsiEngine("starter", engineMode, primary, helpers, {
+        minShardElements: MIN_SHARD_ELEMENTS,
+      }),
       primaryAnswers: vi.spyOn(primary, "processClientRequest"),
       helperAnswers: helpers.map((helper) =>
         vi.spyOn(helper, "processClientRequest"),
@@ -416,18 +392,13 @@ describe("the sharded engine in the count-only-permuted mode", () => {
     },
   );
 
-  test("a request padded with an unknown field is refused for its parsed count, before pi is drawn", async () => {
+  test("a request short of its declared records is refused for its element count, before pi is drawn", async () => {
     const draws = fixEveryPermutation();
     const sharded = shardedEngine(wasm, "starter", mode, 3);
     const joiner = keyedEngine(wasm, "joiner", mode);
     try {
-      const padded = withUnknownField(
-        await joiner.createClientRequest(serverValues.slice(1)),
-      );
-      expect(
-        countDeclaredPsiElements(padded, "request", Number.MAX_SAFE_INTEGER),
-      ).toBe(serverValues.length);
-      const refused = sharded.processClientRequest(padded, serverValues.length);
+      const short = await joiner.createClientRequest(serverValues.slice(1));
+      const refused = sharded.processClientRequest(short, serverValues.length);
       await expect(refused).rejects.toBeInstanceOf(PartnerProtocolRefusalError);
       await expect(refused).rejects.toThrow(
         `the partner's PSI request has ${String(serverValues.length - 1)} elements for its ${String(serverValues.length)} declared records`,
@@ -454,7 +425,7 @@ describe("the sharded engine in the count-only-permuted mode", () => {
 
   test("a primary that is not built to create the first part of a split request is refused at construction", () => {
     expect(
-      () => new ShardedPsiEngine(wasm, "starter", mode, fakeEngine(), []),
+      () => new ShardedPsiEngine("starter", mode, fakeEngine(), []),
     ).toThrow(
       "starter: a sharded PSI engine in the count-only-permuted mode needs a primary built in that mode that creates the first part of a split request",
     );
@@ -466,13 +437,13 @@ describe("the sharded engine in the count-only-permuted mode", () => {
     const helper = keyedEngine(wasm, "starter", shardHelperMode(mode));
     try {
       const refused = () =>
-        new ShardedPsiEngine(wasm, "starter", mode, mismatched, [helper]);
+        new ShardedPsiEngine("starter", mode, mismatched, [helper]);
       expect(refused).toThrow(InternalConsistencyError);
       expect(refused).toThrow(
         "starter: a sharded PSI engine in the count-only-permuted mode needs a primary built in that mode that creates the first part of a split request",
       );
       expect(
-        new ShardedPsiEngine(wasm, "starter", mode, matching, [helper]),
+        new ShardedPsiEngine("starter", mode, matching, [helper]),
       ).toBeInstanceOf(ShardedPsiEngine);
     } finally {
       for (const engine of [mismatched, matching, helper]) engine.dispose();
@@ -482,7 +453,6 @@ describe("the sharded engine in the count-only-permuted mode", () => {
   test("a disposed engine refuses a split operation before any engine sees it", async () => {
     const engines = [fakeEngine(), fakeEngine()];
     const engine = new ShardedPsiEngine(
-      wasm,
       "joiner",
       "identifier-revealing",
       engines[0]!,
@@ -494,7 +464,7 @@ describe("the sharded engine in the count-only-permuted mode", () => {
       "joiner: createClientRequest called on a disposed PSI engine",
     );
     await expect(
-      engine.processClientRequest(new wasm.request().serializeBinary()),
+      engine.processClientRequest(new Uint8Array(0)),
     ).rejects.toThrow(
       "joiner: processClientRequest called on a disposed PSI engine",
     );
@@ -517,7 +487,6 @@ describe("the sharded engine's split", () => {
     const single = keyedEngine(wasm, "joiner", "identifier-revealing");
     const helper = fakeEngine();
     const engine = new ShardedPsiEngine(
-      wasm,
       "joiner",
       "identifier-revealing",
       keyedEngine(wasm, "joiner", "identifier-revealing"),
@@ -557,12 +526,11 @@ describe("the sharded engine's split", () => {
       const engine = fakeEngine();
       engine.createClientRequest.mockImplementation(() => {
         started.push(name);
-        return Promise.resolve(new wasm.request().serializeBinary());
+        return Promise.resolve(new Uint8Array(0));
       });
       return engine;
     });
     const engine = new ShardedPsiEngine(
-      wasm,
       "joiner",
       "identifier-revealing",
       engines[0]!,
@@ -576,7 +544,6 @@ describe("the sharded engine's split", () => {
   test("an operation on the primary alone passes its count through", async () => {
     const primary = fakeEngine();
     const engine = new ShardedPsiEngine(
-      wasm,
       "joiner",
       "identifier-revealing",
       primary,
@@ -599,7 +566,6 @@ describe("the sharded engine's split", () => {
       }),
     );
     const engine = new ShardedPsiEngine(
-      wasm,
       "joiner",
       "identifier-revealing",
       primary,
@@ -612,37 +578,14 @@ describe("the sharded engine's split", () => {
       "primary failed",
     );
     helper.report?.(1);
-    finishHelper(new wasm.request().serializeBinary());
+    finishHelper(new Uint8Array(0));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(reported).toStrictEqual([]);
   });
 
-  test.for<PsiEngineMode>(["identifier-revealing"])(
-    "a wrapper in %s mode refuses a request in the library's cardinality mode before any engine sees it",
-    async (wrapperMode) => {
-      const engines = [fakeEngine(), fakeEngine(), fakeEngine()];
-      const engine = new ShardedPsiEngine(
-        wasm,
-        "starter",
-        wrapperMode,
-        engines[0]!,
-        engines.slice(1),
-        { minShardElements: MIN_SHARD_ELEMENTS },
-      );
-      const request = cardinalityRequest(wasm, clientValues);
-      await expect(engine.processClientRequest(request)).rejects.toThrow(
-        "starter protocol error: the partner's PSI request ran the " +
-          `library's cardinality mode, where this exchange runs ${wrapperMode}`,
-      );
-      for (const each of engines)
-        expect(each.processClientRequest).not.toHaveBeenCalled();
-    },
-  );
-
   test("a stop reaches every engine", () => {
     const engines = [fakeEngine(false), fakeEngine(true), fakeEngine(false)];
     const engine = new ShardedPsiEngine(
-      wasm,
       "joiner",
       "identifier-revealing",
       engines[0]!,
@@ -660,7 +603,6 @@ describe("the sharded engine's split", () => {
     });
     const engines = [fakeEngine(), failing, fakeEngine()];
     const engine = new ShardedPsiEngine(
-      wasm,
       "joiner",
       "identifier-revealing",
       engines[0]!,
@@ -694,7 +636,7 @@ describe("helpers built from the primary's copied key", () => {
         secretKey: primary.copySecretKey(),
       });
       const partner = keyedEngine(wasm, "joiner", mode);
-      const sharded = new ShardedPsiEngine(wasm, role, mode, primary, helpers, {
+      const sharded = new ShardedPsiEngine(role, mode, primary, helpers, {
         minShardElements: MIN_SHARD_ELEMENTS,
       });
       try {
@@ -723,7 +665,7 @@ describe("helpers built from the primary's copied key", () => {
     );
     const first = engine.copySecretKey();
     const second = engine.copySecretKey();
-    expect(first.byteLength).toBe(32);
+    expect(first.byteLength).toBe(48);
     expect(first.buffer).not.toBe(second.buffer);
     expect(first).toEqual(second);
     engine.dispose();
@@ -738,7 +680,7 @@ describe("the shard progress timeout", () => {
     const engine = fakeEngine() as FakeEngine & { finish: () => void };
     engine.createClientRequest.mockReturnValue(
       new Promise<Uint8Array>((resolve) => {
-        engine.finish = () => resolve(new wasm.request().serializeBinary());
+        engine.finish = () => resolve(new Uint8Array(0));
       }),
     );
     return engine;
@@ -750,7 +692,6 @@ describe("the shard progress timeout", () => {
       const primary = pendingEngine();
       const helper = pendingEngine();
       const engine = new ShardedPsiEngine(
-        wasm,
         "joiner",
         "identifier-revealing",
         primary,
@@ -781,7 +722,6 @@ describe("the shard progress timeout", () => {
       const primary = pendingEngine();
       const helper = pendingEngine();
       const engine = new ShardedPsiEngine(
-        wasm,
         "joiner",
         "identifier-revealing",
         primary,
@@ -810,7 +750,6 @@ describe("the shard progress timeout", () => {
       const primary = pendingEngine();
       const helper = pendingEngine();
       const engine = new ShardedPsiEngine(
-        wasm,
         "joiner",
         "identifier-revealing",
         primary,

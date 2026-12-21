@@ -1,5 +1,4 @@
 import { PSI_ELEMENT_BYTES } from "../connection/psiElementScan";
-import { PSI_ENCODED_ELEMENT_BYTES } from "../connection/webrtcOutboundBound";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
@@ -217,11 +216,7 @@ export function decodeIndexTable(
   return indexTable;
 }
 
-// A response element's protobuf field header: field 1, length-delimited, and
-// the length of a compressed curve point.
-const RESPONSE_ELEMENT_TAG = 0x0a;
 const ELEMENT_BYTES = PSI_ELEMENT_BYTES;
-const ELEMENT_HEADER_BYTES = PSI_ENCODED_ELEMENT_BYTES - PSI_ELEMENT_BYTES;
 const LITTLE_ENDIAN = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1;
 
 /**
@@ -242,9 +237,9 @@ export function assertResponseElementsDistinct(
     new PartnerProtocolRefusalError(
       `${engineId} protocol error: the partner's response ${what}`,
     );
-  if (response.byteLength % PSI_ENCODED_ELEMENT_BYTES !== 0)
+  if (response.byteLength % ELEMENT_BYTES !== 0)
     throw refusal(`is not a list of ${String(ELEMENT_BYTES)}-byte elements`);
-  const count = response.byteLength / PSI_ENCODED_ELEMENT_BYTES;
+  const count = response.byteLength / ELEMENT_BYTES;
   // Each element's index beside four bytes of its x-coordinate, in the high
   // half, so a native sort of the 64-bit keys puts elements whose four bytes
   // agree next to each other; only those are compared in full.
@@ -254,16 +249,8 @@ export function assertResponseElementsDistinct(
   const low = 1 - high;
   try {
     for (let index = 0; index < count; index += 1) {
-      const header = index * PSI_ENCODED_ELEMENT_BYTES;
-      if (
-        response[header] !== RESPONSE_ELEMENT_TAG ||
-        response[header + 1] !== ELEMENT_BYTES
-      )
-        throw refusal(
-          `is not a list of ${String(ELEMENT_BYTES)}-byte elements`,
-        );
-      // Past the header and the point's leading parity byte.
-      const x = header + ELEMENT_HEADER_BYTES + 1;
+      // Past the point's leading parity byte.
+      const x = index * ELEMENT_BYTES + 1;
       words[2 * index + high] =
         ((response[x]! << 24) |
           (response[x + 1]! << 16) |
@@ -284,9 +271,7 @@ export function assertResponseElementsDistinct(
         const starts = new Int32Array(next - groupStart);
         for (let member = 0; member < starts.length; member += 1)
           starts[member] =
-            words[2 * (groupStart + member) + low]! *
-              PSI_ENCODED_ELEMENT_BYTES +
-            ELEMENT_HEADER_BYTES;
+            words[2 * (groupStart + member) + low]! * ELEMENT_BYTES;
         starts.sort((a, b) => compareElementsAt(response, a, b));
         for (let member = 1; member < starts.length; member += 1)
           if (

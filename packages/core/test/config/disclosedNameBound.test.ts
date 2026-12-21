@@ -10,7 +10,7 @@ import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema";
 import { UsageError, ConnectionError } from "../../src/errors";
 import { createMessagePipe } from "../../src/connection/messageConnection";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { MessageConnection } from "../../src/connection/messageConnection";
 import type { Metadata } from "../../src/config/metadata";
@@ -261,7 +261,7 @@ const unusableConnection = (): MessageConnection => ({
   receive: failIfUsed("the connection"),
   close: failIfUsed("the connection"),
 });
-const unusablePsiLibrary = new Proxy({} as PSILibrary, {
+const unusablePsiLibrary = new Proxy({} as PackedEngine, {
   get: failIfUsed("the PSI library"),
 });
 

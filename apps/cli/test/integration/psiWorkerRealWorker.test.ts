@@ -3,7 +3,6 @@ import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
 import { afterEach, expect, test } from "vitest";
-import PSI from "@openmined/psi.js";
 import { WorkerPsiEngine, type PsiEngine } from "@alcove/core";
 import { ProtocolRefusalError } from "@alcove/core/testing";
 
@@ -93,6 +92,7 @@ const STARTER_VALUES = ["alpha", "bravo", "charlie", "delta"];
 const JOINER_VALUES = ["charlie", "delta", "echo", "foxtrot"];
 // Overlap {charlie, delta}: the joiner learns those two of its own values matched.
 const EXPECTED_MATCH_VALUES = new Set(["charlie", "delta"]);
+const POINT_BYTES = 49;
 
 workerTest(
   "runs the full masking round-trip in real workers, finds the correct intersection, and tears down cleanly",
@@ -147,26 +147,15 @@ workerTest(
   async () => {
     const starter = spawnEngine("starter", "order-starter");
     const joiner = spawnEngine("joiner", "order-joiner");
-    const psi = await PSI();
     const { setup } = await starter.engine.createServerSetup(STARTER_VALUES);
-    const elements = [
-      ...psi.serverSetup
-        .deserializeBinary(setup)
-        .getRaw()!
-        .getEncryptedElementsList_asU8(),
-    ];
-    [elements[0], elements[1]] = [elements[1]!, elements[0]!];
-    const raw = new psi.serverSetup.RawInfo();
-    raw.setEncryptedElementsList(elements);
-    const swapped = new psi.serverSetup();
-    swapped.setRaw(raw);
+    const swapped = Uint8Array.from(setup);
+    swapped.set(setup.subarray(POINT_BYTES, 2 * POINT_BYTES), 0);
+    swapped.set(setup.subarray(0, POINT_BYTES), POINT_BYTES);
 
-    const refused = await joiner.engine
-      .receiveServerSetup(swapped.serializeBinary())
-      .then(
-        () => undefined,
-        (error: unknown) => error,
-      );
+    const refused = await joiner.engine.receiveServerSetup(swapped).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
 
     expect(refused).toBeInstanceOf(ProtocolRefusalError);
     expect((refused as Error).message).toBe(

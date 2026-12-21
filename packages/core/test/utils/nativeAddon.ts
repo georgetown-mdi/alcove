@@ -1,4 +1,4 @@
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 // Mirrors apps/cli/src/psi/psiBackend.ts:isNativeUnavailable: the ordinary "no
 // prebuild ships for this platform" case (node-gyp-build) or an older vendored
@@ -21,7 +21,9 @@ function isNativeUnavailable(error: unknown): boolean {
  * present-but-broken addon is re-thrown so the test fails rather than
  * silently skipping.
  */
-export async function loadNativeAddonOrSkip(): Promise<PSILibrary | undefined> {
+export async function loadNativeAddonOrSkip(): Promise<
+  PackedEngine | undefined
+> {
   try {
     const { default: loadNativeLibrary } =
       await import("@openmined/psi.js/psi_native_node.js");

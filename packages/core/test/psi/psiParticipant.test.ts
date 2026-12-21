@@ -19,8 +19,8 @@ import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
 import { asOnePsiSetPart } from "../utils/psiSetPart";
 import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts";
 import {
-  countDeclaredPsiElements,
   PSI_ELEMENT_BYTES,
+  psiSetElementCount,
 } from "../../src/connection/psiElementScan";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 import type { AssociationTable } from "../../src/types";
@@ -139,53 +139,44 @@ test("joiner: a final frame whose count is past its bytes is refused after the a
   );
 });
 
-// --- PSI decode element-count guard: frame-bytes vs element-count amplification -
-// A malicious partner can pack minimal (~2-byte) repeated encrypted-element entries
-// within the frame byte cap while declaring far more elements than legitimate;
-// deserializeBinary allocates one heap object per declared entry, exhausting memory.
-// The participant scans the wire format and rejects an over-declared frame before
-// deserializing (connection/psiElementScan.ts), with a ceiling of min(authenticated
-// keyCount * recordCount, MAX_PSI_DECODE_ELEMENTS), and refuses an element that
-// is not PSI_ELEMENT_BYTES long. These tests craft such a frame and assert the
-// pre-scan's abort message, with the bound tightened to stand in for a real
-// count.
+// --- PSI set element-count guard ---------------------------------------------
+// The participant reads a partner set's element count from its length and
+// refuses a set over min(authenticated keyCount * recordCount,
+// MAX_PSI_DECODE_ELEMENTS), or one that is not a whole number of
+// PSI_ELEMENT_BYTES-byte elements, before any byte of it reaches the engine
+// (connection/psiElementScan.ts). These tests craft such a set and assert the
+// refusal, with the bound tightened to stand in for a real count.
 
-// An encrypted-element list whose declared count far exceeds any bound the
-// tests set: of full-length elements, or of two-byte ones, in a frame of a few
-// dozen bytes, which the scan refuses for their length.
+// A set holding far more elements than any bound the tests set: of
+// full-length elements, or of two-byte ones, which are not a whole number of
+// elements and are refused for their length.
 const OVER_DECLARED_COUNT = 64;
 const fullElements = () =>
-  Array.from(
-    { length: OVER_DECLARED_COUNT },
-    () => new Uint8Array(PSI_ELEMENT_BYTES),
-  );
-const tinyElements = () =>
-  Array.from({ length: OVER_DECLARED_COUNT }, () => new Uint8Array([1, 2]));
+  new Uint8Array(OVER_DECLARED_COUNT * PSI_ELEMENT_BYTES);
+const tinyElements = () => new Uint8Array(OVER_DECLARED_COUNT * 2);
 
-// A round holds a set to the bytes its element bound admits before the scan
-// runs, so a round test bounds at 8: the frame of two-byte elements is within
-// those bytes, and the scan is what refuses it.
+// A round holds a set to the bytes its element bound admits before its length
+// is checked, so a round test bounds at 8: the set of two-byte elements is
+// within those bytes, and the length check is what refuses it.
 const ROUND_ELEMENT_BOUND = 8;
 
 test("processClientRequest rejects a request declaring more elements than the bound", async () => {
-  // Single-pass sender boundary: the starter would deserialize the
-  // receiver's request.
+  // Single-pass sender boundary: the starter would re-mask the receiver's
+  // request.
   const sender = new PSIParticipant(
     "sender",
     psiLibrary,
     { role: "starter", verbose: 0 },
     { ...UNBOUNDED_PSI_ELEMENTS, request: 4 },
   );
-  const request = new psiLibrary.request();
-  request.setEncryptedElementsList(fullElements());
-  const bytes = request.serializeBinary();
-  // The over-declared frame is a few kilobytes, far within any byte cap, yet
-  // declares 64 elements against a bound of 4.
+  const bytes = fullElements();
+  // The set is a few kilobytes, far within any byte cap, yet holds 64
+  // elements against a bound of 4.
   expect(bytes.byteLength).toBeLessThan(4096);
-  // deserializeBinary is the amplifying allocation, so the guard must fire BEFORE
-  // it. Spy on it and assert it is never reached -- this pins the pre-deserialize
-  // ordering as a runtime check, not an inference from statement order.
-  const deserialize = vi.spyOn(psiLibrary.request, "deserializeBinary");
+  // The guard must fire before the engine takes the set: a spy on the engine
+  // pins that ordering as a runtime check, not an inference from statement
+  // order.
+  const reMask = vi.spyOn(InProcessPsiEngine.prototype, "processClientRequest");
   try {
     await expect(sender.processClientRequest(bytes)).rejects.toThrow(
       /inbound PSI request declares more than 4 encrypted element\(s\)/,
@@ -193,30 +184,25 @@ test("processClientRequest rejects a request declaring more elements than the bo
     await expect(sender.processClientRequest(bytes)).rejects.toBeInstanceOf(
       ProtocolRefusalError,
     );
-    expect(deserialize).not.toHaveBeenCalled();
+    expect(reMask).not.toHaveBeenCalled();
   } finally {
-    deserialize.mockRestore();
+    reMask.mockRestore();
   }
 });
 
 test("computeValueMatches rejects a setup declaring more elements than the bound", async () => {
-  // Single-pass receiver boundary (setup): the joiner would deserialize
-  // the sender's setup.
+  // Single-pass receiver boundary (setup): the joiner would hand the
+  // sender's setup to the engine.
   const receiver = new PSIParticipant(
     "receiver",
     psiLibrary,
     { role: "joiner", verbose: 0 },
     { ...UNBOUNDED_PSI_ELEMENTS, setup: 4 },
   );
-  const setup = new psiLibrary.serverSetup();
-  const raw = new psiLibrary.serverSetup.RawInfo();
-  raw.setEncryptedElementsList(fullElements());
-  setup.setRaw(raw);
-  // The response is never reached (the setup check fires first), so a trivial one
-  // suffices.
-  const response = new psiLibrary.response().serializeBinary();
+  // The response is never reached (the setup check fires first), so an empty
+  // one suffices.
   await expect(
-    receiver.computeValueMatches(setup.serializeBinary(), response),
+    receiver.computeValueMatches(fullElements(), new Uint8Array(0)),
   ).rejects.toThrow(
     /inbound PSI serverSetup declares more than 4 encrypted element\(s\)/,
   );
@@ -236,17 +222,9 @@ test("computeValueMatches rejects an over-declared response of two-byte elements
     UNBOUNDED_PSI_ELEMENTS,
   );
   await receiver.createClientRequest(EIGHT_VALUES);
-  const setup = new psiLibrary.serverSetup();
-  const raw = new psiLibrary.serverSetup.RawInfo();
-  raw.setEncryptedElementsList([new Uint8Array(PSI_ELEMENT_BYTES)]);
-  setup.setRaw(raw);
-  const response = new psiLibrary.response();
-  response.setEncryptedElementsList(tinyElements());
+  const setup = new Uint8Array(PSI_ELEMENT_BYTES);
   await expect(
-    receiver.computeValueMatches(
-      setup.serializeBinary(),
-      response.serializeBinary(),
-    ),
+    receiver.computeValueMatches(setup, tinyElements()),
   ).rejects.toThrow(/malformed inbound PSI response frame/);
 });
 
@@ -277,25 +255,10 @@ async function respondedRound(): Promise<{
   return { receiver, setup, request, response };
 }
 
-// The response padded to `length` bytes by writing its first element's
-// length varint, a single byte, in `length - response.byteLength + 1` bytes:
-// the same message, which the engine reads as it reads the unpadded one.
-function paddedResponse(response: Uint8Array, length: number): Uint8Array {
-  const extraBytes = length - response.byteLength;
-  const varint = [
-    response[1]! | 0x80,
-    ...Array<number>(extraBytes - 1).fill(0x80),
-    0,
-  ];
-  return new Uint8Array([response[0]!, ...varint, ...response.subarray(2)]);
-}
-
 test("a response as long as the request this party sent proceeds", async () => {
   const { receiver, setup, request, response } = await respondedRound();
-  expect(response.byteLength).toBeLessThan(request.byteLength);
-  const atLength = paddedResponse(response, request.byteLength);
-  expect(atLength.byteLength).toBe(request.byteLength);
-  const [local, partner] = await receiver.computeValueMatches(setup, atLength);
+  expect(response.byteLength).toBe(request.byteLength);
+  const [local, partner] = await receiver.computeValueMatches(setup, response);
   expect(local).toStrictEqual([0]);
   expect(partner).toHaveLength(1);
   receiver.dispose();
@@ -303,7 +266,8 @@ test("a response as long as the request this party sent proceeds", async () => {
 
 test("a response longer than the request this party sent is refused before decode", async () => {
   const { receiver, setup, request, response } = await respondedRound();
-  const overLength = paddedResponse(response, request.byteLength + 1);
+  const overLength = new Uint8Array(request.byteLength + 1);
+  overLength.set(response);
   const deserialize = vi.spyOn(
     InProcessPsiEngine.prototype,
     "computeAssociationTable",
@@ -409,9 +373,8 @@ describe.each([
         const request = processRequest.mock.calls[0][0];
         const response = await processRequest.mock.results[0].value;
         expect(response.byteLength).toBeLessThanOrEqual(request.byteLength);
-        const max = Number.MAX_SAFE_INTEGER;
-        expect(countDeclaredPsiElements(response, "response", max)).toBe(
-          countDeclaredPsiElements(request, "request", max),
+        expect(psiSetElementCount(response.byteLength)).toBe(
+          psiSetElementCount(request.byteLength),
         );
         sender.dispose();
         receiver.dispose();
@@ -462,10 +425,10 @@ test("cascade identifyIntersection (joiner) refuses a response declaring more by
 });
 
 test("cascade identifyIntersection (starter) rejects an over-declared request frame", async () => {
-  // Cascade decode path shares the same boundary: inject an over-declared
-  // request as the frame the starter reads (its 1st receive) and assert it
-  // aborts before deserializing it. The bound stands in for the
-  // authenticated keyCount * receiverRecordCount.
+  // Cascade path shares the same boundary: inject a malformed request as the
+  // frame the starter reads (its 1st receive) and assert it aborts before the
+  // engine takes it. The bound stands in for the authenticated keyCount *
+  // receiverRecordCount.
   const [serverConn, clientConn] = createMessagePipe();
   const starter = new PSIParticipant(
     "starter",
@@ -473,14 +436,8 @@ test("cascade identifyIntersection (starter) rejects an over-declared request fr
     { role: "starter", verbose: 0 },
     { ...UNBOUNDED_PSI_ELEMENTS, request: ROUND_ELEMENT_BOUND },
   );
-  const overDeclared = new psiLibrary.request();
-  overDeclared.setEncryptedElementsList(tinyElements());
   const run = starter.identifyIntersection(
-    corruptNthReceive(
-      serverConn,
-      1,
-      asOnePsiSetPart(overDeclared.serializeBinary()),
-    ),
+    corruptNthReceive(serverConn, 1, asOnePsiSetPart(tinyElements())),
     ["Alice", "Carol"],
   );
   // The starter sends its setup, then reads the client request (its 1st receive).
@@ -492,7 +449,7 @@ test("cascade identifyIntersection (starter) rejects an over-declared request fr
 
 test("cascade identifyIntersection (joiner) rejects an over-declared server setup frame", async () => {
   // The mirror boundary: the joiner reads the sender's server setup on its
-  // 1st receive. An over-declared setup aborts before it is deserialized.
+  // 1st receive. A malformed setup aborts before the engine takes it.
   const [serverConn, clientConn] = createMessagePipe();
   const joiner = new PSIParticipant(
     "joiner",
@@ -500,12 +457,8 @@ test("cascade identifyIntersection (joiner) rejects an over-declared server setu
     { role: "joiner", verbose: 0 },
     { ...UNBOUNDED_PSI_ELEMENTS, setup: ROUND_ELEMENT_BOUND },
   );
-  const setup = new psiLibrary.serverSetup();
-  const raw = new psiLibrary.serverSetup.RawInfo();
-  raw.setEncryptedElementsList(tinyElements());
-  setup.setRaw(raw);
   const run = joiner.identifyIntersection(
-    corruptNthReceive(clientConn, 1, asOnePsiSetPart(setup.serializeBinary())),
+    corruptNthReceive(clientConn, 1, asOnePsiSetPart(tinyElements())),
     ["Carol"],
   );
   // The joiner reads the server setup first (its 1st receive); send any frame
@@ -516,19 +469,21 @@ test("cascade identifyIntersection (joiner) rejects an over-declared server setu
 
 test("count-only countPermutedRound (joiner) rejects an over-declared response of two-byte elements", async () => {
   // The every-key count-only receive leg holds the response to the request this
-  // party sent, as the single-pass leg does, before it deserializes the frame.
+  // party sent, as the single-pass leg does, before the engine matches it.
   const [serverConn, clientConn] = createMessagePipe();
+  const joinerEngine = new InProcessPsiEngine(
+    psiLibrary,
+    "joiner",
+    "joiner",
+    "count-only-permuted",
+  );
+  const match = vi.spyOn(joinerEngine, "matchPermutedRound");
   const joiner = new PSIParticipant(
     "joiner",
     psiLibrary,
     { role: "joiner", verbose: 0 },
     UNBOUNDED_PSI_ELEMENTS,
-    new InProcessPsiEngine(
-      psiLibrary,
-      "joiner",
-      "joiner",
-      "count-only-permuted",
-    ),
+    joinerEngine,
   );
   const sender = new InProcessPsiEngine(
     psiLibrary,
@@ -538,17 +493,11 @@ test("count-only countPermutedRound (joiner) rejects an over-declared response o
   );
   const senderValues = ["Alice", "Carol"];
   const { setup, indexTable } = await sender.createPermutedSetup(senderValues);
-  const overDeclared = new psiLibrary.response();
-  overDeclared.setEncryptedElementsList(tinyElements());
   // The joiner reads the setup (1st receive) and the index table (2nd), sends
   // its request, then reads the response (3rd receive) -- the frame replaced
   // here.
   const run = joiner.countPermutedRound(
-    corruptNthReceive(
-      clientConn,
-      3,
-      asOnePsiSetPart(overDeclared.serializeBinary()),
-    ),
+    corruptNthReceive(clientConn, 3, asOnePsiSetPart(tinyElements())),
     EIGHT_VALUES,
     {
       senderRecords: senderValues.length,
@@ -561,71 +510,12 @@ test("count-only countPermutedRound (joiner) rejects an over-declared response o
   // response stands in for whatever this frame holds.
   await serverConn.receive();
   await serverConn.send(new Uint8Array([0]));
-  const deserialize = vi.spyOn(psiLibrary.response, "deserializeBinary");
   try {
     await expect(run).rejects.toThrow(/malformed inbound PSI response frame/);
     await expect(run).rejects.toBeInstanceOf(ProtocolRefusalError);
-    expect(deserialize).not.toHaveBeenCalled();
+    expect(match).not.toHaveBeenCalled();
   } finally {
-    deserialize.mockRestore();
     joiner.dispose();
     sender.dispose();
   }
-});
-
-// --- Non-Raw server setup: the element-count guard cannot be bypassed ----------
-// This protocol only ever sends a Raw server setup. A non-Raw or unset
-// data-structure oneof has `getRaw()` undefined, so its declared element count is a
-// benign 0 that slips past the bound, then reaches the reveal-intersection path as a
-// cryptic library error. The participant instead rejects a non-Raw setup with a
-// clean protocol abort, fail-closed regardless of the bound.
-
-// A well-formed server setup with no data structure set: its `getRaw()` is
-// undefined, the generic non-Raw case the guard rejects.
-function nonRawServerSetupBytes(): Uint8Array {
-  return new psiLibrary.serverSetup().serializeBinary();
-}
-
-test("computeValueMatches rejects a non-Raw server setup", async () => {
-  // Single-pass receiver boundary: UNBOUNDED bounds, so it is the Raw
-  // check -- not the element-count bound -- that fires.
-  const receiver = new PSIParticipant(
-    "receiver",
-    psiLibrary,
-    { role: "joiner", verbose: 0 },
-    UNBOUNDED_PSI_ELEMENTS,
-  );
-  const response = new psiLibrary.response().serializeBinary();
-  const refused = await receiver
-    .computeValueMatches(nonRawServerSetupBytes(), response)
-    .then(
-      () => undefined,
-      (err: unknown) => err as Error,
-    );
-  // The guard's own diagnosis stands as the top line: the frame deserialized,
-  // and it is the structure it deserialized to that the engine refused, so the
-  // decode boundary raises it unchanged (see psi/psiBinaryFrame.ts).
-  expect(refused?.message).toMatch(/server setup is not a Raw data structure/);
-  expect(refused?.message).not.toMatch(/failed to decode/);
-});
-
-test("cascade identifyIntersection (joiner) rejects a non-Raw server setup frame", async () => {
-  const [serverConn, clientConn] = createMessagePipe();
-  const joiner = new PSIParticipant(
-    "joiner",
-    psiLibrary,
-    { role: "joiner", verbose: 0 },
-    UNBOUNDED_PSI_ELEMENTS,
-  );
-  const run = joiner.identifyIntersection(
-    corruptNthReceive(clientConn, 1, asOnePsiSetPart(nonRawServerSetupBytes())),
-    ["Carol"],
-  );
-  await serverConn.send(new Uint8Array([0]));
-  const refused = await run.then(
-    () => undefined,
-    (err: unknown) => err as Error,
-  );
-  expect(refused?.message).toMatch(/server setup is not a Raw data structure/);
-  expect(refused?.message).not.toMatch(/failed to decode/);
 });

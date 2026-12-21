@@ -4,10 +4,9 @@ import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// The vendored @openmined/psi.js fork declares two runtime dependencies:
-// google-protobuf, whose jspb runtime backs the psi_pb wire types and whose
-// package the shipped type declarations import, and node-gyp-build, which
-// psi_native_node.js requires to resolve a prebuild. Upstream additionally
+// The vendored @openmined/psi.js fork declares one runtime dependency,
+// node-gyp-build, which psi_native_node.js requires to resolve a prebuild; its
+// sets are packed bytes, with no protobuf runtime. Upstream additionally
 // miscategorises a gRPC / protoc codegen set as runtime dependencies; engine/
 // holds those as devDependencies, so they stay out of every Alcove install.
 // These assertions stand in for the "Alcove loads no gRPC and no proto codegen
@@ -90,7 +89,7 @@ describe("vendored @openmined/psi.js dependency surface", () => {
 
   it("declares only the runtime dependencies its entry points load", () => {
     const declared = Object.keys(lock.packages[VENDORED]?.dependencies ?? {});
-    expect(declared.sort()).toEqual(["google-protobuf", "node-gyp-build"]);
+    expect(declared.sort()).toEqual(["node-gyp-build"]);
   });
 
   it("pulls no gRPC or proto-codegen package into the tree", () => {

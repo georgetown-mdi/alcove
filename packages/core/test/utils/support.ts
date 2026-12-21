@@ -3,7 +3,7 @@
 // prepared exchange over first-name terms, the in-memory file transport, and
 // the invitation token encoding below its schema check.
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { PsiElementBounds } from "../../src/psi/singlePassSizing";
 import { FrameSizeExceededError } from "../../src/errors";
@@ -51,7 +51,7 @@ export type Party = "starter" | "joiner";
  * a test passes real ones.
  */
 export function makeParticipant(
-  library: PSILibrary,
+  library: PackedEngine,
   role: Party,
   elementBounds: PsiElementBounds = UNBOUNDED_PSI_ELEMENTS,
 ): PSIParticipant {
@@ -86,7 +86,7 @@ export function deviatingInbound(
 
 /** What {@link runCascade} drives. */
 export interface CascadeRunOptions {
-  readonly library: PSILibrary;
+  readonly library: PackedEngine;
   readonly starterKeys: ReadonlyArray<Column>;
   readonly joinerKeys: ReadonlyArray<Column>;
   /** The starter's cardinality, default one-to-one; the joiner runs its mirror. */

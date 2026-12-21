@@ -34,7 +34,6 @@ import {
 } from "../../src/partnerAbortFrame";
 import { PSIParticipant } from "../../src/psi/participant";
 import { failureCauseOf, failureCauseSentence } from "../../src/failureCause";
-import { serializeSetup } from "../../src/psi/psiChunks";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine";
 import {
   partnerSetOverCeilingMessage,
@@ -48,6 +47,11 @@ import {
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
 import { readPartFrame } from "../utils/matchedListPartFrames";
 
+import type {
+  PackedEngine,
+  PackedKey,
+  PackedMatch,
+} from "@openmined/psi.js/packed";
 import type { MessageConnection } from "../../src/connection/messageConnection";
 import type { PsiElementBounds } from "../../src/psi/singlePassSizing";
 
@@ -159,7 +163,7 @@ test("a set declaring more bytes than the bound admits is refused at its first p
   await expect(receiveAfter([huge], psiSetByteBound(10))).rejects.toThrow(
     new PartnerProtocolRefusalError(
       "client protocol error: inbound PSI serverSetup declares " +
-        "4611686018427387904 bytes, over the 356 the agreed record counts admit",
+        "4611686018427387904 bytes, over the 490 the agreed record counts admit",
     ),
   );
 });
@@ -322,10 +326,11 @@ test("a part fills the transport's bound to the byte", () => {
   ).toThrow(/leaves no room for a PSI set part/);
 });
 
-test("at the real bounds, the largest set the decode admits goes in two message files or three WebRTC messages", () => {
+test("at the real bounds, the largest set the decode admits goes in two message files or four WebRTC messages", () => {
   const [raw] = createMessagePipe();
   const largestSet = psiSetByteBound(Number.POSITIVE_INFINITY);
-  expect(largestSet).toBe(MAX_PSI_DECODE_ELEMENTS * 35 + 6);
+  expect(largestSet).toBe(MAX_PSI_DECODE_ELEMENTS * PSI_ELEMENT_BYTES);
+  expect(largestSet).toBe(822_083_584);
 
   const fileSync = psiSetPartPayloadBytes({
     ...withBounds(raw, { fileSync: MAX_FRAME_SIZE_BYTES }),
@@ -338,7 +343,7 @@ test("at the real bounds, the largest set the decode admits goes in two message 
     withBounds(raw, { webRtc: MAX_WEBRTC_FRAME_BYTES }),
   );
   expect(webRtc).toBe(267_532_665);
-  expect(Math.ceil(largestSet / webRtc)).toBe(3);
+  expect(Math.ceil(largestSet / webRtc)).toBe(4);
 
   const wrappedWebRtc = psiSetPartPayloadBytes({
     ...withBounds(raw, { webRtc: MAX_WEBRTC_FRAME_BYTES }),
@@ -346,7 +351,7 @@ test("at the real bounds, the largest set the decode admits goes in two message 
   });
   expect(AEAD_ENVELOPE_OVERHEAD_BYTES).toBe(30);
   expect(wrappedWebRtc).toBe(267_532_635);
-  expect(Math.ceil(largestSet / wrappedWebRtc)).toBe(3);
+  expect(Math.ceil(largestSet / wrappedWebRtc)).toBe(4);
 
   // Under the chunked envelope the overhead grows with the frame, 16 bytes a
   // chunk of 2^24, and is taken at the bound.
@@ -364,7 +369,7 @@ test("at the real bounds, the largest set the decode admits goes in two message 
     outboundFrameOverheadBytes: chunked,
   });
   expect(chunkedWebRtc).toBe(267_532_399);
-  expect(Math.ceil(largestSet / chunkedWebRtc)).toBe(3);
+  expect(Math.ceil(largestSet / chunkedWebRtc)).toBe(4);
 });
 
 test("under the chunked envelope a part's frame, its envelope taken at its own size, fits the bound", () => {
@@ -624,14 +629,7 @@ test("a round refuses a setup out of ascending order at the part that shows it, 
   );
   const { setup } = await engine.createServerSetup(values(100, "s"));
   engine.dispose();
-  const elements = [
-    ...psiLibrary.serverSetup
-      .deserializeBinary(setup)
-      .getRaw()!
-      .getEncryptedElementsList_asU8(),
-  ];
-  [elements[10], elements[11]] = [elements[11]!, elements[10]!];
-  const parts = partsOf(serializeSetup(psiLibrary, elements), 1000);
+  const parts = partsOf(withElementsSwapped(setup, 10), 1000);
   expect(parts.length).toBeGreaterThan(2);
 
   // Only the first part is sent: the elements it swaps lie inside it.
@@ -644,69 +642,105 @@ test("a round refuses a setup out of ascending order at the part that shows it, 
   expect(request).not.toHaveBeenCalled();
 });
 
-// A Raw setup of five ascending full-length elements, then one of one byte,
-// in two parts: the first holds only full-length elements, the second the
-// short one.
-function setupWithShortElementInSecondPart(): Array<Uint8Array> {
-  const setup = serializeSetup(psiLibrary, [
-    ...Array.from({ length: 5 }, (_, index) =>
-      new Uint8Array(PSI_ELEMENT_BYTES).fill(index + 1),
-    ),
-    Uint8Array.of(9),
-  ]);
-  const parts = partsOf(setup, 140);
-  expect(parts).toHaveLength(2);
-  return parts;
+// `setup` with its elements at `index` and `index + 1` swapped, so it is not
+// in ascending order there.
+function withElementsSwapped(setup: Uint8Array, index: number): Uint8Array {
+  const at = (element: number) =>
+    setup.subarray(
+      element * PSI_ELEMENT_BYTES,
+      (element + 1) * PSI_ELEMENT_BYTES,
+    );
+  const swapped = setup.slice();
+  swapped.set(at(index + 1), index * PSI_ELEMENT_BYTES);
+  swapped.set(at(index), (index + 1) * PSI_ELEMENT_BYTES);
+  return swapped;
 }
 
-test("a round refuses a setup at the part holding an element of another length, before that part reaches the engine", async () => {
+test("a round refuses a setup not a whole number of elements at its first part, before any part reaches the engine", async () => {
   const pieces = vi.spyOn(
     InProcessPsiEngine.prototype,
     "receiveServerSetupPiece",
   );
+  // Five ascending full-length elements and one byte, in two parts.
+  const setup = new Uint8Array(5 * PSI_ELEMENT_BYTES + 1);
+  for (let index = 0; index < 5; index += 1)
+    setup.fill(
+      index + 1,
+      index * PSI_ELEMENT_BYTES,
+      (index + 1) * PSI_ELEMENT_BYTES,
+    );
+  const parts = partsOf(setup, 140);
+  expect(parts).toHaveLength(2);
   const ended = await joinerFed(UNBOUNDED_PSI_ELEMENTS, async (starter) => {
-    for (const part of setupWithShortElementInSecondPart())
-      await starter.send(part);
+    for (const part of parts) await starter.send(part);
   });
   expect(ended).toBeInstanceOf(ProtocolRefusalError);
   expect((ended as Error).message).toBe(
     "client protocol error: malformed inbound PSI serverSetup frame",
   );
-  expect(pieces).toHaveBeenCalledTimes(1);
+  expect(pieces).not.toHaveBeenCalled();
 });
+
+// `library` with every match its keys create counted as created and deleted.
+function countingMatches(
+  library: PackedEngine,
+  matches: { created: number; deleted: number },
+): PackedEngine {
+  const counted = (match: PackedMatch): PackedMatch => ({
+    addSetupPiece: (bytes, length) => match.addSetupPiece(bytes, length),
+    sealSetup: () => match.sealSetup(),
+    matchResponsePiece: (bytes, length, progress) =>
+      match.matchResponsePiece(bytes, length, progress),
+    finish: (progress) => match.finish(progress),
+    copyMatches: (response, setup) => match.copyMatches(response, setup),
+    delete: () => {
+      matches.deleted += 1;
+      match.delete();
+    },
+  });
+  const counting = (key: PackedKey): PackedKey => ({
+    exportBytes: () => key.exportBytes(),
+    maskValues: (values, offsets, out, options) =>
+      key.maskValues(values, offsets, out, options),
+    reMaskPoints: (points, out, options) =>
+      key.reMaskPoints(points, out, options),
+    createMatch: (options) => {
+      const match = key.createMatch(options);
+      matches.created += 1;
+      return counted(match);
+    },
+    delete: () => key.delete(),
+  });
+  return {
+    backend: library.backend,
+    allocateBytes: (length) => library.allocateBytes(length),
+    allocateIndices: (length) => library.allocateIndices(length),
+    generateKey: (suite) => counting(library.generateKey(suite)),
+    keyFromBytes: (suite, key) => counting(library.keyFromBytes(suite, key)),
+    sortPoints: (suite, points, permutation) =>
+      library.sortPoints(suite, points, permutation),
+  };
+}
 
 test.each([
   ["an abort in place of its next part", "abort"],
-  ["its next part holding an element of another length", "short-element"],
+  ["its next part out of ascending order", "not-ascending"],
 ] as const)(
   "a setup refused at %s after a part reached the engine leaves no live partial match",
   async (_label, refusal) => {
     const matches = { created: 0, deleted: 0 };
-    const clients = psiLibrary.client!;
-    const counting: typeof psiLibrary = {
-      ...psiLibrary,
-      client: {
-        ...clients,
-        createWithNewKey: (reveal) => {
-          const client = clients.createWithNewKey(reveal);
-          return {
-            ...client,
-            createMatch: () => {
-              const match = client.createMatch();
-              matches.created += 1;
-              return {
-                ...match,
-                delete: () => {
-                  matches.deleted += 1;
-                  match.delete();
-                },
-              };
-            },
-          };
-        },
-      },
-    };
-    const parts = setupWithShortElementInSecondPart();
+    const counting = countingMatches(psiLibrary, matches);
+    const engine = new InProcessPsiEngine(
+      psiLibrary,
+      "starter",
+      "server",
+      "identifier-revealing",
+    );
+    const { setup } = await engine.createServerSetup(values(100, "s"));
+    engine.dispose();
+    // Elements 25 and 26 lie in the second part.
+    const parts = partsOf(withElementsSwapped(setup, 25), 1000);
+    expect(parts.length).toBeGreaterThan(2);
     const [a, b] = createMessagePipe();
     const joiner = new PSIParticipant(
       "client",

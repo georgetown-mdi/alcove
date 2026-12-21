@@ -991,7 +991,7 @@ test("singlePassReplyByteCap weights the sender heavier and charges the ragged t
     recordCount,
   });
   expect(singlePassReplyByteCap(2, size(10, 2), size(5, 2))).toBe(
-    (40 + 4) * (2 * 10) + 40 * (2 * 5) + 4 * (2 * 10) + 256,
+    (54 + 4) * (2 * 10) + 54 * (2 * 5) + 4 * (2 * 10) + 256,
   );
   // The two arguments are NOT interchangeable: the sender includes the index
   // table (+4/slot), so swapping the sender and receiver sizes changes the
@@ -1009,10 +1009,10 @@ test("singlePassReplyByteCap weights the sender heavier and charges the ragged t
   // receiver's own width adds nothing beyond its slots, since it ships no index
   // table.
   expect(singlePassReplyByteCap(1, size(10, 20), size(5, 1))).toBe(
-    (40 + 4) * (20 * 10) + 40 * (1 * 5) + 4 * (1 * 10) + 256,
+    (54 + 4) * (20 * 10) + 54 * (1 * 5) + 4 * (1 * 10) + 256,
   );
   expect(singlePassReplyByteCap(1, size(10, 1), size(5, 20))).toBe(
-    (40 + 4) * (1 * 10) + 40 * (20 * 5) + 4 * (1 * 10) + 256,
+    (54 + 4) * (1 * 10) + 54 * (20 * 5) + 4 * (1 * 10) + 256,
   );
   // At the same slot budget, a narrow sender's cap exceeds a wider one's: its
   // slots are spread over more records, so its cells cost the same while its
@@ -1087,7 +1087,7 @@ test("the single-pass receiver read gate is bounded to the derived reply cap", a
       receiverSize,
       singlePassRequestByteCap(receiverSize),
     ) + 10,
-    singlePassReplyByteCap(keyCount, senderSize, receiverSize, 3 * 35 + 2) + 10,
+    singlePassReplyByteCap(keyCount, senderSize, receiverSize, 3 * 49) + 10,
   ]);
   resolveReceive?.(
     encodeSinglePassReply(new Uint8Array(), new Uint8Array(), partnerRows, [0]),
@@ -1221,7 +1221,7 @@ test("the single-pass sender holds the request to the cap the counts derive, bef
     effectiveKeyCount: 1,
     recordCount: partnerRows,
   });
-  expect(requestCap).toBe(35 * partnerRows + 2);
+  expect(requestCap).toBe(49 * partnerRows);
   expect(requestCap).toBeGreaterThan(MAX_ABORT_FRAME_AFTER_TERMS_BYTES);
   const events: Array<string> = [];
   const partner = makeParticipant(psiLibrary, "joiner");

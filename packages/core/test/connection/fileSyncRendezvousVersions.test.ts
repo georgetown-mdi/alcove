@@ -153,6 +153,41 @@ describe("a pair sharing a version selects the highest one", () => {
   });
 });
 
+describe("this build against a protocol-version-1 build", () => {
+  test.each([
+    ["this build holds the lower id", true],
+    ["the version-1 build holds the lower id", false],
+  ])("%s: both refuse at the rendezvous", async (_ids, thisFirst) => {
+    expect(PROTOCOL_VERSION).toBe(2);
+    const versionOne: HelloVersions = { protocol: [1], envelope: [1, 2] };
+    const { connA, connB, files } = makeRendezvousPair(
+      thisFirst ? ID_LOW : ID_HIGH,
+      LOCKLESS,
+      thisFirst ? ID_HIGH : ID_LOW,
+      LOCKLESS,
+    );
+    const results = await Promise.allSettled([
+      connA.synchronize({ selectVersions: true }),
+      connB.synchronize({ selectVersions: true, offeredVersions: versionOne }),
+    ]);
+    const [thisBuild, older] = results.map((result) => {
+      expect(result.status).toBe("rejected");
+      const reason = (result as PromiseRejectedResult).reason as unknown;
+      expect(reason).toBeInstanceOf(PartnerProtocolRefusalError);
+      return reason as PartnerProtocolRefusalError;
+    }) as [PartnerProtocolRefusalError, PartnerProtocolRefusalError];
+    expect(thisBuild.olderVersion).toBe("partner");
+    expect(thisBuild.message).toMatch(
+      /; the partner runs the older version and must update$/,
+    );
+    expect(older.olderVersion).toBe("this-party");
+    const names = [...files.keys()];
+    expect(
+      names.filter((n) => /-\d+\.json$/.test(n) && !n.includes("-hello-")),
+    ).toEqual([]);
+  });
+});
+
 describe("a pair sharing no version stops at the rendezvous on both sides", () => {
   test.each([
     ["lock, concurrent", {}],
