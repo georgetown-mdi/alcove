@@ -24,13 +24,13 @@
     "@alcove/core": "file:../../packages/core",
     "@alcove/peerjs-broker": "file:../../packages/peerjs-broker",
     "@alcove/websocket-relay": "file:../../packages/websocket-relay",
-    "ws": "^8.23.2"
+    "ws": "^8.23.3"
   },
   "devDependencies": {
-    "@rollup/plugin-commonjs": "^29.1.1",
+    "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-node-resolve": "^16.1.0",
     "@types/ws": "^8.18.2",
-    "rollup": "^4.70.2",
+    "rollup": "^4.71.0",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
