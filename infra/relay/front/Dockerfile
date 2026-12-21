@@ -7,4 +7,4 @@
 # multi-arch index digest; the docker ecosystem entry for /infra/relay/front in
 # .github/dependabot.yml raises a bump. The front uses nginx's stream module
 # with ssl_preread, which install.sh's `nginx -t` in this image requires.
-FROM docker.io/library/nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+FROM docker.io/library/nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
