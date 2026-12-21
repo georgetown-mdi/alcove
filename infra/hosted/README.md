@@ -43,8 +43,7 @@ Nothing this root reads or writes as a secret is in the repository:
 
   Creating a record needed DNS Edit, and creating a Pages project and adding its domain needed Cloudflare Pages Edit, both measured on the first site apply (2026-10-12); changing a zone setting needs Zone Settings Edit. A token's policy shows only in the Cloudflare dashboard: a read through the token succeeds whatever Edit it lacks, and an apply missing one fails with `403` partway, after creating what it could (2026-10-22). Without Zone Settings Read, the zone-setting imports fail with `403`. The permission list `GET /zones` returns is the account member's, not the token's, so it does not show what the token holds.
 
-Neither token above goes to the relay host, and no Cloudflare token exists for it. The host renews by ACME TLS-ALPN-01, which its 443 front passes to the ACME client, so it holds no Cloudflare credential and writes no DNS record ([infra/relay/README.md](../relay/README.md#certificates)). It moved from DNS-01 on 2026-12-21, and its DNS token was deleted then.
-
+Neither token above goes to the relay host, and no Cloudflare token exists for it. The host renews by ACME TLS-ALPN-01, which its 443 front passes to the ACME client, so it holds no Cloudflare credential and writes no DNS record ([infra/relay/README.md](../relay/README.md#certificates)).
 The relay host's names (`dns_only_names`, whose address records this root does not declare) must stay unproxied, since the authority validates each on 443 at the name's address.
 
 `.gitignore` in this directory keeps `.terraform/`, state, plan files, tfvars and `backend.hcl` out of a commit. Commit `.terraform.lock.hcl`, which `tofu init` writes: it pins the provider builds a later run installs.

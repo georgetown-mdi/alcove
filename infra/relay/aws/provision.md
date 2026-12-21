@@ -39,8 +39,7 @@ What the install depends on:
   name serves as the TURN realm, the certificate subject, and the host in the
   `turns:` URL a partner is given. The host renews by TLS-ALPN-01 and holds
   no DNS credential, and no DNS token exists for the relay
-  ([Certificates](../README.md#certificates)). A forced issuance of all four
-  names against Let's Encrypt's staging directory passed there on 2026-12-21.
+  ([Certificates](../README.md#certificates)).
 
 ## Ports
 
