@@ -427,7 +427,10 @@ describe("alcove check --relay", () => {
 
   test.each([
     ["name-not-resolved", "its host name did not resolve"],
-    ["no-answer", "its socket opened and closed, or the bound ran out"],
+    [
+      "no-answer",
+      "its socket opened and closed, or the bound ran out after it opened",
+    ],
   ] as const)(
     "remedies the invitation's WebSocket relay not reached with %s (%s) by asking the partner",
     async (failure, _what) => {

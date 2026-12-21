@@ -50,9 +50,10 @@ export type WebSocketRelayAnswer =
   | {
       outcome: "not_reached";
       /**
-       * Why: the socket never opened to a resolved host (`no-connection`), the
-       * host name did not resolve (`name-not-resolved`), or the socket opened
-       * and closed, or the bound ran out, with no answer (`no-answer`).
+       * Why: no socket opened to a resolved host, including the bound running
+       * out before any opened (`no-connection`), the host name did not resolve
+       * (`name-not-resolved`), or a socket opened and then closed, or opened
+       * and the bound ran out, with no answer (`no-answer`).
        */
       failure: UnreachableFailure;
       /** The run has environment proxying on, so no certificate was checked. */
@@ -191,6 +192,7 @@ export function askWebSocketRelay(
     const lastClose = new Map<number, number>();
     const expiredOnce = new Set<number>();
     let concluded = false;
+    let anySocketOpened = false;
 
     function conclude(): boolean {
       if (concluded) return false;
@@ -206,7 +208,7 @@ export function askWebSocketRelay(
     function onAbort(): void {
       answer({
         outcome: "not_reached",
-        failure: "no-answer",
+        failure: anySocketOpened ? "no-answer" : "no-connection",
         certificateNotChecked: false,
       });
     }
@@ -260,6 +262,7 @@ export function askWebSocketRelay(
           let opened = false;
           socket.addEventListener("open", () => {
             opened = true;
+            anySocketOpened = true;
           });
           socket.addEventListener("close", (event: CloseEvent) =>
             onSocketClose(index, event.code, opened),

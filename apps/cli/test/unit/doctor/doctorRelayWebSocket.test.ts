@@ -419,7 +419,26 @@ describe("asking one WebSocket relay", () => {
     expect(probed).toEqual([]);
   });
 
-  test("a relay that has not answered when the bound expires is not reached, and every socket is closed", async () => {
+  test("a bound that expires before any socket opened is not reached for no connection, with no lookup or certificate check", async () => {
+    const { sockets, probed, looked, options } = harness();
+    const bound = new AbortController();
+    const asking = askWebSocketRelay(await relayDial(), bound.signal, options);
+    const [first, second] = await dialed(sockets, 2);
+
+    bound.abort();
+
+    await expect(asking).resolves.toEqual({
+      outcome: "not_reached",
+      failure: "no-connection",
+      certificateNotChecked: false,
+    });
+    expect(looked).toEqual([]);
+    expect(probed).toEqual([]);
+    expect(first!.closeCalls).toEqual([1000]);
+    expect(second!.closeCalls).toEqual([1000]);
+  });
+
+  test("a relay that has not answered when the bound expires after a socket opened is not reached, and every socket is closed", async () => {
     const { sockets, options } = harness();
     const bound = new AbortController();
     const asking = askWebSocketRelay(await relayDial(), bound.signal, options);
