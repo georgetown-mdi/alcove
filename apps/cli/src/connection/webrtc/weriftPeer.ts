@@ -1887,7 +1887,7 @@ class Negotiation {
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === "failed") {
         this.pathFailed("connection-failed");
-        void this.failWithIceDiagnosis(
+        void this.pathNotFormed(
           "the peer connection failed before the data channel opened; no " +
             "network path between the two parties could be established",
         );
@@ -2003,16 +2003,25 @@ class Negotiation {
 
   /**
    * The channel has not opened within the channel-open budget of the
-   * partner's description. On the wait's last attempt that fails the wait;
-   * on any other the diagnosis is logged and the next attempt starts, so a
-   * long wait does not end on one negotiation that found no path.
+   * partner's description.
    */
   private async channelOpenBudgetSpent(): Promise<void> {
-    const summary =
-      `the data channel did not open within ` +
-      `${budgetSeconds(this.options.channelOpenTimeoutMs)} after the ` +
-      "exchange partner's session description arrived";
     this.pathFailed("channel-not-opened");
+    await this.pathNotFormed(
+      `the data channel did not open within ` +
+        `${budgetSeconds(this.options.channelOpenTimeoutMs)} after the ` +
+        "exchange partner's session description arrived",
+    );
+  }
+
+  /**
+   * Both parties are present and no path formed, whether the channel-open
+   * budget ran out or the peer connection reported `failed`. On the wait's
+   * last attempt that fails the wait; on any other the diagnosis is logged and
+   * the next attempt starts, so a long wait does not end on one negotiation
+   * that found no path.
+   */
+  private async pathNotFormed(summary: string): Promise<void> {
     if (this.plan?.finalAttempt !== false) {
       await this.failWithIceDiagnosis(summary);
       return;
