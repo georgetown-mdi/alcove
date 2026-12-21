@@ -88,6 +88,7 @@ vi.mock("../../../src/util/atSignRefs", async () => {
   };
 });
 
+import { buildCli } from "../../../src/cliParser";
 import {
   NO_RUN_NO_EFFECT,
   handler as acceptHandler,
@@ -1904,6 +1905,71 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           runOnlineBootstrapMock.mock.calls[0][0].acceptorSigning?.persist
             .identityFilePath,
         ).toBe(configured);
+      },
+    );
+
+    test.skipIf(process.platform === "win32").each([
+      ["a dollar sign", "id$(touch PWNED).json"],
+      ["a backtick", "id`touch PWNED`.json"],
+      ["a double quote", 'say "hi".json'],
+      ["a backslash", "back\\slash.json"],
+    ])(
+      "--identity-file over a configuration naming another file prints the config set command, which reaches a shell whole for a path with %s",
+      async (_case, name) => {
+        const input = writeInput();
+        const options = await keptSigningConfiguration(
+          input,
+          await writeSigningIdentity(),
+        );
+        const flagged = await writeSigningIdentity(
+          "Agency B",
+          path.join(dir, name),
+        );
+        const stderr = await runHandler(
+          keptArgv(
+            options,
+            await encodeInvitation(signingToken(undefined, [REQUESTED])),
+            input,
+            { "identity-file": flagged },
+          ),
+        );
+        expect(stderr).toContain(
+          "To sign with the identity --identity-file names instead, run " +
+            "this once it finishes:\n" +
+            `  alcove config set --config-file ${pathAsShellWord(options.configFile)} ` +
+            `--identity-file ${pathAsShellWord(flagged)}\n`,
+        );
+        const line = (stderr.match(/^ {2}alcove config set .*$/m) ?? [""])[0];
+        const args = execFileSync(
+          "sh",
+          [
+            "-c",
+            `printf '%s\\n' ${line.trim().slice("alcove config set ".length)}`,
+          ],
+          { encoding: "utf8", cwd: dir },
+        );
+        expect(args).toBe(
+          `--config-file\n${options.configFile}\n--identity-file\n${flagged}\n`,
+        );
+        expect(fs.existsSync(path.join(dir, "PWNED"))).toBe(false);
+        const exit = captureProcessExit();
+        const stdio = captureStdio();
+        try {
+          await buildCli([
+            "config",
+            "set",
+            ...args.split("\n").slice(0, -1),
+          ]).parseAsync();
+        } finally {
+          stdio.restore();
+          exit.mockRestore();
+        }
+        const written = (
+          YAML.parse(fs.readFileSync(options.configFile, "utf8")) as {
+            signing: { identity_file: string };
+          }
+        ).signing.identity_file;
+        expect(path.resolve(dir, written)).toBe(flagged);
       },
     );
 

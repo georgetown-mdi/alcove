@@ -2489,7 +2489,10 @@ async function acceptSigningIdentity(params: {
       "--identity-file has no effect on this acceptance: the existing " +
         `configuration at ${shownPath(configPath)} names another signing ` +
         `identity file, ${shownPath(keptIdentityFile)}, which it keeps. To ` +
-        "use another, edit signing.identity_file in the file.",
+        "sign with the identity --identity-file names instead, run this " +
+        "once it finishes:\n" +
+        `  alcove config set${configFileArgument(configPath)} ` +
+        `--identity-file ${shownCommandArgument(identityFile)}`,
     );
     return undefined;
   }
