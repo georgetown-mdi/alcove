@@ -1882,7 +1882,7 @@ describe("alcove accept over a kept configuration and its key file", () => {
       expect(exitCalls).toEqual([[64]]);
       expect(stderr).toContain(
         `no signing identity file is at ${named} (which resolves to ` +
-          `${path.join(dir, "absent.json")}), the path --identity-file names`,
+          `${path.join(fs.realpathSync(dir), "absent.json")}), the path --identity-file names`,
       );
       expect(runExchangeMock).not.toHaveBeenCalled();
     });

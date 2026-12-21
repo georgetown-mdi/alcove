@@ -274,8 +274,9 @@ export function namedIdentityFile(
   typed: string,
   resolved: string | undefined,
 ): MessageWithOperatorText {
+  const expanded = expandTilde(typed);
   return resolved === undefined ||
-    resolved === (path.isAbsolute(typed) ? typed : path.resolve(typed))
+    resolved === (path.isAbsolute(expanded) ? expanded : path.resolve(expanded))
     ? messageWithOperatorText`${operatorSuppliedText(typed)}`
     : messageWithOperatorText`${operatorSuppliedText(typed)} (which resolves to ${operatorSuppliedText(resolved)})`;
 }

@@ -1556,7 +1556,7 @@ describe("handler", () => {
       });
       expect(exits).toEqual([64]);
       expect(stderr).toContain(
-        `which resolves to ${join(folder, "absent.json")}`,
+        `which resolves to ${join(fs.realpathSync(folder), "absent.json")}`,
       );
     });
 

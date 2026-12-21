@@ -90,7 +90,9 @@ test("a missing --identity-file named through a missing folder is refused naming
       given,
       read: { kind: "missing" },
     }),
-  ).toThrow(`which resolves to ${path.join(dir, "absent.json")}`);
+  ).toThrow(
+    `which resolves to ${path.join(fs.realpathSync(dir), "absent.json")}`,
+  );
 });
 
 test("the identity a configuration names through a missing folder is read where it resolves", async () => {
