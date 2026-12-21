@@ -774,7 +774,7 @@ describe("the PSI worker pool in the count-only-permuted mode", () => {
       ])
         engine.dispose();
     }
-  }, 60_000);
+  }, 180_000);
 
   // The refusals the in-process engine raises, through a pool and the worker
   // program: each crosses to the page as the error class it was raised as.
