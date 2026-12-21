@@ -824,8 +824,9 @@ session finishes, so a long-lived session is not counted until it closes.
 
 **Egress alarm, proposed: a CloudWatch alarm on the instance's `NetworkOut`
 sum over one hour above 5 GB, notifying the relay owner through an SNS topic.**
-The threshold is a little over the largest exchange above (4.5 GB),
-so one exchange does not trip it and two concurrent ones do. At `total-quota`
+The threshold is a little over the PSI traffic of the largest exchange above (4.5 GB),
+which leaves out relay framing and the lists of matched records, so the largest
+exchange can trip it on its own and two concurrent ones do. At `total-quota`
 40 and 2,000,000 bytes a second an allocation, the most the
 relay forwards is 80 MB a second, about 288 GB an hour, which trips it within
 the first period.

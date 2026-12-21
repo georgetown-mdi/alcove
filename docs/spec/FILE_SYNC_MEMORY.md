@@ -156,7 +156,7 @@ A single-pass party therefore moves the partner's frame to the PSI worker rather
 
 Over WebRTC, and in every cascade and count-only round, a frame is copied to the worker. A frame posted as a view copies the view's whole buffer, so a reply in one frame copies the frame once for its setup and again for its response.
 
-Measured 2026-11-07 in the development container (aarch64 Linux, Node v26.13.0, the native library). A `WorkerPsiEngine` over a `worker_threads` worker running core's worker, driven through the participant's own calls, took a frame built in another process, written to a file and read whole, laid out as a decrypted version-2 envelope. The resident set was sampled every 10 ms from a baseline taken after a forced collection with the frame already held. Each figure is the peak beyond the frame, over the frame's size:
+Measured 2026-11-07 in the development container (aarch64 Linux, Node v26.13.0, the native library), on the P-256 engine's encoded request, before a set became packed P-384 points. A `WorkerPsiEngine` over a `worker_threads` worker running core's worker, driven through the participant's own calls, took a frame built in another process, written to a file and read whole, laid out as a decrypted version-2 envelope. The resident set was sampled every 10 ms from a baseline taken after a forced collection with the frame already held. Each figure is the peak beyond the frame, over the frame's size:
 
 | Frame | Copied | Handed over |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ Each reply answered a request of 1,000 elements, so the frame is almost all setu
 
 A single-pass sender answers the partner's request in one engine call, `processClientRequest`, which decodes the request, masks every element and builds the response. The terms-exchange check charges that call at `handedOverRequest` over file-sync and `copiedRequest` over WebRTC, each the largest figure below rounded up to a tenth.
 
-Measured 2026-11-08 in the development container (aarch64 Linux, 10 CPUs, 23 GB shared with other work, Node v26.13.0), on the native library at four sizes and on the WebAssembly library at two, one run each:
+Measured 2026-11-08 in the development container (aarch64 Linux, 10 CPUs, 23 GB shared with other work, Node v26.13.0), on the P-256 engine's encoded request, before a set became packed P-384 points, on the native library at four sizes and on the WebAssembly library at two, one run each:
 
 - **The engine.** A `WorkerPsiEngine` over a `worker_threads` worker that serves core's engine as the command line's worker does (`servePsiWorker`, with the engine options for its library). The worker first created a setup of 1,000 values, as a sender does before it reads the request.
 - **The frame.** A request a joiner's engine built in another process, written to a file and read whole into a buffer of its own, then handed over to the worker as over file-sync, or copied to it as over WebRTC.
