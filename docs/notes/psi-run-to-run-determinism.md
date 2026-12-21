@@ -210,7 +210,7 @@ Hold the role fixed for the exchange, from an attribute both parties hold for ev
 That removes sources 1 to 4 from run to run, though not from a comparison between the two possible assignments.
 - Disclosure: none; the counts are still exchanged for the bounds that read them.
 - Traffic: the work minimization is given up.
-  Where the fixed assignment is the heavier one, the cost is the spec's gap, up to about `35 * (D_large - D_small)` bytes per cascade round plus the matching curve operations
+  Where the fixed assignment is the heavier one, the cost is the spec's gap, up to about `49 * (D_large - D_small)` bytes per cascade round plus the matching curve operations
   ([The two strategies' cost terms](../spec/PROTOCOL.md#role-resolution-and-work-minimization)).
 - Other cost: whether every channel keeps such an attribute for the life of an exchange is unverified here.
 

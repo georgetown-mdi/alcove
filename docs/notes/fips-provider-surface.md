@@ -94,7 +94,7 @@ Engagement is necessary but not sufficient: a provider only covers operations th
 | `getRandomValues` (`utils/crypto.ts`) | WebCrypto | Yes |
 | P-256 ECDH key agreement (`kex.ts`) | WebCrypto `crypto.subtle` | Yes -- `ECDH` is listed under a fips-only configuration on every measured build, and the P-256 `deriveBits` call is a gating leg of the variant image's engagement probe |
 | ECDSA P-256 with SHA-256 keygen/sign/verify (`signingKeys.ts`, `signingIdentity.ts`, `signedReceipt.ts`) | WebCrypto `crypto.subtle` | Yes -- `ECDSA` is listed under a fips-only configuration on every measured build; no leg of the variant image's engagement probe covers it, so nothing here is a measured dispatch |
-| PSI masking, P-256 (`psiEngine.ts`) | BoringSSL inside the vendored `@openmined/psi.js` (WASM, or the native addon) | **No, and not reachable in principle** -- an OpenSSL provider cannot cover a different crypto library |
+| PSI masking, P-384 (`psiEngine.ts`) | BoringSSL inside the vendored `@openmined/psi.js` (WASM, or the native addon) | **No, and not reachable in principle** -- an OpenSSL provider cannot cover a different crypto library |
 | SFTP transport crypto (`ssh2` via `connection/ssh2SftpAdapter.ts`) | `node:crypto`, not WebCrypto | Yes -- measured dispatched (see below) |
 
 The last row needed its own measurement, because "WebCrypto engages" says nothing about `node:crypto`. It does dispatch through the provider: MD5 fails under a fips-only configuration on both builds, and `generateKeyPairSync('x25519')` fails under 3.5.7 while succeeding under 3.0.21 -- independently reproducing the question-1 answer through a completely different API surface.
