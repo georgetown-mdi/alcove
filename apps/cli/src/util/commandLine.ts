@@ -54,11 +54,11 @@ export function wholeCommandArgument(raw: string): string {
 }
 
 /**
- * ` --config-file PATH` for a command line a message prints, where
+ * ` --config-file=PATH` for a command line a message prints, where
  * `configPath` is not the default; empty where it is.
  */
 export function configFileArgument(configPath: string): string {
   return configPath === DEFAULT_CONFIG_PATH
     ? ""
-    : ` --config-file ${shownCommandArgument(configPath)}`;
+    : ` --config-file=${shownCommandArgument(configPath)}`;
 }

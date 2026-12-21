@@ -51,6 +51,7 @@ import {
   warnConnectionPerPollShortInterval,
   warnLowPollingFrequency,
 } from "../optionDefinitions";
+import { warnOnIdentityDivergence } from "../signingIdentityDivergence";
 import { runOrExit } from "../util/exit";
 import {
   csvDelimiterFlag,
@@ -65,10 +66,18 @@ import { configureLogging, logLevelFlag } from "../util/logging";
 import { declarePositionals } from "../util/positionals";
 import { vaultKeyStore } from "../vaultKeyStore";
 
+import {
+  identityFileChangeNotice,
+  readGivenIdentity,
+  refuseUnloadedReplacement,
+} from "./configSetIdentity";
+
 /** The command as an operator types it. */
 const CONFIG_SET_INVOCATION = "alcove config set";
 
 type Channel = ConnectionConfig["channel"];
+
+const IDENTITY_FILE_KEY = "signing.identity_file";
 
 const EVERY_CHANNEL: readonly Channel[] = ["sftp", "filedrop", "webrtc"];
 const SHARED_FOLDER_CHANNELS: readonly Channel[] = ["sftp", "filedrop"];
@@ -88,8 +97,6 @@ interface OwnSetting {
   fromText?: (text: string) => SettingValue;
   /** What a setting with no flag takes, for the help. */
   textHelp?: string;
-  /** Refuse to replace or remove a value the file states, with this text. */
-  keepStatedValue?: string;
   /**
    * A local path, or an `@path` reference, given relative to the working
    * directory and written to name the same file from the file's folder.
@@ -206,11 +213,6 @@ function commaList(value: string): string[] {
     .map((entry) => entry.trim())
     .filter((entry) => entry !== "");
 }
-
-const IDENTITY_FILE_KEPT =
-  "already names a signing identity file (signing.identity_file), which " +
-  `${CONFIG_SET_INVOCATION} does not replace or remove. To use another, ` +
-  "edit signing.identity_file in the file.";
 
 /** The fields of the `key_store` block, one per Vault flag. */
 const KEY_STORE_SETTINGS: readonly OwnSetting[] = KEY_STORE_FLAGS.map(
@@ -382,7 +384,6 @@ const OWN_SETTINGS: readonly OwnSetting[] = [
       EVERY_CHANNEL,
       text("identity-file"),
     ),
-    keepStatedValue: IDENTITY_FILE_KEPT,
     localPath: "path",
   },
   ...KEY_STORE_SETTINGS,
@@ -644,9 +645,6 @@ function settingEdit(
     keyPath: setting.keyPath,
     label: settingLabel(setting),
     ...writtenValue(configPath, setting, value),
-    ...(setting.keepStatedValue !== undefined && {
-      keepStatedValue: setting.keepStatedValue,
-    }),
   };
 }
 
@@ -813,8 +811,12 @@ export function builder(cmd: Argv): Argv {
             "the value 'alcove exchange' takes for one run and writes it for\n" +
             "every run. A setting with no flag is given as KEY=VALUE.\n" +
             "--unset NAME removes a setting so its default applies; NAME is\n" +
-            "the flag without its dashes, or the KEY. --identity-file is\n" +
-            "written only where the file names no signing identity file.\n" +
+            "the flag without its dashes, or the KEY. --identity-file in\n" +
+            "place of a stated signing identity file must name an identity\n" +
+            "that loads, and a different identity is warned of: a partner\n" +
+            "who pinned the old one refuses your signed exchanges until\n" +
+            "they trust the new fingerprint with 'alcove config set\n" +
+            "--partner-fingerprint'.\n" +
             "--terms-file replaces whole terms blocks. The --vault flags\n" +
             "write the key_store block, which keeps the shared secret in\n" +
             "Vault, and --unset key_store removes it; 'alcove config\n" +
@@ -869,8 +871,8 @@ export function builder(cmd: Argv): Argv {
       .option("identity-file", {
         type: "string",
         describe:
-          "your signing identity file, written to signing.identity_file " +
-          "only where the configuration names none",
+          "your signing identity file, written to signing.identity_file; " +
+          "in place of another, the identity there must load",
       }),
   );
 }
@@ -892,15 +894,33 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       const blocks =
         termsPath === undefined ? undefined : readTermsFile(termsPath);
+      const identityValue = requests.find(
+        ({ setting }) => setting.keyPath.join(".") === IDENTITY_FILE_KEY,
+      )?.value;
+      const givenIdentityFile =
+        typeof identityValue === "string" ? identityValue : undefined;
+      const givenIdentity =
+        givenIdentityFile === undefined
+          ? undefined
+          : await readGivenIdentity(givenIdentityFile);
       const { changes, blockChanges, before, spec } = persistOwnSettings(
         configPath,
-        (loaded) => [
-          ...requests.map(({ setting, value }): SettingEdit => {
-            refuseOffChannel(configPath, setting, loaded.connection.channel);
-            return settingEdit(configPath, setting, value);
-          }),
-          ...impliedKeyStoreEdits(argv, requests, loaded.keyStore),
-        ],
+        (loaded) => {
+          if (givenIdentityFile !== undefined && givenIdentity !== undefined)
+            refuseUnloadedReplacement({
+              configPath,
+              stated: loaded.signing?.identityFile,
+              given: givenIdentityFile,
+              read: givenIdentity,
+            });
+          return [
+            ...requests.map(({ setting, value }): SettingEdit => {
+              refuseOffChannel(configPath, setting, loaded.connection.channel);
+              return settingEdit(configPath, setting, value);
+            }),
+            ...impliedKeyStoreEdits(argv, requests, loaded.keyStore),
+          ];
+        },
         blocks,
       );
       const shownConfig = redactAndRenderOperatorSuppliedText(
@@ -923,6 +943,24 @@ export async function handler(argv: Arguments): Promise<void> {
           ...changes.map(changeLine),
         ].join("\n"),
       );
+      const identityChange = changes.find(
+        ({ keyPath }) => keyPath.join(".") === IDENTITY_FILE_KEY,
+      );
+      if (typeof identityChange?.before === "string") {
+        const notice = await identityFileChangeNotice({
+          configPath,
+          before: identityChange.before,
+          after: givenIdentityFile,
+          afterRead: givenIdentity,
+        });
+        if (notice !== undefined) log.warn(notice);
+      }
+      if (identityChange !== undefined && givenIdentity?.kind === "found")
+        warnOnIdentityDivergence(
+          givenIdentity.certificate,
+          spec.linkageTerms.identity,
+          log,
+        );
       const keyStoreNotice = keyStoreChangeNotice(
         before.keyStore,
         spec.keyStore,

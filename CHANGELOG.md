@@ -13,6 +13,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - `alcove config show` prints each setting of a configuration with its value, where the value comes from, and any problem, and a `--json` form for a program. See `docs/CLI.md`.
 - `alcove check` reports, before a run, each file or folder a configuration names that this machine cannot use, with the setting and what to do, and a `--json` form for a program. See `docs/CLI.md`.
 
+### Changed
+
+- `alcove config set` replaces or removes the signing identity file a configuration names, and warns where the new identity is not the one your partner pinned. See `docs/CLI.md`.
+
 ### Fixed
 
 - On the -fips image, the CLI processes the console starts run under the image's OpenSSL configuration, and so use its FIPS provider. See `docs/spec/SERVER_JOB_SUBPROCESS.md`.

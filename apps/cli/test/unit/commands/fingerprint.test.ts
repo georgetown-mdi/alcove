@@ -437,7 +437,7 @@ test("--force over an identity this version cannot move ends its message with th
   expect(
     message.endsWith(
       "--force regenerates it.\n" +
-        `  alcove identity fingerprint --identity-file ${pathAsShellWord(idPath)} --force --identity NAME`,
+        `  alcove identity fingerprint --identity-file=${pathAsShellWord(idPath)} --force --identity NAME`,
     ),
   ).toBe(true);
 });
@@ -1844,9 +1844,15 @@ test.skipIf(process.platform === "win32")(
       .split("\n");
     const options: Record<string, unknown> = {};
     for (let i = 0; i < words.length; i++) {
-      const flag = words[i]?.replace(/^--/, "") ?? "";
+      const word = words[i] ?? "";
+      const equals = word.indexOf("=");
+      const flag = (equals < 0 ? word : word.slice(0, equals)).replace(
+        /^--/,
+        "",
+      );
       const next = words[i + 1];
       if (flag === "force") options["force"] = true;
+      else if (equals >= 0) options[flag] = word.slice(equals + 1);
       else {
         options[flag] = next;
         i++;

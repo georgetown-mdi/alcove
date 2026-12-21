@@ -1530,7 +1530,45 @@ describe("a run of the webrtc configuration the operator opened", () => {
       signing: { mode: "certificate" as const },
     };
 
-    test("a signed start over a file naming the hand-off's placeholder gives the console's identity, and answers the command's refusal", async () => {
+    /** A configuration signing with the hand-off's placeholder file. */
+    const signedByPlaceholder = {
+      signing: {
+        mode: "certificate",
+        identity_file: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
+      },
+    };
+
+    test("a signed start over a file naming the hand-off's placeholder gives the console's identity, and saves what the command wrote", async () => {
+      const dataRoot = scratchDir("webrtc-folder");
+      const record = configSetRecordFile();
+      const { manager } = await opened(
+        {
+          STUB_CONFIG_SET_RECORD_FILE: record,
+          STUB_CONFIG_SET_CONTENT: operatorConfiguration(
+            {},
+            signedBy(signingIdentityPath(dataRoot)),
+          ),
+          STUB_CONFIG_SET_STDERR:
+            "alcove: signing.identity_file now names the console's identity. " +
+            "The identity it named before is not there, so the two cannot " +
+            "be shown to be the same identity.\n",
+        },
+        {},
+        signedByPlaceholder,
+        dataRoot,
+      );
+      expect(await manager.handBackOpenedConfiguration(signedSave)).toEqual({
+        kind: "saved",
+      });
+      expect(configSetRecord(record).argv).toContain(
+        `--identity-file=${signingIdentityPath(dataRoot)}`,
+      );
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toContain(
+        signingIdentityPath(dataRoot),
+      );
+    });
+
+    test("a signed start over a file naming the hand-off's placeholder answers the command's refusal where the console has no identity yet", async () => {
       const dataRoot = scratchDir("webrtc-folder");
       const record = configSetRecordFile();
       const { manager } = await opened(
@@ -1538,15 +1576,11 @@ describe("a run of the webrtc configuration the operator opened", () => {
           STUB_CONFIG_SET_RECORD_FILE: record,
           STUB_CONFIG_SET_EXIT_CODE: "64",
           STUB_CONFIG_SET_STDERR:
-            "alcove: alcove.yaml already names a signing identity file\n",
+            "alcove: no signing identity file is at the console's identity, " +
+            "the path --identity-file names, so nothing was written.\n",
         },
         {},
-        {
-          signing: {
-            mode: "certificate",
-            identity_file: HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-          },
-        },
+        signedByPlaceholder,
         dataRoot,
       );
       const before = fs.readFileSync(configPathIn(dataRoot), "utf8");

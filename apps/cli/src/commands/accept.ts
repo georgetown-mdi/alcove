@@ -1579,6 +1579,12 @@ export async function validateAccept(params: {
           keptSigningMode: keptConfig?.signing?.mode,
           keptConfiguration: keptConfig !== undefined,
           keptPartnerPredecessor: keptConfig?.signing?.partnerPredecessor,
+          runsSigned:
+            run &&
+            keptConfig?.signing?.mode === "certificate" &&
+            (resolved.mode === "online" ||
+              (keptConfig.connection.channel === "webrtc" &&
+                resolved.input !== undefined)),
           termsIdentity: myIdentity,
           configPath: options.configFile,
           emit: consentSurfaceSink({ log, toPromptStream: !consentToTerms }),
@@ -2434,6 +2440,11 @@ async function acceptSigningIdentity(params: {
   /** The kept configuration's `signing.partner_predecessor`, which the run
    * reads only to word a refusal. */
   keptPartnerPredecessor: SigningConfig["partnerPredecessor"];
+  /** The acceptance runs the exchange signed with the kept configuration's
+   * identity unless it stops later: one without `--no-run`, over a kept
+   * configuration that signs, on the URL form or with an input over a kept
+   * webrtc configuration. */
+  runsSigned: boolean;
   termsIdentity: string;
   configPath: string;
   emit: ConsentSurfaceSink;
@@ -2465,7 +2476,7 @@ async function acceptSigningIdentity(params: {
   if (inviterSigningFingerprint === undefined) {
     const identityArgument =
       keptIdentityFile === undefined
-        ? ` --identity-file ${shownCommandArgument(identityFile)}`
+        ? ` --identity-file=${shownCommandArgument(identityFile)}`
         : "";
     log.info(
       "--identity-file has no effect on this acceptance: the invitation " +
@@ -2485,11 +2496,25 @@ async function acceptSigningIdentity(params: {
     keptIdentityFile !== undefined &&
     !pathsNameOneFile(keptIdentityFile, configPath, identityFile)
   ) {
-    log.warn(
+    const switchCommand =
+      `  alcove config set${configFileArgument(configPath)} ` +
+      `--identity-file=${shownCommandArgument(identityFile)}`;
+    const keeps =
       "--identity-file has no effect on this acceptance: the existing " +
-        `configuration at ${shownPath(configPath)} names another signing ` +
-        `identity file, ${shownPath(keptIdentityFile)}, which it keeps. To ` +
-        "use another, edit signing.identity_file in the file.",
+      `configuration at ${shownPath(configPath)} names another signing ` +
+      `identity file, ${shownPath(keptIdentityFile)}, which it keeps.`;
+    log.warn(
+      params.runsSigned
+        ? `${keeps} If this acceptance runs the exchange, it signs with ` +
+            `${shownPath(keptIdentityFile)}, and your partner pins that ` +
+            "identity. To sign with the identity --identity-file names " +
+            "after that, run the command below once this acceptance " +
+            "finishes; your partner then refuses your signed exchanges " +
+            "until they check your new fingerprint with you and trust it on " +
+            "their side with alcove config set --partner-fingerprint:\n" +
+            switchCommand
+        : `${keeps} To sign with the identity --identity-file names ` +
+            `instead, run this once it finishes:\n${switchCommand}`,
     );
     return undefined;
   }
@@ -2684,7 +2709,7 @@ async function loadAcceptSigningIdentity(params: {
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
       namedBy === "flag"
-        ? `alcove identity fingerprint --identity-file ${shownCommandArgument(
+        ? `alcove identity fingerprint --identity-file=${shownCommandArgument(
             shownFile,
           )} --identity ${shownCommandArgument(termsIdentity)}`
         : `alcove identity fingerprint${configFileArgument(configPath)}`,

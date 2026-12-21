@@ -31,7 +31,6 @@ import {
 import { parseSensitiveJson } from "./sensitiveFile";
 import { shownCommandArgument } from "./util/commandLine";
 import { withCommandsToCopy } from "./util/exit";
-import { firstIssue } from "./util/firstIssue";
 
 // File custody for the long-lived signing identity (private key + self-signed
 // certificate), kept separate from the rotating key file (`.alcove.key`):
@@ -252,7 +251,7 @@ function identityFormatVersionError(
 
 /** The command that replaces the identity at `identityPath`, to copy. */
 function replaceIdentityCommand(identityPath: string): string {
-  return `alcove identity fingerprint --identity-file ${shownCommandArgument(identityPath)} --force --identity NAME`;
+  return `alcove identity fingerprint --identity-file=${shownCommandArgument(identityPath)} --force --identity NAME`;
 }
 
 function replaceIdentityStep(): string {
@@ -280,6 +279,50 @@ function unmovableIdentity(
   );
 }
 
+// The schema issue codes whose message is built from the schema alone: a type
+// or literal the schema expects, a bound, a pattern, or a rule's own text.
+const IDENTITY_ISSUE_CODES_WITH_FIXED_MESSAGE: ReadonlySet<string> = new Set([
+  "invalid_type",
+  "invalid_value",
+  "too_small",
+  "too_big",
+  "invalid_format",
+  "invalid_union",
+  "custom",
+]);
+
+/**
+ * The first issue of a schema failure at the identity file as `path: message`,
+ * naming where in the file and what kind of problem, never a key name or value
+ * the file holds: a schema issue's path holds only keys the schema defines or
+ * an array index, since an unknown key is stripped or reported as an
+ * unrecognized key at its parent's path, and an issue whose message could quote
+ * the file, such as an unrecognized key, gets a fixed description. An error with no issues keeps its own message, which core
+ * writes with no file content.
+ */
+function identityFirstIssue(err: unknown): string {
+  const issues = (
+    err as {
+      issues?: Array<{ code?: string; path?: unknown[]; message: string }>;
+    }
+  ).issues;
+  if (!Array.isArray(issues) || issues.length === 0)
+    return err instanceof Error ? err.message : String(err);
+  const issue = issues[0];
+  const at =
+    Array.isArray(issue.path) && issue.path.length > 0
+      ? `${issue.path.map((segment) => String(segment)).join(".")}: `
+      : "";
+  if (issue.code === "unrecognized_keys")
+    return `${at}has a member the identity format does not define`;
+  return `${at}${
+    issue.code !== undefined &&
+    IDENTITY_ISSUE_CODES_WITH_FIXED_MESSAGE.has(issue.code)
+      ? issue.message
+      : "does not match the identity format"
+  }`;
+}
+
 function malformedIdentity(
   identityPath: string,
   err: unknown,
@@ -287,14 +330,12 @@ function malformedIdentity(
 ): UsageError {
   if (err instanceof FormatMigrationError)
     return unmovableIdentity(identityPath, err, asWritten);
-  // A schema or signing error names paths and types, never the key value, so it
-  // is kept.
   const message = messageWithOperatorText`${identityFileAsWritten(
     identityPath,
     asWritten,
   )}signing identity at ${operatorSuppliedText(
     identityPath,
-  )} is malformed or unsupported: ${firstIssue(err)}`;
+  )} is malformed or unsupported: ${identityFirstIssue(err)}`;
   return refusedFor(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     "malformed",

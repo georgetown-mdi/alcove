@@ -3,18 +3,31 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { generateSharedSecret, parseExchangeSpec } from "@alcove/core";
+import {
+  computeCertificateFingerprint,
+  createSuccessionStatement,
+  generateSharedSecret,
+  generateSigningIdentity,
+  parseExchangeSpec,
+  serializeSigningIdentity,
+  signingKeyHandleFromIdentity,
+} from "@alcove/core";
 import YAML from "yaml";
-import type { FileSyncOptions } from "@alcove/core";
+import type { FileSyncOptions, SigningIdentity } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { signingIdentityEdits } from "../../../src/commands/configSet";
 import { loadConfig } from "../../../src/config/exchangeConfig";
 import { persistOwnSettings } from "../../../src/config/settingsEdit";
 import { saveKeyFile } from "../../../src/keyFile";
+import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
-import { parentThroughLink, platformAbsolutePath } from "../../platformPaths";
+import {
+  parentThroughLink,
+  pathAsShellWord,
+  platformAbsolutePath,
+} from "../../platformPaths";
 
 const PARTNER_FINGERPRINT = "iWD-ZB69Oz6gOpaX_OoC7sD8ohIZj2lETC9qbl-IbPg";
 
@@ -778,21 +791,280 @@ describe("signing.identity_file", () => {
     expect(loaded().signing?.identityFile).toBe(IDENTITY_FILE);
   });
 
-  test("is refused, never replaced, where the file names one", async () => {
-    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: ${OURS_FILE}\n`;
-    seed(text);
-    const { exit, stderr } = await runSet(["--identity-file", OTHER_FILE]);
-    expect(exit).toBe("exit:64");
-    expect(stderr).toContain("already names a signing identity file");
-    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
-  });
+  describe("in place of the file the configuration names", () => {
+    const PIN_BROKEN =
+      "refuses your signed exchanges until they check your new fingerprint " +
+      "with you and trust it on their side with alcove config set " +
+      "--partner-fingerprint, or accept a new";
 
-  test("is refused, never removed, where the file names one", async () => {
-    const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: ${OURS_FILE}\n`;
-    seed(text);
-    const { exit } = await runSet(["--unset", "identity-file"]);
-    expect(exit).toBe("exit:64");
-    expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+    /** A configuration naming `stated` as its signing identity file. */
+    function seedNaming(stated: string): string {
+      const text = `${FILEDROP}signing:\n  mode: certificate\n  identity_file: '${stated}'\n`;
+      seed(text);
+      return text;
+    }
+
+    /** A new identity saved at `file`, with its fingerprint. */
+    async function identityAt(
+      file: string,
+      identity?: SigningIdentity,
+    ): Promise<string> {
+      const saved = identity ?? (await generateSigningIdentity("Test Party"));
+      saveSigningIdentity(file, saved);
+      return computeCertificateFingerprint(saved.certificate);
+    }
+
+    test("the same identity at another path is written with no notice", async () => {
+      const old = path.join(dir, "old.json");
+      const moved = path.join(dir, "moved.json");
+      await identityAt(old);
+      fs.copyFileSync(old, moved);
+      seedNaming(old);
+      const { exit, stderr } = await runSet(["--identity-file", moved]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(moved);
+      expect(stderr).not.toContain(PIN_BROKEN);
+    });
+
+    test("an identity that succeeds the one named before is written with no notice", async () => {
+      const before = await generateSigningIdentity("Test Party", {
+        format: "v1",
+      });
+      const current = await generateSigningIdentity("Test Party", {
+        format: "v2",
+      });
+      const old = path.join(dir, "old.json");
+      const upgraded = path.join(dir, "upgraded.json");
+      await identityAt(old, before);
+      fs.writeFileSync(
+        upgraded,
+        serializeSigningIdentity({
+          ...current,
+          succession: await createSuccessionStatement(
+            await signingKeyHandleFromIdentity(before),
+            current.certificate,
+          ),
+        }),
+        { mode: 0o600 },
+      );
+      seedNaming(old);
+      const { exit, stderr } = await runSet(["--identity-file", upgraded]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(upgraded);
+      expect(stderr).not.toContain(PIN_BROKEN);
+    });
+
+    test("a different identity is written with a notice naming both fingerprints", async () => {
+      const old = path.join(dir, "old.json");
+      const other = path.join(dir, "other.json");
+      const oldFingerprint = await identityAt(old);
+      const newFingerprint = await identityAt(other);
+      seedNaming(old);
+      const { exit, stderr } = await runSet(["--identity-file", other]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(other);
+      expect(stderr).toContain(
+        `signing.identity_file now names ${other}, a different signing ` +
+          `identity from the one at ${old}: its fingerprint is ` +
+          `${newFingerprint}, not ${oldFingerprint}. A partner who pinned ` +
+          `${oldFingerprint} ${PIN_BROKEN} invitation you create with ` +
+          "alcove invite.",
+      );
+      expect(stderr).not.toContain("linkage_terms.identity");
+    });
+
+    test("an identity bound to a name other than linkage_terms.identity is written with a warning", async () => {
+      const old = path.join(dir, "old.json");
+      const other = path.join(dir, "other.json");
+      await identityAt(old);
+      await identityAt(other, await generateSigningIdentity("Agency B"));
+      seedNaming(old);
+      const { exit, stderr } = await runSet(["--identity-file", other]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(other);
+      expect(stderr).toContain(
+        'the signing identity is bound to "Agency B", which differs from ' +
+          'linkage_terms.identity "Test Party" in the config. Your partner ' +
+          "verifies a receipt against the identity in the agreed terms, so " +
+          "they will reject a receipt signed under this certificate, and an " +
+          "exchange configured this way is refused before it runs. Set " +
+          "linkage_terms.identity to the name the identity is bound to, or " +
+          "create a new identity",
+      );
+    });
+
+    test("an identity bound to another name is written with the warning where the file named none", async () => {
+      const other = path.join(dir, "other.json");
+      await identityAt(other, await generateSigningIdentity("Agency B"));
+      seed(`${FILEDROP}signing:\n  mode: certificate\n`);
+      const { exit, stderr } = await runSet(["--identity-file", other]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(other);
+      expect(stderr).toContain(
+        'the signing identity is bound to "Agency B", which differs from ' +
+          'linkage_terms.identity "Test Party"',
+      );
+      expect(stderr).not.toContain(PIN_BROKEN);
+    });
+
+    test("an identity named before that is not there is replaced with the notice", async () => {
+      const old = path.join(dir, "gone.json");
+      const other = path.join(dir, "other.json");
+      const newFingerprint = await identityAt(other);
+      seedNaming(old);
+      const { exit, stderr } = await runSet(["--identity-file", other]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(other);
+      expect(stderr).toContain(
+        `signing.identity_file now names ${other}, fingerprint ` +
+          `${newFingerprint}. The identity it named before, at ${old}, is ` +
+          "not there, so the two cannot be shown to be the same identity. " +
+          "A partner who pinned the fingerprint of the identity it named " +
+          `before ${PIN_BROKEN}`,
+      );
+    });
+
+    test("an identity named before that does not load is replaced with the notice", async () => {
+      const old = path.join(dir, "broken.json");
+      const other = path.join(dir, "other.json");
+      fs.writeFileSync(old, "not an identity\n", { mode: 0o600 });
+      await identityAt(other);
+      seedNaming(old);
+      const { exit, stderr } = await runSet(["--identity-file", other]);
+      expect(exit).toBe("");
+      expect(loaded().signing?.identityFile).toBe(other);
+      expect(stderr).toContain(
+        `The identity it named before, at ${old}, could not be read (`,
+      );
+      expect(stderr).toContain(PIN_BROKEN);
+    });
+
+    test.each([
+      [
+        "malformed",
+        (file: string) =>
+          fs.writeFileSync(file, "not an identity\n", { mode: 0o600 }),
+      ],
+      ["unreadable", (file: string) => fs.mkdirSync(file)],
+    ])(
+      "a %s file at the new path is refused with the load's message, the file unchanged",
+      async (_case, write) => {
+        const old = path.join(dir, "old.json");
+        const other = path.join(dir, "other.json");
+        await identityAt(old);
+        write(other);
+        const text = seedNaming(old);
+        const { exit, stderr } = await runSet(["--identity-file", other]);
+        expect(exit).toBe("exit:64");
+        expect(stderr).toContain(`signing identity at ${other} `);
+        expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+      },
+    );
+
+    test.each([
+      [
+        "a stray member named with the private scalar",
+        (document: Record<string, unknown>, scalar: string) => ({
+          ...document,
+          [scalar]: true,
+        }),
+        "has a member the identity format does not define",
+      ],
+      [
+        "the private scalar as the curve",
+        (document: Record<string, unknown>, scalar: string) => ({
+          ...document,
+          privateKey: {
+            ...(document["privateKey"] as Record<string, unknown>),
+            crv: scalar,
+          },
+        }),
+        "privateKey.crv: Invalid input",
+      ],
+    ])(
+      "a malformed file holding %s is refused without a window of that scalar in its output",
+      async (_case, damage, says) => {
+        const old = path.join(dir, "old.json");
+        const other = path.join(dir, "other.json");
+        await identityAt(old);
+        const identity = await generateSigningIdentity("Test Party", {
+          format: "v2",
+        });
+        const scalar = identity.privateKey.d;
+        fs.writeFileSync(
+          other,
+          JSON.stringify(
+            damage(JSON.parse(serializeSigningIdentity(identity)), scalar),
+          ),
+          { mode: 0o600 },
+        );
+        const text = seedNaming(old);
+        const { exit, stderr } = await runSet(["--identity-file", other]);
+        expect(exit).toBe("exit:64");
+        expect(stderr).toContain(`signing identity at ${other} `);
+        expect(stderr).toContain(says);
+        for (let start = 0; start + 12 <= scalar.length; start += 1)
+          expect(stderr).not.toContain(scalar.slice(start, start + 12));
+        expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+      },
+    );
+
+    test("a new path with no file is refused with the command that makes one", async () => {
+      const old = path.join(dir, "old.json");
+      const missing = path.join(dir, "missing.json");
+      await identityAt(old);
+      const text = seedNaming(old);
+      const { exit, stderr } = await runSet(["--identity-file", missing]);
+      expect(exit).toBe("exit:64");
+      expect(stderr).toContain(
+        `no signing identity file is at ${missing}, the path ` +
+          "--identity-file names, so nothing was written. Create one there " +
+          "with the command below, then run this command again.\n" +
+          `  alcove identity fingerprint --identity-file=${pathAsShellWord(missing)} ` +
+          `--config-file=${pathAsShellWord(configFile)}`,
+      );
+      expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+    });
+
+    describe("removed with --unset identity-file", () => {
+      beforeEach(() => {
+        vi.stubEnv("ALCOVE_SIGNING_DIR", "");
+        vi.stubEnv("XDG_CONFIG_HOME", path.join(dir, "xdg"));
+        vi.stubEnv("LOCALAPPDATA", path.join(dir, "local"));
+      });
+
+      afterEach(() => {
+        vi.unstubAllEnvs();
+      });
+
+      test("leaving the same identity beside the configuration, with no notice", async () => {
+        const old = path.join(dir, "old.json");
+        await identityAt(old);
+        fs.copyFileSync(old, path.join(dir, ".alcove-signing-identity.json"));
+        seedNaming(old);
+        const { exit, stderr } = await runSet(["--unset", "identity-file"]);
+        expect(exit).toBe("");
+        expect(loaded().signing?.identityFile).toBeUndefined();
+        expect(stderr).not.toContain(PIN_BROKEN);
+      });
+
+      test("leaving no identity at the default location, with the notice", async () => {
+        const old = path.join(dir, "old.json");
+        const oldFingerprint = await identityAt(old);
+        seedNaming(old);
+        const { exit, stderr } = await runSet(["--unset", "identity-file"]);
+        expect(exit).toBe("");
+        expect(loaded().signing?.identityFile).toBeUndefined();
+        expect(stderr).toContain(
+          "the configuration names no signing identity file, so a signed " +
+            "exchange uses the identity at ",
+        );
+        expect(stderr).toContain("where there is no signing identity yet.");
+        expect(stderr).toContain(
+          `A partner who pinned ${oldFingerprint} ${PIN_BROKEN}`,
+        );
+      });
+    });
   });
 
   test("the value the file names is no change", async () => {

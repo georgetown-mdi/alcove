@@ -1705,10 +1705,10 @@ describe("alcove accept over a kept configuration and its key file", () => {
     const signTooCommands = (files: KeptFiles): string =>
       `${files.configFile} does not sign. To create a signing identity and ` +
       "sign, run:\n" +
-      `  alcove identity fingerprint --config-file ${pathAsShellWord(files.configFile)}\n` +
-      `  alcove config set --config-file ${pathAsShellWord(files.configFile)} ` +
+      `  alcove identity fingerprint --config-file=${pathAsShellWord(files.configFile)}\n` +
+      `  alcove config set --config-file=${pathAsShellWord(files.configFile)} ` +
       "signing.mode=certificate\n" +
-      `  alcove exchange --config-file ${pathAsShellWord(files.configFile)} INPUT_FILE`;
+      `  alcove exchange --config-file=${pathAsShellWord(files.configFile)} INPUT_FILE`;
     const signingToken = (overrides: Partial<InvitationToken> = {}) =>
       takeToken({
         inviterSigningFingerprint: INVITER_FINGERPRINT,
@@ -2052,10 +2052,10 @@ describe("alcove accept over a kept configuration and its key file", () => {
         signingToken(),
       );
       expect(stderr).toContain(
-        `  alcove identity fingerprint --config-file '${configFile}'\n` +
-          `  alcove config set --config-file '${configFile}' ` +
+        `  alcove identity fingerprint --config-file='${configFile}'\n` +
+          `  alcove config set --config-file='${configFile}' ` +
           "signing.mode=certificate\n" +
-          `  alcove exchange --config-file '${configFile}' ` +
+          `  alcove exchange --config-file='${configFile}' ` +
           `--key-file '${keyFile}' INPUT_FILE`,
       );
     });

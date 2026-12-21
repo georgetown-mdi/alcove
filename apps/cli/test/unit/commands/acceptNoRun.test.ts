@@ -88,6 +88,7 @@ vi.mock("../../../src/util/atSignRefs", async () => {
   };
 });
 
+import { buildCli } from "../../../src/cliParser";
 import {
   NO_RUN_NO_EFFECT,
   handler as acceptHandler,
@@ -1447,10 +1448,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
    * key file at `keyPath`, or a key store where it is undefined. */
   const signTooCommands = (configPath: string, keyPath?: string): string =>
     " does not sign. To create a signing identity and sign, run:\n" +
-    `  alcove identity fingerprint --config-file ${pathAsShellWord(configPath)}\n` +
-    `  alcove config set --config-file ${pathAsShellWord(configPath)} ` +
+    `  alcove identity fingerprint --config-file=${pathAsShellWord(configPath)}\n` +
+    `  alcove config set --config-file=${pathAsShellWord(configPath)} ` +
     "signing.mode=certificate\n" +
-    `  alcove exchange --config-file ${pathAsShellWord(configPath)}` +
+    `  alcove exchange --config-file=${pathAsShellWord(configPath)}` +
     (keyPath === undefined ? "" : ` --key-file ${pathAsShellWord(keyPath)}`) +
     " INPUT_FILE";
   const argvSignTooCommands = (argv: Arguments): string =>
@@ -1907,6 +1908,207 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       },
     );
 
+    test.skipIf(process.platform === "win32").each([
+      ["a dollar sign", "id$(touch PWNED).json"],
+      ["a backtick", "id`touch PWNED`.json"],
+      ["a double quote", 'say "hi".json'],
+      ["a backslash", "back\\slash.json"],
+    ])(
+      "--identity-file over a configuration naming another file prints the config set command, which reaches a shell whole for a path with %s",
+      async (_case, name) => {
+        const input = writeInput();
+        const configured = await writeSigningIdentity();
+        const options = await keptSigningConfiguration(input, configured);
+        const flagged = await writeSigningIdentity(
+          "Agency B",
+          path.join(dir, name),
+        );
+        const stderr = await runHandler(
+          keptArgv(
+            options,
+            await encodeInvitation(signingToken(undefined, [REQUESTED])),
+            input,
+            { "identity-file": flagged },
+          ),
+        );
+        expect(stderr).toContain(
+          `If this acceptance runs the exchange, it signs with ${configured}, ` +
+            "and your partner pins that identity. To sign with the identity " +
+            "--identity-file names after that, run the command below once " +
+            "this acceptance finishes; your partner then refuses your signed " +
+            "exchanges until they check your new fingerprint with you and " +
+            "trust it on their side with alcove config set " +
+            "--partner-fingerprint:\n" +
+            `  alcove config set --config-file=${pathAsShellWord(options.configFile)} ` +
+            `--identity-file=${pathAsShellWord(flagged)}\n`,
+        );
+        const line = (stderr.match(/^ {2}alcove config set .*$/m) ?? [""])[0];
+        const args = execFileSync(
+          "sh",
+          [
+            "-c",
+            `printf '%s\\n' ${line.trim().slice("alcove config set ".length)}`,
+          ],
+          { encoding: "utf8", cwd: dir },
+        );
+        expect(args).toBe(
+          `--config-file=${options.configFile}\n--identity-file=${flagged}\n`,
+        );
+        expect(fs.existsSync(path.join(dir, "PWNED"))).toBe(false);
+        const exit = captureProcessExit();
+        const stdio = captureStdio();
+        try {
+          await buildCli([
+            "config",
+            "set",
+            ...args.split("\n").slice(0, -1),
+          ]).parseAsync();
+        } finally {
+          stdio.restore();
+          exit.mockRestore();
+        }
+        const written = (
+          YAML.parse(fs.readFileSync(options.configFile, "utf8")) as {
+            signing: { identity_file: string };
+          }
+        ).signing.identity_file;
+        expect(path.resolve(dir, written)).toBe(flagged);
+      },
+    );
+
+    test.skipIf(process.platform === "win32")(
+      "--identity-file naming a path that begins with a hyphen prints a config set command that binds the path when pasted back",
+      async () => {
+        const input = writeInput();
+        const options = await keptSigningConfiguration(
+          input,
+          await writeSigningIdentity(),
+        );
+        await writeSigningIdentity("Agency B", path.join(dir, "-x.json"));
+        process.chdir(dir);
+        const stderr = await runHandler(
+          keptArgv(
+            options,
+            await encodeInvitation(signingToken(undefined, [REQUESTED])),
+            input,
+            { "identity-file": "-x.json", run: false },
+          ),
+        );
+        const line = (stderr.match(/^ {2}alcove config set .*$/m) ?? [""])[0];
+        const words = execFileSync(
+          "sh",
+          [
+            "-c",
+            `printf '%s\\n' ${line.trim().slice("alcove config set ".length)}`,
+          ],
+          { encoding: "utf8", cwd: dir },
+        )
+          .split("\n")
+          .slice(0, -1);
+        expect(words).toEqual([
+          `--config-file=${options.configFile}`,
+          "--identity-file=-x.json",
+        ]);
+        const exit = captureProcessExit();
+        const stdio = captureStdio();
+        try {
+          await buildCli(["config", "set", ...words]).parseAsync();
+        } finally {
+          stdio.restore();
+          exit.mockRestore();
+        }
+        const written = (
+          YAML.parse(fs.readFileSync(options.configFile, "utf8")) as {
+            signing: { identity_file: string };
+          }
+        ).signing.identity_file;
+        expect(path.resolve(dir, written)).toBe(path.join(dir, "-x.json"));
+      },
+    );
+
+    test.skipIf(process.platform === "win32")(
+      "a configuration path that begins with a hyphen prints a config set command that binds the path when pasted back",
+      async () => {
+        const input = writeInput();
+        const kept = await keptSigningConfiguration(
+          input,
+          await writeSigningIdentity(),
+        );
+        const options = { ...kept, configFile: "-c.yaml" };
+        fs.renameSync(kept.configFile, path.join(dir, "-c.yaml"));
+        const flagged = await writeSigningIdentity(
+          "Agency B",
+          path.join(dir, "flagged.json"),
+        );
+        process.chdir(dir);
+        const stderr = await runHandler(
+          keptArgv(
+            options,
+            await encodeInvitation(signingToken(undefined, [REQUESTED])),
+            input,
+            { "identity-file": flagged, run: false },
+          ),
+        );
+        const line = (stderr.match(/^ {2}alcove config set .*$/m) ?? [""])[0];
+        const words = execFileSync(
+          "sh",
+          [
+            "-c",
+            `printf '%s\\n' ${line.trim().slice("alcove config set ".length)}`,
+          ],
+          { encoding: "utf8", cwd: dir },
+        )
+          .split("\n")
+          .slice(0, -1);
+        expect(words).toEqual([
+          "--config-file=-c.yaml",
+          `--identity-file=${flagged}`,
+        ]);
+        const exit = captureProcessExit();
+        const stdio = captureStdio();
+        try {
+          await buildCli(["config", "set", ...words]).parseAsync();
+        } finally {
+          stdio.restore();
+          exit.mockRestore();
+        }
+        const written = (
+          YAML.parse(fs.readFileSync(path.join(dir, "-c.yaml"), "utf8")) as {
+            signing: { identity_file: string };
+          }
+        ).signing.identity_file;
+        expect(path.resolve(dir, written)).toBe(flagged);
+      },
+    );
+
+    test("--identity-file over a configuration naming another file, under --no-run, prints the config set command with no pin clause", async () => {
+      const input = writeInput();
+      const options = await keptSigningConfiguration(
+        input,
+        await writeSigningIdentity(),
+      );
+      const flagged = await writeSigningIdentity(
+        "Agency B",
+        path.join(dir, "flagged.json"),
+      );
+      const stderr = await runHandler(
+        keptArgv(
+          options,
+          await encodeInvitation(signingToken(undefined, [REQUESTED])),
+          input,
+          { "identity-file": flagged, run: false },
+        ),
+      );
+      expect(stderr).toContain(
+        "which it keeps. To sign with the identity --identity-file names " +
+          "instead, run this once it finishes:\n" +
+          `  alcove config set --config-file=${pathAsShellWord(options.configFile)} ` +
+          `--identity-file=${pathAsShellWord(flagged)}\n`,
+      );
+      expect(stderr).not.toContain("partner-fingerprint");
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+    });
+
     test.each([
       {
         file: "missing",
@@ -1916,7 +2118,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           `signing.identity_file in ${configFile} names, so nothing was ` +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
-          `  alcove identity fingerprint --config-file ${pathAsShellWord(configFile)}\n`,
+          `  alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}\n`,
       },
       {
         file: "malformed",
@@ -2004,7 +2206,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           ", the default location for your signing identity, so nothing was " +
           "written. Create one there with the command below, then run this " +
           "command again.\n" +
-          `  alcove identity fingerprint --config-file ${pathAsShellWord(options.configFile)}\n`,
+          `  alcove identity fingerprint --config-file=${pathAsShellWord(options.configFile)}\n`,
       );
       expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
       expect(fs.existsSync(options.keyFile)).toBe(false);
@@ -2581,8 +2783,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         " does not sign. To create the signing identity file it names and " +
           "sign, run:\n" +
-          `  alcove identity fingerprint --config-file ${pathAsShellWord(options.configFile)}\n` +
-          `  alcove config set --config-file ${pathAsShellWord(options.configFile)} ` +
+          `  alcove identity fingerprint --config-file=${pathAsShellWord(options.configFile)}\n` +
+          `  alcove config set --config-file=${pathAsShellWord(options.configFile)} ` +
           "signing.mode=certificate\n",
       );
       expect(
@@ -2612,8 +2814,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         "If you and your partner agree to sign receipts, run this once it " +
           "finishes:\n" +
-          `  alcove config set --config-file ${pathAsShellWord(argv["config-file"] as string)} ` +
-          `--identity-file ${pathAsShellWord(file)} signing.mode=certificate\n`,
+          `  alcove config set --config-file=${pathAsShellWord(argv["config-file"] as string)} ` +
+          `--identity-file=${pathAsShellWord(file)} signing.mode=certificate\n`,
       );
       expect(stderr).not.toContain(SIGNS_LINE);
       expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
@@ -2635,8 +2837,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       );
       const stderr = await runHandler(argv);
       expect(stderr).toContain(
-        `\n  alcove config set --config-file ${pathAsShellWord(argv["config-file"] as string)} ` +
-          `--identity-file '${file}' signing.mode=certificate\n`,
+        `\n  alcove config set --config-file=${pathAsShellWord(argv["config-file"] as string)} ` +
+          `--identity-file='${file}' signing.mode=certificate\n`,
       );
     });
 
@@ -2671,10 +2873,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
       expect(stderr).toContain(
         "run this once it finishes, to sign with the identity file " +
           `${named}, which the existing configuration names:\n` +
-          `  alcove config set --config-file ${pathAsShellWord(options.configFile)} ` +
+          `  alcove config set --config-file=${pathAsShellWord(options.configFile)} ` +
           "signing.mode=certificate\n",
       );
-      expect(stderr).not.toContain(`--identity-file ${pathAsShellWord(file)}`);
+      expect(stderr).not.toContain(`--identity-file=${pathAsShellWord(file)}`);
     });
 
     test.each([
@@ -2684,7 +2886,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
         says:
           "the path --identity-file names, so nothing was written. Create " +
           "one there with the command below, then run this command again.\n" +
-          "  alcove identity fingerprint --identity-file ",
+          "  alcove identity fingerprint --identity-file=",
       },
       {
         file: "malformed",
@@ -2907,18 +3109,16 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
           );
           const stderr = await runHandler(argv);
           expect(pastedCalls(commandLines(stderr))).toEqual([
-            ["identity", "fingerprint", "--config-file", configFile],
+            ["identity", "fingerprint", `--config-file=${configFile}`],
             [
               "config",
               "set",
-              "--config-file",
-              configFile,
+              `--config-file=${configFile}`,
               "signing.mode=certificate",
             ],
             [
               "exchange",
-              "--config-file",
-              configFile,
+              `--config-file=${configFile}`,
               "--key-file",
               keyFile,
               "INPUT_FILE",
@@ -2949,10 +3149,8 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             [
               "config",
               "set",
-              "--config-file",
-              configFile,
-              "--identity-file",
-              identityPath,
+              `--config-file=${configFile}`,
+              `--identity-file=${identityPath}`,
               "signing.mode=certificate",
             ],
           ]);
@@ -2979,8 +3177,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             [
               "identity",
               "fingerprint",
-              "--identity-file",
-              identityPath,
+              `--identity-file=${identityPath}`,
               "--identity",
               awkward,
             ],
@@ -3036,18 +3233,16 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
             );
             expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
             expect(pastedCalls(commandLines(stderr))).toEqual([
-              ["identity", "fingerprint", "--config-file", shown(configFile)],
+              ["identity", "fingerprint", `--config-file=${shown(configFile)}`],
               [
                 "config",
                 "set",
-                "--config-file",
-                shown(configFile),
+                `--config-file=${shown(configFile)}`,
                 "signing.mode=certificate",
               ],
               [
                 "exchange",
-                "--config-file",
-                shown(configFile),
+                `--config-file=${shown(configFile)}`,
                 "--key-file",
                 shown(keyFile),
                 "INPUT_FILE",
@@ -3099,11 +3294,10 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
               [
                 "config",
                 "set",
-                "--config-file",
-                shown(configFile),
+                `--config-file=${shown(configFile)}`,
                 ...(form === "kept URL"
                   ? []
-                  : ["--identity-file", shown(identityPath)]),
+                  : [`--identity-file=${shown(identityPath)}`]),
                 "signing.mode=certificate",
               ],
             ]);
@@ -3140,8 +3334,7 @@ describe("an invitation whose inviter signs receipts, accepted where this party 
               [
                 "identity",
                 "fingerprint",
-                "--identity-file",
-                shown(identityPath),
+                `--identity-file=${shown(identityPath)}`,
                 "--identity",
                 AWKWARD_NAME,
               ],

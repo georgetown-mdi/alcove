@@ -53,12 +53,6 @@ export interface SettingEdit {
   label: string;
   value: SettingValue | undefined;
   /**
-   * Where set, a value the file already states is neither replaced nor
-   * removed: the edit is refused with this text after the configuration
-   * file's path, unless the file states `value` itself.
-   */
-  keepStatedValue?: string;
-  /**
    * Whether a value the file states names what `value` names, in another
    * spelling: such a value is kept as written, and the edit changes nothing.
    */
@@ -384,8 +378,6 @@ function applyEdit(
   if (isDeepStrictEqual(before, value) || (value === undefined && !stated))
     return undefined;
   if (stated && edit.namesStatedValue?.(before) === true) return undefined;
-  if (edit.keepStatedValue !== undefined && stated)
-    throw configFileRefusal(configPath, edit.keepStatedValue);
   try {
     if (value === undefined) {
       doc.deleteIn(keyPath);

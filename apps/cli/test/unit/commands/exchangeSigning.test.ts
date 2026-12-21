@@ -186,7 +186,7 @@ test("the not-found refusal names the configured path once and the command that 
   expect(message.split(identityFile)).toHaveLength(2);
   expect(message).toContain("or create one there with the command below");
   expect(nextStepBeneathFailure(err)).toBe(
-    `  alcove identity fingerprint --config-file ${pathAsShellWord(configPath())}`,
+    `  alcove identity fingerprint --config-file=${pathAsShellWord(configPath())}`,
   );
 });
 
@@ -304,7 +304,7 @@ test("certificate mode with no identity at the default location is refused, nami
   expect(rendered).toContain('signing.mode to "none"');
   expect(rendered).not.toContain(DISPLAY_TRUNCATION_MARKER);
   expect(nextStepBeneathFailure(err)).toBe(
-    `  alcove identity fingerprint --config-file ${pathAsShellWord(configPath())}`,
+    `  alcove identity fingerprint --config-file=${pathAsShellWord(configPath())}`,
   );
   // Refusing creates nothing: only `alcove identity fingerprint` writes an identity.
   expectNoSigningFolder(configHome);
