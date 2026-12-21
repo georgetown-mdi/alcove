@@ -267,7 +267,6 @@ import {
 import {
   invitationTransport,
   keptConfiguration,
-  keptConfigurationAtCreate,
 } from "./keptConfigurationSettingsModel";
 import {
   mintedAcceptKitExchange,
@@ -364,10 +363,6 @@ import type {
   TermsSaveAndMakeState,
 } from "@console/termsUpdateModel";
 import type {
-  KeptConfigurationAtCreate,
-  PageMint,
-} from "./keptConfigurationSettingsModel";
-import type {
   ManageOfferChoices,
   ManagedDepositInputs,
 } from "./manageOfferModel";
@@ -381,6 +376,7 @@ import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigCl
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
+import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
@@ -660,19 +656,35 @@ export function InviterScreen() {
   // The settings of an alcove.yaml in the working folder, which an invitation
   // made here takes in place of these steps', read from alcove config show
   // each time the operator reaches the step that creates the invitation, after
-  // a save there, and by each create.
+  // a save there, and when the tab regains focus. A read started on return
+  // does not overlap one in flight, and keeps the held answer where it fails.
   const [workingFolderSettings, setWorkingFolderSettings] = useState<
     WorkingFolderSettingsAnswer | undefined
   >(undefined);
+  const workingFolderReadsInFlight = useRef(0);
   useEffect(() => {
     if (!isConsoleBuild() || (section !== "review" && section !== "save"))
       return;
     let cancelled = false;
-    void fetchWorkingFolderSettings().then((answer) => {
-      if (!cancelled) setWorkingFolderSettings(answer);
-    });
+    const read = (onReturn: boolean) => {
+      if (onReturn && workingFolderReadsInFlight.current > 0) return;
+      workingFolderReadsInFlight.current += 1;
+      void fetchWorkingFolderSettings().then((answer) => {
+        workingFolderReadsInFlight.current -= 1;
+        if (cancelled || (onReturn && answer.kind === "unavailable")) return;
+        setWorkingFolderSettings(answer);
+      });
+    };
+    const returned = () => {
+      if (document.visibilityState === "visible") read(true);
+    };
+    read(false);
+    document.addEventListener("visibilitychange", returned);
+    window.addEventListener("focus", returned);
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", returned);
+      window.removeEventListener("focus", returned);
     };
   }, [section, savedExchange]);
 
@@ -1382,23 +1394,6 @@ export function InviterScreen() {
     connectionTuning,
     tuningCapabilities,
   );
-  // A create acts only on the working folder's alcove.yaml as the page shows
-  // it. It reads the folder at the click; where the read differs from what the
-  // page shows, the page takes the fresh answer and nothing is created.
-  async function readKeptConfigurationAtCreate(): Promise<
-    KeptConfigurationAtCreate | undefined
-  > {
-    if (!isConsoleBuild() || mountedConfiguration.status === "opened")
-      return undefined;
-    const decision = await keptConfigurationAtCreate(
-      fetchWorkingFolderSettings,
-      workingFolderSettings,
-      pageMint,
-    );
-    if (decision.kind !== "unanswered")
-      setWorkingFolderSettings(decision.answer);
-    return decision;
-  }
   const shareStatements = shareStepStatements({
     invitation: committed.invitation,
     mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration,
@@ -2127,17 +2122,10 @@ export function InviterScreen() {
     }
     // An invitation made over a kept alcove.yaml takes the file's transport
     // and connection, so none of this page's is read or checked for it.
-    let overKeptConfiguration = false;
-    if (isConsoleBuild() && !continuesOpenedExchange) {
-      dispatch({ type: "mint-started" });
-      const decision = await readKeptConfigurationAtCreate();
-      dispatch({ type: "mint-finished" });
-      if (decision !== undefined && decision.kind !== "proceed") {
-        dispatch({ type: "mint-failed", alert: decision.notice });
-        return;
-      }
-      overKeptConfiguration = decision?.kept !== undefined;
-    }
+    const overKeptConfiguration =
+      isConsoleBuild() &&
+      !continuesOpenedExchange &&
+      keptConfigurationShown !== undefined;
     // An sftp server-job run authors the invitation's endpoint from the
     // authored connection's locator -- the same connectionEndpoint field the
     // save surface's free-text fields feed -- so the partner's CLI meets the
@@ -2504,17 +2492,8 @@ export function InviterScreen() {
     // Over an alcove.yaml already there, the file names the server, so the
     // surface offers no fields and the mint sends none.
     const workingFolder = isConsoleBuild() && cliTransport === "sftp";
-    let overKeptConfiguration = false;
-    if (workingFolder) {
-      dispatch({ type: "save-started" });
-      const decision = await readKeptConfigurationAtCreate();
-      dispatch({ type: "save-finished" });
-      if (decision !== undefined && decision.kind !== "proceed") {
-        dispatch({ type: "save-failed", alert: decision.notice });
-        return;
-      }
-      overKeptConfiguration = decision?.kept !== undefined;
-    }
+    const overKeptConfiguration =
+      workingFolder && keptConfigurationShown !== undefined;
     if (
       !overKeptConfiguration &&
       saveExchangeError(cliTransport, saveFields) !== undefined

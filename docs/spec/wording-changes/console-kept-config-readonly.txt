@@ -17,13 +17,15 @@
 - - -> **A refusal is the CLI's own.**
 - - -> Where the command exits non-zero the answer is `400` `{ "error", "cliMessage" }`: `error` the console's sentence naming the command, and `cliMessage` the end of its stderr, fitted as an invitation refusal's is ([Invite invocation](SERVER_JOB_SUBPROCESS.md#invite-invocation)), or `null` where it wrote none.
 - - -> **The browser shows the file in place of the controls it overrides.**
-- - -> On a console build, the create steps of an invitation read it when they open, and the review step shows the listed connection and settings, with one line saying the invitation uses the file's terms, connection, and settings, in place of the transport choice, the connection cards, and the settings cards, and holds the create on none of them.
+- - -> On a console build, the create steps of an invitation read it when they open and again when the tab regains focus, and the review step shows the listed connection and settings, with one line saying the invitation uses the file's terms, connection, and settings, in place of the transport choice, the connection cards, and the settings cards, and holds the create on none of them.
 - - -> Each setting's `problems` are shown beside it in the words the CLI's own listing prints for them, which `@alcove/cli-contract` holds for both.
 - - -> The save step shows the same in place of its endpoint fields, before the mint and after one over that file.
 - - -> Where the command refused the file, its reason is shown in place of the settings.
 - - -> A read that does not answer leaves the controls in place, and the mint's `filesKept` still names the file.
-- - -> **Each create reads it again.**
-- - -> The review step's create and the save step's each read the file when the operator chooses it, and decide from that answer: with no file there, the mint sends the steps' connection and the steps check it as with none kept; with one there, the mint sends none and nothing is checked on it.
+- - -> **Each create acts on the answer the page holds.**
+- - -> The review step's create and the save step's read nothing when the operator chooses them, and decide from the answer the page last read: with no file there, the mint sends the steps' connection and the steps check it as with none kept; with one there, the mint sends none and nothing is checked on it.
+- - -> A read on return only updates what the page shows, and blocks no create.
+- - -> Limit: whether the page sends a request for its own connection or for the kept file follows the answer it last read, so a file removed after that read and before the click (before a return to the tab re-reads it) makes the mint compose from the console's own connection on the channel the page showed, or refuse where none is set up.
 - - -> **The file's channel is the run's.**
 - - -> Over a kept file, the browser takes the transport from the listed `connection.channel` of the answer it holds, for the mint's `channel` and the run's, never from a choice on the steps.
 - - -> A webrtc invitation made over it is offered as text with no link, since the file names a coordination server's own address or none, and no web app to open a link in.

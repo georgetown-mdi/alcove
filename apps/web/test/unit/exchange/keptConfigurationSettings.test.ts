@@ -6,12 +6,9 @@ import {
 } from "@alcove/cli-contract";
 
 import {
-  KEPT_CONFIGURATION_CHANGED_NOTICE,
   KEPT_CONFIGURATION_SETTINGS_LINE,
-  KEPT_CONFIGURATION_UNREAD_NOTICE,
   invitationTransport,
   keptConfiguration,
-  keptConfigurationAtCreate,
   keptConfigurationRefusal,
   keptConfigurationTransport,
   keptConfigurationView,
@@ -209,148 +206,6 @@ describe("which alcove.yaml is kept", () => {
     expect(keptConfiguration({ kind: "unavailable" }, pageMint)).toEqual({
       kind: "unread",
     });
-  });
-});
-
-describe("a create acts only on the folder as the page shows it", () => {
-  const answerOn = (channel: string): WorkingFolderSettingsAnswer => ({
-    kind: "shown",
-    settings: [
-      { key: "format_version", source: "file", value: 1 },
-      { key: "connection.channel", source: "file", value: channel },
-    ],
-  });
-  const ABSENT: WorkingFolderSettingsAnswer = { kind: "absent" };
-  const UNAVAILABLE: WorkingFolderSettingsAnswer = { kind: "unavailable" };
-
-  // What the page does with a decision: a mint request only on "proceed", and
-  // the transport the mint runs on, taken from the answer the page then shows.
-  async function click(
-    shown: WorkingFolderSettingsAnswer | undefined,
-    fresh: WorkingFolderSettingsAnswer,
-    pageMint?: { mintedOverKeptConfiguration: boolean },
-    chosen: "sftp" | "filedrop" | "webrtc" = "webrtc",
-  ) {
-    const decision = await keptConfigurationAtCreate(
-      () => Promise.resolve(fresh),
-      shown,
-      pageMint,
-    );
-    const nextShown = decision.kind === "unanswered" ? shown : fresh;
-    const minted =
-      decision.kind === "proceed"
-        ? invitationTransport({
-            kept: keptConfiguration(shown, pageMint),
-            chosen,
-            fallback: "sftp",
-          })
-        : undefined;
-    return {
-      decision,
-      minted,
-      nextShown: invitationTransport({
-        kept: keptConfiguration(nextShown, pageMint),
-        chosen,
-        fallback: "sftp",
-      }),
-    };
-  }
-
-  test("a shown file gone at the click mints nothing, and the page shows the steps' channel", async () => {
-    const { decision, minted, nextShown } = await click(
-      answerOn("filedrop"),
-      ABSENT,
-    );
-    expect(decision).toEqual({
-      kind: "changed",
-      answer: ABSENT,
-      notice: KEPT_CONFIGURATION_CHANGED_NOTICE,
-    });
-    expect(minted).toBeUndefined();
-    expect(nextShown).toBe("webrtc");
-  });
-
-  test("no file shown and one appeared mints nothing, and the page shows the file's channel", async () => {
-    const { decision, minted, nextShown } = await click(
-      ABSENT,
-      answerOn("filedrop"),
-    );
-    expect(decision.kind).toBe("changed");
-    expect(minted).toBeUndefined();
-    expect(nextShown).toBe("filedrop");
-  });
-
-  test("a page that had not read the folder yet, with a file there, mints nothing", async () => {
-    const { decision, minted } = await click(undefined, answerOn("sftp"));
-    expect(decision.kind).toBe("changed");
-    expect(minted).toBeUndefined();
-  });
-
-  test("a shown file whose channel changed mints nothing, and the page shows the new channel", async () => {
-    const { decision, minted, nextShown } = await click(
-      answerOn("sftp"),
-      answerOn("filedrop"),
-    );
-    expect(decision.kind).toBe("changed");
-    expect(minted).toBeUndefined();
-    expect(nextShown).toBe("filedrop");
-  });
-
-  test("a shown file the read cannot answer for mints nothing, and the page keeps showing the file", async () => {
-    const { decision, minted, nextShown } = await click(
-      answerOn("filedrop"),
-      UNAVAILABLE,
-    );
-    expect(decision).toEqual({
-      kind: "unanswered",
-      notice: KEPT_CONFIGURATION_UNREAD_NOTICE,
-    });
-    expect(minted).toBeUndefined();
-    expect(nextShown).toBe("filedrop");
-  });
-
-  test("no file shown and the read unanswered mints nothing", async () => {
-    const { decision, minted } = await click(ABSENT, UNAVAILABLE);
-    expect(decision.kind).toBe("unanswered");
-    expect(minted).toBeUndefined();
-  });
-
-  test("a shown file on the same channel mints on it", async () => {
-    const { decision, minted } = await click(
-      answerOn("filedrop"),
-      answerOn("filedrop"),
-    );
-    expect(decision.kind).toBe("proceed");
-    expect(minted).toBe("filedrop");
-  });
-
-  test("no file shown and none there mints on the steps' channel", async () => {
-    const { decision, minted } = await click(ABSENT, ABSENT, undefined, "sftp");
-    expect(decision).toEqual({
-      kind: "proceed",
-      answer: ABSENT,
-      kept: undefined,
-    });
-    expect(minted).toBe("sftp");
-  });
-
-  test("a refused file shown and still refused proceeds, for the CLI to refuse", async () => {
-    const refused: WorkingFolderSettingsAnswer = {
-      kind: "refused",
-      error: "e",
-      cliMessage: null,
-    };
-    const { decision } = await click(refused, refused);
-    expect(decision.kind).toBe("proceed");
-  });
-
-  test("re-creating over the console's own files proceeds with none kept, whatever the read", async () => {
-    for (const fresh of [answerOn("sftp"), ABSENT, UNAVAILABLE]) {
-      const { decision } = await click(answerOn("sftp"), fresh, {
-        mintedOverKeptConfiguration: false,
-      });
-      expect(decision).toMatchObject({ kind: "proceed", kept: undefined });
-    }
   });
 });
 
