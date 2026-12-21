@@ -41,7 +41,9 @@ const noopLog = { warn: () => {}, info: () => {} };
 snapshotDiagnosticSinkAndLevel();
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-fp-test-"));
+  dir = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "alcove-fp-test-")),
+  );
 });
 
 afterEach(() => {
@@ -1561,13 +1563,96 @@ describe("a named identity path under the image's signing folder with nothing mo
       () =>
         runFingerprint({
           identity: "Party A",
-          "identity-file": path.join(signingFolder, "..", "named.json"),
+          "identity-file": `${signingFolder}${path.sep}..${path.sep}named.json`,
         }),
     );
     expect(thrown).toBeUndefined();
     expect(fs.existsSync(path.join(dir, "named.json"))).toBe(true);
     expect(fs.existsSync(signingFolder)).toBe(false);
   });
+
+  test("a path that leaves the folder and comes back with .. is refused", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const named = `${dir}${path.sep}elsewhere${path.sep}..${path.sep}run-signing${path.sep}mine.json`;
+    const { thrown, stderr } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () => runFingerprint({ "identity-file": named }),
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stderr).toContain(
+      `your signing identity would be written at ${named}, which resolves to ${path.join(signingFolder, "mine.json")}, under ${signingFolder} where nothing is mounted`,
+    );
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test("the folder itself is refused", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const { stdout, stderr, thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () => runFingerprint({ "identity-file": signingFolder }),
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stdout).toBe("");
+    expect(stderr).toContain(refusal(signingFolder, signingFolder));
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test("a path through a .. below the folder is refused and the folder is not made", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const { thrown, stderr } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () =>
+        runFingerprint({
+          "identity-file": `${signingFolder}${path.sep}sub${path.sep}..${path.sep}mine.json`,
+        }),
+    );
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stderr).toContain("where nothing is mounted");
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "a path through a link to the folder's parent is refused, naming where it resolves",
+    async () => {
+      const signingFolder = path.join(dir, "run-signing");
+      const alias = path.join(dir, "alias");
+      fs.symlinkSync(dir, alias);
+      const named = path.join(alias, "run-signing", "mine.json");
+      const { thrown, stderr } = await withSigningEnvironment(
+        { ALCOVE_SIGNING_DIR: signingFolder },
+        () => runFingerprint({ "identity-file": named }),
+      );
+      expect((thrown as Error).message).toBe("exit:64");
+      expect(stderr).toContain(
+        `your signing identity would be written at ${named}, which resolves to ${path.join(signingFolder, "mine.json")}, under ${signingFolder} where nothing is mounted`,
+      );
+      expect(fs.readdirSync(dir)).toEqual(["alias"]);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a path whose .. follows a link is read through the link",
+    async () => {
+      const signingFolder = path.join(dir, "run-signing");
+      const inner = path.join(dir, "inner");
+      fs.mkdirSync(inner);
+      const alias = path.join(dir, "alias");
+      fs.symlinkSync(path.join(inner), alias);
+      const { thrown } = await withSigningEnvironment(
+        { ALCOVE_SIGNING_DIR: signingFolder },
+        () =>
+          runFingerprint({
+            identity: "Party A",
+            "identity-file": `${alias}${path.sep}..${path.sep}named.json`,
+          }),
+      );
+      expect(thrown).toBeUndefined();
+      expect(
+        await loadSigningIdentity(path.join(dir, "named.json")),
+      ).toBeDefined();
+      expect(fs.existsSync(signingFolder)).toBe(false);
+    },
+  );
 
   test("signing.identity_file in the configuration is refused the same way", async () => {
     const signingFolder = path.join(dir, "run-signing");

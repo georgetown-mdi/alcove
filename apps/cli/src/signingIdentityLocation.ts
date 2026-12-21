@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -199,10 +199,59 @@ export function identityInSharedFolderError(
 }
 
 /**
+ * `named` with its links followed and its `..` applied the way the operating
+ * system reads it: the deepest existing part of the path is resolved through
+ * its links, and what follows it, which names nothing yet, has its `.`, `..`
+ * and repeated separators applied as written.
+ */
+export function resolveNamedPath(named: string): string {
+  const absolute = path.isAbsolute(named) ? named : path.resolve(named);
+  const { root } = path.parse(absolute);
+  const parts = absolute
+    .slice(root.length)
+    .split(/[\\/]+/)
+    .filter((part) => part !== "" && part !== ".");
+  for (let existing = parts.length; existing >= 0; existing -= 1) {
+    let base: string;
+    try {
+      base = realpathSync(root + parts.slice(0, existing).join(path.sep));
+    } catch {
+      continue;
+    }
+    return parts
+      .slice(existing)
+      .reduce(
+        (resolved, part) =>
+          part === ".." ? path.dirname(resolved) : path.join(resolved, part),
+        base,
+      );
+  }
+  return path.resolve(named);
+}
+
+/**
+ * Where `alcove identity fingerprint` writes `location`'s identity: the path as
+ * named, except that a named path with a `..` segment is written in its
+ * folder as {@link resolveNamedPath} resolves it, so a missing folder is made
+ * where the path leads and not along a spelling of it.
+ */
+export function identityWritePath(location: SigningIdentityLocation): string {
+  if (
+    (location.source !== "flag" && location.source !== "configuration") ||
+    !location.path.split(/[\\/]+/).includes("..")
+  )
+    return location.path;
+  return path.join(
+    resolveNamedPath(path.dirname(location.path)),
+    path.basename(location.path),
+  );
+}
+
+/**
  * The image's signing folder, where `location` is a path the operator named
- * that lies under it while nothing is mounted there; `undefined` otherwise,
- * and always outside the image. Both paths are compared after resolving `.`,
- * `..` and repeated separators.
+ * that is the folder or lies under it while nothing is mounted there;
+ * `undefined` otherwise, and always outside the image. Both paths are compared
+ * after {@link resolveNamedPath}.
  */
 export function unmountedSigningFolderHolding(
   location: SigningIdentityLocation,
@@ -220,11 +269,10 @@ export function unmountedSigningFolderHolding(
     // Nothing is there, which is the case this looks for.
   }
   const relative = path.relative(
-    path.resolve(folder.folder),
-    path.resolve(location.path),
+    resolveNamedPath(folder.folder),
+    resolveNamedPath(location.path),
   );
-  return relative !== "" &&
-    relative !== ".." &&
+  return relative !== ".." &&
     !relative.startsWith(`..${path.sep}`) &&
     !path.isAbsolute(relative)
     ? folder.folder
@@ -240,9 +288,14 @@ export function identityInUnmountedFolderError(
   location: SigningIdentityLocation,
   unmountedFolder: string,
 ): UsageError {
+  const resolved = resolveNamedPath(location.path);
   const message = messageWithOperatorText`your signing identity would be written at ${operatorSuppliedText(
     location.path,
-  )}, under ${operatorSuppliedText(
+  )}${
+    resolved === location.path
+      ? ""
+      : messageWithOperatorText`, which resolves to ${operatorSuppliedText(resolved)}`
+  }, under ${operatorSuppliedText(
     unmountedFolder,
   )} where nothing is mounted, so it would be kept inside the container and lost when the container is removed; nothing was written. Mount a folder at ${operatorSuppliedText(
     unmountedFolder,

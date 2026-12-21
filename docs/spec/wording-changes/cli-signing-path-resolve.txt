@@ -1,0 +1,3 @@
+- The test resolves current-folder and parent-folder segments and repeated separators first, so /run/signing/../x is not refused and /run//signing/x is. -> The test resolves the named path through its links, and its current-folder and parent-folder segments and repeated separators, first.
+- Writing /run/signing/../x creates the /run/signing folder in the container's own filesystem, so in a container that outlives the run, later commands treat /run/signing as mounted, and a later default identity is written there and lost with the container. -> -
+- The check compares paths as written, without following links, so a named path through an alias of /run, such as /var/run/signing/x in the image, is not refused either. -> -
