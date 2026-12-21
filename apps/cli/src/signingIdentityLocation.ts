@@ -7,7 +7,7 @@ import {
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/cli-contract/signing-identity-location";
 import type {
-  SigningIdentityLocation,
+  SigningIdentityLocation as ContractSigningIdentityLocation,
   SigningIdentityLocationInput,
   SigningIdentitySource,
   SigningIdentityUnavailable,
@@ -23,12 +23,23 @@ import { expandTilde } from "./fileUtils";
 import { configFileArgument, shownPath } from "./util/commandLine";
 import { withCommandsToCopy } from "./util/exit";
 
+const PATH_SEPARATORS = path.sep === "\\" ? /[\\/]+/ : /\/+/;
+
 // The CLI's side of the shared rule for where the signing identity is
 // (@alcove/cli-contract/signing-identity-location): the words a run uses to
 // name the file it signs with, and the warnings and refusals a default
 // location brings.
 
-export type { SigningIdentityLocation, SigningIdentityUnavailable };
+export type { SigningIdentityUnavailable };
+
+/**
+ * Where the signing identity is. A path the operator named is already
+ * resolved by {@link locateOwnSigningIdentity}, and `namedAs` holds it as the
+ * operator wrote it where that differs.
+ */
+export type SigningIdentityLocation = ContractSigningIdentityLocation & {
+  namedAs?: string;
+};
 
 /**
  * What the operator reads about signing when an identity is first made: what
@@ -66,7 +77,9 @@ export function isDefaultLocation(location: SigningIdentityLocation): boolean {
  * This party's signing identity location: `--identity-file` (`flag`, a `~`
  * expanded), else `signing.identity_file` (`configured`, already resolved
  * against the configuration's folder), else a default one, with `configFile`
- * the configuration in use.
+ * the configuration in use. A named path is resolved here, through the links
+ * and `..` of its folders, so every command reads and writes the one place it
+ * names. A link at the file's own name stays as named.
  */
 export function locateOwnSigningIdentity(params: {
   flag?: string | undefined;
@@ -74,7 +87,7 @@ export function locateOwnSigningIdentity(params: {
   configFile?: string | undefined;
   environment?: SigningIdentityLocationInput["environment"];
 }): SigningIdentityLocation | SigningIdentityUnavailable {
-  return locateSigningIdentity({
+  const located = locateSigningIdentity({
     ...(params.flag !== undefined && { flagPath: expandTilde(params.flag) }),
     ...(params.configured !== undefined && {
       configuredPath: expandTilde(params.configured),
@@ -84,6 +97,15 @@ export function locateOwnSigningIdentity(params: {
       environment: params.environment,
     }),
   });
+  if (
+    located.kind !== "located" ||
+    (located.source !== "flag" && located.source !== "configuration")
+  )
+    return located;
+  const resolved = resolveNamedFile(located.path);
+  return resolved === located.path
+    ? located
+    : { ...located, path: resolved, namedAs: located.path };
 }
 
 /** The line a signing run logs before it connects, naming the file. */
@@ -209,7 +231,7 @@ export function resolveNamedPath(named: string): string {
   const { root } = path.parse(absolute);
   const parts = absolute
     .slice(root.length)
-    .split(/[\\/]+/)
+    .split(PATH_SEPARATORS)
     .filter((part) => part !== "" && part !== ".");
   for (let existing = parts.length; existing >= 0; existing -= 1) {
     let base: string;
@@ -230,21 +252,14 @@ export function resolveNamedPath(named: string): string {
 }
 
 /**
- * Where `alcove identity fingerprint` writes `location`'s identity: the path as
- * named, except that a named path with a `..` segment is written in its
- * folder as {@link resolveNamedPath} resolves it, so a missing folder is made
- * where the path leads and not along a spelling of it.
+ * `named` with the folder it is in resolved by {@link resolveNamedPath} and
+ * its own name kept, so a link at the identity file stays a link.
  */
-export function identityWritePath(location: SigningIdentityLocation): string {
-  if (
-    (location.source !== "flag" && location.source !== "configuration") ||
-    !location.path.split(/[\\/]+/).includes("..")
-  )
-    return location.path;
-  return path.join(
-    resolveNamedPath(path.dirname(location.path)),
-    path.basename(location.path),
-  );
+function resolveNamedFile(named: string): string {
+  const name = path.basename(named);
+  if (name === "" || name === "." || name === "..")
+    return resolveNamedPath(named);
+  return path.join(resolveNamedPath(path.dirname(named)), name);
 }
 
 /**
@@ -288,11 +303,12 @@ export function identityInUnmountedFolderError(
   location: SigningIdentityLocation,
   unmountedFolder: string,
 ): UsageError {
+  const named = location.namedAs ?? location.path;
   const resolved = resolveNamedPath(location.path);
   const message = messageWithOperatorText`your signing identity would be written at ${operatorSuppliedText(
-    location.path,
+    named,
   )}${
-    resolved === location.path
+    named === resolved
       ? ""
       : messageWithOperatorText`, which resolves to ${operatorSuppliedText(resolved)}`
   }, under ${operatorSuppliedText(

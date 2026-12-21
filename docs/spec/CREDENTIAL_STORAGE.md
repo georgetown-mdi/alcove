@@ -262,13 +262,15 @@ and in the signing folder, the lookup reads both files whole, so one that is
 not a regular file, such as a named pipe, stalls every command that looks for
 the identity.
 
-A path named with --identity-file or signing.identity_file is written where it
-names: alcove identity fingerprint creates the folders missing on the way, except that
-in the image with nothing mounted at /run/signing it refuses a named path under
-/run/signing, before it makes a key, exiting 64 and naming both remedies. The
-test resolves the named path through its links, and its current-folder and parent-folder segments and repeated separators, first.
-An identity written into any other part
-of the container's own filesystem is lost with the container.
+A path named with --identity-file or signing.identity_file is resolved first,
+through the links and the current-folder and parent-folder segments of its
+folders. Every command reads and writes the resolved location. alcove identity
+fingerprint creates the folders missing on the way to that location. In the
+image with nothing mounted at /run/signing, it refuses a resolved path under
+/run/signing, before it makes a key, exiting 64 and naming both remedies. So
+/run/signing/../x is not refused, and /run//signing/x and an alias of
+/run/signing are. An identity written into any other part of the container's
+own filesystem is lost with the container.
 
 ## macOS durability
 

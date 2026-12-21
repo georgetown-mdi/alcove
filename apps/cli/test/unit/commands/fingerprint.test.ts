@@ -21,6 +21,7 @@ import {
   resolveSigningIdentity,
 } from "../../../src/commands/fingerprint";
 import { loadSigningIdentity } from "../../../src/signingIdentityFile";
+import { locateOwnSigningIdentity } from "../../../src/signingIdentityLocation";
 import * as idFile from "../../../src/signingIdentityFile";
 import { FileExistsError } from "../../../src/fileUtils";
 import {
@@ -1634,10 +1635,10 @@ describe("a named identity path under the image's signing folder with nothing mo
     "a path whose .. follows a link is read through the link",
     async () => {
       const signingFolder = path.join(dir, "run-signing");
-      const inner = path.join(dir, "inner");
-      fs.mkdirSync(inner);
+      const deeper = path.join(dir, "a", "b");
+      fs.mkdirSync(deeper, { recursive: true });
       const alias = path.join(dir, "alias");
-      fs.symlinkSync(path.join(inner), alias);
+      fs.symlinkSync(deeper, alias);
       const { thrown } = await withSigningEnvironment(
         { ALCOVE_SIGNING_DIR: signingFolder },
         () =>
@@ -1648,11 +1649,32 @@ describe("a named identity path under the image's signing folder with nothing mo
       );
       expect(thrown).toBeUndefined();
       expect(
-        await loadSigningIdentity(path.join(dir, "named.json")),
+        await loadSigningIdentity(path.join(dir, "a", "named.json")),
       ).toBeDefined();
+      expect(fs.existsSync(path.join(dir, "named.json"))).toBe(false);
       expect(fs.existsSync(signingFolder)).toBe(false);
     },
   );
+
+  test("an identity named with a .. through a missing folder is found by a reading command", async () => {
+    const signingFolder = path.join(dir, "run-signing");
+    const named = `${dir}${path.sep}missing${path.sep}..${path.sep}x.json`;
+    const { thrown } = await withSigningEnvironment(
+      { ALCOVE_SIGNING_DIR: signingFolder },
+      () => runFingerprint({ identity: "Party A", "identity-file": named }),
+    );
+    expect(thrown).toBeUndefined();
+    const location = locateOwnSigningIdentity({ flag: named });
+    expect(location).toMatchObject({
+      kind: "located",
+      path: path.join(dir, "x.json"),
+      namedAs: named,
+    });
+    expect(
+      await loadSigningIdentity((location as { path: string }).path),
+    ).toBeDefined();
+    expect(fs.existsSync(path.join(dir, "missing"))).toBe(false);
+  });
 
   test("signing.identity_file in the configuration is refused the same way", async () => {
     const signingFolder = path.join(dir, "run-signing");

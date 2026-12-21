@@ -72,7 +72,6 @@ import type { LoadedSigningIdentityFile } from "../signingIdentityFile";
 import {
   identityInSharedFolderError,
   identityInUnmountedFolderError,
-  identityWritePath,
   isDefaultLocation,
   locateOwnSigningIdentity,
   SIGNING_IDENTITY_EXPLAINED,
@@ -1212,7 +1211,7 @@ export async function handler(
       });
       if (location.kind === "unavailable")
         throw unavailableSigningIdentityError(location);
-      const identityPath = identityWritePath(location);
+      const identityPath = location.path;
       const { identityFileAsWritten } = hints;
       // Only the default location is refused inside a shared folder: a path
       // the operator names is written where it names, but not under the
