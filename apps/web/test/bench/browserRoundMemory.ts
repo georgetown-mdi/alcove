@@ -210,8 +210,11 @@ export const ALIGNMENT_SPAN_MS = 250;
  * other, aligns the isolate's trace clock with the worker's. A step's heap
  * before and after are what the forced collections left, its peak the most any
  * full collection in its window found in use. The trace prints whole
- * milliseconds, hence the one of slack at each edge. The heap limit is the sum
- * of the used and available bytes V8's memory allocator reports.
+ * milliseconds, hence the one of slack at each edge. The page's isolate is the
+ * first other one with a forced collection, and without one every other isolate
+ * is taken as the page's. Helper workers force their own, so a bench with them
+ * forces one in the page before the round. The heap limit is the sum of the
+ * used and available bytes V8's memory allocator reports.
  */
 export function parseHeapTrace(
   text: string,
@@ -269,8 +272,12 @@ export function parseHeapTrace(
         (Number(match[3]) + Number(match[4])) * 1024,
       );
   }
-  const page = collections.filter(
+  const others = collections.filter(
     (c) => c.pid === first.pid && c.isolate !== first.isolate,
+  );
+  const pageIsolate = others.find((c) => c.forced)?.isolate;
+  const page = others.filter(
+    (c) => pageIsolate === undefined || c.isolate === pageIsolate,
   );
   return {
     workerSteps,

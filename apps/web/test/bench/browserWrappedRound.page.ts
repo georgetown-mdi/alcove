@@ -1,21 +1,24 @@
-import {
-  createBrowserPsiEngineFactory,
-  encodePsiWorkerInit,
-} from "../../src/psi/workers/psiCryptoController";
+import { createPooledBrowserPsiEngineFactory } from "../../src/psi/workers/psiWorkerPool";
+import { encodePsiWorkerInit } from "../../src/psi/workers/psiCryptoController";
 
 import { dial, runRound, wrap } from "./wrappedRoundParty";
 import { partyValues } from "./partyValues";
 
-import type { MessageConnection, PsiEngine } from "@alcove/core";
+import type {
+  MessageConnection,
+  PsiEngine,
+  PsiProcessedElementsReporter,
+} from "@alcove/core";
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty";
 import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
 
 // The measured page of browserWrappedRound.ts, bundled by it: the web app's own
-// worker-backed PSI engine (the shipped psiCrypto.worker.ts entry) in one PSI
+// PSI engine, on as many workers as it runs in this browser and role (the
+// shipped psiWorkerPool.ts factory and psiCrypto.worker.ts entry), in one PSI
 // round of core's participant, over a PeerJS data channel wrapped in core's
 // EncryptedMessageConnection. Around each engine operation the page calls the
-// bench, which forces a collection in the worker and reads its memory, and
-// between calls it samples its own heap.
+// bench, which forces a collection in the primary worker and reads its memory,
+// and between calls it samples its own heap.
 
 /** The calls browserWrappedRound.ts makes on the measured page. */
 export interface MeasuredProbe {
@@ -45,10 +48,12 @@ export interface PageMemorySamples {
 }
 
 // Exposed by the bench before the page loads: marks the edge of one engine
-// operation, and answers the name of the phase that edge starts.
+// operation, an end with the longest the page went without a progress report
+// in it, and answers the name of the phase that edge starts.
 declare function benchStepBoundary(
   edge: "begin" | "end",
   operation: string,
+  longestProgressGapMs?: number,
 ): Promise<string>;
 
 const SAMPLE_INTERVAL_MS = 100;
@@ -71,17 +76,32 @@ function sampleHeap(): void {
 
 // The engine the participant drives, with each operation marked to the bench.
 function steppedEngine(inner: PsiEngine): PsiEngine {
+  let report: PsiProcessedElementsReporter | undefined;
+  let progressedAt = 0;
+  let longestProgressGapMs = 0;
+  const progressed = (): void => {
+    const now = performance.now();
+    longestProgressGapMs = Math.max(longestProgressGapMs, now - progressedAt);
+    progressedAt = now;
+  };
+  inner.observeProcessedElements?.((processed) => {
+    progressed();
+    report?.(processed);
+  });
   const step = async <T>(
     operation: string,
     run: () => Promise<T>,
   ): Promise<T> => {
     sampleHeap();
     phase = await benchStepBoundary("begin", operation);
+    progressedAt = performance.now();
+    longestProgressGapMs = 0;
     try {
       return await run();
     } finally {
+      progressed();
       sampleHeap();
-      phase = await benchStepBoundary("end", operation);
+      phase = await benchStepBoundary("end", operation, longestProgressGapMs);
     }
   };
   return {
@@ -108,8 +128,9 @@ function steppedEngine(inner: PsiEngine): PsiEngine {
     receiveIndexTable: (table) => inner.receiveIndexTable(table),
     matchPermutedRound: (response) => inner.matchPermutedRound(response),
     finishPermutedCount: () => inner.finishPermutedCount(),
-    observeProcessedElements: (report) =>
-      inner.observeProcessedElements?.(report),
+    observeProcessedElements: (reporter) => {
+      report = reporter;
+    },
     stopInFlight: () => inner.stopInFlight?.() ?? false,
     dispose: () => inner.dispose(),
   };
@@ -118,12 +139,13 @@ function steppedEngine(inner: PsiEngine): PsiEngine {
 const probe: MeasuredProbe = {
   makeEngine(side) {
     engine = steppedEngine(
-      createBrowserPsiEngineFactory(
+      createPooledBrowserPsiEngineFactory(
         (init) =>
           new Worker("/worker.js", {
             type: "module",
             name: encodePsiWorkerInit(init),
           }) as unknown as PsiCryptoWorker,
+        navigator,
       )(side.role, side.id, side.mode),
     );
   },
