@@ -50,6 +50,7 @@ import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
+import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettingsClient";
 import { invitationLocation } from "@psi/invitationLocation";
 
 import { alcoveVersion, isConsoleBuild } from "@utils/clientConfig";
@@ -266,6 +267,7 @@ import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
 } from "./keptConfigurationAcceptKit";
+import { keptConfigurationView } from "./keptConfigurationSettingsModel";
 import { sampleInviterFile } from "./sampleData";
 
 import { PRE_RUN_TRUST_FOOTER, partnerResultOf } from "./trustFooter";
@@ -347,6 +349,7 @@ import type { JobCommandLineSftpServer } from "@jobContract/intentSchemas";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
+import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 import type {
   ChosenTermsUpdateFile,
@@ -644,6 +647,29 @@ export function InviterScreen() {
       cancelled = true;
     };
   }, []);
+
+  // The settings of an alcove.yaml in the working folder, which an invitation
+  // made here takes in place of these steps', read from alcove config show
+  // each time the operator reaches the step that creates the invitation and
+  // after a save there.
+  const [workingFolderSettings, setWorkingFolderSettings] = useState<
+    WorkingFolderSettingsAnswer | undefined
+  >(undefined);
+  useEffect(() => {
+    if (!isConsoleBuild() || (section !== "review" && section !== "save"))
+      return;
+    let cancelled = false;
+    void fetchWorkingFolderSettings().then((answer) => {
+      if (!cancelled) setWorkingFolderSettings(answer);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [section, savedExchange]);
+  const keptConfiguration =
+    mountedConfiguration.status === "opened"
+      ? undefined
+      : keptConfigurationView(workingFolderSettings);
 
   // Each open and each close of the mounted configuration starts a generation,
   // and so does each answer after which the console may have written it and
@@ -2420,12 +2446,20 @@ export function InviterScreen() {
     if (editor === undefined || source === undefined) return;
     if (!isCliTransport(transport)) return;
     const cliTransport: CliTransport = transport;
-    if (saveExchangeError(cliTransport, saveFields) !== undefined) return;
-    const validation = reviewValidation(editor);
-    if (!validation.canGenerate || validation.terms === undefined) return;
     // On the console, alcove invite writes the pair into the working folder
     // for the operator's own command-line run, and nothing is downloaded.
+    // Over an alcove.yaml already there, the file names the server, so the
+    // surface offers no fields and the mint sends none.
     const workingFolder = isConsoleBuild() && cliTransport === "sftp";
+    const overKeptConfiguration =
+      workingFolder && keptConfiguration !== undefined;
+    if (
+      !overKeptConfiguration &&
+      saveExchangeError(cliTransport, saveFields) !== undefined
+    )
+      return;
+    const validation = reviewValidation(editor);
+    if (!validation.canGenerate || validation.terms === undefined) return;
     const workingFolderInput = workingFolder ? consoleSource?.name : undefined;
     if (workingFolder && workingFolderInput === undefined) return;
     dispatch({ type: "save-started" });
@@ -2452,13 +2486,14 @@ export function InviterScreen() {
                   savedFilesKept = consoleMinted.filesKept;
                 },
                 undefined,
-                commandLineSftpServer(saveFields),
+                overKeptConfiguration
+                  ? undefined
+                  : commandLineSftpServer(saveFields),
               ),
             }
           : {}),
       });
       if (workingFolderInput !== undefined) {
-        const savedNotice = keptFilesMintNotice(savedFilesKept);
         dispatch({
           type: "exchange-file-saved",
           saved: {
@@ -2467,9 +2502,6 @@ export function InviterScreen() {
             workingFolderInput,
             mintedOverKeptConfiguration:
               mintedOverKeptConfiguration(savedFilesKept),
-            ...(savedNotice !== undefined
-              ? { keptFilesNotice: savedNotice }
-              : {}),
           },
         });
         return;
@@ -2976,6 +3008,9 @@ export function InviterScreen() {
                     }
                   : {})}
                 rendezvous={rendezvous}
+                {...(keptConfiguration !== undefined
+                  ? { keptConfiguration }
+                  : {})}
                 exchangeFiles={exchangeFiles}
                 onExchangeFiles={(draft) =>
                   dispatch({ type: "exchange-files-chosen", draft })
@@ -3337,6 +3372,7 @@ export function InviterScreen() {
             saving={saving}
             alert={saveAlert}
             workingFolder={isConsoleBuild() && transport === "sftp"}
+            {...(keptConfiguration !== undefined ? { keptConfiguration } : {})}
             signs={receipts.mode === "certificate"}
             onFields={(fields) =>
               dispatch({ type: "save-fields-changed", fields })

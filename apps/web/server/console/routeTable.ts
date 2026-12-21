@@ -3,6 +3,7 @@ import { route as CancelRoute } from "./routes/$jobId/cancel";
 import { route as ConfigApplyTermsRoute } from "./routes/config/apply-terms";
 import { route as ConfigPreviewTermsRoute } from "./routes/config/preview-terms";
 import { route as ConfigRoute } from "./routes/config";
+import { route as ConfigShowRoute } from "./routes/config/show";
 import { route as CoverageRoute } from "./routes/inputs/coverage";
 import { route as EventsRoute } from "./routes/$jobId/events";
 import { route as FolderEntriesRoute } from "./routes/mounts/folder/entries";
@@ -47,6 +48,7 @@ const JOB_API_PREFIX = "/api/jobs";
 export const jobRoutes: ReadonlyArray<JobRouteDefinition> = [
   JobsRoute,
   ConfigRoute,
+  ConfigShowRoute,
   TermsUpdateRoute,
   ConfigApplyTermsRoute,
   ConfigPreviewTermsRoute,

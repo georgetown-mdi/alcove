@@ -81,8 +81,10 @@ import { ALLOWED_RELAYS_GUIDE_URL } from "./userGuide";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
 import { HostedSftpConnectionFields } from "./HostedSftpConnectionFields";
+import { KeptConfigurationSettings } from "./KeptConfigurationSettings";
 import { SftpRelaySetting } from "./SftpRelaySetting";
 import { SignedReceiptCard } from "./SignedReceiptCard";
+import { reviewCreateKeptControls } from "./keptConfigurationSettingsModel";
 
 import {
   INVITER_RESET_STATEMENT,
@@ -128,6 +130,7 @@ import type {
   HostedSftpConnectionErrors,
   HostedSftpConnectionValues,
 } from "./hostedSftpConnection";
+import type { KeptConfigurationView } from "./keptConfigurationSettingsModel";
 
 /**
  * Step 3 of the inviter spine: the review-time decisions (lifetime and
@@ -200,6 +203,7 @@ export function ReviewCreateSection({
   conversion,
   allowedRelays,
   connectionSettings,
+  keptConfiguration,
 }: {
   editor: InviterEditor;
   csv: AcquiredCsv;
@@ -374,6 +378,10 @@ export function ReviewCreateSection({
     fixed: boolean;
     onChange: (change: Partial<ConnectionSettingsText>) => void;
   };
+  /** What the page read of an `alcove.yaml` in the console's working
+   * folder, which an invitation made here is made over: its settings stand
+   * in for the run settings cards. Undefined where the folder holds none. */
+  keptConfiguration?: KeptConfigurationView;
 }) {
   const consoleBuild = isConsoleBuild();
   const online = useOnlineStatus();
@@ -479,11 +487,21 @@ export function ReviewCreateSection({
   // there and nowhere else: a browser exchange has no shared directory, and a
   // save-a-file transport hands the settings to the operator's own command
   // line, where the flags already live.
-  const exchangeFilesOffered =
+  const consoleRun =
     consoleBuild &&
     transport !== "browser" &&
     available.options.find((option) => option.transport === transport)
       ?.runMode === "server-job";
+  // An opened configuration makes no invitation, whether this step runs it or
+  // withholds the run, so the step offers no invitation duration.
+  const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
+  // An invitation made over a kept alcove.yaml takes that file's settings, so
+  // the file's values stand in for the cards.
+  const keptControls = reviewCreateKeptControls(
+    keptConfiguration,
+    makesInvitation,
+  );
+  const exchangeFilesOffered = consoleRun && keptControls.settingsCards;
   // A WebRTC run has no folder whose files these settings handle.
   const fileSyncRun = exchangeFilesOffered && transport !== "webrtc";
   const connectionSettingsEditable =
@@ -575,9 +593,6 @@ export function ReviewCreateSection({
   const saveReopenRefused =
     configurationSave?.status === "saved" &&
     configurationSave.reopenRefusal !== undefined;
-  // An opened configuration makes no invitation, whether this step runs it or
-  // withholds the run, so the step offers no invitation duration.
-  const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
   return (
     <>
       <p className={styles.eyebrow}>Step 3 of 3</p>
@@ -770,7 +785,7 @@ export function ReviewCreateSection({
             label={filedropLabel}
             description={filedropDescription}
           />
-          {transport === "filedrop" && exchangeFilesOffered && (
+          {transport === "filedrop" && consoleRun && (
             <SharedFolderExposureNotice
               rendezvous={rendezvous}
               mintsInvitation
@@ -842,6 +857,9 @@ export function ReviewCreateSection({
         )}
         <p className={`${styles.small} ${styles.sub}`}>{capabilityNote}</p>
       </fieldset>
+      {keptControls.kept !== undefined && (
+        <KeptConfigurationSettings view={keptControls.kept} />
+      )}
       {exchangeFilesOffered && (
         <>
           {connectionSettingsEditable ? (

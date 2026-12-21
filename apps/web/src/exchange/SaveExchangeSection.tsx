@@ -15,15 +15,17 @@ import {
   saveCapabilityCopy,
   saveClosingCopy,
   saveExchangeError,
-  saveLeadCopy,
+  saveSurfaceShape,
   workingFolderRunCommand,
 } from "./saveExchangeModel";
 import { CopyRow } from "./RunSurface";
 import { InvitationFileDownload } from "./InvitationFileDownload";
+import { KeptConfigurationSettings } from "./KeptConfigurationSettings";
 
 import type { CliTransport, SaveExchangeFields } from "./saveExchangeModel";
 import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { KeptConfigurationView } from "./keptConfigurationSettingsModel";
 
 /** The saved artifacts a CLI transport produces together: the minted invitation
  * (whose code the copy row shows and whose creation dates the file) and the
@@ -36,9 +38,6 @@ export interface SavedExchange {
    * working folder rather than a download: the input file the run command
    * names. */
   workingFolderInput?: string;
-  /** The line saying `alcove invite` created the invitation from an
-   * `alcove.yaml` already in the working folder, where it did. */
-  keptFilesNotice?: string;
   /** Whether the mint ran over an `alcove.yaml` already in the working
    * folder, whose terms and connection the invitation then states rather
    * than the page's. */
@@ -57,7 +56,9 @@ export interface SavedExchange {
  *
  * On the console (`workingFolder`), Save has the console's `alcove invite`
  * write `alcove.yaml` and `.alcove.key` into the working folder, and the
- * surface names them there and the command to run, with no download.
+ * surface names them there and the command to run, with no download. Over
+ * an `alcove.yaml` already there, the surface shows that file's settings in
+ * place of the fields ({@link saveSurfaceShape}).
  */
 export function SaveExchangeSection({
   transport,
@@ -66,6 +67,7 @@ export function SaveExchangeSection({
   saving,
   alert,
   workingFolder = false,
+  keptConfiguration,
   signs = false,
   onFields,
   onSave,
@@ -77,6 +79,9 @@ export function SaveExchangeSection({
   saving: boolean;
   alert: AlertContent | undefined;
   workingFolder?: boolean;
+  /** What the page read of an `alcove.yaml` in the working folder, where it
+   * holds one. */
+  keptConfiguration?: KeptConfigurationView;
   /** Whether the run signs a receipt, whose `alcove.yaml` then names the
    * console's own path for the signing identity. */
   signs?: boolean;
@@ -84,20 +89,32 @@ export function SaveExchangeSection({
   onSave: () => void;
   onBack: () => void;
 }) {
-  const error = saveExchangeError(transport, fields);
+  const overKeptConfiguration =
+    saved !== undefined
+      ? saved.mintedOverKeptConfiguration
+      : keptConfiguration !== undefined;
+  const shape = saveSurfaceShape({
+    transport,
+    workingFolder,
+    overKeptConfiguration,
+    saved: saved !== undefined,
+  });
+  const error = shape.endpointFields
+    ? saveExchangeError(transport, fields)
+    : undefined;
   return (
     <>
       <button type="button" className={styles.backlink} onClick={onBack}>
         {"←"} Back to Review &amp; create
       </button>
-      <h1 tabIndex={-1}>
-        {workingFolder
-          ? "Create your exchange files"
-          : "Save your exchange file"}
-      </h1>
-      <p>{saveLeadCopy(transport)}</p>
+      <h1 tabIndex={-1}>{shape.heading}</h1>
+      {shape.lead !== undefined && <p>{shape.lead}</p>}
 
-      {transport === "sftp" ? (
+      {shape.keptSettings ? (
+        <KeptConfigurationSettings
+          view={keptConfiguration ?? { kind: "unread" }}
+        />
+      ) : transport === "sftp" ? (
         <>
           <TextInput
             label="SFTP server host"
@@ -139,7 +156,7 @@ export function SaveExchangeSection({
         />
       )}
 
-      {saved?.mintedOverKeptConfiguration !== true && (
+      {!shape.keptSettings && saved?.mintedOverKeptConfiguration !== true && (
         <Alert variant="light" color="info" role="note" mt="md">
           {workingFolder
             ? WORKING_FOLDER_CREDENTIAL_COPY
@@ -165,15 +182,17 @@ export function SaveExchangeSection({
         <InvitationFileDownload invitation={saved.invitation.encoded} />
       )}
 
-      <div className={styles.workFoot}>
-        <Button
-          onClick={onSave}
-          loading={saving}
-          disabled={error !== undefined}
-        >
-          {workingFolder ? "Create exchange files" : "Save exchange file"}
-        </Button>
-      </div>
+      {shape.createButton !== undefined && (
+        <div className={styles.workFoot}>
+          <Button
+            onClick={onSave}
+            loading={saving}
+            disabled={error !== undefined}
+          >
+            {shape.createButton}
+          </Button>
+        </div>
+      )}
 
       {alert !== undefined && (
         <Alert
@@ -224,9 +243,6 @@ export function SaveExchangeSection({
 
           {saved.workingFolderInput !== undefined ? (
             <>
-              {saved.keptFilesNotice !== undefined && (
-                <p className={styles.small}>{saved.keptFilesNotice}</p>
-              )}
               <p className={styles.small}>
                 {saved.mintedOverKeptConfiguration
                   ? WORKING_FOLDER_KEPT_RUN_COPY
