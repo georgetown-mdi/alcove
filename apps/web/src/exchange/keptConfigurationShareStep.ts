@@ -110,3 +110,29 @@ export function shareStepStatements({
       : undefined,
   };
 }
+
+/**
+ * Whether the share step offers the invitation as a link: always for a
+ * `transport` other than WebRTC, and for a WebRTC one only where its
+ * `deepLink` opens in a web app other than this page, at `pageOrigin`. A
+ * WebRTC invitation made over a kept `alcove.yaml`
+ * (`mintedOverKeptConfiguration`) is offered alone, with no link: the file
+ * names its coordination server by address, or names none, and neither
+ * names a web app to open a link in, so `alcove invite` prints that
+ * invitation alone too.
+ */
+export function sharesInvitationLink({
+  transport,
+  mintedOverKeptConfiguration,
+  deepLink,
+  pageOrigin,
+}: {
+  transport: Transport;
+  mintedOverKeptConfiguration: boolean;
+  deepLink: string | undefined;
+  pageOrigin: string;
+}): boolean {
+  if (transport !== "webrtc") return true;
+  if (mintedOverKeptConfiguration || deepLink === undefined) return false;
+  return new URL(deepLink).origin !== pageOrigin;
+}

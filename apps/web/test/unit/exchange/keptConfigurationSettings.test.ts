@@ -10,11 +10,18 @@ import {
   keptConfiguration,
   keptConfigurationAtAction,
   keptConfigurationRefusal,
+  keptConfigurationTransport,
   keptConfigurationView,
   keptSettingGroups,
   reviewCreateKeptControls,
 } from "@exchange/keptConfigurationSettingsModel";
-import { saveLeadCopy, saveSurfaceShape } from "@exchange/saveExchangeModel";
+import { availableTransports, transportRunMode } from "@psi/transportChooser";
+import {
+  saveLeadCopy,
+  saveSurfaceShape,
+  workingFolderRunCommand,
+} from "@exchange/saveExchangeModel";
+import { inviterCreateStatus } from "@psi/inviterModel";
 
 import type { ConfigShowSetting } from "@alcove/cli-contract";
 import type { KeptConfigurationView } from "@exchange/keptConfigurationSettingsModel";
@@ -247,6 +254,7 @@ describe("the create step", () => {
   const HELD = {
     connectionIncomplete: true,
     coordinationServerHeld: "Set a coordination server.",
+    transportUnavailable: "Mount a shared folder to use this.",
   };
 
   test("with no kept alcove.yaml offers its controls and holds the create on them", () => {
@@ -271,7 +279,37 @@ describe("the create step", () => {
       controls: false,
       connectionIncomplete: false,
       coordinationServerHeld: undefined,
+      transportUnavailable: undefined,
     });
+  });
+
+  test("over a kept alcove.yaml no control the step withholds holds the create, so only what it shows can", () => {
+    const shape = reviewCreateKeptControls({
+      keptConfiguration: SHOWN,
+      makesInvitation: true,
+      ...HELD,
+    });
+    const status = (problemCount: number, offlineBlocked = false) =>
+      inviterCreateStatus({
+        runWithheld: undefined,
+        transportUnavailable: shape.transportUnavailable,
+        offlineBlocked,
+        connectionIncomplete: shape.connectionIncomplete,
+        hostedSftpHeld: undefined,
+        coordinationServerHeld: shape.coordinationServerHeld,
+        connectionSettingsBlocked: false,
+        allowedRelaysBlocked: false,
+        splitDirectoryProblem: undefined,
+        exchangeFilesBlocked: false,
+        connectionTuningBlocked: false,
+        runDiagnosticsBlocked: false,
+        receiptsBlocked: false,
+        signingIdentityDivergence: undefined,
+        problemCount,
+      });
+    expect(status(0).ready).toBe(true);
+    expect(status(1).ready).toBe(false);
+    expect(status(0, true).ready).toBe(false);
   });
 
   test("shows the file's settings where the CLI could not read it, too", () => {
@@ -297,6 +335,69 @@ describe("the create step", () => {
         ...HELD,
       }),
     ).toEqual({ kept: undefined, controls: true, ...HELD });
+  });
+});
+
+describe("the transport an invitation over a kept alcove.yaml runs on", () => {
+  const keptOn = (channel: string): KeptConfigurationView => ({
+    kind: "shown",
+    settings: [
+      { key: "format_version", source: "file", value: 1 },
+      { key: "connection.channel", source: "file", value: channel },
+    ],
+  });
+
+  test.each(["sftp", "filedrop", "webrtc"] as const)(
+    "is the file's connection.channel as config show lists it: %s",
+    (channel) => {
+      expect(keptConfigurationTransport(keptOn(channel))).toBe(channel);
+    },
+  );
+
+  test("is none where the page holds no listing of the file's channel", () => {
+    expect(keptConfigurationTransport(undefined)).toBeUndefined();
+    expect(keptConfigurationTransport({ kind: "unread" })).toBeUndefined();
+    expect(
+      keptConfigurationTransport({
+        kind: "refused",
+        error: "e",
+        cliMessage: null,
+      }),
+    ).toBeUndefined();
+    expect(keptConfigurationTransport(keptOn("browser"))).toBeUndefined();
+    expect(
+      keptConfigurationTransport({ kind: "shown", settings: [] }),
+    ).toBeUndefined();
+  });
+
+  test.each(["sftp", "filedrop", "webrtc"] as const)(
+    "runs here on the console with no connection, shared folder, or coordination server set up: %s",
+    (channel) => {
+      const available = availableTransports(true, false, false, false);
+      const transport = keptConfigurationTransport(keptOn(channel));
+      expect(transport).toBe(channel);
+      if (transport === undefined) return;
+      expect(transportRunMode(available, transport)).toBe("server-job");
+    },
+  );
+
+  test("an SFTP file the operator chose to run with their own command-line tool goes to the save step, which shows the command after the create", () => {
+    const available = availableTransports(true, false, false, true);
+    const transport = keptConfigurationTransport(keptOn("sftp"));
+    expect(transport).toBe("sftp");
+    if (transport !== "sftp") return;
+    expect(transportRunMode(available, transport)).toBe("save-file");
+    expect(
+      saveSurfaceShape({
+        transport,
+        workingFolder: true,
+        overKeptConfiguration: true,
+        saved: true,
+      }).keptSettings,
+    ).toBe(true);
+    expect(workingFolderRunCommand("clients.csv")).toBe(
+      "alcove exchange clients.csv",
+    );
   });
 });
 

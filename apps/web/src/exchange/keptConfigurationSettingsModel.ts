@@ -16,6 +16,7 @@ import type {
   ConfigSettingValue,
   ConfigShowSetting,
 } from "@alcove/cli-contract";
+import type { Transport } from "@psi/transportChooser";
 import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 /** The one line over a kept `alcove.yaml`'s settings, before the mint and
@@ -87,6 +88,28 @@ export async function keptConfigurationAtAction(
 }> {
   const answer = await read();
   return { answer, kept: keptConfiguration(answer, pageMint) };
+}
+
+/** The transports an `alcove.yaml`'s `connection.channel` names. */
+const KEPT_TRANSPORTS: ReadonlyArray<Exclude<Transport, "browser">> = [
+  "sftp",
+  "filedrop",
+  "webrtc",
+];
+
+/**
+ * The transport an invitation made over a kept `alcove.yaml` runs on: the
+ * file's `connection.channel`, as `alcove config show` lists it. Undefined
+ * where the page holds no listing of the file, as where the CLI refused it.
+ */
+export function keptConfigurationTransport(
+  view: KeptConfigurationView | undefined,
+): Exclude<Transport, "browser"> | undefined {
+  if (view?.kind !== "shown") return undefined;
+  const channel = view.settings.find(
+    (setting) => setting.key === "connection.channel",
+  )?.value;
+  return KEPT_TRANSPORTS.find((transport) => transport === channel);
 }
 
 /** One setting as the page lists it, with what the CLI says is wrong with
@@ -190,24 +213,28 @@ export function keptConfigurationRefusal(
  * transport, the connection, and the run settings, so the step offers none
  * of their controls (`controls` false), shows the file's values in their
  * place, and holds nothing back on them: neither an SFTP connection still to
- * be set up (`connectionIncomplete`) nor a coordination server not yet set
- * (`coordinationServerHeld`).
+ * be set up (`connectionIncomplete`), nor a coordination server not yet set
+ * (`coordinationServerHeld`), nor a transport card it does not show that is
+ * disabled (`transportUnavailable`).
  */
 export function reviewCreateKeptControls({
   keptConfiguration: kept,
   makesInvitation,
   connectionIncomplete,
   coordinationServerHeld,
+  transportUnavailable,
 }: {
   keptConfiguration: KeptConfigurationView | undefined;
   makesInvitation: boolean;
   connectionIncomplete: boolean;
   coordinationServerHeld: string | undefined;
+  transportUnavailable: string | undefined;
 }): {
   kept: KeptConfigurationView | undefined;
   controls: boolean;
   connectionIncomplete: boolean;
   coordinationServerHeld: string | undefined;
+  transportUnavailable: string | undefined;
 } {
   if (!makesInvitation || kept === undefined)
     return {
@@ -215,11 +242,13 @@ export function reviewCreateKeptControls({
       controls: true,
       connectionIncomplete,
       coordinationServerHeld,
+      transportUnavailable,
     };
   return {
     kept,
     controls: false,
     connectionIncomplete: false,
     coordinationServerHeld: undefined,
+    transportUnavailable: undefined,
   };
 }

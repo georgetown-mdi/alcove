@@ -5,6 +5,7 @@ import { getDefaultLinkageTerms } from "@alcove/core";
 import {
   committedMint,
   shareStepStatements,
+  sharesInvitationLink,
 } from "@exchange/keptConfigurationShareStep";
 import {
   keptConfigurationPeerWindowBody,
@@ -346,5 +347,72 @@ describe("the share step of a fresh mint", () => {
         pagePeerTimeoutMs: undefined,
       }).transport,
     ).toBe("filedrop");
+  });
+});
+
+describe("the link the share step offers", () => {
+  const CONSOLE_ORIGIN = "http://localhost:8080";
+  const WEB_APP_LINK = "https://alcove.example/accept#token";
+  const CONSOLE_LINK = `${CONSOLE_ORIGIN}/accept#token`;
+
+  function linkOffered(
+    invitation: GeneratedInvitation,
+    mintedOverKeptConfiguration: boolean,
+    deepLink: string,
+  ): boolean {
+    const statements = shareStepStatements({
+      invitation,
+      mintedOverKeptConfiguration,
+      pageTransport: "sftp",
+      runMode: "server-job",
+      pagePeerTimeoutMs: undefined,
+    });
+    return sharesInvitationLink({
+      transport: statements.transport,
+      mintedOverKeptConfiguration,
+      deepLink,
+      pageOrigin: CONSOLE_ORIGIN,
+    });
+  }
+
+  test.each([CONSOLE_LINK, WEB_APP_LINK])(
+    "a WebRTC kept file naming a coordination server gets the invitation alone, never a link (%s)",
+    (deepLink) => {
+      const invitation = invitationOf(keptTerms(), {
+        channel: "webrtc",
+        host: "signal.example.org",
+        path: "/",
+      });
+      expect(linkOffered(invitation, true, deepLink)).toBe(false);
+    },
+  );
+
+  test.each([CONSOLE_LINK, WEB_APP_LINK])(
+    "a WebRTC kept file naming no coordination server gets the invitation alone, never a link (%s)",
+    (deepLink) => {
+      const invitation = invitationOf(keptTerms());
+      expect(linkOffered(invitation, true, deepLink)).toBe(false);
+    },
+  );
+
+  test("a file-sync kept file's invitation is offered as a link too, as any file-sync one is", () => {
+    const invitation = invitationOf(keptTerms(), {
+      channel: "sftp",
+      host: "kept.example.org",
+    });
+    expect(linkOffered(invitation, true, CONSOLE_LINK)).toBe(true);
+  });
+
+  test("with no kept file, a WebRTC link is offered only where it opens in another web app", () => {
+    const offered = (deepLink: string | undefined) =>
+      sharesInvitationLink({
+        transport: "webrtc",
+        mintedOverKeptConfiguration: false,
+        deepLink,
+        pageOrigin: CONSOLE_ORIGIN,
+      });
+    expect(offered(WEB_APP_LINK)).toBe(true);
+    expect(offered(CONSOLE_LINK)).toBe(false);
+    expect(offered(undefined)).toBe(false);
   });
 });

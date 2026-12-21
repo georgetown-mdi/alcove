@@ -77,6 +77,10 @@ import { SignalingServerCard } from "@console/SignalingServerCard";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
 
+import {
+  keptConfigurationTransport,
+  reviewCreateKeptControls,
+} from "./keptConfigurationSettingsModel";
 import { ALLOWED_RELAYS_GUIDE_URL } from "./userGuide";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
@@ -84,7 +88,6 @@ import { HostedSftpConnectionFields } from "./HostedSftpConnectionFields";
 import { KeptConfigurationSettings } from "./KeptConfigurationSettings";
 import { SftpRelaySetting } from "./SftpRelaySetting";
 import { SignedReceiptCard } from "./SignedReceiptCard";
-import { reviewCreateKeptControls } from "./keptConfigurationSettingsModel";
 
 import {
   INVITER_RESET_STATEMENT,
@@ -409,7 +412,16 @@ export function ReviewCreateSection({
   );
   const openedRunsInPlace =
     openedChannel === "webrtc" || openedChannel === "sftp";
-  const transport = editor.transport ?? available.defaultTransport;
+  // An opened configuration makes no invitation, whether this step runs it or
+  // withholds the run, so the step offers no invitation duration.
+  const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
+  // An invitation made over a kept alcove.yaml runs on the file's channel.
+  const transport =
+    (makesInvitation
+      ? keptConfigurationTransport(keptConfiguration)
+      : undefined) ??
+    editor.transport ??
+    available.defaultTransport;
   const disabledFor = (candidate: Transport): boolean =>
     available.options.find((option) => option.transport === candidate)
       ?.disabled === true;
@@ -446,9 +458,6 @@ export function ReviewCreateSection({
     },
     openedChannel,
   );
-  // An opened configuration makes no invitation, whether this step runs it or
-  // withholds the run, so the step offers no invitation duration.
-  const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
   // An sftp exchange chosen to run here cannot be created until a connection is
   // set up: block the seal and say so, rather than minting a code with no
   // rendezvous.
@@ -478,19 +487,9 @@ export function ReviewCreateSection({
           : signalingServer === null
             ? COORDINATION_SERVER_MISSING
             : undefined;
-  // An invitation made over a kept alcove.yaml takes that file's transport,
-  // connection, and settings, so the file's values stand in for their
-  // controls and nothing is held back on them.
-  const { kept, controls, connectionIncomplete, coordinationServerHeld } =
-    reviewCreateKeptControls({
-      keptConfiguration,
-      makesInvitation,
-      connectionIncomplete: connectionAuthoringIncomplete,
-      coordinationServerHeld: coordinationServerUnset,
-    });
   // A card disabled after it was chosen, as by opening a configuration on
   // another channel, holds the create with the card's own reason.
-  const transportUnavailable = !disabledFor(transport)
+  const transportCardDisabled = !disabledFor(transport)
     ? undefined
     : {
         browser: browserDescription,
@@ -498,6 +497,22 @@ export function ReviewCreateSection({
         filedrop: filedropDescription,
         webrtc: webrtcDescription,
       }[transport];
+  // An invitation made over a kept alcove.yaml takes that file's transport,
+  // connection, and settings, so the file's values stand in for their
+  // controls and nothing is held back on them.
+  const {
+    kept,
+    controls,
+    connectionIncomplete,
+    coordinationServerHeld,
+    transportUnavailable,
+  } = reviewCreateKeptControls({
+    keptConfiguration,
+    makesInvitation,
+    connectionIncomplete: connectionAuthoringIncomplete,
+    coordinationServerHeld: coordinationServerUnset,
+    transportUnavailable: transportCardDisabled,
+  });
   // The console conducts the run there, so its settings cards are offered
   // there and nowhere else: a browser exchange has no shared directory, and a
   // save-a-file transport hands the settings to the operator's own command
