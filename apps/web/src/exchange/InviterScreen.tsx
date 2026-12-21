@@ -265,9 +265,9 @@ import {
   sharesInvitationLink,
 } from "./keptConfigurationShareStep";
 import {
+  invitationTransport,
   keptConfiguration,
-  keptConfigurationAtAction,
-  keptConfigurationTransport,
+  keptConfigurationAtCreate,
 } from "./keptConfigurationSettingsModel";
 import {
   mintedAcceptKitExchange,
@@ -364,7 +364,7 @@ import type {
   TermsSaveAndMakeState,
 } from "@console/termsUpdateModel";
 import type {
-  KeptConfigurationView,
+  KeptConfigurationAtCreate,
   PageMint,
 } from "./keptConfigurationSettingsModel";
 import type {
@@ -943,10 +943,11 @@ export function InviterScreen() {
       : keptConfiguration(workingFolderSettings, pageMint);
   // An invitation made over a kept alcove.yaml runs on the file's channel,
   // as the folder's last read lists it, before the mint and through the run.
-  const transport =
-    keptConfigurationTransport(keptConfigurationShown) ??
-    editor?.transport ??
-    available.defaultTransport;
+  const transport = invitationTransport({
+    kept: keptConfigurationShown,
+    chosen: editor?.transport,
+    fallback: available.defaultTransport,
+  });
   // How the chosen transport runs, from the chooser's own policy (which offers a
   // console filedrop as a save-a-file card, unlike the raw driver mapping): the
   // create branch and the live run both read it.
@@ -1381,19 +1382,22 @@ export function InviterScreen() {
     connectionTuning,
     tuningCapabilities,
   );
-  // A create decides from the folder as alcove config show finds it then,
-  // not as the step last read it, and the step then shows that read.
-  async function keptConfigurationAtCreate(): Promise<
-    KeptConfigurationView | undefined
+  // A create acts only on the working folder's alcove.yaml as the page shows
+  // it. It reads the folder at the click; where the read differs from what the
+  // page shows, the page takes the fresh answer and nothing is created.
+  async function readKeptConfigurationAtCreate(): Promise<
+    KeptConfigurationAtCreate | undefined
   > {
     if (!isConsoleBuild() || mountedConfiguration.status === "opened")
       return undefined;
-    const { answer, kept } = await keptConfigurationAtAction(
+    const decision = await keptConfigurationAtCreate(
       fetchWorkingFolderSettings,
+      workingFolderSettings,
       pageMint,
     );
-    setWorkingFolderSettings(answer);
-    return kept;
+    if (decision.kind !== "unanswered")
+      setWorkingFolderSettings(decision.answer);
+    return decision;
   }
   const shareStatements = shareStepStatements({
     invitation: committed.invitation,
@@ -2124,15 +2128,16 @@ export function InviterScreen() {
     // An invitation made over a kept alcove.yaml takes the file's transport
     // and connection, so none of this page's is read or checked for it.
     let overKeptConfiguration = false;
-    let keptTransport: Exclude<Transport, "browser"> | undefined;
     if (isConsoleBuild() && !continuesOpenedExchange) {
       dispatch({ type: "mint-started" });
-      const kept = await keptConfigurationAtCreate();
-      overKeptConfiguration = kept !== undefined;
-      keptTransport = keptConfigurationTransport(kept);
+      const decision = await readKeptConfigurationAtCreate();
       dispatch({ type: "mint-finished" });
+      if (decision !== undefined && decision.kind !== "proceed") {
+        dispatch({ type: "mint-failed", alert: decision.notice });
+        return;
+      }
+      overKeptConfiguration = decision?.kept !== undefined;
     }
-    const keptMintTransport = keptTransport ?? transport;
     // An sftp server-job run authors the invitation's endpoint from the
     // authored connection's locator -- the same connectionEndpoint field the
     // save surface's free-text fields feed -- so the partner's CLI meets the
@@ -2150,8 +2155,8 @@ export function InviterScreen() {
     const recordMint = (minted: MintedConsoleInvitation) => {
       mintReport.minted = minted;
     };
-    if (overKeptConfiguration && keptMintTransport !== "browser") {
-      consoleMint = consoleInvitationMint(keptMintTransport, recordMint);
+    if (overKeptConfiguration && transport !== "browser") {
+      consoleMint = consoleInvitationMint(transport, recordMint);
     } else if (
       transport === "webrtc" &&
       continuesOpenedExchange &&
@@ -2502,8 +2507,13 @@ export function InviterScreen() {
     let overKeptConfiguration = false;
     if (workingFolder) {
       dispatch({ type: "save-started" });
-      overKeptConfiguration = (await keptConfigurationAtCreate()) !== undefined;
+      const decision = await readKeptConfigurationAtCreate();
       dispatch({ type: "save-finished" });
+      if (decision !== undefined && decision.kind !== "proceed") {
+        dispatch({ type: "save-failed", alert: decision.notice });
+        return;
+      }
+      overKeptConfiguration = decision?.kept !== undefined;
     }
     if (
       !overKeptConfiguration &&

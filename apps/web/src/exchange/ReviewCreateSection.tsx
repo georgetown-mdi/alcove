@@ -78,7 +78,7 @@ import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice"
 import styles from "@styles/app.module.css";
 
 import {
-  keptConfigurationTransport,
+  invitationTransport,
   reviewCreateKeptControls,
 } from "./keptConfigurationSettingsModel";
 import { ALLOWED_RELAYS_GUIDE_URL } from "./userGuide";
@@ -415,13 +415,11 @@ export function ReviewCreateSection({
   // An opened configuration makes no invitation, whether this step runs it or
   // withholds the run, so the step offers no invitation duration.
   const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
-  // An invitation made over a kept alcove.yaml runs on the file's channel.
-  const transport =
-    (makesInvitation
-      ? keptConfigurationTransport(keptConfiguration)
-      : undefined) ??
-    editor.transport ??
-    available.defaultTransport;
+  const transport = invitationTransport({
+    kept: keptConfiguration,
+    chosen: editor.transport,
+    fallback: available.defaultTransport,
+  });
   const disabledFor = (candidate: Transport): boolean =>
     available.options.find((option) => option.transport === candidate)
       ?.disabled === true;

@@ -73,23 +73,6 @@ export function keptConfiguration(
   return keptConfigurationView(answer) ?? { kind: "unread" };
 }
 
-/**
- * The kept `alcove.yaml` an action decides from, read by `read` when the
- * action runs rather than taken from an earlier read: a file moved out since
- * then leaves none, and a file that appeared is kept. The answer comes back
- * too, for the page to show.
- */
-export async function keptConfigurationAtAction(
-  read: () => Promise<WorkingFolderSettingsAnswer>,
-  pageMint: PageMint | undefined,
-): Promise<{
-  answer: WorkingFolderSettingsAnswer;
-  kept: KeptConfigurationView | undefined;
-}> {
-  const answer = await read();
-  return { answer, kept: keptConfiguration(answer, pageMint) };
-}
-
 /** The transports an `alcove.yaml`'s `connection.channel` names. */
 const KEPT_TRANSPORTS: ReadonlyArray<Exclude<Transport, "browser">> = [
   "sftp",
@@ -110,6 +93,95 @@ export function keptConfigurationTransport(
     (setting) => setting.key === "connection.channel",
   )?.value;
   return KEPT_TRANSPORTS.find((transport) => transport === channel);
+}
+
+/**
+ * The transport the page's invitation runs on, from the kept `alcove.yaml`
+ * the page is showing (`kept`): the file's channel, else the one chosen on the
+ * steps, else the default. The page's render and its create both read this.
+ */
+export function invitationTransport({
+  kept,
+  chosen,
+  fallback,
+}: {
+  kept: KeptConfigurationView | undefined;
+  chosen: Transport | undefined;
+  fallback: Transport;
+}): Transport {
+  return keptConfigurationTransport(kept) ?? chosen ?? fallback;
+}
+
+/** What the page says where a create found the working folder's
+ * `alcove.yaml` other than the page showed it. */
+export const KEPT_CONFIGURATION_CHANGED_NOTICE = {
+  title: "The working folder's alcove.yaml changed",
+  message: "Check the settings on this step, then create again.",
+};
+
+/** What the page says where a create could not read the working folder's
+ * `alcove.yaml`. */
+export const KEPT_CONFIGURATION_UNREAD_NOTICE = {
+  title: "The console could not read the working folder's alcove.yaml",
+  message: "Try again.",
+};
+
+/** The kept `alcove.yaml` on the same terms for a create: both absent, or
+ * both listed alike, with the same channel. */
+function sameKeptConfiguration(
+  shown: KeptConfigurationView | undefined,
+  fresh: KeptConfigurationView | undefined,
+): boolean {
+  if (shown === undefined || fresh === undefined) return shown === fresh;
+  return (
+    shown.kind === fresh.kind &&
+    keptConfigurationTransport(shown) === keptConfigurationTransport(fresh)
+  );
+}
+
+/** What a create does after reading the folder at the click. */
+export type KeptConfigurationAtCreate =
+  /** The folder is as the page showed it: create on it. */
+  | {
+      kind: "proceed";
+      answer: WorkingFolderSettingsAnswer;
+      kept: KeptConfigurationView | undefined;
+    }
+  /** The folder differs from what the page showed: show the fresh answer and
+   * create nothing. */
+  | {
+      kind: "changed";
+      answer: WorkingFolderSettingsAnswer;
+      notice: { title: string; message: string };
+    }
+  /** The read gave no answer: keep what the page shows and create nothing. */
+  | { kind: "unanswered"; notice: { title: string; message: string } };
+
+/**
+ * Whether a create may go ahead, from the folder as `read` finds it at the
+ * click against the answer the page is showing (`shownAnswer`). A create acts
+ * only on what the page shows: where the fresh read differs (a kept file
+ * appeared, the shown one is gone, its channel changed) or gives no answer, it
+ * makes nothing, and the operator clicks again on what the page then shows.
+ */
+export async function keptConfigurationAtCreate(
+  read: () => Promise<WorkingFolderSettingsAnswer>,
+  shownAnswer: WorkingFolderSettingsAnswer | undefined,
+  pageMint: PageMint | undefined,
+): Promise<KeptConfigurationAtCreate> {
+  const answer = await read();
+  const answerDecides =
+    pageMint === undefined || pageMint.mintedOverKeptConfiguration;
+  if (answerDecides && answer.kind === "unavailable")
+    return { kind: "unanswered", notice: KEPT_CONFIGURATION_UNREAD_NOTICE };
+  const kept = keptConfiguration(answer, pageMint);
+  if (!sameKeptConfiguration(keptConfiguration(shownAnswer, pageMint), kept))
+    return {
+      kind: "changed",
+      answer,
+      notice: KEPT_CONFIGURATION_CHANGED_NOTICE,
+    };
+  return { kind: "proceed", answer, kept };
 }
 
 /** One setting as the page lists it, with what the CLI says is wrong with
