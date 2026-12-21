@@ -530,6 +530,10 @@ sooner. One fires for each of these:
   for example because your input file now sends a different set of columns (see
   [What the setup consent covers across
   runs](#what-the-setup-consent-covers-across-runs)).
+- **Your partner opened a data channel that can lose or reorder messages**,
+  which this browser refused before anything was sent; every later window stops
+  the same way until your partner connects with the Alcove web app or
+  command-line application.
 - **A file is too large to send** (see [An input too large to
   send](#an-input-too-large-to-send)).
 - **The partner's set is too large for this browser** (see [A partner's set too

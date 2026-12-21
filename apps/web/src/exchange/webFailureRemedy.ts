@@ -48,11 +48,7 @@ import type {
 export const UNREAD_MESSAGES_OVER_LIMIT_TITLE =
   "This computer could not keep up with your partner";
 
-/** The title over a run that refused the data channel its partner opened as
- * able to lose or reorder messages; shared by the one-shot exchange and the
- * console. */
-export const PARTNER_CHANNEL_NOT_RELIABLE_TITLE =
-  "Your partner's data channel was refused";
+export { PARTNER_CHANNEL_NOT_RELIABLE_TITLE } from "@psi/managed/managedFailureCopy";
 
 /** The title over a run whose connection to the coordination server failed
  * or ended; shared by the one-shot exchange and the console. */

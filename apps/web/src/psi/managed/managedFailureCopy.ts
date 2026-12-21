@@ -425,6 +425,12 @@ export function divergentPartnerCertificateRows({
   ];
 }
 
+/** The title over a run that refused the data channel its partner opened as
+ * able to lose or reorder messages; shared by the one-shot exchange, the
+ * recurring run, the between-visit notification and the console. */
+export const PARTNER_CHANNEL_NOT_RELIABLE_TITLE =
+  "Your partner's data channel was refused";
+
 /** The title over a run of an exchange that signs, stopped because the
  * partner presented no signing certificate. */
 export const PARTNER_STOPPED_SIGNING_TITLE = "Your partner did not sign";
