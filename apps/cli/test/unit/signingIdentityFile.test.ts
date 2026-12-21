@@ -125,7 +125,7 @@ test("a v1 file holding a v2 certificate is refused by both loaders", async () =
         `new one on their side, from their refusal of it.`,
     );
     expect(nextStepBeneathFailure(err)).toBe(
-      `  alcove identity fingerprint --identity-file ${pathAsShellWord(idPath)} --force --identity NAME`,
+      `  alcove identity fingerprint --identity-file=${pathAsShellWord(idPath)} --force --identity NAME`,
     );
   }
 });
@@ -282,7 +282,7 @@ test.each([
       expect(sanitizeErrorForDisplay(err)).toBe(expected);
       expect(nextStepBeneathFailure(err)).toBe(
         commandBelow
-          ? `  alcove identity fingerprint --identity-file ${pathAsShellWord(idPath)} --force --identity NAME`
+          ? `  alcove identity fingerprint --identity-file=${pathAsShellWord(idPath)} --force --identity NAME`
           : undefined,
       );
     }
@@ -318,7 +318,7 @@ test.skipIf(process.platform === "win32").each(SHELL_ACTIVE_PATHS)(
     );
     const step = nextStepBeneathFailure(err);
     expect(step).toBe(
-      `  alcove identity fingerprint --identity-file '${idPath.replaceAll("'", "'\\''")}' --force --identity NAME`,
+      `  alcove identity fingerprint --identity-file='${idPath.replaceAll("'", "'\\''")}' --force --identity NAME`,
     );
     const line = (step ?? "").trim();
     const prefix = "alcove identity fingerprint ";
@@ -328,9 +328,7 @@ test.skipIf(process.platform === "win32").each(SHELL_ACTIVE_PATHS)(
       ["-c", `printf '%s\\n' ${line.slice(prefix.length)}`],
       { encoding: "utf8", cwd: dir },
     );
-    expect(args).toBe(
-      `--identity-file\n${idPath}\n--force\n--identity\nNAME\n`,
-    );
+    expect(args).toBe(`--identity-file=${idPath}\n--force\n--identity\nNAME\n`);
     expect(fs.existsSync(path.join(dir, "pwned"))).toBe(false);
   },
 );

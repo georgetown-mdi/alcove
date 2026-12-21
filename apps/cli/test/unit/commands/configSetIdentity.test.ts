@@ -51,7 +51,7 @@ test("a removal with no default location says a signed exchange cannot run until
   ).toBe(
     "signing.identity_file is removed, and there is no default location " +
       "for a signing identity, so a signed exchange cannot run until you " +
-      "name an identity file with alcove config set --config-file " +
+      "name an identity file with alcove config set --config-file=" +
       `${pathAsShellWord(configPath)} --identity-file PATH. A partner who ` +
       `pinned ${fingerprint} refuses your signed exchanges until they ` +
       "check your new fingerprint with you and trust it on their side with " +

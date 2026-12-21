@@ -2709,7 +2709,7 @@ async function loadAcceptSigningIdentity(params: {
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
       namedBy === "flag"
-        ? `alcove identity fingerprint --identity-file ${shownCommandArgument(
+        ? `alcove identity fingerprint --identity-file=${shownCommandArgument(
             shownFile,
           )} --identity ${shownCommandArgument(termsIdentity)}`
         : `alcove identity fingerprint${configFileArgument(configPath)}`,

@@ -1633,7 +1633,7 @@ describe("handler", () => {
     );
     expect(warning).toBeGreaterThanOrEqual(0);
     expect(lines[warning + 1]).toBe(
-      `  alcove identity fingerprint --identity-file '${identityPath}' --force --identity NAME`,
+      `  alcove identity fingerprint --identity-file='${identityPath}' --force --identity NAME`,
     );
   });
 
@@ -2931,7 +2931,7 @@ describe("handler", () => {
       );
       expect(warning).toBeGreaterThanOrEqual(0);
       expect(lines[warning + 1]).toBe(
-        `  alcove identity fingerprint --identity-file '${beside}' --force --identity NAME`,
+        `  alcove identity fingerprint --identity-file='${beside}' --force --identity NAME`,
       );
     });
 

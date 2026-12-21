@@ -1021,7 +1021,7 @@ describe("signing.identity_file", () => {
           "--identity-file names, so nothing was written. Create one there " +
           "with the command below, then run this command again.\n" +
           `  alcove identity fingerprint --identity-file=${pathAsShellWord(missing)} ` +
-          `--config-file ${pathAsShellWord(configFile)}`,
+          `--config-file=${pathAsShellWord(configFile)}`,
       );
       expect(fs.readFileSync(configFile, "utf8")).toBe(text);
     });

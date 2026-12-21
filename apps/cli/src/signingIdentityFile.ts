@@ -251,7 +251,7 @@ function identityFormatVersionError(
 
 /** The command that replaces the identity at `identityPath`, to copy. */
 function replaceIdentityCommand(identityPath: string): string {
-  return `alcove identity fingerprint --identity-file ${shownCommandArgument(identityPath)} --force --identity NAME`;
+  return `alcove identity fingerprint --identity-file=${shownCommandArgument(identityPath)} --force --identity NAME`;
 }
 
 function replaceIdentityStep(): string {
@@ -279,31 +279,6 @@ function unmovableIdentity(
   );
 }
 
-// The key names the identity format defines, at any depth. A path in a refusal
-// prints a name only from this list, so a name taken from the file never
-// reaches the message.
-const IDENTITY_SCHEMA_KEYS: ReadonlySet<string> = new Set([
-  "version",
-  "privateKey",
-  "mlDsaPrivateKey",
-  "certificate",
-  "succession",
-  "algorithm",
-  "identity",
-  "publicKey",
-  "mlDsaPublicKey",
-  "signature",
-  "mlDsaSignature",
-  "kty",
-  "crv",
-  "alg",
-  "x",
-  "y",
-  "d",
-  "pub",
-  "priv",
-]);
-
 // The schema issue codes whose message is built from the schema alone: a type
 // or literal the schema expects, a bound, a pattern, or a rule's own text.
 const IDENTITY_ISSUE_CODES_WITH_FIXED_MESSAGE: ReadonlySet<string> = new Set([
@@ -319,10 +294,10 @@ const IDENTITY_ISSUE_CODES_WITH_FIXED_MESSAGE: ReadonlySet<string> = new Set([
 /**
  * The first issue of a schema failure at the identity file as `path: message`,
  * naming where in the file and what kind of problem, never a key name or value
- * the file holds: a path segment prints only as one of the format's own key
- * names ({@link IDENTITY_SCHEMA_KEYS}) or an array index, and an issue whose
- * message could quote the file, such as an unrecognized key, gets a fixed
- * description. An error with no issues keeps its own message, which core
+ * the file holds: a schema issue's path holds only keys the schema defines or
+ * an array index, since an unknown key is stripped or reported as an
+ * unrecognized key at its parent's path, and an issue whose message could quote
+ * the file, such as an unrecognized key, gets a fixed description. An error with no issues keeps its own message, which core
  * writes with no file content.
  */
 function identityFirstIssue(err: unknown): string {
@@ -336,14 +311,7 @@ function identityFirstIssue(err: unknown): string {
   const issue = issues[0];
   const at =
     Array.isArray(issue.path) && issue.path.length > 0
-      ? `${issue.path
-          .map((segment) =>
-            typeof segment === "number" ||
-            (typeof segment === "string" && IDENTITY_SCHEMA_KEYS.has(segment))
-              ? String(segment)
-              : "(a member the format does not define)",
-          )
-          .join(".")}: `
+      ? `${issue.path.map((segment) => String(segment)).join(".")}: `
       : "";
   if (issue.code === "unrecognized_keys")
     return `${at}has a member the identity format does not define`;
