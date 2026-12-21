@@ -74,6 +74,8 @@ const REMEDY_MEMBERS: {
   askPartner: ["setting"],
   mountFolder: ["folder"],
   grantAccess: ["path"],
+  updateAlcove: [],
+  openOutboundAccess: ["host", "port", "protocol"],
 };
 
 describe("the CLI_EVENTS.md configuration check tables", () => {
@@ -121,10 +123,11 @@ describe("the CLI_EVENTS.md configuration check tables", () => {
     const rows = specTableRows(readFileSync(SPEC_PATH, "utf8"), "### Remedies");
     for (const row of rows) {
       const members = row.description.split("|")[0].trim();
+      const declared = REMEDY_MEMBERS[row.source as CheckRemedy["kind"]];
       expect(members, row.source).toBe(
-        REMEDY_MEMBERS[row.source as CheckRemedy["kind"]]
-          .map((member) => `\`${member}\``)
-          .join(", "),
+        declared.length === 0
+          ? "none"
+          : declared.map((member) => `\`${member}\``).join(", "),
       );
     }
   });

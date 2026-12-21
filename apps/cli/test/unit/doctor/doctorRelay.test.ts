@@ -1090,6 +1090,45 @@ test("a registrar that cannot be reached is a WARN line, and the relay is still 
   expect(overallOf(report)).toBe("ok");
 });
 
+test.each([
+  ["ECONNREFUSED", true],
+  ["EHOSTUNREACH", true],
+  ["ENOTFOUND", false],
+  ["ECONNRESET", false],
+])(
+  "a registrar that failed with %s names opening outbound access to it: %s",
+  async (code, opensAccess) => {
+    writeInvitationFirstConfig();
+    const refusing = (() =>
+      Promise.reject(
+        new TypeError("fetch failed", {
+          cause: Object.assign(new Error(`connect ${code}`), { code }),
+        }),
+      )) as typeof globalThis.fetch;
+
+    const report = await checkRelay({
+      configFile,
+      keyFile,
+      writeStatementLine: () => undefined,
+      fetch: refusing,
+      gather: scriptedGathering({ [INVITATION_TURN]: true }, []),
+    });
+
+    expect(report.checks[0]).toMatchObject({
+      id: ENROLLMENT_CHECK_ID,
+      status: "warn",
+      action: opensAccess
+        ? "Give this host outbound access to registrar.example.org on TCP " +
+          "port 443: have that port opened in this network's firewall or " +
+          "proxy, or run from a network that allows it, then run this check " +
+          "again. A run goes on without this enrollment, but the relay your " +
+          "partner's invitation names refuses the run's credential until " +
+          "either of you enrolls the exchange there."
+        : ENROLLMENT_FAILED_ACTION,
+    });
+  },
+);
+
 // --- the host statement through the handler -------------------------------------
 
 test.each([

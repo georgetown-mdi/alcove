@@ -271,6 +271,7 @@ test("a TCP port nothing listens on is reported not reached, by its error code",
     });
   });
   const url = `turn:127.0.0.1:${port}?transport=tcp`;
+  const started = Date.now();
 
   const report = await runRelayCheck(
     ownPlan(url),
@@ -278,9 +279,49 @@ test("a TCP port nothing listens on is reported not reached, by its error code",
     10_000,
   );
 
-  expect(report.checks[0]).toMatchObject({ id: "turn_1", status: "fail", url });
+  // 34 ms measured on werift 0.29.4: the refusal, not the bound, ends it.
+  expect(Date.now() - started).toBeLessThan(ENDED_ON_REFUSAL_WITHIN_MS);
+  expect(report.checks[0]).toMatchObject({
+    id: "turn_1",
+    status: "fail",
+    url,
+    outcome: "not_reached",
+  });
   expect(report.checks[0]?.meaning).toMatch(NOT_REACHED_MEANING);
+  expect(report.checks[0]?.summary).toBe(
+    `${url} over TCP, the relay a run allocates on: not reached (error ` +
+      `701); ${NO_RELAY_CANDIDATE_GATHERED}.`,
+  );
 }, 15_000);
+
+test("a UDP port no socket is bound to is reported not reached once werift gives up, not at the bound", async () => {
+  const port = await new Promise<number>((resolve, reject) => {
+    const socket = createSocket("udp4");
+    socket.once("error", reject);
+    socket.bind(0, "127.0.0.1", () => {
+      const { port: bound } = socket.address();
+      socket.close(() => resolve(bound));
+    });
+  });
+  const url = `turn:127.0.0.1:${port}`;
+  const started = Date.now();
+
+  const report = await runRelayCheck(
+    ownPlan(url),
+    gatherRelayCandidate,
+    20_000,
+  );
+
+  // About 6.4 s on werift 0.29.4, against the 20 s bound given here.
+  expect(Date.now() - started).toBeLessThan(10_000);
+  expect(report.checks[0]).toMatchObject({
+    id: "turn_1",
+    status: "fail",
+    url,
+    outcome: "not_reached",
+  });
+  expect(report.checks[0]?.summary).not.toContain("within");
+}, 25_000);
 
 // werift verifies a turns: relay's certificate, and a certificate that does
 // not verify ends the allocation with the code of a relay not reached, 701,

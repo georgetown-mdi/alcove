@@ -8,8 +8,10 @@ export const CHECK_OUTPUT_VERSION = 1;
  * What a problem's remedy asks of the operator: change a setting of the
  * configuration (`changeSetting`), run a command (`runCommand`), ask the
  * partner (`askPartner`), mount a folder where this process can reach it
- * (`mountFolder`), or give the user this process runs as access to a file or
- * folder (`grantAccess`).
+ * (`mountFolder`), give the user this process runs as access to a file or
+ * folder (`grantAccess`), run the newer version of Alcove that wrote a file
+ * (`updateAlcove`), or open outbound access from this host to a host and port
+ * (`openOutboundAccess`).
  */
 export const CHECK_REMEDY_KINDS = [
   "changeSetting",
@@ -17,24 +19,38 @@ export const CHECK_REMEDY_KINDS = [
   "askPartner",
   "mountFolder",
   "grantAccess",
+  "updateAlcove",
+  "openOutboundAccess",
 ] as const;
 
 /** One of {@link CHECK_REMEDY_KINDS}. */
 export type CheckRemedyKind = (typeof CHECK_REMEDY_KINDS)[number];
 
+/** The transport an {@link CheckRemedy} of `openOutboundAccess` names. */
+export type CheckOutboundProtocol = "tcp" | "udp";
+
 /**
  * A problem's remedy, one of {@link CHECK_REMEDY_KINDS} with its parameters:
  * the `setting` to change, as the configuration file spells it; the `command`
  * to run, as its words, the first `alcove`; the `setting` whose value came from
- * the partner; the `folder` to mount, as an absolute path; or the `path` of the
- * file or folder to give this process access to.
+ * the partner; the `folder` to mount, as an absolute path; the `path` of the
+ * file or folder to give this process access to; nothing for the newer
+ * version of Alcove; or the `host`, `port` and `protocol` to open outbound
+ * access to.
  */
 export type CheckRemedy =
   | { kind: "changeSetting"; setting: string }
   | { kind: "runCommand"; command: string[] }
   | { kind: "askPartner"; setting: string }
   | { kind: "mountFolder"; folder: string }
-  | { kind: "grantAccess"; path: string };
+  | { kind: "grantAccess"; path: string }
+  | { kind: "updateAlcove" }
+  | {
+      kind: "openOutboundAccess";
+      host: string;
+      port: number;
+      protocol: CheckOutboundProtocol;
+    };
 
 /**
  * Why a setting cannot be used as written, at a path: nothing is at the file

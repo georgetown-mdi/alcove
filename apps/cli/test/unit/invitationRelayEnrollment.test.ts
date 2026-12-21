@@ -116,10 +116,43 @@ describe("enrollAtInvitationRelay", () => {
       await expect(pending).resolves.toEqual({
         kind: "failed",
         detail: `no answer within ${INVITATION_RELAY_ENROLLMENT_WAIT_MS} ms`,
+        unreachable: {
+          kind: "relay-registrar-unreachable",
+          host: "default-relay.example.net",
+          port: 443,
+          failure: "no-answer",
+          timedOutMs: INVITATION_RELAY_ENROLLMENT_WAIT_MS,
+        },
       });
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test("a registrar no connection was made to fails with core's relay-registrar-unreachable cause", async () => {
+    const refusing = (() =>
+      Promise.reject(
+        new TypeError("fetch failed", {
+          cause: Object.assign(new Error("connect ECONNREFUSED"), {
+            code: "ECONNREFUSED",
+          }),
+        }),
+      )) as typeof globalThis.fetch;
+    expect(
+      await enrollAtInvitationRelay(`${REGISTRAR}:8443`, SECRET, {
+        fetch: refusing,
+      }),
+    ).toEqual({
+      kind: "failed",
+      detail: "it could not be reached (fetch failed)",
+      unreachable: {
+        kind: "relay-registrar-unreachable",
+        host: "default-relay.example.net",
+        port: 8443,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+    });
   });
 
   test("a cancelled run stops waiting and reports a cancellation", async () => {

@@ -1275,6 +1275,7 @@ export {
   relayCheckPlan,
   relayHostStatement,
   relayHostStatementLines,
+  TURN_SERVER_NOT_REACHED_CODE,
   turnUrlTransport,
   WEBSOCKET_RELAY_CHECK_OUTCOMES,
   WEBSOCKET_RELAY_LINE_BELOW,

@@ -46,6 +46,12 @@ export const INVITATION_RELAY_ENROLLMENT_WAIT_MS = 3_000;
 export const NO_RELAY_CANDIDATE_GATHERED = "no relay candidate gathered";
 
 /**
+ * The `icecandidateerror` code of a TURN relay this host did not reach (W3C
+ * WebRTC), which ends the gathering without waiting for the check's bound.
+ */
+export const TURN_SERVER_NOT_REACHED_CODE = 701;
+
+/**
  * The mark of a relay url `connection.allowed_relays` leaves out, as a CLI
  * run and `alcove relay check` state it.
  */
@@ -588,7 +594,12 @@ export function relayCheckHeadline(
       ? webSocketRelayHeadline(check, boundMs)
       : undefined;
   }
-  if (check.outcome !== undefined || check.close_code !== undefined)
+  const turnNotReached =
+    id === "turn_1" && status === "fail" && check.outcome === "not_reached";
+  if (
+    (check.outcome !== undefined && !turnNotReached) ||
+    check.close_code !== undefined
+  )
     return undefined;
   if (id === RELAY_CHECK_ENROLLMENT_ID) {
     if (registrar === undefined) return undefined;
@@ -620,9 +631,10 @@ export function relayCheckHeadline(
   if (status === "ok")
     return `${heading}: reached; the relay gave a relay address.`;
   if (status === "fail")
-    return (
-      `${heading}: ${NO_RELAY_CANDIDATE_GATHERED} within ` +
-      `${boundSeconds(boundMs)}.`
-    );
+    return turnNotReached
+      ? `${heading}: not reached (error ${TURN_SERVER_NOT_REACHED_CODE}); ` +
+          `${NO_RELAY_CANDIDATE_GATHERED}.`
+      : `${heading}: ${NO_RELAY_CANDIDATE_GATHERED} within ` +
+          `${boundSeconds(boundMs)}.`;
   return undefined;
 }

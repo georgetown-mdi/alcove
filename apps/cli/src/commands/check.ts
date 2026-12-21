@@ -48,6 +48,7 @@ import { CHECK_DOC_URL } from "../docLinks";
 import {
   askRelays,
   type RelayCandidateGathering,
+  type RelayCheckEnrollment,
   type TurnAnswerCause,
   turnAnswerCause,
 } from "../doctor/relay";
@@ -60,6 +61,11 @@ import {
   configFileFlag,
   keyFileFlag,
 } from "../optionDefinitions";
+import {
+  outboundAccessStep,
+  turnRelayOutboundAccess,
+  urlOutboundAccess,
+} from "../outboundAccess";
 import { assertIdentityMatchesAgreedTerms } from "../signingIdentityDivergence";
 import {
   IdentityFormatVersionError,
@@ -405,7 +411,7 @@ async function identityLoadProblem(
       );
     if (err instanceof IdentityFormatVersionError)
       return err.age === "newer"
-        ? found("identityFormatNewer", changeSetting)
+        ? found("identityFormatNewer", { kind: "updateAlcove" })
         : found("identityFormatOlder", replace);
     switch (signingIdentityRefusalReason(err)) {
       case "unreadable":
@@ -509,6 +515,56 @@ const WEBSOCKET_CAUSES: Readonly<
   unexpected_message: "relayUnexpectedAnswer",
 };
 
+const REGISTRAR_SETTING = "connection.invitation_relay.registrar";
+
+/**
+ * The problem of a failed enrollment at the invitation's `registrar`: one it
+ * answered is refused, one it did not is not reached. A registrar this host
+ * made no connection to is remedied by opening outbound access to it, and
+ * any other by asking the partner, whose invitation names it.
+ */
+function registrarProblem(
+  registrar: string,
+  outcome: Extract<RelayCheckEnrollment["outcome"], { kind: "failed" }>,
+): CheckProblem {
+  const { unreachable } = outcome;
+  return {
+    setting: REGISTRAR_SETTING,
+    cause: {
+      kind: outcome.answer === undefined ? "relayNotReached" : "relayRefused",
+      url: registrar,
+    },
+    remedy:
+      unreachable?.failure === "no-connection"
+        ? {
+            kind: "openOutboundAccess",
+            host: unreachable.host,
+            port: unreachable.port,
+            protocol: "tcp",
+          }
+        : { kind: "askPartner", setting: REGISTRAR_SETTING },
+  };
+}
+
+/**
+ * The remedy for a relay the partner's invitation named: opening outbound
+ * access to one this host did not reach, else asking the partner.
+ */
+function invitationRelayRemedy(
+  setting: string,
+  kind: CheckRelayCauseKind,
+  url: string,
+  isTurn: boolean,
+): CheckRemedy {
+  const access =
+    kind === "relayNotReached"
+      ? isTurn
+        ? turnRelayOutboundAccess(url)
+        : urlOutboundAccess(url)
+      : undefined;
+  return access ?? { kind: "askPartner", setting };
+}
+
 /** `base`, with `[index]` where `index` names an entry of the list. */
 function listSetting(base: string, index: number): string {
   return index === -1 ? base : `${base}[${index}]`;
@@ -538,10 +594,12 @@ function turnSetting(
 /**
  * The problems a run of `spec` meets at the relays it uses, asked as
  * `alcove relay check` asks them ({@link prepareRelayCheck}, {@link askRelays}):
- * none for a connection that is not webrtc, which uses no relay. A relay the
- * partner's invitation named is the partner's to correct; an own TURN relay
- * that refused the credential derived from the shared secret is remedied by
- * enrolling the exchange there.
+ * none for a connection that is not webrtc, which uses no relay. A failed
+ * enrollment at the invitation's registrar comes first. A relay the
+ * partner's invitation named is the partner's to correct, except one this
+ * host did not reach, remedied by opening outbound access to it; an own TURN
+ * relay that refused the credential derived from the shared secret is
+ * remedied by enrolling the exchange there.
  *
  * @throws {UsageError} for each configuration `alcove relay check` refuses.
  */
@@ -552,7 +610,7 @@ async function relayProblems(
 ): Promise<CheckProblem[]> {
   const { connection } = spec;
   if (connection.channel !== "webrtc") return [];
-  const { plan } = await prepareRelayCheck({
+  const { plan, enrollment } = await prepareRelayCheck({
     configFile,
     keyFile: asking.keyFile,
     writeStatementLine: asking.writeStatementLine,
@@ -570,13 +628,19 @@ async function relayProblems(
     kind: CheckRelayCauseKind,
     url: string,
     fromInvitation: boolean,
+    isTurn: boolean,
     ownRemedy: CheckRemedy = { kind: "changeSetting", setting },
   ): CheckProblem => ({
     setting,
     cause: { kind, url },
-    remedy: fromInvitation ? { kind: "askPartner", setting } : ownRemedy,
+    remedy: fromInvitation
+      ? invitationRelayRemedy(setting, kind, url, isTurn)
+      : ownRemedy,
   });
-  const problems: CheckProblem[] = [];
+  const problems: CheckProblem[] =
+    enrollment?.outcome.kind === "failed"
+      ? [registrarProblem(enrollment.registrar, enrollment.outcome)]
+      : [];
   const { contacted } = plan;
   const turnKind =
     answers.turn === undefined
@@ -594,6 +658,7 @@ async function relayProblems(
         turnKind,
         server.url,
         server.source === "invitation",
+        true,
         enrolls
           ? {
               kind: "runCommand",
@@ -625,6 +690,7 @@ async function relayProblems(
         kind,
         relay.url,
         fromInvitation,
+        false,
       ),
     );
   });
@@ -640,8 +706,9 @@ export interface CheckOptions {
 /**
  * The problems a run of the configuration at `configFile` would meet, as this
  * process sees them: each shared folder, then each file a setting names, then
- * the signing identity's load, then, with `options.relay`, each relay a run
- * uses, with whether any check of a file or folder was abandoned on its time
+ * the signing identity's load, then, with `options.relay`, a failed
+ * enrollment at the invitation's registrar and each relay a run uses, with
+ * whether any check of a file or folder was abandoned on its time
  * limit. Each file and folder is checked under the connection's
  * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
  * written, and of the files only the signing identity is read.
@@ -724,6 +791,28 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
       `${shown} did not answer as an Alcove WebSocket relay does.`,
   };
 
+/** What a cause at the invitation's registrar tells the operator happened. */
+const REGISTRAR_CAUSE_TEXT: Readonly<
+  Partial<Record<CheckCauseKind, (shown: string) => string>>
+> = {
+  relayNotReached: (shown) =>
+    `Nothing on this host reached the relay registrar at ${shown}.`,
+  relayRefused: (shown) =>
+    `The relay registrar at ${shown} answered and did not enroll this ` +
+    "exchange.",
+};
+
+/** What a problem of `cause` at `setting` tells the operator happened. */
+function causeText(
+  setting: string,
+  cause: CheckCauseKind,
+): (shown: string) => string {
+  return (
+    (setting === REGISTRAR_SETTING ? REGISTRAR_CAUSE_TEXT[cause] : undefined) ??
+    CAUSE_TEXT[cause]
+  );
+}
+
 /** What each remedy tells the operator to do about a problem of `cause`. */
 function remedyText(remedy: CheckRemedy, cause: CheckCauseKind): string {
   switch (remedy.kind) {
@@ -748,6 +837,13 @@ function remedyText(remedy: CheckRemedy, cause: CheckCauseKind): string {
         `${shownPath(remedy.path)}; in a container, that is the user the ` +
         "container runs as."
       );
+    case "updateAlcove":
+      return "run the newer version of Alcove that wrote it.";
+    case "openOutboundAccess":
+      return `${outboundAccessStep({
+        ...remedy,
+        host: sanitizeForDisplay(remedy.host),
+      })}.`;
   }
 }
 
@@ -768,7 +864,10 @@ export function problemsReport(
   const lines = [`Checked config file ${file}: ${count} found.`];
   for (const { setting, cause, remedy } of problems) {
     lines.push(
-      `  ${sanitizeForDisplay(setting)}: ${CAUSE_TEXT[cause.kind](
+      `  ${sanitizeForDisplay(setting)}: ${causeText(
+        setting,
+        cause.kind,
+      )(
         "path" in cause
           ? shownPath(cause.path)
           : redactAndSanitizeForDisplay(cause.url),

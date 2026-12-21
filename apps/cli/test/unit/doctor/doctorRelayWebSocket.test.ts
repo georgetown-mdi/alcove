@@ -954,6 +954,33 @@ test("a run with environment proxying on is told the certificate was not checked
   expect(record.action).toContain("NODE_EXTRA_CA_CERTS");
 });
 
+test.each([false, true])(
+  "the invitation's WebSocket relay not reached names the host and port to open outbound access to, proxying on: %s",
+  async (certificateNotChecked) => {
+    writeConfig(
+      webrtcConnection({
+        invitation_relay: { websocket: INVITATION_WEBSOCKET },
+      }),
+    );
+
+    const { report } = await check({
+      [INVITATION_WEBSOCKET]: { outcome: "not_reached", certificateNotChecked },
+    });
+
+    const access =
+      "Give this host outbound access to relay.example.org on TCP port " +
+      "443: have that port opened in this network's firewall or proxy, or " +
+      "run from a network that allows it, then run this check again.";
+    expect(only(report, "websocket_1").action).toBe(
+      certificateNotChecked
+        ? `${access} If a proxy intercepts TLS, add its certificate ` +
+            "authority to this machine's trust store, or name a file " +
+            "holding it in NODE_EXTRA_CA_CERTS."
+        : access,
+    );
+  },
+);
+
 test("a WebSocket relay allowed_relays leaves out is not asked, and the statement names it", async () => {
   writeConfig(
     webrtcConnection({
