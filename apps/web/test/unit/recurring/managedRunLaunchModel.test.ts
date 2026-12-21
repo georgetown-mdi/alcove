@@ -1792,6 +1792,7 @@ describe("the launch error a classified state shows", () => {
     "partner-set-too-large": "withheld",
     "partner-refused-set": "withheld",
     "partner-refused-certificate": "withheld",
+    "partner-channel-not-reliable": "withheld",
     "refused-partner-certificate": "withheld",
     "partner-stopped-signing": "withheld",
     "signing-identity-missing": "withheld",

@@ -10,6 +10,7 @@
  */
 
 import {
+  PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   RoundCapacityError,
   TURN_PROVIDER_NAMES,
   divergentPartnerCertificate,
@@ -122,6 +123,7 @@ import {
 } from "@psi/managed/managedInputHandle";
 
 import {
+  PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
   turnCredentialNotMintedTitle,
   turnKeyRefusedTitle,
   webFailureMessage,
@@ -729,6 +731,21 @@ function partnerRefusedCertificateFailure(
       (divergent
         ? PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY
         : RECURRING_CERTIFICATE_REMEDY),
+    recovery: "ask-partner",
+  };
+}
+
+/** The state of a live run this browser ended because the data channel its
+ * partner opened can lose or reorder a message: core's sentence for the
+ * refusal, then the step. Not the retry state: the partner's software opens
+ * the channel the same way at every run. */
+function partnerChannelNotReliableFailure(
+  cause: FailureCauseOfKind<"partner-channel-not-reliable">,
+): ManagedRunFailure {
+  return {
+    kind: "partner-channel-not-reliable",
+    title: PARTNER_CHANNEL_NOT_RELIABLE_TITLE,
+    message: `${failureCauseSentence(cause)} ${PARTNER_CHANNEL_NOT_RELIABLE_REMEDY}`,
     recovery: "ask-partner",
   };
 }
@@ -1378,6 +1395,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "partner-set-too-large": "withheld",
   "partner-refused-set": "withheld",
   "partner-refused-certificate": "withheld",
+  "partner-channel-not-reliable": "withheld",
   "refused-partner-certificate": "withheld",
   "partner-stopped-signing": "withheld",
   "signing-identity-missing": "withheld",
@@ -1537,6 +1555,12 @@ function classifyLaunchState(
       const cause = failureCauseOf(error);
       if (cause?.kind === "partner-refused-certificate")
         return partnerRefusedCertificateFailure(cause);
+      break;
+    }
+    case "partner-channel-not-reliable": {
+      const cause = failureCauseOf(error);
+      if (cause?.kind === "partner-channel-not-reliable")
+        return partnerChannelNotReliableFailure(cause);
       break;
     }
     case "partner-stopped-signing":

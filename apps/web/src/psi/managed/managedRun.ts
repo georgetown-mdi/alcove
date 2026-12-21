@@ -666,6 +666,8 @@ export function rerunFailureLastRun(
  * `"partner-refused-set"` and `"partner-storage"` after the terms exchange,
  * `"partner-refused-terms"`
  * at the terms exchange, `"partner-refused-certificate"` after it,
+ * `"partner-channel-not-reliable"` once the partner's data channel opens, before
+ * any frame is read,
  * `"refused-partner-certificate"` and `"partner-stopped-signing"` at the terms
  * exchange,
  * `"partner-protocol-refusal"` at any point from the
@@ -688,6 +690,7 @@ export type BenignRerunOutcome =
   | "partner-storage"
   | "partner-refused-terms"
   | "partner-refused-certificate"
+  | "partner-channel-not-reliable"
   | "refused-partner-certificate"
   | "partner-stopped-signing"
   | "signing-identity-missing"
@@ -758,6 +761,8 @@ export function benignRerunOutcome(
   if (termsDifferenceRefusedBy(error) === "partner")
     return "partner-refused-terms";
   if (isPartnerRefusedCertificate(error)) return "partner-refused-certificate";
+  if (failureCauseOf(error)?.kind === "partner-channel-not-reliable")
+    return "partner-channel-not-reliable";
   if (isPartnerStoppedSigning(error)) return "partner-stopped-signing";
   if (isRefusedPartnerCertificate(error)) return "refused-partner-certificate";
   if (error instanceof ManagedSigningIdentityMissingError)

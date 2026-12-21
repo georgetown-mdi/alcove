@@ -87,6 +87,7 @@ import { noteUnfiledDisclosureRun } from "../../../src/psi/unfiledDisclosureStor
 import { openManagedSftpRunConnection } from "../../../src/psi/managed/managedSftpRun.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
+import { partnerChannelRefusal } from "../../../src/psi/transport/partnerChannel.js";
 import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
 
@@ -996,6 +997,49 @@ describe("runManagedExchangeInBrowser", () => {
 
     expect(rejection).toBe(noShow);
     expect(peer.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  test("an inviter's run has its partner's channel read, and the refusal reaches the classifier as its own state, not a retry", async () => {
+    acquireResources("inviter");
+    const refusal = partnerChannelRefusal({
+      dataChannel: { ordered: false, maxRetransmits: null },
+    } as unknown as DataConnection);
+    mockedOpen.mockRejectedValue(refusal);
+
+    const rejection = await runDriver(
+      new AbortController().signal,
+      undefined,
+      recordForSide("inviter"),
+    ).catch((error: unknown) => error);
+
+    expect(mockedOpen.mock.calls[0][1]).toMatchObject({
+      partnerOpenedChannel: true,
+    });
+    expect(rejection).toBe(refusal);
+    const failure = classifyManagedRunFailure(
+      rejection,
+      { atLaunch: RECORD, afterRun: RECORD },
+      undefined,
+      Date.parse("2026-07-14T12:00:00.000Z"),
+      false,
+    );
+    expect(failure.kind).toBe("partner-channel-not-reliable");
+    expect(managedRunRetryable(failure)).toBe(false);
+  });
+
+  test("an acceptor's run opened the channel itself, so none of its settings are read", async () => {
+    acquireResources("acceptor");
+    mockedOpen.mockRejectedValue(new Error("the data channel did not open"));
+
+    await runDriver(
+      new AbortController().signal,
+      undefined,
+      recordForSide("acceptor"),
+    ).catch(() => undefined);
+
+    expect(mockedOpen.mock.calls[0][1]).not.toHaveProperty(
+      "partnerOpenedChannel",
+    );
   });
 
   test.each(["inviter", "acceptor"] as const)(
