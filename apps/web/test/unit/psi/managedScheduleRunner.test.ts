@@ -930,6 +930,33 @@ describe("a window whose attempts do not agree", () => {
     expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
   });
 
+  test("leaves the window failed when a refused partner data channel trails the no-show waits", async () => {
+    // The partner's channel opened here, so promoting this window to "missed"
+    // on the earlier waits would count a coordination miss against a partner
+    // that was met.
+    const cause = { kind: "partner-channel-not-reliable" } as const;
+    const runner = harness({
+      records: [recordWith()],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [
+        ...noShowScript(),
+        {
+          kind: "fail",
+          error: markFailureCause(
+            new ConnectionError(failureCauseSentence(cause), "protocol"),
+            cause,
+          ),
+        },
+      ],
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(2);
+    expect(entry.disposition).toBe("failed");
+    expect(runner.advances[0].advance.schedule.consecutiveMisses).toBe(0);
+  });
+
   test("takes the success when any attempt completed the exchange", async () => {
     const runner = harness({
       records: [recordWith()],

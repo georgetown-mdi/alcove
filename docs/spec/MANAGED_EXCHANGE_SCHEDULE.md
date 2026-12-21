@@ -317,7 +317,7 @@ Two boundaries the occupancy holds:
 Within those, an attempt is re-made only for a partner who never arrived, for
 a failure with no determinate local cause, and for a refusal of the
 single-writer lock (above). A lapsed `expires`, a stored copy the
-run cannot use, a signing identity this browser does not hold, an unusable input, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a failed rotation
+run cannot use, a signing identity this browser does not hold, an unusable input, a shortfall against the standing terms, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
 next attempt, so each ends the window's occupancy where it happened.
 
@@ -365,7 +365,8 @@ other way, and outranks any absence the window found earlier. A handshake that
 failed closed ran against a partner on the far end of an open channel, a
 rotation persist fails only after that handshake succeeded and the terms
 exchange derived the next secret, the partner's abort stating that it could
-not save that secret is read after this side stored it, and any failure past the data-exchange
+not save that secret is read after this side stored it, a refusal of the partner's data channel is read only once that
+channel opened, and any failure past the data-exchange
 boundary postdates the handshake. Per the
 [`consecutiveMisses`](#the-schedule-object) row, a partnership that met is a
 desync/attack question rather than a coordination-drift one, so such a window

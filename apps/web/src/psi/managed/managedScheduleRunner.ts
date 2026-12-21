@@ -753,8 +753,10 @@ interface ManagedScheduleWindowVerdict {
  * secret ({@link ./managedRunRotate.ts}, `storeRotatedSecret`), and so is a
  * {@link ManagedExchangeSecretChangedError}, the rotation write's safety
  * check, and a {@link PartnerSecretNotSavedError}, the partner's abort read
- * after this side stored that rotation. Any failure past the data-exchange
- * phase boundary postdates the handshake.
+ * after this side stored that rotation. A refused partner data channel
+ * ({@link isPartnerChannelNotReliable}) is read only once the partner's channel
+ * opened. Any failure past the data-exchange phase boundary postdates the
+ * handshake.
  *
  * Every other failure the mapper classifies -- a lapsed bound, a stored copy
  * the run cannot use, an unusable input, a terms
@@ -771,6 +773,7 @@ function attemptProvesContact(
     error instanceof RotationPersistError ||
     error instanceof ManagedExchangeSecretChangedError ||
     error instanceof PartnerSecretNotSavedError ||
+    isPartnerChannelNotReliable(error) ||
     isTrustBoundaryFailure(classifyFailure(error))
   );
 }
@@ -835,7 +838,9 @@ function managedScheduleWindowVerdict(
   // Read before the trust boundary, which the refusal of a partner's
   // certificate also meets: the run records it as its own benign kind, so the
   // window raises no condition over it.
-  if (isSigningCertificateRefusal(error) || isPartnerChannelNotReliable(error))
+  if (isSigningCertificateRefusal(error))
+    return { disposition: "failed", retryable: false, provesContact };
+  if (isPartnerChannelNotReliable(error))
     return { disposition: "failed", retryable: false, provesContact };
   if (isTrustBoundaryFailure(classifyFailure(error)))
     return {
