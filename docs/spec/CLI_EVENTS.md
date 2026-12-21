@@ -637,7 +637,7 @@ Where `signing.mode` is `certificate`, the command then loads the signing identi
 It is the one file the command reads, and the load is skipped where the check of `signing.identity_file` as a file already found a problem.
 
 With `--relay`, and only then, the command then asks the relays a `webrtc` run uses, as `alcove relay check` asks them ([CLI_DOCTOR.md](CLI_DOCTOR.md#the-relay-check)): it reads the key file or key store as a run reads it, signing in to Vault for a key store, names on stderr, before it contacts them, the provider it asks for a TURN credential, the relays, and the registrar, enrolls at the invitation's registrar where a run enrolls there, and asks the TURN relay a run allocates on and each WebSocket relay it dials.
-This command does not report a failed enrollment at the invitation's registrar as a problem of its own: it reports the refusal of the WebSocket relay that follows, as a problem to ask your partner about, and `alcove relay check` reports the enrollment.
+A failed enrollment there is a problem of its own, at `connection.invitation_relay.registrar`, reported before the relays.
 A connection that is not `webrtc` uses no relay, and nothing is contacted.
 Without `--relay` the command contacts no host.
 The command writes no file; with `--relay`, the registrar records the enrollment, as it records a run's.
@@ -649,13 +649,13 @@ With `--relay`, each `webrtc` configuration `alcove relay check` refuses, and ea
 | Field | Type | Meaning |
 | ----- | ---- | ------- |
 | `version` | integer | `1`. The line's schema version. A reader takes only a version it knows. |
-| `problems` | array of objects | One per problem, [below](#a-problem), the shared folders first, then the files under `connection`, `signing`, and `key_store`, in that order, then the signing identity's load, then, with `--relay`, the TURN relay and each WebSocket relay. Empty where the check found none. |
+| `problems` | array of objects | One per problem, [below](#a-problem), the shared folders first, then the files under `connection`, `signing`, and `key_store`, in that order, then the signing identity's load, then, with `--relay`, a failed enrollment at the invitation's registrar, the TURN relay, and each WebSocket relay. Empty where the check found none. |
 
 ### A problem
 
 | Member | Type | Meaning |
 | ------ | ---- | ------- |
-| `setting` | string | The setting the problem is in, as the file spells it, keyed as in [the configuration settings line](#a-setting), such as `connection.path` or `connection.turn[0].credential`. A problem with the signing identity is at `signing.identity_file`, whether or not the file writes it. A relay's is at the entry naming it: `connection.turn[N]`, `connection.websocket_relay`, `connection.invitation_relay.turn[N]`, or `connection.invitation_relay.websocket`. |
+| `setting` | string | The setting the problem is in, as the file spells it, keyed as in [the configuration settings line](#a-setting), such as `connection.path` or `connection.turn[0].credential`. A problem with the signing identity is at `signing.identity_file`, whether or not the file writes it. A relay's is at the entry naming it: `connection.turn[N]`, `connection.websocket_relay`, `connection.invitation_relay.turn[N]`, or `connection.invitation_relay.websocket`. A failed enrollment at the invitation's registrar is at `connection.invitation_relay.registrar`. |
 | `cause` | object | What is wrong: `kind`, one of the [causes](#problem-causes), and the members that kind names. |
 | `remedy` | object | What to do: `kind`, one of the [remedies](#remedies), and the members that kind names. |
 
@@ -667,6 +667,7 @@ A reader that meets a kind it does not know shows the `setting` and takes no oth
 A cause of a file, a folder, or the signing identity has a `path`: the absolute path this process checked, a relative one resolved against the configuration's folder.
 A shared folder written as a Windows drive path, such as `C:\share`, is the exception on Linux and macOS, the container included: a run and the check both take it as the relative path `C:/share`, resolved against the working directory rather than the configuration's folder, so its cause has that relative `path`, and is `folderMissing` unless a folder is at it.
 A relay's cause has a `url`: the relay's url as the configuration or the invitation writes it, or as the provider's answer names it for a `connection.turn` entry naming a provider.
+The cause of a failed enrollment at the invitation's registrar has the registrar's url as the invitation writes it.
 
 | Cause | Members | Meaning |
 | ----- | ------- | ------- |
@@ -681,9 +682,9 @@ A relay's cause has a `url`: the relay's url as the configuration or the invitat
 | `identityFormatOlder` | `path` | The signing identity is in an older format this version does not read, or in one it could not move to its own. |
 | `identityKeyUnsupported` | `path` | The signing identity has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. |
 | `identityNameDiffers` | `path` | The signing identity's certificate is bound to a name other than `linkage_terms.identity`, the name the partner checks a receipt against. |
-| `relayNotReached` | `url` | Nothing on this host reached the relay: the TURN relay's answer says so, or the WebSocket relay was not reached in time. On a `turns:` url, a TLS certificate this host does not trust gives the same answer. |
+| `relayNotReached` | `url` | Nothing on this host reached the relay: the TURN relay's answer says so, or the WebSocket relay was not reached in time. On a `turns:` url, a TLS certificate this host does not trust gives the same answer. At the invitation's registrar, the enrollment got no answer: no connection was made, the host name did not resolve, or the registrar did not answer within the run's wait. |
 | `relayNoAddress` | `url` | The TURN relay gave no relay address and named no cause the check reports. |
-| `relayRefused` | `url` | The relay answered and refused what a run presents there: a TURN relay the credential, a WebSocket relay the proof. |
+| `relayRefused` | `url` | The relay answered and refused what a run presents there: a TURN relay the credential, a WebSocket relay the proof. At the invitation's registrar, the registrar answered and did not enroll the exchange. |
 | `relayCertificateNotVerified` | `url` | The WebSocket relay presented a TLS certificate that does not verify on this host. |
 | `relayUnexpectedAnswer` | `url` | The WebSocket relay answered as no Alcove WebSocket relay does. |
 
@@ -691,16 +692,18 @@ A relay's cause has a `url`: the relay's url as the configuration or the invitat
 
 | Remedy | Members | Meaning |
 | ------ | ------- | ------- |
-| `changeSetting` | `setting` | Change the setting, as the file spells it, in the configuration. Given for `notAFile`, `notAFolder`, a `fileMissing` whose folder is there, a `fileUnreadable` other than a refusal of access, and a `fileUnreadable` of the signing identity's load; for `identityMalformed` and `identityFormatNewer`, with `signing.identity_file`; for an `identityNameDiffers` whose certificate name `linkage_terms.identity` can hold, with `linkage_terms.identity`; and for a relay cause at your own relay, with its setting, but for the `runCommand` below. |
+| `changeSetting` | `setting` | Change the setting, as the file spells it, in the configuration. Given for `notAFile`, `notAFolder`, a `fileMissing` whose folder is there, a `fileUnreadable` other than a refusal of access, and a `fileUnreadable` of the signing identity's load; for `identityMalformed`, with `signing.identity_file`; for an `identityNameDiffers` whose certificate name `linkage_terms.identity` can hold, with `linkage_terms.identity`; and for a relay cause at your own relay, with its setting, but for the `runCommand` below. |
 | `mountFolder` | `folder` | Mount the folder at that absolute path, so this process reaches it there; in a container, mount it into the container at that path. Given for `folderMissing` with the shared folder, for a `folderUnreachable` other than a refusal of access, and for a `fileMissing` with the folder that would hold the file, where nothing is at that folder. |
 | `grantAccess` | `path` | Give the user this process runs as permission to read the file, or to read and write in the folder, at that absolute path; in a container, the user the container runs as. Given for a `fileUnreadable` or `folderUnreachable` where the system refused this process access to the path (`EACCES` or `EPERM`), not for a check that did not answer in time, and not for the signing identity's load. |
 | `runCommand` | `command` | Run the command, given as its words, the first `alcove`. Given for a `fileMissing` of the signing identity at its default location, with `alcove identity fingerprint --config-file FILE`, which makes one. Given for `identityFormatOlder`, `identityKeyUnsupported`, and an `identityNameDiffers` whose certificate name the terms cannot hold, with that command and `--force` and `--identity` followed by the value of `linkage_terms.identity` (`--force` alone where the terms state none), which replaces the identity with a new key and fingerprint that each partner who pinned the old one must trust again. Given for a `relayRefused` at your own TURN relay sent the credential derived from the shared secret, with `alcove relay enroll --config-file FILE --key-file FILE`. |
-| `askPartner` | `setting` | Ask the partner about the setting, whose value came from the partner's invitation. Given for each relay cause at a relay the invitation named. |
+| `askPartner` | `setting` | Ask the partner about the setting, whose value came from the partner's invitation. Given for each relay cause at a relay the invitation named but a `relayNotReached` given `openOutboundAccess`, and for a failed enrollment at the invitation's registrar but one to which no connection was made. |
+| `updateAlcove` | none | Run the newer version of Alcove that wrote the file. Given for `identityFormatNewer`. |
+| `openOutboundAccess` | `host`, `port`, `protocol` | Give this host outbound access to `host` on `port`, an integer from 1 to 65535, over `protocol`, `tcp` or `udp`: have the port opened in the network's firewall or proxy, or run from a network that allows it. Given for a `relayNotReached` at a TURN relay the invitation named, with the host and port its url names, the scheme's default port where it names none, and `udp` for a url that runs over UDP, `tcp` otherwise. Given for a `relayNotReached` at a WebSocket relay the invitation named only where no connection was made to its resolved host, with the host and port its url names, the scheme's default port where it names none, and `tcp`: a WebSocket relay whose host name did not resolve, whose socket opened and then closed, or that gave no answer within the check's bound after its socket opened gets `askPartner`. Given for a failed enrollment at the invitation's registrar to which no connection was made (the `relay-registrar-unreachable` cause's `no-connection` failure), with the registrar's host and port and `tcp`. On a `turns:` url a TLS certificate this host does not trust gives the same cause, so `alcove check` adds to the remedy's text that, on a network that intercepts TLS, the operator adds its certificate authority to this machine's trust store or names a file holding it in `NODE_EXTRA_CA_CERTS`. A stated limit: a TURN relay's answer does not tell a host name that did not resolve from no answer, so a TURN relay the invitation named that was not reached is always given `openOutboundAccess`. A stated limit: where Node's environment proxying is on, the check does not look up a WebSocket relay's host name, even for a host `NO_PROXY` excludes, so such a relay whose host name did not resolve is given `openOutboundAccess`. A stated limit: a registrar that does not answer within the enrollment wait gets `askPartner`, since a dropped packet and a slow registrar look alike. |
 
 No value of a credential is in the line: a file is checked for its type and access only, so the line holds a credential's file path and never what the file holds, and a credential written in the configuration as typed names no file and is not checked.
 The signing identity is loaded, and the line holds its path and never what it holds.
 A relay is named by its url, and a url naming a user is refused at the configuration's load, so no relay credential is in the line.
-Each string is the configuration's own, or a path built from it, neither escaped for display nor cut, and the line is written as [the configuration settings line](#a-setting) is, each code unit outside printable ASCII as its `\uXXXX` escape.
+Each string is the configuration's own, or a path or host name built from it, neither escaped for display nor cut, and the line is written as [the configuration settings line](#a-setting) is, each code unit outside printable ASCII as its `\uXXXX` escape.
 
 ## The invitation review line
 

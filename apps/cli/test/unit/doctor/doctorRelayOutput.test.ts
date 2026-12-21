@@ -230,6 +230,7 @@ test.each([
     {
       [INVITATION_WEBSOCKET]: {
         outcome: "not_reached",
+        failure: "no-connection",
         certificateNotChecked: false,
       },
     },

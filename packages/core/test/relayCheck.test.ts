@@ -365,6 +365,17 @@ describe("relayCheckHeadline", () => {
         "candidate gathered within 30 s.",
     ],
     [
+      {
+        id: "turn_1",
+        status: "fail",
+        url: OWN_TURN,
+        transport: "tcp",
+        outcome: "not_reached",
+      },
+      `${OWN_TURN} over TCP, the relay a run allocates on: not reached ` +
+        "(error 701); no relay candidate gathered.",
+    ],
+    [
       { id: "turn_12", status: "skipped", url: OWN_TURN },
       `${OWN_TURN}, listed after the relay a run allocates on: not contacted.`,
     ],
@@ -480,6 +491,40 @@ describe("relayCheckHeadline", () => {
       url: OWN_TURN,
       transport: "tcp",
       close_code: 4003,
+    },
+    {
+      id: "turn_1",
+      status: "ok",
+      url: OWN_TURN,
+      transport: "tcp",
+      outcome: "not_reached",
+    },
+    {
+      id: "turn_1",
+      status: "fail",
+      url: OWN_TURN,
+      transport: "tcp",
+      outcome: "not_admitted",
+    },
+    {
+      id: "turn_1",
+      status: "fail",
+      url: OWN_TURN,
+      transport: "tcp",
+      outcome: "not_reached",
+      close_code: 4003,
+    },
+    {
+      id: "turn_2",
+      status: "skipped",
+      url: OWN_TURN,
+      outcome: "not_reached",
+    },
+    {
+      id: "enrollment",
+      status: "warn",
+      registrar: REGISTRAR,
+      outcome: "not_reached",
     },
     { id: "websocket_1", status: "ok", outcome: "admitted" },
     { id: "websocket_1", status: "ok", url: OWN_WEBSOCKET },

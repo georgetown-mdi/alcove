@@ -764,8 +764,15 @@ export type RelayEnrollmentWithinWait =
   /**
    * Refused, unreachable, or unanswered within the wait;
    * `detail` says which ({@link relayRegistrationOutcomeDetail}).
+   * `unreachable` is the cause of a request that got no answer, where the
+   * failure names one.
    */
-  | { kind: "failed"; detail: string; answer?: RelayEnrollmentAnswer }
+  | {
+      kind: "failed";
+      detail: string;
+      answer?: RelayEnrollmentAnswer;
+      unreachable?: FailureCauseOfKind<"relay-registrar-unreachable">;
+    }
   | { kind: "cancelled" };
 
 /** The HTTP answer a failed enrollment got, absent where it got none. */
@@ -796,7 +803,9 @@ function enrollmentAnswer(
  * One {@link enrollRelayKeyWithoutToken} attempt, with no retry, whose request
  * is cut once `waitMs` pass: the request's own timeout is the wait, so no
  * second timer races it. `cancelled` once `signal` aborts, before or during
- * the attempt; a same-key repeat is `enrolled`. Never throws. `otherSecrets`
+ * the attempt; a same-key repeat is `enrolled`. A request that got no answer
+ * fails with the registrar's `relay-registrar-unreachable` cause where its
+ * failure names one. Never throws. `otherSecrets`
  * is passed on: `detail` repeats no exchange id or relay key derived from them,
  * and neither does `answer`, which a failure the registrar answered states.
  */
@@ -833,5 +842,9 @@ export async function enrollRelayKeyWithinWait(
     kind: "failed",
     detail: relayRegistrationOutcomeDetail(outcome),
     ...(answer !== undefined && { answer }),
+    ...(outcome.kind === "unavailable" &&
+      outcome.unreachable !== undefined && {
+        unreachable: outcome.unreachable,
+      }),
   };
 }

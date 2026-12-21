@@ -291,12 +291,13 @@
       "MEANING: nothing on this host reached this url as an Alcove WebSocket relay:",
       "         the network blocked it, nothing answered at that address and path,",
       "         or the connection closed before the relay answered the proof.",
-      "ACTION:  Check that this host can reach the relay and that the url names its",
-      "         address and path, then run this check again.",
+      "ACTION:  Give this host outbound access to relay.example.org on TCP port",
+      "         443: have that port opened in this network's firewall or proxy, or",
+      "         run from a network that allows it, then run this check again.",
       "",
       "NOT READY YET - follow the ACTION lines above and run this again."
     ],
-    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"enrollment\",\"status\":\"ok\",\"registrar\":\"https://registrar.example.org\",\"lapses_at\":\"2026-01-01T01:10:00Z\"},{\"id\":\"websocket_1\",\"status\":\"fail\",\"meaning\":\"nothing on this host reached this url as an Alcove WebSocket relay: the network blocked it, nothing answered at that address and path, or the connection closed before the relay answered the proof.\",\"action\":\"Check that this host can reach the relay and that the url names its address and path, then run this check again.\",\"url\":\"wss://relay.example.org/relay\",\"outcome\":\"not_reached\"}]}"
+    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"enrollment\",\"status\":\"ok\",\"registrar\":\"https://registrar.example.org\",\"lapses_at\":\"2026-01-01T01:10:00Z\"},{\"id\":\"websocket_1\",\"status\":\"fail\",\"meaning\":\"nothing on this host reached this url as an Alcove WebSocket relay: the network blocked it, nothing answered at that address and path, or the connection closed before the relay answered the proof.\",\"action\":\"Give this host outbound access to relay.example.org on TCP port 443: have that port opened in this network's firewall or proxy, or run from a network that allows it, then run this check again.\",\"url\":\"wss://relay.example.org/relay\",\"outcome\":\"not_reached\"}]}"
   },
   "websocketCertificateNotVerified": {
     "statement": [

@@ -546,7 +546,7 @@ const IDENTITY_CASES: Array<{
     arrange: (file) =>
       writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v99` }),
     kind: "identityFormatNewer",
-    remedy: () => ({ kind: "changeSetting", setting: "signing.identity_file" }),
+    remedy: () => ({ kind: "updateAlcove" }),
     line: (file) =>
       `The signing identity at ${file} was written by a newer version of Alcove, in a format this version cannot read.`,
   },
@@ -678,6 +678,18 @@ describe("alcove check, the signing identity", () => {
       );
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
+    });
+  });
+
+  test("tells the operator to run the newer Alcove that wrote the identity", async () => {
+    const file = path.join(dir, "identity.json");
+    writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v99` });
+    writeConfig(certificateConfig("./identity.json"));
+    expect((await check()).stdout.split("\n")[2]).toBe(
+      "    To fix, run the newer version of Alcove that wrote it.",
+    );
+    expect((await checkJson()).problems[0]?.remedy).toEqual({
+      kind: "updateAlcove",
     });
   });
 
@@ -947,6 +959,19 @@ describe("alcove check's report", () => {
       { kind: "grantAccess", path: "/mnt/share/key" },
       "To fix, give the user this process runs as permission to read /mnt/share/key; in a container, that is the user the container runs as.",
     ],
+    [
+      { kind: "updateAlcove" },
+      "To fix, run the newer version of Alcove that wrote it.",
+    ],
+    [
+      {
+        kind: "openOutboundAccess",
+        host: "relay.example.org",
+        port: 3478,
+        protocol: "udp",
+      },
+      "To fix, give this host outbound access to relay.example.org on UDP port 3478: have that port opened in this network's firewall or proxy, or run from a network that allows it.",
+    ],
   ];
 
   test.each(REMEDY_LINES)("words the %o remedy", (remedy, line) => {
@@ -967,7 +992,18 @@ describe("alcove check's report", () => {
         cause: { kind: "fileMissing", path: "/tmp/x\u001b[2Jy" },
         remedy: { kind: "runCommand", command: ["alcove", "a\u001b[2Jb"] },
       },
+      {
+        setting: "connection.invitation_relay.turn[0]",
+        cause: { kind: "relayNotReached", url: "turn:relay.example.org" },
+        remedy: {
+          kind: "openOutboundAccess",
+          host: "relay\u001b[2J\u202Eexample.org",
+          port: 3478,
+          protocol: "udp",
+        },
+      },
     ]);
     expect(report).not.toContain("\u001b");
+    expect(report).not.toContain("\u202E");
   });
 });

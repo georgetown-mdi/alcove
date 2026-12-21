@@ -18,6 +18,7 @@ import {
   selectRunRelay,
   TURN_PROVIDER_NAMES,
   TURN_RELAY_CAUSE_NOT_REPORTED_MEANING,
+  TURN_SERVER_NOT_REACHED_CODE,
   turnUrlTransport,
   UsageError,
   WEBSOCKET_RELAY_LINE_BELOW,
@@ -35,7 +36,6 @@ import type {
   RelayCheckWords,
   RelayCheckWebSocketRelay,
   RelayCredential,
-  RelayTransport,
   RunRelayConnection,
   RunTurnServer,
   TurnProviderEntry,
@@ -49,6 +49,13 @@ import { turnIceServer } from "../connection/webrtc/weriftPeer";
 import type { RelayCandidateAnswer } from "../connection/webrtc/weriftPeer";
 import { enrollAtInvitationRelay } from "../invitationRelayEnrollment";
 import type { InvitationRelayEnrollment } from "../invitationRelayEnrollment";
+import {
+  type OutboundAccess,
+  outboundAccessStep,
+  TRUST_THE_NETWORK_CA,
+  turnRelayOutboundAccess,
+  unreachedUrlOutboundAccess,
+} from "../outboundAccess";
 import type { DoctorCheckRecord, DoctorReport } from "./verdict";
 import { askWebSocketRelay } from "./websocketRelay";
 import type {
@@ -308,13 +315,37 @@ const ENROLLMENT_FAILED_MEANING =
   "this same enrollment just before it connects, because it uses a TURN " +
   "relay or a WebSocket relay that your partner's invitation names.";
 
+const ENROLLMENT_FAILED_CONSEQUENCE =
+  "A run goes on without this enrollment, but the relay your partner's " +
+  "invitation names refuses the run's credential until either of you " +
+  "enrolls the exchange there.";
+
 /** What to do about a failed enrollment. */
 export const ENROLLMENT_FAILED_ACTION =
   "Run this check again. If the enrollment keeps failing, ask your partner " +
-  "whether the relay registrar their invitation names is up. A run goes on " +
-  "without this enrollment, but the relay your partner's invitation names " +
-  "refuses the run's credential until either of you enrolls the exchange " +
-  "there.";
+  "whether the relay registrar their invitation names is up. " +
+  ENROLLMENT_FAILED_CONSEQUENCE;
+
+/** `access`'s step as a sentence that ends by running the check again. */
+function outboundAccessAction(access: OutboundAccess): string {
+  const step = outboundAccessStep(access);
+  return `${step.charAt(0).toUpperCase()}${step.slice(1)}, ${RUN_AGAIN}`;
+}
+
+/** What to do about a failed enrollment that made no connection. */
+function enrollmentFailedAction(
+  outcome: Extract<RelayCheckEnrollment["outcome"], { kind: "failed" }>,
+): string {
+  const { unreachable } = outcome;
+  if (unreachable?.failure !== "no-connection") return ENROLLMENT_FAILED_ACTION;
+  const access: OutboundAccess = {
+    kind: "openOutboundAccess",
+    host: unreachable.host,
+    port: unreachable.port,
+    protocol: "tcp",
+  };
+  return `${outboundAccessAction(access)} ${ENROLLMENT_FAILED_CONSEQUENCE}`;
+}
 
 /**
  * The check line of the enrollment. A failed one is a `warn`: the enrollment
@@ -336,7 +367,7 @@ function enrollmentCheckRecord(
       id: ENROLLMENT_CHECK_ID,
       status: "warn",
       meaning: ENROLLMENT_FAILED_MEANING,
-      action: ENROLLMENT_FAILED_ACTION,
+      action: enrollmentFailedAction(outcome),
       registrar,
     },
     { registrarAnswer: outcome.detail },
@@ -394,12 +425,7 @@ function causeNotReportedMeaning(
 /** The error codes of a TURN relay refusing the credential (RFC 8656). */
 export const TURN_CREDENTIAL_REFUSED_CODES: ReadonlyArray<number> = [401, 441];
 
-/** The error code of a TURN relay this host did not reach (W3C WebRTC). */
-export const TURN_SERVER_NOT_REACHED_CODE = 701;
-
-const TRUST_THE_NETWORK_CA =
-  "add its certificate authority to this machine's trust store, or name a " +
-  "file holding it in NODE_EXTRA_CA_CERTS";
+export { TURN_SERVER_NOT_REACHED_CODE };
 
 const RUN_AGAIN = "then run this check again.";
 
@@ -465,11 +491,21 @@ function credentialRefusedWords(
   };
 }
 
-/** What a TURN relay this host did not reach means. */
-function serverNotReachedWords(transport: RelayTransport): RelayCheckWords {
+/**
+ * What a TURN relay this host did not reach means. At a relay the partner's
+ * invitation named, the step is opening outbound access to it.
+ */
+function serverNotReachedWords(target: RelayCheckTarget): RelayCheckWords {
+  const { transport, server } = target;
+  const access =
+    server.source === "invitation"
+      ? turnRelayOutboundAccess(server.url)
+      : undefined;
   const reach =
-    "Check that this host can reach the relay and that the url names its " +
-    `address and port, ${RUN_AGAIN}`;
+    access === undefined
+      ? "Check that this host can reach the relay and that the url names " +
+        `its address and port, ${RUN_AGAIN}`
+      : outboundAccessAction(access);
   return transport === "tls"
     ? {
         meaning:
@@ -519,7 +555,7 @@ function turnFailureWords(
     case "credentialRefused":
       return credentialRefusedWords(target, enrollment);
     case "notReached":
-      return serverNotReachedWords(target.transport);
+      return serverNotReachedWords(target);
     default:
       return undefined;
   }
@@ -563,6 +599,9 @@ function relayCheckRecord(
       ...(partnerStep === undefined ? {} : { partnerStep }),
       url: server.url,
       transport,
+      ...(turnAnswerCause(answer) === "notReached" && {
+        outcome: "not_reached" as const,
+      }),
     },
     { boundMs },
   );
@@ -635,6 +674,14 @@ const WEBSOCKET_NOT_REACHED_MEANING = WEBSOCKET_RELAY_NOT_REACHED_MEANING;
 const WEBSOCKET_NOT_REACHED_ACTION = WEBSOCKET_RELAY_NOT_REACHED_ACTION;
 
 /**
+ * What to do about an invitation's WebSocket relay whose host name did not
+ * resolve or that gave no answer: opening outbound access fixes neither.
+ */
+const ASK_PARTNER_ABOUT_RELAY =
+  "Ask your partner whether the relay their invitation names is up and its " +
+  `url is right, ${RUN_AGAIN}`;
+
+/**
  * The check record of the WebSocket relay at `position` (from 1) a run dials,
  * given what the relay answered and the enrollment made before it was asked,
  * if any.
@@ -682,7 +729,17 @@ function webSocketRelayCheckRecord(
         url,
         outcome: "unexpected_message",
       });
-    case "not_reached":
+    case "not_reached": {
+      const fromInvitation = relay.source === "invitation";
+      const access = fromInvitation
+        ? unreachedUrlOutboundAccess(url, answer.failure)
+        : undefined;
+      const reach =
+        access !== undefined
+          ? outboundAccessAction(access)
+          : fromInvitation && answer.failure !== "no-connection"
+            ? ASK_PARTNER_ABOUT_RELAY
+            : WEBSOCKET_NOT_REACHED_ACTION;
       return withHeadline(
         {
           id,
@@ -693,14 +750,14 @@ function webSocketRelayCheckRecord(
               "certificate was not checked."
             : WEBSOCKET_NOT_REACHED_MEANING,
           action: answer.certificateNotChecked
-            ? `${WEBSOCKET_NOT_REACHED_ACTION} If a proxy intercepts TLS, ` +
-              `${TRUST_THE_NETWORK_CA}.`
-            : WEBSOCKET_NOT_REACHED_ACTION,
+            ? `${reach} If a proxy intercepts TLS, ${TRUST_THE_NETWORK_CA}.`
+            : reach,
           url,
           outcome: "not_reached",
         },
         { boundMs },
       );
+    }
   }
 }
 

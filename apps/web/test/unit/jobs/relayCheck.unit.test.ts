@@ -493,7 +493,7 @@ describe("each outcome", () => {
 
   test.each([
     ["turnReachedWebSocketNotAdmitted", /^Enroll this exchange's relay key/],
-    ["invitationWebSocketNotReached", /^Check that this host can reach/],
+    ["invitationWebSocketNotReached", /^Give this host outbound access/],
     ["websocketCertificateNotVerified", /NODE_EXTRA_CA_CERTS/],
   ] as const)(
     "the WebSocket relay's line of %s crosses with the CLI's meaning and action",

@@ -9,6 +9,7 @@ import {
   CHECK_PROBLEMS_EXIT_CODE,
   type CheckOutput,
   type CheckProblem,
+  type CheckRemedy,
 } from "@alcove/cli-contract";
 import { redactAndSanitizeForDisplay } from "@alcove/core";
 
@@ -243,6 +244,7 @@ describe("alcove check --relay", () => {
     gathered.answers.set(OWN_TURN, { gathered: false, errorCodes: [701] });
     gathered.websocket.set(OWN_WEBSOCKET, {
       outcome: "not_reached",
+      failure: "no-connection",
       certificateNotChecked: false,
     });
     const { exitCode, stdout } = await check("--relay", "--json");
@@ -273,33 +275,80 @@ describe("alcove check --relay", () => {
     ]);
   });
 
-  test.each<[string, RelayCandidateAnswer, CheckProblem["cause"]["kind"]]>([
+  const ASK_ABOUT_INVITATION_TURN: CheckRemedy = {
+    kind: "askPartner",
+    setting: "connection.invitation_relay.turn[0]",
+  };
+
+  test.each<
+    [string, RelayCandidateAnswer, CheckProblem["cause"]["kind"], CheckRemedy]
+  >([
     [
-      "refused the credential",
+      "refused the credential, for the partner to correct",
       { gathered: false, errorCodes: [401] },
       "relayRefused",
+      ASK_ABOUT_INVITATION_TURN,
     ],
     [
-      "was not reached",
+      "was not reached, by opening outbound access to it",
       { gathered: false, errorCodes: [701] },
       "relayNotReached",
+      {
+        kind: "openOutboundAccess",
+        host: "relay.example.org",
+        port: 443,
+        protocol: "tcp",
+      },
     ],
-    ["named no cause", { gathered: false, errorCodes: [] }, "relayNoAddress"],
+    [
+      "named no cause, for the partner to correct",
+      { gathered: false, errorCodes: [] },
+      "relayNoAddress",
+      ASK_ABOUT_INVITATION_TURN,
+    ],
   ])(
-    "reports a TURN relay of the invitation that %s, for the partner to correct",
-    async (_name, answer, kind) => {
+    "reports a TURN relay of the invitation that %s",
+    async (_name, answer, kind, remedy) => {
       writeWebrtc(INVITATION_RELAYS);
       gathered.answers.set(INVITATION_TURN, answer);
       expect(await relayProblems()).toEqual([
         {
           setting: "connection.invitation_relay.turn[0]",
           cause: { kind, url: INVITATION_TURN },
-          remedy: {
-            kind: "askPartner",
-            setting: "connection.invitation_relay.turn[0]",
-          },
+          remedy,
         },
       ]);
+    },
+  );
+
+  test.each([
+    ["turn:relay.example.org", "udp", 3478],
+    ["turn:relay.example.org:3479?transport=tcp", "tcp", 3479],
+    ["turns:relay.example.org", "tcp", 5349],
+  ] as const)(
+    "names the port and protocol of an invitation TURN url %s this host did not reach",
+    async (url, protocol, port) => {
+      writeWebrtc({
+        invitation_relay: { turn: [url], websocket: INVITATION_WEBSOCKET },
+      });
+      gathered.answers.set(url, { gathered: false, errorCodes: [701] });
+      expect((await relayProblems())[0]?.remedy).toEqual({
+        kind: "openOutboundAccess",
+        host: "relay.example.org",
+        port,
+        protocol,
+      });
+      expect((await check("--relay")).stdout.split("\n")[2]).toBe(
+        "    To fix, give this host outbound access to relay.example.org on " +
+          `${protocol.toUpperCase()} port ${port}: have that port opened in ` +
+          "this network's firewall or proxy, or run from a network that " +
+          "allows it." +
+          (url.startsWith("turns:")
+            ? " If this network intercepts TLS, add its certificate " +
+              "authority to this machine's trust store, or name a file " +
+              "holding it in NODE_EXTRA_CA_CERTS."
+            : ""),
+      );
     },
   );
 
@@ -329,14 +378,10 @@ describe("alcove check --relay", () => {
 
   test.each<[WebSocketRelayAnswer, CheckProblem["cause"]["kind"]]>([
     [{ outcome: "not_admitted", closeCode: 4003 }, "relayRefused"],
-    [
-      { outcome: "not_reached", certificateNotChecked: false },
-      "relayNotReached",
-    ],
     [{ outcome: "certificate_not_verified" }, "relayCertificateNotVerified"],
     [{ outcome: "unexpected_message" }, "relayUnexpectedAnswer"],
   ])(
-    "reports the invitation's WebSocket relay answering %o as %s",
+    "reports the invitation's WebSocket relay answering %o as %s, for the partner to correct",
     async (answer, kind) => {
       writeWebrtc(INVITATION_RELAYS);
       gathered.websocket.set(INVITATION_WEBSOCKET, answer);
@@ -352,6 +397,166 @@ describe("alcove check --relay", () => {
       ]);
     },
   );
+
+  test.each([
+    [INVITATION_WEBSOCKET, 443],
+    ["wss://relay.example.org:8443/relay", 8443],
+  ] as const)(
+    "remedies the invitation's WebSocket relay %s not reached by opening outbound access to it",
+    async (url, port) => {
+      writeWebrtc({ invitation_relay: { websocket: url } });
+      gathered.websocket.set(url, {
+        outcome: "not_reached",
+        failure: "no-connection",
+        certificateNotChecked: false,
+      });
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.invitation_relay.websocket",
+          cause: { kind: "relayNotReached", url },
+          remedy: {
+            kind: "openOutboundAccess",
+            host: "relay.example.org",
+            port,
+            protocol: "tcp",
+          },
+        },
+      ]);
+    },
+  );
+
+  test.each([
+    ["name-not-resolved", "its host name did not resolve"],
+    [
+      "no-answer",
+      "its socket opened and closed, or the bound ran out after it opened",
+    ],
+  ] as const)(
+    "remedies the invitation's WebSocket relay not reached with %s (%s) by asking the partner",
+    async (failure, _what) => {
+      writeWebrtc(INVITATION_RELAYS);
+      gathered.websocket.set(INVITATION_WEBSOCKET, {
+        outcome: "not_reached",
+        failure,
+        certificateNotChecked: false,
+      });
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.invitation_relay.websocket",
+          cause: { kind: "relayNotReached", url: INVITATION_WEBSOCKET },
+          remedy: {
+            kind: "askPartner",
+            setting: "connection.invitation_relay.websocket",
+          },
+        },
+      ]);
+    },
+  );
+
+  describe("an enrollment at the invitation's registrar", () => {
+    const REGISTRAR = "https://registrar.example.org";
+    const REGISTRAR_SETTING = "connection.invitation_relay.registrar";
+
+    beforeEach(() => {
+      writeWebrtc({
+        invitation_relay: {
+          ...INVITATION_RELAYS.invitation_relay,
+          registrar: REGISTRAR,
+        },
+      });
+    });
+
+    function fetchFailing(code: string): void {
+      fetchSpy.mockImplementation(() =>
+        Promise.reject(
+          new TypeError("fetch failed", {
+            cause: Object.assign(new Error(`connect ${code}`), { code }),
+          }),
+        ),
+      );
+    }
+
+    test("that made no connection is reported first, remedied by opening outbound access to the registrar", async () => {
+      fetchFailing("ECONNREFUSED");
+      gathered.websocket.set(INVITATION_WEBSOCKET, {
+        outcome: "not_admitted",
+        closeCode: 4003,
+      });
+      const { exitCode, stdout } = await check("--relay", "--json");
+      expect(exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+      expect((JSON.parse(stdout) as CheckOutput).problems).toEqual([
+        {
+          setting: REGISTRAR_SETTING,
+          cause: { kind: "relayNotReached", url: REGISTRAR },
+          remedy: {
+            kind: "openOutboundAccess",
+            host: "registrar.example.org",
+            port: 443,
+            protocol: "tcp",
+          },
+        },
+        {
+          setting: "connection.invitation_relay.websocket",
+          cause: { kind: "relayRefused", url: INVITATION_WEBSOCKET },
+          remedy: {
+            kind: "askPartner",
+            setting: "connection.invitation_relay.websocket",
+          },
+        },
+      ]);
+      expect((await check("--relay")).stdout.split("\n").slice(0, 3)).toEqual([
+        `Checked config file ${configFile}: 2 problems found.`,
+        `  ${REGISTRAR_SETTING}: Nothing on this host reached the relay registrar at ${REGISTRAR}.`,
+        "    To fix, give this host outbound access to registrar.example.org " +
+          "on TCP port 443: have that port opened in this network's firewall " +
+          "or proxy, or run from a network that allows it.",
+      ]);
+    });
+
+    test.each(["ENOTFOUND", "ECONNRESET"])(
+      "that failed with %s is reported first, for the partner whose invitation names it",
+      async (code) => {
+        fetchFailing(code);
+        expect(await relayProblems()).toEqual([
+          {
+            setting: REGISTRAR_SETTING,
+            cause: { kind: "relayNotReached", url: REGISTRAR },
+            remedy: { kind: "askPartner", setting: REGISTRAR_SETTING },
+          },
+        ]);
+      },
+    );
+
+    test("that the registrar answered and refused is reported first as refused", async () => {
+      fetchSpy.mockImplementation(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: "held" }), { status: 409 }),
+        ),
+      );
+      expect(await relayProblems()).toEqual([
+        {
+          setting: REGISTRAR_SETTING,
+          cause: { kind: "relayRefused", url: REGISTRAR },
+          remedy: { kind: "askPartner", setting: REGISTRAR_SETTING },
+        },
+      ]);
+      expect((await check("--relay")).stdout.split("\n")[1]).toBe(
+        `  ${REGISTRAR_SETTING}: The relay registrar at ${REGISTRAR} answered and did not enroll this exchange.`,
+      );
+    });
+
+    test("that succeeded is no problem", async () => {
+      fetchSpy.mockImplementation(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ maxAgeDays: null, lapsesAt: null }), {
+            status: 200,
+          }),
+        ),
+      );
+      expect(await relayProblems()).toEqual([]);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+  });
 
   test("remedies an own relay refusing the derived credential by enrolling there", async () => {
     writeWebrtc({ turn: [{ url: OWN_TURN }] });

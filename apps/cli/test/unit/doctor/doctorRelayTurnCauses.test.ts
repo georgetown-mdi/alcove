@@ -475,6 +475,67 @@ describe("a relay not reached, error code 701", () => {
         "whether the exchange can still go that way.",
     });
   });
+
+  test("states the refusal as what happened, not the bound, in the summary and the --json outcome", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    const record = await turnCheck([TURN_SERVER_NOT_REACHED_CODE]);
+
+    expect(record.summary).toBe(
+      `${OWN_TURN} over TCP, the relay a run allocates on: not reached ` +
+        "(error 701); no relay candidate gathered.",
+    );
+    expect(record.summary).not.toContain("within");
+    const [json] = verdictOf({ mode: "relay", checks: [record] }).checks;
+    expect(json).toMatchObject({ id: "turn_1", outcome: "not_reached" });
+  });
+
+  test.each([
+    ["a refused credential", [UNAUTHORIZED_CODE]],
+    ["no error code", []],
+  ])("states the bound, and no outcome, for %s", async (_label, errorCodes) => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    const record = await turnCheck(errorCodes);
+
+    expect(record.summary).toMatch(/within 30 s\.$/);
+    expect(
+      verdictOf({ mode: "relay", checks: [record] }).checks[0],
+    ).not.toHaveProperty("outcome");
+  });
+
+  test("at the invitation's relay, names the host and port to open outbound access to", async () => {
+    writeConnection({ invitation_relay: { turn: [INVITATION_TURN] } });
+
+    await expect(
+      turnCheck([TURN_SERVER_NOT_REACHED_CODE]),
+    ).resolves.toMatchObject({
+      status: "fail",
+      transport: "tls",
+      action:
+        "Give this host outbound access to relay.example.org on TCP port " +
+        "443: have that port opened in this network's firewall or proxy, or " +
+        "run from a network that allows it, then run this check again. If " +
+        "this network intercepts TLS, add its certificate authority to this " +
+        "machine's trust store, or name a file holding it in " +
+        "NODE_EXTRA_CA_CERTS.",
+    });
+  });
+
+  test("at the invitation's relay over UDP, names its UDP port", async () => {
+    writeConnection({
+      invitation_relay: { turn: ["turn:relay.example.org"] },
+    });
+
+    await expect(
+      turnCheck([TURN_SERVER_NOT_REACHED_CODE]),
+    ).resolves.toMatchObject({
+      action:
+        "Give this host outbound access to relay.example.org on UDP port " +
+        "3478: have that port opened in this network's firewall or proxy, " +
+        "or run from a network that allows it, then run this check again.",
+    });
+  });
 });
 
 test.each([

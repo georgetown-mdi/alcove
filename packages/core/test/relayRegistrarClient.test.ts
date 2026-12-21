@@ -1155,6 +1155,32 @@ describe("enrollRelayKeyWithinWait", () => {
     });
   });
 
+  test.each([
+    ["ECONNREFUSED", { failure: "no-connection", code: "ECONNREFUSED" }],
+    ["ENOTFOUND", { failure: "name-not-resolved", code: "ENOTFOUND" }],
+    ["ECONNRESET", { failure: "no-answer", code: "ECONNRESET" }],
+  ] as const)(
+    "a registrar unreachable with %s fails with the relay-registrar-unreachable cause",
+    async (code, failure) => {
+      const refused = (() =>
+        Promise.reject(
+          new TypeError("fetch failed", {
+            cause: Object.assign(new Error(`connect ${code}`), { code }),
+          }),
+        )) as typeof globalThis.fetch;
+      expect(await enrollWith(refused)).toEqual({
+        kind: "failed",
+        detail: "it could not be reached (fetch failed)",
+        unreachable: {
+          kind: "relay-registrar-unreachable",
+          host: "registrar.example.org",
+          port: 443,
+          ...failure,
+        },
+      });
+    },
+  );
+
   test("a registrar client that throws fails, stating the registrar could not be reached", async () => {
     const malformed = (() =>
       Promise.resolve(undefined)) as unknown as typeof globalThis.fetch;
@@ -1178,6 +1204,13 @@ describe("enrollRelayKeyWithinWait", () => {
     await expect(pending).resolves.toEqual({
       kind: "failed",
       detail: `no answer within ${WAIT_MS} ms`,
+      unreachable: {
+        kind: "relay-registrar-unreachable",
+        host: "registrar.example.org",
+        port: 443,
+        failure: "no-answer",
+        timedOutMs: WAIT_MS,
+      },
     });
   });
 

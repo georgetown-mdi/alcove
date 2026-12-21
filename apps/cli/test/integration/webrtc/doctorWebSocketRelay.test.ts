@@ -112,7 +112,21 @@ test("a port nothing listens on is not reached", async () => {
 
   await expect(
     ask(await dialFor(SECRET, `ws://127.0.0.1:${port}/relay`)),
-  ).resolves.toEqual({ outcome: "not_reached", certificateNotChecked: false });
+  ).resolves.toEqual({
+    outcome: "not_reached",
+    failure: "no-connection",
+    certificateNotChecked: false,
+  });
+});
+
+test("a host name that does not resolve is not reached for its name", async () => {
+  await expect(
+    ask(await dialFor(SECRET, "ws://relay.invalid/relay")),
+  ).resolves.toEqual({
+    outcome: "not_reached",
+    failure: "name-not-resolved",
+    certificateNotChecked: false,
+  });
 });
 
 test.skipIf(loopbackTlsCert === null)(
