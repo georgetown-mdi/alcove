@@ -47,12 +47,15 @@ function ReviewList({ lines }: { lines: ReadonlyArray<KeptReviewLine> }) {
  * The CLI's account of what accepting would change in the `alcove.yaml`
  * kept in the console's working folder, and the settings of that file that
  * govern its runs, shown on the accept page's review before consent
- * ({@link keptConfigurationReview}).
+ * ({@link keptConfigurationReview}), followed by the file's identity and
+ * deduplicate settings (`terms`) where the page holds a listing of them.
  */
 export function KeptConfigurationReview({
   kept,
+  terms = [],
 }: {
   kept: ReviewedKeptConfiguration;
+  terms?: ReadonlyArray<KeptReviewLine>;
 }) {
   const review = keptConfigurationReview(kept);
   return (
@@ -71,7 +74,7 @@ export function KeptConfigurationReview({
       <Text size="sm" fw={600} mt="sm">
         What your alcove.yaml decides for every run
       </Text>
-      <ReviewList lines={review.governing} />
+      <ReviewList lines={[...terms, ...review.governing]} />
       <p className={`${styles.small} ${styles.sub}`}>
         {KEPT_CONFIGURATION_REMEDY}
       </p>

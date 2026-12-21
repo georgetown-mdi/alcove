@@ -176,6 +176,8 @@ import {
   KEPT_CONFIGURATION_NAME_NOTE,
   acceptorOfferedControls,
   keptConfigurationOf,
+  keptIdentityLine,
+  keptTermsLines,
 } from "./keptConfigurationReviewModel";
 import {
   acceptorCleaningAttention,
@@ -194,6 +196,7 @@ import {
   AcceptorHostedSftpCard,
   acceptorHostedSftpValues,
 } from "./AcceptorHostedSftpCard";
+import { KeptConfigurationReview, ReviewLine } from "./KeptConfigurationReview";
 import {
   hostedSftpConnection,
   hostedSftpStartHeld,
@@ -207,7 +210,6 @@ import { AcceptorExchangeSection } from "./AcceptorExchangeSection";
 import { DefaultRelayNotice } from "./DefaultRelayNotice";
 import { ExchangeConnectionSettings } from "./ExchangeConnectionSettings";
 import { ExchangeRelayCheck } from "./ExchangeRelayCheck";
-import { KeptConfigurationReview } from "./KeptConfigurationReview";
 import { SignedReceiptCard } from "./SignedReceiptCard";
 import { WorkShell } from "./WorkShell";
 import { createdFromSampleInThisBrowser } from "./sampleInvitationRecord";
@@ -228,6 +230,7 @@ import {
 
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
+import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
 
 import {
   forgetAcceptedInvitation,
@@ -947,6 +950,15 @@ function AcceptorInvitationScreen({
   const offered = ready
     ? acceptorOfferedControls(decode.invitation)
     : undefined;
+  // The kept file's identity and deduplicate, read from alcove config show on
+  // entering the review and consent steps and on a return to the tab.
+  const keptFileSettings = useWorkingFolderSettings(
+    consoleBuild &&
+      keptConfiguration !== undefined &&
+      (step === "review" || step === "consent"),
+    step,
+  );
+  const identityLine = keptIdentityLine(keptFileSettings);
   // Whether this accept runs as a server job on the console (a console file-drop)
   // rather than in the browser: the one signal behind the "How it runs" ledger row
   // and the settled footer's "encrypted locally in your browser" claim.
@@ -1639,7 +1651,10 @@ function AcceptorInvitationScreen({
               }
             />
             {keptConfiguration !== undefined && (
-              <KeptConfigurationReview kept={keptConfiguration} />
+              <KeptConfigurationReview
+                kept={keptConfiguration}
+                terms={keptTermsLines(keptFileSettings)}
+              />
             )}
             {acceptSignaling !== undefined && (
               <AcceptorSignalingServerNotice accepted={acceptSignaling} />
@@ -1853,6 +1868,12 @@ function AcceptorInvitationScreen({
             ) : (
               <Text size="sm" mt="md">
                 {KEPT_CONFIGURATION_NAME_NOTE}
+                {identityLine !== undefined && (
+                  <>
+                    {" "}
+                    <ReviewLine line={identityLine} />
+                  </>
+                )}
               </Text>
             )}
             {consoleBuild ? (
