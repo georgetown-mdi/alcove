@@ -400,6 +400,24 @@ describe("asking one WebSocket relay", () => {
     expect(probed).toEqual([]);
   });
 
+  test("a socket that closes before it opens, whose name lookup the bound cuts short, is not reached for no connection and no certificate is checked", async () => {
+    const { sockets, probed, options } = harness();
+    const asking = askWebSocketRelay(
+      await relayDial(),
+      new AbortController().signal,
+      { ...options, nameResolves: () => Promise.resolve("aborted" as const) },
+    );
+    const [first] = await dialed(sockets, 2);
+    first!.closedByRelay(1006);
+
+    await expect(asking).resolves.toEqual({
+      outcome: "not_reached",
+      failure: "no-connection",
+      certificateNotChecked: false,
+    });
+    expect(probed).toEqual([]);
+  });
+
   test("a socket that opens and then drops is not reached, and no certificate is checked", async () => {
     const { sockets, probed, options } = harness("SELF_SIGNED_CERT_IN_CHAIN");
     const asking = askWebSocketRelay(

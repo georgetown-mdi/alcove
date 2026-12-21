@@ -143,7 +143,7 @@ async function unopenedAnswer(
     if (resolves === "aborted")
       return {
         outcome: "not_reached",
-        failure: "no-answer",
+        failure: "no-connection",
         certificateNotChecked: false,
       };
     if (!resolves)
