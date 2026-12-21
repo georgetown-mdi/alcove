@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
+
 import {
   KEPT_CONFIGURATION_CONSENT,
   KEPT_CONFIGURATION_INTRO,
@@ -9,6 +11,8 @@ import {
   acceptorSentIdentity,
   keptColumnsReviewLine,
   keptConfigurationReview,
+  keptIdentityLine,
+  keptTermsLines,
 } from "@exchange/keptConfigurationReviewModel";
 import { acceptorKeptLaunchBlockedReason } from "@exchange/acceptorColumnsModel";
 import { consoleAcceptReview } from "@exchange/consoleAcceptReview";
@@ -18,6 +22,7 @@ import { REVIEWED_TERMS } from "../../utils/reviewedInvitationFixture";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { KeptReviewLine } from "@exchange/keptConfigurationReviewModel";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
+import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 // Over an alcove.yaml kept in the console's working folder, the accept page
 // shows the CLI's own account of what accepting changes in it and which of
@@ -211,5 +216,74 @@ describe("the accept page over a fresh working folder", () => {
     expect(acceptorSentIdentity(opened(), "Accepting Org")).toBe(
       "Accepting Org",
     );
+  });
+});
+
+describe("the kept file's identity and deduplicate on the accept page", () => {
+  const SHOWN: WorkingFolderSettingsAnswer = {
+    kind: "shown",
+    settings: [
+      { key: "connection.channel", source: "file", value: "sftp" },
+      { key: "linkage_terms.identity", source: "file", value: "Kept Org" },
+      { key: "linkage_terms.deduplicate", source: "file", value: true },
+    ],
+  };
+
+  test("states both as the CLI's listing of the file gives them", () => {
+    expect(keptTermsLines(SHOWN).map(read)).toEqual([
+      "[linkage_terms.identity]: [Kept Org]",
+      "[linkage_terms.deduplicate]: [true]",
+    ]);
+    expect(keptIdentityLine(SHOWN)).toEqual([
+      { code: "linkage_terms.identity" },
+      ": ",
+      { code: "Kept Org" },
+    ]);
+  });
+
+  test("marks a value the file does not state and a setting it does not list", () => {
+    const answer: WorkingFolderSettingsAnswer = {
+      kind: "shown",
+      settings: [
+        { key: "linkage_terms.deduplicate", source: "default", value: false },
+      ],
+    };
+    expect(keptTermsLines(answer).map(read)).toEqual([
+      "[linkage_terms.identity]: [not set]",
+      "[linkage_terms.deduplicate]: [false (default)]",
+    ]);
+  });
+
+  test("states a problem the command found with a setting, in its words", () => {
+    const answer: WorkingFolderSettingsAnswer = {
+      kind: "shown",
+      settings: [
+        {
+          key: "linkage_terms.identity",
+          source: "file",
+          value: "<your name>",
+          problems: ["placeholder"],
+        },
+      ],
+    };
+    expect(read(keptIdentityLine(answer) ?? [])).toBe(
+      `[linkage_terms.identity]: [<your name>] Problem: ${CONFIG_SETTING_PROBLEM_TEXT.placeholder}`,
+    );
+  });
+
+  test("states nothing where the page holds no listing of the file", () => {
+    for (const answer of [
+      undefined,
+      { kind: "absent" },
+      { kind: "unavailable" },
+      { kind: "refused", error: "refused", cliMessage: null },
+    ] satisfies Array<WorkingFolderSettingsAnswer | undefined>) {
+      expect(keptTermsLines(answer)).toEqual([]);
+      expect(keptIdentityLine(answer)).toBeUndefined();
+    }
+  });
+
+  test("leaves the CLI's account of the file as it was", () => {
+    expect(keptConfigurationReview(KEPT).governing).toHaveLength(6);
   });
 });

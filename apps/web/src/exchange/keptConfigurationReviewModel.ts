@@ -7,12 +7,17 @@
  * works out a setting the CLI did not state.
  */
 
+import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
+
+import { keptSettingValue } from "./keptConfigurationSettingsModel";
+
 import type {
   ReviewedKeptConfiguration,
   ReviewedKeptSetting,
   ReviewedRetainModeSetting,
 } from "@alcove/cli-contract";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
+import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 /** A run of text, or a value the page shows as code: a fingerprint, a url,
  * a path, a column name, a setting's own name. */
@@ -103,6 +108,55 @@ export const KEPT_CONFIGURATION_INTRO =
 export const KEPT_CONFIGURATION_NAME_NOTE =
   "Your name in these terms is the one your alcove.yaml states, under " +
   "linkage_terms.identity.";
+
+/** The consent step's lead-in where the kept file's identity was read, so the
+ * key is not named twice. */
+export const KEPT_CONFIGURATION_NAME_STATED =
+  "Your name in these terms is the one your alcove.yaml states:";
+
+const KEPT_IDENTITY_KEY = "linkage_terms.identity";
+const KEPT_DEDUPLICATE_KEY = "linkage_terms.deduplicate";
+
+function keptTermsLine(
+  answer: WorkingFolderSettingsAnswer | undefined,
+  key: string,
+): KeptReviewLine | undefined {
+  if (answer?.kind !== "shown") return undefined;
+  const setting = answer.settings.find((entry) => entry.key === key);
+  const problems = (setting?.problems ?? []).map(
+    (problem) => `Problem: ${CONFIG_SETTING_PROBLEM_TEXT[problem]}`,
+  );
+  return [
+    { code: key },
+    ": ",
+    { code: setting === undefined ? "not set" : keptSettingValue(setting) },
+    ...(problems.length === 0 ? [] : [` ${problems.join(" ")}`]),
+  ];
+}
+
+/**
+ * The kept file's `linkage_terms.identity`, read-only, as `alcove config
+ * show` lists it in `answer`: its name, its value, and any problem the
+ * command found with it. Undefined where the page holds no listing of the
+ * file.
+ */
+export function keptIdentityLine(
+  answer: WorkingFolderSettingsAnswer | undefined,
+): KeptReviewLine | undefined {
+  return keptTermsLine(answer, KEPT_IDENTITY_KEY);
+}
+
+/** The kept file's `linkage_terms.identity` and `linkage_terms.deduplicate`
+ * lines, as {@link keptIdentityLine} gives each; none where the page holds no
+ * listing of the file. */
+export function keptTermsLines(
+  answer: WorkingFolderSettingsAnswer | undefined,
+): Array<KeptReviewLine> {
+  return [KEPT_IDENTITY_KEY, KEPT_DEDUPLICATE_KEY].flatMap((key) => {
+    const line = keptTermsLine(answer, key);
+    return line === undefined ? [] : [line];
+  });
+}
 
 /** How to use the page's own choices instead. */
 export const KEPT_CONFIGURATION_REMEDY =

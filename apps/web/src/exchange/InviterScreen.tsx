@@ -50,7 +50,6 @@ import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
-import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettingsClient";
 import { invitationLocation } from "@psi/invitationLocation";
 
 import { alcoveVersion, isConsoleBuild } from "@utils/clientConfig";
@@ -328,6 +327,7 @@ import {
 } from "./pendingInvitation";
 import { useStepHistory } from "./useStepHistory";
 import { useSupersedingCsvRead } from "./useSupersedingCsvRead";
+import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type {
@@ -353,7 +353,6 @@ import type { JobCommandLineSftpServer } from "@jobContract/intentSchemas";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
-import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 import type {
   ChosenTermsUpdateFile,
@@ -658,35 +657,11 @@ export function InviterScreen() {
   // each time the operator reaches the step that creates the invitation, after
   // a save there, and when the tab regains focus. A read started on return
   // does not overlap one in flight, and keeps the held answer where it fails.
-  const [workingFolderSettings, setWorkingFolderSettings] = useState<
-    WorkingFolderSettingsAnswer | undefined
-  >(undefined);
-  const workingFolderReadsInFlight = useRef(0);
-  useEffect(() => {
-    if (!isConsoleBuild() || (section !== "review" && section !== "save"))
-      return;
-    let cancelled = false;
-    const read = (onReturn: boolean) => {
-      if (onReturn && workingFolderReadsInFlight.current > 0) return;
-      workingFolderReadsInFlight.current += 1;
-      void fetchWorkingFolderSettings().then((answer) => {
-        workingFolderReadsInFlight.current -= 1;
-        if (cancelled || (onReturn && answer.kind === "unavailable")) return;
-        setWorkingFolderSettings(answer);
-      });
-    };
-    const returned = () => {
-      if (document.visibilityState === "visible") read(true);
-    };
-    read(false);
-    document.addEventListener("visibilitychange", returned);
-    window.addEventListener("focus", returned);
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", returned);
-      window.removeEventListener("focus", returned);
-    };
-  }, [section, savedExchange]);
+  const workingFolderSettings = useWorkingFolderSettings(
+    isConsoleBuild() && (section === "review" || section === "save"),
+    section,
+    savedExchange,
+  );
 
   // Each open and each close of the mounted configuration starts a generation,
   // and so does each answer after which the console may have written it and
