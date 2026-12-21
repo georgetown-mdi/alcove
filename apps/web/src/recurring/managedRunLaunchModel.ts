@@ -1322,7 +1322,7 @@ export const MANAGED_RUN_NON_DISCLOSURE_ATTESTATION: Readonly<
   "partner-storage": "none",
   "partner-refused-terms": "alert-copy",
   "partner-refused-certificate": "none",
-  "partner-channel-not-reliable": "none",
+  "partner-channel-not-reliable": "alert-copy",
   "refused-partner-certificate": "alert-copy",
   "partner-stopped-signing": "alert-copy",
   "signing-identity-missing": "alert-copy",

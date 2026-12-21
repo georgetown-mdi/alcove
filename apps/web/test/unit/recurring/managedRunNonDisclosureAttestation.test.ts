@@ -44,6 +44,7 @@ const NON_DISCLOSURE_PHRASES: ReadonlyArray<RegExp> = [
   /partner was not contacted/i,
   /stopped before (reading|connecting)/i,
   /before any linkage key or data was sent/i,
+  /before anything was sent/i,
 ];
 
 function attestsNonDisclosure(copy: string): boolean {
