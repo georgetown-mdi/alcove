@@ -64,7 +64,7 @@ import type {
 import type { BrowserSftpTransportOptions } from "@psi/transport/browserSsh/browserSftpTransport";
 import type { ExchangeFailure } from "@psi/exchangeLifecycle";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 /**
  * A browser party and the built `alcove` program completing one SFTP
@@ -213,7 +213,7 @@ async function runBrowserParty(
     expires?: string;
     prepared: PreparedExchange;
     password?: string;
-    psi?: () => Promise<PSILibrary>;
+    psi?: () => Promise<PackedEngine>;
   },
 ): Promise<BrowserOutcome> {
   const outcome: BrowserOutcome = { warnings: [] };
@@ -231,7 +231,7 @@ async function runBrowserParty(
       outcome.observedHostKey = run.observedHostKey;
       return {
         ...run,
-        psi: setup.psi?.() ?? (PSI() as Promise<PSILibrary>),
+        psi: setup.psi?.() ?? (PSI() as Promise<PackedEngine>),
         prepared: setup.prepared,
       };
     },

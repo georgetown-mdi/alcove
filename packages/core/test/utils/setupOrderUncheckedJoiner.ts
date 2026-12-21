@@ -1,18 +1,58 @@
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
 import { PSIParticipant } from "../../src/psi/participant";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine";
 
 import type { PsiEngine } from "../../src/psi/psiEngine";
-import { fixedKeyPsiLibrary, psiTestKey } from "./fixedKeyPsiLibrary";
+import { psiTestKey } from "./fixedKeyPsiLibrary";
+import { reMaskedSet } from "./packedPsiReference";
 import { UNBOUNDED_PSI_ELEMENTS } from "./psiElementBounds";
 
 // Every match refuses a partner setup that is not strictly ascending, so a
 // round against a partner contributing one value twice ends before the table
 // exists. The checks behind that refusal -- the resolver's drop and the
 // mapped-element refusals -- stay as safety checks, and this joiner is how a
-// test reaches them: it matches the held setup in one library call under the
-// key its request went out under, skipping the order check and nothing else.
+// test reaches them: it unmasks the response under the inverse of the key its
+// request went out under and pairs each point with every equal setup point,
+// skipping the order check and nothing else.
+
+const P384_ORDER = BigInt(
+  "0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
+);
+
+function scalarOf(bytes: Uint8Array): bigint {
+  let value = 0n;
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
+  return value;
+}
+
+function bytesOf(scalar: bigint, length: number): Uint8Array {
+  const bytes = new Uint8Array(length);
+  let rest = scalar;
+  for (let index = length - 1; index >= 0; index -= 1) {
+    bytes[index] = Number(rest & 0xffn);
+    rest >>= 8n;
+  }
+  return bytes;
+}
+
+function inverseKey(key: Uint8Array): Uint8Array {
+  let [oldR, r] = [scalarOf(key) % P384_ORDER, P384_ORDER];
+  let [oldS, s] = [1n, 0n];
+  while (r !== 0n) {
+    const quotient = oldR / r;
+    [oldR, r] = [r, oldR - quotient * r];
+    [oldS, s] = [s, oldS - quotient * s];
+  }
+  return bytesOf(((oldS % P384_ORDER) + P384_ORDER) % P384_ORDER, key.length);
+}
+
+function pointAt(set: Uint8Array, index: number): string {
+  return Buffer.from(
+    set.subarray(index * PSI_ELEMENT_BYTES, (index + 1) * PSI_ELEMENT_BYTES),
+  ).toString("hex");
+}
 
 class SetupOrderUncheckedEngine implements PsiEngine {
   private readonly inner: InProcessPsiEngine;
@@ -20,14 +60,15 @@ class SetupOrderUncheckedEngine implements PsiEngine {
   private setupPieces: Array<Uint8Array> = [];
 
   constructor(
-    private readonly library: PSILibrary,
+    private readonly library: PackedEngine,
     private readonly clientKey: Uint8Array,
   ) {
     this.inner = new InProcessPsiEngine(
-      fixedKeyPsiLibrary(library, clientKey, clientKey),
+      library,
       "joiner",
       "client",
       "identifier-revealing",
+      { secretKey: clientKey },
     );
   }
 
@@ -63,8 +104,8 @@ class SetupOrderUncheckedEngine implements PsiEngine {
       filled += piece.byteLength;
     }
     this.setupPieces = [];
-    if (!this.library.serverSetup.deserializeBinary(setupBytes).getRaw())
-      throw new Error("the partner's setup is not a Raw data structure");
+    if (setupBytes.byteLength % PSI_ELEMENT_BYTES !== 0)
+      throw new Error("the partner's setup is not a whole number of points");
     this.heldSetup = setupBytes;
     return Promise.resolve();
   }
@@ -82,16 +123,33 @@ class SetupOrderUncheckedEngine implements PsiEngine {
     if (setupBytes === undefined)
       throw new Error("computeAssociationTable called before a setup");
     this.heldSetup = undefined;
-    const client = this.library.client!.createFromKey(this.clientKey, true);
-    try {
-      const table = client.getAssociationTable(
-        this.library.serverSetup.deserializeBinary(setupBytes),
-        this.library.response.deserializeBinary(responseBytes),
-      );
-      return Promise.resolve([table[0], table[1]]);
-    } finally {
-      client.delete();
+    const unmasked = reMaskedSet(
+      this.library,
+      inverseKey(this.clientKey),
+      responseBytes,
+    );
+    const setupAt = new Map<string, Array<number>>();
+    for (
+      let index = 0;
+      index * PSI_ELEMENT_BYTES < setupBytes.byteLength;
+      index += 1
+    ) {
+      const point = pointAt(setupBytes, index);
+      setupAt.set(point, [...(setupAt.get(point) ?? []), index]);
     }
+    const pairs: Array<[number, number]> = [];
+    for (
+      let index = 0;
+      index * PSI_ELEMENT_BYTES < unmasked.byteLength;
+      index += 1
+    )
+      for (const partner of setupAt.get(pointAt(unmasked, index)) ?? [])
+        pairs.push([index, partner]);
+    pairs.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    return Promise.resolve([
+      pairs.map((pair) => pair[0]),
+      pairs.map((pair) => pair[1]),
+    ]);
   }
 
   createPermutedSetup(): never {
@@ -116,7 +174,9 @@ class SetupOrderUncheckedEngine implements PsiEngine {
 }
 
 /** @internal */
-export function setupOrderUncheckedJoiner(library: PSILibrary): PSIParticipant {
+export function setupOrderUncheckedJoiner(
+  library: PackedEngine,
+): PSIParticipant {
   return new PSIParticipant(
     "client",
     library,

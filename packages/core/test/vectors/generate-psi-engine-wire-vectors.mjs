@@ -1,43 +1,41 @@
 // Regenerates psi-engine-wire-vectors.json: byte-for-byte known-answer vectors
-// for the four PSI engine operations (createSetupMessage, createRequest,
-// processRequest, getAssociationTable). Run from the repo root:
+// for the PSI sets of protocol version 2 -- the setup, request and response,
+// each packed 49-byte P-384 points (docs/spec/PROTOCOL.md, PSI set framing) --
+// with the setup's sorting permutation and the match's association table. Run
+// from the repo root:
 //
 //   node packages/core/test/vectors/generate-psi-engine-wire-vectors.mjs
 //   npm run format            # this script emits one array element per line;
 //                             # format applies the repo's compact JSON layout
 //
-// Purpose: these are the INTEROP anchor for the native N-API addon (board item
-// 199653275). Its acceptance criterion is that each native operation is
-// byte-for-byte interoperable with the WASM build; this fixture pins the exact
-// bytes the vendored @openmined/psi.js WASM engine emits for fixed keys and
-// inputs, so the addon has a concrete target and a fork re-roll that changes the
-// bytes trips a deterministic gate (psiEngineWireVectors.test.ts).
+// Purpose: the interop anchor between the engine's two backends. The file pins
+// the bytes the WebAssembly engine makes for fixed keys and inputs;
+// psiEngineWireVectors.test.ts holds the WebAssembly engine to them and
+// psiEngineWireVectorsNative.test.ts (with verify-native-wire-vectors.mjs) the
+// native addon, so a backend or an engine re-vendor that changes a byte fails.
 //
-// The commutative-cipher output is deterministic for a fixed private key and
-// fixed inputs (EC point H(x)^k, no per-message nonce), which is why fixed-key
-// vectors are byte-stable -- verified by regenerating twice. The keys are pinned
-// via createFromKey with a leading zero byte so each 32-byte scalar stays below
-// the P-256 group order.
+// Masking is deterministic for a fixed key and input (k x H(m), no nonce),
+// which is why fixed-key vectors are byte-stable -- checked here by generating
+// twice. Each key is 48 bytes with a leading zero byte, so it is below the
+// P-384 group order.
 //
-// This is distinct from the resolved-projection KAT tracked by item 207302520
-// (which pins the intersection/association mapping, not raw wire bytes); the two
-// anchor different claims and may later share this directory.
+// Distinct from psi-intersection-vectors.json, which pins the resolved
+// intersection and association mapping rather than the bytes, and from
+// psi-p384-masking-vectors.json, which pins the masking map itself against an
+// independent reference.
 
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import PSI from "@openmined/psi.js";
 
-const SERVER_KEY = new Uint8Array(32).fill(0x11);
-SERVER_KEY[0] = 0x00;
-const CLIENT_KEY = new Uint8Array(32).fill(0x22);
-CLIENT_KEY[0] = 0x00;
+const SUITE = 0;
+const POINT_BYTES = 49;
 
-const REVEAL_INTERSECTION = true;
-// createSetupMessage arguments the protocol always uses (see participant.ts):
-// false-positive rate 0.0 and numClientInputs -1 with the Raw data structure.
-const FPR = 0.0;
-const NUM_CLIENT_INPUTS = -1;
+const SERVER_KEY = new Uint8Array(48).fill(0x11);
+SERVER_KEY[0] = 0x00;
+const CLIENT_KEY = new Uint8Array(48).fill(0x22);
+CLIENT_KEY[0] = 0x00;
 
 const SERVER_INPUTS = [
   "Alice",
@@ -73,36 +71,80 @@ const toHex = (bytes) => Buffer.from(bytes).toString("hex");
 
 const psi = await PSI();
 
-function generate(serverInputs, clientInputs) {
-  const server = psi.server.createFromKey(SERVER_KEY, REVEAL_INTERSECTION);
-  const client = psi.client.createFromKey(CLIENT_KEY, REVEAL_INTERSECTION);
-
-  const sortingPermutation = [];
-  const setup = server.createSetupMessage(
-    FPR,
-    NUM_CLIENT_INPUTS,
-    serverInputs,
-    psi.dataStructure.Raw,
-    sortingPermutation,
-  );
-  const request = client.createRequest(clientInputs);
-  const response = server.processRequest(request);
-  const associationTable = client.getAssociationTable(setup, response);
-
-  const result = {
-    setupMessageHex: toHex(setup.serializeBinary()),
-    sortingPermutation: [...sortingPermutation],
-    requestHex: toHex(request.serializeBinary()),
-    responseHex: toHex(response.serializeBinary()),
-    associationTable: associationTable.map((row) => [...row]),
-  };
-
-  server.delete();
-  client.delete();
-  return result;
+function copyIn(source) {
+  const bytes = psi.allocateBytes(source.byteLength);
+  bytes.view().set(source);
+  return bytes;
 }
 
-// Regenerate twice and assert byte-stability, so a future engine that is NOT
+function mask(key, inputs) {
+  const encoded = inputs.map((input) => new TextEncoder().encode(input));
+  const total = encoded.reduce((sum, value) => sum + value.byteLength, 0);
+  const values = psi.allocateBytes(total);
+  const offsets = psi.allocateIndices(encoded.length + 1);
+  const out = psi.allocateBytes(encoded.length * POINT_BYTES);
+  let at = 0;
+  encoded.forEach((value, index) => {
+    values.view().set(value, at);
+    offsets.view()[index] = at;
+    at += value.byteLength;
+  });
+  offsets.view()[encoded.length] = at;
+  key.maskValues(values, offsets, out);
+  const points = out.view().slice();
+  values.free();
+  offsets.free();
+  out.free();
+  return points;
+}
+
+function generate(serverInputs, clientInputs) {
+  const server = psi.keyFromBytes(SUITE, SERVER_KEY);
+  const client = psi.keyFromBytes(SUITE, CLIENT_KEY);
+
+  const setup = copyIn(mask(server, serverInputs));
+  const permutation = psi.allocateIndices(serverInputs.length);
+  psi.sortPoints(SUITE, setup, permutation);
+  const setupBytes = setup.view().slice();
+  const sortingPermutation = [...permutation.view()];
+  permutation.free();
+
+  const request = mask(client, clientInputs);
+  const requestIn = copyIn(request);
+  const responseOut = psi.allocateBytes(request.byteLength);
+  server.reMaskPoints(requestIn, responseOut);
+  const response = responseOut.view().slice();
+  requestIn.free();
+  responseOut.free();
+
+  const match = client.createMatch();
+  match.addSetupPiece(setup);
+  match.sealSetup();
+  setup.free();
+  const responseIn = copyIn(response);
+  match.matchResponsePiece(responseIn);
+  responseIn.free();
+  const { matchCount } = match.finish();
+  const local = psi.allocateIndices(matchCount);
+  const partner = psi.allocateIndices(matchCount);
+  match.copyMatches(local, partner);
+  const associationTable = [[...local.view()], [...partner.view()]];
+  local.free();
+  partner.free();
+  match.delete();
+  server.delete();
+  client.delete();
+
+  return {
+    setupHex: toHex(setupBytes),
+    sortingPermutation,
+    requestHex: toHex(request),
+    responseHex: toHex(response),
+    associationTable,
+  };
+}
+
+// Generate twice and assert byte-stability, so a future engine that is NOT
 // deterministic for a fixed key cannot silently produce a fixture the consumer
 // test can never reproduce.
 const first = generate(SERVER_INPUTS, CLIENT_INPUTS);
@@ -132,20 +174,18 @@ if (
 
 const doc = {
   description:
-    "Byte-for-byte known-answer vectors for the four @openmined/psi.js engine " +
-    "operations (createSetupMessage, createRequest, processRequest, " +
-    "getAssociationTable) over NIST P-256 with reveal-intersection and the Raw " +
-    "data structure. Each output is the exact serialized wire bytes the vendored " +
-    "WASM engine emits for the fixed server/client keys and inputs below. This is " +
-    "the interop anchor for the native N-API addon (board item 199653275): a " +
-    "native operation must reproduce these bytes to be byte-for-byte " +
-    "interoperable with the WASM build. Distinct from the resolved-projection KAT " +
-    "of item 207302520. Regenerate with generate-psi-engine-wire-vectors.mjs in " +
-    "this directory.",
-  curve: "NIST P-256",
-  revealIntersection: REVEAL_INTERSECTION,
-  dataStructure: "Raw",
-  createSetupMessage: { fpr: FPR, numClientInputs: NUM_CLIENT_INPUTS },
+    "Byte-for-byte known-answer vectors for the PSI sets of protocol version " +
+    "2: a setup, a request and a response, each packed 49-byte compressed " +
+    "P-384 points, with the setup's sorting permutation (entry j is the input " +
+    "index of sorted point j) and the association table (client request " +
+    "indices, then the setup positions they match, in request order). Each " +
+    "output is the exact bytes the vendored WebAssembly engine makes for the " +
+    "fixed keys and inputs below; the native addon must reproduce them. " +
+    "Regenerate with generate-psi-engine-wire-vectors.mjs in this directory.",
+  protocolVersion: 2,
+  suite: "P384_XMD:SHA-384_SSWU_RO_",
+  dst: "ALCOVE-PSI-V02-with-P384_XMD:SHA-384_SSWU_RO_",
+  pointBytes: POINT_BYTES,
   serverKeyHex: toHex(SERVER_KEY),
   clientKeyHex: toHex(CLIENT_KEY),
   serverInputs: SERVER_INPUTS,

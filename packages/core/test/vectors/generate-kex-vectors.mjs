@@ -529,11 +529,11 @@ const previousPsk = Buffer.alloc(32, 0x43);
 // responder's holds a member no reader knows, which the prologue still binds.
 const SUITE_ID = 3;
 const initiatorHello = Buffer.from(
-  `{"kex":[${SUITE_ID}],"protocol":[1],"envelope":[1,2]}`,
+  `{"kex":[${SUITE_ID}],"protocol":[2],"envelope":[1,2]}`,
   "utf8",
 );
 const responderHello = Buffer.from(
-  `{"kex":[${SUITE_ID}],"protocol":[1],"envelope":[1,2],"later":{"note":"x"}}`,
+  `{"kex":[${SUITE_ID}],"protocol":[2],"envelope":[1,2],"later":{"note":"x"}}`,
   "utf8",
 );
 const prologue = helloPrologue(initiatorHello, responderHello);
@@ -767,11 +767,11 @@ const nextSecret4 = hkdfApp(
 
 const SUITE_4_ID = 4;
 const initiatorHello4 = Buffer.from(
-  `{"kex":[${SUITE_ID},${SUITE_4_ID}],"protocol":[1],"envelope":[1,2]}`,
+  `{"kex":[${SUITE_ID},${SUITE_4_ID}],"protocol":[2],"envelope":[1,2]}`,
   "utf8",
 );
 const responderHello4 = Buffer.from(
-  `{"kex":[${SUITE_ID},${SUITE_4_ID}],"protocol":[1],"envelope":[1,2],"later":{"note":"x"}}`,
+  `{"kex":[${SUITE_ID},${SUITE_4_ID}],"protocol":[2],"envelope":[1,2],"later":{"note":"x"}}`,
   "utf8",
 );
 const prologue4 = helloPrologue(initiatorHello4, responderHello4);

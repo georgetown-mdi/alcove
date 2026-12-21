@@ -25,9 +25,10 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { GCProfiler, getHeapStatistics } from "node:v8";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
+import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine";
 import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts";
 import { psiEngineOptionsForBackend } from "../../src/psi/psiWasmBudget";
@@ -132,23 +133,6 @@ function wasmBytes(): number {
   return wasmMemory.buffer.byteLength;
 }
 
-// `library` whose every new client is created from `key`, so an engine built
-// on it in either process holds the one joiner key.
-function libraryWithClientKey(
-  library: PSILibrary,
-  key: Uint8Array,
-): PSILibrary {
-  const client = library.client!;
-  return {
-    ...library,
-    client: {
-      ...client,
-      createWithNewKey: (revealIntersection?: boolean) =>
-        client.createFromKey(key, revealIntersection),
-    },
-  };
-}
-
 function values(
   party: "s" | "c",
   start: number,
@@ -170,20 +154,15 @@ async function generate(
   const native = await loadNativeAddonOrSkip();
   const library =
     native ?? (await (await import("@openmined/psi.js")).default());
-  const keyClient = library.client!.createWithNewKey(
-    mode === "identifier-revealing",
-  );
-  const key = keyClient.getPrivateKeyBytes();
-  keyClient.delete();
+  const generated = library.generateKey(PSI_ENGINE_SUITE);
+  const key = generated.exportBytes();
+  generated.delete();
   writeFileSync(join(directory, KEY_FILE), key);
 
   const starter = new InProcessPsiEngine(library, "starter", "starter", mode);
-  const joiner = new InProcessPsiEngine(
-    libraryWithClientKey(library, key),
-    "joiner",
-    "joiner",
-    mode,
-  );
+  const joiner = new InProcessPsiEngine(library, "joiner", "joiner", mode, {
+    secretKey: key,
+  });
   try {
     phase("building the setup");
     let started = performance.now();
@@ -203,7 +182,7 @@ async function generate(
     const setupMs = performance.now() - started;
     gc();
 
-    // A serialized response is a list of elements, so the responses to
+    // A response is its points in request order, so the responses to
     // consecutive slices of the request join into the response to the whole
     // request, in request order: built a slice at a time, the round never
     // holds a whole request.
@@ -262,7 +241,7 @@ function pairsMatchExpected(
   return true;
 }
 
-async function loadMatchLibrary(backend: MatchBackend): Promise<PSILibrary> {
+async function loadMatchLibrary(backend: MatchBackend): Promise<PackedEngine> {
   if (backend === "wasm") {
     installWasmMemoryProbe();
     const { default: loadWasm } = await import("@openmined/psi.js");
@@ -283,13 +262,10 @@ async function match(
 ): Promise<MatchProbeResult> {
   const library = await loadMatchLibrary(backend);
   const key = new Uint8Array(readFileSync(join(directory, KEY_FILE)));
-  const joiner = new InProcessPsiEngine(
-    libraryWithClientKey(library, key),
-    "joiner",
-    "joiner",
-    mode,
-    psiEngineOptionsForBackend(backend),
-  );
+  const joiner = new InProcessPsiEngine(library, "joiner", "joiner", mode, {
+    ...psiEngineOptionsForBackend(backend),
+    secretKey: key,
+  });
   const engineBytes = (): number => (backend === "wasm" ? wasmBytes() : 0);
   joiner.observeProcessedElements((processed) =>
     phase(`matched ${processed} response elements`),

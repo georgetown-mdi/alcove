@@ -1,22 +1,10 @@
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
-
-import { countDeclaredPsiElements } from "../connection/psiElementScan";
 import {
-  InternalConsistencyError,
-  markPsiLibraryFailure,
-  ShardStalledError,
-} from "../errors";
-import {
-  appendChunkElements,
-  buildRequest,
-  buildResponse,
-  chunkRanges,
-} from "./psiChunks";
-import {
-  knownEngineMode,
-  partnerRequestModeError,
-  REVEAL_INTERSECTION_FLAG,
-} from "./psiEngine";
+  PSI_ELEMENT_BYTES,
+  psiSetElementCount,
+} from "../connection/psiElementScan";
+import { InternalConsistencyError, ShardStalledError } from "../errors";
+import { chunkRanges } from "./psiChunks";
+import { knownEngineMode } from "./psiEngine";
 
 import type { PsiChunkRange } from "./psiChunks";
 import type {
@@ -30,14 +18,13 @@ import type {
 // request and the starter's response to it -- across engines that hold one
 // key, and reassembling their results into the bytes one engine produces.
 // Masking is one curve multiplication per element, so the split is exact; the
-// merge rules are the ones psiChunks.ts states for chunks of one operation.
+// parts join as psiChunks.ts states for chunks of one operation.
 
 /**
  * The mode the helpers of a {@link ShardedPsiEngine} in `mode` are built in:
- * identifier-revealing in either mode. Both modes set the library's reveal
- * flag, so a helper masks its part to the bytes the primary would, in
- * request order; a count-only-permuted primary alone holds `pi` and the
- * receiver's state.
+ * identifier-revealing in either mode. A helper masks its part to the bytes
+ * the primary would, in request order; a count-only-permuted primary alone
+ * holds `pi` and the receiver's state.
  */
 export function shardHelperMode(mode: PsiEngineMode): PsiEngineMode {
   knownEngineMode(mode);
@@ -149,30 +136,24 @@ class ShardProgressWatch {
  *
  * Every engine must be built for the same role from the same secret key, the
  * primary in `mode` and each helper in {@link shardHelperMode}: a shard under
- * another key masks its part to different bytes, and the merged message is
+ * another key masks its part to different bytes, and the joined set is
  * then wrong without any engine failing. The engines must not be shared with
  * another caller, since each sees its own lockstep calls. A partner request
- * whose reveal flag differs from `mode`'s is refused with the message one
- * engine named `id` refuses it with: before any engine sees it, except in the
- * count-only-permuted mode, where the primary is given every request whole
- * and refuses it. A shard that fails fails its operation at once, as does one
- * silent past {@link ShardedPsiEngineOptions.shardProgressTimeoutMs}; no
- * shard is retried.
+ * that is not a whole number of elements is given to the primary whole, which
+ * refuses it as one engine does. A shard that fails fails its operation at
+ * once, as does one silent past
+ * {@link ShardedPsiEngineOptions.shardProgressTimeoutMs}; no shard is
+ * retried.
  *
  * In the count-only-permuted mode the primary must also be a
  * {@link PermutedShardPrimary} built in that mode, or construction throws.
  * It checks the whole of a split request and
  * masks its first part, and it answers every partner request whole, so `pi`
  * and the mode's state never leave it.
- *
- * `library` builds and parses the merged messages on the calling thread; it
- * creates no key and masks nothing.
  */
 export class ShardedPsiEngine implements PsiEngine {
-  private readonly library: PSILibrary;
   private readonly id: string;
   private readonly mode: PsiEngineMode;
-  private readonly revealFlag = REVEAL_INTERSECTION_FLAG;
   private readonly permutedPrimary:
     (PsiEngine & PermutedShardPrimary) | undefined;
   private readonly engines: ReadonlyArray<PsiEngine>;
@@ -186,14 +167,12 @@ export class ShardedPsiEngine implements PsiEngine {
   private disposed = false;
 
   constructor(
-    library: PSILibrary,
     id: string,
     mode: PsiEngineMode,
     primary: PsiEngine,
     helpers: ReadonlyArray<PsiEngine>,
     options: ShardedPsiEngineOptions = {},
   ) {
-    this.library = library;
     this.id = id;
     this.mode = knownEngineMode(mode);
     if (this.mode === "count-only-permuted") {
@@ -326,46 +305,23 @@ export class ShardedPsiEngine implements PsiEngine {
       );
     let declared: number;
     try {
-      declared = countDeclaredPsiElements(
-        requestBytes,
-        "request",
-        Number.MAX_SAFE_INTEGER,
-      );
+      declared = psiSetElementCount(requestBytes.byteLength);
     } catch {
       // The primary refuses a malformed request as one engine does.
       return this.primary.processClientRequest(requestBytes);
     }
-    let request;
-    try {
-      request = this.library.request.deserializeBinary(requestBytes);
-    } catch (error) {
-      throw markPsiLibraryFailure(error);
-    }
-    const revealFlag = request.getRevealIntersection();
-    if (revealFlag !== this.revealFlag)
-      throw partnerRequestModeError(this.id, this.mode);
     const ranges = this.shardRangesFor(declared);
     if (ranges.length === 1)
       return this.primary.processClientRequest(requestBytes);
-    // Each part keeps the partner's own reveal flag, so every shard applies
-    // the mode check one engine applies to the whole request.
-    const inbound = request.getEncryptedElementsList_asU8();
-    const parts = await this.overShards(ranges, async (engine, range) =>
-      this.library.response
-        .deserializeBinary(
-          await engine.processClientRequest(
-            buildRequest(
-              this.library,
-              inbound.slice(range.start, range.end),
-              revealFlag,
-            ).serializeBinary(),
-          ),
-        )
-        .getEncryptedElementsList_asU8(),
+    const parts = await this.overShards(ranges, (engine, range) =>
+      engine.processClientRequest(
+        requestBytes.slice(
+          range.start * PSI_ELEMENT_BYTES,
+          range.end * PSI_ELEMENT_BYTES,
+        ),
+      ),
     );
-    const response = buildResponse(this.library, []);
-    for (const part of parts) appendChunkElements(response, part);
-    return response.serializeBinary();
+    return joinParts(parts);
   }
 
   async createClientRequest(
@@ -384,24 +340,12 @@ export class ShardedPsiEngine implements PsiEngine {
     // In the count-only-permuted mode the primary checks and records the
     // whole set as the round's request, and masks only its own part; a
     // helper masks its values whatever block they fall in.
-    const parts = await this.overShards(ranges, async (engine, range) =>
-      this.library.request
-        .deserializeBinary(
-          engine === permutedPrimary
-            ? await permutedPrimary.createRequestFirstPart(
-                values,
-                range.end,
-                width,
-              )
-            : await engine.createClientRequest(
-                values.slice(range.start, range.end),
-              ),
-        )
-        .getEncryptedElementsList_asU8(),
+    const parts = await this.overShards(ranges, (engine, range) =>
+      engine === permutedPrimary
+        ? permutedPrimary.createRequestFirstPart(values, range.end, width)
+        : engine.createClientRequest(values.slice(range.start, range.end)),
     );
-    const request = buildRequest(this.library, [], this.revealFlag);
-    for (const part of parts) appendChunkElements(request, part);
-    return request.serializeBinary();
+    return joinParts(parts);
   }
 
   receiveServerSetup(setupBytes: Uint8Array): Promise<void> {
@@ -466,4 +410,17 @@ export class ShardedPsiEngine implements PsiEngine {
     }
     if (failures.length > 0) throw failures[0];
   }
+}
+
+// The shards' packed sets, in shard order, as one set.
+function joinParts(parts: ReadonlyArray<Uint8Array>): Uint8Array {
+  let bytes = 0;
+  for (const part of parts) bytes += part.byteLength;
+  const joined = new Uint8Array(bytes);
+  let at = 0;
+  for (const part of parts) {
+    joined.set(part, at);
+    at += part.byteLength;
+  }
+  return joined;
 }

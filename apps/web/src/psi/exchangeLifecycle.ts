@@ -47,7 +47,7 @@ import type {
   SigningKeyHandle,
 } from "@alcove/core";
 import type { ExchangeErrorCategory } from "@alcove/cli-contract";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { SignedRunReceipt } from "./signedRunReceipt";
 
 const log = getLogger("exchangeLifecycle");
@@ -164,7 +164,7 @@ export interface AcquiredExchange extends RunConnection {
    * responder must attach its inbound listener before the library resolves), so
    * the owner does a single uniform `await` that is instant for the client and
    * real for the server. */
-  psi: Promise<PSILibrary>;
+  psi: Promise<PackedEngine>;
   prepared: PreparedExchange;
 }
 

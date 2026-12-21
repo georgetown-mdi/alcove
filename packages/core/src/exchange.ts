@@ -137,7 +137,7 @@ import type {
 } from "./types.js";
 import type { MessageConnection } from "./connection/messageConnection.js";
 import type { PresentedHostKey } from "./connection/fileSyncConnection.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { ExchangeSpec } from "./config/exchangeSpec.js";
 import type { PartnerPayload } from "./payloadExchange.js";
 import type { BuiltExchangeRecord } from "./records/exchangeRecord.js";
@@ -1135,7 +1135,7 @@ export function countIsPartnerReported(
 
 export interface RunExchangeOptions {
   /** The loaded PSI WASM/native library instance. */
-  psiLibrary: PSILibrary;
+  psiLibrary: PackedEngine;
   /**
    * Builds the crypto engine for the PSI participant, given its resolved role, id,
    * and the disclosure mode the agreed algorithm resolved to. When omitted, the

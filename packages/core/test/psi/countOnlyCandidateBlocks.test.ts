@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import {
   createMessagePipe,
   type MessageConnection,
 } from "../../src/connection/messageConnection";
-import { countDeclaredPsiElements } from "../../src/connection/psiElementScan";
+import {
+  PSI_ELEMENT_BYTES,
+  psiSetElementCount,
+} from "../../src/connection/psiElementScan";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
@@ -24,7 +27,6 @@ import type {
   CountOnlyRoundWidths,
 } from "../../src/psi/countOnlyRounds";
 import { PSIParticipant } from "../../src/psi/participant";
-import { serializeResponse } from "../../src/psi/psiChunks";
 import {
   InProcessPsiEngine,
   type PsiEngine,
@@ -55,10 +57,12 @@ import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
 // them; the run path that builds them is not under test.
 
 const wasm = await PSI();
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
-const backends: Array<[string, PSILibrary]> = [
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
+const backends: Array<[string, PackedEngine]> = [
   ["wasm", wasm],
-  ...(native === undefined ? [] : [["native", native] as [string, PSILibrary]]),
+  ...(native === undefined
+    ? []
+    : [["native", native] as [string, PackedEngine]]),
 ];
 
 const SERVER_KEY = psiTestKey(3);
@@ -174,27 +178,30 @@ function referenceCount(rounds: ReadonlyArray<RoundSpec>): number {
   return count;
 }
 
-function keyed(library: PSILibrary, serverKey = SERVER_KEY): PSILibrary {
-  return fixedKeyPsiLibrary(library, serverKey, CLIENT_KEY);
+const keyOf = (role: Role): Uint8Array =>
+  role === "starter" ? SERVER_KEY : CLIENT_KEY;
+
+function keyed(library: PackedEngine, key: Uint8Array): PackedEngine {
+  return fixedKeyPsiLibrary(library, key);
 }
 
 function engine(
-  library: PSILibrary,
+  library: PackedEngine,
   role: Role,
   mode: PsiEngineMode = "count-only-permuted",
-  serverKey = SERVER_KEY,
+  key = keyOf(role),
 ): InProcessPsiEngine {
-  return new InProcessPsiEngine(keyed(library, serverKey), role, role, mode);
+  return new InProcessPsiEngine(keyed(library, key), role, role, mode);
 }
 
 function workerEngine(
-  library: PSILibrary,
+  library: PackedEngine,
   role: Role,
   mode: PsiEngineMode,
 ): WorkerPsiEngine {
   let deliver: (response: PsiWorkerResponse) => void = () => {};
   const dispatch = servePsiWorker(
-    keyed(library),
+    keyed(library, keyOf(role)),
     { role, id: role, mode },
     (response) => deliver(structuredClone(response)),
   );
@@ -208,7 +215,7 @@ function workerEngine(
   return new WorkerPsiEngine(handle);
 }
 
-type EngineFactory = (library: PSILibrary, role: Role) => PsiEngine;
+type EngineFactory = (library: PackedEngine, role: Role) => PsiEngine;
 
 const inProcess: EngineFactory = (library, role) => engine(library, role);
 const workerBacked: EngineFactory = (library, role) =>
@@ -217,7 +224,6 @@ const workerBacked: EngineFactory = (library, role) =>
 // engines, at boundaries that need not fall between blocks.
 const sharded: EngineFactory = (library, role) =>
   new ShardedPsiEngine(
-    library,
     role,
     "count-only-permuted",
     engine(library, role),
@@ -275,7 +281,7 @@ async function runBlocks(
 async function countWith(
   create: EngineFactory,
   rounds: ReadonlyArray<RoundSpec>,
-  library: PSILibrary = wasm,
+  library: PackedEngine = wasm,
   order?: (block: Array<string>) => Array<string>,
 ): Promise<number> {
   const sender = create(library, "starter");
@@ -547,10 +553,14 @@ describe("count-only engines over blocks", () => {
       const records = 30;
       const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
       const elementsOf = (response: Uint8Array) =>
-        wasm.response
-          .deserializeBinary(response)
-          .getEncryptedElementsList_asU8()
-          .map(hexOf);
+        Array.from({ length: response.length / PSI_ELEMENT_BYTES }, (_, at) =>
+          hexOf(
+            response.subarray(
+              at * PSI_ELEMENT_BYTES,
+              (at + 1) * PSI_ELEMENT_BYTES,
+            ),
+          ),
+        );
       const withinOrders: Array<Array<number>> = [];
       let pi: Array<number> | undefined;
       for (let round = 0; round < 2; round += 1) {
@@ -748,11 +758,8 @@ describe("the frame checks at each width", () => {
           RECORDS_R,
           width,
         );
-        const elements = wasm.response
-          .deserializeBinary(response)
-          .getEncryptedElementsList_asU8();
         const shortResponse = receiver.matchPermutedRound(
-          serializeResponse(wasm, elements.slice(1)),
+          response.subarray(PSI_ELEMENT_BYTES),
         );
         await expect(shortResponse).rejects.toBeInstanceOf(
           PartnerProtocolRefusalError,
@@ -1083,14 +1090,12 @@ describe("what a count-only exchange over blocks discloses", () => {
         const { frames } = await runBlocks(sender, receiver, rounds);
         frames.forEach((round, k) => {
           const { senderWidth, receiverWidth } = MIXED_WIDTHS[k]!;
-          const elements = (
-            bytes: Uint8Array,
-            kind: "serverSetup" | "request" | "response",
-          ) => countDeclaredPsiElements(bytes, kind, Number.MAX_SAFE_INTEGER);
-          expect(elements(round.setup, "serverSetup")).toBe(8 * senderWidth);
+          const elements = (bytes: Uint8Array) =>
+            psiSetElementCount(bytes.byteLength);
+          expect(elements(round.setup)).toBe(8 * senderWidth);
           expect(round.indexTable).toHaveLength(8 * senderWidth);
-          expect(elements(round.request, "request")).toBe(10 * receiverWidth);
-          expect(elements(round.response, "response")).toBe(10 * receiverWidth);
+          expect(elements(round.request)).toBe(10 * receiverWidth);
+          expect(elements(round.response)).toBe(10 * receiverWidth);
         });
       } finally {
         sender.dispose();
@@ -1102,7 +1107,7 @@ describe("what a count-only exchange over blocks discloses", () => {
   test("the receiver's engine returns only the count, and reports elements processed whatever matched", async () => {
     const ticksOf = async (rounds: ReadonlyArray<RoundSpec>) => {
       const sender = new InProcessPsiEngine(
-        keyed(wasm),
+        keyed(wasm, SERVER_KEY),
         "starter",
         "s",
         "count-only-permuted",
@@ -1111,7 +1116,7 @@ describe("what a count-only exchange over blocks discloses", () => {
         },
       );
       const receiver = new InProcessPsiEngine(
-        keyed(wasm),
+        keyed(wasm, CLIENT_KEY),
         "joiner",
         "r",
         "count-only-permuted",
@@ -1190,7 +1195,7 @@ describe("what a count-only exchange over blocks discloses", () => {
     for (const matchedPlace of [0, 3])
       for (const hits of await placesFor(matchedPlace))
         expect(Math.abs(hits - runs / width)).toBeLessThan(28);
-  }, 60_000);
+  }, 120_000);
 
   test("which of a pseudonym's setup positions matched does not depend on which of the sender's candidates it is", async () => {
     const width = 3;

@@ -3,25 +3,35 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
+import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
 } from "../../src/connection/webrtcOutboundBound";
-import { serializeSetup } from "../../src/psi/psiChunks";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
+import { maskedSet } from "../utils/packedPsiReference";
 
 // The framing a PSI set adds to its elements, at the largest set any sender
-// sends: a server setup of the per-set maximum, the largest PSI message of a
-// count, whose element list's length prefix is 5 bytes at this size. About
-// 2 GB of heap, which is why it is the opt-in tier.
+// sends: a server setup of the per-set maximum, sorted by the engine as the
+// shipped setup is, over copies of one masked point so no masking runs. About
+// 900 MB of engine memory, which is why it is the opt-in tier.
 
 test("a setup of the per-set maximum adds the most framing a set adds", async () => {
+  const psi = await PSI();
   const values = MAX_PSI_DECODE_ELEMENTS;
-  const element = new Uint8Array(PSI_ENCODED_ELEMENT_BYTES - 2).fill(7);
-  const setup = serializeSetup(
-    await PSI(),
-    new Array<Uint8Array>(values).fill(element),
-  );
-  expect(setup.length - values * PSI_ENCODED_ELEMENT_BYTES).toBe(
-    PSI_SET_MAX_FRAMING_BYTES,
-  );
+  const point = maskedSet(psi, psiTestKey(0x11), ["value"]);
+  const points = psi.allocateBytes(values * point.byteLength);
+  const permutation = psi.allocateIndices(values);
+  try {
+    const view = points.view();
+    for (let index = 0; index < values; index += 1)
+      view.set(point, index * point.byteLength);
+    psi.sortPoints(PSI_ENGINE_SUITE, points, permutation);
+    expect(points.view().byteLength - values * PSI_ENCODED_ELEMENT_BYTES).toBe(
+      PSI_SET_MAX_FRAMING_BYTES,
+    );
+  } finally {
+    points.free();
+    permutation.free();
+  }
 }, 300_000);

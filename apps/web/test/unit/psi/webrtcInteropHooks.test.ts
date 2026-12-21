@@ -26,7 +26,7 @@ import type {
 import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.js";
 import type { DataConnection } from "peerjs";
 import type { GeneratedInvitation } from "../../../src/psi/invitation.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 
 /**
@@ -154,7 +154,7 @@ vi.mock("@alcove/core", async (importOriginal) => {
     ...actual,
     loadPsiBackend: vi.fn(() =>
       Promise.resolve({
-        library: {} as PSILibrary,
+        library: {} as PackedEngine,
         backend: "wasm",
       } satisfies PsiBackendSelection),
     ),

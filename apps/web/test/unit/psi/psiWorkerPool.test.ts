@@ -24,7 +24,7 @@ import type {
   PsiWorkerRequest,
   PsiWorkerResponse,
 } from "@alcove/core";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type {
   LoadPsiWorkerLibrary,
@@ -48,10 +48,11 @@ import type {
 
 const wasm = await PSI();
 
-const KEY = new Uint8Array(32).fill(0x37);
+const KEY = new Uint8Array(48).fill(0x37);
 KEY[0] = 0x00;
 const TIMEOUT_MS = 60_000;
-const EMPTY_REQUEST = new wasm.request().serializeBinary();
+const EMPTY_REQUEST = new Uint8Array(0);
+const POINT_BYTES = 49;
 
 const values = (count: number): Array<string> =>
   Array.from({ length: count }, (_, index) => `value-${index}`);
@@ -86,42 +87,47 @@ interface KeyLog {
 
 // The real engine, with the generated key fixed to KEY so the test can build
 // an engine under it, and every key an engine is built from recorded.
-function keyLoggingLibrary(log: KeyLog): PSILibrary {
-  const wrap = <
-    TSide extends {
-      createWithNewKey: (reveal?: boolean) => unknown;
-      createFromKey: (key: Uint8Array, reveal?: boolean) => unknown;
-    },
-  >(
-    side: TSide,
-  ): TSide => ({
-    ...side,
-    createWithNewKey: (reveal?: boolean) => {
+function keyLoggingLibrary(log: KeyLog): PackedEngine {
+  return {
+    backend: wasm.backend,
+    allocateBytes: (length) => wasm.allocateBytes(length),
+    allocateIndices: (length) => wasm.allocateIndices(length),
+    generateKey: (suite) => {
       log.generated += 1;
-      return side.createFromKey(KEY, reveal);
+      return wasm.keyFromBytes(suite, KEY);
     },
-    createFromKey: (key: Uint8Array, reveal?: boolean) => {
+    keyFromBytes: (suite, key) => {
       log.given.push(Uint8Array.from(key));
-      return side.createFromKey(key, reveal);
+      return wasm.keyFromBytes(suite, key);
     },
-  });
-  return { ...wasm, server: wrap(wasm.server!), client: wrap(wasm.client!) };
+    sortPoints: (suite, points, permutation) =>
+      wasm.sortPoints(suite, points, permutation),
+  };
 }
 
 // The real engine under KEY, on which every copy of the key fails.
-function keyCopyFailingLibrary(): PSILibrary {
-  const client = wasm.client!;
+function keyCopyFailingLibrary(): PackedEngine {
   return {
-    ...wasm,
-    client: {
-      ...client,
-      createWithNewKey: (reveal?: boolean) => ({
-        ...client.createFromKey(KEY, reveal),
-        getPrivateKeyBytes: () => {
+    backend: wasm.backend,
+    allocateBytes: (length) => wasm.allocateBytes(length),
+    allocateIndices: (length) => wasm.allocateIndices(length),
+    generateKey: (suite) => {
+      const key = wasm.keyFromBytes(suite, KEY);
+      return {
+        exportBytes: () => {
           throw new Error("the key could not be copied");
         },
-      }),
+        maskValues: (packed, offsets, out, options) =>
+          key.maskValues(packed, offsets, out, options),
+        reMaskPoints: (points, out, options) =>
+          key.reMaskPoints(points, out, options),
+        createMatch: (options) => key.createMatch(options),
+        delete: () => key.delete(),
+      };
     },
+    keyFromBytes: (suite, key) => wasm.keyFromBytes(suite, key),
+    sortPoints: (suite, points, permutation) =>
+      wasm.sortPoints(suite, points, permutation),
   };
 }
 
@@ -411,7 +417,7 @@ const HELPER_SEED = encodePsiWorkerInit({
 });
 
 const loadOf =
-  (library: PSILibrary): LoadPsiWorkerLibrary =>
+  (library: PackedEngine): LoadPsiWorkerLibrary =>
   () =>
     Promise.resolve({ library, backend: "wasm" });
 
@@ -662,10 +668,11 @@ describe("the PSI worker program's key handling", () => {
 describe("the PSI worker pool in the count-only-permuted mode", () => {
   const mode: PsiEngineMode = "count-only-permuted";
   const elementsOf = (bytes: Uint8Array): Array<string> =>
-    wasm.response
-      .deserializeBinary(bytes)
-      .getEncryptedElementsList_asU8()
-      .map((element) => Buffer.from(element).toString("hex"));
+    Array.from({ length: bytes.length / POINT_BYTES }, (_, index) =>
+      Buffer.from(
+        bytes.subarray(index * POINT_BYTES, (index + 1) * POINT_BYTES),
+      ).toString("hex"),
+    );
   const inOrderStarter = (): InProcessPsiEngine =>
     new InProcessPsiEngine(wasm, "starter", "server", "identifier-revealing", {
       secretKey: KEY,
@@ -767,7 +774,7 @@ describe("the PSI worker pool in the count-only-permuted mode", () => {
       ])
         engine.dispose();
     }
-  }, 60_000);
+  }, 180_000);
 
   // The refusals the in-process engine raises, through a pool and the worker
   // program: each crosses to the page as the error class it was raised as.
@@ -803,16 +810,14 @@ describe("the PSI worker pool in the count-only-permuted mode", () => {
         await sender.createPermutedSetup(SENDER_VALUES);
       await pool.receiveServerSetup(setup);
       await pool.receiveIndexTable(indexTable);
-      const response = wasm.response.deserializeBinary(
+      const response = Uint8Array.from(
         await sender.processClientRequest(
           await pool.createClientRequest(values(3072)),
           3072,
         ),
       );
-      const elements = response.getEncryptedElementsList_asU8();
-      elements[1] = elements[0]!;
-      response.setEncryptedElementsList(elements);
-      const refused = pool.matchPermutedRound(response.serializeBinary());
+      response.copyWithin(POINT_BYTES, 0, POINT_BYTES);
+      const refused = pool.matchPermutedRound(response);
       await expect(refused).rejects.toBeInstanceOf(PartnerProtocolRefusalError);
       await expect(refused).rejects.toThrow(/repeats an element/);
       const count = pool.finishPermutedCount();

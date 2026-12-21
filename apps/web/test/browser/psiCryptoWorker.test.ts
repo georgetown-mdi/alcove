@@ -21,7 +21,7 @@ import { defaultSpawnPsiCryptoWorker } from "@psi/workers/psiCryptoWorkerClient"
 import { failureFor } from "@exchange/useInviterExchange";
 import { startPsiWorkerPool } from "@psi/workers/psiWorkerPool";
 
-import { SEEDED_JOINER_KEY, SEEDED_STARTER_KEY } from "./seededPsiKeys";
+import { SEEDED_KEY } from "./seededPsiKeys";
 
 import type {
   PsiCryptoWorker,
@@ -29,7 +29,7 @@ import type {
 } from "@psi/workers/psiCryptoController";
 import type { PsiEngine, PsiEngineMode } from "@alcove/core";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 // The browser PSI crypto offload, exercised against the REAL Vite-native worker
 // running the REAL WASM engine in a real browser. The host-side
@@ -45,6 +45,9 @@ import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 const STARTER_VALUES = ["alpha", "bravo", "charlie", "delta"];
 const JOINER_VALUES = ["charlie", "delta", "echo", "foxtrot"];
 const EXPECTED_MATCH_VALUES = new Set(["charlie", "delta"]);
+
+// A setup is its compressed P-384 points laid end to end.
+const POINT_BYTES = 49;
 
 // A spawner that wraps the real one and counts terminate() calls per worker, so a test
 // can assert the worker was actually torn down (a real Web Worker fires no event on
@@ -118,20 +121,11 @@ describe("PSI crypto Web Worker (real Vite-native worker, real WASM)", () => {
     const joiner = factory("joiner", "client", "identifier-revealing");
     let refused: unknown;
     try {
-      const psi = await (PSI() as Promise<PSILibrary>);
       const { setup } = await starter.createServerSetup(STARTER_VALUES);
-      const elements = [
-        ...psi.serverSetup
-          .deserializeBinary(setup)
-          .getRaw()!
-          .getEncryptedElementsList_asU8(),
-      ];
-      [elements[0], elements[1]] = [elements[1], elements[0]];
-      const raw = new psi.serverSetup.RawInfo();
-      raw.setEncryptedElementsList(elements);
-      const swapped = new psi.serverSetup();
-      swapped.setRaw(raw);
-      refused = await joiner.receiveServerSetup(swapped.serializeBinary()).then(
+      const swapped = Uint8Array.from(setup);
+      swapped.set(setup.subarray(POINT_BYTES, 2 * POINT_BYTES), 0);
+      swapped.set(setup.subarray(0, POINT_BYTES), POINT_BYTES);
+      refused = await joiner.receiveServerSetup(swapped).then(
         () => undefined,
         (error: unknown) => error,
       );
@@ -298,7 +292,7 @@ describe("the PSI worker pool (real workers, real WASM)", () => {
     // cores, 50.6 s; the same case takes about 6 s on an idle machine.
     { timeout: 76_000 },
     async (mode) => {
-      const psi = await (PSI() as Promise<PSILibrary>);
+      const psi = await (PSI() as Promise<PackedEngine>);
       const options = psiEngineOptionsForBackend("wasm");
       const splits: Array<boolean> = [];
       const joiner = seededKeyPool("joiner", "client", mode, splits);
@@ -308,14 +302,14 @@ describe("the PSI worker pool (real workers, real WASM)", () => {
         "joiner",
         "client",
         mode,
-        { ...options, secretKey: Uint8Array.from(SEEDED_JOINER_KEY) },
+        { ...options, secretKey: Uint8Array.from(SEEDED_KEY) },
       );
       const starterReference = new InProcessPsiEngine(
         psi,
         "starter",
         "server",
         mode,
-        { ...options, secretKey: Uint8Array.from(SEEDED_STARTER_KEY) },
+        { ...options, secretKey: Uint8Array.from(SEEDED_KEY) },
       );
       const engines = [joiner, starter, joinerReference, starterReference];
       try {

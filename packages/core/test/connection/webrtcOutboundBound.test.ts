@@ -111,7 +111,7 @@ test("the largest set one frame holds", () => {
     (n) => !webrtcFrameExceedsBound(minimumPsiSetFrameBytes(n)),
     MAX_WEBRTC_FRAME_BYTES,
   );
-  expect(largest).toBe(7_643_790);
+  expect(largest).toBe(5_459_850);
   expect(webrtcFrameExceedsBound(minimumPsiSetFrameBytes(largest - 1))).toBe(
     false,
   );
@@ -161,4 +161,4 @@ test("every set frame the PSI library builds is within the lengths the checks as
     sender.dispose();
     receiver.dispose();
   }
-});
+}, 30_000);

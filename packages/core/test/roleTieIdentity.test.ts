@@ -325,13 +325,20 @@ async function mixedExchange(
   return { roles, outcomes };
 }
 
-const CASCADE_BOTH_SENDERS =
-  "refused: server protocol error: malformed inbound PSI request frame";
+// Each sender takes the other's setup, whole elements, as the request and
+// answers it, then refuses the next frame as the round's association table.
+const CASCADE_BOTH_SENDERS = expect.objectContaining({
+  name: "ConnectionError",
+  kind: "protocol",
+  message:
+    "server protocol error: inbound round association table, partner half " +
+    "declares 294 entries, over the 6 this party admits",
+});
 const SINGLE_PASS_BOTH_RECEIVERS =
   "refused: protocol error: single-pass reply truncated reading setup";
 
 describe("a build with the rule against one without it, names against arrival", () => {
-  test("both resolve the sender: the cascade refuses the first request, single-pass waits", async () => {
+  test("both resolve the sender: the cascade refuses the round's association table, single-pass waits", async () => {
     const cascade = await mixedExchange("cascade", "initiator");
     expect(cascade.roles).toEqual(["sender", "sender"]);
     expect(cascade.outcomes).toEqual([

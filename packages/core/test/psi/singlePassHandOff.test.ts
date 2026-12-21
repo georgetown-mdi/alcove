@@ -10,6 +10,7 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "../../src/connection/messageConnection";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
 import { PartnerProtocolRefusalError } from "../../src/errors";
 import { linkViaSinglePassPSI } from "../../src/psi/link";
 import { PSIParticipant } from "../../src/psi/participant";
@@ -26,8 +27,8 @@ import { fanOutFreeBounds } from "../utils/singlePassBounds";
 const psiLibrary = await PSI();
 
 // Fixed keys, so each party's frames are the same bytes on every run.
-const STARTER_KEY = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
-const JOINER_KEY = Uint8Array.from({ length: 32 }, (_, i) => 64 - i);
+const STARTER_KEY = Uint8Array.from({ length: 48 }, (_, i) => i + 1);
+const JOINER_KEY = Uint8Array.from({ length: 48 }, (_, i) => 64 - i);
 
 const STARTER_DATA = [["Alice", "Bob", "Carol", "David", "Elizabeth"]];
 const JOINER_DATA = [["Carol", "Elizabeth", "Henry"]];
@@ -159,11 +160,11 @@ test("over file-sync, each party's frames for a fixed input are the pinned bytes
     [0, 1],
   ]);
   expect(run.joinerSent).toEqual([
-    "513706dfcd8f06f3fce42608476fe87cf5340b4c21308d072fb47c3d9dbdda70",
+    "f683f291bbd3ce237810d87da6359cd5585a069ae3f1a984bcecc52bcba9458c",
     "c75949b1009059256c2882aa4f7fe4a46a11c7a8211619cbf855e31e0ccd7038",
   ]);
   expect(run.starterSent).toEqual([
-    "80acbcfda0a9cf928d27227ec4864c2cf538b78428c6cf139c605445b204fcbb",
+    "63c08af4a89475ed1ab00168200a620f3ddbe52ee0eb200bdf7c63a77ff4552c",
   ]);
 });
 
@@ -354,10 +355,10 @@ test("a setup over its element bound is refused as the whole setup is, before an
 
 test("a setup the engine refuses is refused as the whole setup is, and the pieces taken are freed", async () => {
   // The last element repeats the one before it, so the setup's elements are
-  // not strictly ascending: each element is 33 bytes behind a 2-byte prefix.
+  // not strictly ascending.
   const { whole, handedOver } = await refusals((reply) => {
-    const last = reply.setup.length - 33;
-    reply.setup.copyWithin(last, last - 35, last - 2);
+    const last = reply.setup.length - PSI_ELEMENT_BYTES;
+    reply.setup.copyWithin(last, last - PSI_ELEMENT_BYTES, last);
   });
   expectSameRefusal(whole.error, handedOver.error);
   expect(handedOver.methods).toContain("receiveServerSetupPiece");
@@ -367,7 +368,7 @@ test("a setup the engine refuses is refused as the whole setup is, and the piece
 
 test("a response longer than the request is refused as it is without the hand-off, before it is moved", async () => {
   const { whole, handedOver } = await refusals((reply) => {
-    const longer = new Uint8Array(reply.frame.length + 33);
+    const longer = new Uint8Array(reply.frame.length + PSI_ELEMENT_BYTES);
     longer.set(reply.frame);
     const setupBytes = reply.setup.length;
     reply.frame = longer;

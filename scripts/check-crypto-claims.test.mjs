@@ -133,9 +133,7 @@ describe("cryptography in core is crypto.subtle", () => {
   });
 
   it("names the package of a scoped and a subpath specifier", () => {
-    expect(packageOf("@openmined/psi.js/implementation/psi.d.ts")).toBe(
-      "@openmined/psi.js",
-    );
+    expect(packageOf("@openmined/psi.js/packed")).toBe("@openmined/psi.js");
     expect(packageOf("yaml/util")).toBe("yaml");
     expect(packageOf("./x")).toBeUndefined();
   });

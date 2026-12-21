@@ -386,12 +386,12 @@ test("the byte capacities are the count-only crossing's frames at the per-frame 
     (MAX_PSI_SET_WEBRTC_FRAMES + BROWSER_PSI_SET_WEBRTC_FRAMES + 1) *
       MAX_WEBRTC_FRAME_BYTES,
   );
-  expect(DEFAULT_QUEUE_BYTE_CAPACITY).toBe(1_879_048_192);
-  expect(BROWSER_QUEUE_BYTE_CAPACITY).toBe(1_610_612_736);
+  expect(DEFAULT_QUEUE_BYTE_CAPACITY).toBe(2_415_919_104);
+  expect(BROWSER_QUEUE_BYTE_CAPACITY).toBe(1_879_048_192);
   // The same frames at a lowered receive bound, as the WebRTC suite runs the
   // crossing (inboundQueueCapacity.test.ts).
   expect(countOnlyRunAheadBytes(MAX_PSI_SET_WEBRTC_FRAMES, 16_384)).toBe(
-    7 * 16_384,
+    9 * 16_384,
   );
 });
 

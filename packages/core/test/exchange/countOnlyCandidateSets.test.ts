@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
 import { DEFAULT_LINKAGE_RULE_SET } from "../../src/defaults/builtInLinkageTerms";
 import { UsageError } from "../../src/errors";
 import { prepareForExchange } from "../../src/exchange";
@@ -23,6 +24,7 @@ import {
   type PsiWorkerResponse,
 } from "../../src/psi/psiWorkerEngine";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import { maskedSet } from "../utils/packedPsiReference";
 import {
   phaseResult,
   runPsiPhasePair,
@@ -43,10 +45,12 @@ import type { PsiProgress } from "../../src/psi/participant";
 // "Each round adds what the `psi` round accepts").
 
 const wasm = await PSI();
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
-const backends: Array<[string, PSILibrary]> = [
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
+const backends: Array<[string, PackedEngine]> = [
   ["wasm", wasm],
-  ...(native === undefined ? [] : [["native", native] as [string, PSILibrary]]),
+  ...(native === undefined
+    ? []
+    : [["native", native] as [string, PackedEngine]]),
 ];
 
 const split = [{ function: "split_on", params: { delimiter: " " } }];
@@ -155,7 +159,7 @@ const inWorker: EngineFor = (role, id, mode) => {
 // The count both parties hold, and the size of the `psi` table over the same
 // terms and data in the same role assignment.
 async function countAndTable(
-  library: PSILibrary,
+  library: PackedEngine,
   terms: LinkageTerms,
   receiverRows: Array<Row>,
   senderRows: Array<Row>,
@@ -196,6 +200,7 @@ describe.each(backends)("on the %s backend", (_name, library) => {
       expect(table).toBe(MATCHED);
       expect(count).toBe(MATCHED);
     },
+    60_000,
   );
 });
 
@@ -208,7 +213,7 @@ test("the count over candidate sets is the same through the worker-backed engine
     inWorker,
   );
   expect(count).toBe(MATCHED);
-});
+}, 60_000);
 
 test("each round's sets are blocks of the party's width, real candidates unique and the rest dummies", async () => {
   const terms = countOnly(PSI_TERMS);
@@ -251,7 +256,7 @@ test("each round's sets are blocks of the party's width, real candidates unique 
     expect(cal).toHaveLength(1);
     expect(cal[0]!.indexOf("CAL")).toBeLessThan(cal[0]!.indexOf("ROSS"));
   }
-});
+}, 60_000);
 
 describe("the sender's block is the receiver's width on a key combining a fan-out with a receiver-only expansion", () => {
   // A last name of 25 parts beside a date the receiver alone reads in its
@@ -344,23 +349,19 @@ describe("the sender's block is the receiver's width on a key combining a fan-ou
     expect(padding).toBeDefined();
     expect(real).toBeDefined();
 
-    const reference = wasm.server!.createFromKey(secretKey, true);
     const encrypted = (value: string): string =>
-      Buffer.from(
-        reference
-          .createSetupMessage(0, -1, [value], wasm.dataStructure.Raw)
-          .getRaw()!
-          .getEncryptedElementsList_asU8()[0]!,
-      ).toString("hex");
+      Buffer.from(maskedSet(wasm, secretKey, [value])).toString("hex");
     const encryptedPadding = encrypted(padding!);
     const encryptedReal = encrypted(real!);
-    reference.delete();
 
-    const received = wasm.serverSetup
-      .deserializeBinary(Buffer.concat(receivedPieces))
-      .getRaw()!
-      .getEncryptedElementsList_asU8()
-      .map((element) => Buffer.from(element).toString("hex"));
+    const setup = Buffer.concat(receivedPieces);
+    const received = Array.from(
+      { length: setup.length / PSI_ELEMENT_BYTES },
+      (_, index) =>
+        setup
+          .subarray(index * PSI_ELEMENT_BYTES, (index + 1) * PSI_ELEMENT_BYTES)
+          .toString("hex"),
+    );
     expect(received).toHaveLength(setupValues.length);
     expect(received).toContain(encryptedPadding);
     expect(received).toContain(encryptedReal);

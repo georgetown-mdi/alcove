@@ -46,8 +46,8 @@ export { CHUNKED_ENVELOPE_VERSION };
 // type across the wire. It lives INSIDE the authenticated ciphertext, so the
 // transport admin can neither read it nor flip it to reroute JSON/binary
 // handling without failing the GCM tag. Without this tag a Uint8Array would
-// round-trip as a plain object and the protobuf deserialize step in the PSI
-// protocol would fail. `TYPE_JSON` payloads are UTF-8 JSON; `TYPE_BINARY`
+// round-trip as a plain object and the PSI protocol, which reads its sets as
+// bytes, would fail. `TYPE_JSON` payloads are UTF-8 JSON; `TYPE_BINARY`
 // payloads are the raw bytes of a Uint8Array.
 /** @internal */
 export const TYPE_JSON = 0;

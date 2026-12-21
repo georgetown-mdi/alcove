@@ -1,4 +1,4 @@
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import {
   InternalConsistencyError,
@@ -397,7 +397,7 @@ export class WorkerPsiEngine implements PsiEngine {
  * events into the returned handler.
  */
 export function servePsiWorker(
-  library: PSILibrary,
+  library: PackedEngine,
   init: PsiWorkerInit,
   post: (response: PsiWorkerResponse) => void,
   /** The engine's settings; a worker entry point passes {@link ./psiWasmBudget.psiEngineOptionsForBackend} for its backend. */

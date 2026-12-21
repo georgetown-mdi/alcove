@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 import {
@@ -25,7 +25,7 @@ const { serverValues, clientValues } = chunkIdentityValues(TOTAL);
 const wasm = await PSI();
 // undefined when no prebuild ships for this platform (that leg skips); a broken
 // addon throws through and fails rather than skipping silently.
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
 
 describe.each([
   ["wasm", wasm],
@@ -64,7 +64,7 @@ describe.each([
         clientValues,
       }),
     ).toStrictEqual({});
-  });
+  }, 30_000);
 
   test("a setup repeating an element is refused in either mode", async (ctx) => {
     if (!library) {

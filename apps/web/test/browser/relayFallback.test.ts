@@ -50,7 +50,7 @@ import type {
 } from "@psi/transport/relayFallback";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ForwardedMessage } from "../devServer/websocketRelay.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";
 import type { PeerOptions } from "peerjs";
 import type { RunConnection } from "@psi/transport/runConnection";
@@ -280,7 +280,7 @@ function prepared(role: RendezvousRole): PreparedExchange {
 async function runParty(
   runner: Party,
   secret: string,
-  psiLibrary: PSILibrary,
+  psiLibrary: PackedEngine,
 ): Promise<{
   results: number;
   errors: Array<{ category: ExchangeErrorCategory; error: unknown }>;
@@ -337,7 +337,7 @@ test(
     const secret = generateSharedSecret();
     const { relayKey } = await enroll(secret);
     const relays = await listedRelays(secret);
-    const psiLibrary = await (PSI() as Promise<PSILibrary>);
+    const psiLibrary = await (PSI() as Promise<PackedEngine>);
     const inviter = party("inviter", secret, relays, true);
     const acceptor = party("acceptor", secret, relays, true);
 

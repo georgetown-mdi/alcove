@@ -1,16 +1,16 @@
-import type { Client as PSIClient } from "@openmined/psi.js/implementation/client.d.ts";
 import type {
-  Match as PSIMatch,
-  MatchResult as PSIMatchResult,
-} from "@openmined/psi.js/implementation/match.d.ts";
-import type { Request as PSIRequest } from "@openmined/psi.js/implementation/proto/psi_pb.d.ts";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
-import type { Server as PSIServer } from "@openmined/psi.js/implementation/server.d.ts";
+  PackedBytes,
+  PackedEngine,
+  PackedIndices,
+  PackedKey,
+  PackedMatch,
+} from "@openmined/psi.js/packed";
 
 import {
-  countDeclaredPsiElements,
-  PsiElementScan,
+  PSI_ELEMENT_BYTES,
+  psiSetElementCount,
 } from "../connection/psiElementScan";
+import { PSI_ENGINE_SUITE } from "../connection/psiMaskingSuite";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
@@ -26,18 +26,9 @@ import {
   HeldPermutation,
   PermutedCountReplay,
 } from "./countOnlyPermutation";
+import { chunkRangesOfSize } from "./psiChunks";
 import {
-  appendChunkElements,
-  buildRequest,
-  buildResponse,
-  chunkRangesOfSize,
-  concatChunkElements,
-  mergeSetupChunks,
-  serializeResponse,
-  serializeSetup,
-} from "./psiChunks";
-import {
-  setupNotRawError,
+  setupNotWholePointsError,
   setupNotStrictlyAscendingError,
   maskingChunkRanges,
 } from "./psiWasmBudget";
@@ -47,22 +38,17 @@ import type { WasmMaskingOperation } from "./psiWasmBudget";
 import type { Config } from "../types";
 
 // The partner's setup until it completes; `bytes` counts the bytes received.
-// A count-only-permuted engine also counts its elements, for the index table
-// to be held to.
 interface SetupInProgress {
-  readonly match: PSIMatch;
+  readonly match: PackedMatch;
   bytes: number;
-  readonly scan: PsiElementScan | undefined;
-  elements: number;
 }
 
-// The setup refusals the engine names by its fixed status text, each raised
-// as a protocol error. psiEngineStreamedMatch.test.ts pins them on every
-// backend, so a re-vendored engine whose text differs fails there.
-const ENGINE_SETUP_NOT_ASCENDING =
-  "server setup is not in strictly ascending element order";
-const ENGINE_SETUP_NOT_RAW = "server setup is not a single Raw data structure";
-const ENGINE_SETUP_INCOMPLETE = "server setup is incomplete";
+// The setup refusals the engine names by its status text, each raised as a
+// protocol error. psiEngineStreamedMatch.test.ts pins them on every backend,
+// so a re-vendored engine whose text differs fails there.
+const ENGINE_SETUP_NOT_ASCENDING = /: the setup is not strictly ascending$/;
+const ENGINE_SETUP_PARTIAL_POINT =
+  /^the setup ends \d+ bytes into a \d+-byte point$/;
 
 /**
  * Which disclosure a {@link PsiEngine} is built for.
@@ -70,26 +56,16 @@ const ENGINE_SETUP_INCOMPLETE = "server setup is incomplete";
  * - `identifier-revealing` -- the `psi` construction: the round resolves to
  *   matched positions and an association table.
  * - `count-only-permuted` -- the psi-c construction over every agreed key
- *   (docs/spec/PSI_C.md, PSI-C): the library's revealing mode, the sender
- *   reordering every response under one permutation it holds for the
- *   exchange and sending an index table of pseudonyms with every setup, and
- *   the receiver keeping every round's pairs and returning only the count.
+ *   (docs/spec/PSI_C.md, PSI-C): the sender reordering every response under
+ *   one permutation it holds for the exchange and sending an index table of
+ *   pseudonyms with every setup, and the receiver keeping every round's pairs
+ *   and returning only the count.
  *
  * The mode is fixed when the engine is constructed, never chosen per call:
- * it fixes which operations the engine answers. Both modes set the library's
- * reveal-intersection flag, which rides the receiver's request and which the
- * sender enforces agreement on.
+ * it fixes which operations the engine answers. The agreed terms fix the
+ * mode for both parties; no PSI set states it.
  */
 export type PsiEngineMode = "identifier-revealing" | "count-only-permuted";
-
-/**
- * The library's reveal-intersection flag every engine's key objects are
- * created with. No mode runs the library's cardinality mode, the flag
- * cleared (docs/spec/PSI_C.md, PSI-C).
- *
- * @internal
- */
-export const REVEAL_INTERSECTION_FLAG = true;
 
 /**
  * The mode an engine built with `mode` runs. TypeScript does not reach a JS
@@ -107,21 +83,6 @@ export function knownEngineMode(mode: PsiEngineMode): PsiEngineMode {
   );
 }
 
-/**
- * The refusal of a partner's PSI request whose reveal flag is cleared, the
- * library's cardinality mode, which the engine `engineId` in `engineMode`
- * does not serve.
- */
-export function partnerRequestModeError(
-  engineId: string,
-  engineMode: PsiEngineMode,
-): Error {
-  return new Error(
-    `${engineId} protocol error: the partner's PSI request ran the ` +
-      `library's cardinality mode, where this exchange runs ${knownEngineMode(engineMode)}`,
-  );
-}
-
 // Runs a PSI library call over a partner's frame, tagging what it throws as
 // the library's failure: the one failure the frame boundary above reports as
 // the frame failing to decode (decodePsiBinaryFrame, psi/psiBinaryFrame.ts).
@@ -132,6 +93,50 @@ function fromLibrary<T>(call: () => T): T {
     throw markPsiLibraryFailure(error);
   }
 }
+
+// Runs `use` over an engine buffer of `length` bytes, freeing it however
+// `use` ends. A view of the buffer is valid only until the engine's next
+// allocation, so `use` takes each view where it reads or writes.
+function withBytes<T>(
+  library: PackedEngine,
+  length: number,
+  use: (bytes: PackedBytes) => T,
+): T {
+  const bytes = library.allocateBytes(length);
+  try {
+    return use(bytes);
+  } finally {
+    bytes.free();
+  }
+}
+
+// As withBytes, over an engine buffer of `length` 32-bit indices.
+function withIndices<T>(
+  library: PackedEngine,
+  length: number,
+  use: (indices: PackedIndices) => T,
+): T {
+  const indices = library.allocateIndices(length);
+  try {
+    return use(indices);
+  } finally {
+    indices.free();
+  }
+}
+
+// An engine buffer holding a copy of `source`, which `use` is run over.
+function withCopy<T>(
+  library: PackedEngine,
+  source: Uint8Array,
+  use: (bytes: PackedBytes) => T,
+): T {
+  return withBytes(library, source.byteLength, (bytes) => {
+    bytes.view().set(source);
+    return use(bytes);
+  });
+}
+
+const UTF8 = new TextEncoder();
 
 /**
  * Takes the running count of elements the operation now in flight has finished
@@ -157,7 +162,7 @@ export interface PsiFrameHandOff {
 
 /**
  * The PSI crypto core behind {@link ./participant.PSIParticipant}: it owns the
- * library's `server` / `client` objects, and with them the secret key, and
+ * library's key object, and with it the secret key, and
  * runs each protocol step over bytes, value lists and index lists. No live
  * library handle crosses the interface, so a worker can host the engine, and
  * the joiner's setup stays inside it from its first piece to its match. The
@@ -180,8 +185,8 @@ export interface PsiEngine {
     values: ReadonlyArray<string>,
   ): Promise<{ setup: Uint8Array; permutation: Array<number> }>;
   /**
-   * Doubly-encrypts a deserialized-from-`requestBytes` client request under the
-   * server key, returning the serialized response. Server role. A
+   * Doubly-encrypts the client request `requestBytes` under the server key,
+   * returning the response. Server role. A
    * count-only-permuted engine reads the request as one block of `width`
    * elements per receiver record (docs/spec/PSI_C.md, Candidate sets under
    * count-only) and reorders the response's blocks under `pi`, drawn on the
@@ -192,8 +197,8 @@ export interface PsiEngine {
    *
    * `declaredElements` is the record count the partner declared. A
    * count-only-permuted engine requires it and refuses, as a protocol error
-   * and before it draws `pi`, a request whose element count as the library
-   * parsed it is not `declaredElements * width`; the identifier-revealing
+   * and before it draws `pi`, a request whose element count is not
+   * `declaredElements * width`; the identifier-revealing
    * mode ignores it and takes no width but 1.
    */
   processClientRequest(
@@ -222,9 +227,9 @@ export interface PsiEngine {
   /**
    * Takes the next piece of the partner's serialized server setup, cut at any
    * byte, as its parts arrive; the first piece starts a setup. Client role.
-   * The streamed match checks the setup's shape and order as each piece
-   * arrives, so a setup that is not one Raw data structure, or whose elements
-   * are not strictly ascending, can be refused at the piece that shows it.
+   * The streamed match checks the setup's order as each piece arrives, so a
+   * setup whose elements are not strictly ascending can be refused at the
+   * piece that shows it.
    * A refusal discards the setup received so far. A piece while a completed
    * setup awaits its match is refused as an internal fault.
    */
@@ -233,8 +238,8 @@ export interface PsiEngine {
     handOff?: PsiFrameHandOff,
   ): Promise<void>;
   /**
-   * Ends the setup the pieces above started, refusing one that is not a whole
-   * Raw data structure whose elements are strictly ascending, and holds it for
+   * Ends the setup the pieces above started, refusing one that ends inside an
+   * element, and holds it for
    * the match the engine's mode allows -- {@link computeAssociationTable} or
    * {@link matchPermutedRound}. Client role. Split from the match
    * so the joiner can validate the setup as it arrives (a fail-fast before it
@@ -255,8 +260,8 @@ export interface PsiEngine {
    * Removes this party's encryption layer from the partner's doubly-encrypted
    * response and compares it against the setup the preceding
    * {@link completeServerSetup} holds, returning
-   * `[localIndices, partnerIndices]` ordered by partner index, as the
-   * library's own call orders them. Client role; throws if no setup is held.
+   * `[localIndices, partnerIndices]` ordered by partner index, ties by local
+   * index. Client role; throws if no setup is held.
    * Identifier-revealing mode only: a count-only-permuted engine refuses
    * instead of returning a pairing.
    */
@@ -326,10 +331,10 @@ export interface PsiEngine {
    */
   stopInFlight?(): boolean;
   /**
-   * Release engine resources. The in-process engine frees the library's server /
-   * client objects -- embind wrappers over WASM-heap C++ state, including the
-   * generated secret key, which JS garbage collection does NOT reclaim (only their
-   * explicit `delete()` does) -- bounding the key's lifetime to the exchange; the
+   * Release engine resources. The in-process engine frees the library's key
+   * object -- a handle over engine memory holding the secret key, which JS
+   * garbage collection does NOT reclaim (only its explicit `delete()` does) --
+   * bounding the key's lifetime to the exchange; the
    * worker-backed engine terminates its worker (which frees that state with the
    * whole isolate). A count-only-permuted engine also zeroes and drops `pi`,
    * `sigma` and the receiver's replay. Terminal: no other method may be called
@@ -389,16 +394,9 @@ export interface InProcessPsiEngineOptions {
   readonly chunkElements?: number;
 }
 
-// The false-positive rate and client-input count every setup message is built
-// with. Both are what selects the Raw data structure the protocol sends and
-// accepts: a rate of 0 admits no false positive, and -1 leaves the library to
-// size the structure from the inputs it was handed.
-const SETUP_FALSE_POSITIVE_RATE = 0.0;
-const SETUP_CLIENT_INPUT_COUNT = -1;
-
 /**
  * The default {@link PsiEngine}: runs the crypto synchronously on the
- * calling thread, wrapping the injected {@link PSILibrary}, extracted
+ * calling thread, wrapping the injected {@link PackedEngine}, extracted
  * behind the interface so a worker-backed engine can replace it without
  * disturbing {@link ./participant.PSIParticipant} or its callers. The
  * browser and every test use it directly; the CLI wraps a worker-backed
@@ -407,24 +405,24 @@ const SETUP_CLIENT_INPUT_COUNT = -1;
  * Each operation over a set large enough to split runs as a sequence of
  * chunks, reporting the running processed count between them, so a display has
  * a figure that moves through an operation the library would otherwise run as
- * one call lasting minutes. The chunk results reassemble into the bytes the
- * single call produces (psiChunks.ts states the merge rules and the sizing
- * policy); a set at or below the chunk floor takes one chunk and runs the
- * single call unchanged.
+ * one call lasting minutes. A set is packed points, so the chunk results
+ * concatenate into the bytes the single call produces, and a setup is sorted
+ * once over the whole set (psiChunks.ts states the sizing policy).
  */
 export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
-  private readonly library: PSILibrary;
+  private readonly library: PackedEngine;
   private readonly id: string;
   /** The mode the engine was built in. */
   readonly mode: PsiEngineMode;
-  private readonly revealFlag = REVEAL_INTERSECTION_FLAG;
-  private readonly server?: PSIServer;
-  private readonly client?: PSIClient;
+  // The exchange's key, held as `server` in the starter role and as `client`
+  // in the joiner role.
+  private readonly server?: PackedKey;
+  private readonly client?: PackedKey;
   // The joiner's setup from its first piece until it completes, then until
   // the match that consumes it. Undefined outside those windows. A completed
   // setup is a live library object, so the engine holds it, not its caller.
   private receivingSetup: SetupInProgress | undefined;
-  private heldSetup: PSIMatch | undefined;
+  private heldSetup: PackedMatch | undefined;
   private heldSetupElements = 0;
   // The count-only-permuted state, held for the exchange and discarded with
   // the engine: the sender's two permutations, and the receiver's record
@@ -444,8 +442,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   // partner's input or here: the count over the rounds before it is not the
   // exchange's count, so no later round or count is answered.
   private failedRound: "partner" | "local" | undefined;
-  // Latched by dispose() so freeing the library objects is idempotent: their
-  // embind delete() is not safe to call twice.
+  // Latched by dispose() so freeing the library objects is idempotent.
   private disposed = false;
   // The sink the running processed count goes to, undefined while nothing
   // watches (see observeProcessedElements).
@@ -454,15 +451,14 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   private readonly maskingMemoryBudgetBytes: number | undefined;
 
   constructor(
-    library: PSILibrary,
+    library: PackedEngine,
     role: Config["role"],
     id: string,
-    // Fixed here rather than per call: the reveal flag it sets is generated
-    // into the key objects below and rides the request on the wire, so a
-    // round's disclosure is fixed together with its key. Required rather
-    // than defaulted, because a default is a disclosure a caller can reach
-    // by forgetting: a revealing round run under count-only terms is the
-    // substitution the mode exists to prevent.
+    // Fixed here rather than per call, so a round's disclosure is fixed
+    // together with its key. Required rather than defaulted, because a
+    // default is a disclosure a caller can reach by forgetting: a revealing
+    // round run under count-only terms is the substitution the mode exists
+    // to prevent.
     mode: PsiEngineMode,
     options: InProcessPsiEngineOptions = {},
   ) {
@@ -472,23 +468,17 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     this.chunkElements = options.chunkElements;
     this.maskingMemoryBudgetBytes = options.maskingMemoryBudgetBytes;
     // The secret key for this exchange, generated fresh unless a shard
-    // helper's is given, held inside the library's server / client object.
-    // An unresolved ("either") role creates neither; the role-guarded
-    // methods below then reject.
-    const key = options.secretKey;
-    if (role === "starter") {
-      const server = library.server!;
-      this.server =
-        key === undefined
-          ? server.createWithNewKey(this.revealFlag)
-          : server.createFromKey(key, this.revealFlag);
-    } else if (role === "joiner") {
-      const client = library.client!;
-      this.client =
-        key === undefined
-          ? client.createWithNewKey(this.revealFlag)
-          : client.createFromKey(key, this.revealFlag);
-    }
+    // helper's is given, held inside the library's key object. An unresolved
+    // ("either") role creates none; the role-guarded methods below then
+    // reject.
+    if (role !== "starter" && role !== "joiner") return;
+    const secretKey = options.secretKey;
+    const key =
+      secretKey === undefined
+        ? library.generateKey(PSI_ENGINE_SUITE)
+        : library.keyFromBytes(PSI_ENGINE_SUITE, secretKey);
+    if (role === "starter") this.server = key;
+    else this.client = key;
   }
 
   // Refuses `operation` on an engine built for a mode outside `allowed`, as
@@ -503,13 +493,13 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
       );
   }
 
-  private requireServer(operation: string): PSIServer {
+  private requireServer(operation: string): PackedKey {
     if (!this.server)
       throw new Error(`${this.id}: ${operation} requires the server role`);
     return this.server;
   }
 
-  private requireClient(operation: string): PSIClient {
+  private requireClient(operation: string): PackedKey {
     if (!this.client)
       throw new Error(`${this.id}: ${operation} requires the client role`);
     return this.client;
@@ -600,9 +590,9 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
    * A fresh copy of this engine's secret key, for building a shard helper
    * that masks under it (the {@link InProcessPsiEngineOptions.secretKey}
    * option). Each call returns its own buffer, which the caller transfers or
-   * zeroes. psi.js also keeps an unzeroed copy of the key bytes in a JS array
-   * and in WASM temporaries, out of this code's reach. An engine with no
-   * resolved role, or a disposed one, refuses.
+   * zeroes. A copy of the key bytes in the engine's own temporaries is out of
+   * this code's reach. An engine with no resolved role, or a disposed one,
+   * refuses.
    */
   copySecretKey(): Uint8Array {
     const holder = this.server ?? this.client;
@@ -610,7 +600,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
       throw new InternalConsistencyError(
         `${this.id}: a PSI engine with no role, or a disposed one, holds no secret key`,
       );
-    return holder.getPrivateKeyBytes();
+    return holder.exportBytes();
   }
 
   observeProcessedElements(report: PsiProcessedElementsReporter): void {
@@ -645,28 +635,40 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     return results;
   }
 
-  // One chunk's masked setup. The Raw check reads back what the call above
-  // asked for: without it, a setup that is not Raw reaches the merge as an
-  // absent element list and fails as a type error rather than a named
-  // condition.
-  private maskSetupChunk(
-    server: PSIServer,
+  // Masks `values` under `key` chunk by chunk, handing each chunk's points,
+  // in input order, to `take` with the chunk's range. The points are a view
+  // of engine memory, valid only until `take` returns.
+  private maskOverChunks(
+    key: PackedKey,
     values: ReadonlyArray<string>,
-  ): { elements: Array<Uint8Array>; permutation: Array<number> } {
-    const permutation: Array<number> = [];
-    const setup = server.createSetupMessage(
-      SETUP_FALSE_POSITIVE_RATE,
-      SETUP_CLIENT_INPUT_COUNT,
-      values,
-      this.library.dataStructure.Raw,
-      permutation,
-    );
-    const raw = setup.getRaw();
-    if (!raw)
-      throw new Error(
-        `${this.id}: the PSI library returned a server setup that is not a Raw data structure`,
+    operation: WasmMaskingOperation,
+    take: (points: Uint8Array, range: PsiChunkRange) => void,
+  ): void {
+    this.overChunks(this.rangesFor(values.length, operation), (range) => {
+      const encoded = values
+        .slice(range.start, range.end)
+        .map((value) => UTF8.encode(value));
+      let valueBytes = 0;
+      for (const value of encoded) valueBytes += value.byteLength;
+      const lib = this.library;
+      withBytes(lib, valueBytes, (packed) =>
+        withIndices(lib, encoded.length + 1, (offsets) =>
+          withBytes(lib, encoded.length * PSI_ELEMENT_BYTES, (out) => {
+            const packedView = packed.view();
+            const offsetView = offsets.view();
+            let at = 0;
+            encoded.forEach((value, index) => {
+              packedView.set(value, at);
+              offsetView[index] = at;
+              at += value.byteLength;
+            });
+            offsetView[encoded.length] = at;
+            key.maskValues(packed, offsets, out);
+            take(out.view(), range);
+          }),
+        ),
       );
-    return { elements: raw.getEncryptedElementsList_asU8(), permutation };
+    });
   }
 
   createServerSetup(
@@ -677,38 +679,32 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     return Promise.resolve(this.maskSetup(server, values));
   }
 
+  // The setup is the masked points sorted ascending by their bytes, and the
+  // permutation maps each sorted position to its input index. The engine's
+  // sort is not stable, so which input index a repeated value's position
+  // takes is not fixed; the protocol masks distinct values (link.ts masks
+  // distinctValues).
   private maskSetup(
-    server: PSIServer,
+    server: PackedKey,
     values: ReadonlyArray<string>,
   ): { setup: Uint8Array; permutation: Array<number> } {
-    const ranges = this.rangesFor(values.length, "createSetupMessage");
-    // One chunk is the single call this operation has always been: the
-    // library's own message goes out as it serialized it, with no element list
-    // materialized beside it and no merge to reproduce its sort.
-    if (ranges.length === 1) {
-      const sortingPermutation: Array<number> = [];
-      const setup = server.createSetupMessage(
-        SETUP_FALSE_POSITIVE_RATE,
-        SETUP_CLIENT_INPUT_COUNT,
+    const lib = this.library;
+    return withBytes(lib, values.length * PSI_ELEMENT_BYTES, (sorted) => {
+      this.maskOverChunks(
+        server,
         values,
-        this.library.dataStructure.Raw,
-        sortingPermutation,
+        "createSetupMessage",
+        (points, range) =>
+          sorted.view().set(points, range.start * PSI_ELEMENT_BYTES),
       );
-      return {
-        setup: setup.serializeBinary(),
-        permutation: sortingPermutation,
-      };
-    }
-    const merged = mergeSetupChunks(
-      this.overChunks(ranges, (range) => ({
-        start: range.start,
-        ...this.maskSetupChunk(server, values.slice(range.start, range.end)),
-      })),
-    );
-    return {
-      setup: serializeSetup(this.library, merged.elements),
-      permutation: merged.permutation,
-    };
+      return withIndices(lib, values.length, (permutation) => {
+        lib.sortPoints(PSI_ENGINE_SUITE, sorted, permutation);
+        return {
+          setup: sorted.view().slice(),
+          permutation: Array.from(permutation.view()),
+        };
+      });
+    });
   }
 
   createPermutedSetup(
@@ -746,18 +742,14 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     const server = this.requireServer("processClientRequest");
     this.requireUndisposed("processClientRequest");
     this.requireWidth("processClientRequest", width);
-    const request = fromLibrary(() =>
-      this.library.request.deserializeBinary(requestBytes),
-    );
-    // The request states the reveal flag, and the library refuses to serve a
-    // request whose flag disagrees with the key this server was created
-    // under -- the wire-enforced mode agreement (docs/spec/PSI_C.md,
-    // PSI-C). Read the flag and name both modes here, rather than leave the
-    // library's refusal, which the frame boundary reports as a request that
-    // failed to decode.
-    if (request.getRevealIntersection() !== this.revealFlag)
-      throw partnerRequestModeError(this.id, this.mode);
-    const elements = request.getEncryptedElementsList().length;
+    let elements: number;
+    try {
+      elements = psiSetElementCount(requestBytes.byteLength);
+    } catch {
+      throw new PartnerProtocolRefusalError(
+        `${this.id} protocol error: the partner's PSI request is not a whole number of elements`,
+      );
+    }
     if (this.mode === "count-only-permuted") {
       if (declaredElements === undefined)
         throw new InternalConsistencyError(
@@ -768,50 +760,40 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
           `${this.id} protocol error: the partner's PSI request has ${String(elements)} elements for its ${String(declaredElements)} declared records${atWidth(width)}`,
         );
       return Promise.resolve(
-        this.permutedResponse(server, request, declaredElements, width),
+        this.permutedResponse(server, requestBytes, declaredElements, width),
       );
     }
-    const ranges = this.rangesFor(elements, "processRequest");
-    // One chunk is the single call: the partner's request is re-encrypted as
-    // the library deserialized it, so nothing materializes its element list.
-    if (ranges.length === 1)
-      return Promise.resolve(
-        fromLibrary(() => server.processRequest(request)).serializeBinary(),
-      );
-    const inbound = request.getEncryptedElementsList_asU8();
-    const maskChunk = (range: PsiChunkRange): Array<Uint8Array> =>
-      this.maskRequestChunk(server, inbound, range);
-    // The response answers position by position, so each chunk goes
-    // straight into the outgoing message.
-    const response = buildResponse(this.library, []);
-    this.overChunks(ranges, (range) =>
-      appendChunkElements(response, maskChunk(range)),
-    );
-    return Promise.resolve(response.serializeBinary());
+    return Promise.resolve(this.reMask(server, requestBytes, elements));
   }
 
-  private maskRequestChunk(
-    server: PSIServer,
-    inbound: ReadonlyArray<Uint8Array>,
-    range: PsiChunkRange,
-  ): Array<Uint8Array> {
-    return fromLibrary(() =>
-      server.processRequest(
-        buildRequest(
-          this.library,
-          inbound.slice(range.start, range.end),
-          this.revealFlag,
-        ),
-      ),
-    ).getEncryptedElementsList_asU8();
+  // The partner's request re-masked under `server`, chunk by chunk, the
+  // response answering it position by position.
+  private reMask(
+    server: PackedKey,
+    requestBytes: Uint8Array,
+    elements: number,
+  ): Uint8Array {
+    const response = new Uint8Array(requestBytes.byteLength);
+    const lib = this.library;
+    this.overChunks(this.rangesFor(elements, "processRequest"), (range) => {
+      const start = range.start * PSI_ELEMENT_BYTES;
+      const end = range.end * PSI_ELEMENT_BYTES;
+      withCopy(lib, requestBytes.subarray(start, end), (points) =>
+        withBytes(lib, end - start, (out) => {
+          fromLibrary(() => server.reMaskPoints(points, out));
+          response.set(out.view(), start);
+        }),
+      );
+    });
+    return response;
   }
 
   // The response in request order, then reordered before any part of it
   // leaves the engine: slot `s` is the block at `pi(s)`, its elements in the
   // order a permutation drawn for the slot in this round gives them.
   private permutedResponse(
-    server: PSIServer,
-    request: PSIRequest,
+    server: PackedKey,
+    requestBytes: Uint8Array,
     records: number,
     width: number,
   ): Uint8Array {
@@ -821,37 +803,26 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
       throw new PartnerProtocolRefusalError(
         `${this.id} protocol error: the partner's PSI request has ${blocksOf(elements, width, "elements")} where the exchange's first had ${String(pi.size)}`,
       );
-    const ranges = this.rangesFor(elements, "processRequest");
-    let inOrder: Array<Uint8Array>;
-    if (ranges.length === 1) {
-      inOrder = fromLibrary(() =>
-        server.processRequest(request),
-      ).getEncryptedElementsList_asU8();
-    } else {
-      const inbound = request.getEncryptedElementsList_asU8();
-      inOrder = concatChunkElements(
-        this.overChunks(ranges, (range) =>
-          this.maskRequestChunk(server, inbound, range),
-        ),
-      );
-    }
-    if (inOrder.length !== elements)
-      throw new InternalConsistencyError(
-        `${this.id}: the PSI engine answered ${String(inOrder.length)} of a request's ${String(elements)} elements`,
-      );
-    const permuted = new Array<Uint8Array>(elements);
+    const inOrder = this.reMask(server, requestBytes, elements);
+    const permuted = new Uint8Array(inOrder.byteLength);
     const withinSlot = drawBlockOrders(records, width);
     try {
       for (let slot = 0; slot < records; slot += 1) {
         const block = pi.at(slot) * width;
-        for (let place = 0; place < width; place += 1)
-          permuted[slot * width + place] =
-            inOrder[block + withinSlot[slot * width + place]!]!;
+        for (let place = 0; place < width; place += 1) {
+          const from =
+            (block + withinSlot[slot * width + place]!) * PSI_ELEMENT_BYTES;
+          permuted.set(
+            inOrder.subarray(from, from + PSI_ELEMENT_BYTES),
+            (slot * width + place) * PSI_ELEMENT_BYTES,
+          );
+        }
       }
     } finally {
       withinSlot.fill(0);
+      inOrder.fill(0);
     }
-    return serializeResponse(this.library, permuted);
+    return permuted;
   }
 
   createClientRequest(
@@ -905,26 +876,16 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     this.roundRequestWidth = width;
   }
 
+  // A request holds its points in input order.
   private maskRequest(
-    client: PSIClient,
+    client: PackedKey,
     values: ReadonlyArray<string>,
   ): Uint8Array {
-    const ranges = this.rangesFor(values.length, "createRequest");
-    if (ranges.length === 1)
-      return client.createRequest(values).serializeBinary();
-    // A request holds its elements in input order, so each chunk's masked
-    // elements go straight into the outgoing message, with no list held
-    // beside it to concatenate.
-    const request = buildRequest(this.library, [], this.revealFlag);
-    this.overChunks(ranges, (range) =>
-      appendChunkElements(
-        request,
-        client
-          .createRequest(values.slice(range.start, range.end))
-          .getEncryptedElementsList_asU8(),
-      ),
+    const request = new Uint8Array(values.length * PSI_ELEMENT_BYTES);
+    this.maskOverChunks(client, values, "createRequest", (points, range) =>
+      request.set(points, range.start * PSI_ELEMENT_BYTES),
     );
-    return request.serializeBinary();
+    return request;
   }
 
   receiveServerSetup(setupBytes: Uint8Array): Promise<void> {
@@ -982,29 +943,13 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
         throw new Error(
           `${this.id}: receiveServerSetupPiece requires the client role`,
         );
-      receiving = {
-        match: fromLibrary(() => client.createMatch()),
-        bytes: 0,
-        // The frame's length is not known to the engine, so the scan is
-        // bounded by none; the library has refused a malformed piece first.
-        scan:
-          this.mode === "count-only-permuted"
-            ? new PsiElementScan(
-                "serverSetup",
-                Number.MAX_SAFE_INTEGER,
-                Number.MAX_SAFE_INTEGER,
-              )
-            : undefined,
-        elements: 0,
-      };
+      receiving = { match: fromLibrary(() => client.createMatch()), bytes: 0 };
       this.receivingSetup = receiving;
     }
     const match = receiving.match;
-    const scan = receiving.scan;
-    this.setupStep(receiving, () => {
-      match.addSetupBytes(piece);
-      if (scan !== undefined) receiving.elements = scan.add(piece);
-    });
+    this.setupStep(receiving, () =>
+      withCopy(this.library, piece, (bytes) => match.addSetupPiece(bytes)),
+    );
     receiving.bytes += piece.byteLength;
   }
 
@@ -1019,26 +964,22 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     this.setupStep(receiving, () => match.sealSetup());
     this.receivingSetup = undefined;
     this.heldSetup = match;
-    this.heldSetupElements = receiving.elements;
+    this.heldSetupElements = receiving.bytes / PSI_ELEMENT_BYTES;
   }
 
   // A refusal frees the setup and raises a protocol error for the condition
-  // the engine names (an empty setup has no Raw data structure), or else the
-  // library's failure on the partner's frame.
+  // the engine names, or else the library's failure on the partner's frame.
   private setupStep(receiving: SetupInProgress, step: () => void): void {
     try {
       step();
     } catch (error) {
       this.receivingSetup = undefined;
       receiving.match.delete();
-      const message = error instanceof Error ? error.message : undefined;
-      if (message === ENGINE_SETUP_NOT_ASCENDING)
+      const message = error instanceof Error ? error.message : "";
+      if (ENGINE_SETUP_NOT_ASCENDING.test(message))
         throw setupNotStrictlyAscendingError(this.id);
-      if (
-        message === ENGINE_SETUP_NOT_RAW ||
-        (message === ENGINE_SETUP_INCOMPLETE && receiving.bytes === 0)
-      )
-        throw setupNotRawError(this.id);
+      if (ENGINE_SETUP_PARTIAL_POINT.test(message))
+        throw setupNotWholePointsError(this.id);
       throw markPsiLibraryFailure(error);
     }
   }
@@ -1048,7 +989,10 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   // by name here, as this party's own fault, rather than deep in the library as a
   // failure on the partner's frame. The held setup is taken: one setup is matched
   // at most once.
-  private beginMatch(operation: string, requiredMode: PsiEngineMode): PSIMatch {
+  private beginMatch(
+    operation: string,
+    requiredMode: PsiEngineMode,
+  ): PackedMatch {
     this.requireClient(operation);
     this.requireMode(operation, requiredMode);
     const match = this.heldSetup;
@@ -1060,44 +1004,51 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     return match;
   }
 
-  // Each response piece ends where the policy's element range ends if every
-  // element has one length, as a conforming response's do; the engine takes a
-  // cut anywhere, so only the reported count is approximate otherwise.
+  // The matched (response position, setup position) pairs, in response
+  // order. Each response piece ends where the policy's element range ends.
   // Deletes the match however it ends.
   private matchStreamed(
-    match: PSIMatch,
+    match: PackedMatch,
     responseBytes: Uint8Array,
-  ): PSIMatchResult {
+  ): {
+    responseCount: number;
+    responsePositions: Uint32Array;
+    setupPositions: Uint32Array;
+  } {
     try {
       let responseCount: number;
       try {
-        responseCount = countDeclaredPsiElements(
-          responseBytes,
-          "response",
-          Number.MAX_SAFE_INTEGER,
-        );
+        responseCount = psiSetElementCount(responseBytes.byteLength);
       } catch {
         throw new PartnerProtocolRefusalError(
           `${this.id} protocol error: malformed inbound PSI response frame`,
         );
       }
-      const totalBytes = responseBytes.byteLength;
-      let fed = 0;
+      const lib = this.library;
       this.overChunks(this.rangesFor(responseCount), (range) => {
-        const end =
-          range.end === responseCount
-            ? totalBytes
-            : Math.floor((range.end * totalBytes) / responseCount);
-        const piece = responseBytes.subarray(fed, end);
-        fed = end;
-        fromLibrary(() => match.matchResponsePiece(piece));
-      });
-      const result = fromLibrary(() => match.finish());
-      if (result.decryptedCount !== responseCount)
-        throw new InternalConsistencyError(
-          `${this.id}: the PSI engine decrypted ${String(result.decryptedCount)} response elements of the ${String(responseCount)} the response holds`,
+        const piece = responseBytes.subarray(
+          range.start * PSI_ELEMENT_BYTES,
+          range.end * PSI_ELEMENT_BYTES,
         );
-      return result;
+        withCopy(lib, piece, (bytes) =>
+          fromLibrary(() => match.matchResponsePiece(bytes)),
+        );
+      });
+      const counts = fromLibrary(() => match.finish());
+      if (counts.responseCount !== responseCount)
+        throw new InternalConsistencyError(
+          `${this.id}: the PSI engine decrypted ${String(counts.responseCount)} response elements of the ${String(responseCount)} the response holds`,
+        );
+      return withIndices(lib, counts.matchCount, (responseIndices) =>
+        withIndices(lib, counts.matchCount, (setupIndices) => {
+          match.copyMatches(responseIndices, setupIndices);
+          return {
+            responseCount,
+            responsePositions: responseIndices.view().slice(),
+            setupPositions: setupIndices.view().slice(),
+          };
+        }),
+      );
     } finally {
       match.delete();
     }
@@ -1116,16 +1067,14 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
       "computeAssociationTable",
       "identifier-revealing",
     );
-    const table = this.matchStreamed(match, responseBytes).associationTable;
-    if (table === undefined)
-      throw new InternalConsistencyError(
-        `${this.id}: the PSI engine's identifier-revealing match returned no association table`,
-      );
-    return Promise.resolve(this.inPartnerIndexOrder(table[0], table[1]));
+    const pairs = this.matchStreamed(match, responseBytes);
+    return Promise.resolve(
+      this.inPartnerIndexOrder(pairs.responsePositions, pairs.setupPositions),
+    );
   }
 
-  // The streamed match's pairs, in response order, put in the library call's
-  // order: partner index ascending, ties by local index. The counting sort
+  // The streamed match's pairs, in response order, put in partner index
+  // order, ties by local index. The counting sort
   // keeps response order among ties, which is local index order only if local
   // indices ascend, as checked here.
   private inPartnerIndexOrder(
@@ -1225,18 +1174,13 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     this.#heldIndexTable = undefined;
     this.roundRequestWidth = undefined;
     try {
-      const result = this.matchStreamed(match, responseBytes);
+      const { responseCount, responsePositions, setupPositions } =
+        this.matchStreamed(match, responseBytes);
       const requestElements = receiverRecords * requestWidth;
-      if (result.decryptedCount !== requestElements)
+      if (responseCount !== requestElements)
         throw new PartnerProtocolRefusalError(
-          `${this.id} protocol error: the partner's PSI response has ${String(result.decryptedCount)} elements for a request of ${String(requestElements)}`,
+          `${this.id} protocol error: the partner's PSI response has ${String(responseCount)} elements for a request of ${String(requestElements)}`,
         );
-      const pairs = result.associationTable;
-      if (pairs === undefined)
-        throw new InternalConsistencyError(
-          `${this.id}: the PSI engine's revealing match returned no pairs`,
-        );
-      const [responsePositions, setupPositions] = pairs;
       const slots = new Int32Array(responsePositions.length);
       const pseudonyms = new Int32Array(setupPositions.length);
       for (let pair = 0; pair < setupPositions.length; pair += 1) {
@@ -1297,8 +1241,8 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     this.#sigma = undefined;
     this.#replay = undefined;
     this.freeSetup();
-    // The server / client objects hold the secret key in engine memory, which
-    // garbage collection does not reclaim; only delete() frees it.
+    // The key object holds the secret key in engine memory, which garbage
+    // collection does not reclaim; only delete() frees it.
     this.server?.delete();
     this.client?.delete();
   }

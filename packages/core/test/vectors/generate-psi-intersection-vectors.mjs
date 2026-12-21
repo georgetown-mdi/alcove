@@ -572,8 +572,7 @@ const doc = {
     "Cryptographic-dependencies rule requires for any @openmined/psi.js re-roll or " +
     "replacement. Regenerate with generate-psi-intersection-vectors.mjs in this " +
     "directory.",
-  curve: "NIST P-256",
-  revealIntersection: true,
+  curve: "NIST P-384",
   associationTableLayout:
     "[localRowIndices, partnerRowIndices]; the two arrays are equal length and " +
     "pair index-for-index. The starter is sorted ascending by its local index " +

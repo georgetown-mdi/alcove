@@ -15,7 +15,7 @@ import type {
   PsiEngine,
   PsiEngineMode,
 } from "@alcove/core";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 // The page side both parties of browserWrappedRound.ts share, bundled into each
 // of its pages: a PeerJS data channel through the repository's broker, opened
@@ -31,7 +31,7 @@ const BENCH_INACTIVITY_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 
 // The participant reads the library only to build an in-process engine when
 // it is handed none, and both bench parties hand it one.
-const NO_LIBRARY = undefined as unknown as PSILibrary;
+const NO_LIBRARY = undefined as unknown as PackedEngine;
 
 function peerOptions(brokerPort: number): PeerOptions {
   // Both browsers run on one host, so a loopback host candidate is all they need.

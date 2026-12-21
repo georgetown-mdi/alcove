@@ -6,11 +6,14 @@
 // Usage: node --max-old-space-size=<MiB> --import tsx wasmMaskingGrowth.probe.ts
 //          <createSetupMessage|createRequest|processRequest> <elements>
 //
-// processRequest's request is built on the native addon where one ships, so
-// building it leaves the WebAssembly engine's memory where it started.
+// Each operation runs on the in-process engine set to one chunk of the whole
+// set, so it is one masking call. processRequest's request is built on the
+// native addon where one ships, so building it leaves the WebAssembly
+// engine's memory where it started.
 
 import { performance } from "node:perf_hooks";
 
+import { InProcessPsiEngine } from "../../src/psi/psiEngine";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 
 import type { WasmMaskingOperation } from "../../src/psi/psiWasmBudget";
@@ -77,17 +80,33 @@ async function main(): Promise<void> {
   const wasm = await loadWasm();
   const values = Array.from({ length: elements }, (_, i) => `v-${i}`);
 
-  const server = wasm.server!.createWithNewKey(true);
-  const client = wasm.client!.createWithNewKey(true);
+  const oneCall = { chunkElements: Math.max(1, elements) };
+  const server = new InProcessPsiEngine(
+    wasm,
+    "starter",
+    "starter",
+    "identifier-revealing",
+    oneCall,
+  );
+  const client = new InProcessPsiEngine(
+    wasm,
+    "joiner",
+    "joiner",
+    "identifier-revealing",
+    oneCall,
+  );
   let requestBackend: MaskingProbeResult["requestBackend"] = "none";
-  let request: ReturnType<typeof client.createRequest> | undefined;
+  let request: Uint8Array | undefined;
   if (operation === "processRequest") {
     const native = await loadNativeAddonOrSkip();
-    const builder = (native ?? wasm).client!.createWithNewKey(true);
-    request = wasm.request.deserializeBinary(
-      builder.createRequest(values).serializeBinary(),
+    const builder = new InProcessPsiEngine(
+      native ?? wasm,
+      "joiner",
+      "builder",
+      "identifier-revealing",
     );
-    builder.delete();
+    request = await builder.createClientRequest(values);
+    builder.dispose();
     requestBackend = native ? "native" : "wasm";
   }
 
@@ -95,13 +114,14 @@ async function main(): Promise<void> {
   beforeLastGrowth = wasmBeforeBytes;
   const started = performance.now();
   if (operation === "createSetupMessage")
-    server.createSetupMessage(0, -1, values, wasm.dataStructure.Raw, []);
-  else if (operation === "createRequest") client.createRequest(values);
-  else server.processRequest(request!);
+    await server.createServerSetup(values);
+  else if (operation === "createRequest")
+    await client.createClientRequest(values);
+  else await server.processClientRequest(request!);
   const ms = performance.now() - started;
   const wasmAfterBytes = wasmBytes();
-  server.delete();
-  client.delete();
+  server.dispose();
+  client.dispose();
 
   const result: MaskingProbeResult = {
     operation,

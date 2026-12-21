@@ -5,9 +5,9 @@ import { loadPsiBackend } from "@alcove/core";
 
 import { runPsiCryptoWorker } from "@psi/workers/psiCryptoWorkerProgram";
 
-import { withSeededKeys } from "./seededPsiKeys";
+import { withSeededKey } from "./seededPsiKeys";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { PsiCryptoWorkerScope } from "@psi/workers/psiCryptoWorkerProgram";
 
@@ -22,7 +22,7 @@ runPsiCryptoWorker(scope, () =>
   loadPsiBackend(
     {
       loadWasm: async () =>
-        withSeededKeys(await (PSI() as Promise<PSILibrary>)),
+        withSeededKey(await (PSI() as Promise<PackedEngine>)),
     },
     { isNode: false },
   ),

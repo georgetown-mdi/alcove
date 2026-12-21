@@ -34,13 +34,9 @@ import { makeParticipant, runCascade, tablesOf } from "./support";
 /** The records on each side of every input. */
 export const RECORDS = 3;
 
-// Fixed keys, so two runs of one input put the same bytes on the wire wherever
-// the protocol computes the same thing.
-const psiLibrary = fixedKeyPsiLibrary(
-  await PSI(),
-  psiTestKey(0x11),
-  psiTestKey(0x22),
-);
+// A fixed key, so two runs of one input put the same bytes on the wire
+// wherever the protocol computes the same thing.
+const psiLibrary = fixedKeyPsiLibrary(await PSI(), psiTestKey(0x11));
 
 // One input: a first-round candidate pair set, as (written starter row,
 // written joiner row), and each side's key columns.

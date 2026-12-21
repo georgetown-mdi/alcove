@@ -38,18 +38,18 @@ describe("the single-pass set maximum over file-sync", () => {
   test("is the most elements whose setup length a uint32 holds", () => {
     const setupBytes = (elements: number) =>
       PSI_ENCODED_ELEMENT_BYTES * elements + PSI_SET_MAX_FRAMING_BYTES;
-    expect(MAX_SINGLE_PASS_SET_ELEMENTS).toBe(122_713_351);
+    expect(MAX_SINGLE_PASS_SET_ELEMENTS).toBe(87_652_393);
     expect(setupBytes(MAX_SINGLE_PASS_SET_ELEMENTS)).toBeLessThanOrEqual(
       MAX_UINT32,
     );
     expect(setupBytes(MAX_SINGLE_PASS_SET_ELEMENTS + 1)).toBeGreaterThan(
       MAX_UINT32,
     );
-    // A response has no framing of its own, so at the same count it is the
-    // shorter; the request it answers is not stated in the reply.
+    // A response has no framing of its own, so at the same count it is no
+    // longer; the request it answers is not stated in the reply.
     expect(
       PSI_ENCODED_ELEMENT_BYTES * MAX_SINGLE_PASS_SET_ELEMENTS,
-    ).toBeLessThan(setupBytes(MAX_SINGLE_PASS_SET_ELEMENTS));
+    ).toBeLessThanOrEqual(setupBytes(MAX_SINGLE_PASS_SET_ELEMENTS));
   });
 
   test("lies above the protocol's per-set maximum and under every structure a set's values pass through", () => {

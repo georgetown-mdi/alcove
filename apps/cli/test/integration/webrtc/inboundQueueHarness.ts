@@ -5,7 +5,11 @@ import {
   prepareForExchange,
   runExchange,
 } from "@alcove/core";
-import { boundedInboundFramesWithBounds } from "@alcove/core/testing";
+import {
+  boundedInboundFramesWithBounds,
+  createMessagePipe,
+  psiSetPartPayloadBytes,
+} from "@alcove/core/testing";
 
 import { openWebRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
 
@@ -273,6 +277,31 @@ function countingInboundFrames(
     return outcome;
   };
   return bounds;
+}
+
+/**
+ * The set bytes one PSI set part holds on a connection of this harness, the
+ * AEAD wrap over a transport whose partner receives at `frameBytes`.
+ */
+export async function partPayloadBytesAt(frameBytes: number): Promise<number> {
+  const [end, other] = createMessagePipe();
+  const transport = new Proxy(end, {
+    get: (target, prop) => {
+      if (prop === "outboundWebRtcFrameBound") return () => frameBytes;
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === "function"
+        ? (value as (...args: Array<unknown>) => unknown).bind(target)
+        : value;
+    },
+  });
+  const conn = await EncryptedMessageConnection.create(
+    transport,
+    SESSION_KEY,
+    "initiator",
+  );
+  const payloadBytes = psiSetPartPayloadBytes(conn);
+  await Promise.all([end.close(), other.close()]);
+  return payloadBytes;
 }
 
 export async function runOverQueue(

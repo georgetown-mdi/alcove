@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { detectNodeRuntime, loadPsiBackend } from "../../src/psi/psiBackend";
 
-// Distinct sentinels standing in for real PSILibrary instances; the selector
+// Distinct sentinels standing in for real PackedEngine instances; the selector
 // only routes them, it never calls into them.
-const NATIVE = { backend: "native" } as unknown as PSILibrary;
-const WASM = { backend: "wasm" } as unknown as PSILibrary;
+const NATIVE = { backend: "native" } as unknown as PackedEngine;
+const WASM = { backend: "wasm" } as unknown as PackedEngine;
 
 describe("loadPsiBackend", () => {
   test("selects the native addon under Node when a prebuild loads", async () => {

@@ -355,7 +355,7 @@ const DEFAULT_CAPACITY = 1024;
  * sized to {@link MAX_WEBRTC_FRAME_BYTES} under the encryption envelope.
  * messageConnection.test.ts holds it to the part count `psiSetParts` sends.
  */
-export const MAX_PSI_SET_WEBRTC_FRAMES = 3;
+export const MAX_PSI_SET_WEBRTC_FRAMES = 4;
 
 /**
  * The frames the largest PSI set a browser party admits takes on a WebRTC

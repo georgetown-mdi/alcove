@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import {
   WASM_MASKING_BYTES_PER_ELEMENT,
@@ -31,7 +31,7 @@ const BUDGET_BYTES = 30 * WASM_MASKING_BYTES_PER_ELEMENT.processRequest;
 const { serverValues, clientValues } = chunkIdentityValues(TOTAL);
 
 const wasm = await PSI();
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
 
 function budgetChunkStarts(operation: WasmMaskingOperation): Array<number> {
   const ranges = maskingChunkRanges(TOTAL, operation, BUDGET_BYTES);

@@ -1,141 +1,48 @@
-import { readFileSync } from "node:fs";
-
 import { beforeAll, describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { replaceLoneSurrogates } from "../../src/utils/wellFormedString";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import { PROTOCOL_VERSION } from "../../src/versionHello";
+import { expectWireVectorSet, WIRE_VECTORS } from "../utils/wireVectors";
 
-// Byte-for-byte interop anchor for the native N-API addon: the vendored WASM
-// engine must reproduce the bytes in psi-engine-wire-vectors.json for the four
-// operations, so a fork re-roll that changes them fails here (the addon shares
-// the same private-join-and-compute P-256 curve and wire format). Regenerate
-// via generate-psi-engine-wire-vectors.mjs. This pins raw wire bytes; the
-// resolved intersection/association KATs live elsewhere.
-
-interface WireVectors {
-  revealIntersection: boolean;
-  createSetupMessage: { fpr: number; numClientInputs: number };
-  serverKeyHex: string;
-  clientKeyHex: string;
-  serverInputs: string[];
-  clientInputs: string[];
-  setupMessageHex: string;
-  sortingPermutation: number[];
-  requestHex: string;
-  responseHex: string;
-  associationTable: number[][];
-  loneSurrogate: {
-    serverInputs: string[];
-    clientInputs: string[];
-    setupMessageHex: string;
-    sortingPermutation: number[];
-    requestHex: string;
-    responseHex: string;
-    associationTable: number[][];
-  };
-}
-
-const vectors: WireVectors = JSON.parse(
-  readFileSync(
-    new URL("../vectors/psi-engine-wire-vectors.json", import.meta.url),
-    "utf-8",
-  ),
-);
-
-const toHex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
-const keyBytes = (hex: string): Uint8Array =>
-  Uint8Array.from(Buffer.from(hex, "hex"));
+// Byte-for-byte interop anchor between the engine's backends: Alcove's engine
+// over the vendored WebAssembly build must reproduce the bytes in
+// psi-engine-wire-vectors.json, so an engine re-vendor that changes them fails
+// here. psiEngineWireVectorsNative.test.ts holds the native addon to the same
+// bytes. Regenerate via generate-psi-engine-wire-vectors.mjs. The resolved
+// intersection and association KATs live elsewhere.
 
 describe("PSI engine wire vectors", () => {
-  let psi: PSILibrary;
+  let psi: PackedEngine;
 
   beforeAll(async () => {
     psi = await PSI();
   });
 
-  test("the WASM engine reproduces the committed known-answer bytes", () => {
-    const server = psi.server!.createFromKey(
-      keyBytes(vectors.serverKeyHex),
-      vectors.revealIntersection,
-    );
-    const client = psi.client!.createFromKey(
-      keyBytes(vectors.clientKeyHex),
-      vectors.revealIntersection,
-    );
-
-    try {
-      const sortingPermutation: number[] = [];
-      const setup = server.createSetupMessage(
-        vectors.createSetupMessage.fpr,
-        vectors.createSetupMessage.numClientInputs,
-        vectors.serverInputs,
-        psi.dataStructure.Raw,
-        sortingPermutation,
+  test("the file pins this build's protocol version and element size", () => {
+    expect(WIRE_VECTORS.protocolVersion).toBe(PROTOCOL_VERSION);
+    expect(WIRE_VECTORS.pointBytes).toBe(PSI_ELEMENT_BYTES);
+    for (const set of [WIRE_VECTORS, WIRE_VECTORS.loneSurrogate]) {
+      expect(set.setupHex.length / 2).toBe(
+        set.serverInputs.length * PSI_ELEMENT_BYTES,
       );
-      expect(toHex(setup.serializeBinary())).toBe(vectors.setupMessageHex);
-      expect(sortingPermutation).toEqual(vectors.sortingPermutation);
-
-      const request = client.createRequest(vectors.clientInputs);
-      expect(toHex(request.serializeBinary())).toBe(vectors.requestHex);
-
-      const response = server.processRequest(request);
-      expect(toHex(response.serializeBinary())).toBe(vectors.responseHex);
-
-      const associationTable = client.getAssociationTable(setup, response);
-      expect(associationTable.map((row) => [...row])).toEqual(
-        vectors.associationTable,
+      expect(set.requestHex.length / 2).toBe(
+        set.clientInputs.length * PSI_ELEMENT_BYTES,
       );
-    } finally {
-      server.delete();
-      client.delete();
+      expect(set.responseHex.length).toBe(set.requestHex.length);
     }
   });
 
-  // Binding parity on well-formed input: the inputs are the replaced strings, and
-  // the expected bytes are the generator's. Where the replacement happens is
-  // pinned by loneSurrogateKeyStringsEndToEnd.test.ts, not here.
-  test("the WASM engine reproduces the committed bytes for the replaced key strings", () => {
-    const loneSurrogate = vectors.loneSurrogate;
-    const server = psi.server!.createFromKey(
-      keyBytes(vectors.serverKeyHex),
-      vectors.revealIntersection,
-    );
-    const client = psi.client!.createFromKey(
-      keyBytes(vectors.clientKeyHex),
-      vectors.revealIntersection,
-    );
+  test("the WASM engine reproduces the committed known-answer bytes", async () => {
+    await expectWireVectorSet(psi, WIRE_VECTORS);
+  });
 
-    try {
-      const sortingPermutation: number[] = [];
-      const setup = server.createSetupMessage(
-        vectors.createSetupMessage.fpr,
-        vectors.createSetupMessage.numClientInputs,
-        loneSurrogate.serverInputs.map(replaceLoneSurrogates),
-        psi.dataStructure.Raw,
-        sortingPermutation,
-      );
-      expect(toHex(setup.serializeBinary())).toBe(
-        loneSurrogate.setupMessageHex,
-      );
-      expect(sortingPermutation).toEqual(loneSurrogate.sortingPermutation);
-
-      const request = client.createRequest(
-        loneSurrogate.clientInputs.map(replaceLoneSurrogates),
-      );
-      expect(toHex(request.serializeBinary())).toBe(loneSurrogate.requestHex);
-
-      const response = server.processRequest(request);
-      expect(toHex(response.serializeBinary())).toBe(loneSurrogate.responseHex);
-
-      const associationTable = client.getAssociationTable(setup, response);
-      expect(associationTable.map((row) => [...row])).toEqual(
-        loneSurrogate.associationTable,
-      );
-    } finally {
-      server.delete();
-      client.delete();
-    }
+  // Binding parity on well-formed input: the inputs are replaced before the
+  // engine, and the expected bytes are the generator's. Where the replacement
+  // happens is pinned by loneSurrogateKeyStringsEndToEnd.test.ts, not here.
+  test("the WASM engine reproduces the committed bytes for the replaced key strings", async () => {
+    await expectWireVectorSet(psi, WIRE_VECTORS.loneSurrogate);
   });
 });

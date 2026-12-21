@@ -8,9 +8,7 @@ import {
 } from "../connection/frameSize";
 import type { PsiElementBounds } from "./singlePassSizing";
 import {
-  countDeclaredPsiElements,
-  PSI_ELEMENT_BYTES,
-  PsiElementScan,
+  psiSetElementCount,
   type PsiMessageKind,
 } from "../connection/psiElementScan";
 import {
@@ -67,7 +65,7 @@ import {
   type RoundGroupingSizeBounds,
 } from "./roundTableParts";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { getLoggerForVerbosity } from "../utils/logger";
 
@@ -250,13 +248,13 @@ export class PSIParticipant {
 
   constructor(
     id: string,
-    library: PSILibrary,
+    library: PackedEngine,
     config: Config,
     // Per-message caps on the encrypted-element count each inbound PSI
     // frame may declare, derived from authenticated session state (the
     // agreed key count and the two exchanged record counts; see
-    // psiElementBounds in singlePassSizing.ts) and enforced at every
-    // deserializeBinary call site below. Required, not defaulted: a
+    // psiElementBounds in singlePassSizing.ts) and enforced before every
+    // partner set reaches the engine below. Required, not defaulted: a
     // fail-open default would silently drop the amplification guard on a
     // caller that forgot it.
     elementBounds: PsiElementBounds,
@@ -359,30 +357,16 @@ export class PSIParticipant {
     this.engine.dispose();
   }
 
-  // Reject a partner-supplied PSI frame that DECLARES more encrypted
-  // elements than allowed, by scanning the protobuf wire format before
-  // handing the bytes to deserializeBinary -- which allocates one heap
-  // object (~211 bytes, measured) per declared repeated entry. Without a
-  // pre-scan, a malicious partner could pack many minimal (~2-byte)
-  // repeated entries within the frame byte cap -- declaring up to
-  // ~frameBytes/2 elements -- and exhaust memory (tens of GiB) inside
-  // deserializeBinary itself, before any post-deserialize count could read
-  // it. The ceiling is the tightest of the authenticated
+  // Reject a partner-supplied PSI set holding more elements than allowed, or
+  // a length that is not a whole number of elements, before any byte of it
+  // reaches the engine. The ceiling is the tightest of the authenticated
   // `keyCount * recordCount` bound (both parties compute it identically
   // from authenticated session state), the absolute
   // {@link MAX_PSI_DECODE_ELEMENTS}, which binds a cascade frame whose
   // partner over-declares its record count, and, for a setup or a request,
-  // which hold the partner's own set, this party's receive ceiling. An element
-  // that is not PSI_ELEMENT_BYTES long is refused as malformed, so a frame's
-  // decode is held to the rate of an honest frame's. The scan
-  // stops as soon as the count exceeds the ceiling, so an over-declared frame
-  // costs O(ceiling), not O(frame); a malformed frame is a clean protocol
-  // abort too. See
-  // connection/psiElementScan.ts.
-  // Returns the count the frame declares, for the progress report on the
-  // operation that follows: the scan stops early only above the ceiling, and
-  // such a frame is rejected here, so the figure returned is the scan's own
-  // count -- exact for a conforming frame, an upper bound otherwise.
+  // which hold the partner's own set, this party's receive ceiling. Returns
+  // the set's element count, for the progress report on the operation that
+  // follows.
   private assertInboundElementBound(
     kind: PsiMessageKind,
     bytes: Uint8Array,
@@ -390,7 +374,7 @@ export class PSIParticipant {
   ): number {
     const ceiling = this.inboundElementCeiling(kind, authenticatedBound);
     return this.assertScanWithinCeiling(kind, ceiling, () =>
-      countDeclaredPsiElements(bytes, kind, ceiling, PSI_ELEMENT_BYTES),
+      psiSetElementCount(bytes.byteLength),
     );
   }
 
@@ -406,13 +390,13 @@ export class PSIParticipant {
   }
 
   // The refusals of a frame `scan` cannot read or finds declaring more than
-  // `ceiling` elements, the latter passed through `overCeiling`; returns the
-  // count it found otherwise.
+  // `ceiling` elements, each passed through `markRefusal`; returns the count
+  // it found otherwise.
   private assertScanWithinCeiling(
     kind: PsiMessageKind,
     ceiling: number,
     scan: () => number,
-    overCeiling: (
+    markRefusal: (
       refusal: PartnerProtocolRefusalError,
     ) => PartnerProtocolRefusalError = (refusal) => refusal,
   ): number {
@@ -420,12 +404,14 @@ export class PSIParticipant {
     try {
       declared = scan();
     } catch {
-      throw new PartnerProtocolRefusalError(
-        `${this.id} protocol error: malformed inbound PSI ${kind} frame`,
+      throw markRefusal(
+        new PartnerProtocolRefusalError(
+          `${this.id} protocol error: malformed inbound PSI ${kind} frame`,
+        ),
       );
     }
     if (declared > ceiling)
-      throw overCeiling(
+      throw markRefusal(
         new PartnerProtocolRefusalError(
           `${this.id} protocol error: inbound PSI ${kind} declares more than ` +
             `${ceiling} encrypted element(s)`,
@@ -461,13 +447,7 @@ export class PSIParticipant {
     const elements = this.assertScanWithinCeiling(
       "response",
       request.elements,
-      () =>
-        countDeclaredPsiElements(
-          responseBytes,
-          "response",
-          request.elements,
-          PSI_ELEMENT_BYTES,
-        ),
+      () => psiSetElementCount(responseBytes.byteLength),
       asResponseLengthRefusal,
     );
     if (elements !== request.elements)
@@ -495,7 +475,7 @@ export class PSIParticipant {
       this.setCeilings.local,
     );
     return this.assertScanWithinCeiling(kind, ceiling, () =>
-      countDeclaredPsiElements(bytes, kind, ceiling, PSI_ELEMENT_BYTES),
+      psiSetElementCount(bytes.byteLength),
     );
   }
 
@@ -583,9 +563,9 @@ export class PSIParticipant {
 
   // Receive the partner's setup in its parts and hand each part to the engine
   // as it arrives, so the setup is never joined: each part is checked as
-  // receivePsiSetInPieces checks it and element-scanned before it reaches the
-  // engine, so the engine never holds more elements than the scan admits, and
-  // the setup completes only once its last part has passed both.
+  // receivePsiSetInPieces checks it, and the set's length, declared before
+  // its first part, is held to the element bound before any part reaches the
+  // engine.
   private async receiveServerSetupPieces(
     conn: MessageConnection,
     maxSetBytes: PsiSetByteLimit | undefined,
@@ -595,7 +575,7 @@ export class PSIParticipant {
       "serverSetup",
       this.elementBounds.setup,
     );
-    let scan: PsiElementScan | undefined;
+    let elements: number | undefined;
     let bytes = 0;
     await receivePsiSetInPieces(
       conn,
@@ -607,28 +587,18 @@ export class PSIParticipant {
       limits.capacity,
       async (piece, setBytes) => {
         bytes = setBytes;
-        const setupScan = (scan ??= new PsiElementScan(
-          "serverSetup",
-          ceiling,
-          setBytes,
-          PSI_ELEMENT_BYTES,
-        ));
-        this.assertScanWithinCeiling("serverSetup", ceiling, () =>
-          setupScan.add(piece),
+        elements ??= this.assertScanWithinCeiling("serverSetup", ceiling, () =>
+          psiSetElementCount(setBytes),
         );
         await decodePsiBinaryFrame(this.id, "serverSetup", () =>
           this.engine.receiveServerSetupPiece(piece),
         );
       },
     );
-    if (scan === undefined)
+    if (elements === undefined)
       throw new InternalConsistencyError(
         `${this.id}: a PSI setup was received with no part`,
       );
-    const completedScan = scan;
-    const elements = this.assertScanWithinCeiling("serverSetup", ceiling, () =>
-      completedScan.end(),
-    );
     await decodePsiBinaryFrame(this.id, "serverSetup", () =>
       this.engine.completeServerSetup(),
     );
@@ -775,11 +745,7 @@ export class PSIParticipant {
     );
     this.sentRequest = {
       bytes: request.byteLength,
-      elements: countDeclaredPsiElements(
-        request,
-        "request",
-        Number.MAX_SAFE_INTEGER,
-      ),
+      elements: psiSetElementCount(request.byteLength),
     };
     return request;
   }

@@ -394,7 +394,7 @@ test("the built-in default terms link the records their keys relate", async () =
   expect(matchedPairs(anchor)).toEqual(expected);
   expect(matchedPairs(counterpart)).toEqual(expected);
   expect(anchor.audit?.record.resultSize).toBe(defaultKeys.length);
-});
+}, 30_000);
 
 test("the built-in default terms run with both parties deduplicating", async () => {
   // The shipped key set declares candidate sets of its own -- its split and
@@ -422,7 +422,7 @@ test("the built-in default terms run with both parties deduplicating", async () 
       partnerRows: [partner],
     })),
   );
-});
+}, 30_000);
 
 // The same pairs one key at a time. Under the whole cascade a pair built for a
 // broad key is also related by the narrower keys the set declares beside it, so

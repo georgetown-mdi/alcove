@@ -6,18 +6,21 @@ import PSI from "@openmined/psi.js";
 
 import {
   ShardedPsiDriver,
+  joinedParts,
   mergeAssociationChunks,
+  sortedSetup,
 } from "./shardedPsiWasmBench";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import { chunkRanges } from "../../src/psi/psiChunks";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
 import {
-  chunkRanges,
-  concatChunkElements,
-  mergeSetupChunks,
-  serializeRequest,
-  serializeResponse,
-  serializeSetup,
-} from "../../src/psi/psiChunks";
+  maskedSet,
+  reMaskedSet,
+  referenceAssociationTable,
+  referenceSetup,
+} from "../utils/packedPsiReference";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 // The invariant the worker-sharding evaluation rests on: splitting a value set
 // across engines built from the same key and reassembling the shard outputs
@@ -29,18 +32,8 @@ import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
 // its own identity check on every configuration; this pins the rules without
 // spawning a worker.
 
-const REVEAL_INTERSECTION = true;
-const FALSE_POSITIVE_RATE = 0.0;
-const CLIENT_INPUT_COUNT = -1;
-
-const keyBytes = (fill: number): Uint8Array => {
-  const key = new Uint8Array(32).fill(fill);
-  key[0] = 0x00;
-  return key;
-};
-
-const SERVER_KEY = keyBytes(0x11);
-const CLIENT_KEY = keyBytes(0x22);
+const SERVER_KEY = psiTestKey(0x11);
+const CLIENT_KEY = psiTestKey(0x22);
 
 const SERVER_VALUES = Array.from(
   { length: 27 },
@@ -56,163 +49,86 @@ const CLIENT_VALUES = [
 const SHARD_COUNTS = [1, 2, 3, 5];
 
 describe("sharded PSI masking reassembly", () => {
-  let psi: PSILibrary;
+  let psi: PackedEngine;
 
   beforeAll(async () => {
     psi = await PSI();
   });
 
-  const withEngines = <T>(
-    use: (
-      server: ReturnType<NonNullable<PSILibrary["server"]>["createFromKey"]>,
-      client: ReturnType<NonNullable<PSILibrary["client"]>["createFromKey"]>,
-    ) => T,
-  ): T => {
-    const server = psi.server!.createFromKey(SERVER_KEY, REVEAL_INTERSECTION);
-    const client = psi.client!.createFromKey(CLIENT_KEY, REVEAL_INTERSECTION);
-    try {
-      return use(server, client);
-    } finally {
-      server.delete();
-      client.delete();
-    }
-  };
+  const pointsIn = (
+    points: Uint8Array,
+    range: { start: number; end: number },
+  ): Uint8Array =>
+    points.subarray(
+      range.start * PSI_ELEMENT_BYTES,
+      range.end * PSI_ELEMENT_BYTES,
+    );
 
   test.each(SHARD_COUNTS)(
     "a %i-way split reproduces the whole round byte for byte",
     (shardCount) => {
-      withEngines((server, client) => {
-        const wholePermutation: number[] = [];
-        const wholeSetup = server.createSetupMessage(
-          FALSE_POSITIVE_RATE,
-          CLIENT_INPUT_COUNT,
-          SERVER_VALUES,
-          psi.dataStructure.Raw,
-          wholePermutation,
-        );
-        const wholeRequest = client.createRequest(CLIENT_VALUES);
-        const wholeResponse = server.processRequest(wholeRequest);
-        const wholeTable = client.getAssociationTable(
-          wholeSetup,
-          wholeResponse,
-        );
-
-        const serverRanges = chunkRanges(SERVER_VALUES.length, shardCount);
-        const mergedSetup = mergeSetupChunks(
-          serverRanges.map((range) => {
-            const permutation: number[] = [];
-            const setup = server.createSetupMessage(
-              FALSE_POSITIVE_RATE,
-              CLIENT_INPUT_COUNT,
-              SERVER_VALUES.slice(range.start, range.end),
-              psi.dataStructure.Raw,
-              permutation,
-            );
-            return {
-              start: range.start,
-              elements: setup.getRaw()!.getEncryptedElementsList_asU8(),
-              permutation,
-            };
-          }),
-        );
-        expect(serializeSetup(psi, mergedSetup.elements)).toEqual(
-          wholeSetup.serializeBinary(),
-        );
-        expect(mergedSetup.permutation).toEqual(wholePermutation);
-
-        const clientRanges = chunkRanges(CLIENT_VALUES.length, shardCount);
-        const mergedRequest = concatChunkElements(
-          clientRanges.map((range) =>
-            client
-              .createRequest(CLIENT_VALUES.slice(range.start, range.end))
-              .getEncryptedElementsList_asU8(),
-          ),
-        );
-        expect(
-          serializeRequest(psi, mergedRequest, REVEAL_INTERSECTION),
-        ).toEqual(wholeRequest.serializeBinary());
-
-        const mergedResponse = concatChunkElements(
-          clientRanges.map((range) =>
-            server
-              .processRequest(
-                psi.request.deserializeBinary(
-                  serializeRequest(
-                    psi,
-                    mergedRequest.slice(range.start, range.end),
-                    REVEAL_INTERSECTION,
-                  ),
-                ),
-              )
-              .getEncryptedElementsList_asU8(),
-          ),
-        );
-        expect(serializeResponse(psi, mergedResponse)).toEqual(
-          wholeResponse.serializeBinary(),
-        );
-
-        const mergedTable = mergeAssociationChunks(
-          clientRanges.map((range) => {
-            const table = client.getAssociationTable(
-              wholeSetup,
-              psi.response.deserializeBinary(
-                serializeResponse(
-                  psi,
-                  mergedResponse.slice(range.start, range.end),
-                ),
-              ),
-            );
-            return {
-              start: range.start,
-              localIndices: table[0]!,
-              partnerIndices: table[1]!,
-            };
-          }),
-        );
-        expect(mergedTable).toEqual([wholeTable[0], wholeTable[1]]);
-      });
-    },
-  );
-
-  test("a repeated value keeps the bytes but not the engine's tie order", () => {
-    const repeated = ["one", "two", "one", "three", "two", "one"];
-    withEngines((server) => {
-      const wholePermutation: number[] = [];
-      const wholeSetup = server.createSetupMessage(
-        FALSE_POSITIVE_RATE,
-        CLIENT_INPUT_COUNT,
-        repeated,
-        psi.dataStructure.Raw,
-        wholePermutation,
+      const wholeSetup = referenceSetup(psi, SERVER_KEY, SERVER_VALUES);
+      const wholeRequest = maskedSet(psi, CLIENT_KEY, CLIENT_VALUES);
+      const wholeResponse = reMaskedSet(psi, SERVER_KEY, wholeRequest);
+      const wholeTable = referenceAssociationTable(
+        psi,
+        CLIENT_KEY,
+        wholeSetup.setup,
+        wholeResponse,
       );
-      const merged = mergeSetupChunks(
-        chunkRanges(repeated.length, 3).map((range) => {
-          const permutation: number[] = [];
-          const setup = server.createSetupMessage(
-            FALSE_POSITIVE_RATE,
-            CLIENT_INPUT_COUNT,
-            repeated.slice(range.start, range.end),
-            psi.dataStructure.Raw,
-            permutation,
+
+      const serverRanges = chunkRanges(SERVER_VALUES.length, shardCount);
+      const mergedSetup = sortedSetup(
+        psi,
+        joinedParts(
+          serverRanges.map((range) =>
+            maskedSet(
+              psi,
+              SERVER_KEY,
+              SERVER_VALUES.slice(range.start, range.end),
+            ),
+          ),
+        ),
+      );
+      expect(mergedSetup).toEqual(wholeSetup);
+
+      const clientRanges = chunkRanges(CLIENT_VALUES.length, shardCount);
+      const mergedRequest = joinedParts(
+        clientRanges.map((range) =>
+          maskedSet(
+            psi,
+            CLIENT_KEY,
+            CLIENT_VALUES.slice(range.start, range.end),
+          ),
+        ),
+      );
+      expect(mergedRequest).toEqual(wholeRequest);
+
+      const mergedResponse = joinedParts(
+        clientRanges.map((range) =>
+          reMaskedSet(psi, SERVER_KEY, pointsIn(mergedRequest, range)),
+        ),
+      );
+      expect(mergedResponse).toEqual(wholeResponse);
+
+      const mergedTable = mergeAssociationChunks(
+        clientRanges.map((range) => {
+          const table = referenceAssociationTable(
+            psi,
+            CLIENT_KEY,
+            wholeSetup.setup,
+            pointsIn(mergedResponse, range),
           );
           return {
             start: range.start,
-            elements: setup.getRaw()!.getEncryptedElementsList_asU8(),
-            permutation,
+            localIndices: table[0],
+            partnerIndices: table[1],
           };
         }),
       );
-      expect(serializeSetup(psi, merged.elements)).toEqual(
-        wholeSetup.serializeBinary(),
-      );
-      // Each position still names an input holding the value that position
-      // masks, which is all a merge can promise where the engine's sort breaks
-      // ties by its own internal order.
-      expect(merged.permutation.map((input) => repeated[input])).toEqual(
-        wholePermutation.map((input) => repeated[input]),
-      );
-    });
-  });
+      expect(mergedTable).toEqual(wholeTable);
+    },
+  );
 
   test("the split covers every input exactly once", () => {
     for (const shardCount of SHARD_COUNTS) {
@@ -260,7 +176,7 @@ describe("sharded PSI driver", () => {
              parentPort.postMessage({
                id: request.id,
                ok: true,
-               result: { elements: [] },
+               result: { elements: new Uint8Array(0) },
              }),
            20,
          );
@@ -271,8 +187,10 @@ describe("sharded PSI driver", () => {
       await expect(driver.maskClientValues(["two"])).rejects.toThrow(
         "one operation at a time",
       );
-      await expect(first).resolves.toEqual([]);
-      await expect(driver.maskClientValues(["three"])).resolves.toEqual([]);
+      await expect(first).resolves.toEqual(new Uint8Array(0));
+      await expect(driver.maskClientValues(["three"])).resolves.toEqual(
+        new Uint8Array(0),
+      );
     } finally {
       await driver.dispose();
     }

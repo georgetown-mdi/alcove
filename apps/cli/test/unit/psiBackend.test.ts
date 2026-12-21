@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { describe, expect, test, vi } from "vitest";
 
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import {
   isNativeUnavailable,
@@ -102,8 +102,8 @@ describe("isNativeUnavailable", () => {
 // The PSI worker loads the library the host's memory check charged, never the
 // one a fallback would pick.
 describe("loadNamedCliPsiBackend", () => {
-  const nativeLibrary = { name: "native" } as unknown as PSILibrary;
-  const wasmLibrary = { name: "wasm" } as unknown as PSILibrary;
+  const nativeLibrary = { name: "native" } as unknown as PackedEngine;
+  const wasmLibrary = { name: "wasm" } as unknown as PackedEngine;
 
   test("returns the library of the backend it is asked for", async () => {
     const loaders = {

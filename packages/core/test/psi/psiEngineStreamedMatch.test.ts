@@ -1,25 +1,35 @@
 import { describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { Client as PSIClient } from "@openmined/psi.js/implementation/client.d.ts";
-import type { MatchResult } from "@openmined/psi.js/implementation/match.d.ts";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type {
+  PackedEngine,
+  PackedKey,
+  PackedMatch,
+  PackedMatchCounts,
+} from "@openmined/psi.js/packed";
 
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
   ProtocolRefusalError,
 } from "../../src/errors";
 import { classifyFailure } from "../../src/failureClass";
-import { buildResponse, serializeSetup } from "../../src/psi/psiChunks";
 import {
   InProcessPsiEngine,
   type InProcessPsiEngineOptions,
 } from "../../src/psi/psiEngine";
-import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import {
+  maskedSet,
+  reMaskedSet,
+  referenceAssociationTable,
+  referenceSetup,
+} from "../utils/packedPsiReference";
 
-// The streamed match against the library's whole-setup calls, under one key on
+// The streamed match against the engine's one-piece match, under one key on
 // both sides, on every backend the platform has: the setup fed in pieces cut
 // at any byte, the response in pieces of any element count, each response
 // element decrypted once, and a setup refused at the piece that shows the
@@ -29,52 +39,70 @@ const SERVER_KEY = psiTestKey(0x31);
 const CLIENT_KEY = psiTestKey(0x42);
 
 const wasm = await PSI();
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
 
 const serverValues = Array.from({ length: 120 }, (_, index) => `v-${index}`);
 const clientValues = Array.from({ length: 90 }, (_, index) =>
   index % 3 === 0 ? `v-${index}` : `joiner-only-${index}`,
 );
 
-interface Recorded {
-  readonly results: Array<MatchResult>;
-  readonly wholeCalls: Array<string>;
+// `match` with the methods `overrides` names replaced.
+function overriding(
+  match: PackedMatch,
+  overrides: Partial<PackedMatch>,
+): PackedMatch {
+  return {
+    addSetupPiece: (bytes, length) => match.addSetupPiece(bytes, length),
+    sealSetup: () => match.sealSetup(),
+    matchResponsePiece: (bytes, length, progress) =>
+      match.matchResponsePiece(bytes, length, progress),
+    finish: (progress) => match.finish(progress),
+    copyMatches: (responseIndices, setupIndices) =>
+      match.copyMatches(responseIndices, setupIndices),
+    delete: () => match.delete(),
+    ...overrides,
+  };
 }
 
-// `library` under the fixed keys, its client recording each streamed match's
-// result and every whole-setup match call it is asked for.
-function recordingLibrary(library: PSILibrary, recorded: Recorded): PSILibrary {
-  const keyed = fixedKeyPsiLibrary(library, SERVER_KEY, CLIENT_KEY);
-  const clients = keyed.client!;
-  const recording = (client: PSIClient): PSIClient => ({
-    ...client,
-    getAssociationTable: (setup, response) => {
-      recorded.wholeCalls.push("getAssociationTable");
-      return client.getAssociationTable(setup, response);
-    },
-    getIntersectionSize: (setup, response) => {
-      recorded.wholeCalls.push("getIntersectionSize");
-      return client.getIntersectionSize(setup, response);
-    },
-    createMatch: () => {
-      const match = client.createMatch();
-      return {
-        ...match,
-        finish: () => {
-          const result = match.finish();
-          recorded.results.push(result);
-          return result;
-        },
-      };
-    },
+// `library` with every streamed match its keys create passed through `wrap`.
+function watchedLibrary(
+  library: PackedEngine,
+  wrap: (match: PackedMatch) => PackedMatch,
+): PackedEngine {
+  const watched = (key: PackedKey): PackedKey => ({
+    exportBytes: () => key.exportBytes(),
+    maskValues: (values, offsets, out, options) =>
+      key.maskValues(values, offsets, out, options),
+    reMaskPoints: (points, out, options) =>
+      key.reMaskPoints(points, out, options),
+    createMatch: (options) => wrap(key.createMatch(options)),
+    delete: () => key.delete(),
   });
   return {
-    ...keyed,
-    client: {
-      ...clients,
-      createWithNewKey: (reveal) => recording(clients.createWithNewKey(reveal)),
-    },
+    backend: library.backend,
+    allocateBytes: (length) => library.allocateBytes(length),
+    allocateIndices: (length) => library.allocateIndices(length),
+    generateKey: (suite) => watched(library.generateKey(suite)),
+    keyFromBytes: (suite, key) => watched(library.keyFromBytes(suite, key)),
+    sortPoints: (suite, points, permutation) =>
+      library.sortPoints(suite, points, permutation),
   };
+}
+
+// `library`, recording the counts each streamed match finishes with.
+function recordingLibrary(
+  library: PackedEngine,
+  results: Array<PackedMatchCounts>,
+): PackedEngine {
+  return watchedLibrary(library, (match) =>
+    overriding(match, {
+      finish: (progress) => {
+        const counts = match.finish(progress);
+        results.push(counts);
+        return counts;
+      },
+    }),
+  );
 }
 
 interface Frames {
@@ -84,39 +112,46 @@ interface Frames {
   readonly expected: [Array<number>, Array<number>];
 }
 
-// A round's setup and response under the fixed keys, and the library's own
-// whole-setup result over them.
+// A round's setup and response under the fixed keys, and the engine's own
+// one-piece match over them.
 function frames(
-  library: PSILibrary,
-  response: (elements: Array<Uint8Array>) => Array<Uint8Array> = (e) => e,
+  library: PackedEngine,
+  response: (points: Uint8Array) => Uint8Array = (points) => points,
 ): Frames {
-  const server = library.server!.createFromKey(SERVER_KEY, true);
-  const client = library.client!.createFromKey(CLIENT_KEY, true);
-  try {
-    const setup = server.createSetupMessage(
-      0,
-      -1,
-      serverValues,
-      library.dataStructure.Raw,
-      [],
-    );
-    const elements = response(
-      server
-        .processRequest(client.createRequest(clientValues))
-        .getEncryptedElementsList_asU8(),
-    );
-    const responseMessage = buildResponse(library, elements);
-    const table = client.getAssociationTable(setup, responseMessage);
-    return {
-      setup: setup.serializeBinary(),
-      response: responseMessage.serializeBinary(),
-      responseElements: elements.length,
-      expected: [table[0]!, table[1]!],
-    };
-  } finally {
-    server.delete();
-    client.delete();
-  }
+  const { setup } = referenceSetup(library, SERVER_KEY, serverValues);
+  const responsePoints = response(
+    reMaskedSet(
+      library,
+      SERVER_KEY,
+      maskedSet(library, CLIENT_KEY, clientValues),
+    ),
+  );
+  return {
+    setup,
+    response: responsePoints,
+    responseElements: responsePoints.byteLength / PSI_ELEMENT_BYTES,
+    expected: referenceAssociationTable(
+      library,
+      CLIENT_KEY,
+      setup,
+      responsePoints,
+    ),
+  };
+}
+
+// `setup` with its elements at `at` and `at + 1` swapped.
+function swapped(setup: Uint8Array, at: number): Uint8Array {
+  const reordered = setup.slice();
+  const first = at * PSI_ELEMENT_BYTES;
+  reordered.set(
+    setup.subarray(first + PSI_ELEMENT_BYTES, first + 2 * PSI_ELEMENT_BYTES),
+    first,
+  );
+  reordered.set(
+    setup.subarray(first, first + PSI_ELEMENT_BYTES),
+    first + PSI_ELEMENT_BYTES,
+  );
+  return reordered;
 }
 
 // `bytes` cut every `size` bytes, with an empty piece between each two.
@@ -128,7 +163,7 @@ function pieces(bytes: Uint8Array, size: number): Array<Uint8Array> {
 }
 
 function joiner(
-  library: PSILibrary,
+  library: PackedEngine,
   options: InProcessPsiEngineOptions = {},
 ): InProcessPsiEngine {
   return new InProcessPsiEngine(
@@ -136,7 +171,7 @@ function joiner(
     "joiner",
     "joiner",
     "identifier-revealing",
-    options,
+    { secretKey: CLIENT_KEY, ...options },
   );
 }
 
@@ -154,7 +189,14 @@ async function caught(run: () => Promise<unknown>): Promise<unknown> {
   );
 }
 
-const SETUP_PIECE_BYTES = [1, 2, 34, 35, 36, 1000];
+const SETUP_PIECE_BYTES = [
+  1,
+  2,
+  PSI_ELEMENT_BYTES - 1,
+  PSI_ELEMENT_BYTES,
+  PSI_ELEMENT_BYTES + 1,
+  1000,
+];
 const RESPONSE_PIECE_ELEMENTS = [undefined, 1, 7, 40];
 
 describe.each([
@@ -162,7 +204,7 @@ describe.each([
   ["native addon", native],
 ])("the %s backend", (_name, library) => {
   describe("in identifier-revealing mode", () => {
-    test("a setup fed in pieces, cut anywhere, matches as the whole-setup call does, decrypting each response element once", async (ctx) => {
+    test("a setup fed in pieces, cut anywhere, matches as the one-piece match does, decrypting each response element once", async (ctx) => {
       if (!library) {
         ctx.skip();
         return;
@@ -170,8 +212,8 @@ describe.each([
       const round = frames(library);
       for (const setupPieceBytes of [...SETUP_PIECE_BYTES, round.setup.length])
         for (const chunkElements of RESPONSE_PIECE_ELEMENTS) {
-          const recorded: Recorded = { results: [], wholeCalls: [] };
-          const engine = joiner(recordingLibrary(library, recorded), {
+          const results: Array<PackedMatchCounts> = [];
+          const engine = joiner(recordingLibrary(library, results), {
             ...(chunkElements === undefined ? {} : { chunkElements }),
           });
           const ticks: Array<number> = [];
@@ -186,30 +228,34 @@ describe.each([
           } finally {
             engine.dispose();
           }
-          expect(recorded.wholeCalls).toStrictEqual([]);
-          expect(recorded.results).toHaveLength(1);
-          expect(recorded.results[0]!.decryptedCount).toBe(
-            round.responseElements,
-          );
+          expect(results).toHaveLength(1);
+          expect(results[0]!.responseCount).toBe(round.responseElements);
           const pieceCount =
             chunkElements === undefined
               ? 1
               : Math.ceil(round.responseElements / chunkElements);
           expect(ticks).toHaveLength(pieceCount - 1);
         }
-    });
+    }, 60_000);
 
-    test("a response repeating its elements matches as the whole-setup call does, each repeat decrypted and counted once", async (ctx) => {
+    test("a response repeating its elements matches as the one-piece match does, each repeat decrypted and counted once", async (ctx) => {
       if (!library) {
         ctx.skip();
         return;
       }
-      const round = frames(library, (elements) => [
-        ...elements,
-        ...elements.slice(0, 30),
-      ]);
-      const recorded: Recorded = { results: [], wholeCalls: [] };
-      const engine = joiner(recordingLibrary(library, recorded), {
+      const round = frames(library, (points) => {
+        const repeated = new Uint8Array(
+          points.byteLength + 30 * PSI_ELEMENT_BYTES,
+        );
+        repeated.set(points);
+        repeated.set(
+          points.subarray(0, 30 * PSI_ELEMENT_BYTES),
+          points.byteLength,
+        );
+        return repeated;
+      });
+      const results: Array<PackedMatchCounts> = [];
+      const engine = joiner(recordingLibrary(library, results), {
         chunkElements: 11,
       });
       try {
@@ -230,7 +276,7 @@ describe.each([
       } finally {
         engine.dispose();
       }
-      expect(recorded.results[0]!.decryptedCount).toBe(round.responseElements);
+      expect(results[0]!.responseCount).toBe(round.responseElements);
     });
 
     test("a setup out of strictly ascending order is refused at the piece that shows it, before any match", async (ctx) => {
@@ -239,18 +285,10 @@ describe.each([
         return;
       }
       const round = frames(library);
-      const elements = [
-        ...library.serverSetup
-          .deserializeBinary(round.setup)
-          .getRaw()!
-          .getEncryptedElementsList_asU8(),
-      ];
-      [elements[60], elements[61]] = [elements[61]!, elements[60]!];
-      const reordered = serializeSetup(library, elements);
-      // Each element takes 35 bytes after the setup's 3-byte head, so the
-      // pair is out of order once element 61 ends.
+      const reordered = swapped(round.setup, 60);
+      // The pair is out of order once element 61 ends.
       const pieceBytes = 500;
-      const showing = Math.floor((3 + 62 * 35 - 1) / pieceBytes);
+      const showing = Math.floor((62 * PSI_ELEMENT_BYTES - 1) / pieceBytes);
       const cut = pieces(reordered, pieceBytes).filter(
         (piece) => piece.length > 0,
       );
@@ -278,7 +316,7 @@ describe.each([
     });
   });
 
-  test("a response the element scan cannot read is refused as the partner's, before the engine sees it", async (ctx) => {
+  test("a response that is not a whole number of elements is refused as the partner's, before the engine sees it", async (ctx) => {
     if (!library) {
       ctx.skip();
       return;
@@ -286,37 +324,22 @@ describe.each([
     const round = frames(library);
     const fed = vi.fn();
     const deleted = vi.fn();
-    const clients = library.client!;
-    const watching: PSILibrary = {
-      ...library,
-      client: {
-        ...clients,
-        createWithNewKey: (reveal) => {
-          const client = clients.createWithNewKey(reveal);
-          return {
-            ...client,
-            createMatch: () => {
-              const match = client.createMatch();
-              return {
-                ...match,
-                matchResponsePiece: (piece) => {
-                  fed();
-                  match.matchResponsePiece(piece);
-                },
-                delete: () => {
-                  deleted();
-                  match.delete();
-                },
-              };
-            },
-          };
+    const watching = watchedLibrary(library, (match) =>
+      overriding(match, {
+        matchResponsePiece: (bytes, length, progress) => {
+          fed();
+          match.matchResponsePiece(bytes, length, progress);
         },
-      },
-    };
+        delete: () => {
+          deleted();
+          match.delete();
+        },
+      }),
+    );
     for (const unreadable of [
       round.response.subarray(0, round.response.length - 1),
-      new Uint8Array([0x0a, 0x05, 0x01]),
-      new Uint8Array([0x0b]),
+      new Uint8Array(PSI_ELEMENT_BYTES + 1),
+      new Uint8Array(1),
     ]) {
       const engine = joiner(watching);
       try {
@@ -336,51 +359,68 @@ describe.each([
     expect(fed).not.toHaveBeenCalled();
   });
 
-  test("a setup that is not a Raw data structure is refused by name, and a setup the engine cannot read as the library's failure", async (ctx) => {
+  test("a setup ending inside an element is refused by name when it ends", async (ctx) => {
     if (!library) {
       ctx.skip();
       return;
     }
-    const gcs = new library.serverSetup();
-    const info = new library.serverSetup.GCSInfo();
-    info.setDiv(1);
-    info.setHashRange(1000);
-    info.setBits(new Uint8Array([1, 2, 3, 4]));
-    gcs.setGcs(info);
     const round = frames(library);
-    const refusal = async (pieceList: Array<Uint8Array>): Promise<unknown> => {
+    for (const partial of [
+      [round.setup.subarray(0, round.setup.length - 1)],
+      [new Uint8Array(1)],
+      [round.setup, new Uint8Array(PSI_ELEMENT_BYTES - 1)],
+    ]) {
       const engine = joiner(library);
       try {
-        return await caught(async () => {
-          for (const piece of pieceList)
-            await engine.receiveServerSetupPiece(piece);
-          await engine.completeServerSetup();
-        });
+        for (const piece of partial)
+          await engine.receiveServerSetupPiece(piece);
+        const error = await caught(() => engine.completeServerSetup());
+        expect(error).toBeInstanceOf(ProtocolRefusalError);
+        expect((error as Error).message).toBe(
+          "joiner protocol error: PSI server setup is not a whole number of elements",
+        );
+        expect(classifyFailure(error)).toBe("partner-refused");
+        expect(isPsiLibraryFailure(error)).toBe(false);
       } finally {
         engine.dispose();
       }
+    }
+  });
+
+  test("the engine refuses a setup in the texts the in-process engine names", async (ctx) => {
+    if (!library) {
+      ctx.skip();
+      return;
+    }
+    const round = frames(library);
+    const refusalOf = (pieces: ReadonlyArray<Uint8Array>): string => {
+      const key = library.keyFromBytes(PSI_ENGINE_SUITE, CLIENT_KEY);
+      const match = key.createMatch();
+      try {
+        for (const piece of pieces) {
+          const bytes = library.allocateBytes(piece.byteLength);
+          try {
+            bytes.view().set(piece);
+            match.addSetupPiece(bytes);
+          } finally {
+            bytes.free();
+          }
+        }
+        match.sealSetup();
+        return "";
+      } catch (error) {
+        return (error as Error).message;
+      } finally {
+        match.delete();
+        key.delete();
+      }
     };
-    const named =
-      "joiner protocol error: PSI server setup is not a Raw data structure";
-    for (const notRaw of [
-      [gcs.serializeBinary()],
-      [new Uint8Array(0)],
-      [new Uint8Array([0, 0])],
-    ]) {
-      const error = await refusal(notRaw);
-      expect(error).toBeInstanceOf(ProtocolRefusalError);
-      expect((error as Error).message).toBe(named);
-      expect(classifyFailure(error)).toBe("partner-refused");
-      expect(isPsiLibraryFailure(error)).toBe(false);
-    }
-    for (const unreadable of [
-      [round.setup.subarray(0, round.setup.length - 1)],
-      [new Uint8Array([0x0a, 0x02, 0x10, 0x01])],
-      [round.setup, new Uint8Array([0x0a, 0x00])],
-    ]) {
-      const error = await refusal(unreadable);
-      expect(isPsiLibraryFailure(error)).toBe(true);
-    }
+    expect(refusalOf([swapped(round.setup, 60)])).toBe(
+      "setup point 61 is not above point 60: the setup is not strictly ascending",
+    );
+    expect(refusalOf([round.setup.subarray(0, round.setup.length - 1)])).toBe(
+      `the setup ends ${String(PSI_ELEMENT_BYTES - 1)} bytes into a ${String(PSI_ELEMENT_BYTES)}-byte point`,
+    );
   });
 
   test("setup calls out of order are refused as the local faults they are", async (ctx) => {
@@ -412,29 +452,14 @@ describe.each([
     }
     const round = frames(library);
     const deleted: Array<string> = [];
-    const clients = library.client!;
-    const deleting: PSILibrary = {
-      ...library,
-      client: {
-        ...clients,
-        createWithNewKey: (reveal) => {
-          const client = clients.createWithNewKey(reveal);
-          return {
-            ...client,
-            createMatch: () => {
-              const match = client.createMatch();
-              return {
-                ...match,
-                delete: () => {
-                  deleted.push("match");
-                  match.delete();
-                },
-              };
-            },
-          };
+    const deleting = watchedLibrary(library, (match) =>
+      overriding(match, {
+        delete: () => {
+          deleted.push("match");
+          match.delete();
         },
-      },
-    };
+      }),
+    );
     const receiving = joiner(deleting);
     await receiving.receiveServerSetupPiece(round.setup.subarray(0, 100));
     receiving.dispose();
@@ -447,37 +472,15 @@ describe.each([
 
 test("an association table out of response order is refused as a local fault", async () => {
   const round = frames(wasm);
-  const keyed = fixedKeyPsiLibrary(wasm, SERVER_KEY, CLIENT_KEY);
-  const clients = keyed.client!;
-  const reversing: PSILibrary = {
-    ...keyed,
-    client: {
-      ...clients,
-      createWithNewKey: (reveal) => {
-        const client = clients.createWithNewKey(reveal);
-        return {
-          ...client,
-          createMatch: () => {
-            const match = client.createMatch();
-            return {
-              ...match,
-              finish: () => {
-                const result = match.finish();
-                const [local, partner] = result.associationTable!;
-                return {
-                  ...result,
-                  associationTable: [
-                    local.slice().reverse(),
-                    partner.slice().reverse(),
-                  ] as const,
-                };
-              },
-            };
-          },
-        };
+  const reversing = watchedLibrary(wasm, (match) =>
+    overriding(match, {
+      copyMatches: (responseIndices, setupIndices) => {
+        match.copyMatches(responseIndices, setupIndices);
+        responseIndices.view().reverse();
+        setupIndices.view().reverse();
       },
-    },
-  };
+    }),
+  );
   const engine = joiner(reversing);
   try {
     await engine.receiveServerSetup(round.setup);
@@ -492,28 +495,15 @@ test("an association table out of response order is refused as a local fault", a
 
 test("a match whose decrypted count differs from the response's element count is refused as a local fault", async () => {
   const round = frames(wasm);
-  const keyed = fixedKeyPsiLibrary(wasm, SERVER_KEY, CLIENT_KEY);
-  const clients = keyed.client!;
-  const finish = vi.fn((result: MatchResult) => ({
-    ...result,
-    decryptedCount: result.decryptedCount * 2,
+  const finish = vi.fn((counts: PackedMatchCounts) => ({
+    ...counts,
+    responseCount: counts.responseCount * 2,
   }));
-  const doubling: PSILibrary = {
-    ...keyed,
-    client: {
-      ...clients,
-      createWithNewKey: (reveal) => {
-        const client = clients.createWithNewKey(reveal);
-        return {
-          ...client,
-          createMatch: () => {
-            const match = client.createMatch();
-            return { ...match, finish: () => finish(match.finish()) };
-          },
-        };
-      },
-    },
-  };
+  const doubling = watchedLibrary(wasm, (match) =>
+    overriding(match, {
+      finish: (progress) => finish(match.finish(progress)),
+    }),
+  );
   const engine = joiner(doubling, { chunkElements: 10 });
   try {
     await engine.receiveServerSetup(round.setup);

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
@@ -14,7 +15,6 @@ import {
   HeldPermutation,
   PermutedCountReplay,
 } from "../../src/psi/countOnlyPermutation";
-import { serializeResponse } from "../../src/psi/psiChunks";
 import {
   InProcessPsiEngine,
   type InProcessPsiEngineOptions,
@@ -33,7 +33,14 @@ import {
 } from "../../src/psi/shardedPsiEngine";
 import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { withUnknownField } from "../utils/paddedPsiRequest";
+import {
+  curveRightHandSide,
+  decodePoint,
+  FIELD_PRIME,
+  isSquare,
+  toFixedBytes,
+  uncompressed,
+} from "./p384MaskingReference";
 
 // The count-only-permuted engine mode at the PsiEngine boundary
 // (docs/spec/PSI_C.md, PSI-C: the sender's permutation, the index table,
@@ -43,7 +50,7 @@ import { withUnknownField } from "../utils/paddedPsiRequest";
 // the same key produces, which only a holder of the key can do.
 
 const wasm = await PSI();
-const native: PSILibrary | undefined = await loadNativeAddonOrSkip();
+const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
 
 const SERVER_KEY = psiTestKey(3);
 const CLIENT_KEY = psiTestKey(5);
@@ -110,7 +117,10 @@ const ROUNDS = 2;
 const EXPECTED_COUNT = 2;
 const EXPECTED_SLOT_UNION = 3;
 
-type Library = PSILibrary;
+type Library = PackedEngine;
+
+const keyOf = (role: "starter" | "joiner"): Uint8Array =>
+  role === "starter" ? SERVER_KEY : CLIENT_KEY;
 
 function engine(
   library: Library,
@@ -119,7 +129,7 @@ function engine(
   options: InProcessPsiEngineOptions = {},
 ): InProcessPsiEngine {
   return new InProcessPsiEngine(
-    fixedKeyPsiLibrary(library, SERVER_KEY, CLIENT_KEY),
+    fixedKeyPsiLibrary(library, keyOf(role)),
     role,
     role,
     mode,
@@ -146,7 +156,7 @@ function workerEngine(
 ): WorkerPsiEngine {
   let deliver: (response: PsiWorkerResponse) => void = () => {};
   const dispatch = servePsiWorker(
-    fixedKeyPsiLibrary(library, SERVER_KEY, CLIENT_KEY),
+    fixedKeyPsiLibrary(library, keyOf(role)),
     { role, id: role, mode },
     (response) => deliver(structuredClone(response)),
     options,
@@ -170,7 +180,6 @@ const workerBacked: EngineFactory = (library, role, options) =>
 const SHARD_FLOOR = 20;
 const sharded: EngineFactory = (library, role, options) =>
   new ShardedPsiEngine(
-    library,
     role,
     "count-only-permuted",
     engine(library, role, "count-only-permuted", options),
@@ -234,11 +243,14 @@ async function runExchange(
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
 
-function responseElements(library: Library, response: Uint8Array) {
-  return library.response
-    .deserializeBinary(response)
-    .getEncryptedElementsList_asU8();
+function responseElements(response: Uint8Array): Array<Uint8Array> {
+  return Array.from({ length: response.length / PSI_ELEMENT_BYTES }, (_, at) =>
+    response.subarray(at * PSI_ELEMENT_BYTES, (at + 1) * PSI_ELEMENT_BYTES),
+  );
 }
+
+const packed = (elements: ReadonlyArray<Uint8Array>): Uint8Array =>
+  Buffer.concat(elements);
 
 // The sender's `pi` as the wire shows it to a holder of the sender's key:
 // slot `s` of the permuted response is the in-order response's element at
@@ -250,10 +262,9 @@ async function piFromWire(
   const revealing = engine(library, "starter", "identifier-revealing");
   try {
     const inOrder = responseElements(
-      library,
       await revealing.processClientRequest(frames.request),
     ).map(hex);
-    return responseElements(library, frames.response).map((element) =>
+    return responseElements(frames.response).map((element) =>
       inOrder.indexOf(hex(element)),
     );
   } finally {
@@ -303,51 +314,16 @@ async function slotsFromWire(
   }
 }
 
-// The library's curve, P-256: its field prime and its `b`, with `a` = -3.
-const P256_FIELD_PRIME = 2n ** 256n - 2n ** 224n + 2n ** 192n + 2n ** 96n - 1n;
-const P256_B =
-  0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn;
-
-function fieldPower(base: bigint, exponent: bigint): bigint {
-  let result = 1n;
-  let square = base % P256_FIELD_PRIME;
-  for (let rest = exponent; rest > 0n; rest >>= 1n) {
-    if ((rest & 1n) === 1n) result = (result * square) % P256_FIELD_PRIME;
-    square = (square * square) % P256_FIELD_PRIME;
-  }
-  return result;
-}
-
-const curveRightSide = (x: bigint): bigint =>
-  (((x * x * x - 3n * x + P256_B) % P256_FIELD_PRIME) + P256_FIELD_PRIME) %
-  P256_FIELD_PRIME;
-
-function bigEndian(value: bigint, bytes: number): Array<number> {
-  return Array.from({ length: bytes }, (_, index) =>
-    Number((value >> BigInt(8 * (bytes - 1 - index))) & 0xffn),
-  );
-}
-
 // The least x-coordinate of a point on the curve, small enough that x plus the
-// field prime still fits in 32 bytes.
+// field prime still fits in 48 bytes.
 const SMALL_X = (() => {
   let x = 1n;
-  while (fieldPower(curveRightSide(x), (P256_FIELD_PRIME - 1n) / 2n) !== 1n)
-    x += 1n;
+  while (!isSquare(curveRightHandSide(x))) x += 1n;
   return x;
 })();
 
 const compressedPoint = (x: bigint): Uint8Array =>
-  Uint8Array.of(0x02, ...bigEndian(x, 32));
-
-// The 65-byte uncompressed encoding of a compressed point.
-function uncompressedPoint(compressed: Uint8Array): Uint8Array {
-  const x = BigInt(`0x${hex(compressed.subarray(1))}`);
-  let y = fieldPower(curveRightSide(x), (P256_FIELD_PRIME + 1n) / 4n);
-  expect((y * y) % P256_FIELD_PRIME).toBe(curveRightSide(x));
-  if ((y & 1n) !== BigInt(compressed[0]! & 1)) y = P256_FIELD_PRIME - y;
-  return Uint8Array.of(0x04, ...bigEndian(x, 32), ...bigEndian(y, 32));
-}
+  Uint8Array.of(0x02, ...toFixedBytes(x, 48));
 
 const isPermutation = (order: ArrayLike<number>): boolean =>
   [...Array.from(order)].sort((a, b) => a - b).every((v, i) => v === i);
@@ -462,14 +438,14 @@ describe.each([
     try {
       const frames = await runRound(sender, probe, 0);
       const { slots } = await slotsFromWire(wasm, frames);
-      const elements = responseElements(wasm, frames.response);
+      const elements = responseElements(frames.response);
       const unmatched = elements
         .map((_, slot) => slot)
         .filter((slot) => !slots.includes(slot));
       const copying = (from: number, over: number) => {
         const copied = [...elements];
         copied[over] = elements[from]!;
-        return serializeResponse(wasm, copied);
+        return packed(copied);
       };
       // The match reports each piece it feeds but the last, so a refusal
       // before the match reports none.
@@ -579,52 +555,6 @@ describe("the count-only-permuted engine refuses", () => {
     }
   });
 
-  // A request with the reveal flag cleared, as the library's own client
-  // builds one: no engine mode builds such a request.
-  const cardinalityRequest = (values: Array<string>): Uint8Array => {
-    const client = wasm.client!.createWithNewKey(false);
-    try {
-      return client.createRequest(values).serializeBinary();
-    } finally {
-      client.delete();
-    }
-  };
-
-  test.for(refusingEngines)(
-    "a request in the cardinality mode, %s",
-    async ([, create]) => {
-      const sender = create(wasm, "starter");
-      try {
-        await sender.createPermutedSetup(roundSet(SENDER, 0));
-        await expect(
-          Promise.resolve().then(() =>
-            sender.processClientRequest(cardinalityRequest(["a", "b"]), 2),
-          ),
-        ).rejects.toThrow(
-          /the partner's PSI request ran the library's cardinality mode, where this exchange runs count-only-permuted/,
-        );
-      } finally {
-        sender.dispose();
-      }
-    },
-  );
-
-  test("a request in the cardinality mode, on an identifier-revealing engine", async () => {
-    const sender = engine(wasm, "starter", "identifier-revealing");
-    try {
-      await sender.createServerSetup(["a", "b"]);
-      await expect(
-        Promise.resolve().then(() =>
-          sender.processClientRequest(cardinalityRequest(["a", "b"])),
-        ),
-      ).rejects.toThrow(
-        /the partner's PSI request ran the library's cardinality mode, where this exchange runs identifier-revealing/,
-      );
-    } finally {
-      sender.dispose();
-    }
-  });
-
   test.for(["count-only", "reveal-everything", undefined])(
     "construction in a mode outside PsiEngineMode (%s)",
     (mode) => {
@@ -712,16 +642,16 @@ describe("the count-only-permuted engine refuses", () => {
       try {
         const frames = await runRound(sender, probe, 0);
         const { slots } = await slotsFromWire(wasm, frames);
-        const elements = responseElements(wasm, frames.response);
+        const elements = responseElements(frames.response);
         const unmatched = elements.findIndex(
           (_, slot) => !slots.includes(slot),
         );
         const repeating = [...elements];
         repeating[unmatched] = elements[slots[0]!]!;
         const cases: Array<[Uint8Array, RegExp]> = [
-          [serializeResponse(wasm, repeating), /repeats an element/],
+          [packed(repeating), /repeats an element/],
           [
-            serializeResponse(wasm, elements.slice(1)),
+            packed(elements.slice(1)),
             /response has 63 elements for a request of 64/,
           ],
         ];
@@ -766,13 +696,13 @@ describe("the count-only-permuted engine refuses", () => {
       };
       const repeatingResponse = async (frames: RoundFrames) => {
         const { slots } = await slotsFromWire(wasm, frames);
-        const elements = responseElements(wasm, frames.response);
+        const elements = responseElements(frames.response);
         const unmatched = elements.findIndex(
           (_, slot) => !slots.includes(slot),
         );
         const repeating = [...elements];
         repeating[unmatched] = elements[slots[0]!]!;
-        return serializeResponse(wasm, repeating);
+        return packed(repeating);
       };
       const afterRefusal = /after the partner's input was refused/;
       try {
@@ -826,7 +756,7 @@ describe("the count-only-permuted engine refuses", () => {
       try {
         const frames = await runRound(sender, probe, 0);
         const { slots } = await slotsFromWire(wasm, frames);
-        const elements = responseElements(wasm, frames.response);
+        const elements = responseElements(frames.response);
         const unmatched = elements
           .map((_, slot) => slot)
           .filter((slot) => !slots.includes(slot));
@@ -836,9 +766,7 @@ describe("the count-only-permuted engine refuses", () => {
         await receiver.receiveServerSetup(frames.setup);
         await receiver.receiveIndexTable(frames.indexTable);
         await receiver.createClientRequest(frames.receiverValues);
-        const refused = receiver.matchPermutedRound(
-          serializeResponse(wasm, copied),
-        );
+        const refused = receiver.matchPermutedRound(packed(copied));
         await expect(refused).rejects.toBeInstanceOf(
           PartnerProtocolRefusalError,
         );
@@ -870,15 +798,18 @@ describe("the count-only-permuted engine refuses", () => {
       const probe = inProcess(library, "joiner");
       try {
         const frames = await runRound(sender, probe, 0);
-        const elements = responseElements(library, frames.response);
+        const elements = responseElements(frames.response);
         const uncompressedCopy = [...elements];
-        uncompressedCopy[3] = uncompressedPoint(elements[2]!);
+        uncompressedCopy[3] = uncompressed(decodePoint(elements[2]!)!);
         const shiftedPair = [...elements];
         shiftedPair[1] = compressedPoint(SMALL_X);
-        shiftedPair[2] = compressedPoint(SMALL_X + P256_FIELD_PRIME);
+        shiftedPair[2] = compressedPoint(SMALL_X + FIELD_PRIME);
         const cases: Array<[Array<Uint8Array>, RegExp]> = [
-          [uncompressedCopy, /is not a list of 33-byte elements/],
-          [shiftedPair, /Could not decode point/],
+          [uncompressedCopy, /is not a list of 49-byte elements/],
+          [
+            shiftedPair,
+            /^response element 2 is not a canonical compressed P-384 point$/,
+          ],
         ];
         for (const [response, refusal] of cases) {
           const receiver = inProcess(library, "joiner");
@@ -887,7 +818,7 @@ describe("the count-only-permuted engine refuses", () => {
             await receiver.receiveIndexTable(frames.indexTable);
             await receiver.createClientRequest(frames.receiverValues);
             await expect(
-              receiver.matchPermutedRound(serializeResponse(library, response)),
+              receiver.matchPermutedRound(packed(response)),
             ).rejects.toThrow(refusal);
             await expect(receiver.finishPermutedCount()).rejects.toThrow(
               /after the partner's input was refused/,
@@ -970,33 +901,36 @@ describe("the count-only-permuted engine refuses", () => {
     },
   );
 
-  test("a serialized response that is not a list of distinct 33-byte elements", () => {
-    const field = (element: Uint8Array) => Uint8Array.of(0x0a, 33, ...element);
+  test("a response that is not a list of distinct 49-byte elements", () => {
     const element = (lead: number, last: number) => {
-      const bytes = new Uint8Array(33);
+      const bytes = new Uint8Array(PSI_ELEMENT_BYTES);
       bytes[0] = 0x02;
       bytes.fill(lead, 1, 5);
-      bytes[32] = last;
+      bytes[PSI_ELEMENT_BYTES - 1] = last;
       return bytes;
     };
-    const frame = (...elements: Array<Uint8Array>) =>
-      Uint8Array.from(elements.flatMap((each) => [...field(each)]));
     const check = (response: Uint8Array) => () =>
       assertResponseElementsDistinct("joiner", response);
     expect(check(new Uint8Array())).not.toThrow();
     // Three elements sharing their leading bytes, the repeat not adjacent.
     expect(
-      check(frame(element(1, 1), element(1, 2), element(1, 3), element(2, 1))),
+      check(
+        packed([element(1, 1), element(1, 2), element(1, 3), element(2, 1)]),
+      ),
     ).not.toThrow();
     expect(
-      check(frame(element(1, 1), element(1, 2), element(2, 1), element(1, 1))),
+      check(
+        packed([element(1, 1), element(1, 2), element(2, 1), element(1, 1)]),
+      ),
     ).toThrow(/repeats an element/);
-    expect(check(frame(element(1, 1)).subarray(1))).toThrow(
-      /is not a list of 33-byte elements/,
-    );
-    const otherField = frame(element(1, 1));
-    otherField[0] = 0x12;
-    expect(check(otherField)).toThrow(PartnerProtocolRefusalError);
+    for (const response of [
+      packed([element(1, 1)]).subarray(1),
+      packed([element(1, 1), element(1, 2)]).subarray(1),
+      new Uint8Array(PSI_ELEMENT_BYTES + 1),
+    ]) {
+      expect(check(response)).toThrow(PartnerProtocolRefusalError);
+      expect(check(response)).toThrow(/is not a list of 49-byte elements/);
+    }
   });
 
   test("a replayed round whose pairs repeat a slot or a pseudonym, as an internal fault", () => {
@@ -1047,7 +981,7 @@ describe("the count-only-permuted engine refuses", () => {
   );
 
   test.for(refusingEngines)(
-    "a request whose parsed element count is not the declared count, however many fields it holds, %s",
+    "a request whose element count is not the declared count, or that ends inside an element, %s",
     async ([, create]) => {
       const sender = create(wasm, "starter");
       const receiver = create(wasm, "joiner");
@@ -1055,18 +989,25 @@ describe("the count-only-permuted engine refuses", () => {
       try {
         await sender.createPermutedSetup(roundSet(SENDER, 0));
         draw.mockClear();
-        const padded = withUnknownField(
-          await receiver.createClientRequest(roundSet(RECEIVER.slice(1), 0)),
+        const short = await receiver.createClientRequest(
+          roundSet(RECEIVER.slice(1), 0),
         );
-        const refused = Promise.resolve().then(() =>
-          sender.processClientRequest(padded, RECEIVER.length),
-        );
-        await expect(refused).rejects.toBeInstanceOf(
-          PartnerProtocolRefusalError,
-        );
-        await expect(refused).rejects.toThrow(
-          /PSI request has 63 elements for its 64 declared records/,
-        );
+        const cases: Array<[Uint8Array, RegExp]> = [
+          [short, /PSI request has 63 elements for its 64 declared records/],
+          [
+            Buffer.concat([short, short.subarray(0, PSI_ELEMENT_BYTES - 1)]),
+            /PSI request is not a whole number of elements/,
+          ],
+        ];
+        for (const [request, refusal] of cases) {
+          const refused = Promise.resolve().then(() =>
+            sender.processClientRequest(request, RECEIVER.length),
+          );
+          await expect(refused).rejects.toBeInstanceOf(
+            PartnerProtocolRefusalError,
+          );
+          await expect(refused).rejects.toThrow(refusal);
+        }
         expect(draw).not.toHaveBeenCalled();
       } finally {
         sender.dispose();
@@ -1155,13 +1096,7 @@ describe("the count-only-permuted engine refuses", () => {
     try {
       expect(
         () =>
-          new ShardedPsiEngine(
-            wasm,
-            "starter",
-            "count-only-permuted",
-            primary,
-            [],
-          ),
+          new ShardedPsiEngine("starter", "count-only-permuted", primary, []),
       ).toThrow(
         /needs a primary built in that mode that creates the first part of a split request/,
       );

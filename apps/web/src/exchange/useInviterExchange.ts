@@ -185,7 +185,7 @@ import {
 } from "./exchangeRun";
 
 import type { DataConnection } from "peerjs";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 
 import type {
@@ -2029,7 +2029,7 @@ export function useInviterExchange({
       onRunNotice,
     }: Parameters<Acquire>[0]) => {
       const psi = loadPsiBackend(
-        { loadWasm: () => PSI() as Promise<PSILibrary> },
+        { loadWasm: () => PSI() as Promise<PackedEngine> },
         { isNode: false },
       ).then((selection) => selection.library);
       // The owner awaits `psi` late; if connection setup fails or the signal

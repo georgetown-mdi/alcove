@@ -117,7 +117,7 @@ import type {
   TermsChange,
 } from "@alcove/core";
 import type { DataConnection } from "peerjs";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 
 import type { ObjectUrls, RunOutputs } from "../runOutputs";
@@ -203,7 +203,7 @@ interface ManagedRerunInput {
 interface ManagedRerunCarried {
   /** The AEAD-wrapped connection {@link authenticateExchange} returned. */
   mc: MessageConnection;
-  psiLibrary: PSILibrary;
+  psiLibrary: PackedEngine;
   runConnection: RunConnection;
   prepared: ReturnType<typeof prepareManagedRerunExchange>;
   exchangeRole: HandshakeRole;
@@ -443,7 +443,7 @@ export function runManagedExchangeInBrowser(
           ? undefined
           : await prepareWebRtcRun(current);
         const psiPromise = loadPsiBackend(
-          { loadWasm: () => PSI() as Promise<PSILibrary> },
+          { loadWasm: () => PSI() as Promise<PackedEngine> },
           { isNode: false },
         ).then((selection) => selection.library);
         // The responder (inviter) attaches its inbound listener before the library

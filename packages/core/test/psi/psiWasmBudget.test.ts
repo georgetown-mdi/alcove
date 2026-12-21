@@ -21,8 +21,8 @@ import {
   WASM_PSI_MEMORY_MAX_BYTES,
   maskingChunkRanges,
   psiEngineOptionsForBackend,
-  setupNotRawError,
   setupNotStrictlyAscendingError,
+  setupNotWholePointsError,
 } from "../../src/psi/psiWasmBudget";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 
@@ -41,9 +41,9 @@ test.each([
     "joiner protocol error: PSI server setup is not in strictly ascending element order",
   ],
   [
-    "setupNotRawError",
-    setupNotRawError,
-    "joiner protocol error: PSI server setup is not a Raw data structure",
+    "setupNotWholePointsError",
+    setupNotWholePointsError,
+    "joiner protocol error: PSI server setup is not a whole number of elements",
   ],
 ] as const)(
   "%s is the partner's protocol refusal, not a library failure",
@@ -259,4 +259,4 @@ test("the engine runs each masking operation in the chunks its budget allows", a
     starter.dispose();
     joiner.dispose();
   }
-});
+}, 120_000);

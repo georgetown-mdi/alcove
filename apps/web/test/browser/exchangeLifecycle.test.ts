@@ -36,7 +36,7 @@ import type {
   ResolvedMatching,
 } from "@alcove/core";
 import type { DataConnection } from "peerjs";
-import type { PSILibrary } from "@openmined/psi.js/implementation/psi.d.ts";
+import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 
 // This suite drives the app's own exchange orchestrator, runExchangeLifecycle,
@@ -106,7 +106,7 @@ async function driveRole(
   peer: Peer,
   conn: DataConnection,
   prepared: PreparedExchange,
-  psiLibrary: PSILibrary,
+  psiLibrary: PackedEngine,
   sharedSecret: string,
 ): Promise<CapturedRun> {
   const captured: CapturedRun = {
@@ -166,7 +166,7 @@ beforeAll(async () => {
   const { inviterPeer, acceptorPeer, inviterConn, acceptorConn } =
     await connectRendezvousPair(sharedSecret, addressInfo);
 
-  const psiLibrary = await (PSI() as Promise<PSILibrary>);
+  const psiLibrary = await (PSI() as Promise<PackedEngine>);
 
   const serverPrepared = prepareForExchange(
     { linkageTerms: { ...firstNameOnlyTerms, identity: "server" } },
