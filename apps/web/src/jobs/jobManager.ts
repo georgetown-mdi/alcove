@@ -181,6 +181,7 @@ import { mountedRunKeyFilePath } from "./mountedKeyFile";
 import { probeSftpHostKey } from "./sftpProbe";
 import { referencedCredentialPaths } from "./referencedCredentialFiles";
 import { removeSftpCredentialFile } from "./sftpScratch";
+import { runConfigShowChild } from "./configShowChild";
 import { unreadableCredentialFields } from "./credentialReadability";
 import { withConsolePayloadReceiveTakenNotice } from "./payloadReceiveTakenNotice";
 
@@ -257,6 +258,7 @@ import type { AcceptedConnection } from "./intentConfig";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigSetTerms } from "./settingsChild";
+import type { ConfigShowChildResult } from "./configShowChild";
 import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@jobContract/jobFolderContents";
@@ -2404,7 +2406,6 @@ export class JobManager {
       secretsDir: this.jobSecretsDir,
       location: request.signing?.identityLocation,
     });
-    const config = this.mintedConfiguration(request, identityPath);
     const pastedCredentialPath =
       request.channel === "sftp" && request.commandLineServer === undefined
         ? this.authoredMaterializedCredentialPath
@@ -2416,7 +2417,7 @@ export class JobManager {
     this.pendingPairCredentialPath = pastedCredentialPath;
     try {
       return await this.mintOverConfiguration(
-        config,
+        () => this.mintedConfiguration(request, identityPath),
         inputPath,
         lifetimeSeconds,
         folderNames,
@@ -2428,11 +2429,13 @@ export class JobManager {
     }
   }
 
-  /** Write the minted `alcove.yaml` where none is there and run
+  /** Write the `alcove.yaml` `compose` gives where none is there and run
    * `alcove invite` over the working folder's, removing what the mint wrote
-   * where no invitation results. A file already there is never removed. */
+   * where no invitation results. Over a kept `alcove.yaml` nothing is
+   * composed, so the request's connection and settings are not checked. A
+   * file already there is never removed. */
   private mintOverConfiguration(
-    config: string,
+    compose: () => string,
     inputPath: string,
     lifetimeSeconds: number,
     folderNames:
@@ -2441,10 +2444,9 @@ export class JobManager {
   ): Promise<MintedConsoleInvitation> {
     return this.runSingleFlight("invite", async (stop) => {
       const kept = workingFolderExchangeFilesLeft(this.dataRoot);
-      const configWritten = createWorkingFolderConfiguration(
-        this.dataRoot,
-        config,
-      );
+      const configWritten =
+        !kept.includes(JOB_FILE_NAMES.config) &&
+        createWorkingFolderConfiguration(this.dataRoot, compose());
       if (!configWritten && !kept.includes(JOB_FILE_NAMES.config))
         kept.push(JOB_FILE_NAMES.config);
       try {
@@ -3708,6 +3710,31 @@ export class JobManager {
     // The exactly-one-of intent schema guarantees one input source; refuse a
     // caller that bypassed it rather than spawning the CLI on an empty input.
     throw new Error("job intent has neither inputCsv nor inputFile");
+  }
+
+  /**
+   * The settings of the `alcove.yaml` in the working folder, for `GET
+   * /api/jobs/config/show`, as `alcove config show --json` run there prints
+   * them ({@link runConfigShowChild}), or `absent` where the name holds
+   * nothing. It reads only, so it runs beside an exchange and any other
+   * child.
+   */
+  async showWorkingFolderConfiguration(): Promise<
+    { kind: "absent" } | ConfigShowChildResult
+  > {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (
+      !workingFolderExchangeFilesLeft(this.dataRoot).includes(
+        JOB_FILE_NAMES.config,
+      )
+    )
+      return { kind: "absent" };
+    return runConfigShowChild({
+      binaryPath: this.binaryPath,
+      configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
+      cwd: this.dataRoot,
+      ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+    });
   }
 
   /**

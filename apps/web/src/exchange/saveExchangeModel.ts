@@ -62,6 +62,67 @@ export function saveLeadCopy(transport: CliTransport): string {
   );
 }
 
+/**
+ * What the save surface shows. Over an `alcove.yaml` kept in the working
+ * folder (`overKeptConfiguration`: before the mint, the folder holds one;
+ * after it, the mint ran over one), the file sets the connection and the
+ * settings, so the surface offers no endpoint fields and no lead copy, and
+ * shows the file's settings in their place; after such a mint it offers no
+ * create button either, since nothing on it applies to the files.
+ */
+export interface SaveSurfaceShape {
+  heading: string;
+  /** The lead paragraph, or undefined where none applies. */
+  lead: string | undefined;
+  /** Whether the endpoint fields are offered. */
+  endpointFields: boolean;
+  /** Whether the kept file's settings are shown. */
+  keptSettings: boolean;
+  /** The create button's label, or undefined where none is offered. */
+  createButton: string | undefined;
+}
+
+/** The {@link SaveSurfaceShape} for the surface's state. */
+export function saveSurfaceShape({
+  transport,
+  workingFolder,
+  overKeptConfiguration,
+  saved,
+}: {
+  transport: CliTransport;
+  workingFolder: boolean;
+  overKeptConfiguration: boolean;
+  saved: boolean;
+}): SaveSurfaceShape {
+  if (workingFolder && overKeptConfiguration)
+    return saved
+      ? {
+          heading: "Your invitation is ready",
+          lead: undefined,
+          endpointFields: false,
+          keptSettings: true,
+          createButton: undefined,
+        }
+      : {
+          heading: "Create the invitation",
+          lead: undefined,
+          endpointFields: false,
+          keptSettings: true,
+          createButton: "Create the invitation",
+        };
+  return {
+    heading: workingFolder
+      ? "Create your exchange files"
+      : "Save your exchange file",
+    lead: saveLeadCopy(transport),
+    endpointFields: true,
+    keptSettings: false,
+    createButton: workingFolder
+      ? "Create exchange files"
+      : "Save exchange file",
+  };
+}
+
 /** The info-alert copy about credentials: SFTP credentials are never stored in
  * this file -- the operator fills in the SSH username and points the config at
  * a key or password (an `@file` reference) before running; the Alcove key

@@ -36,6 +36,35 @@ export const CONFIG_SETTING_PROBLEMS = [
 export type ConfigSettingProblem = (typeof CONFIG_SETTING_PROBLEMS)[number];
 
 /**
+ * The prefix every fill-this-in value a written configuration holds begins
+ * with: the `init` template's and the provisioning commands' host, username,
+ * directory, and identity placeholders.
+ */
+export const CONFIG_PLACEHOLDER_PREFIX = "REPLACE_WITH_";
+
+/**
+ * What each problem tells the operator, what is wrong and then what to do:
+ * the `Problem:` line `alcove config show` prints under the setting, and the
+ * words a program showing the setting gives it.
+ */
+export const CONFIG_SETTING_PROBLEM_TEXT: Readonly<
+  Record<ConfigSettingProblem, string>
+> = {
+  placeholder:
+    `This is still a ${CONFIG_PLACEHOLDER_PREFIX}... placeholder. Replace ` +
+    "it with this exchange's value.",
+  typedCredential:
+    "The credential is written here as typed. Put it in a file of its own " +
+    'and give that file\'s path here with a leading @, such as "@./secret.txt".',
+  ignored:
+    "A run does not read this here: the shared secret and its expiry come " +
+    "from the key file or the key store. Remove the line.",
+  unread:
+    "A run with this configuration's other settings does not read it. " +
+    "Remove it, or change the setting that makes a run skip it.",
+};
+
+/**
  * A setting's value, as a run uses it: the configuration as parsed, so a
  * `csv_delimiter` the file writes as `tab` is the tab character.
  */

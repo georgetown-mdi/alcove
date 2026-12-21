@@ -587,13 +587,18 @@ function answersDisclosures(terms: LinkageTerms): {
  * of no return, each row's Change link navigating to the spine step or
  * Customize tab that owns the term. `transport` is the one the chooser shows
  * as selected, and `runMode` how this build runs it. `makesInvitation` false
- * is a run that makes no invitation, which has no duration to restate. */
+ * is a run that makes no invitation, which has no duration to restate.
+ * `statesTransport` false is a step that offers no transport choice, as over
+ * a kept `alcove.yaml`, whose own transport the run takes. */
 export function answersRows(
   editor: InviterEditor,
   csv: AcquiredCsv,
   transport: Transport,
   runMode: TransportRunMode,
-  { makesInvitation = true }: { makesInvitation?: boolean } = {},
+  {
+    makesInvitation = true,
+    statesTransport = true,
+  }: { makesInvitation?: boolean; statesTransport?: boolean } = {},
 ): Array<AnswersRow> {
   const sent = disclosedColumnNames(editor.draft.metadata);
   const terms = buildAdvancedTerms(editor.draft);
@@ -667,10 +672,14 @@ export function answersRows(
           },
         ]
       : []),
-    {
-      label: "How it runs",
-      value: transportAnswerLabel(transport, runMode),
-      setAbove: true,
-    },
+    ...(statesTransport
+      ? [
+          {
+            label: "How it runs",
+            value: transportAnswerLabel(transport, runMode),
+            setAbove: true,
+          },
+        ]
+      : []),
   ];
 }

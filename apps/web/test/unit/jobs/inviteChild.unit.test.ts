@@ -377,6 +377,23 @@ describe("an sftp invitation", () => {
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
 
+  test("over a kept alcove.yaml needs no connection, and runs alcove invite over that file as it is", async () => {
+    const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
+    });
+    const kept =
+      "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n";
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), kept);
+    const minted = await manager.mintInvitation(sftpInvitationRequest());
+    expect(minted.filesKept).toEqual([JOB_FILE_NAMES.config]);
+    expect(argvOf(argvFile)).toContain("invite");
+    expect(
+      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    ).toBe(kept);
+  });
+
   test("is refused over a credential file holding a signing identity, and nothing is written", async () => {
     const dataRoot = scratchDir("invite-folder");
     const secrets = scratchDir("invite-secrets");

@@ -50,6 +50,7 @@ import {
   readPendingInvitation,
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
+import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { InviterScreen } from "@exchange/InviterScreen";
 import { RECEIPT_MISSING_LEAD } from "@exchange/ReceiptDownload";
 import { generateInvitation } from "@psi/invitation";
@@ -131,6 +132,9 @@ interface StubOptions {
   webrtcRefusal?: string;
   /** Withholds the `GET /api/jobs/webrtc` answer until `releaseWebrtc()`. */
   holdWebrtc?: boolean;
+  /** The `GET /api/jobs/config/show` body; unset, the working folder holds no
+   * alcove.yaml. */
+  configShow?: unknown;
   coverageStatus?: number;
   /** When set, `POST /api/jobs` returns a busy (409) holding this id (the slot is
    * occupied), and the id's status/events routes are served so the client can
@@ -179,6 +183,8 @@ function stubJobApi(options: StubOptions = {}): {
   setProfile: (profile: unknown) => void;
   setJobStatus: (status: string) => void;
   setWebrtc: (server: unknown) => void;
+  setConfigShow: (body: unknown, status?: number) => void;
+  holdConfigShow: () => () => void;
   emitEvent: (event: object) => void;
   closeEvents: () => void;
   resolveProbe: () => void;
@@ -209,6 +215,9 @@ function stubJobApi(options: StubOptions = {}): {
   };
   let profile: unknown = options.profile ?? CLIENTS_PROFILE;
   let webrtc: unknown = options.webrtc ?? { configured: false };
+  let configShow: unknown = options.configShow ?? { present: false };
+  let configShowStatus = 200;
+  let configShowHold: Promise<void> | undefined;
   // The run status the job's GET status endpoint reports (the discard poll reads
   // it); a test flips it to a terminal value to let a discard complete promptly.
   let jobStatus = "running";
@@ -294,6 +303,15 @@ function stubJobApi(options: StubOptions = {}): {
         if (options.holdWebrtc === true && (init?.method ?? "GET") === "GET")
           return webrtcGate.then(() => jsonResponse(webrtc));
         return Promise.resolve(jsonResponse(webrtc));
+      }
+      if (url === "/api/jobs/config/show") {
+        const answer = () =>
+          configShowStatus === 200
+            ? jsonResponse(configShow)
+            : new Response(null, { status: configShowStatus });
+        return configShowHold !== undefined
+          ? configShowHold.then(answer)
+          : Promise.resolve(answer());
       }
       if (url === "/api/jobs/invitation" && init?.method === "POST")
         return mintedInvitationResponse(
@@ -404,6 +422,20 @@ function stubJobApi(options: StubOptions = {}): {
     },
     setWebrtc: (next) => {
       webrtc = next;
+    },
+    setConfigShow: (body, status = 200) => {
+      configShow = body;
+      configShowStatus = status;
+    },
+    holdConfigShow: () => {
+      let release: () => void = () => undefined;
+      configShowHold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        release();
+        configShowHold = undefined;
+      };
     },
     emitEvent: (event) =>
       sse?.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)),
@@ -3302,5 +3334,60 @@ describe("console inviter exchange record on a terminated run", () => {
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.method === "DELETE")).toBe(true),
     );
+  });
+});
+
+describe("console inviter reads the working folder's alcove.yaml again on return", () => {
+  const KEPT_LINE =
+    "This invitation uses the terms, connection, and settings in the " +
+    "alcove.yaml in your working folder, not the ones on these steps.";
+  const KEPT_FILE = {
+    present: true,
+    version: CONFIG_SHOW_OUTPUT_VERSION,
+    settings: [
+      { key: "connection.channel", source: "file", value: "filedrop" },
+    ],
+  };
+  const showReads = (api: ReturnType<typeof stubJobApi>) =>
+    api.captured.filter((r) => r.url === "/api/jobs/config/show").length;
+
+  test("the step shows a file added meanwhile, with Create available through the read", async () => {
+    const api = stubJobApi({
+      sftp: { configured: true, host: "sftp.example.gov", port: 2222 },
+    });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    expect(page.getByText(KEPT_LINE).query()).toBeNull();
+    const create = page.getByRole("button", { name: "Create the invitation" });
+    await expect.element(create).toBeEnabled();
+    const readsBefore = showReads(api);
+
+    api.setConfigShow(KEPT_FILE);
+    const release = api.holdConfigShow();
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(showReads(api)).toBe(readsBefore + 1));
+    await expect.element(create).toBeEnabled();
+    expect(page.getByText(KEPT_LINE).query()).toBeNull();
+
+    window.dispatchEvent(new Event("focus"));
+    expect(showReads(api)).toBe(readsBefore + 1);
+
+    release();
+    await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
+    await expect.element(create).toBeEnabled();
+  });
+
+  test("a read that does not answer keeps what the step shows", async () => {
+    const api = stubJobApi({ configShow: KEPT_FILE });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
+    const readsBefore = showReads(api);
+
+    api.setConfigShow(null, 503);
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(showReads(api)).toBe(readsBefore + 1));
+    await flushPendingUpdates();
+    await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
   });
 });

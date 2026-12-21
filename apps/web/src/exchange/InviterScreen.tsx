@@ -50,6 +50,7 @@ import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
+import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettingsClient";
 import { invitationLocation } from "@psi/invitationLocation";
 
 import { alcoveVersion, isConsoleBuild } from "@utils/clientConfig";
@@ -261,7 +262,12 @@ import {
 import {
   committedMint,
   shareStepStatements,
+  sharesInvitationLink,
 } from "./keptConfigurationShareStep";
+import {
+  invitationTransport,
+  keptConfiguration,
+} from "./keptConfigurationSettingsModel";
 import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
@@ -347,6 +353,7 @@ import type { JobCommandLineSftpServer } from "@jobContract/intentSchemas";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
+import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
 import type {
   ChosenTermsUpdateFile,
@@ -369,6 +376,7 @@ import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigCl
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
+import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
 import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
@@ -645,6 +653,41 @@ export function InviterScreen() {
     };
   }, []);
 
+  // The settings of an alcove.yaml in the working folder, which an invitation
+  // made here takes in place of these steps', read from alcove config show
+  // each time the operator reaches the step that creates the invitation, after
+  // a save there, and when the tab regains focus. A read started on return
+  // does not overlap one in flight, and keeps the held answer where it fails.
+  const [workingFolderSettings, setWorkingFolderSettings] = useState<
+    WorkingFolderSettingsAnswer | undefined
+  >(undefined);
+  const workingFolderReadsInFlight = useRef(0);
+  useEffect(() => {
+    if (!isConsoleBuild() || (section !== "review" && section !== "save"))
+      return;
+    let cancelled = false;
+    const read = (onReturn: boolean) => {
+      if (onReturn && workingFolderReadsInFlight.current > 0) return;
+      workingFolderReadsInFlight.current += 1;
+      void fetchWorkingFolderSettings().then((answer) => {
+        workingFolderReadsInFlight.current -= 1;
+        if (cancelled || (onReturn && answer.kind === "unavailable")) return;
+        setWorkingFolderSettings(answer);
+      });
+    };
+    const returned = () => {
+      if (document.visibilityState === "visible") read(true);
+    };
+    read(false);
+    document.addEventListener("visibilitychange", returned);
+    window.addEventListener("focus", returned);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", returned);
+      window.removeEventListener("focus", returned);
+    };
+  }, [section, savedExchange]);
+
   // Each open and each close of the mounted configuration starts a generation,
   // and so does each answer after which the console may have written it and
   // opened it again: a written save, a made update and an applied one. What
@@ -895,7 +938,28 @@ export function InviterScreen() {
     sftpSaveFilePreferred,
     configurationChannel,
   );
-  const transport = editor?.transport ?? available.defaultTransport;
+  const invitationMinted = mintedInvitation(invitation);
+  const committed = committedMint({
+    shareInvitation: invitationMinted,
+    shareMintedOverKeptConfiguration: mintedOverKeptConfigurationState,
+    saved: savedExchange,
+  });
+  const pageMint: PageMint | undefined =
+    committed.invitation === undefined
+      ? undefined
+      : { mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration };
+  // An opened configuration's flow already runs from the file.
+  const keptConfigurationShown =
+    mountedConfiguration.status === "opened"
+      ? undefined
+      : keptConfiguration(workingFolderSettings, pageMint);
+  // An invitation made over a kept alcove.yaml runs on the file's channel,
+  // as the folder's last read lists it, before the mint and through the run.
+  const transport = invitationTransport({
+    kept: keptConfigurationShown,
+    chosen: editor?.transport,
+    fallback: available.defaultTransport,
+  });
   // How the chosen transport runs, from the chooser's own policy (which offers a
   // console filedrop as a save-a-file card, unlike the raw driver mapping): the
   // create branch and the live run both read it.
@@ -963,7 +1027,6 @@ export function InviterScreen() {
     runsOpenedConfiguration(mountedConfiguration) &&
     runWithheldReason(mountedConfiguration) === undefined &&
     chosenRunMode === "server-job";
-  const invitationMinted = mintedInvitation(invitation);
   const stepsTerms = useMemo(
     () =>
       editor === undefined ? undefined : canonicalPartnerBoundTerms(editor),
@@ -1331,11 +1394,6 @@ export function InviterScreen() {
     connectionTuning,
     tuningCapabilities,
   );
-  const committed = committedMint({
-    shareInvitation: invitationMinted,
-    shareMintedOverKeptConfiguration: mintedOverKeptConfigurationState,
-    saved: savedExchange,
-  });
   const shareStatements = shareStepStatements({
     invitation: committed.invitation,
     mintedOverKeptConfiguration: committed.mintedOverKeptConfiguration,
@@ -2062,6 +2120,12 @@ export function InviterScreen() {
       goTo("save");
       return;
     }
+    // An invitation made over a kept alcove.yaml takes the file's transport
+    // and connection, so none of this page's is read or checked for it.
+    const overKeptConfiguration =
+      isConsoleBuild() &&
+      !continuesOpenedExchange &&
+      keptConfigurationShown !== undefined;
     // An sftp server-job run authors the invitation's endpoint from the
     // authored connection's locator -- the same connectionEndpoint field the
     // save surface's free-text fields feed -- so the partner's CLI meets the
@@ -2079,7 +2143,9 @@ export function InviterScreen() {
     const recordMint = (minted: MintedConsoleInvitation) => {
       mintReport.minted = minted;
     };
-    if (
+    if (overKeptConfiguration && transport !== "browser") {
+      consoleMint = consoleInvitationMint(transport, recordMint);
+    } else if (
       transport === "webrtc" &&
       continuesOpenedExchange &&
       openedRunsInPlace
@@ -2248,7 +2314,8 @@ export function InviterScreen() {
     if (
       (transport === "sftp" || transport === "filedrop") &&
       isConsoleBuild() &&
-      !continuesOpenedExchange
+      !continuesOpenedExchange &&
+      !overKeptConfiguration
     )
       consoleMint = consoleInvitationMint(transport, recordMint);
     // One value behind both partner-facing statements of the mode -- the
@@ -2420,12 +2487,20 @@ export function InviterScreen() {
     if (editor === undefined || source === undefined) return;
     if (!isCliTransport(transport)) return;
     const cliTransport: CliTransport = transport;
-    if (saveExchangeError(cliTransport, saveFields) !== undefined) return;
-    const validation = reviewValidation(editor);
-    if (!validation.canGenerate || validation.terms === undefined) return;
     // On the console, alcove invite writes the pair into the working folder
     // for the operator's own command-line run, and nothing is downloaded.
+    // Over an alcove.yaml already there, the file names the server, so the
+    // surface offers no fields and the mint sends none.
     const workingFolder = isConsoleBuild() && cliTransport === "sftp";
+    const overKeptConfiguration =
+      workingFolder && keptConfigurationShown !== undefined;
+    if (
+      !overKeptConfiguration &&
+      saveExchangeError(cliTransport, saveFields) !== undefined
+    )
+      return;
+    const validation = reviewValidation(editor);
+    if (!validation.canGenerate || validation.terms === undefined) return;
     const workingFolderInput = workingFolder ? consoleSource?.name : undefined;
     if (workingFolder && workingFolderInput === undefined) return;
     dispatch({ type: "save-started" });
@@ -2452,13 +2527,14 @@ export function InviterScreen() {
                   savedFilesKept = consoleMinted.filesKept;
                 },
                 undefined,
-                commandLineSftpServer(saveFields),
+                overKeptConfiguration
+                  ? undefined
+                  : commandLineSftpServer(saveFields),
               ),
             }
           : {}),
       });
       if (workingFolderInput !== undefined) {
-        const savedNotice = keptFilesMintNotice(savedFilesKept);
         dispatch({
           type: "exchange-file-saved",
           saved: {
@@ -2467,9 +2543,6 @@ export function InviterScreen() {
             workingFolderInput,
             mintedOverKeptConfiguration:
               mintedOverKeptConfiguration(savedFilesKept),
-            ...(savedNotice !== undefined
-              ? { keptFilesNotice: savedNotice }
-              : {}),
           },
         });
         return;
@@ -2976,6 +3049,9 @@ export function InviterScreen() {
                     }
                   : {})}
                 rendezvous={rendezvous}
+                {...(keptConfigurationShown !== undefined
+                  ? { keptConfiguration: keptConfigurationShown }
+                  : {})}
                 exchangeFiles={exchangeFiles}
                 onExchangeFiles={(draft) =>
                   dispatch({ type: "exchange-files-chosen", draft })
@@ -3259,12 +3335,13 @@ export function InviterScreen() {
                 isCliTransport(shareStatements.transport) ||
                 shareStatements.transport === "webrtc"
               }
-              shareLink={
-                shareStatements.transport !== "webrtc" ||
-                (invitationMinted !== undefined &&
-                  new URL(invitationMinted.deepLink).origin !==
-                    window.location.origin)
-              }
+              shareLink={sharesInvitationLink({
+                transport: shareStatements.transport,
+                mintedOverKeptConfiguration:
+                  committed.mintedOverKeptConfiguration,
+                deepLink: invitationMinted?.deepLink,
+                pageOrigin: window.location.origin,
+              })}
               webAppPartner={shareStatements.transport === "webrtc"}
               onDownloadAcceptKit={
                 acceptKitExchange === undefined ? undefined : downloadAcceptKit
@@ -3337,6 +3414,9 @@ export function InviterScreen() {
             saving={saving}
             alert={saveAlert}
             workingFolder={isConsoleBuild() && transport === "sftp"}
+            {...(keptConfigurationShown !== undefined
+              ? { keptConfiguration: keptConfigurationShown }
+              : {})}
             signs={receipts.mode === "certificate"}
             onFields={(fields) =>
               dispatch({ type: "save-fields-changed", fields })
