@@ -116,7 +116,7 @@ export function refuseUnloadedReplacement(params: {
   throw withCommandsToCopy(
     keepOperatorSuppliedText(new UsageError(message.text), message),
     [
-      `alcove identity fingerprint --identity-file ${shownCommandArgument(
+      `alcove identity fingerprint --identity-file=${shownCommandArgument(
         given,
       )}${configFileArgument(configPath)}`,
     ],

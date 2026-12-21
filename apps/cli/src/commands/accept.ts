@@ -2476,7 +2476,7 @@ async function acceptSigningIdentity(params: {
   if (inviterSigningFingerprint === undefined) {
     const identityArgument =
       keptIdentityFile === undefined
-        ? ` --identity-file ${shownCommandArgument(identityFile)}`
+        ? ` --identity-file=${shownCommandArgument(identityFile)}`
         : "";
     log.info(
       "--identity-file has no effect on this acceptance: the invitation " +
@@ -2498,7 +2498,7 @@ async function acceptSigningIdentity(params: {
   ) {
     const switchCommand =
       `  alcove config set${configFileArgument(configPath)} ` +
-      `--identity-file ${shownCommandArgument(identityFile)}`;
+      `--identity-file=${shownCommandArgument(identityFile)}`;
     const keeps =
       "--identity-file has no effect on this acceptance: the existing " +
       `configuration at ${shownPath(configPath)} names another signing ` +

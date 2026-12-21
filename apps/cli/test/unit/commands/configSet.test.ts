@@ -961,6 +961,54 @@ describe("signing.identity_file", () => {
       },
     );
 
+    test.each([
+      [
+        "a stray member named with the private scalar",
+        (document: Record<string, unknown>, scalar: string) => ({
+          ...document,
+          [scalar]: true,
+        }),
+        "has a member the identity format does not define",
+      ],
+      [
+        "the private scalar as the curve",
+        (document: Record<string, unknown>, scalar: string) => ({
+          ...document,
+          privateKey: {
+            ...(document["privateKey"] as Record<string, unknown>),
+            crv: scalar,
+          },
+        }),
+        "privateKey.crv: Invalid input",
+      ],
+    ])(
+      "a malformed file holding %s is refused without a window of that scalar in its output",
+      async (_case, damage, says) => {
+        const old = path.join(dir, "old.json");
+        const other = path.join(dir, "other.json");
+        await identityAt(old);
+        const identity = await generateSigningIdentity("Test Party", {
+          format: "v2",
+        });
+        const scalar = identity.privateKey.d;
+        fs.writeFileSync(
+          other,
+          JSON.stringify(
+            damage(JSON.parse(serializeSigningIdentity(identity)), scalar),
+          ),
+          { mode: 0o600 },
+        );
+        const text = seedNaming(old);
+        const { exit, stderr } = await runSet(["--identity-file", other]);
+        expect(exit).toBe("exit:64");
+        expect(stderr).toContain(`signing identity at ${other} `);
+        expect(stderr).toContain(says);
+        for (let start = 0; start + 12 <= scalar.length; start += 1)
+          expect(stderr).not.toContain(scalar.slice(start, start + 12));
+        expect(fs.readFileSync(configFile, "utf8")).toBe(text);
+      },
+    );
+
     test("a new path with no file is refused with the command that makes one", async () => {
       const old = path.join(dir, "old.json");
       const missing = path.join(dir, "missing.json");
@@ -972,7 +1020,7 @@ describe("signing.identity_file", () => {
         `no signing identity file is at ${missing}, the path ` +
           "--identity-file names, so nothing was written. Create one there " +
           "with the command below, then run this command again.\n" +
-          `  alcove identity fingerprint --identity-file ${pathAsShellWord(missing)} ` +
+          `  alcove identity fingerprint --identity-file=${pathAsShellWord(missing)} ` +
           `--config-file ${pathAsShellWord(configFile)}`,
       );
       expect(fs.readFileSync(configFile, "utf8")).toBe(text);
