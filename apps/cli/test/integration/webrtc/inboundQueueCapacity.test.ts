@@ -5,10 +5,15 @@ import { failureCauseOf } from "@alcove/core";
 import {
   MAX_PSI_SET_WEBRTC_FRAMES,
   countOnlyRunAheadBytes,
+  psiSetByteBound,
 } from "@alcove/core/testing";
 
 import { startBrokerProcess } from "../../signaling/brokerProcess";
-import { partRuns, runOverQueue } from "./inboundQueueHarness";
+import {
+  partPayloadBytesAt,
+  partRuns,
+  runOverQueue,
+} from "./inboundQueueHarness";
 import { startRefusingStunServer } from "./refusingStunServer";
 
 import type { MessageConnection } from "@alcove/core";
@@ -28,9 +33,20 @@ const psiLibrary = await PSI();
 
 const FRAME_BYTES = 16_384;
 
-// Each set, at 35 bytes an element, fills most of its three parts, so the
-// crossing is over six frames at the bound.
-const ROWS = 1_384;
+// The most rows, a multiple of eight so the harness's quarters and eighths
+// are whole, whose set fits in `parts` parts of `partBytes` set bytes.
+function rowsFilling(parts: number, partBytes: number): number {
+  let rows = 0;
+  while (psiSetByteBound(rows + 8) <= parts * partBytes) rows += 8;
+  return rows;
+}
+
+// Each set fills most of the largest set's parts at the bound, so the crossing
+// is over that many frames for each.
+const ROWS = rowsFilling(
+  MAX_PSI_SET_WEBRTC_FRAMES,
+  await partPayloadBytesAt(FRAME_BYTES),
+);
 
 let broker: BrokerProcess;
 let stunServer: RefusingStunServer;
