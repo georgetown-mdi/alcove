@@ -3200,6 +3200,17 @@ test("a channel that closes unopened while a failed connection is diagnosed does
   expect(await settlementOf(session)).toBe("waiting");
 });
 
+test("a channel that closes unopened while the last attempt's failed connection is diagnosed fails with the diagnosis", async () => {
+  const { peer, session } = await startRendezvous({
+    role: "acceptor",
+    rendezvousTimeoutMs: 2_000,
+  });
+  const failed = expect(session).rejects.toThrow("no network path");
+  peer.failConnection();
+  peer.channels[0].onclose?.();
+  await failed;
+});
+
 test("a peer connection that fails on an attempt another follows starts the next attempt, as the inviter", async () => {
   captureDiagnostics();
   const failures: Array<WebRtcPathFailure> = [];

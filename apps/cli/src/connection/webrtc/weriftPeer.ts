@@ -1854,7 +1854,10 @@ class Negotiation {
   private plan: AttemptPlan | undefined;
   /** Set once the run has settled, after which nothing is left to time out. */
   private finished = false;
-  /** Set while a non-final attempt's diagnosis is read, before it ends unmet. */
+  /**
+   * Set while the diagnosis of an unmet path is read, so a channel closing
+   * during the read does not latch its own failure ahead of the diagnosis.
+   */
   private diagnosingUnmet = false;
   /** Set once the attempt ended unmet, which may precede {@link run}. */
   private ended: AttemptEnd | undefined;
@@ -2024,11 +2027,11 @@ class Negotiation {
    * that found no path.
    */
   private async pathNotFormed(summary: string): Promise<void> {
+    this.diagnosingUnmet = true;
     if (this.plan?.finalAttempt !== false) {
       await this.failWithIceDiagnosis(summary);
       return;
     }
-    this.diagnosingUnmet = true;
     const diagnosis = await this.iceDiagnosis(summary);
     if (this.settled) return;
     log.info(
