@@ -390,13 +390,13 @@ export class PSIParticipant {
   }
 
   // The refusals of a frame `scan` cannot read or finds declaring more than
-  // `ceiling` elements, the latter passed through `overCeiling`; returns the
-  // count it found otherwise.
+  // `ceiling` elements, each passed through `markRefusal`; returns the count
+  // it found otherwise.
   private assertScanWithinCeiling(
     kind: PsiMessageKind,
     ceiling: number,
     scan: () => number,
-    overCeiling: (
+    markRefusal: (
       refusal: PartnerProtocolRefusalError,
     ) => PartnerProtocolRefusalError = (refusal) => refusal,
   ): number {
@@ -404,12 +404,14 @@ export class PSIParticipant {
     try {
       declared = scan();
     } catch {
-      throw new PartnerProtocolRefusalError(
-        `${this.id} protocol error: malformed inbound PSI ${kind} frame`,
+      throw markRefusal(
+        new PartnerProtocolRefusalError(
+          `${this.id} protocol error: malformed inbound PSI ${kind} frame`,
+        ),
       );
     }
     if (declared > ceiling)
-      throw overCeiling(
+      throw markRefusal(
         new PartnerProtocolRefusalError(
           `${this.id} protocol error: inbound PSI ${kind} declares more than ` +
             `${ceiling} encrypted element(s)`,

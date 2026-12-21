@@ -62,7 +62,7 @@ The following are in scope for this policy:
 - Cryptographic protocol implementation: P-256 ECDH key exchange, key derivation, secret rotation, key confirmation
 - Key file handling and credential exposure through configuration parsing
 - PSI protocol correctness: a result that leaks more than the agreed intersection
-- The PSI engine in `engine/`, the source of the vendored `@openmined/psi.js`: its C++ core, the vendored Private Join and Compute code, and its WebAssembly and native addon bindings. If the flaw is also in upstream [OpenMined/PSI](https://github.com/OpenMined/PSI), say so in the report; the engine does not track upstream, so its fix is made here
+- The PSI engine in `engine/`, the source of the vendored `@openmined/psi.js`: its C++ core and its WebAssembly and native addon bindings. If the flaw is also in upstream [OpenMined/PSI](https://github.com/OpenMined/PSI), say so in the report; the engine does not track upstream, so its fix is made here
 - Authentication bypass or impersonation between exchange partners
 - Data confidentiality during transport for any supported channel
 - At-rest permissions of the artifacts Alcove writes owner-only -- among them the key file, the signing identity, the self-attested exchange record, and the result CSV -- where one is left readable or writable by another account on the same host. The write construction and the artifacts it covers are specified in [docs/spec/CREDENTIAL_STORAGE.md](docs/spec/CREDENTIAL_STORAGE.md).

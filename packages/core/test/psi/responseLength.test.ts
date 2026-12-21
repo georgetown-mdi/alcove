@@ -31,8 +31,9 @@ import { makeParticipant } from "../utils/support";
 const psiLibrary = await PSI();
 
 // What a partner does to the response it sends: leave out its last half, send
-// none of it, add one element, or send it as the library built it.
-type Change = "shorter" | "empty" | "longer" | "unchanged";
+// none of it, add one element, cut its last byte, or send it as the library
+// built it.
+type Change = "shorter" | "empty" | "longer" | "truncated" | "unchanged";
 
 function changedResponse(response: Uint8Array, change: Change): Uint8Array {
   if (change === "unchanged") return response;
@@ -43,6 +44,7 @@ function changedResponse(response: Uint8Array, change: Change): Uint8Array {
     longer.set(response.subarray(-PSI_ELEMENT_BYTES), response.byteLength);
     return longer;
   }
+  if (change === "truncated") return response.slice(0, -1);
   const kept = change === "shorter" ? elements - Math.floor(elements / 2) : 0;
   return response.slice(0, kept * PSI_ELEMENT_BYTES);
 }
@@ -58,6 +60,9 @@ function shortRefusal(id: string, sent: number, requested: number): string {
     `element(s), not the ${requested} of the request this party sent`
   );
 }
+
+const MALFORMED_RESPONSE =
+  "client protocol error: malformed inbound PSI response frame";
 
 // Each connection below states no file-sync bound, as a WebRTC or relay
 // connection does, so the abort a refusal sends is the one those partners
@@ -194,6 +199,18 @@ describe("a cascade round", () => {
     expectPartnerRefused((starter as PromiseRejectedResult).reason);
   });
 
+  test("refuses a response one byte shorter than the request and sends the abort", async () => {
+    const {
+      outcomes: [starter, joiner],
+      sent,
+    } = await round("truncated");
+    const refusal = (joiner as PromiseRejectedResult).reason as Error;
+    expect(refusal).toBeInstanceOf(PartnerProtocolRefusalError);
+    expect(refusal.message).toBe(MALFORMED_RESPONSE);
+    expect(abortsIn(sent)).toStrictEqual([LENGTH_ABORT]);
+    expectPartnerRefused((starter as PromiseRejectedResult).reason);
+  });
+
   test("matches a response of the request's length", async () => {
     const {
       outcomes: [starter, joiner],
@@ -274,6 +291,15 @@ describe("a count-only round", () => {
     expect(refusal.message).toMatch(
       /^client protocol error: inbound PSI response declares \d+ bytes, over the \d+ bytes of the request this party sent$/,
     );
+    expect(abortsIn(sent)).toStrictEqual([LENGTH_ABORT]);
+    expectPartnerEndsOnAbort(await senderConn.receive());
+  });
+
+  test("refuses a response one byte shorter than the request and sends the abort", async () => {
+    const { outcomes, senderConn, sent } = await round("truncated");
+    const refusal = (outcomes[1] as PromiseRejectedResult).reason as Error;
+    expect(refusal).toBeInstanceOf(PartnerProtocolRefusalError);
+    expect(refusal.message).toBe(MALFORMED_RESPONSE);
     expect(abortsIn(sent)).toStrictEqual([LENGTH_ABORT]);
     expectPartnerEndsOnAbort(await senderConn.receive());
   });
@@ -404,6 +430,14 @@ describe.each([
         ? /^client protocol error: inbound PSI response is \d+ bytes, over the \d+ bytes of the request this party sent$/
         : /^client protocol error: inbound PSI response declares \d+ bytes, over the \d+ bytes of the request this party sent$/,
     );
+    expect(abortsIn(sent)).toStrictEqual([LENGTH_ABORT]);
+    expectPartnerEndsOnAbort(await senderConn.receive());
+  });
+
+  test("refuses a response one byte shorter than the request and sends the abort", async () => {
+    const { error, sent, senderConn } = await receiverAgainst("truncated");
+    expect(error).toBeInstanceOf(PartnerProtocolRefusalError);
+    expect((error as Error).message).toBe(MALFORMED_RESPONSE);
     expect(abortsIn(sent)).toStrictEqual([LENGTH_ABORT]);
     expectPartnerEndsOnAbort(await senderConn.receive());
   });
