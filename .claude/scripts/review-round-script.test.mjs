@@ -297,6 +297,7 @@ const clusterCore = (fields = {}) => ({
 const verifierCluster = (fields = {}) => ({
   ...clusterCore(),
   userVisibleString: false,
+  misleadingText: false,
   edits: [],
   verifyCommand: "",
   ...fields,
@@ -553,7 +554,7 @@ describe.each(SHAPES)("review-round lens mode ($shape args)", ({ deliver }) => {
     }
   });
 
-  it("batches every nit that touches no user-visible string into one stated limit", async () => {
+  it("batches every nit that touches no user-visible string or misleading text into one stated limit", async () => {
     const result = await lensRound(run, [
       verifierCluster({ name: "major one", severity: "major" }),
       verifierCluster({
@@ -578,13 +579,21 @@ describe.each(SHAPES)("review-round lens mode ($shape args)", ({ deliver }) => {
         severity: "nit",
         userVisibleString: true,
       }),
+      verifierCluster({
+        name: "inexact comment",
+        severity: "nit",
+        misleadingText: true,
+        edits: [{ file: "a.ts", oldText: "unchanged", newText: "as parsed" }],
+        verifyCommand: "grep -n 'as parsed' a.ts",
+      }),
     ]);
     expect(result.clusters.map((cluster) => cluster.name)).toEqual([
       "major one",
       "copy nit",
-      "Nits touching no user-visible string, booked as one stated limit",
+      "inexact comment",
+      "Nits touching no user-visible string or misleading text, booked as one stated limit",
     ]);
-    const batch = result.clusters[2];
+    const batch = result.clusters[3];
     expect(batch).toMatchObject({
       severity: "nit",
       file: "",
@@ -598,7 +607,16 @@ describe.each(SHAPES)("review-round lens mode ($shape args)", ({ deliver }) => {
     expect(batch.verificationNote).not.toContain("nit two");
     expect(batch.verificationNote).not.toContain("not so");
     expect(batch).not.toHaveProperty("edits");
+    expect(batch.description).not.toContain("inexact comment");
     expect(result.clusters[1]).not.toHaveProperty("statedLimit");
+    expect(result.clusters[2]).toEqual(
+      clusterCore({
+        name: "inexact comment",
+        severity: "nit",
+        edits: [{ file: "a.ts", oldText: "unchanged", newText: "as parsed" }],
+        verifyCommand: "grep -n 'as parsed' a.ts",
+      }),
+    );
   });
 
   it("names the strongest outcome among the nits a batch holds", async () => {
@@ -657,13 +675,14 @@ describe.each(SHAPES)("review-round lens mode ($shape args)", ({ deliver }) => {
     ]);
   });
 
-  it("asks the verifier for the nit flag and the fix shape", async () => {
+  it("asks the verifier for the nit flags and the fix shape", async () => {
     let asked = null;
     await run(lensArgs, (prompt, options) => {
       if (options.label === "verifier") asked = prompt;
       return lensReply(prompt, options);
     });
-    expect(asked).toContain("userVisibleString");
+    expect(asked).toContain("Set userVisibleString on every cluster");
+    expect(asked).toContain("Set misleadingText on every cluster");
     expect(asked).toContain(
       `oldText copied verbatim from that file at ${TARGET}`,
     );

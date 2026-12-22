@@ -205,11 +205,11 @@ In lens mode every cluster has `name`, `description`, `severity`, `file`, `flagg
   verbatim from the file at the ref, which Step 3 verifies) and `verifyCommand`, the
   one command that shows the fix took. A cluster without them needs a judgment call
   to fix.
-- Every nit that touches no user-visible string (UI copy, CLI output, a message shown
-  to a user or operator, user documentation) is folded by the script into one
-  cluster with `"statedLimit": true`, an empty `file`, and each folded nit's name,
-  file, outcome and description in its `description`. A nit touching such a string
-  stays its own cluster.
+- Every nit that touches neither a user-visible string (UI copy, CLI output, a message
+  shown to a user or operator, user documentation) nor misleading text (an inexact
+  comment or doc sentence, a stale name) is folded by the script into one cluster with
+  `"statedLimit": true`, an empty `file`, and each folded nit's name, file, outcome and
+  description in its `description`. A nit touching either stays its own cluster.
 
 ## Step 3 -- Trajectory, ledger, write
 
@@ -282,7 +282,7 @@ Common to both:
    `head`.
    The confirmed nit batch, the cluster with `"statedLimit": true`, is the one entry
    written already disposed:
-   `{"item": <its name>, "disposition": "limit", "surface": "internal", "note": "nits touching no user-visible string, not fixed"}`.
+   `{"item": <its name>, "disposition": "limit", "surface": "internal", "note": "nits touching no user-visible string or misleading text, not fixed"}`.
    It is a stated limit by rule, so it never reaches a fix brief. A batch whose
    verification is `unverifiable` is written `open` like any other cluster. A nit
    the verifier refuted is left out of the batch, so it does not appear in the
