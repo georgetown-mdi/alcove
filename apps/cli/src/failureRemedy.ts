@@ -81,6 +81,11 @@ export interface RemedyContext {
    * configuration to pin it in.
    */
   readonly hostKeyTrustForRunOnly?: boolean;
+  /**
+   * The `alcove terms apply` command line that applies the partner's terms
+   * this run wrote beside its configuration, display-safe as given.
+   */
+  readonly termsApplyCommand?: string;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -201,6 +206,27 @@ const RECEIVING_COMMAND_FIXES = {
   stalled: "keep reading",
   "write-failed": "read the result to its end",
 } as const;
+
+const ASKED_AGAIN_STEP = "Run the exchange again to be asked again, or ask";
+
+const termsChangeNotTaken = (
+  { reason }: FailureCauseOfKind<"terms-change-not-taken">,
+  { termsApplyCommand }: RemedyContext,
+): string => {
+  switch (reason) {
+    case "unattended":
+    case "not-continuable":
+      return termsApplyCommand === undefined
+        ? "To fix, review and apply them with alcove terms apply, then run " +
+            "the exchange again."
+        : "To fix, review and apply them, then run the exchange again:\n" +
+            `  ${termsApplyCommand}`;
+    case "would-not-load":
+      return "Ask your partner about the change.";
+    case "declined":
+      return `${ASKED_AGAIN_STEP} your partner about the change.`;
+  }
+};
 
 const FILE_HANDLING_SETTING_KEYS = {
   "retain-files": "retain_files",
@@ -358,6 +384,11 @@ export const CLI_FAILURE_REMEDIES: {
     "The exchange itself completed, so re-running conducts a second one: " +
     `fix the receiving command to ${RECEIVING_COMMAND_FIXES[failure]}, and ` +
     "write the result to a path instead of a pipe if it cannot.",
+  "terms-change-not-taken": termsChangeNotTaken,
+  "payload-columns-declined": ({ configuration }) =>
+    configuration === "not-written"
+      ? "Ask your partner about the columns."
+      : `${ASKED_AGAIN_STEP} your partner about the columns.`,
 };
 
 /**
@@ -449,7 +480,44 @@ export function failureRemedy(err: unknown): string | undefined {
         noConfiguration: annotationOf(err, NO_CONFIGURATION) === true,
         hostKeyTrustForRunOnly:
           annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
+        termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
       });
+}
+
+// Kinds whose remedy answers terms this run did not take, which an online
+// setup's step for what it saved does not address, so that step follows the
+// remedy rather than taking its place.
+const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
+  "terms-change-not-taken",
+  "payload-columns-declined",
+]);
+
+/**
+ * The catalog remedy shown above an online setup's step for what it saved
+ * ({@link keyFileSavedConfigNotWrittenRemedy}) for the cause `err` holds,
+ * else `undefined`.
+ */
+export function remedyAboveSetupStep(err: unknown): string | undefined {
+  const cause = failureCauseOf(err);
+  return cause !== undefined && KINDS_REMEDIED_ABOVE_SETUP_STEP.has(cause.kind)
+    ? failureRemedy(err)
+    : undefined;
+}
+
+const TERMS_APPLY_COMMAND = annotationKey<string>(
+  "terms apply command for the proposal",
+);
+
+/**
+ * Record on `err` the display-safe `alcove terms apply` command line that
+ * applies the partner's terms the run wrote beside its configuration
+ * ({@link RemedyContext.termsApplyCommand}).
+ */
+export function markTermsApplyCommand<E extends object>(
+  err: E,
+  command: string,
+): E {
+  return annotate(err, TERMS_APPLY_COMMAND, command);
 }
 
 const HOST_KEY_TRUST_FOR_RUN_ONLY = annotationKey<true>(

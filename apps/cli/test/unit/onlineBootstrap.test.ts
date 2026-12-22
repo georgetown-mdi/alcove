@@ -98,6 +98,7 @@ import { promptConfirm } from "../../src/util/prompt";
 import {
   exitCodeForError,
   InputNotFoundError,
+  renderFailureForOperator,
   runOrExit,
   withExitCode,
 } from "../../src/util/exit";
@@ -4459,7 +4460,7 @@ describe("runOnlineBootstrap", () => {
   });
 
   /**
-   * The message of the refusal an interactive online run's payload-column
+   * The rendered refusal an interactive online run's payload-column
    * confirmation returns when the operator declines, for a configuration that
    * `reuseExistingConfig` keeps or one the run writes.
    */
@@ -4475,7 +4476,7 @@ describe("runOnlineBootstrap", () => {
       expect(confirm).toBeTypeOf("function");
       const answer = await confirm!(["notes"]);
       expect(answer.accepted).toBe(false);
-      if (!answer.accepted) message = (answer.refusal as Error).message;
+      if (!answer.accepted) message = renderFailureForOperator(answer.refusal);
       throw new Error("declined the payload columns");
     }) as never);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
@@ -4498,13 +4499,16 @@ describe("runOnlineBootstrap", () => {
 
   test("a declined payload-column confirmation on a kept configuration advises running again", async () => {
     const message = await declinedPayloadFillMessage(true);
-    expect(message).toContain("Run the exchange again to be asked again");
-    expect(message).not.toContain("no configuration was written to");
+    expect(message).toContain(
+      "\nRun the exchange again to be asked again, or ask your partner about the columns.",
+    );
+    expect(message).not.toContain("no configuration was written");
   });
 
   test("a declined payload-column confirmation on a configuration the run writes says none was written", async () => {
     const message = await declinedPayloadFillMessage(false);
-    expect(message).toContain("no configuration was written to");
+    expect(message).toContain(", and no configuration was written.\n");
+    expect(message).toContain("\nAsk your partner about the columns.");
     expect(message).not.toContain("Run the exchange again");
   });
 

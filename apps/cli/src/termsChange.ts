@@ -14,8 +14,8 @@ import { besideFile } from "@alcove/cli-contract/config-paths";
 import {
   DISPLAY_TRUNCATION_MARKER,
   encodeTermsUpdate,
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
+  failureCauseSentence,
+  markFailureCause,
   OperatorConfigError,
   operatorSuppliedText,
   payloadReceiveFilledNotice,
@@ -28,6 +28,7 @@ import {
 } from "@alcove/core";
 import type {
   Displayable,
+  FailureCause,
   getLogger,
   PayloadReceiveFillAnswer,
   TermsChange,
@@ -42,6 +43,7 @@ import {
   type TermsUpdateWrite,
 } from "./config";
 import type { EventStreamEmitter } from "./eventStream";
+import { markTermsApplyCommand } from "./failureRemedy";
 import { writeFileOwnerOnly } from "./fileUtils";
 import {
   consentSurfaceSink,
@@ -52,7 +54,6 @@ import { recordTermsChangeNotTaken } from "./termsChangeNotTaken";
 import { keyFilePathOf, type KeyStore } from "./keyStore";
 import { readStoredPartnershipSecret } from "./termsUpdateFiles";
 import { wholeCommandArgument } from "./util/commandLine";
-import { withCommandBlockToCopy } from "./util/exit";
 import { promptConfirm } from "./util/prompt";
 
 /**
@@ -70,8 +71,8 @@ export function termsProposalPath(configPath: string): string {
  * The `alcove terms apply` invocation that applies the proposal for `paths`; a
  * `keyPath` of `undefined` is a key kept outside a key file, so no
  * `--key-file` is named. Each path is whole and display-safe
- * ({@link wholeCommandArgument}), for a line no message cap cuts
- * ({@link withCommandBlockToCopy}).
+ * ({@link wholeCommandArgument}), for the remedy line beneath the message,
+ * which no message cap cuts.
  */
 export function applyCommand(paths: {
   configPath: string;
@@ -148,21 +149,21 @@ export function displayTermsChange(
   );
 }
 
-const UNATTENDED_REFUSAL =
-  "this run is not attended (no terminal on stdin), so it did not take on " +
-  "your partner's changed linkage terms and stopped before any linkage key " +
-  "or data moved.";
-
-const NOT_CONTINUABLE_REFUSAL =
-  "your partner's linkage terms change the linkage fields, keys, algorithm, " +
-  "strategy, or output direction, which this run was prepared " +
-  "under, or your partner's deduplicate, which only alcove terms apply takes on, " +
-  "so it stopped before any linkage key or data moved.";
+/**
+ * The {@link OperatorConfigError} stating the catalog's sentence for `cause`,
+ * tagged with it.
+ */
+function catalogRefusal(cause: FailureCause): OperatorConfigError {
+  return markFailureCause(
+    new OperatorConfigError(failureCauseSentence(cause)),
+    cause,
+  );
+}
 
 /**
- * The refusal of a change this run did not take on, naming the operator's own
- * paths, marked as theirs, with the command that applies the proposal beneath
- * the message.
+ * The refusal of a change this run did not take on and wrote beside the
+ * configuration, holding the command that applies the proposal for the
+ * remedy beneath the message.
  */
 function proposalRefusal(
   change: TermsChange,
@@ -172,16 +173,13 @@ function proposalRefusal(
     proposalPath: string;
   },
 ): OperatorConfigError {
-  const refused = messageWithOperatorText`${change.continuable ? UNATTENDED_REFUSAL : NOT_CONTINUABLE_REFUSAL} Your partner's terms were written to ${operatorSuppliedText(
-    paths.proposalPath,
-  )}.`;
   return notTaken(
-    withCommandBlockToCopy(
-      keepOperatorSuppliedText(new OperatorConfigError(refused.text), refused),
-      [
-        "To fix, review and apply them, then run the exchange again:",
-        `  ${applyCommand(paths)}`,
-      ],
+    markTermsApplyCommand(
+      catalogRefusal({
+        kind: "terms-change-not-taken",
+        reason: change.continuable ? "unattended" : "not-continuable",
+      }),
+      applyCommand(paths),
     ),
     change.delta,
     true,
@@ -218,9 +216,9 @@ function notTaken<E extends Error>(
  *   shared secret in `keyStore`, and refuses naming the `alcove terms apply`
  *   command that applies it.
  *
- * Each refusal is an {@link OperatorConfigError} composed of this party's own
- * paths, a configuration key, and fixed text: exit 64, event category
- * `config`.
+ * Each refusal is an {@link OperatorConfigError} stating the catalog's
+ * `terms-change-not-taken` sentence, with the CLI's remedy beneath it: exit
+ * 64, event category `config`.
  */
 export function termsChangeHandler(params: {
   configPath: string;
@@ -252,33 +250,26 @@ export function termsChangeHandler(params: {
         expectedPartnerDeduplicate: "unchanged",
       };
       const invalidTerm = termsUpdateInvalidTerm(configPath, write);
-      if (invalidTerm !== undefined) {
-        const message = messageWithOperatorText`your partner's linkage terms would leave ${operatorSuppliedText(
-          configPath,
-        )} unable to load (its ${invalidTerm} term would be invalid), so the exchange stopped before any linkage key or data moved and the file was not changed. Ask your partner about the change.`;
+      if (invalidTerm !== undefined)
         throw notTaken(
-          keepOperatorSuppliedText(
-            new OperatorConfigError(message.text),
-            message,
-          ),
+          catalogRefusal({
+            kind: "terms-change-not-taken",
+            reason: "would-not-load",
+            invalidTerm,
+          }),
           change.delta,
         );
-      }
       const accepted = await promptConfirm(
         `Accept your partner's terms, write them to ${shownConfig}, and continue this exchange?`,
       );
-      if (!accepted) {
-        const message = messageWithOperatorText`you did not accept your partner's changed linkage terms, so the exchange stopped before any linkage key or data moved and ${operatorSuppliedText(
-          configPath,
-        )} was not changed. Run the exchange again to be asked again, or ask your partner about the change.`;
+      if (!accepted)
         throw notTaken(
-          keepOperatorSuppliedText(
-            new OperatorConfigError(message.text),
-            message,
-          ),
+          catalogRefusal({
+            kind: "terms-change-not-taken",
+            reason: "declined",
+          }),
           change.delta,
         );
-      }
       persistTermsUpdate(configPath, write);
       log.info(
         `wrote your partner's linkage terms to ${shownConfig}; the exchange continues under them.`,
@@ -355,44 +346,18 @@ export function payloadReceiveFillConfirmation(params: {
             : `Receive these columns, write them to ${shownConfig} as linkage_terms.payload.receive, and continue this exchange?`,
     );
     if (accepted) return { accepted: true };
-    if (configPath === undefined)
-      return {
-        accepted: false,
-        refusal: notTaken(
-          new OperatorConfigError(
-            "you did not accept the payload columns your partner declares it " +
-              "sends you, so the exchange stopped before sending any of your " +
-              "linkage keys or data. Run the exchange again to be asked " +
-              "again, or ask your partner about the columns.",
-          ),
-          delta,
-        ),
-      };
-    if (writtenAfterChecks) {
-      const message = messageWithOperatorText`you did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no configuration was written to ${operatorSuppliedText(
-        configPath,
-      )}. Ask your partner about the columns.`;
-      return {
-        accepted: false,
-        refusal: notTaken(
-          keepOperatorSuppliedText(
-            new OperatorConfigError(message.text),
-            message,
-          ),
-          delta,
-        ),
-      };
-    }
-    const message = messageWithOperatorText`you did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no columns you receive were recorded in ${operatorSuppliedText(
-      configPath,
-    )}. Run the exchange again to be asked again, or ask your partner about the columns.`;
     return {
       accepted: false,
       refusal: notTaken(
-        keepOperatorSuppliedText(
-          new OperatorConfigError(message.text),
-          message,
-        ),
+        catalogRefusal({
+          kind: "payload-columns-declined",
+          configuration:
+            configPath === undefined
+              ? "none"
+              : writtenAfterChecks
+                ? "not-written"
+                : "not-recorded",
+        }),
         delta,
       ),
     };

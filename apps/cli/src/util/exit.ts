@@ -39,6 +39,7 @@ import {
   keyFileSavedConfigNotWrittenOf,
   keyFileSavedConfigNotWrittenRemedy,
   PARTNER_SIGNS_NO_CONFIGURATION_STEP,
+  remedyAboveSetupStep,
 } from "../failureRemedy";
 import { termsRefusalNextStep } from "../termsRefusalRemedy";
 
@@ -207,7 +208,9 @@ export function withCommandsToCopyBeneath(
  * ({@link failureRemedy}). On an online setup that saved its key file and
  * stopped before its configuration ({@link keyFileSavedConfigNotWrittenOf}),
  * the step for that state follows a fixed step, or takes the catalog remedy's
- * place, since that remedy's "run again" is refused on the key file; on a
+ * place, since that remedy's "run again" is refused on the key file, except
+ * for the remedy for a terms change or payload columns the operator did not
+ * take ({@link remedyAboveSetupStep}), which it follows; on a
  * setup that kept no configuration, a partner that stopped the run because it
  * signs and this party does not puts
  * {@link PARTNER_SIGNS_NO_CONFIGURATION_STEP} above the setup step. An
@@ -249,7 +252,10 @@ function nextStepForRun(err: unknown): string | undefined {
       fixed !== undefined || (!signingChoices && statesItsOwnNextStep(err)),
   });
   const before =
-    fixed ?? (signingChoices ? PARTNER_SIGNS_NO_CONFIGURATION_STEP : undefined);
+    fixed ??
+    (signingChoices
+      ? PARTNER_SIGNS_NO_CONFIGURATION_STEP
+      : remedyAboveSetupStep(err));
   return before === undefined ? setupStep : `${before}\n${setupStep}`;
 }
 

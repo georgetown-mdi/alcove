@@ -393,6 +393,12 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       thisSideOn: true,
     },
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
+    {
+      kind: "terms-change-not-taken",
+      reason: "would-not-load",
+      invalidTerm: "linkage_terms.payload",
+    },
+    { kind: "payload-columns-declined", configuration: "not-written" },
   ];
   expect(new Set(emitted.map((cause) => cause.kind))).toEqual(
     new Set(FAILURE_CAUSE_KINDS),

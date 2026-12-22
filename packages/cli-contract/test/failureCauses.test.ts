@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
+  INVALID_TERM_MAX_LENGTH,
   failureCauseFromUntrusted,
   parseBoundedJson,
   sanitizeForDisplay,
@@ -381,6 +382,51 @@ describe("the stream field", () => {
     expect(failureCauseStreamField(writeFailed as FailureCause)).toEqual({
       kind: "result-not-delivered",
       failure: "write-failed",
+    });
+  });
+
+  it("round trips a terms change and declined payload columns through a stream line and the validator", () => {
+    for (const cause of [
+      { kind: "terms-change-not-taken", reason: "unattended" },
+      {
+        kind: "terms-change-not-taken",
+        reason: "would-not-load",
+        invalidTerm: "linkage_terms.payload",
+      },
+      { kind: "payload-columns-declined", configuration: "not-written" },
+    ] as const satisfies ReadonlyArray<FailureCause>) {
+      const line = JSON.stringify({
+        v: 1,
+        type: "error",
+        cause: failureCauseStreamField(cause),
+      });
+      const read = (parseBoundedJson(line) as { cause: unknown }).cause;
+      expect(failureCauseFromUntrusted(read)).toEqual(cause);
+    }
+  });
+
+  it("states a terms change's term escaped and cut, and drops a term from any other reason", () => {
+    const term = `bell\u0007${"a".repeat(200)}`;
+    expect(
+      failureCauseStreamField({
+        kind: "terms-change-not-taken",
+        reason: "would-not-load",
+        invalidTerm: term,
+      }),
+    ).toEqual({
+      kind: "terms-change-not-taken",
+      reason: "would-not-load",
+      invalidTerm: sanitizeForDisplay(term, {
+        maxLength: INVALID_TERM_MAX_LENGTH,
+      }),
+    });
+    const declined = Object.assign(
+      { kind: "terms-change-not-taken", reason: "declined" } as const,
+      { invalidTerm: "linkage_terms" },
+    );
+    expect(failureCauseStreamField(declined as FailureCause)).toEqual({
+      kind: "terms-change-not-taken",
+      reason: "declined",
     });
   });
 
