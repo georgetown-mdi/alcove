@@ -91,7 +91,7 @@ It costs nothing in disclosure or traffic, and leaves the row-order dependence i
 and the within-round uniqueness rule then reads the expanded candidates,
 so a variant can collide with another of a party's own records only when that party receives.
 Code: `expandsOnReceiverOnly` and `expandFuzzyComparisons` (`packages/core/src/fuzzyComparisons.ts`);
-the drop in `removeDuplicatesAndUndefineds` and `RoundValueParticipation` (`packages/core/src/psi/link.ts`).
+the drop in `SingleHolderRoundSet` and `RoundValueParticipation` (`packages/core/src/psi/link.ts`).
 Spec: the stated limit in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions),
 and its count-only reading in [Candidate sets under count-only](../spec/PSI_C.md#candidate-sets-under-count-only).
 
