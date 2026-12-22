@@ -24,6 +24,10 @@ import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "./filedropRendezvousChoice";
 import type { ConsoleInvitationRefusal } from "@psi/jobClient/consoleInvitationClient";
 import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
 
+/** The label of the console's one Run action: `alcove invite`, then
+ * `alcove exchange`, over the working folder's `alcove.yaml` as written. */
+export const CONSOLE_RUN_LABEL = "Run it";
+
 /** The alert the create step shows for a mint that failed past its own
  * checks, and for any answer it cannot read. */
 export const INVITATION_CREATION_FAILED_ALERT = {

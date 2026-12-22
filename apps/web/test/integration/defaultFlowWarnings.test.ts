@@ -503,13 +503,13 @@ describe.skipIf(!hasConsoleBuild)("the console build's default flows", () => {
         .getByRole("button", { name: "Continue to review & create" })
         .click();
       await inviter
-        .getByRole("button", { name: "Create the invitation" })
+        .getByRole("button", { name: "Run it", exact: true })
         .waitFor();
     });
     let invitation = "";
     await enter(recorder, INVITER, inviter, "invitation ready", async () => {
       await inviter
-        .locator('button:has-text("Create the invitation"):enabled')
+        .locator('button:text-is("Run it"):enabled')
         .click({ timeout: LOAD_TIMEOUT_MS });
       await inviter
         .getByRole("button", { name: "Copy invitation as text" })

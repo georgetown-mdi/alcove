@@ -7,23 +7,22 @@ import {
 
 import {
   KEPT_CONFIGURATION_SETTINGS_LINE,
+  KEPT_SHARED_FOLDER_UNMOUNTED,
   invitationTransport,
   keptConfiguration,
   keptConfigurationRefusal,
   keptConfigurationTransport,
   keptConfigurationView,
   keptSettingGroups,
+  keptTermsBeforeMint,
   reviewCreateKeptControls,
 } from "@exchange/keptConfigurationSettingsModel";
 import { availableTransports, transportRunMode } from "@psi/transportChooser";
-import {
-  saveLeadCopy,
-  saveSurfaceShape,
-  workingFolderRunCommand,
-} from "@exchange/saveExchangeModel";
+import { saveLeadCopy, saveSurfaceShape } from "@exchange/saveExchangeModel";
 import { inviterCreateStatus } from "@psi/inviterModel";
 
 import type { ConfigShowSetting } from "@alcove/cli-contract";
+import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { KeptConfigurationView } from "@exchange/keptConfigurationSettingsModel";
 import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
@@ -56,7 +55,7 @@ const SETTINGS: Array<ConfigShowSetting> = [
 const SHOWN: KeptConfigurationView = { kind: "shown", settings: SETTINGS };
 
 describe("the kept alcove.yaml's settings as the page lists them", () => {
-  test("lists the connection and the other settings, not the terms", () => {
+  test("lists the connection, the terms, and the other settings", () => {
     expect(keptSettingGroups(SETTINGS)).toEqual({
       connection: [
         { key: "connection.channel", value: "sftp", problems: [] },
@@ -77,6 +76,11 @@ describe("the kept alcove.yaml's settings as the page lists them", () => {
           value: '["a","b"]',
           problems: [],
         },
+      ],
+      terms: [
+        { key: "linkage_terms.identity", value: "Kept Org", problems: [] },
+        { key: "metadata[0].name", value: "dob", problems: [] },
+        { key: "standardization.fields", value: "[]", problems: [] },
       ],
       settings: [
         { key: "csv_delimiter", value: "\\x09", problems: [] },
@@ -119,18 +123,18 @@ describe("the kept alcove.yaml's settings as the page lists them", () => {
     ]);
   });
 
-  test("lists a setting with a problem even in a block the page does not list", () => {
+  test("lists a setting with a problem even where it holds no value", () => {
     const groups = keptSettingGroups([
       {
         key: "linkage_terms.identity",
-        source: "file",
-        value: "REPLACE_WITH_YOUR_IDENTITY",
+        source: "default",
         problems: ["placeholder"],
       },
       { key: "linkage_terms.algorithm", source: "file", value: "psi" },
     ]);
-    expect(groups.settings.map((row) => row.key)).toEqual([
+    expect(groups.terms.map((row) => row.key)).toEqual([
       "linkage_terms.identity",
+      "linkage_terms.algorithm",
     ]);
   });
 
@@ -253,6 +257,7 @@ describe("the create step", () => {
       reviewCreateKeptControls({
         keptConfiguration: undefined,
         makesInvitation: true,
+        rendezvous: undefined,
         ...HELD,
       }),
     ).toEqual({ kept: undefined, controls: true, ...HELD });
@@ -263,6 +268,7 @@ describe("the create step", () => {
       reviewCreateKeptControls({
         keptConfiguration: SHOWN,
         makesInvitation: true,
+        rendezvous: undefined,
         ...HELD,
       }),
     ).toEqual({
@@ -278,6 +284,7 @@ describe("the create step", () => {
     const shape = reviewCreateKeptControls({
       keptConfiguration: SHOWN,
       makesInvitation: true,
+      rendezvous: undefined,
       ...HELD,
     });
     const status = (problemCount: number, offlineBlocked = false) =>
@@ -312,6 +319,7 @@ describe("the create step", () => {
     const shape = reviewCreateKeptControls({
       keptConfiguration: refused,
       makesInvitation: true,
+      rendezvous: undefined,
       ...HELD,
     });
     expect(shape.controls).toBe(false);
@@ -323,6 +331,7 @@ describe("the create step", () => {
       reviewCreateKeptControls({
         keptConfiguration: SHOWN,
         makesInvitation: false,
+        rendezvous: undefined,
         ...HELD,
       }),
     ).toEqual({ kept: undefined, controls: true, ...HELD });
@@ -371,24 +380,138 @@ describe("the transport an invitation over a kept alcove.yaml runs on", () => {
       expect(transportRunMode(available, transport)).toBe("server-job");
     },
   );
+});
 
-  test("an SFTP file the operator chose to run with their own command-line tool goes to the save step, which shows the command after the create", () => {
-    const available = availableTransports(true, false, false, true);
-    const transport = keptConfigurationTransport(keptOn("sftp"));
-    expect(transport).toBe("sftp");
-    if (transport !== "sftp") return;
-    expect(transportRunMode(available, transport)).toBe("save-file");
-    expect(
-      saveSurfaceShape({
-        transport,
-        workingFolder: true,
-        overKeptConfiguration: true,
-        saved: true,
-      }).keptSettings,
-    ).toBe(true);
-    expect(workingFolderRunCommand("clients.csv")).toBe(
-      "alcove exchange clients.csv",
+describe("the console's Run over a kept alcove.yaml", () => {
+  const keptOn = (channel: string): KeptConfigurationView => ({
+    kind: "shown",
+    settings: [{ key: "connection.channel", source: "file", value: channel }],
+  });
+  const UNSET = {
+    connectionIncomplete: true,
+    coordinationServerHeld: "Set a coordination server.",
+    transportUnavailable: "Mount a shared folder to use this.",
+  };
+  const runStatus = (transportUnavailable: string | undefined) =>
+    inviterCreateStatus({
+      runWithheld: undefined,
+      transportUnavailable,
+      offlineBlocked: false,
+      connectionIncomplete: false,
+      hostedSftpHeld: undefined,
+      coordinationServerHeld: undefined,
+      connectionSettingsBlocked: false,
+      allowedRelaysBlocked: false,
+      splitDirectoryProblem: undefined,
+      exchangeFilesBlocked: false,
+      connectionTuningBlocked: false,
+      runDiagnosticsBlocked: false,
+      receiptsBlocked: false,
+      signingIdentityDivergence: undefined,
+      problemCount: 0,
+    });
+
+  test.each<[string, JobRendezvousConfig]>([
+    ["sftp", { configured: false }],
+    ["webrtc", { configured: false }],
+    ["filedrop", { configured: true }],
+  ])(
+    "Run over a kept file runs the file as written, here, with none of the console's own connection set up: %s",
+    (channel, rendezvous) => {
+      const shape = reviewCreateKeptControls({
+        keptConfiguration: keptOn(channel),
+        makesInvitation: true,
+        rendezvous,
+        ...UNSET,
+      });
+      expect(shape.controls).toBe(false);
+      expect(shape.connectionIncomplete).toBe(false);
+      expect(shape.coordinationServerHeld).toBeUndefined();
+      expect(shape.transportUnavailable).toBeUndefined();
+      expect(runStatus(shape.transportUnavailable).ready).toBe(true);
+      const transport = invitationTransport({
+        kept: keptOn(channel),
+        chosen: "sftp",
+        fallback: "sftp",
+      });
+      expect(transport).toBe(channel);
+      expect(
+        transportRunMode(availableTransports(true, false, false), transport),
+      ).toBe("server-job");
+    },
+  );
+
+  test.each<[string, JobRendezvousConfig | undefined, string]>([
+    ["none mounted", { configured: false }, KEPT_SHARED_FOLDER_UNMOUNTED],
+    ["no answer yet", undefined, KEPT_SHARED_FOLDER_UNMOUNTED],
+    [
+      "unusable mounts",
+      { configured: false, problem: "Set both shared folders." },
+      "Set both shared folders.",
+    ],
+  ])(
+    "Run withheld (no mint) for an unmounted shared-folder file, with the reason and the fix beside it: %s",
+    (_case, rendezvous, reason) => {
+      const shape = reviewCreateKeptControls({
+        keptConfiguration: keptOn("filedrop"),
+        makesInvitation: true,
+        rendezvous,
+        ...UNSET,
+      });
+      expect(shape.transportUnavailable).toBe(reason);
+      const status = runStatus(shape.transportUnavailable);
+      expect(status.ready).toBe(false);
+      expect(status.statusLine).toBe(reason);
+    },
+  );
+
+  test("the reason names the file and the fix: mount the shared folder", () => {
+    expect(KEPT_SHARED_FOLDER_UNMOUNTED).toBe(
+      "Your alcove.yaml runs over a shared folder, and none is mounted on " +
+        "this console. Start the console again with the shared folder " +
+        "mounted and JOB_RENDEZVOUS_DIR set to it, then run it.",
     );
+  });
+});
+
+describe("the steps over a kept alcove.yaml", () => {
+  test("no terms step over a kept file: before the mint the steps show the file's terms, read-only", () => {
+    expect(
+      keptTermsBeforeMint({
+        kept: SHOWN,
+        sealed: false,
+        continuesOpenedExchange: false,
+      }),
+    ).toBe(SHOWN);
+    expect(keptSettingGroups(SETTINGS).terms.map((row) => row.key)).toEqual([
+      "linkage_terms.identity",
+      "metadata[0].name",
+      "standardization.fields",
+    ]);
+  });
+
+  test("the steps' own terms apply with no kept file, after the mint, and for a run continuing an opened configuration", () => {
+    expect(
+      keptTermsBeforeMint({
+        kept: undefined,
+        sealed: false,
+        continuesOpenedExchange: false,
+      }),
+    ).toBeUndefined();
+    expect(
+      keptTermsBeforeMint({
+        kept: SHOWN,
+        sealed: true,
+        continuesOpenedExchange: false,
+      }),
+    ).toBeUndefined();
+    expect(
+      keptTermsBeforeMint({
+        kept: SHOWN,
+        sealed: false,
+        continuesOpenedExchange: true,
+      }),
+    ).toBeUndefined();
   });
 });
 

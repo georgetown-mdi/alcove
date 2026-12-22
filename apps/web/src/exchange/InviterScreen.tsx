@@ -264,6 +264,7 @@ import {
 import {
   invitationTransport,
   keptConfiguration,
+  keptTermsBeforeMint,
 } from "./keptConfigurationSettingsModel";
 import {
   mintedAcceptKitExchange,
@@ -280,6 +281,7 @@ import { WorkShell } from "./WorkShell";
 
 import { CleaningTab } from "./CleaningTab";
 import { InviterExchangeSection } from "./InviterExchangeSection";
+import { KeptConfigurationTermsStep } from "./KeptConfigurationSettings";
 import { KeysTab } from "./KeysTab";
 import { Ledger } from "./Ledger";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
@@ -653,13 +655,12 @@ export function InviterScreen() {
 
   // The settings of an alcove.yaml in the working folder, which an invitation
   // made here takes in place of these steps', read from alcove config show
-  // each time the operator reaches the step that creates the invitation, after
-  // a save there, and when the tab regains focus. A read started on return
-  // does not overlap one in flight, and keeps the held answer where it fails.
+  // each time the operator reaches a step before the run, and when the tab
+  // regains focus. A read started on return does not overlap one in flight,
+  // and keeps the held answer where it fails.
   const workingFolderSettings = useWorkingFolderSettings(
-    isConsoleBuild() && (section === "review" || section === "save"),
+    isConsoleBuild() && section !== "share",
     section,
-    savedExchange,
   );
 
   // Each open and each close of the mounted configuration starts a generation,
@@ -995,6 +996,11 @@ export function InviterScreen() {
     runsOpenedConfiguration(mountedConfiguration) &&
     runWithheldReason(mountedConfiguration) === undefined &&
     chosenRunMode === "server-job";
+  const keptTerms = keptTermsBeforeMint({
+    kept: keptConfigurationShown,
+    sealed: editor?.sealed === true,
+    continuesOpenedExchange,
+  });
   const stepsTerms = useMemo(
     () =>
       editor === undefined ? undefined : canonicalPartnerBoundTerms(editor),
@@ -2610,7 +2616,7 @@ export function InviterScreen() {
   );
   const steps: Array<RailStep> =
     section === "share"
-      ? timelineSteps(run)
+      ? timelineSteps(run, chosenRunMode === "server-job")
       : INVITER_SPINE_ORDER.map((step, position) => {
           const state =
             !inTab && step === section
@@ -2710,9 +2716,9 @@ export function InviterScreen() {
                 }
               : undefined
           }
-          customize={sealed ? undefined : facts}
+          customize={sealed || keptTerms !== undefined ? undefined : facts}
           rows={inviterLedgerRows(
-            editor,
+            keptTerms !== undefined ? undefined : editor,
             shareStatements.transport,
             chosenRunMode,
             savedExchange?.invitation.expires ?? invitationMinted?.expires,
@@ -2822,7 +2828,17 @@ export function InviterScreen() {
         )}
         {section === "columns" &&
           editor !== undefined &&
-          acquired !== undefined && (
+          acquired !== undefined &&
+          keptTerms !== undefined && (
+            <KeptConfigurationTermsStep
+              view={keptTerms}
+              onContinue={() => goTo("review")}
+            />
+          )}
+        {section === "columns" &&
+          editor !== undefined &&
+          acquired !== undefined &&
+          keptTerms === undefined && (
             <MatchingSharingSection
               algorithm={editor.draft.algorithm}
               onAlgorithm={(algorithm) => applyAlgorithm(editor, algorithm)}
@@ -3148,7 +3164,8 @@ export function InviterScreen() {
           )}
         {section === "cleaning" &&
           editor !== undefined &&
-          acquired !== undefined && (
+          acquired !== undefined &&
+          keptTerms === undefined && (
             <CleaningTab
               editor={editor}
               columnSamples={columnSamples}
@@ -3192,7 +3209,8 @@ export function InviterScreen() {
           )}
         {section === "keys" &&
           editor !== undefined &&
-          acquired !== undefined && (
+          acquired !== undefined &&
+          keptTerms === undefined && (
             <KeysTab
               editor={editor}
               keysFromOpenedConfiguration={openedConfigurationKeysShown}
@@ -3259,16 +3277,18 @@ export function InviterScreen() {
               onBack={() => goTo("review")}
             />
           )}
-        {section === "agreement" && editor !== undefined && (
-          <AgreementTab
-            editor={editor}
-            validation={reviewValidation(editor)}
-            onAgreement={(agreement) =>
-              applyEditor(editorWithLegalAgreement(editor, agreement))
-            }
-            onBack={() => goTo("review")}
-          />
-        )}
+        {section === "agreement" &&
+          editor !== undefined &&
+          keptTerms === undefined && (
+            <AgreementTab
+              editor={editor}
+              validation={reviewValidation(editor)}
+              onAgreement={(agreement) =>
+                applyEditor(editorWithLegalAgreement(editor, agreement))
+              }
+              onBack={() => goTo("review")}
+            />
+          )}
         {section === "share" && invitation !== undefined && (
           <>
             <InviterExchangeSection

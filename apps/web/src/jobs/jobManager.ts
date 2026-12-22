@@ -1566,22 +1566,11 @@ export class JobManager {
     }
     // A filedrop run in place uses the folders its file names, as written,
     // whatever this console mounted; the CLI refuses a folder it cannot use.
-    if (intent.channel === "filedrop" && inPlace === undefined) {
-      if (
-        this.jobRendezvousDir === undefined ||
-        this.jobRendezvousProblem !== undefined
-      )
-        throw new JobRendezvousUnavailableError();
-      // Every filedrop exchange on a split-provisioned console has the
-      // inbound/outbound pair, which core refuses without retain mode. Refused
-      // here, before the slot is claimed, so the operator meets a 400 the console
-      // can explain rather than a compose failure after a workdir exists.
-      if (
-        this.jobRendezvousOutboundDir !== undefined &&
-        intent.options?.retainFiles !== true
-      )
-        throw new JobRendezvousRetainRequiredError();
-    }
+    // Refused here, before the slot is claimed, so the operator meets a 400
+    // the console can explain rather than a compose failure after a workdir
+    // exists.
+    if (intent.channel === "filedrop" && inPlace === undefined)
+      this.sharedFolderForRun(intent.options?.retainFiles === true);
 
     // A run of the opened configuration continues the exchange under the key
     // file beside it, or the key_store it names. Checked after the busy check,
@@ -2348,6 +2337,11 @@ export class JobManager {
     if (this.slot !== null) throw new ExchangeBusyError(this.slotId()!);
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     this.refuseWhileWorkingFolderFilesHeld();
+    // createJob refuses the run of a filedrop invitation, one over a kept
+    // alcove.yaml included, where this console has no usable shared folder,
+    // so no invitation it could not run is made.
+    if (request.channel === "filedrop")
+      this.sharedFolderForRun(request.options?.retainFiles === true);
     const identityPath = resolveSigningIdentityPath({
       dataRoot: this.dataRoot,
       secretsDir: this.jobSecretsDir,
@@ -2504,14 +2498,9 @@ export class JobManager {
         ),
       );
     }
-    const rendezvousDir = this.jobRendezvousDir;
-    if (rendezvousDir === undefined || this.jobRendezvousProblem !== undefined)
-      throw new JobRendezvousUnavailableError();
-    if (
-      this.jobRendezvousOutboundDir !== undefined &&
-      request.options?.retainFiles !== true
-    )
-      throw new JobRendezvousRetainRequiredError();
+    const rendezvousDir = this.sharedFolderForRun(
+      request.options?.retainFiles === true,
+    );
     const intent = { mode: "exchange" as const, ...request };
     return composedFromIntent(() =>
       serializeExchangeDocument(
@@ -2523,6 +2512,24 @@ export class JobManager {
         ),
       ),
     );
+  }
+
+  /**
+   * The shared folder a filedrop run over the console's mount reads and
+   * writes, the inbound one on a split-provisioned console.
+   *
+   * @throws {JobRendezvousUnavailableError} where none is mounted or the
+   *   mounts are unusable.
+   * @throws {JobRendezvousRetainRequiredError} on a split-provisioned console
+   *   for a run without retain mode, which core refuses.
+   */
+  private sharedFolderForRun(retainFiles: boolean): string {
+    const dir = this.jobRendezvousDir;
+    if (dir === undefined || this.jobRendezvousProblem !== undefined)
+      throw new JobRendezvousUnavailableError();
+    if (this.jobRendezvousOutboundDir !== undefined && !retainFiles)
+      throw new JobRendezvousRetainRequiredError();
+    return dir;
   }
 
   /** The console's names for its shared folders that are single folder

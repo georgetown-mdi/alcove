@@ -52,6 +52,7 @@ import {
 } from "@exchange/pendingInvitation";
 import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSettingsModel";
 import { RECEIPT_MISSING_LEAD } from "@exchange/ReceiptDownload";
 import { generateInvitation } from "@psi/invitation";
 import styles from "@styles/app.module.css";
@@ -969,7 +970,7 @@ describe("console inviter file-handling gate", () => {
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(RETAIN_MODE_BILATERAL_NOTICE);
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeEnabled();
   });
 
@@ -994,7 +995,7 @@ describe("console inviter file-handling gate", () => {
       .element(page.getByText("Writing without renaming"))
       .toBeInTheDocument();
 
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await vi.waitFor(() => {
       expect(
         api.captured.some(
@@ -1032,7 +1033,7 @@ describe("console inviter file-handling gate", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeDisabled();
     // Shown beside the action, and voiced for a screen reader at the button.
     await expect
@@ -1058,7 +1059,7 @@ describe("console inviter file-handling gate", () => {
       "auto",
     );
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeEnabled();
     await expect
       .element(page.getByText("Ready to create."))
@@ -1088,7 +1089,7 @@ describe("console inviter diagnostics gate", () => {
     await setCheckbox(SWEEP_CONTROL_LABEL, true);
 
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeDisabled();
     // Shown beside the action, and voiced for a screen reader at the button.
     await expect
@@ -1109,7 +1110,7 @@ describe("console inviter diagnostics gate", () => {
     await setCheckbox(SWEEP_CONFIRMATION_LABEL, true);
 
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeEnabled();
     await expect
       .element(page.getByText("Ready to create."))
@@ -1139,7 +1140,7 @@ describe("console inviter split-rendezvous retain gate", () => {
       .element(page.getByLabelText("Over a shared folder, run here"))
       .toBeChecked();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeDisabled();
     expect(app.container.textContent).toContain(
       SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
@@ -1147,7 +1148,7 @@ describe("console inviter split-rendezvous retain gate", () => {
 
     await turnRetainModeOn();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeEnabled();
   });
 
@@ -1162,7 +1163,7 @@ describe("console inviter split-rendezvous retain gate", () => {
     await reachReviewCreate();
     await turnRetainModeOn();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeEnabled();
 
     await setRetainMode(false);
@@ -1170,7 +1171,7 @@ describe("console inviter split-rendezvous retain gate", () => {
       .element(page.getByLabelText("Keep every exchange file"))
       .not.toBeChecked();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeDisabled();
     expect(app.container.textContent).toContain(
       SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT,
@@ -1222,7 +1223,7 @@ describe("console inviter over WebRTC", () => {
     const field = page.getByLabelText("Coordination server or web app address");
     await expect.element(field).toHaveValue("");
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeDisabled();
     await expect
       .element(
@@ -1251,7 +1252,7 @@ describe("console inviter over WebRTC", () => {
       page.getByRole("button", { name: /How files are handled/ }).query(),
     ).toBeNull();
 
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1492,7 +1493,7 @@ describe("console inviter over WebRTC", () => {
       ownRelay,
     });
 
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1616,7 +1617,7 @@ describe("console inviter over WebRTC", () => {
     await expect.element(websocketField).toHaveValue(ownRelay.websocket);
     await page.getByRole("button", { name: "Cancel" }).click();
 
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1719,7 +1720,7 @@ describe("console inviter over WebRTC", () => {
 
     await page.getByLabelText("Over WebRTC, run here").click();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeDisabled();
     expect(app.container.textContent).toContain(
       "Checking the coordination server.",
@@ -1754,7 +1755,7 @@ describe("console inviter over WebRTC", () => {
 
     // Another tab sets a different server.
     api.setWebrtc({ ...shown, host: "other.example.org" });
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByText("The coordination server or relay changed"))
       .toBeInTheDocument();
@@ -1795,7 +1796,7 @@ describe("console inviter mint and run", () => {
       .toBeInTheDocument();
 
     // SFTP is the default; create routes to the live run (share screen).
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1951,7 +1952,7 @@ describe("console inviter mint and run", () => {
       .element(page.getByLabelText("Over a shared folder, run here"))
       .toBeChecked();
 
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -2053,7 +2054,7 @@ describe("console inviter names its transport in How it runs", () => {
       expect(answersHowItRuns()).toBe(label);
       expect(ledgerHowItRuns()).toBe(label);
 
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Run it", exact: true }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2088,7 +2089,7 @@ describe("console inviter never renders the recurring-save offer", () => {
       .element(page.getByLabelText("Live, in this browser"))
       .toBeDisabled();
 
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -2121,7 +2122,7 @@ describe("console inviter run teardown and abandonment", () => {
     api: ReturnType<typeof stubJobApi>,
   ): Promise<void> {
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -2559,7 +2560,7 @@ describe("console inviter re-attaches on a busy create", () => {
     });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
 
     // The busy create re-attaches to the occupying exchange under recovery-style
     // copy instead of dead-ending on the "already running an exchange" alert.
@@ -2662,7 +2663,7 @@ describe("console inviter re-attaches on a busy create", () => {
     });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
 
     // The moment the 409 is known -- before the probe settles -- the surface heads
     // reconnecting and announces it in a live region, killing the fresh-run flash.
@@ -2740,7 +2741,7 @@ describe("console inviter partner accept kit", () => {
       });
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Run it", exact: true }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2791,7 +2792,7 @@ describe("console inviter partner accept kit", () => {
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
       await turnRetainModeOn();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Run it", exact: true }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2825,7 +2826,7 @@ describe("console inviter partner accept kit", () => {
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
       await turnLocklessRendezvousOn();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Run it", exact: true }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2859,7 +2860,7 @@ describe("console inviter partner accept kit", () => {
       });
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Run it", exact: true }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2893,7 +2894,7 @@ describe("console inviter partner accept kit", () => {
       });
       app.render(createElement(InviterScreen));
       await reachReviewCreate();
-      await page.getByRole("button", { name: "Create the invitation" }).click();
+      await page.getByRole("button", { name: "Run it", exact: true }).click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Your invitation is ready");
@@ -2933,7 +2934,7 @@ describe("console inviter recurring hand-off availability", () => {
     });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -2983,7 +2984,7 @@ describe("console inviter receipt on a failed run", () => {
     api: ReturnType<typeof stubJobApi>,
   ): Promise<void> {
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
         true,
@@ -3066,7 +3067,7 @@ describe("console inviter exchange record on a terminated run", () => {
     api: ReturnType<typeof stubJobApi>,
   ): Promise<void> {
     await reachReviewCreate();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
         true,
@@ -3357,21 +3358,19 @@ describe("console inviter reads the working folder's alcove.yaml again on return
   const KEPT_FILE = {
     present: true,
     version: CONFIG_SHOW_OUTPUT_VERSION,
-    settings: [
-      { key: "connection.channel", source: "file", value: "filedrop" },
-    ],
+    settings: [{ key: "connection.channel", source: "file", value: "sftp" }],
   };
   const showReads = (api: ReturnType<typeof stubJobApi>) =>
     api.captured.filter((r) => r.url === "/api/jobs/config/show").length;
 
-  test("the step shows a file added meanwhile, with Create available through the read", async () => {
+  test("the step shows a file added meanwhile, with Run available through the read", async () => {
     const api = stubJobApi({
       sftp: { configured: true, host: "sftp.example.gov", port: 2222 },
     });
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
     expect(page.getByText(KEPT_LINE).query()).toBeNull();
-    const create = page.getByRole("button", { name: "Create the invitation" });
+    const create = page.getByRole("button", { name: "Run it", exact: true });
     await expect.element(create).toBeEnabled();
     const readsBefore = showReads(api);
 
@@ -3388,6 +3387,68 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     release();
     await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
     await expect.element(create).toBeEnabled();
+  });
+
+  test("over a kept file the matching and sharing step shows the file's terms with no control that edits them", async () => {
+    stubJobApi({
+      configShow: {
+        ...KEPT_FILE,
+        settings: [
+          ...KEPT_FILE.settings,
+          {
+            key: "linkage_terms.output",
+            source: "file",
+            value: "both",
+          },
+        ],
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await page.getByRole("button", { name: "Select clients.csv" }).click();
+    await page.getByRole("button", { name: "Use this file" }).click();
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Matching & sharing");
+    await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText("linkage_terms.output"))
+      .toBeInTheDocument();
+    expect(
+      page.getByLabelText("Who receives the matched results").query(),
+    ).toBeNull();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+  });
+
+  test("a shared-folder file with no shared folder mounted withholds Run, saying why and what to do, and creates no invitation", async () => {
+    const api = stubJobApi({
+      configShow: {
+        ...KEPT_FILE,
+        settings: [
+          { key: "connection.channel", source: "file", value: "filedrop" },
+        ],
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
+    await expect
+      .element(page.getByText(KEPT_SHARED_FOLDER_UNMOUNTED).first())
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
+      .toBeDisabled();
+    expect(api.captured.some((r) => r.url === "/api/jobs/invitation")).toBe(
+      false,
+    );
   });
 
   test("a read that does not answer keeps what the step shows", async () => {

@@ -119,7 +119,7 @@ function render(typedName: string, receipts: ReceiptsDraft): void {
 }
 
 const createButton = () =>
-  page.getByRole("button", { name: "Create the invitation" });
+  page.getByRole("button", { name: "Run it", exact: true });
 
 afterEach(app.unmount);
 

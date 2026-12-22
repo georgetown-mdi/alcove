@@ -133,14 +133,15 @@ const CONSOLE_TRANSPORT_ORDER: ReadonlyArray<Transport> = [
  * mounted, else SFTP for its own authoring.
  *
  * `sftpConfigured` means authored-and-complete; an unconfigured SFTP card still
- * offers to run here with `authoringRequired` set. `sftpSaveFilePreferred` runs
- * SFTP through the operator's own command-line tool instead.
+ * offers to run here with `authoringRequired` set. On a hosted build
+ * `sftpSaveFilePreferred` runs SFTP through the operator's own command-line
+ * tool instead; a console runs every exchange it offers itself, whatever that
+ * choice holds.
  * `openedChannel` is the channel of a configuration open from the working
  * folder: job create refuses a run of it over any other channel, so every
  * other card is disabled and the default is that channel's card. An opened
  * sftp configuration runs over the server its file names, so its card needs
- * no connection authored here, and on a console it runs here whatever
- * `sftpSaveFilePreferred` holds: that choice is about an authored connection.
+ * no connection authored here.
  * An opened filedrop configuration runs over the folders its file names, so
  * its card needs no shared folder mounted here.
  */
@@ -151,8 +152,7 @@ export function availableTransports(
   sftpSaveFilePreferredChoice = false,
   openedChannel?: OpenedChannel,
 ): AvailableTransports {
-  const sftpSaveFilePreferred =
-    sftpSaveFilePreferredChoice && !(consoleBuild && openedChannel === "sftp");
+  const sftpSaveFilePreferred = sftpSaveFilePreferredChoice && !consoleBuild;
   const profile: DeploymentProfile = consoleBuild ? "console" : "hosted";
   const order = consoleBuild ? CONSOLE_TRANSPORT_ORDER : HOSTED_TRANSPORT_ORDER;
   const options = order.map((transport): TransportOption => {
@@ -316,7 +316,7 @@ function openedChannelOnlyReason(openedChannel: OpenedChannel): string {
  * runs here when `rendezvousConfigured` or a filedrop configuration from the
  * folder is open; SFTP runs here reading the file on the
  * console when `sftpConfigured`, else inviting the operator to author a
- * connection unless `sftpSaveFilePreferred`; WebRTC runs here. While a
+ * connection; WebRTC runs here. While a
  * configuration from the folder is open, every card but its channel's states
  * why it is disabled. Both the SFTP copy and the capability note derive from
  * {@link availableTransports}. */

@@ -91,7 +91,7 @@ To use another coordination server, type its `wss://` address under **Coordinati
 :::
 
 Check each line under **Exchange proposal**. After you create the invitation, you cannot change its terms. To change them, create a new invitation.
-Choose **Create the invitation**.
+Choose **Run it**.
 
 ### 5. Send the invitation
 
@@ -111,12 +111,13 @@ Send the text, or choose **Download invitation.txt** and send that file. A link 
 
 ### 6. Both of you: run the exchange
 
-Your console starts waiting as soon as you create the invitation. It waits 1 hour over SFTP or a shared folder, 10 minutes over WebRTC, so agree on the time.
+Your console starts waiting as soon as you choose **Run it**. It waits 1 hour over SFTP or a shared folder, 10 minutes over WebRTC, so agree on the time.
 Keep the console running. You can leave the page: the run keeps going, and the start page brings you back to it.
 The status panel shows **Getting ready**, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key.
 
 You should see: **Exchange complete - 41 matched records**, with **Download result** below it. 41 is the count for the sample files.
 If the terms give you no result, you see **Exchange complete** and **Results withheld by the terms**, with no list and no count.
+The steps along the top end on **Schedule it**: under **Run this exchange on a schedule**, the result screen shows what you need to run this exchange on a schedule ([Move it to a schedule](./console-schedule.md)).
 
 If your partner does not start within the wait, the screen shows **Your partner did not arrive** with **Try again**. Once the invitation has expired, create a new one.
 

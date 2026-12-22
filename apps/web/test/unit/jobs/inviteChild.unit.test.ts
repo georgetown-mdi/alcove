@@ -603,6 +603,24 @@ describe("a file-drop invitation", () => {
     ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
+
+  test("Run withheld (no mint) for an unmounted shared-folder file: over a kept alcove.yaml with no shared folder mounted, alcove invite does not run", async () => {
+    const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
+    });
+    const kept = "connection:\n  channel: filedrop\n  path: /shared\n";
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), kept);
+    await expect(
+      manager.mintInvitation(filedropInvitationRequest()),
+    ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
+    expect(fs.existsSync(argvFile)).toBe(false);
+    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+    expect(
+      fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
+    ).toBe(kept);
+  });
 });
 
 describe("an sftp inviter's run", () => {

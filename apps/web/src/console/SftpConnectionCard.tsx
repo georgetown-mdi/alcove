@@ -47,8 +47,7 @@ const STATUS_BADGES: Record<
  * warnings; a split-directory connection whose retain mode has since been
  * turned off is labelled as needing it back instead, and on the direct path a
  * connection a quick exchange refuses shows that refusal. Without one: the empty
- * state invites authoring, or a switch to save-a-file for the operator's own
- * command-line tool.
+ * state invites authoring.
  *
  * The credential is a FILE by default -- picked from the secrets mount or a
  * typed `@path`; a picker selection shows only `secrets / <relative
@@ -59,15 +58,11 @@ const STATUS_BADGES: Record<
 export function SftpConnectionCard({
   connection,
   loadedForm,
-  saveFilePreferred,
   retainFiles,
-  offerSaveFile = true,
   probeCeremony = "exchange",
   directExchange = false,
   onAuthored,
   onCleared,
-  onUseCli,
-  onRunHere,
 }: {
   connection: SftpConnectionProjection | null;
   /** The connection form a configuration opened from the mounted folder seeds,
@@ -75,9 +70,6 @@ export function SftpConnectionCard({
    * connection, and its own projection seeds the edit. The credential is not in
    * it -- no credential value leaves the console's server. */
   loadedForm?: SftpConnectionFormValues;
-  /** The operator chose to run SFTP through their own command-line tool
-   * (save-a-file) instead of authoring a connection here. */
-  saveFilePreferred: boolean;
   /** The exchange's retain-mode choice, forwarded to the authoring form for the
    * split-directory precondition. */
   retainFiles: boolean;
@@ -89,20 +81,8 @@ export function SftpConnectionCard({
    * {@link SftpAuthoringForm}, and a saved connection one refuses shows that
    * refusal (true on the direct-exchange path). */
   directExchange?: boolean;
-  /** Whether to offer the save-a-file alternative at all. True (the default) on the
-   * inviter path, which can mint an exchange file for the command-line tool. False
-   * on the direct-exchange path, which always runs here on the console -- there
-   * the empty state offers only authoring, and the save-a-file state is never
-   * reachable. */
-  offerSaveFile?: boolean;
   onAuthored: (connection: SftpConnectionProjection) => void;
   onCleared: () => void;
-  /** The operator chose the save-a-file alternative. Unused when
-   * {@link offerSaveFile} is false. */
-  onUseCli?: () => void;
-  /** The operator undid the save-a-file choice to set up a connection here. Unused
-   * when {@link offerSaveFile} is false. */
-  onRunHere?: () => void;
 }) {
   const [formOpen, setFormOpen] = useState(false);
 
@@ -171,28 +151,6 @@ export function SftpConnectionCard({
       </Stack>
     );
 
-  if (!formOpen && offerSaveFile && saveFilePreferred)
-    return (
-      <Stack gap="xs" mt="xs">
-        <Text size="sm">
-          This exchange will run over SFTP in your own Alcove command-line tool
-          - it saves an exchange file to run there.
-        </Text>
-        <Button
-          size="xs"
-          variant="subtle"
-          className={styles.wrapLabel}
-          style={{ alignSelf: "flex-start" }}
-          onClick={() => {
-            onRunHere?.();
-            setFormOpen(true);
-          }}
-        >
-          Set up a connection to run it here instead
-        </Button>
-      </Stack>
-    );
-
   if (!formOpen)
     return (
       <Stack gap="xs" mt="xs">
@@ -201,16 +159,6 @@ export function SftpConnectionCard({
           <Button size="xs" onClick={() => setFormOpen(true)}>
             Add connection
           </Button>
-          {offerSaveFile && (
-            <Button
-              size="xs"
-              variant="subtle"
-              className={styles.wrapLabel}
-              onClick={onUseCli}
-            >
-              Run it in my own command-line tool instead
-            </Button>
-          )}
         </Group>
       </Stack>
     );
