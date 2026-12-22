@@ -109,6 +109,8 @@ export const WEBSOCKET_RELAY_UNEXPECTED_MESSAGE_WORDS: RelayCheckWords = {
 
 /** What a WebSocket relay's refusal of the proof is read against. */
 export interface WebSocketRelayRefusalContext {
+  /** The relay is the one the partner's invitation names, not one's own. */
+  fromInvitation: boolean;
   /** A run enrolls at the invitation's registrar on this relay's account. */
   enrollsAtInvitationRegistrar: boolean;
   /** The relay is the invitation's, dialed under the exchange id it names. */
@@ -156,16 +158,37 @@ export function webSocketRelayRefusalWords(
           `with alcove relay enroll, ${WEBSOCKET_RELAY_RETRY}`,
       };
     }
-    case 4004:
+    case 4004: {
+      const meaning =
+        "the relay holds a key for this exchange other than the one this " +
+        "side's shared secret derives, so it refuses the proof a run " +
+        "presents.";
+      if (context.fromInvitation) {
+        const partnerStep: PartnerCommandStep = {
+          ask:
+            "Ask your partner to replace the key their relay holds for this " +
+            "exchange with the current one, at their relay's registrar with " +
+            "their relay-owner token, which this side does not hold",
+          commands: partnerCommands(
+            "relay enroll",
+            "enroll-relay",
+            "--replace-relay-key",
+          ),
+          then: "run this check again.",
+        };
+        return {
+          meaning,
+          action: partnerStepSentence(partnerStep),
+          partnerStep,
+        };
+      }
       return {
-        meaning:
-          "the relay holds a key for this exchange other than the one this " +
-          "side's shared secret derives, so it refuses the proof a run " +
-          "presents.",
+        meaning,
         action:
           "Register the current key with alcove relay enroll " +
           `--replace-relay-key, ${WEBSOCKET_RELAY_RETRY}`,
       };
+    }
     case 4005:
       return context.proofRemadeOnRelayClock === true
         ? {

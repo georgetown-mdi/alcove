@@ -722,6 +722,29 @@ test("a relay holding another key points at replacing it", async () => {
   });
 });
 
+test("the invitation's relay holding another key asks the partner to replace it, in the action and the --json remedy", async () => {
+  writeConfig(
+    webrtcConnection({ invitation_relay: { websocket: INVITATION_WEBSOCKET } }),
+  );
+
+  const { report } = await check({
+    [INVITATION_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4004 },
+  });
+
+  const [json] = verdictOf(report).checks;
+  expect(json?.action).toBe(
+    "Ask your partner to replace the key their relay holds for this " +
+      "exchange with the current one, at their relay's registrar with " +
+      "their relay-owner token, which this side does not hold: they run " +
+      "'alcove relay enroll --replace-relay-key', or 'alcove enroll-relay " +
+      "--replace-relay-key' on Alcove 0.9.0-beta.1. Then run this check again.",
+  );
+  expect(json?.remedy).toEqual({
+    kind: "askPartner",
+    setting: "connection.invitation_relay.websocket",
+  });
+});
+
 test("an own relay naming the invitation's url is decided by the url, as the run's enrollment is: the failed enrollment is its likely cause, and the partner's registrar the action", async () => {
   writeConfig(
     webrtcConnection({

@@ -696,6 +696,7 @@ function webSocketRefusalWords(
   enrollment: RelayCheckEnrollment | undefined,
 ): RelayCheckWords {
   return webSocketRelayRefusalWords(refusal.closeCode, {
+    fromInvitation: relay.source === "invitation",
     enrollsAtInvitationRegistrar: relay.enrollsAtInvitationRegistrar,
     partnersUnderInvitationExchangeId: relay.partnersUnderInvitationExchangeId,
     enrollmentFailed:
