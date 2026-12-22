@@ -53,6 +53,12 @@ import {
   type KeyFile,
   OVERSIZED_READ_CODES,
 } from "../keyFile";
+import {
+  KEY_FILE_MOUNT_POINT_FACT,
+  keyFileIsMountPoint,
+  MOUNT_THE_KEY_FOLDER,
+} from "../keyFilePreflight";
+import { classifyKeyPath } from "../keyPathClassification";
 import { fileKeyStore } from "../keyStore";
 import {
   askRelays,
@@ -519,13 +525,74 @@ async function identityProblem(
 const KEY_SETTING = "key_store";
 
 /**
+ * The problem with the folder `named` names, which holds the key file, if
+ * this process cannot write in it: a run writes the rotated key there, and
+ * refuses a folder it cannot write before it connects. Tested with
+ * `fs.access`, which writes nothing, so a run's own test, which creates a
+ * file, is not made.
+ */
+async function keyFolderProblem({
+  setting,
+  path: folder,
+}: Named): Promise<CheckProblem | undefined> {
+  try {
+    await fs.access(folder, fs.constants.W_OK);
+    return undefined;
+  } catch (err) {
+    return problem(
+      setting,
+      "folderUnreachable",
+      folder,
+      accessRefused(err)
+        ? { kind: "grantAccess", path: folder }
+        : { kind: "mountFolder", folder },
+    );
+  }
+}
+
+/**
+ * The problem with where a run saves the rotated key, for a key file at
+ * `checked` that holds a key a run uses: a key file that is a mount point of
+ * its own, which a run decides with {@link keyFileIsMountPoint}, or a folder
+ * holding it that this process cannot write in. A link is followed to the file
+ * it names, as a run follows it. Whether the check was abandoned on its time
+ * limit is reported with the problem.
+ */
+async function keySaveProblem(
+  checked: string,
+  timeoutMs: number,
+): Promise<Checked> {
+  const where = classifyKeyPath(checked);
+  if (where.kind !== "regular-file")
+    return { found: undefined, abandoned: false };
+  const folder = path.dirname(where.target);
+  const writable = await bounded(
+    { setting: KEY_SETTING, path: folder },
+    keyFolderProblem,
+    "folderUnreachable",
+    timeoutMs,
+  );
+  if (writable.found !== undefined) return writable;
+  if (!keyFileIsMountPoint(where.target))
+    return { found: undefined, abandoned: false };
+  return {
+    found: problem(KEY_SETTING, "keyFileMounted", where.target, {
+      kind: "mountFolder",
+      folder,
+    }),
+    abandoned: false,
+  };
+}
+
+/**
  * The problem a run of `spec` meets with the key file at `keyFile`, where no
  * `key_store` keeps the key: checked as a file, then read as a run reads it
  * ({@link fileKeyStore}) and held to the run's refusal of an expired secret
  * ({@link checkKeyFileExpiry}). Where nothing a run could use is there, or
  * what is there is no key or an expired one, the remedy is a new invitation;
- * a file that did not answer is remedied by mounting its folder. Whether its
- * check as a file was abandoned on its time limit is reported with the
+ * a file that did not answer is remedied by mounting its folder. A key a run
+ * uses is then checked for where the run saves it back ({@link keySaveProblem}).
+ * Whether a check was abandoned on its time limit is reported with the
  * problem.
  */
 async function keyFileProblem(
@@ -580,7 +647,7 @@ async function keyFileProblem(
   if (key === undefined) return found("fileMissing", newInvitation);
   if (checkKeyFileExpiry(key, Date.now()) === "expired")
     return found("keyExpired", newInvitation);
-  return { found: undefined, abandoned: false };
+  return keySaveProblem(checked, timeoutMs);
 }
 
 /** What `alcove check --relay` is handed to ask the relays a run uses. */
@@ -899,6 +966,8 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
       `The key file at ${shown} was written by a newer version of Alcove, ` +
       "in a format this version cannot read.",
     keyExpired: (shown) => `The shared secret in ${shown} has expired.`,
+    keyFileMounted: (shown) =>
+      `The key file ${shown} ${KEY_FILE_MOUNT_POINT_FACT}.`,
     relayNotReached: (shown) =>
       `Nothing on this host reached the relay at ${shown}.`,
     relayNoAddress: (shown) =>
@@ -996,6 +1065,8 @@ function remedyText(
         "which their invitation set."
       );
     case "mountFolder":
+      if (cause.kind === "keyFileMounted")
+        return `mount ${MOUNT_THE_KEY_FOLDER} (${shownPath(remedy.folder)}).`;
       return (
         `mount ${shownPath(remedy.folder)} so this process can reach it; ` +
         "in a container, mount it at that path."
