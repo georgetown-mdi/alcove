@@ -225,11 +225,14 @@ done
 
 echo "worktree-init: node_modules provisioned; checking it against package-lock.json ..."
 check_status=0
+drift=""
 node "$DRIFT_CHECK" "$WORKTREE" --shared-from "$PRIMARY" || check_status=$?
 if [ "$check_status" -eq 2 ]; then
+  drift="could not be checked against"
   echo "worktree-init: the check could not verify the mirrored deps against package-lock.json, so nothing vouches for a build and test run on them." >&2
   install_from_lockfile
 elif [ "$check_status" -ne 0 ]; then
+  drift="does not match"
   echo "worktree-init: a build and test run against the mirrored deps would not be this branch's." >&2
   install_from_lockfile
 fi
@@ -241,3 +244,8 @@ npm run build -w packages/core >/dev/null
 echo "worktree-init: building @alcove/cli-contract ..."
 npm run build -w packages/cli-contract >/dev/null
 echo "worktree-init: done. @alcove/core and @alcove/cli-contract resolve to $WORKTREE/packages."
+# Last, so a caller that keeps only the tail of this output still sees it.
+if [ -n "$drift" ]; then
+  echo "worktree-init: WARNING: the install in $PRIMARY $drift this tree's package-lock.json, so this run paid for a full 'npm ci', as every new worktree will until it is fixed. Report this to your caller, who fixes it by running 'npm ci' in $PRIMARY once no agent is running, unless this branch itself changes package-lock.json." >&2
+fi
+echo "worktree-init: ready"

@@ -259,6 +259,8 @@ function runInit(cwd, env = {}, script = SCRIPT) {
   }
 }
 
+const lastLines = (output, count) => output.trimEnd().split("\n").slice(-count);
+
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "worktree-init-"));
   cache = join(root, "npm-cache");
@@ -375,6 +377,8 @@ describe("the base a worktree starts on", () => {
     expect(output).toContain("re-pointing");
     expect(output).toContain("ALCOVE_WORKTREE_BASE_REF");
     expect(output).toContain("agrees with package-lock.json");
+    expect(output).not.toContain("WARNING");
+    expect(lastLines(output, 1)).toEqual(["worktree-init: ready"]);
     expect(head(tree)).toBe(staging);
     expect(
       existsSync(join(tree, "packages", "core", "dist", "built.txt")),
@@ -475,6 +479,12 @@ describe("installing a branch whose lockfile the primary's install does not matc
     expect(output).toContain("does not match its package-lock.json");
     expect(output).toContain("with 'npm ci'");
     expect(output).toContain("npm ci done");
+    const [warning, ready] = lastLines(output, 2);
+    expect(warning).toContain(
+      `WARNING: the install in ${primary} does not match this tree's package-lock.json`,
+    );
+    expect(warning).toContain(`running 'npm ci' in ${primary}`);
+    expect(ready).toBe("worktree-init: ready");
     expect(readLock(tree)).toBe(before);
     expect(git(["status", "--porcelain"], tree)).toBe("");
 
@@ -493,6 +503,7 @@ describe("installing a branch whose lockfile the primary's install does not matc
 
     expect(status).toBe(1);
     expect(output).toContain("'npm ci' failed");
+    expect(output).not.toContain("worktree-init: ready");
     expect(output).toContain("mirror lag");
     expect(output).toContain("Do NOT reach for 'npm install'");
     expect(readLock(tree)).toBe(before);

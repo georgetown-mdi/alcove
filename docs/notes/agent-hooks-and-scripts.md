@@ -496,7 +496,7 @@ A command after a separator runs outside the bound, so each one must carry its o
 A pipe stage after the bounded command is not under the `timeout` either, so it is held to the same rule, and a substitution anywhere outside single quotes runs in the shell rather than under the bound.
 A read-only command ends once its input does unless it follows a file or reads a device, and those two forms are refused.
 A read-only command given no file ends because a background run's stdin is empty: the background-stdin probe in `block-sleep-poll.probe.md` records the run that showed it.
-Any non-zero N is accepted: a background run is used precisely for work longer than the foreground ceiling, so a hook-enforced cap would be a number with nothing behind it.
+Any non-zero N is accepted: a background run is used precisely for long work, so a hook-enforced cap would be a number with nothing behind it.
 A host with no `timeout` on PATH, macOS without coreutils, can run the command in the foreground instead.
 
 ### What the probe showed
@@ -513,20 +513,36 @@ Re-run the probe after a harness upgrade and record the date and build in the ho
 ### Why it exists
 
 The probe above shows that a subagent which backgrounds a command and ends its turn sends its caller an interim notification, and each one is a caller turn that re-bills the caller's whole context.
-A command that fits the Bash tool's 600000 ms ceiling waits in the foreground for nothing, so backgrounding it only adds caller turns.
+The subagent pays too: its prompt cache lasts five minutes, so after a longer wait its first request writes the whole context again.
 The cost closed is token spend, not wall-clock time.
+
+### Waiting in the turn against ending it
+
+The harness moves a foreground command to the background at 180 s whatever `timeout` the call raised, names its output file, and lets it run past that `timeout` to its end.
+It appends `[exited with code N]` to the file and notifies the agent, at its next tool result if its turn is still open. Probed 2026-12-22 on a subagent.
+A wait call is moved at 180 s as well, so the wait in `CLAUDE.md`, Spawns and reports, is bounded at 170 s and repeated.
+
+Measured over one 27.8-hour orchestrating session, 2026-12-21 to 12-22, in input-token equivalents (cache read 0.1, five-minute write 1.25, one-hour write 2, output 5), not adjusted for the price of each agent's model:
+
+- A main-session turn opened by an interim notification alone cost a mean 25,700 when it called no tool (30 of 54 such turns).
+- A request that only polled cost a mean 14,800 (608 requests).
+- An agent resumed after more than five idle minutes read 1% of its context from cache (median of 16), and that request cost a median 122,000.
+- The 242 waits that polled cost 7.8 million in 548 polls. Ending the turn for each would have cost an estimated 17.5 to 19.6 million, and the 170 s wait an estimated 8.4 million in 564 calls.
+- By what was left of the run, ending the turn was dearer in every band up to 30 minutes and cheaper past it, where there were only five waits.
+
+The 170 s wait therefore saves no tokens over the loops agents wrote by hand. What it closes is their late wakes, 77 in that session for 2.6 hours, from loops on a string the output never prints, a process pattern that matched another agent's, or a `tail -f` that never ends.
 
 ### Why the predicate is the caller and the wrapper
 
 An earlier decision declined a hook over the background rule, because a Bash event names no role and no predicate over it separates "background, then end the turn" from a legitimate use.
 This hook does not try to tell those apart.
 It keys on two fields the event does contain: an `agent_id`, present only on a subagent's call, and the length of the command's `timeout` wrapper.
-A wrapper over the ceiling is a command that may not fit the foreground, the one case backgrounding is for, so it is admitted.
-A wrapper at or under the ceiling is refused on the assumption that such a command fits the foreground.
+A wrapper over 1800 s declares a run long enough that ending the turn may cost less than waiting in it, so it is admitted.
+A wrapper at or under that is refused, and the refusal prints the wait to use instead.
 
 ### Why the largest wrapper, not the sum
 
-The rule the hook enforces asks for a chain past the ceiling to run as one call under one wrapper, so several short wrappers whose sum passes the ceiling are refused, and the refusal names the one-wrapper form.
+The rule the hook enforces asks for a chain past the limit to run as one call under one wrapper, so several short wrappers whose sum passes the limit are refused, and the refusal names the one-wrapper form.
 
 ## Pull-request check timing
 

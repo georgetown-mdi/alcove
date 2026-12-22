@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -6,6 +7,12 @@ const HOOK = fileURLToPath(
   new URL("./block-subagent-short-background.mjs", import.meta.url),
 );
 const AGENT_ID = "a0123456789abcdef";
+
+// The wait an agent copies stands in CLAUDE.md and in the refusal; both must
+// give the same command.
+const documentedWait = /`(timeout 170 sh -c '[^']*'; tail [^`]*)`/.exec(
+  readFileSync(new URL("../../CLAUDE.md", import.meta.url), "utf8"),
+)?.[1];
 
 // Run the hook as a real subprocess with a synthesized PreToolUse payload on
 // stdin, the way Claude Code invokes it. Exit 0 allows the Bash call, exit 2
@@ -33,6 +40,7 @@ function expectBlocked(commands) {
     expect(stderr, command).toContain("block-subagent-short-background");
     expect(stderr, command).toContain("foreground");
     expect(stderr, command).toContain("600000 ms");
+    expect(stderr, command).toContain(documentedWait);
   }
 }
 
@@ -43,14 +51,19 @@ function expectAllowed(commands) {
 }
 
 describe("block-subagent-short-background hook", () => {
-  it("blocks a subagent's background command wrapped at or under 600 s", () => {
+  it("finds the wait command CLAUDE.md gives an agent to copy", () => {
+    expect(documentedWait).toBeDefined();
+  });
+
+  it("blocks a subagent's background command wrapped at or under 1800 s", () => {
     expectBlocked([
-      "timeout 600 npm run lint > /tmp/lint.log 2>&1; echo exit=$?",
+      "timeout 1800 npm run lint > /tmp/lint.log 2>&1; echo exit=$?",
+      "timeout 601 npm test",
       "timeout 300 npm test",
-      "timeout 10m npm test",
-      "timeout 599.9s npm test",
+      "timeout 30m npm test",
+      "timeout 1799.9s npm test",
       "cd apps/cli && timeout 480 npm run test:integration -w apps/cli",
-      "timeout 400 npm run build && timeout 400 npm test",
+      "timeout 1000 npm run build && timeout 1000 npm test",
       "timeout -s KILL 120 npm test",
       "timeout 0 npm test",
     ]);
@@ -60,30 +73,30 @@ describe("block-subagent-short-background hook", () => {
     expectBlocked(["npm run test:integration -w apps/cli", "sleep 900"]);
   });
 
-  it("blocks a wrapper over 600 s that wraps nothing", () => {
-    expectBlocked(["timeout 900"]);
+  it("blocks a wrapper over 1800 s that wraps nothing", () => {
+    expectBlocked(["timeout 1900"]);
   });
 
   it("does not read a timeout outside command position as a wrapper", () => {
     expectBlocked([
-      "echo timeout 900 npm test",
-      "timeout 300 sh -c 'timeout 900 npm test'",
-      'timeout 300 sh -c "npm run build; timeout 900 npm test"',
+      "echo timeout 1900 npm test",
+      "timeout 300 sh -c 'timeout 1900 npm test'",
+      'timeout 300 sh -c "npm run build; timeout 1900 npm test"',
       "grep -r 'timeout 3600' scripts",
     ]);
   });
 
-  it("allows a subagent's background command wrapped over 600 s", () => {
+  it("allows a subagent's background command wrapped over 1800 s", () => {
     expectAllowed([
-      "timeout 601 npm test",
-      "timeout 1800 sh -c 'npm run build && npm test' > /tmp/run.log 2>&1; echo exit=$?",
-      "timeout 11m npm test",
+      "timeout 1801 npm test",
+      "timeout 3600 sh -c 'npm run build && npm test' > /tmp/run.log 2>&1; echo exit=$?",
+      "timeout 31m npm test",
       "timeout 1h npm run test:browser -w apps/web",
-      "gtimeout 900 npm test",
-      "timeout -k 30 --signal=TERM 900 npm test",
-      "cd apps/web && timeout 1200 npm run test:browser -w apps/web",
-      "CI=1 env -C apps/web timeout 900 npm test | tail -5",
-      "timeout 300 npm run build && timeout 900 npm test",
+      "gtimeout 1900 npm test",
+      "timeout -k 30 --signal=TERM 1900 npm test",
+      "cd apps/web && timeout 2400 npm run test:browser -w apps/web",
+      "CI=1 env -C apps/web timeout 1900 npm test | tail -5",
+      "timeout 300 npm run build && timeout 1900 npm test",
     ]);
   });
 

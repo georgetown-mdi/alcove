@@ -23,7 +23,8 @@ caller, and treat a later message from the caller as new input.
   main; never attribute yourself on a commit.
 - If the prompt drops you in a fresh isolated worktree (no `node_modules` -- check
   with `ls node_modules`), run `bash .claude/scripts/worktree-init.sh` before your
-  first edit rather than before your first build: the harness cuts the tree from the
+  first edit rather than before your first build, and wait for it to exit: its last
+  line is `worktree-init: ready`. The harness cuts the tree from the
   default branch, and the script re-points it onto `origin/staging`, provisions deps
   and builds core. Once the tree holds a commit or an edit the script leaves the
   base alone and only reports it, so moving the work onto `origin/staging` is then
