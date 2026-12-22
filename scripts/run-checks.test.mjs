@@ -318,6 +318,8 @@ describe("the script tests against the shared paths", () => {
     "scripts/host-pull.test.mjs",
     "scripts/check-web-config-image-load.test.mjs",
     "scripts/lib/distFreshness.test.mjs",
+    "scripts/list-app-layout.test.mjs",
+    "scripts/stage-runtime.test.mjs",
   ];
 
   const testScriptsProjects = () =>

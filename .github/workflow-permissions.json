@@ -54,6 +54,10 @@
   "native_launcher.yaml": {
     "launcher": "contents: read"
   },
+  "native_package.yaml": {
+    "bundles": "contents: read",
+    "tree": "contents: read"
+  },
   "nightly_core_stress.yaml": {
     "files": "contents: read",
     "stress": "contents: read"

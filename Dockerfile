@@ -82,26 +82,15 @@ RUN set -eu; \
   npm run build:console -w apps/web; \
   npm run build:console-server -w apps/web
 
-# The tree the runtime stage ships: the same lockfile-exact resolution as above
-# with the build's own dependencies left out. Both halves of the command are
-# load-bearing, and each answers a measurement rather than an expectation -- the
-# numbers, and the npm the measurement ran on, are in
-# docs/spec/CONTAINER_IMAGES.md.
-#
-# The wipe is explicit because `npm ci` empties node_modules only when it is
-# unscoped. Under the -w scoping here it reifies in place instead, keeping every
-# package the install above put there that this scope does not name, dev
-# dependencies of this repository's own root included.
-#
-# --omit=optional rides beside --omit=dev because npm drops a package flagged
-# `dev` outright and keeps one flagged `devOptional`: optional peer edges reach
-# apps/web's vite -- with rolldown and esbuild under it -- so omitting dev alone
-# still installs the web build toolchain. The only optional edges inside this
-# scope are ssh2's `cpu-features` native addon and `nan`, both of which ssh2
-# declares optional and completes a handshake without.
+# The runtime the runtime stage ships, staged into /runtime by
+# scripts/stage-runtime.mjs, which also stages the native Windows tree: the
+# same lockfile-exact resolution as above with the build's own dependencies
+# left out, installed into an empty folder, and the built files the runtime
+# runs beside it. Why the install takes the flags it does: that script, and
+# docs/spec/CONTAINER_IMAGES.md for the measurements.
+COPY scripts/stage-runtime.mjs scripts/
 RUN --mount=type=cache,target=/root/.npm \
-  rm -rf node_modules \
-  && npm ci --omit=dev --omit=optional -w packages/core -w apps/cli
+  node scripts/stage-runtime.mjs /build /runtime
 
 FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
 
@@ -113,9 +102,8 @@ LABEL org.opencontainers.image.source="https://github.com/georgetown-mdi/alcove"
       org.opencontainers.image.description="Alcove: privacy-preserving record linkage over SFTP, a shared folder, or WebRTC" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# The runtime stage resolves no npm dependency: it copies the builder's
-# production node_modules and mirrors the workspace layout around it so the
-# node_modules/@alcove/core and node_modules/alcove workspace links resolve.
+# The runtime stage resolves no npm dependency: it copies the runtime the
+# builder staged, production node_modules and workspace layout together.
 # Every runtime dependency and transitive is thereby frozen to the committed
 # package-lock.json -- re2js in particular runs partner-supplied transform
 # regexes and must behave byte-identically on both parties or PSI keys silently
@@ -163,35 +151,14 @@ RUN rm -rf \
   /opt/yarn-v*
 
 WORKDIR /app
-# npm links the workspaces its install names and the workspaces they depend
-# on, so the tree copied here carries links to packages/core, apps/cli and
-# packages/cli-contract alone, and all three link targets are copied below.
-# A link to a workspace this image does not ship would dangle, and
-# image_smoke.yaml's symlink containment measurement refuses a dangling link
-# under /app; see docs/spec/CONTAINER_IMAGES.md.
-COPY --from=builder /build/node_modules node_modules
-COPY --from=builder /build/packages/core/package.json packages/core/
-COPY --from=builder /build/packages/core/dist packages/core/dist/
-COPY --from=builder /build/packages/cli-contract/package.json packages/cli-contract/
-COPY --from=builder /build/packages/cli-contract/dist packages/cli-contract/dist/
-COPY --from=builder /build/apps/cli/package.json apps/cli/
-COPY --from=builder /build/apps/cli/dist/index.js apps/cli/dist/index.js
-# The PSI crypto worker entry must sit beside the CLI entry: psiWorkerHost.ts
-# resolves it as `<__dirname>/psiWorker.worker.js` (here /app/apps/cli/dist), and
-# without it createPsiEngine silently falls back to the in-process engine -- so
-# the whole off-thread offload (and the SFTP heartbeat that depends on the event
-# loop being free during a round) would not run in the shipped image. Keep its
-# name; it is spawned as a worker, never executed, so no shebang/chmod.
-COPY --from=builder /build/apps/cli/dist/psiWorker.worker.js apps/cli/dist/psiWorker.worker.js
+# The runtime the builder staged: the production node_modules, the builds it
+# runs, and the workspace manifests its workspace links point at. The staging
+# fails on a link whose target it does not stage, and image_smoke.yaml compares
+# the /app this copy makes with .github/image-app-layout/.
+COPY --from=builder /runtime ./
 # The attributions, among them the notice of a package the CLI loads that ships
 # no license file, and the OS-package lists and source terms NOTICE points at.
 COPY NOTICE NOTICE-os-packages.md NOTICE-os-packages-default.tsv NOTICE-os-packages-fips.tsv /app/
-
-# The web console: its server bundles every dependency it runs, and serves the
-# client from the directory beside its own, so the runtime stage copies only
-# the two builds -- no apps/web production `npm ci` is needed.
-COPY --from=builder /build/apps/web/dist/console apps/web/dist/console
-COPY --from=builder /build/apps/web/dist/console-server apps/web/dist/console-server
 
 # The deployment profile the job-API gate (apps/web/src/jobs/gate.ts) reads
 # from the process environment at runtime: the same `console` the build scripts

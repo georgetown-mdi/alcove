@@ -46,6 +46,14 @@ check off it. Beside them:
   streak, which docs/TESTING.md names;
 - `list-stress-jobs.mjs`, the job list `nightly_core_stress.yaml` runs its
   tiers from;
+- `stage-runtime.mjs`, the one definition of the CLI and console runtime,
+  which both images' builder stages run into the folder they copy to `/app`
+  and the native Windows tree's assembly runs into its `app` folder;
+- `list-app-layout.mjs`, the `/app` layout lister `image_smoke.yaml` runs
+  over each built image and compares with `.github/image-app-layout/`;
+- `assemble-native-windows-tree.mjs`, the assembly of the native Windows
+  install's tree from the staged runtime, the pinned Node.js release and the
+  launcher, which `native_package.yaml` runs and zips;
 - `pack-broker-core.mjs`, the packer of the core files the signaling broker
   runs, which `broker_core_build.yaml` archives, signs, and publishes;
 - `release-line.mjs`, the newest-release-line decision `release.yaml` reads
