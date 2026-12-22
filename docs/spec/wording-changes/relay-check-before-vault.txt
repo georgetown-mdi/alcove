@@ -1,0 +1,3 @@
+- A configuration whose `connection.channel` is not `webrtc` and one that lists no TURN url and no WebSocket relay are each a usage error (exit 64), refused before anything is contacted. -> A configuration whose `connection.channel` is not `webrtc` and one that lists no TURN url and no WebSocket relay are each a usage error (exit 64), refused before anything is contacted, a Vault `key_store` included: each refusal the configuration alone decides comes before the sign-in to Vault.
+- - -> **Vault.**
+- - -> Where the configuration's `key_store` is Vault and no refusal above applies, the check prints a line on stderr naming Vault and the secret it reads, then signs in.

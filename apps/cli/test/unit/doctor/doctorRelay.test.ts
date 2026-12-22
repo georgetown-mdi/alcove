@@ -1353,6 +1353,87 @@ test("a TURN credential reference it cannot read is refused before the key store
   expect(requests).toEqual([]);
 });
 
+test.each([
+  [
+    "no relay to check",
+    { channel: "webrtc", server: { host: "peers.example.org" } },
+    RELAY_CHECK_NO_RELAY,
+  ],
+  [
+    "a WebSocket relay and no role",
+    {
+      channel: "webrtc",
+      server: { host: "peers.example.org" },
+      websocket_relay: "wss://own-relay.example.org/relay",
+    },
+    RELAY_CHECK_ROLE_REQUIRED,
+  ],
+  [
+    "a channel that is not webrtc",
+    { channel: "filedrop", path: "/tmp/alcove-drop" },
+    RELAY_CHECK_WEBRTC_ONLY,
+  ],
+])(
+  "a key_store configuration with %s is refused with Vault never signed in to",
+  async (_name, connection, refusal) => {
+    const vault = keyStoreConfig(connection);
+    const lines: string[] = [];
+    const requests: Array<RTCIceServer> = [];
+
+    const checked = checkRelay({
+      configFile,
+      keyFile,
+      writeStatementLine: (line) => lines.push(line),
+      gather: scriptedGathering({}, requests),
+    });
+
+    await expect(checked).rejects.toThrow(UsageError);
+    await expect(checked).rejects.toThrow(refusal);
+    expect(vault.requests).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(lines).toEqual([]);
+    expect(requests).toEqual([]);
+  },
+);
+
+test("a check that signs in to Vault names Vault on stderr first", async () => {
+  const vault = keyStoreConfig(webrtcConnection({ turn: [{ url: OWN_TURN }] }));
+  const lines: string[] = [];
+  const linesAtFirstVaultRequest: string[][] = [];
+  const vaultFetch = vault.fetch;
+  fetchSpy.mockImplementation(((...args: Parameters<typeof fetch>) => {
+    linesAtFirstVaultRequest.push([...lines]);
+    return vaultFetch(...args);
+  }) as typeof fetch);
+
+  await checkRelay({
+    configFile,
+    keyFile,
+    writeStatementLine: (line) => lines.push(line),
+    gather: scriptedGathering({ [OWN_TURN]: true }, []),
+    now: new Date("2026-01-01T00:00:00Z"),
+  });
+
+  expect(linesAtFirstVaultRequest[0]).toEqual([
+    "Signing in to Vault to read the shared secret from the Vault secret " +
+      "secret/alcove/agency-b at https://vault.example.org:8200.",
+  ]);
+});
+
+test("a key file configuration is not announced as a Vault sign-in", async () => {
+  writeConfig(webrtcConnection({ turn: [{ url: OWN_TURN }] }));
+  const lines: string[] = [];
+
+  await checkRelay({
+    configFile,
+    keyFile,
+    writeStatementLine: (line) => lines.push(line),
+    gather: scriptedGathering({ [OWN_TURN]: true }, []),
+  });
+
+  expect(lines.join("\n")).not.toContain("Vault");
+});
+
 test("a setting the check does not read stops nothing, however it is written", async () => {
   const vault = keyStoreConfig(
     webrtcConnection({

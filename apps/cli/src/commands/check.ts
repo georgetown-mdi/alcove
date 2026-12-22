@@ -923,6 +923,10 @@ export async function configurationProblems(
   );
   if (identity.found !== undefined) problems.push(identity.found);
   const keyFile = options.keyFile ?? defaultKeyFileFor(configFile);
+  if (options.relay !== undefined && spec.connection.channel !== "webrtc")
+    options.relay.writeStatementLine(
+      `The channel is ${spec.connection.channel}, which has no relay to check, so --relay asked none.`,
+    );
   const key = await keyFileProblem(spec, keyFile, timeoutMs);
   if (key.found !== undefined) problems.push(key.found);
   else if (options.relay !== undefined)

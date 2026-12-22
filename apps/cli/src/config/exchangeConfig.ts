@@ -322,11 +322,17 @@ export function loadConfig(
  * {@link loadConfig} over the store {@link exchangeKeyStore} names, opened
  * once every check the configuration alone decides has passed: its paths and
  * the `@path` references the command reads are checked before a Vault store
- * signs in.
+ * signs in. `beforeOpen` runs last, with the connection and the unopened
+ * store, so a refusal it throws, or a line it writes naming the store, comes
+ * before the sign-in.
  */
 export async function loadConfigOpeningKeyStore(
   options: ExchangeConfigOptions,
   settings: LoadConfigSettings = {},
+  beforeOpen?: (
+    connection: ProtocolConnectionConfig,
+    keyStore: KeyStore,
+  ) => void,
 ): Promise<LoadedExchangeConfig> {
   const keyStore = exchangeKeyStore(options);
   let read: ReadExchangeConfig;
@@ -335,6 +341,7 @@ export async function loadConfigOpeningKeyStore(
   } catch (err) {
     throw configLoadFailure(err, options.configFile);
   }
+  beforeOpen?.(read.connection, keyStore);
   await keyStore.open();
   try {
     return withStoredKey(read, undefined, keyStore);
