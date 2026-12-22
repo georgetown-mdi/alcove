@@ -41,6 +41,7 @@ import {
   partnerAnchorSource,
   pinnedFingerprintProblem,
   readSavedExchangeForVerify,
+  receiptTermsCauses,
   savedExchangePartnerValues,
   signedVerdictViewModel,
   statedTermsForVerification,
@@ -443,6 +444,18 @@ describe("verdictViewModel: no re-supply", () => {
     );
   });
 
+  test("with a receipt whose carried terms were set aside, the row names the cause", async () => {
+    const { record, keys } = await fixtures();
+    const report = await verifyExchangeRecord(record, keys, {});
+    const view = verdictViewModel(report, [], false, false, true);
+    expect(view.termsHash.explanation).toBe(
+      "The copy of your partner's terms in the signed receipt you loaded " +
+        "could not be read, so it was not used. Load the agreed-terms file " +
+        "saved beside the record, or paste both parties' terms to check the " +
+        "agreed-terms hash.",
+    );
+  });
+
   test("with a receipt whose terms were stripped, the row says so", async () => {
     // The reader supplied the only file that could hold the partner's half and it
     // holds none, so pointing them back at it would send them nowhere.
@@ -452,6 +465,59 @@ describe("verdictViewModel: no re-supply", () => {
     expect(view.termsHash.explanation).toContain(
       "holds no copy of your partner's linkage terms",
     );
+  });
+
+  describe("the receipt cause beside the partner's terms", () => {
+    async function receiptWithUnreadableTerms() {
+      const { record, keys } = await fixtures();
+      const { signed } = await signedFixture(record);
+      const document = {
+        ...JSON.parse(serializeDualSignedRecord(signed)),
+        partnerTerms: { ...signed.partnerTerms, linkageFields: [] },
+      };
+      const parsed = parseSignedRecordDocument(JSON.stringify(document));
+      if (parsed.kind !== "ok") throw new Error("the receipt did not parse");
+      const report = await verifyExchangeRecord(record, keys, {});
+      return { parsed, report, signed };
+    }
+
+    test("is named while no partner terms were supplied for the run", async () => {
+      const { parsed, report } = await receiptWithUnreadableTerms();
+      const causes = receiptTermsCauses(parsed, false);
+      const view = verdictViewModel(
+        report,
+        [],
+        true,
+        causes.receiptHoldsNoPartnerTerms,
+        causes.receiptTermsSetAside,
+      );
+      expect(view.termsHash.explanation).toContain(
+        "could not be read, so it was not used",
+      );
+    });
+
+    test("is not named once the partner's terms were supplied", async () => {
+      const { parsed, report, signed } = await receiptWithUnreadableTerms();
+      for (const receipt of [
+        parsed,
+        { record: { ...signed, partnerTerms: undefined } },
+      ]) {
+        const causes = receiptTermsCauses(receipt, true);
+        expect(causes).toEqual({
+          receiptHoldsNoPartnerTerms: false,
+          receiptTermsSetAside: false,
+        });
+        const view = verdictViewModel(
+          report,
+          [],
+          true,
+          causes.receiptHoldsNoPartnerTerms,
+          causes.receiptTermsSetAside,
+        );
+        expect(view.termsHash.explanation).not.toContain("could not be read");
+        expect(view.termsHash.explanation).not.toContain("holds no copy");
+      }
+    });
   });
 });
 
@@ -773,6 +839,42 @@ describe("parseSignedRecordDocument", () => {
     expect(parsed.kind).toBe("ok");
     if (parsed.kind === "ok")
       expect(parsed.record.content.binder).toBe(signed.content.binder);
+  });
+
+  test("carried terms this version cannot read are set aside, the receipt still read", async () => {
+    const { record } = await fixtures();
+    const { signed } = await signedFixture(record);
+    const document = {
+      ...JSON.parse(serializeDualSignedRecord(signed)),
+      partnerTerms: { ...signed.partnerTerms, linkageFields: [] },
+    };
+    const parsed = parseSignedRecordDocument(JSON.stringify(document));
+    expect(parsed.kind).toBe("ok");
+    if (parsed.kind === "ok") {
+      expect(parsed.carriedTermsSetAside).toBe(true);
+      expect(parsed.record.partnerTerms).toBeUndefined();
+      expect(parsed.record.content).toEqual(signed.content);
+    }
+    const readable = parseSignedRecordDocument(
+      serializeDualSignedRecord(signed),
+    );
+    expect(readable).toMatchObject({
+      kind: "ok",
+      carriedTermsSetAside: false,
+    });
+  });
+
+  test("a receipt whose signed content does not parse is malformed beside unreadable carried terms", async () => {
+    const { record } = await fixtures();
+    const { signed } = await signedFixture(record);
+    const document = {
+      ...JSON.parse(serializeDualSignedRecord(signed)),
+      content: { ...signed.content, binder: "not base64url!" },
+      partnerTerms: { linkageFields: [] },
+    };
+    expect(parseSignedRecordDocument(JSON.stringify(document)).kind).toBe(
+      "malformed",
+    );
   });
 
   test("the exchange record loaded here is an unrecognized version, not a shape error", async () => {
@@ -1528,6 +1630,25 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
     expect(neitherSupplied.termsHash.explanation).toContain(
       "Paste both parties' terms",
     );
+  });
+
+  test("a not-checked agreed-terms hash names a set-aside carried copy as the cause", () => {
+    const report = signedReport({
+      outcome: "incomplete",
+      termsHash: "not-checked",
+    });
+    const view = signedVerdictViewModel(report, {
+      localTerms: true,
+      partnerTerms: false,
+      carriedTermsSetAside: true,
+    });
+    expect(view.termsHash.status).toBe("Not checked");
+    expect(view.termsHash.explanation).toBe(
+      "The copy of your partner's terms in the signed receipt you loaded " +
+        "could not be read, so it was not used. Paste your partner's terms " +
+        "to check the agreed-terms hash, or load this exchange's record.",
+    );
+    expect(view.termsHash.explanation).not.toContain("holds no copy");
   });
 
   test("a checked agreed-terms hash states no remediation", () => {

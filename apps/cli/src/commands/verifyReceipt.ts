@@ -13,9 +13,9 @@ import {
   loadCSVFile,
   MAX_AGREED_TERMS_FILE_BYTES,
   parseAgreedTerms,
-  parseDualSignedRecord,
   parseExchangeRecord,
   parseVerificationKeys,
+  readDualSignedRecord,
   reconstructCommittedData,
   recordAlterationIsTheOnlyExplanation,
   recordedVersionReadable,
@@ -46,7 +46,6 @@ import type {
   CertificateBindingStatus,
   CommitmentStatus,
   Displayable,
-  DualSignedRecord,
   DualSignedRecordVerificationReport,
   ExchangeRecord,
   FormatMigrations,
@@ -54,6 +53,7 @@ import type {
   LocalIdentityAnchor,
   LocalIdentitySource,
   PartnerPredecessor,
+  ReadDualSignedRecord,
   ReceiptSignatureStatus,
   RecordVerificationReport,
   ResultSizeStatus,
@@ -280,12 +280,17 @@ function parseRecord(raw: unknown, pathValue: string): ExchangeRecord {
   }
 }
 
-function parseSignedRecord(raw: unknown, pathValue: string): DualSignedRecord {
+function parseSignedRecord(
+  raw: unknown,
+  pathValue: string,
+): ReadDualSignedRecord {
   try {
     // The schema bounds every partner-controlled field (identity text, and each
     // base64url certificate/signature value), so an oversized hostile bundle is
-    // refused here rather than at the first signature check.
-    return parseDualSignedRecord(raw);
+    // refused here rather than at the first signature check. Carried partner
+    // terms this build cannot read are set aside, not refused, and the result
+    // says so.
+    return readDualSignedRecord(raw);
   } catch (err) {
     const message = messageWithOperatorText`signed-record file ${operatorSuppliedText(
       pathValue,
@@ -302,7 +307,7 @@ export function readExchangeRecordFile(pathValue: string): ExchangeRecord {
 }
 
 /** @internal exported for testing */
-export function readSignedRecordFile(pathValue: string): DualSignedRecord {
+export function readSignedRecordFile(pathValue: string): ReadDualSignedRecord {
   const raw = readJsonFile(pathValue, "signed-record");
   assertRecognizedVersion(
     raw,
@@ -317,7 +322,7 @@ export function readSignedRecordFile(pathValue: string): DualSignedRecord {
  * exchange produces. @internal exported for testing */
 export type VerifiableArtifact =
   | { kind: "record"; record: ExchangeRecord }
-  | { kind: "signed"; signed: DualSignedRecord };
+  | { kind: "signed"; signed: ReadDualSignedRecord };
 
 /** What the version refusal states behind the signed receipt's version. */
 const SIGNED_RECEIPT_VERSION_NOTE = " (a signed receipt)";
@@ -412,6 +417,9 @@ export interface SuppliedVerificationInputs {
   /** Whether the partner's terms were in hand: carried by the signed
    * receipt, or supplied on `--partner-terms`. */
   partnerTerms: boolean;
+  /** Whether the signed receipt carried partner terms this version could not
+   * read and set aside, so that "not checked" names the cause. */
+  carriedTermsSetAside?: boolean;
   /** The path of the agreed-terms file beside the record, which this command
    * found itself rather than the operator naming it. */
   agreedTermsFile?: string;
@@ -461,13 +469,24 @@ function termsRemediation(supplied: SuppliedVerificationInputs): string {
   return missing.join(" and ");
 }
 
+// Why a hash that would have been re-derived from the receipt's own copy of the
+// partner's terms is not checked: the copy was unreadable, so a receipt that
+// carries terms reads as one that carries none. Stated only where the partner's
+// terms are still missing, since a supplied document takes the copy's place.
+function carriedTermsCause(supplied: SuppliedVerificationInputs): string {
+  return supplied.carriedTermsSetAside === true && !supplied.partnerTerms
+    ? "the copy of your partner's terms in the signed receipt could not be " +
+        "read, so it was not used; "
+    : "";
+}
+
 function termsWord(
   status: TermsHashStatus,
   supplied: SuppliedVerificationInputs,
 ): string {
   if (status === "verified") return "re-derives and matches";
   if (status === "mismatch") return "DOES NOT MATCH";
-  return `not checked (pass ${termsRemediation(supplied)})`;
+  return `not checked (${carriedTermsCause(supplied)}pass ${termsRemediation(supplied)})`;
 }
 
 // The note a config defining no linkage_terms earns: it names a path the
@@ -693,7 +712,7 @@ function signedTermsWord(
     return "DOES NOT MATCH the terms this exchange agreed on";
   // The exchange record holds the hash outright, so it is the shorter route to
   // this check than restating both parties' terms.
-  return `not checked (pass the exchange record, or ${termsRemediation(supplied)})`;
+  return `not checked (${carriedTermsCause(supplied)}pass the exchange record, or ${termsRemediation(supplied)})`;
 }
 
 // What pairing this receipt to one run says. The `not-checked` remediation names
@@ -1461,12 +1480,13 @@ export async function handler(argv: Arguments): Promise<void> {
           ? undefined
           : localTermsAsTheRunStatedThem(localSource, inputParse?.meta, log);
       const suppliedPartnerTerms = partnerTermsFrom(partnerTermsFile, log);
-      const signedRecord =
+      const signedRead =
         artifact.kind === "signed"
           ? artifact.signed
           : signedRecordArg !== undefined
             ? readSignedRecordFile(signedRecordArg)
             : undefined;
+      const signedRecord = signedRead?.record;
       const terms = verificationTerms({
         namedLocalTerms,
         namedPartnerTerms: suppliedPartnerTerms,
@@ -1492,6 +1512,7 @@ export async function handler(argv: Arguments): Promise<void> {
         configFile,
         localTerms: localTerms !== undefined,
         partnerTerms: partnerTerms !== undefined,
+        carriedTermsSetAside: signedRead?.carriedTermsSetAside === true,
         ...(artifact.kind === "record"
           ? { agreedTermsFile: agreedTermsPathFor(recordPath) }
           : {}),

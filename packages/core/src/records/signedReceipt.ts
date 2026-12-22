@@ -558,7 +558,8 @@ export interface DualSignedRecord {
    * hash from it and compares (recordVerification.ts,
    * signedReceiptVerification.ts) rather than trusting the copy -- terms
    * that do not reproduce `content.termsHash` are a mismatch. Absent from a
-   * receipt whose holder stripped them, which verifies exactly as it does
+   * receipt whose holder stripped them, or whose copy this build could not
+   * read (see {@link readDualSignedRecord}): it verifies exactly as it does
    * with them and leaves the hash to be checked against a supplied
    * document instead.
    */
@@ -610,29 +611,16 @@ const SignedReceiptPartySchema: z.ZodType<SignedReceiptParty> = z
 // types"). The pre-pass is what holds the width
 // budget: the schema's own well-formedness walk is unbounded over a single
 // `transform.params` value, so a document past MAX_NODE_COUNT is refused
-// before that walk runs. The non-throwing helper keeps this schema's
-// `.safeParse()` contract, its bound refusals arriving as issues rather than
-// as a throw out of the enclosing parse.
-const carriedLinkageTermsSchema: z.ZodType<LinkageTerms> = z
-  .unknown()
-  .transform((raw, ctx) => {
-    const parsed = safeParseLinkageTerms(raw);
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) ctx.addIssue({ ...issue });
-      return z.NEVER;
-    }
-    return parsed.data;
-  });
-
-// A file whose carried terms do not parse is refused whole rather than read
-// with the field dropped, matching how every other field of this format is
-// read.
-const DualSignedRecordSchema: z.ZodType<DualSignedRecord> = z.object({
+// before that walk runs. The non-throwing helper returns its bound refusals
+// as a result rather than a throw out of the enclosing read.
+//
+// The document is outside both signatures, so a copy this build cannot read
+// is set aside (see readDualSignedRecord) rather than failing the receipt.
+const DualSignedRecordSignedFieldsSchema = z.object({
   version: z.literal(SIGNED_RECEIPT_V2_VERSION),
   content: ReceiptContentSchema,
   initiator: SignedReceiptPartySchema,
   responder: SignedReceiptPartySchema,
-  partnerTerms: carriedLinkageTermsSchema.optional(),
 });
 
 /**
@@ -658,6 +646,16 @@ export function serializeDualSignedRecord(record: DualSignedRecord): string {
   return JSON.stringify(record, null, 2) + "\n";
 }
 
+/** A signed receipt read from a raw value: the record, and whether its
+ * carried partner terms were set aside. */
+export interface ReadDualSignedRecord {
+  record: DualSignedRecord;
+  /** True when the receipt carried partner terms this build could not read.
+   * They are absent from {@link record}, which then reads as a receipt that
+   * carried none. */
+  carriedTermsSetAside: boolean;
+}
+
 /**
  * Parse and validate a {@link DualSignedRecord} from a raw value (e.g. the result
  * of `JSON.parse`). An earlier version a migration reads is migrated in memory,
@@ -666,15 +664,62 @@ export function serializeDualSignedRecord(record: DualSignedRecord): string {
  * `verifyDualSignedRecord` (signedReceiptVerification.ts), which a caller runs on
  * the parsed record.
  *
+ * Every member either signature covers, and the certificates, are validated
+ * strictly: a receipt whose signed content, certificate or signature block does
+ * not parse is refused. The carried `partnerTerms` lie outside both signatures
+ * (docs/spec/EXCHANGE_RECORD.md, "The unsigned envelope"), so a copy the
+ * bounded linkage-terms schema refuses is set aside instead: the record is
+ * returned without it, as a receipt that carried none, and the result says so.
+ * A later build that tightens the terms schema therefore still verifies the
+ * signatures of a receipt an earlier build wrote. The carried terms are
+ * taken off before the migration runs, so it never copies them.
+ *
  * @param migrations the format's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails.
- * @throws {z.ZodError} if validation fails.
+ * @throws {z.ZodError} if validation of any member but the carried terms fails.
+ */
+export function readDualSignedRecord(
+  raw: unknown,
+  migrations: FormatMigrations<string> = SIGNED_RECEIPT_MIGRATIONS,
+): ReadDualSignedRecord {
+  let carried: unknown;
+  let document = raw;
+  if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+    const withoutTerms = { ...(raw as Record<string, unknown>) };
+    if (Object.hasOwn(withoutTerms, "partnerTerms")) {
+      carried = withoutTerms["partnerTerms"];
+      delete withoutTerms["partnerTerms"];
+    }
+    document = withoutTerms;
+  }
+  const signed = DualSignedRecordSignedFieldsSchema.parse(
+    migrateOnRead(document, migrations),
+  );
+  if (carried === undefined)
+    return { record: signed, carriedTermsSetAside: false };
+  const terms = safeParseLinkageTerms(carried);
+  return terms.success
+    ? {
+        record: { ...signed, partnerTerms: terms.data },
+        carriedTermsSetAside: false,
+      }
+    : { record: signed, carriedTermsSetAside: true };
+}
+
+/**
+ * {@link readDualSignedRecord}'s record alone. A caller that tells its reader
+ * what a set-aside copy meant reads through that function instead, since this
+ * one does not say whether the receipt carried terms that were set aside.
+ *
+ * @param migrations the format's migrations; this build's by default.
+ * @throws {FormatMigrationError} if a migration fails.
+ * @throws {z.ZodError} if validation of any member but the carried terms fails.
  */
 export function parseDualSignedRecord(
   raw: unknown,
   migrations: FormatMigrations<string> = SIGNED_RECEIPT_MIGRATIONS,
 ): DualSignedRecord {
-  return DualSignedRecordSchema.parse(migrateOnRead(raw, migrations));
+  return readDualSignedRecord(raw, migrations).record;
 }
 
 // --- Wire exchange -----------------------------------------------------------

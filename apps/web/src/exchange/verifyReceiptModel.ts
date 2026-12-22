@@ -18,13 +18,13 @@ import {
   decideSignedReceiptVerdict,
   parseAgreedTerms,
   parseCertificate,
-  parseDualSignedRecord,
   parseExchangeRecord,
   parseSensitiveJson,
   parseVerificationKeys,
   partnerCommandsInline,
   partnerCommandsSentence,
   partnerFingerprintCommands,
+  readDualSignedRecord,
   recordAlterationIsTheOnlyExplanation,
   recordedVersionMatches,
   recordedVersionReadable,
@@ -127,7 +127,13 @@ type KeysParseResult =
 /** A parsed signed receipt: the signed evidence bundle both parties hold,
  * separate from the unsigned record above. */
 type SignedRecordParseResult =
-  | { kind: "ok"; record: DualSignedRecord }
+  | {
+      kind: "ok";
+      record: DualSignedRecord;
+      /** Whether the receipt carried partner terms this version could not
+       * read, which {@link record} then reads without. */
+      carriedTermsSetAside: boolean;
+    }
   | { kind: "malformed"; message: string }
   | { kind: "unrecognized-version"; message: string };
 
@@ -355,7 +361,8 @@ export function parseSignedRecordDocument(
       message: unrecognizedVersionMessage("signed-record"),
     };
   try {
-    return { kind: "ok", record: parseDualSignedRecord(raw) };
+    const { record, carriedTermsSetAside } = readDualSignedRecord(raw);
+    return { kind: "ok", record, carriedTermsSetAside };
   } catch (error) {
     if (error instanceof FormatMigrationError)
       return { kind: "malformed", message: sanitizeErrorForDisplay(error) };
@@ -644,6 +651,11 @@ const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
   "terms. Load the agreed-terms file saved beside the record, or paste both " +
   "parties' terms to check the agreed-terms hash.";
 
+const TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE =
+  "The copy of your partner's terms in the signed receipt you loaded could " +
+  "not be read, so it was not used. Load the agreed-terms file saved beside " +
+  "the record, or paste both parties' terms to check the agreed-terms hash.";
+
 // The readable name of each commitment, in the record's committed order. Fixed
 // strings owned by this page, never a value from a supplied file.
 const COMMITMENT_LABELS: Record<CommitmentName, string> = {
@@ -675,6 +687,28 @@ const SIGNATURE_NOTE_WITH_SIGNED_RECORD =
   "you loaded.";
 
 /**
+ * Which cause the record verdict's not-checked terms row names for a loaded
+ * receipt: neither once the partner's terms were supplied for the run, since a
+ * supplied document takes the receipt's copy's place and the hash is checked
+ * against it.
+ */
+export function receiptTermsCauses(
+  receipt:
+    { record?: DualSignedRecord; carriedTermsSetAside?: boolean } | undefined,
+  partnerTermsSupplied: boolean,
+): { receiptHoldsNoPartnerTerms: boolean; receiptTermsSetAside: boolean } {
+  const setAside = receipt?.carriedTermsSetAside === true;
+  return {
+    receiptHoldsNoPartnerTerms:
+      !partnerTermsSupplied &&
+      receipt?.record !== undefined &&
+      receipt.record.partnerTerms === undefined &&
+      !setAside,
+    receiptTermsSetAside: !partnerTermsSupplied && setAside,
+  };
+}
+
+/**
  * Build the verdict view-model from a {@link RecordVerificationReport} and any
  * reconstruction warnings. A warning arrives already at the display boundary
  * -- core composes it as first-party copy and escapes the one supplied column
@@ -689,13 +723,16 @@ const SIGNATURE_NOTE_WITH_SIGNED_RECORD =
  * reader signatures went unchecked beside a verdict that checked them. Pass
  * `receiptHoldsNoPartnerTerms` when a signed receipt is loaded whose
  * unsigned envelope holds no terms, so a not-checked agreed-terms hash names
- * that rather than the copy a receipt usually supplies.
+ * that rather than the copy a receipt usually supplies, and
+ * `receiptTermsSetAside` when the envelope held terms this version could not
+ * read, which it names as the cause instead.
  */
 export function verdictViewModel(
   report: RecordVerificationReport,
   warnings: ReadonlyArray<Displayable>,
   signedRecordVerified = false,
   receiptHoldsNoPartnerTerms = false,
+  receiptTermsSetAside = false,
 ): VerdictViewModel {
   const commitments: Array<VerdictRow> = [];
   for (const name of COMMITMENT_ORDER) {
@@ -713,9 +750,11 @@ export function verdictViewModel(
   const termsExplanation =
     report.termsHash !== "not-checked"
       ? undefined
-      : receiptHoldsNoPartnerTerms
-        ? TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS
-        : TERMS_NOT_CHECKED;
+      : receiptTermsSetAside
+        ? TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE
+        : receiptHoldsNoPartnerTerms
+          ? TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS
+          : TERMS_NOT_CHECKED;
   const sizeRow =
     report.resultSize === undefined
       ? undefined
@@ -1068,6 +1107,9 @@ export interface SignedVerdictTermsSupplied {
   localTerms: boolean;
   /** Whether the partner's terms were resolved, pasted or off the receipt. */
   partnerTerms: boolean;
+  /** Whether the loaded receipt carried partner terms this version could not
+   * read and set aside. */
+  carriedTermsSetAside?: boolean;
 }
 
 // What a not-checked agreed-terms hash is still waiting on, which is whichever
@@ -1088,9 +1130,14 @@ function signedTermsNotCheckedExplanation(
   const missing = supplied.localTerms
     ? "Paste your partner's terms"
     : "Paste both parties' terms";
+  const cause =
+    supplied.carriedTermsSetAside === true
+      ? "The copy of your partner's terms in the signed receipt you loaded " +
+        "could not be read, so it was not used."
+      : "The signed receipt you loaded holds no copy of your partner's " +
+        "linkage terms.";
   return (
-    "The signed receipt you loaded holds no copy of your partner's " +
-    `linkage terms. ${missing} to check the agreed-terms hash, or load this ` +
+    `${cause} ${missing} to check the agreed-terms hash, or load this ` +
     "exchange's record."
   );
 }

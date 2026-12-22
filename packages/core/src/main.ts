@@ -1102,10 +1102,12 @@ export {
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   parseDualSignedRecord,
+  readDualSignedRecord,
   serializeDualSignedRecord,
 } from "./records/signedReceipt";
 export type {
   DualSignedRecord,
+  ReadDualSignedRecord,
   SignedReceiptParty,
   SignedReceiptVersion,
 } from "./records/signedReceipt";
