@@ -76,6 +76,7 @@ a restatement.
 | [psi-c-count-only.md](psi-c-count-only.md) | Count-only linkage | built |
 | [psi-masking-curve-spike.md](psi-masking-curve-spike.md) | P-384 against P-256 for PSI masking | measured |
 | [psi-p384-data-path.md](psi-p384-data-path.md) | The PSI engine's data path rebuilt for P-384 masking | decided |
+| [psi-p384-engine-results.md](psi-p384-engine-results.md) | The rebuilt P-384 PSI engine measured against its targets | measured |
 | [psi-run-to-run-determinism.md](psi-run-to-run-determinism.md) | A psi result changing between runs | built |
 | [psi-step-liveness.md](psi-step-liveness.md) | Liveness through a partner's PSI step | built |
 | [rebase-reattestation.md](rebase-reattestation.md) | Re-attesting a review across a rebase | built |
