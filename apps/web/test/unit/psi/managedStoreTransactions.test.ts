@@ -1139,7 +1139,7 @@ describe("a webrtc acceptor's saved exchange taking an opened invitation", () =>
 });
 
 describe("the diagnostic read of a record whose relay url is refused", () => {
-  test("lists it as unreadable, with the url's kind and the reason naming it by position, never its text", async () => {
+  test("lists it as unreadable, with the url's kind, never its text", async () => {
     const record = await createRunnable();
     const readable = await createRunnable();
     const stored = storedRecord(record.id) as Record<string, unknown>;
@@ -1154,12 +1154,7 @@ describe("the diagnostic read of a record whose relay url is refused", () => {
       kind: "unreadable",
       id: record.id,
       backedUp: false,
-      relayUrlRefusal: {
-        kind: "stun",
-        reason:
-          "the 2nd stun url in the 1st entry must begin with stun: or " +
-          "stuns:, for example stun:stun.example.org:3478",
-      },
+      relayUrlRefusal: { kind: "stun" },
     });
     expect(entries).toContainEqual(
       expect.objectContaining({

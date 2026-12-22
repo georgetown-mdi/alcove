@@ -122,6 +122,19 @@ test.each(READS)(
   },
 );
 
+test("alcove terms update reads relay urls only on a webrtc connection", () => {
+  writeRelays(BAD_STUN_ENTRY, INVITATION_STUN_ENTRY);
+  expect(() => readPartnershipTermsSource(configFile)).toThrow(STUN_REFUSAL);
+
+  const document = YAML.parse(fs.readFileSync(configFile, "utf8")) as {
+    connection: Record<string, unknown>;
+  };
+  document.connection["channel"] = "filedrop";
+  document.connection["path"] = "./exchange";
+  fs.writeFileSync(configFile, YAML.stringify(document));
+  expect(() => readPartnershipTermsSource(configFile)).not.toThrow();
+});
+
 test.each(READS)(
   "%s refuses an empty part a trailing comma leaves",
   (_, read) => {

@@ -1050,13 +1050,7 @@ function turnEntryListSchema(): z.ZodType<TurnEntry[]> {
       const url = serverEntryUrl(entry);
       const value =
         url === undefined ? undefined : readRelayUrlValue(url, "turn", index);
-      if (value === undefined || !value.joined) {
-        const result = TurnEntrySchema.safeParse(entry);
-        if (result.success) kept.push(result.data);
-        else refuse(result.error.issues);
-        return;
-      }
-      if (value.refusals.length > 0) {
+      if (value !== undefined && value.refusals.length > 0) {
         for (const message of value.refusals)
           ctx.addIssue({
             code: "custom",
@@ -1065,6 +1059,12 @@ function turnEntryListSchema(): z.ZodType<TurnEntry[]> {
             input: url,
             params: RELAY_URL_REFUSAL_PARAMS,
           });
+        return;
+      }
+      if (value === undefined || !value.joined) {
+        const result = TurnEntrySchema.safeParse(entry);
+        if (result.success) kept.push(result.data);
+        else refuse(result.error.issues);
         return;
       }
       const result = TurnEntrySchema.safeParse({

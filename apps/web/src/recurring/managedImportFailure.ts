@@ -102,8 +102,9 @@ export function importFailureReason(error: unknown): string {
     : UNREADABLE_IMPORT_REASON;
 }
 
-/** What a backup restore refused for a relay url says: the setting, core's
- * reason naming the url by position, and the fix. */
+/** What a backup restore refused for a relay url says: the setting, and core's
+ * reason, which names the url by position and ends in the change to make in
+ * the file, then the other way out. */
 export function backupRelayUrlRefusedReason({
   kind,
   reason,
@@ -113,7 +114,7 @@ export function backupRelayUrlRefusedReason({
 }): string {
   return (
     `This backup file's ${kind.toUpperCase()} server urls hold one this app ` +
-    `does not accept: ${reason}. Correct that url in the backup file and ` +
+    `does not accept: ${reason}. Make that change in the backup file and ` +
     "import it again, or set up the exchange again."
   );
 }

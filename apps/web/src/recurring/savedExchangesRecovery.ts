@@ -10,8 +10,9 @@
  * names it), and last-run date, and where only its sibling entry does not
  * parse, a note that part of its saved state cannot be read; an unreadable
  * entry, whose record does not parse, shows a fixed "Unreadable record" label
- * and no other detail but a failed migration's refusal or a refused relay
- * url's reason, escaped here for display. Neither of those two can be opened; a row whose record and sibling
+ * and no other detail but a failed migration's refusal, escaped here for
+ * display, or a refused relay url's setting
+ * ({@link relayUrlRefusedNote}). Neither of those two can be opened; a row whose record and sibling
  * entry both parse opens its exchange ({@link recoveryRowOpens}), whose page
  * reads its own entries rather than the whole list. A record a newer version
  * of the app saved shows a fixed label and the reload remedy, and offers no
@@ -26,11 +27,7 @@
  * the diagnostic entries hold display essentials only.
  */
 
-import {
-  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-} from "@alcove/core";
+import { sanitizeErrorForDisplay } from "@alcove/core";
 
 import { dateLabel } from "@psi/formatting";
 
@@ -52,15 +49,14 @@ export const UNREADABLE_RECORD_LABEL = "Unreadable record";
 export const STATE_UNREADABLE_NOTE = "Part of its saved state cannot be read";
 
 /** The note a row shows for an unreadable record whose read refused a relay
- * url: the setting it is in, core's reason naming the url by position, and
- * what the operator does from this listing. */
+ * url: the setting it is in and what the operator does from this listing. A
+ * stored record cannot be edited, so core's in-file fix is not repeated. */
 export function relayUrlRefusedNote({
   kind,
-  reason,
 }: ManagedStoredRelayUrlRefusal): string {
   return (
     `Its ${kind.toUpperCase()} server urls hold one this app does not ` +
-    `accept: ${reason}. Remove this record, then set up the exchange again.`
+    "accept. Remove this record, then set up the exchange again."
   );
 }
 
@@ -120,9 +116,8 @@ export interface RecoveryRow {
   /** Why an unreadable entry's migration failed, escaped for display; absent
    * where the entry is readable or the failure was not a migration's. */
   migrationFailure?: string;
-  /** Why an unreadable entry's read refused a relay url
-   * ({@link relayUrlRefusedNote}), escaped for display; absent where it did
-   * not. */
+  /** The note for an unreadable entry whose read refused a relay url
+   * ({@link relayUrlRefusedNote}); absent where it did not. */
   relayUrlRefusal?: string;
   /** Whether the record parsed and its sibling entry did not
    * ({@link STATE_UNREADABLE_NOTE}). */
@@ -173,12 +168,7 @@ export function recoveryRow(
         ? { migrationFailure: sanitizeErrorForDisplay(entry.migrationFailure) }
         : {}),
       ...(entry.relayUrlRefusal !== undefined
-        ? {
-            relayUrlRefusal: sanitizeForDisplay(
-              relayUrlRefusedNote(entry.relayUrlRefusal),
-              { maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH },
-            ),
-          }
+        ? { relayUrlRefusal: relayUrlRefusedNote(entry.relayUrlRefusal) }
         : {}),
       stateUnreadable: false,
       backedUp: entry.backedUp,

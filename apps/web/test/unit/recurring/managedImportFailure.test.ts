@@ -191,10 +191,11 @@ describe("a backup file holding a relay url this app refuses", () => {
     expect(reason).toBe(
       "This backup file's STUN server urls hold one this app does not " +
         "accept: the 2nd stun url in the 1st entry must begin with stun: or " +
-        "stuns:, for example stun:stun.example.org:3478. Correct that url in " +
+        "stuns:, for example stun:stun.example.org:3478. Make that change in " +
         "the backup file and import it again, or set up the exchange again.",
     );
     expect(reason).not.toContain("SECRET");
+    expect(reason).not.toContain("Remove this record");
   });
 
   test("names an empty part of its embedded document's turn entry", () => {

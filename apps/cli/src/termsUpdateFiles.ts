@@ -59,8 +59,9 @@ const ESTABLISHED_PARTNERSHIP_REMEDY =
 /**
  * The linkage terms, metadata, and standardization of the partnership's
  * configuration at `configPath`, read as an invitation minted from it reads
- * them (`loadConfigLinkageSource`). The connection block's relay url lists are
- * read too, and refused as a run refuses them.
+ * them (`loadConfigLinkageSource`). On a `webrtc` connection the relay url
+ * lists are read too, and refused as a run refuses them; another channel's
+ * block is not read for them, as a run does not.
  *
  * @throws {UsageError} where no file is there or it does not load.
  */
@@ -82,7 +83,8 @@ export function readPartnershipTermsSource(
   const relayUrls = safeParseConnectionRelayUrls(
     connection !== null &&
       typeof connection === "object" &&
-      !Array.isArray(connection)
+      !Array.isArray(connection) &&
+      (connection as Record<string, unknown>)["channel"] === "webrtc"
       ? connection
       : {},
   );

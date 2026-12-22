@@ -524,10 +524,12 @@ export async function listReadableManagedExchanges(): Promise<ManagedExchangeRea
   );
 }
 
-/** The relay url a stored record's read refused: its kind, and core's reason
- * naming it by position ({@link refusedRelayUrlOf}). */
-export type ManagedStoredRelayUrlRefusal = NonNullable<
-  ReturnType<typeof refusedRelayUrlOf>
+/** The relay url a stored record's read refused: its kind
+ * ({@link refusedRelayUrlOf}). Core's reason is not kept, since it ends in a
+ * fix a stored record cannot take. */
+export type ManagedStoredRelayUrlRefusal = Pick<
+  NonNullable<ReturnType<typeof refusedRelayUrlOf>>,
+  "kind"
 >;
 
 /**
@@ -543,9 +545,8 @@ export type ManagedStoredRelayUrlRefusal = NonNullable<
  * its page cannot load, so nothing it holds can be exported first. An
  * unreadable entry whose migration failed holds the refusal
  * (`migrationFailure`), its message naming the versions and the cause, and
- * one whose read refused a relay url holds the url's kind and the reason
- * (`relayUrlRefusal`), which names the url by position and never by its
- * text. A record whose `schemaVersion` is later than this build's is
+ * one whose read refused a relay url holds the url's kind
+ * (`relayUrlRefusal`), never its text. A record whose `schemaVersion` is later than this build's is
  * `later-version` instead: a later build wrote it, and this page is behind
  * rather than the record damaged.
  */
@@ -669,7 +670,9 @@ function relayUrlRefusalOf(error: unknown): {
   relayUrlRefusal?: ManagedStoredRelayUrlRefusal;
 } {
   const refusal = refusedRelayUrlOf(error);
-  return refusal !== undefined ? { relayUrlRefusal: refusal } : {};
+  return refusal !== undefined
+    ? { relayUrlRefusal: { kind: refusal.kind } }
+    : {};
 }
 
 /** What a sibling entry states about one record's custody, for the diagnostic read:

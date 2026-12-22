@@ -148,25 +148,18 @@ describe("recoveryRow", () => {
     expect(row.relayUrlRefusal).toBeUndefined();
   });
 
-  test("an unreadable entry whose relay url was refused names the setting, the url's position, the reason and the fix", () => {
+  test("an unreadable entry whose relay url was refused names the setting and the one fix", () => {
     const row = recoveryRow({
       kind: "unreadable",
       id: "bad-key",
       backedUp: false,
-      relayUrlRefusal: {
-        kind: "stun",
-        reason:
-          "the 2nd stun url in the 1st entry must begin with stun: or " +
-          "stuns:, for example stun:stun.example.org:3478",
-      },
+      relayUrlRefusal: { kind: "stun" },
     });
 
     expect(row.label).toBe(UNREADABLE_RECORD_LABEL);
     expect(row.relayUrlRefusal).toBe(
-      "Its STUN server urls hold one this app does not accept: the 2nd stun " +
-        "url in the 1st entry must begin with stun: or stuns:, for example " +
-        "stun:stun.example.org:3478. Remove this record, then set up the " +
-        "exchange again.",
+      "Its STUN server urls hold one this app does not accept. Remove this " +
+        "record, then set up the exchange again.",
     );
     expect(recoveryRowOpens(row)).toBe(false);
     expect(savedExchangesFailedCauses([row])).toEqual([
@@ -174,17 +167,24 @@ describe("recoveryRow", () => {
     ]);
   });
 
-  test("a relay url refusal is escaped for display", () => {
+  test("a relay url refusal holds no part of core's reason or its in-file fix", () => {
+    const refusal = {
+      kind: "turn" as const,
+      reason:
+        "the 2nd turn url in the 1st entry is empty; remove the extra comma",
+    };
     const row = recoveryRow({
       kind: "unreadable",
       id: "bad-key",
       backedUp: false,
-      relayUrlRefusal: { kind: "turn", reason: "x\u202ey" },
+      relayUrlRefusal: refusal,
     });
     expect(row.relayUrlRefusal).toBe(
-      "Its TURN server urls hold one this app does not accept: x\\u202ey. " +
-        "Remove this record, then set up the exchange again.",
+      "Its TURN server urls hold one this app does not accept. Remove this " +
+        "record, then set up the exchange again.",
     );
+    expect(row.relayUrlRefusal).not.toContain("remove the extra comma");
+    expect(row.relayUrlRefusal).not.toContain("backup file");
   });
 
   test("an unreadable entry whose migration failed shows the refusal, escaped", () => {

@@ -6,6 +6,7 @@ import {
   isRelayUrlRefusalIssue,
   readRelayUrlValue,
   relayUrlListSchema,
+  safeParseConnectionConfig,
   safeParseConnectionRelayUrls,
   splitRelayUrlValue,
   turnEntryWrittenIndexes,
@@ -260,6 +261,20 @@ describe("the connection block", () => {
           "example turns:relay.example.org:443?transport=tcp",
       ],
     ]);
+  });
+
+  test("marks a single bad turn url as a relay url refusal, holding none of its text", () => {
+    const result = safeParseConnectionConfig(
+      webrtc({ turn: [{ url: "turn:" }] }),
+    );
+    expect(result.success).toBe(false);
+    const issues = result.error?.issues ?? [];
+    expect(issues).toHaveLength(1);
+    expect(isRelayUrlRefusalIssue(issues[0]!)).toBe(true);
+    expect(issues[0]!.message).toBe(
+      "the 1st turn url must name a host after turn: or turns:, for " +
+        "example turns:relay.example.org:443?transport=tcp",
+    );
   });
 
   test("refuses a turn entry naming one url and a trailing comma, naming the empty part", () => {
