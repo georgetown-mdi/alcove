@@ -5,8 +5,9 @@
 // order it rebuilds a changed built package whose dist is older than its
 // sources, formats, lints and typechecks the changed files and the tsc projects owning them (each with a cache under
 // node_modules/.cache/check-changed), runs the check:all checks the diff
-// reaches, and runs `vitest related` in each workspace the diff reaches and in
-// the root script projects, with the test files the selection rules add.
+// reaches, and runs the changed test files, those importing a changed file
+// directly, and those the selection rules add; a test the change reaches only
+// through another module, a built package included, is left to CI.
 // It prints what it selected and what it skipped, each with its reason, runs
 // past a failure, and exits 1 if anything failed, 2 on a usage error or a
 // missing base. `--plan` prints the selection and runs nothing. CI runs every
@@ -15,8 +16,8 @@
 // Local check selection.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { builtinModules } from "node:module";
+import { readFileSync, realpathSync } from "node:fs";
+import { builtinModules, createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import { posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,12 +33,12 @@ import {
   mergeBase,
   untrackedPaths,
 } from "./lib/changedPaths.mjs";
+import { BUILT_PACKAGES, describeDistStaleness } from "./lib/distFreshness.mjs";
 import {
-  BUILT_PACKAGES,
-  describeDistStaleness,
-  distEntries,
-} from "./lib/distFreshness.mjs";
-import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
+  loadVitestConfig,
+  projectAliases,
+  projectGlobs,
+} from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
   poolSize,
@@ -108,14 +109,13 @@ const PRETTIER_INPUT =
   /(^|\/)(\.prettierrc[^/]*|prettier\.config\.[^/]+|\.prettierignore|\.gitignore|\.editorconfig)$/;
 const ESLINT_CONFIG = /^eslint\.config\.[cm]?js$/;
 const VITEST_CONFIG = /(^|\/)vitest\.config\.[cm]?[jt]s$/;
-const FORCE_RERUN = /(^|\/)(?:vitest|vite)\.config\.[^/]+$/;
 // A test that lists a directory and names a `src` root: it reads every
 // source file, so any source change can reach it.
 const DIRECTORY_LISTING = /\b(?:readdirSync|readdir|opendirSync|globSync)\s*\(/;
 const SOURCE_ROOT = /(?:["'`]|\/)src\/?["'`]/;
 // A type-only import or export is erased before anything loads it.
-const RELATIVE_IMPORT =
-  /(?<!\b(?:import|export)\s+type\b[^;]*)(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}\/[^"']+)["']/g;
+const LOADED_IMPORT =
+  /(?<!\b(?:import|export)\s+type\b[^;]*)(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
 const IMPORT_SPECIFIER =
   /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
 const TOKEN = /[\w.-]+/g;
@@ -123,6 +123,7 @@ const RELATIVE_PATH = /["'`]((?:\.{1,2}\/)+[^"'`\s]+)["'`]/g;
 
 const extension = (path) => posix.extname(path);
 const hasExtension = (path, list) => list.includes(extension(path));
+const slashed = (path) => path.split("\\").join("/").replace(/\/$/, "");
 const under = (path, dir) => dir === "." || path.startsWith(`${dir}/`);
 
 /**
@@ -164,11 +165,50 @@ export const isShippedSource = (path) =>
   hasExtension(path, MODULE_EXTENSIONS) &&
   !isTestPath(path);
 
+const loadedSpecifiers = (text) =>
+  [...text.matchAll(LOADED_IMPORT)].map(([, specifier]) => specifier);
+const isRelative = (specifier) => /^\.{1,2}(?:\/|$)/.test(specifier);
+const fromDirectoryOf = (from, specifier) =>
+  posix.normalize(posix.join(posix.dirname(from), specifier));
+
 /** The relative specifiers `text` imports, resolved against `from`. */
 export function relativeImports(from, text) {
-  return [...text.matchAll(RELATIVE_IMPORT)].map(([, specifier]) =>
-    posix.normalize(posix.join(posix.dirname(from), specifier)),
-  );
+  return loadedSpecifiers(text)
+    .filter(isRelative)
+    .map((specifier) => fromDirectoryOf(from, specifier));
+}
+
+/**
+ * The files `text`, the content of `from`, imports directly, those `exists`
+ * knows: by relative path, by one of `aliases` (each `{find, dir}`), or by the
+ * name of a workspace package, which `packageFile` resolves.
+ */
+export function directImports(
+  from,
+  text,
+  { exists, aliases = [], packageFile = () => undefined },
+) {
+  const files = new Set();
+  for (const written of loadedSpecifiers(text)) {
+    const specifier = written.replace(/[?#].*$/, "");
+    const alias = aliases.find(({ find }) => specifier.startsWith(`${find}/`));
+    const target = isRelative(specifier)
+      ? fromDirectoryOf(from, specifier)
+      : alias
+        ? posix.join(alias.dir, specifier.slice(alias.find.length))
+        : packageFile(specifier);
+    if (!target) continue;
+    // A `.js` specifier names the `.ts` source it is compiled from.
+    const source = target.replace(/\.([cm]?)js(x?)$/, ".$1ts$2");
+    const file = [
+      target,
+      source,
+      ...MODULE_EXTENSIONS.map((ext) => `${target}${ext}`),
+      ...MODULE_EXTENSIONS.map((ext) => `${target}/index${ext}`),
+    ].find(exists);
+    if (file) files.add(file);
+  }
+  return [...files];
 }
 
 /** `start` and every file it reaches through relative imports. */
@@ -197,16 +237,12 @@ function nameTokens(text) {
  * is at least as new as its sources.
  */
 export function builtPackageFacts(root, pkg) {
-  const dir = posix.relative(
-    root.split("\\").join("/"),
-    pkg.dir.split("\\").join("/").replace(/\/$/, ""),
-  );
+  const dir = posix.relative(slashed(root), slashed(pkg.dir));
   return {
     name: pkg.name,
     dir,
     sources: pkg.sources.map((source) => `${dir}/${source}`),
     buildCommand: pkg.buildCommand.split(" "),
-    distEntries: distEntries(pkg.dir).map((entry) => `${dir}/${entry}`),
     fresh: describeDistStaleness(pkg) === null,
   };
 }
@@ -286,13 +322,22 @@ export async function repositoryFacts(root = repositoryRoot()) {
   for (const dir of unitDirs) {
     const config = configOf(dir);
     let unit;
+    let aliases = [];
     try {
-      if (config)
-        unit = projectGlobs(await loadVitestConfig(root, config), "unit");
+      if (config) {
+        const loaded = await loadVitestConfig(root, config);
+        unit = projectGlobs(loaded, "unit");
+        aliases = projectAliases(loaded, "unit").map(
+          ({ find, replacement }) => ({
+            find,
+            dir: posix.relative(slashed(root), slashed(replacement)),
+          }),
+        );
+      }
     } catch {
       // Left without globs; the project's own run reports the load failure.
     }
-    unitWorkspaces.push({ dir, config, unit });
+    unitWorkspaces.push({ dir, config, unit, aliases });
   }
 
   const typecheck = scripts.typecheck.split("&&").map((part) => {
@@ -334,10 +379,29 @@ export async function repositoryFacts(root = repositoryRoot()) {
     });
   }
 
+  const require = createRequire(resolve(root, "package.json"));
+  const packageFile = (specifier) => {
+    if (
+      !packages.some(
+        ({ name }) => specifier === name || specifier.startsWith(`${name}/`),
+      )
+    )
+      return undefined;
+    try {
+      return posix.relative(
+        slashed(realpathSync(root)),
+        slashed(require.resolve(specifier)),
+      );
+    } catch {
+      return undefined;
+    }
+  };
+
   return {
     root,
     files,
     read,
+    packageFile,
     packages,
     unitWorkspaces,
     scriptProjects: {
@@ -393,6 +457,25 @@ function configNames(configText, configDir, path) {
       configText.includes(`${quote}${form}${quote}`),
     ),
   );
+}
+
+// Each set of facts' imports by test, read once however many plans use them.
+const importsByFacts = new WeakMap();
+
+function importsOf(test, owner, facts, tracked) {
+  if (!importsByFacts.has(facts)) importsByFacts.set(facts, new Map());
+  const imports = importsByFacts.get(facts);
+  if (!imports.has(test)) {
+    imports.set(
+      test,
+      directImports(test, facts.read(test), {
+        exists: (path) => tracked.has(path),
+        aliases: facts.unitWorkspaces.find(({ dir }) => dir === owner)?.aliases,
+        packageFile: facts.packageFile,
+      }),
+    );
+  }
+  return imports.get(test);
 }
 
 /**
@@ -485,7 +568,6 @@ export function planChecks(change, facts) {
       reason: `${source} changed`,
     });
   }
-  const distArgs = changedBuilt.flatMap((pkg) => pkg.distEntries);
 
   // Format and lint.
   const wholeTree = (trigger) =>
@@ -641,7 +723,7 @@ export function planChecks(change, facts) {
   };
 
   // A workspace test its `unit` project does not run is listed as skipped,
-  // not handed to `vitest related --project unit`, which would drop it.
+  // not handed to `vitest run --project unit`, which would drop it.
   const outsideUnit = (path) => {
     const owner = ownerOf(path);
     return (
@@ -694,15 +776,26 @@ export function planChecks(change, facts) {
     }
   }
 
-  // vitest's default force-rerun triggers would turn `related` into a whole
-  // run; the rules above decide what those files reach.
-  const graphFiles = existing.filter(
-    (path) =>
-      hasExtension(path, GRAPH_EXTENSIONS) &&
-      !MANIFEST.test(path) &&
-      !FORCE_RERUN.test(path) &&
-      !outsideUnit(path),
+  // The unit tests that changed or import a changed file directly, by project,
+  // each with the changed file. A deleted file is in no test's reach: the
+  // typecheck finds what imported it.
+  const changedFiles = new Set(
+    existing.filter((path) => hasExtension(path, GRAPH_EXTENSIONS)),
   );
+  const reachedTests = new Map(projects.map(({ key }) => [key, new Map()]));
+  const unitTests = new Map(projects.map(({ key }) => [key, 0]));
+  for (const test of testFiles) {
+    if (outsideUnit(test)) continue;
+    const owner = ownerOf(test);
+    unitTests.set(owner, unitTests.get(owner) + 1);
+    const changedFile = changedFiles.has(test)
+      ? test
+      : changedFiles.size > 0 &&
+        importsOf(test, owner, facts, fileSet).find((path) =>
+          changedFiles.has(path),
+        );
+    if (changedFile) reachedTests.get(owner).set(test, changedFile);
+  }
   for (const project of projects) {
     const outsideTests = [...outside.keys()].filter(
       (test) => ownerOf(test) === project.key,
@@ -742,36 +835,43 @@ export function planChecks(change, facts) {
       });
       continue;
     }
-    const reasons = [];
-    if (project.key === "scripts") {
-      const traced = graphFiles.filter(
-        (path) => !(ownerOf(path) !== "scripts" && isTestPath(path)),
-      );
-      if (traced.length > 0)
-        reasons.push(
-          `${traced.length} changed module(s) outside the workspaces' tests to trace`,
-        );
-    } else {
-      reasons.push(...(reachedBy.get(project.dir) ?? []));
-    }
-    for (const [test, why] of tests) reasons.push(`${test}: ${why}`);
+    const reached = reachedTests.get(project.key);
     const files = [
-      ...new Set([...graphFiles, ...distArgs, ...tests.map(([test]) => test)]),
+      ...new Set([...reached.keys(), ...tests.map(([test]) => test)]),
     ];
-    if (reasons.length === 0 || files.length === 0) {
-      if (reasons.length > 0 || outsideTests.length === 0)
+    const left = unitTests.get(project.key) - files.length;
+    if (files.length === 0) {
+      const why = reachedBy.get(project.dir)?.[0];
+      if (why || outsideTests.length === 0)
         plan.tests.skipped.push({
           project: project.key,
-          reason:
-            reasons.length > 0
-              ? "only deleted modules changed, which no test can import; the typecheck reaches what imported them"
-              : project.key === "scripts"
-                ? "no changed module to trace and no script test the rules add"
-                : `no changed module under ${project.dir} or a package it consumes, and no test there the rules add`,
+          reason: `${why ? `${why}, but ` : ""}no unit test here changed, imports a changed file directly, or is added by the rules; CI runs all ${left}`,
         });
       continue;
     }
-    plan.tests.run.push({ ...base, scope: "related", files, reasons });
+    const importers = new Map();
+    let changedTests = 0;
+    for (const [test, path] of reached) {
+      if (test === path) changedTests += 1;
+      else importers.set(path, (importers.get(path) ?? 0) + 1);
+    }
+    plan.tests.run.push({
+      ...base,
+      scope: "files",
+      files,
+      reasons: [
+        ...(changedTests > 0 ? [`${changedTests} changed`] : []),
+        ...[...importers].map(([path, count]) => `${count} import ${path}`),
+        ...tests
+          .filter(([test]) => !reached.has(test))
+          .map(([test, why]) => `${test}: ${why}`),
+      ],
+    });
+    if (left > 0)
+      plan.tests.skipped.push({
+        project: project.key,
+        reason: `its other ${left} unit test file(s), which neither changed nor import a changed file directly; CI runs them`,
+      });
   }
   return plan;
 }
@@ -818,7 +918,7 @@ export function formatPlan(plan, source) {
     const what =
       tests.scope === "whole"
         ? "the whole unit project"
-        : `vitest related over ${tests.files.length} file(s)`;
+        : `${tests.files.length} test file(s)`;
     run.push(`tests      ${tests.project}: ${what}, because`);
     for (const reason of tests.reasons) run.push(`             ${reason}`);
   }
@@ -898,8 +998,7 @@ export function planCommands(plan, root) {
           : [
               "npx",
               "vitest",
-              "related",
-              "--run",
+              "run",
               "--passWithNoTests",
               ...projectFlags,
               ...tests.files.map(at),

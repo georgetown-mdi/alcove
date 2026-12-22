@@ -18,7 +18,7 @@ The console is NOT a store of named connections, a recurring-exchange or schedul
 
 ## Commands
 
-Rebuild core after any change to it (`npm run build -w packages/core`): the apps import its built `dist/`, and `npm run check:changed` runs their tests against it. Single-file runs and the rest: `CONTRIBUTING.md`, Testing.
+Rebuild core after any change to it (`npm run build -w packages/core`): the apps import its built `dist/`. Only CI runs the app tests a core change reaches. Single-file runs and the rest: `CONTRIBUTING.md`, Testing.
 
 ## GitHub project items
 
@@ -43,7 +43,7 @@ Beyond the conventions in `CONTRIBUTING.md`:
 - Make a scratch directory with `mktemp -d`, never a fixed `/tmp` name. Enforced by `block-tmp-symlink-worktree-writes.mjs` on Bash; why in its header.
 - The owner approves each deletion, so its operand is a literal path, never a command's result: no `$var`, `$(...)` or path read from a file. Remove a worktree with `git worktree remove <literal path>` and a branch with `git branch -D <literal name>`. Enforced by `block-nonliteral-deletions.mjs` on Bash.
 - Before committing, sweep your own diff: delete every comment that restates the code, narrates change history ("now", "previously", "moved here"), or cites a board item id. Thoroughness lives in tests and checks, not prose.
-- While working, run only the tests covering what you changed. Once they pass, commit; the push comes next, and `npm run check:changed` runs once beside its CI, whatever the LSP shows. A fix pass adds `-- --base <last passing head>` (its CI or `check:changed` passed), except after a rebase. CI runs all; never run `check:all`. Details: `.claude/agents/implementer.md`, Discipline.
+- While working, run only the tests covering what you changed. Once they pass, commit; the push comes next, and `npm run check:changed` runs once beside CI, whatever the LSP shows. A fix pass adds `-- --base <last passing head>` (its CI or `check:changed` passed), except after a rebase. CI runs all; never run `check:all`. Details: `.claude/agents/implementer.md`, Discipline.
 - Encode a "does not happen at runtime" claim as a check, never a comment or doc note. Full rule: `CONTRIBUTING.md`, Code Conventions.
 - Settle a question about an external tool's behavior -- npm, Docker, `ssh2` / `ssh2-sftp-client` -- by driving the real tool and asserting the outcome, or by stating the limit; reading its source or reimplementing its parser to predict it is a review finding. The SFTP adapter's harness: `docs/TESTING.md`.
 - Prettier ignores markdown.

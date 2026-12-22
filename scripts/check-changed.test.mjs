@@ -20,6 +20,7 @@ import {
   addedPackageImports,
   builtPackageFacts,
   consumersOf,
+  directImports,
   formatPlan,
   importClosure,
   inUnitProject,
@@ -117,6 +118,8 @@ function facts(texts = TEXTS) {
     root: ROOT,
     files: Object.keys(texts).sort(),
     read: (path) => texts[path] ?? "",
+    packageFile: (specifier) =>
+      ({ "@fixture/broker/b": "packages/broker/src/b.ts" })[specifier],
     packages: [
       { name: "@fixture/lib", dir: "packages/lib", depends: [] },
       {
@@ -154,6 +157,10 @@ function facts(texts = TEXTS) {
           include: ["test/unit/**/*.test.ts", "test/**/*.unit.test.ts"],
           exclude: [],
         },
+        aliases: [
+          { find: "@parts", dir: "apps/web/src/parts" },
+          { find: "@", dir: "apps/web/src" },
+        ],
       },
     ],
     scriptProjects: {
@@ -177,7 +184,6 @@ function facts(texts = TEXTS) {
         dir: "packages/lib",
         sources: ["packages/lib/src", "packages/lib/rollup.config.ts"],
         buildCommand: ["npm", "run", "build", "-w", "packages/lib"],
-        distEntries: ["packages/lib/dist/lib.js"],
         fresh: false,
       },
     ],
@@ -290,27 +296,24 @@ describe("the format, lint and typecheck steps", () => {
 });
 
 describe("the built packages", () => {
-  it("rebuild a changed one and run related in every consumer against its dist entries", () => {
+  it("rebuild a changed one, typecheck its consumers against it, and leave their tests to CI", () => {
     const result = plan(["packages/lib/src/a.ts"]);
     expect(result.builds.map((build) => build.command.join(" "))).toEqual([
       "npm run build -w packages/lib",
     ]);
-    expect(testedProjects(result)).toEqual([
+    expect(typechecked(result)).toEqual([
       "packages/lib",
       "packages/broker",
       "apps/web",
-      "scripts",
     ]);
-    expect(testRun(result, "apps/web").files).toEqual([
-      "packages/lib/src/a.ts",
-      "packages/lib/dist/lib.js",
-    ]);
-    expect(testRun(result, "apps/web").reasons[0]).toMatch(
-      /consumes @fixture\/lib/,
-    );
-    expect(result.tests.skipped.map((entry) => entry.project)).toEqual([
-      "apps/cli",
-    ]);
+    expect(testedProjects(result)).toEqual(["packages/lib"]);
+    expect(testRun(result, "packages/lib")).toMatchObject({
+      files: ["packages/lib/test/a.test.ts"],
+      reasons: ["1 import packages/lib/src/a.ts"],
+    });
+    expect(
+      result.tests.skipped.find((entry) => entry.project === "apps/web").reason,
+    ).toMatch(/consumes @fixture\/lib, where .*a\.ts changed.*CI runs all \d/);
   });
 
   it("skip the rebuild when the dist is newer than the sources, and rebuild a stale or missing one", () => {
@@ -353,9 +356,7 @@ describe("the built packages", () => {
       expect(formatPlan(fresh, "fixture")).toContain(
         "@fixture/lib: its dist is newer than its sources",
       );
-      expect(testRun(fresh, "apps/web").files).toContain(
-        "packages/lib/dist/lib.js",
-      );
+      expect(typechecked(fresh)).toContain("apps/web");
       expect(planned(["package-lock.json"]).builds).toHaveLength(1);
 
       at("src/a.ts", 3);
@@ -386,17 +387,80 @@ describe("the built packages", () => {
     }
   });
 
-  it("reach consumers of an unbuilt workspace package through its sources", () => {
+  it("typecheck the consumers of a changed unbuilt workspace package, and build nothing", () => {
     const result = plan(["packages/broker/src/b.ts"]);
     expect(result.builds).toEqual([]);
-    expect(testedProjects(result)).toEqual([
-      "packages/broker",
-      "apps/web",
-      "scripts",
+    expect(typechecked(result)).toEqual(["packages/broker", "apps/web"]);
+    expect(testedProjects(result)).toEqual(["packages/broker"]);
+  });
+});
+
+describe("the tests importing a changed file", () => {
+  const web = (test) => ({
+    ...TEXTS,
+    "apps/web/src/parts/index.ts": "export {};\n",
+    "apps/web/src/parts/button.tsx": "export {};\n",
+    "apps/web/src/inner.ts": 'import "./page";\n',
+    "apps/web/test/helper.ts": "export {};\n",
+    "apps/web/test/unit/new.test.ts": test,
+  });
+  const selected = (path, test) =>
+    testRun(plan([path], {}, web(test)), "apps/web")?.files.includes(
+      "apps/web/test/unit/new.test.ts",
+    ) ?? false;
+
+  it("are selected by relative path, alias, directory index, `.js` name, package name or lazy import", () => {
+    for (const [path, test] of [
+      ["apps/web/src/inner.ts", 'import { a } from "../../src/inner";\n'],
+      ["apps/web/src/inner.ts", 'import { a } from "../../src/inner.js";\n'],
+      ["apps/web/src/inner.ts", 'import { a } from "@/inner";\n'],
+      ["apps/web/src/inner.ts", 'const a = await import("@/inner");\n'],
+      ["apps/web/src/inner.ts", 'import a from "@/inner?worker";\n'],
+      ["apps/web/src/parts/button.tsx", 'import { b } from "@parts/button";\n'],
+      ["apps/web/src/parts/index.ts", 'import { b } from "../../src/parts";\n'],
+      ["apps/web/test/helper.ts", 'import { h } from "../helper";\n'],
+      ["packages/broker/src/b.ts", 'import { b } from "@fixture/broker/b";\n'],
+    ])
+      expect(selected(path, test), `${path}: ${test}`).toBe(true);
+  });
+
+  it("are not selected through another module or for a type, which the typecheck covers", () => {
+    expect(
+      selected("apps/web/src/page.tsx", 'import { a } from "@/inner";\n'),
+    ).toBe(false);
+    expect(
+      selected("apps/web/src/inner.ts", 'import type { A } from "@/inner";\n'),
+    ).toBe(false);
+  });
+
+  it("are selected in the script projects too, and those left to CI are counted", () => {
+    const result = plan(
+      ["apps/cli/src/main.ts"],
+      {},
+      {
+        ...TEXTS,
+        "scripts/reads-main.test.mjs": 'import "../apps/cli/src/main";\n',
+        "apps/cli/test/integration/main.test.ts": 'import "../../src/main";\n',
+      },
+    );
+    expect(testRun(result, "scripts").files).toEqual([
+      "scripts/reads-main.test.mjs",
     ]);
-    expect(testRun(result, "apps/web").files).toEqual([
-      "packages/broker/src/b.ts",
-    ]);
+    expect(testRun(result, "apps/cli")).toBe(undefined);
+    const text = formatPlan(result, "one path");
+    expect(text).toMatch(
+      /tests {6}scripts: its other \d+ unit test file\(s\).*CI runs them/,
+    );
+    expect(text).toMatch(/tests {6}apps\/cli: .*CI runs all 2$/m);
+  });
+
+  it("are read with a changed test itself, which runs whatever it imports", () => {
+    expect(
+      testRun(plan(["apps/web/test/unit/page.test.ts"]), "apps/web"),
+    ).toMatchObject({
+      files: ["apps/web/test/unit/page.test.ts"],
+      reasons: ["1 changed"],
+    });
   });
 });
 
@@ -405,7 +469,7 @@ describe("the test files the rules add", () => {
     const result = plan(["docs/CLI.md"]);
     expect(testedProjects(result)).toEqual(["apps/cli"]);
     expect(testRun(result, "apps/cli")).toMatchObject({
-      scope: "related",
+      scope: "files",
       files: ["apps/cli/test/unit/exitCodes.test.ts"],
     });
     expect(plan(["docs/UNNAMED.md"]).tests.run).toEqual([]);
@@ -422,14 +486,6 @@ describe("the test files the rules add", () => {
     expect(testRun(scripts, "scripts").files).toEqual([
       "scripts/readme-index.test.mjs",
     ]);
-  });
-
-  it("never hand vitest a manifest or a vitest config, which it reruns everything for", () => {
-    const result = plan(["apps/cli/package.json", "apps/cli/src/main.ts"]);
-    expect(testRun(result, "apps/cli").scope).toBe("whole");
-    expect(testRun(result, "scripts").files).toEqual(["apps/cli/src/main.ts"]);
-    const config = plan(["apps/web/vite.config.ts", "apps/cli/src/main.ts"]);
-    expect(testRun(config, "apps/cli").files).toEqual(["apps/cli/src/main.ts"]);
   });
 
   it("run the scripts project whole when the root manifest changes, which its tests read", () => {
@@ -519,7 +575,7 @@ describe("the test files the rules add", () => {
     );
     expect(
       testRun(plan([".claude/hooks/block-y.mjs"]), "scripts").files,
-    ).toEqual([".claude/hooks/block-y.mjs", ".claude/hooks/block-y.test.mjs"]);
+    ).toEqual([".claude/hooks/block-y.test.mjs"]);
   });
 
   it("run a whole project when its vitest config or a file the config names changes", () => {
@@ -534,9 +590,7 @@ describe("the test files the rules add", () => {
     expect(testRun(plan(["scripts/lib/reporter.mjs"]), "scripts").scope).toBe(
       "whole",
     );
-    expect(testRun(plan(["apps/cli/src/main.ts"]), "apps/cli").scope).toBe(
-      "related",
-    );
+    expect(testRun(plan(["apps/cli/src/main.ts"]), "apps/cli")).toBe(undefined);
   });
 
   it("run every project whole when the lockfile changes, after rebuilding every built package", () => {
@@ -553,12 +607,9 @@ describe("the test files the rules add", () => {
     ]);
   });
 
-  it("skip a project whose only changed modules were deleted", () => {
+  it("run no test for a deleted module, and typecheck what could import it", () => {
     const result = plan(["packages/broker/src/gone.ts"]);
     expect(testedProjects(result)).toEqual([]);
-    expect(
-      result.tests.skipped.find((entry) => entry.project === "apps/web").reason,
-    ).toMatch(/only deleted modules/);
     expect(typechecked(result)).toEqual(["packages/broker", "apps/web"]);
   });
 
@@ -570,14 +621,12 @@ describe("the test files the rules add", () => {
       command: [
         "npx",
         "vitest",
-        "related",
-        "--run",
+        "run",
         "--passWithNoTests",
         "--project",
         "scripts",
         "--project",
         "hooks",
-        "/repo/.claude/hooks/block-y.mjs",
         "/repo/.claude/hooks/block-y.test.mjs",
       ],
     });
@@ -799,6 +848,25 @@ describe("the facts read from this repository", () => {
     expect(
       result.tests.skipped.find((entry) => entry.project === "apps/cli").reason,
     ).toContain(integration);
+  });
+
+  it("resolves the web app's aliases and the workspace packages' names", async () => {
+    const real = await repositoryFacts(ROOT);
+    const tracked = new Set(real.files);
+    const resolved = (text) =>
+      directImports("apps/web/test/unit/x.test.ts", text, {
+        exists: (path) => tracked.has(path),
+        aliases: real.unitWorkspaces.find(({ dir }) => dir === "apps/web")
+          .aliases,
+        packageFile: real.packageFile,
+      });
+    expect(resolved('import "@psi/managed/managedExchangeRecord";')).toEqual([
+      "apps/web/src/psi/managed/managedExchangeRecord.ts",
+    ]);
+    expect(resolved('import "@alcove/testkit/waitFor";')).toEqual([
+      "packages/testkit/src/waitFor.ts",
+    ]);
+    expect(resolved('import "@alcove/core"; import "react";')).toEqual([]);
   });
 
   it("predicts the files vitest lists for each workspace's unit project", async () => {

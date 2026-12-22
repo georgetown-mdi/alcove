@@ -33,15 +33,33 @@ export async function loadVitestConfig(root, path) {
     : exported;
 }
 
+const inlineProject = (config, name) =>
+  (config?.test?.projects ?? []).find(
+    (entry) => typeof entry === "object" && entry.test?.name === name,
+  );
+
+/**
+ * The `resolve.alias` entries of the inline project named `name` in `config`
+ * that stand for a path prefix, each `{find, replacement}`.
+ */
+export function projectAliases(config, name) {
+  const alias = inlineProject(config, name)?.resolve?.alias ?? [];
+  const entries = Array.isArray(alias)
+    ? alias
+    : Object.entries(alias).map(([find, replacement]) => ({
+        find,
+        replacement,
+      }));
+  return entries.filter(({ find }) => typeof find === "string");
+}
+
 /**
  * The `include` and `exclude` globs of the inline project named `name` in
  * `config`, relative to the config's directory, with vitest's defaults where
  * the project sets none; undefined when there is no such project.
  */
 export function projectGlobs(config, name) {
-  const project = (config?.test?.projects ?? []).find(
-    (entry) => typeof entry === "object" && entry.test?.name === name,
-  );
+  const project = inlineProject(config, name);
   if (!project) return undefined;
   return {
     include: project.test.include ?? configDefaults.include,

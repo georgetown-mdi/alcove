@@ -1157,11 +1157,12 @@ Other sessions shared the machine, so each figure holds only near the load it wa
 Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.mjs`.
 
 - A changed source of a built package (`BUILT_PACKAGES` in `scripts/lib/distFreshness.mjs`) rebuilds it, unless its dist is already newer than its sources (`describeDistStaleness` there).
-  Every workspace consuming it, by its `package.json` dependencies and through other workspace packages, runs `vitest related` with its dist entries.
-  A consumer of an unbuilt workspace package runs `related` on that package's changed sources.
+  Every workspace consuming it, by its `package.json` dependencies and through other workspace packages, is typechecked against the dist's declarations, so a changed source with a stale dist always needs the rebuild.
   A change to a package's own tests reaches no consumer.
-- A workspace with a changed module runs `related` on the changed files.
-  The script projects of `test:scripts` run `related` from the root whenever a module outside the workspaces' tests changed, since a script test may import anything.
+- A unit test runs when it changed or imports a changed file directly: by relative path, by an alias of its workspace's `unit` project (`@psi/...`), or by a workspace package's name, resolved by Node.
+  A type-only import does not count, since the typecheck covers it.
+  A test helper is a changed file like any other, so the tests importing it run.
+  The tests of `test:scripts` are selected the same way.
 - A test that lists a directory and names a `src` root (`wcagSourceChecks`, `managedExchangeLockHolders`, `unattendedRuntimeBoundaries`) runs whenever its workspace has a changed source file.
 - A changed `x.mjs` selects `x.test.mjs` and the tests naming `x.mjs`, then does the same for each script importing it, one level, found by its relative import.
   Hook tests spawn their hook rather than import it, so the import graph never reaches them.
@@ -1172,10 +1173,8 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   A change to the lockfile rebuilds every built package, since a bundle inlines third-party packages, and runs every project whole.
   It rebuilds a fresh dist too, since freshness reads the package's own sources and not the lockfile.
 - Only test files the workspace's `unit` project runs are selected, by the `include` and `exclude` globs of the `unit` project in the workspace's vitest config, which is loaded on each run.
-  An integration, interop, browser or stress test that a rule above selects, or that changed itself, is listed under Skips, since `vitest related --project unit` would drop it.
+  An integration, interop, browser or stress test that a rule above selects, or that changed itself, is listed under Skips, since `vitest run --project unit` would drop it.
   One that only imports a changed module is not listed.
-- `vitest related` reruns everything when handed a `package.json` or a vite or vitest config, its default force-rerun triggers (driven 2026-12-21: cli-contract ran 11 of 11 files for either and none for `tsconfig.base.json`).
-  Those files never go to it; the rules above decide what they reach.
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
   tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
 - A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that, of what a config among it imports, or of the scripts its own script imports.
@@ -1204,13 +1203,24 @@ Each line of the closing summary gives the average cores in use while that step 
 Reading it at each end of the step adds no wait.
 The load average counts the whole virtual machine: on 2026-12-22 it read 20 while the container was idle.
 
+### Why direct imports and not the import graph
+
+`vitest related` follows the whole import graph, and a core change reached nearly every app test through core's dist.
+Of the `check:changed` runs of its first day (2026-12-22), 34 had a failed test stage, and none prevented a red draft: most failures were the container's own, a stale build or a timeout under load, and CI or a repo check also caught each defect of a branch.
+Test stages for one changed file, measured 2026-12-22 in the 10-CPU dev container with other work beside them:
+
+| Changed file | `vitest related` | Changed tests and direct imports |
+|---|---|---|
+| `packages/core/src/records/signedReceipt.ts` | 2,350 CPU-seconds, 1,450 s | 29 CPU-seconds, 26 s |
+| `apps/web/src/psi/managed/managedExchangeRecord.ts` | 255 CPU-seconds, 181 s | 110 CPU-seconds, 97 s |
+
 ### What selection misses, and what catches it
 
 CI runs every check and every suite on the draft pull request, so each of these costs one red CI run and a fix pass, never a merge:
 
+- A test reaching the changed file through another module: an app test through `@alcove/core`, or a core test through a module that imports the changed one.
 - A test reading a file through a computed path (`../vectors/${name}`, `join(here, "README.md")` for a shared name), or naming it in a form other than its file name.
 - A test walking a tree other than a `src` root.
-- A test in one workspace importing a module of another workspace that it does not declare as a dependency.
 - A type change that flips a type-aware lint rule on an unchanged file.
 - A spawned script two imports away from the changed module.
 - A check reading a file outside the list it exports: a module a config reaches by a computed path, a bundle that starts inlining a package when a change makes a module already importing it reachable, or a config-integrity project that loses its last test file.
@@ -1218,4 +1228,4 @@ CI runs every check and every suite on the draft pull request, so each of these 
 ### What is kept by hand
 
 The file kinds `check-changed.mjs` treats as tool configs, and which checks export their inputs.
-Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the tsc projects, the built packages and their dist entries, the scripts each check runs, and what the two skippable checks read.
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the tsc projects, the built packages and whether each dist is fresh, the scripts each check runs, and what the two skippable checks read.

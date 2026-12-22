@@ -83,9 +83,10 @@ caller, and treat a later message from the caller as new input.
     the result. Commit what it reformatted and the fix for any failure as a
     new commit, rerunning only what failed, then report in full. It rebuilds a
     changed package whose dist is stale, formats, lints and typechecks what
-    changed, and runs the unit tests `vitest related` and its rules select
-    (every consumer's, after a package change) and the repo checks the diff
-    reaches; its output names what it skipped and why.
+    changed, and runs the repo checks the diff reaches and the unit tests that
+    changed, import a changed file directly, or are added by its rules. Its
+    output names what it leaves to CI, such as the app tests a core change
+    reaches through `@alcove/core`.
   - A fix pass gives that run `-- --base <last passing head>`: the branch's
     newest commit whose CI passed or whose own `check:changed` passed. The
     first pass, and the first after a rebase or a merge of staging, keeps the
