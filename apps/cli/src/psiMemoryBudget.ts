@@ -108,9 +108,10 @@ export function suggestedHeapMiB(needBytes: number): number {
 
 /**
  * Peak V8 heap of the PSI worker per element of a set, in bytes, fitted over
- * measured joiner full rounds, the costlier role. Measured on the P-256 suite,
- * and kept because a native call answers no heap sample, so the P-384 runs give
- * only a lower bound on heap.
+ * measured joiner full rounds, the costlier role. Measured on the P-256 suite
+ * and kept as an upper figure: on the P-384 suite the whole process, this heap
+ * included, took at most {@link PSI_ROUND_BYTES_PER_ELEMENT} an element beyond
+ * its fixed part.
  */
 export const PSI_WORKER_HEAP_BYTES_PER_ELEMENT = 709;
 

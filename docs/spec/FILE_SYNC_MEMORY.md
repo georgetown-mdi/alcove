@@ -45,7 +45,7 @@ Measured 2026-12-22 on the P-384 suite on an x86-64 host (Intel Core i3-14100, 6
 
 The last two rows are each the largest figure measured, not a slope ([The sender's own setup](#the-senders-own-setup), which also gives the WebAssembly library's figures). Three rows have less behind them than the rest:
 
-- **Worker V8 heap.** Measured 2026-09-30 in the development container under Node v26.10.0. This figure is from the P-256 suite and is kept because a native call answers no heap sample, so the P-384 runs give only a lower bound on heap.
+- **Worker V8 heap.** Measured 2026-09-30 in the development container under Node v26.10.0. This figure is from the P-256 suite and is kept as an upper figure: on the P-384 suite the whole process, this heap included, took at most 307 bytes an element beyond its fixed part.
 - **The starter's request received and its response built.** Not in the table: no x86-64 run measured it against the request's size with the request copied. Two runs on arm64 Linux (Node v26.13.0), 2026-12-22, at 2^20 and 2^21 elements, added 230 MB and 412 MB, under the budget below.
 - **Sizes past 2^22.** No run past 4,194,304 elements was measured on the P-384 suite, so past that size each figure is its line extended.
 
