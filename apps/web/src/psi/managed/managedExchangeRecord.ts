@@ -86,7 +86,7 @@ import type { DisclosureChoice } from "../metadataEditing";
 import type { ZodType } from "zod";
 
 /**
- * The `schemaVersion` literal this build writes for the v9 record. A reader
+ * The `schemaVersion` literal this build writes for the v10 record. A reader
  * migrates an earlier version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from
  * and refuses any other value. The literal moves for a member a build not
  * knowing it would read past and lose state by, such as the
@@ -95,8 +95,9 @@ import type { ZodType } from "zod";
  * member holds. It also moves for a change a served build would refuse, so
  * that build reports a record saved by a newer version rather than an
  * unreadable one: v9 admits an `@path` credential in an SFTP record that runs
- * here, which the served v8 reader refuses. A later shape change is a new literal
- * under a new version, never an existing version holding speculative fields.
+ * here, which the served v8 reader refuses, and v10 admits the
+ * `"partner-channel-not-reliable"` failure kind in `lastRun`, which the served
+ * v9 reader refuses. A later shape change is a new literal under a new version, never an existing version holding speculative fields.
  * v5 and v6 are skipped, since staging builds wrote them before the record was
  * folded back.
  * `heldAppUpdate` and `defaultRelayRefusal` are the two exceptions: each holds
@@ -104,7 +105,7 @@ import type { ZodType } from "zod";
  * build that drops them loses nothing a run reads
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning).
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v9";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v10";
 
 /** The v4 literal, the earliest a step leads from. */
 const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
@@ -115,12 +116,15 @@ const MANAGED_EXCHANGE_V7 = "alcove-managed-exchange/v7";
 /** The v8 literal, which production builds wrote. */
 const MANAGED_EXCHANGE_V8 = "alcove-managed-exchange/v8";
 
+/** The v9 literal, which production builds wrote. */
+const MANAGED_EXCHANGE_V9 = "alcove-managed-exchange/v9";
+
 /**
  * The managed record's migrations, run in memory at every read of the store.
  * A migrated record is written at the current version by the next store
  * write that changes it, never by a read. A v4 record signs nothing, so its
- * step adds the none form of `signingIdentity`. Every v7 and v8 record is a
- * v9 one, so their steps change the version alone. The literals before v4,
+ * step adds the none form of `signingIdentity`. Every v7, v8 and v9 record is a
+ * v10 one, so their steps change the version alone. The literals before v4,
  * and the v5 and v6 a staging build wrote, are development ones no step
  * leads from.
  */
@@ -145,6 +149,11 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
       }),
       Object.freeze({
         from: MANAGED_EXCHANGE_V8,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_V9,
         to: MANAGED_EXCHANGE_SCHEMA_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
@@ -686,7 +695,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v9 literal; a reader migrates an earlier version or refuses it (see
+  /** The v10 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -878,8 +887,10 @@ export function parseStoredInstant(value: string): number {
 /** The canonical `lastRun` validator. Exported so the export/import artifact
  * reuses it rather than re-declaring a laxer copy. Every earlier `outcome` and
  * `failureKind` remains a member of its enum, so a record written before a value
- * was added still reads and tiers exactly as it did, and neither enum growing
- * moves {@link MANAGED_EXCHANGE_SCHEMA_VERSION}. An artifact holding a value
+ * was added still reads and tiers exactly as it did. A value added to either
+ * enum after production served a version moves
+ * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}, since that version's reader refuses
+ * the value. An artifact holding a value
  * this reader does not know is refused whole rather than read with the value
  * dropped -- the reader-rejects-unknown rule. `singleColumnInput`,
  * `setUncounted`, `refusedInRound`, `healedCutRotation`, and `nextRunHeals` are
@@ -1328,7 +1339,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v9 record.
+ * @throws {ZodError} if the value is not a valid v10 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1432,7 +1443,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v9 records, and
+ * A per-entry read of the stored list: the entries that parsed as v10 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1512,7 +1523,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v9 record.
+ * @throws {ZodError} if the value is not a valid v10 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,
@@ -1694,7 +1705,7 @@ export interface NewManagedExchange {
 
 /**
  * Build a complete {@link ManagedExchangeRecord} from the caller's fields: assign
- * a fresh `id` and the v9 `schemaVersion`, then validate the whole record through
+ * a fresh `id` and the v10 `schemaVersion`, then validate the whole record through
  * the schema so the label cap, the credential-free document, and the secret
  * format are enforced at write. The optional local fields are attached only when
  * present, so an absent policy is an omitted key rather than an explicit
