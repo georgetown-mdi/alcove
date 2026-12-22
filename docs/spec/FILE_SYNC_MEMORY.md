@@ -47,7 +47,7 @@ The last two rows are each the largest figure measured, not a slope ([The sender
 
 - **Worker V8 heap.** Measured 2026-09-30 in the development container under Node v26.10.0. This figure is from the P-256 suite and is kept as an upper figure: on the P-384 suite the whole process, this heap included, took at most 307 bytes an element beyond its fixed part.
 - **The starter's request received and its response built.** Not in the table: no x86-64 run measured it against the request's size with the request copied. Two runs on arm64 Linux (Node v26.13.0), 2026-12-22, at 2^20 and 2^21 elements, added 230 MB and 412 MB, under the budget below.
-- **Sizes past 2^22.** No run past 4,194,304 elements was measured on the P-384 suite, so past that size each figure is its line extended.
+- **Sizes past 2^22.** One joiner's full round ran at 8,388,608 elements on the P-384 suite (arm64 Linux, Node v26.13.0, 2026-12-22), and its peak was 2,086.6 MB beyond the process's memory before its first step, under the budget below. No other P-384 run of this worker was past 4,194,304 elements, so past that size every other figure is its line extended.
 
 The process holds 214.8 MB before it reads any frame: the built CLI waiting for its partner, in a quick exchange on a shared folder with a two-row input, held at most 146,140 kB over three runs, and starting the PSI worker and masking one value added 60.2 to 65.1 MB over three runs (2026-12-22, in a capped arm64 Linux container under Node v26.13.0, the native library). These are the PSI set operations alone: an exchange also holds its dataset, the round's value maps and the result, so the figures are a lower bound on a whole run.
 

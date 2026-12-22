@@ -45,7 +45,7 @@ A speed figure passes when the engine is at most 2.7 percent above the batched f
 | Speed, native one thread: 2.7 percent over batched floor | mask +0.43, re-mask 0.00 percent | Met |
 | Speed, native six threads | mask +1.02, re-mask +1.03 percent | Met |
 | Speed, WebAssembly | mask +0.16, re-mask +0.19 percent | Met |
-| Native six-thread speedup at least 2.98 | 2.99 to 3.00 (C++), 3.03 to 3.07 (package API) | Met |
+| Native six-thread speedup at least 2.98 | 2.99 to 3.00 (C++), 3.03 to 3.06 (package API) | Met |
 | CLI example: about 30 minutes | 29.8 minutes, derived | Consistent, not run |
 
 The WebAssembly memory rows come from arm64 containers only. The musl and arm64 glibc native rows ran two threads; the x86-64 rows ran six.
@@ -150,15 +150,16 @@ creating a request 63.6 and answering one 107.7 at 1,677,722 (arm64). The 2^20 r
 
 ### CLI process costs
 
-Peak resident set added over a PSI phase sequence, bytes a request element. The joiner's peak is in creating the request at every size.
+Peak resident set added over a PSI phase sequence, bytes a request element. The joiner's peak is in creating the request, except at 2^23, where the match passed it by 55 MB.
 
-| Run | Host | 2^20 | 2^21 | 2^22 |
-| --- | --- | --- | --- | --- |
-| Joiner, full round, native | x86-64 | 436.4 | 347.2 | 328.7, 317.7 |
-| Starter, request copied, native | arm64 | 219.8 | 196.7 | - |
-| Starter, count-only, request copied, native | arm64 | 197.8, 197.0 | 230.8 | pending |
-| Joiner, full round, WebAssembly | arm64 | 388.2 | - | - |
-| Starter, WebAssembly, request copied | x86-64 | 205.5 | - | - |
+| Run | Host | 2^20 | 2^21 | 2^22 | 2^23 |
+| --- | --- | --- | --- | --- | --- |
+| Joiner, full round, native | x86-64 | 436.4 | 347.2 | 328.7, 317.7 | - |
+| Joiner, full round, native | arm64 | - | - | - | 248.7 |
+| Starter, request copied, native | arm64 | 219.8 | 196.7 | - | - |
+| Starter, count-only, request copied, native | arm64 | 197.8, 197.0 | 230.8 | 220.6 | - |
+| Joiner, full round, WebAssembly | arm64 | 388.2 | - | - | - |
+| Starter, WebAssembly, request copied | x86-64 | 205.5 | - | - | - |
 
 Starter answering a 4,000,000-element request handed over to the worker (x86-64, two runs each):
 
@@ -182,7 +183,7 @@ Request and frame charges are multiples of the frame's size, beyond the frame it
 
 | Limit | Before | After | Measurement behind it |
 | --- | --- | --- | --- |
-| Masking chunk | at most 5 chunks, no size cap | 5 chunks, more so that none passes 51,200 elements | Same rate at every call size (Chunk size) |
+| Masking chunk | at most 5 chunks, no size cap | at most 5 chunks up to 256,000 elements, more past it so that none passes 51,200 | Same rate at every call size (Chunk size) |
 | Worker progress timeout | 33 min | 7 min | Longest gap 826.7 s over 419,430 elements, 1.971 ms; four times 1.98 ms over 51,200 |
 | WebAssembly masking memory budget | 1,610,612,736 bytes a call | removed | The 51,200 cap keeps every call far below the engine's 2,147,483,648 bytes |
 | Browser set ceiling | 8,388,608 | unchanged | Both rounds at 2^23 completed |
@@ -193,7 +194,7 @@ Request and frame charges are multiples of the frame's size, beyond the frame it
 | PSI worker heap | 298,000,000 + 709 n | unchanged | P-256 figure, kept as an upper bound |
 | Request handed over, native | 30.1 at the terms check, 7.65 at the frame | 3 | 2.91 (4,000,000 elements, x86-64) |
 | Request copied | 31 at the terms check, 8.65 at the frame | 3.5 | 3.48 arm64 2^20, 3.01 at 2^21, 3.20 WebAssembly x86-64 |
-| Count-only request copied | 8.65 | 3.8 | 3.03, 3.01 (2^20), 3.71 (2^21), arm64 |
+| Count-only request copied | 8.65 | 3.8 | 3.03, 3.01 (2^20), 3.71 (2^21), 3.50 (2^22), arm64 |
 | Setup copied | 2 | 3.1 | 2.85 to 2.99 native x86-64, 3.01 WebAssembly arm64 |
 | Response copied | 2 | 2.2 | 1.84 to 2.15 native x86-64, 1.99 WebAssembly arm64 |
 | Single-pass own setup, native (build / beside masking) | 884 / 401 B | 380 / 147 B | Setups of 2^20 and 2^22, x86-64 |
@@ -201,7 +202,8 @@ Request and frame charges are multiples of the frame's size, beyond the frame it
 | Single-pass time estimate | 13 s a million slots | 87 s | 911.7 s over 10,540,000 slots |
 | Single-pass memory estimate | 1,000 B a slot | unchanged | The P-256 macOS figure; the Linux P-384 run took 456 |
 
-The x86-64 joiner runs are 7 to 98 MB under the new round line, none above 2^22.
+The x86-64 joiner runs are 7 to 98 MB under the new round line. The arm64 joiner at 2^23 is 632 MB under it: a peak of 2,086.6 MB beyond the process, plus the 214.8 MB baseline, against 2,933.3 MB.
+At 2^23 the copied setup read 2.99 and the copied response 2.00, under their charges.
 Sampled runs on macOS arm64 read a copied 2^20 request at up to 5.02 times its size count-only and 3.80 identifier-revealing, above both charges.
 
 ## CLI time for the AWS-LC decision
@@ -222,7 +224,7 @@ The plan estimated about 30 minutes on BoringSSL batched and about 14 with AWS-L
 
 Not measured:
 
-- Any CLI set over 2^22 (the 2^23 joiner is pending), and any run at 2^24.
+- A CLI set over 2^22 other than the one joiner at 2^23, and any run at 2^24.
 - A browser round with the 51,200-element cap, or in another browser or on a slower CPU.
 - A helper worker's own progress gap; 1.971 ms is the page's merged count and a lower bound.
 - WebAssembly memory on x86-64 beyond the one probe figure, and the WebAssembly single-pass own setup on P-384.

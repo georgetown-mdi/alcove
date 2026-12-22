@@ -117,7 +117,8 @@
 - - -> Not in the table: no x86-64 run measured it against the request's size with the request copied.
 - - -> Two runs on arm64 Linux (Node v26.13.0), 2026-12-22, at 2^20 and 2^21 elements, added 230 MB and 412 MB, under the budget below.
 - - -> **Sizes past 2^22.**
-- - -> No run past 4,194,304 elements was measured on the P-384 suite, so past that size each figure is its line extended.
+- - -> One joiner's full round ran at 8,388,608 elements on the P-384 suite (arm64 Linux, Node v26.13.0, 2026-12-22), and its peak was 2,086.6 MB beyond the process's memory before its first step, under the budget below.
+- - -> No other P-384 run of this worker was past 4,194,304 elements, so past that size every other figure is its line extended.
 - - -> Neither role is the costlier at every size, so the line takes the higher of each, which puts it above every P-384 run measured, on either library and on x86-64 and arm64.
 - - -> It raises the main thread and the worker alike.
 - - -> The main thread's need, not the ceiling, sets it: an input of 2^24 records takes 12.75 GB of heap there ([The main thread's heap](#the-main-threads-heap)).
