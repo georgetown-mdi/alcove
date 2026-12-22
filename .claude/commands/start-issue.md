@@ -112,11 +112,9 @@ Know when to decide and when to ask:
   protocol, wire-format, or architecture changes, security-relevant behavior,
   adding or dropping a dependency, departing from a shared convention, changing
   the issue's scope, or discovering the task as written is wrong, infeasible, or
-  conflicts with the codebase. When the design turns on a supply-chain or security
-  posture, ask before implementation starts: the owner reframed #3347's pinning
-  question only at its third review round. Ask in your reply, in prose: state the
-  decision, list the options with their tradeoffs, and recommend one. Do NOT use
-  the question tool.
+  conflicts with the codebase. Ask in your reply, in prose: state the decision,
+  list the options with their tradeoffs, and recommend one. Do NOT use the
+  question tool.
 
 Implement on the branch, following CONTRIBUTING.md. Verify before you commit:
 rebuild core (`npm run build -w packages/core`) if you touched it -- it was built
