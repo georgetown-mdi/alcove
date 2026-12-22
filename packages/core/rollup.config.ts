@@ -49,11 +49,12 @@ export default defineConfig([
     // canonicalize) from node_modules; everything else is held external by the
     // `external` predicate above, so only the bundled set is pulled in.
     // tsconfig.rollup.json: see docs/notes/core-dist-cache-buildinfo.md.
+    // noCheck: the build reports no type errors; `npm run typecheck` does.
     // bundleNotices() heads each chunk with the license text of what it
     // inlines, which the console server and SFTP relay bundles carry onward.
     plugins: [
       resolve(),
-      typescript({ tsconfig: "./tsconfig.rollup.json" }),
+      typescript({ tsconfig: "./tsconfig.rollup.json", noCheck: true }),
       bundleNotices(),
     ],
     // `[name]` is the input key above, so the entry names have to stay `core`,

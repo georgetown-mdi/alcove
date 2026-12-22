@@ -13,14 +13,15 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { afterAll, describe, expect, it } from "vitest";
 
-// The core and CLI builds compile through @rollup/plugin-typescript twice: once
-// for rollup.config.ts (--configPlugin) and once for the sources. Both
-// workspaces' tsconfigs set `composite`, and an incremental compile under it
-// emits nothing for a file a leftover dist/tsconfig.tsbuildinfo records as
-// built; when the plugin's own .rollup.cache/ copy is missing (a restored dist,
-// a moved checkout -- its paths are absolute), rollup parses the raw
-// TypeScript. This drives the real build over a copy of each workspace that
-// holds such a build-info file and no cache.
+// The core and CLI builds compile their sources through
+// @rollup/plugin-typescript, and the CLI build compiles rollup.config.ts
+// through it too (--configPlugin). Both workspaces' tsconfigs set `composite`,
+// and an incremental compile under it emits nothing for a file a leftover
+// dist/tsconfig.tsbuildinfo records as built; when the plugin's own
+// .rollup.cache/ copy is missing (a restored dist, a moved checkout -- its
+// paths are absolute), rollup parses the raw TypeScript. This drives the real
+// build over a copy of each workspace that holds such a build-info file and no
+// cache.
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const WORKSPACES = ["packages/core", "apps/cli"];
