@@ -1070,8 +1070,8 @@ function remedyText(
       if (setting === KEY_SETTING && cause.kind === "folderUnreachable")
         return (
           `mount the folder ${shownPath(remedy.folder)} that holds the key ` +
-          "file writable (for example without :ro), at that path; a " +
-          "read-only mount cannot save the rotated key."
+          "file at that path, writable (for example without :ro): the run " +
+          "saves the rotated key there, and this process could not write in it."
         );
       return (
         `mount ${shownPath(remedy.folder)} so this process can reach it; ` +

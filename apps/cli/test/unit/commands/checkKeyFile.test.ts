@@ -455,9 +455,9 @@ describe("alcove check, the key file", () => {
       ]);
       expect(await reportLines()).toEqual([
         `  key_store: This process could not read and write in the folder ${dir}.`,
-        `    To fix, mount the folder ${dir} that holds the key file writable ` +
-          "(for example without :ro), at that path; a read-only mount cannot " +
-          "save the rotated key.",
+        `    To fix, mount the folder ${dir} that holds the key file at that ` +
+          "path, writable (for example without :ro): the run saves the " +
+          "rotated key there, and this process could not write in it.",
       ]);
     });
 
