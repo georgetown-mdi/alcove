@@ -46,6 +46,17 @@ import { startPsiWorkerThread } from "../../src/psiWorkerHost";
 
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
 const ENTRYPOINT = path.join(REPO_ROOT, "docker-entrypoint.sh");
+const NATIVE_LAUNCHER = path.join(
+  REPO_ROOT,
+  "native/windows/launcher/alcove.c",
+);
+
+function statedHeapCeilings(file: string): number[] {
+  const text = fs.readFileSync(file, "utf8");
+  return [...text.matchAll(/--max-old-space-size=(\d+)/g)].map((match) =>
+    Number(match[1]),
+  );
+}
 
 let scratch: string | undefined;
 afterEach(() => {
@@ -365,11 +376,13 @@ describe("the limit reaches the thread that runs the engine", () => {
   });
 
   it("states the ceiling in the image entrypoint", () => {
-    const script = fs.readFileSync(ENTRYPOINT, "utf8");
-    const stated = [...script.matchAll(/--max-old-space-size=(\d+)/g)].map(
-      (match) => Number(match[1]),
-    );
-    expect(stated).toEqual([PSI_HEAP_CEILING_MIB]);
+    expect(statedHeapCeilings(ENTRYPOINT)).toEqual([PSI_HEAP_CEILING_MIB]);
+  });
+
+  it("states the image's ceiling in the native Windows launcher", () => {
+    const image = statedHeapCeilings(ENTRYPOINT);
+    expect(image).toHaveLength(1);
+    expect(statedHeapCeilings(NATIVE_LAUNCHER)).toEqual(image);
   });
 
   // The real entrypoint under the real shell, with a `node` on PATH that runs
