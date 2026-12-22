@@ -74,19 +74,14 @@ caller, and treat a later message from the caller as new input.
     `scripts/`, `.claude/` and the hooks), or the touched workspace's unit
     suite (`CONTRIBUTING.md`, Testing). One integration file covering your
     change, such as the one a CI failure names, counts.
-  - Once, after you commit, so CI runs beside it: `npm run check:changed`.
-    When those tests pass, format and lint the files you changed
-    (`npx prettier --write <files>`, `npx eslint <files>`), commit, start
-    `timeout 2400 npm run check:changed` in the background, and end your turn
-    with the commit's sha. The caller pushes on that interim report, the one
-    you make while a run of yours is going, and the harness resumes you with
-    the result. Commit what it reformatted and the fix for any failure as a
-    new commit, rerunning only what failed, then report in full. It rebuilds a
-    changed package whose dist is stale, formats, lints and typechecks what
-    changed, and runs the repo checks the diff reaches and the unit tests that
-    changed, import a changed file directly, or are added by its rules. Its
-    output names what it leaves to CI, such as the app tests a core change
-    reaches through `@alcove/core`.
+  - Once, in the foreground: `npm run check:changed`. Commit when those tests
+    pass, run it on that commit, put what it reformats and the fix for any
+    failure in a further commit, rerunning only what failed, then report: the
+    caller pushes on your report. It rebuilds a changed package whose dist is
+    stale, formats, lints and typechecks what changed, and runs the repo
+    checks the diff reaches and the unit tests that changed, import a changed
+    file directly, or are added by its rules. Its output names what it leaves
+    to CI, such as the app tests a core change reaches through `@alcove/core`.
   - A fix pass gives that run `-- --base <last passing head>`: the branch's
     newest commit whose CI passed or whose own `check:changed` passed. The
     first pass, and the first after a rebase or a merge of staging, keeps the

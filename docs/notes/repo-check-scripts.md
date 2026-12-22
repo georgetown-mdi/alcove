@@ -1194,8 +1194,9 @@ After a rebase it is not: the merge base is where the branch first left `staging
 After a merge of `staging`, the diff from the passing head holds what the merge brought in.
 Both cover more than the default base, which gives the branch's own diff, so either is followed by a run on the default.
 
-The run follows the commit and its push, so CI starts without waiting for it.
-An implementer agent does not push: it commits, starts the run in the background and ends its turn, its caller pushes on that report, and the harness resumes the implementer with the result.
+The run follows the commit and comes before the push.
+An implementer agent does not push: it commits, runs the check in the foreground, commits what it finds, and reports, and its caller pushes on the report.
+Pushing before the run would start CI a few minutes sooner, but takes an extra turn of the calling session, which costs more than the wait.
 
 ### The cores figure
 
