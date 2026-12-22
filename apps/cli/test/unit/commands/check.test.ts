@@ -34,6 +34,7 @@ import type { SigningIdentity } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { problemsReport } from "../../../src/commands/check";
+import { saveKeyFile } from "../../../src/keyFile";
 import {
   loadSigningIdentity,
   saveSigningIdentity,
@@ -88,6 +89,9 @@ beforeEach(() => {
   configFile = path.join(dir, "alcove.yaml");
   shared = path.join(dir, "shared");
   fs.mkdirSync(shared);
+  saveKeyFile(path.join(dir, ".alcove.key"), {
+    sharedSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM",
+  });
 });
 
 afterEach(() => {
@@ -418,9 +422,14 @@ describe("alcove check, a file the configuration names", () => {
       const file = path.join(dir, "identity.json");
       writeIdentity(file);
       writeConfig(certificateConfig("./identity.json"));
+      const realOpen = fsPromises.open;
       const open = vi
         .spyOn(fsPromises, "open")
-        .mockRejectedValue(refusedWith(code));
+        .mockImplementation((target, ...rest) =>
+          target === file
+            ? Promise.reject(refusedWith(code))
+            : realOpen(target, ...rest),
+        );
       try {
         expect(await onlyProblem()).toEqual({
           setting: "signing.identity_file",

@@ -21,7 +21,6 @@ import {
   reasonTermsCannotStateIdentity,
   redactAndSanitizeForDisplay,
   sanitizeForDisplay,
-  UsageError,
   withTimeout,
 } from "@alcove/core";
 import type {
@@ -45,6 +44,13 @@ import {
 } from "../connection/localFSClient";
 import { gatherRelayCandidate } from "../connection/webrtc/weriftPeer";
 import { CHECK_DOC_URL } from "../docLinks";
+import {
+  checkKeyFileExpiry,
+  DEFAULT_KEY_FILE_HELP,
+  defaultKeyFileFor,
+  type KeyFile,
+} from "../keyFile";
+import { fileKeyStore } from "../keyStore";
 import {
   askRelays,
   type RelayCandidateGathering,
@@ -499,9 +505,72 @@ async function identityProblem(
   };
 }
 
+const KEY_SETTING = "key_store";
+
+/**
+ * The problem a run of `spec` meets with the key file at `keyFile`, where no
+ * `key_store` keeps the key: checked as a file, then read as a run reads it
+ * ({@link fileKeyStore}) and held to the run's refusal of an expired secret
+ * ({@link checkKeyFileExpiry}). Where nothing a run could use is there, or
+ * what is there is no key or an expired one, the remedy is a new invitation;
+ * a file that did not answer is remedied by mounting its folder. Whether its
+ * check as a file was abandoned on its time limit is reported with the
+ * problem.
+ */
+async function keyFileProblem(
+  spec: ExchangeSpec,
+  keyFile: string,
+  timeoutMs: number,
+): Promise<Checked> {
+  if (spec.keyStore !== undefined)
+    return { found: undefined, abandoned: false };
+  const checked = path.resolve(keyFile);
+  const found = (kind: CheckPathCauseKind, remedy: CheckRemedy): Checked => ({
+    found: problem(KEY_SETTING, kind, checked, remedy),
+    abandoned: false,
+  });
+  const newInvitation: CheckRemedy = { kind: "newInvitation" };
+  const asFile = await bounded(
+    { setting: KEY_SETTING, path: checked },
+    fileProblem,
+    "fileUnreadable",
+    timeoutMs,
+  );
+  if (asFile.found !== undefined) {
+    const { cause, remedy } = asFile.found;
+    if (remedy.kind !== "changeSetting") return asFile;
+    return {
+      found: {
+        ...asFile.found,
+        remedy:
+          cause.kind === "fileUnreadable"
+            ? { kind: "mountFolder", folder: path.dirname(checked) }
+            : newInvitation,
+      },
+      abandoned: asFile.abandoned,
+    };
+  }
+  let key: KeyFile | undefined;
+  try {
+    key = fileKeyStore(keyFile).startingContents();
+  } catch (err) {
+    if (typeof errnoOf(err) !== "string")
+      return found("keyMalformed", newInvitation);
+    return found(
+      "fileUnreadable",
+      accessRefused(err)
+        ? { kind: "grantAccess", path: checked }
+        : { kind: "mountFolder", folder: path.dirname(checked) },
+    );
+  }
+  if (key === undefined) return found("fileMissing", newInvitation);
+  if (checkKeyFileExpiry(key, Date.now()) === "expired")
+    return found("keyExpired", newInvitation);
+  return { found: undefined, abandoned: false };
+}
+
 /** What `alcove check --relay` is handed to ask the relays a run uses. */
 export interface RelayAsking {
-  keyFile: string;
   /** Writes one line of the relay check's host statement. */
   writeStatementLine: (line: string) => void;
   gather?: RelayCandidateGathering;
@@ -629,13 +698,14 @@ function turnSetting(
 async function relayProblems(
   spec: ExchangeSpec,
   configFile: string,
+  keyFile: string,
   asking: RelayAsking,
 ): Promise<CheckProblem[]> {
   const { connection } = spec;
   if (connection.channel !== "webrtc") return [];
   const { plan, enrollment } = await prepareRelayCheck({
     configFile,
-    keyFile: asking.keyFile,
+    keyFile,
     writeStatementLine: asking.writeStatementLine,
     ...(asking.fetch !== undefined && { fetch: asking.fetch }),
     ...(asking.now !== undefined && { now: asking.now }),
@@ -692,7 +762,7 @@ async function relayProblems(
                 "--config-file",
                 configFile,
                 "--key-file",
-                asking.keyFile,
+                keyFile,
               ],
             }
           : undefined,
@@ -722,6 +792,8 @@ async function relayProblems(
 
 /** What {@link configurationProblems} checks beyond the files and folders. */
 export interface CheckOptions {
+  /** The key file a run reads; unset, the one beside the configuration. */
+  keyFile?: string;
   /** Ask the relays a run uses; unset, no host is contacted. */
   relay?: RelayAsking;
 }
@@ -729,12 +801,13 @@ export interface CheckOptions {
 /**
  * The problems a run of the configuration at `configFile` would meet, as this
  * process sees them: each shared folder, then each file a setting names, then
- * the signing identity's load, then, with `options.relay`, a failed
- * enrollment at the invitation's registrar and each relay a run uses, with
- * whether any check of a file or folder was abandoned on its time
- * limit. Each file and folder is checked under the connection's
- * `server_connect_timeout_ms`, the bound a run's folder check has. Nothing is
- * written, and of the files only the signing identity is read.
+ * the signing identity's load, then the key file, then, with `options.relay`
+ * and a key file with no problem, a failed enrollment at the invitation's
+ * registrar and each relay a run uses, with whether any check of a file or
+ * folder was abandoned on its time limit. Each file and folder is checked
+ * under the connection's `server_connect_timeout_ms`, the bound a run's
+ * folder check has. Nothing is written, and of the files only the signing
+ * identity and the key file are read.
  *
  * @throws {OperatorConfigError} where the file is missing, cannot be read or
  *   parsed, or is not a valid configuration, naming the file and the cause.
@@ -769,11 +842,16 @@ export async function configurationProblems(
     timeoutMs,
   );
   if (identity.found !== undefined) problems.push(identity.found);
-  if (options.relay !== undefined)
-    problems.push(...(await relayProblems(spec, configFile, options.relay)));
+  const keyFile = options.keyFile ?? defaultKeyFileFor(configFile);
+  const key = await keyFileProblem(spec, keyFile, timeoutMs);
+  if (key.found !== undefined) problems.push(key.found);
+  else if (options.relay !== undefined)
+    problems.push(
+      ...(await relayProblems(spec, configFile, keyFile, options.relay)),
+    );
   return {
     problems,
-    abandoned: [...checked, identity].some(({ abandoned }) => abandoned),
+    abandoned: [...checked, identity, key].some(({ abandoned }) => abandoned),
   };
 }
 
@@ -801,6 +879,9 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
     identityNameDiffers: (shown) =>
       `The signing identity at ${shown} is bound to a name other than ` +
       "linkage_terms.identity, so your partner would refuse it.",
+    keyMalformed: (shown) =>
+      `${shown} is not a key file this version of Alcove can read.`,
+    keyExpired: (shown) => `The shared secret in ${shown} has expired.`,
     relayNotReached: (shown) =>
       `Nothing on this host reached the relay at ${shown}.`,
     relayNoAddress: (shown) =>
@@ -843,6 +924,24 @@ function replacesIdentity(remedy: CheckRemedy, cause: CheckCauseKind): boolean {
         remedy.command[1] === "identity" &&
         remedy.command.includes("--force")
     : remedy.kind === "nameIdentity" && cause !== "fileMissing";
+}
+
+/**
+ * What a new invitation asks of the operator for a key file problem of
+ * `cause`: a key file elsewhere is named with `--key-file`, and anything at
+ * the path other than a missing file is removed before the invitation.
+ */
+function newInvitationText(cause: CheckCauseKind): string {
+  const invitation =
+    "make a new shared secret with your partner: one of you runs alcove " +
+    "invite, and the other runs alcove accept with that invitation.";
+  if (cause === "keyExpired")
+    return `remove the expired key file and ${invitation}`;
+  return (
+    "if your key file is elsewhere, name it with --key-file; otherwise " +
+    (cause === "fileMissing" ? "" : "remove what is at that path and ") +
+    invitation
+  );
 }
 
 /**
@@ -895,6 +994,8 @@ function remedyText(
           ? ` If this network intercepts TLS, ${TRUST_THE_NETWORK_CA}.`
           : "")
       );
+    case "newInvitation":
+      return newInvitationText(cause.kind);
   }
 }
 
@@ -936,17 +1037,18 @@ export function builder(cmd: Argv): Argv {
   return addLoggingOptions(
     cmd
       .usage(
-        "Usage: $0 check [--config-file FILE] [--relay [--key-file FILE]] [--json]\n\n" +
+        "Usage: $0 check [--config-file FILE] [--key-file FILE] [--relay] [--json]\n\n" +
           "Check that a run of alcove.yaml can use the files and folders it\n" +
           "names, as this process sees them (inside the container when run\n" +
           "there): each file is there and readable, the shared folder is\n" +
-          "there and can be read and written, and the signing identity\n" +
-          "loads. With --relay, also ask each relay a run uses whether it\n" +
-          "answers, as alcove relay check does. Each problem is printed with\n" +
-          "its setting, its cause, and what to do, and the command then\n" +
-          "exits 78. Runs no exchange and writes nothing; without --relay it\n" +
-          "contacts no host, and reads no key file and no credential file's\n" +
-          "contents.",
+          "there and can be read and written, the signing identity loads,\n" +
+          "and, where no key_store is set, the key file holds a shared\n" +
+          "secret that has not expired. With --relay, also ask each relay a\n" +
+          "run uses whether it answers, as alcove relay check does. Each\n" +
+          "problem is printed with its setting, its cause, and what to do,\n" +
+          "and the command then exits 78. Runs no exchange and writes\n" +
+          "nothing; without --relay it contacts no host, and reads no\n" +
+          "credential file's contents.",
       )
       .epilog(`See ${CHECK_DOC_URL}`)
       .option("config-file", {
@@ -963,8 +1065,8 @@ export function builder(cmd: Argv): Argv {
       .option("key-file", {
         type: "string",
         describe:
-          "with --relay, the key file holding the shared secret the relays " +
-          "are sent a credential from (default: beside the configuration)",
+          "the key file a run reads the shared secret from (default: " +
+          `${DEFAULT_KEY_FILE_HELP})`,
       })
       .option("json", {
         type: "boolean",
@@ -999,24 +1101,15 @@ export async function handler(argv: Arguments): Promise<void> {
       });
       closeLogging = close;
       const configPath = configFileFlag(argv);
-      const relay = argv["relay"] === true;
-      if (!relay && singleValue(argv, "key-file") !== undefined)
-        throw new UsageError(
-          "--key-file is read only with --relay, which asks the relays a " +
-            "run uses. Add --relay, or leave out --key-file.",
-        );
-      const { problems, abandoned } = await configurationProblems(
-        configPath,
-        relay
-          ? {
-              relay: {
-                keyFile: keyFileFlag(argv),
-                writeStatementLine: (line) =>
-                  writePlainLine(redactAndSanitizeForDisplay(line)),
-              },
-            }
-          : {},
-      );
+      const { problems, abandoned } = await configurationProblems(configPath, {
+        keyFile: keyFileFlag(argv),
+        ...(argv["relay"] === true && {
+          relay: {
+            writeStatementLine: (line) =>
+              writePlainLine(redactAndSanitizeForDisplay(line)),
+          },
+        }),
+      });
       const output: CheckOutput = { version: CHECK_OUTPUT_VERSION, problems };
       const written = writeToStdout(
         argv["json"] === true

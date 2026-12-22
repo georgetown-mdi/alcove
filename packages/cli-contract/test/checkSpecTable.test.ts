@@ -56,6 +56,8 @@ const CAUSE_MEMBERS: {
   identityFormatOlder: "path",
   identityKeyUnsupported: "path",
   identityNameDiffers: "path",
+  keyMalformed: "path",
+  keyExpired: "path",
   relayNotReached: "url",
   relayNoAddress: "url",
   relayRefused: "url",
@@ -77,6 +79,7 @@ const REMEDY_MEMBERS: {
   updateAlcove: [],
   openOutboundAccess: ["host", "port", "protocol"],
   nameIdentity: [],
+  newInvitation: [],
 };
 
 describe("the CLI_EVENTS.md configuration check tables", () => {

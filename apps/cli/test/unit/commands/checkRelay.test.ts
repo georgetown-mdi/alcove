@@ -175,15 +175,16 @@ async function check(...args: string[]): Promise<{
 
 async function relayProblems(): Promise<CheckProblem[]> {
   const { problems } = await configurationProblems(configFile, {
-    relay: { keyFile, writeStatementLine: () => undefined },
+    keyFile,
+    relay: { writeStatementLine: () => undefined },
   });
   return problems;
 }
 
 describe("alcove check without --relay", () => {
-  test("contacts no host and reads no key file", async () => {
+  test("contacts no host", async () => {
     writeWebrtc({ ...OWN_RELAYS, ...INVITATION_RELAYS });
-    expect(fs.existsSync(keyFile)).toBe(false);
+    saveKeyFile(keyFile, { sharedSecret: SECRET });
     for (const args of [[], ["--json"]]) {
       const { exit, exitCode, stdout, stderr } = await check(...args);
       expect(exit).toBe("");
@@ -196,12 +197,42 @@ describe("alcove check without --relay", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  test("refuses --key-file, which only --relay reads", async () => {
+  test("takes --key-file and contacts no host", async () => {
     writeWebrtc(OWN_RELAYS);
-    const { exit, stdout, stderr } = await check("--key-file", keyFile);
-    expect(exit).toBe("exit:64");
-    expect(stdout).toBe("");
-    expect(stderr).toContain("--key-file is read only with --relay");
+    const elsewhere = path.join(dir, "elsewhere.key");
+    saveKeyFile(elsewhere, { sharedSecret: SECRET });
+    const { exit, exitCode, stdout, stderr } = await check(
+      "--key-file",
+      elsewhere,
+      "--json",
+    );
+    expect(exit).toBe("");
+    expect(exitCode).toBeUndefined();
+    expect((JSON.parse(stdout) as CheckOutput).problems).toEqual([]);
+    expect(stderr).not.toContain("This check contacts");
+    expect(gatherRelayCandidate).not.toHaveBeenCalled();
+    expect(askWebSocketRelay).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("alcove check --relay with a key file problem", () => {
+  test("reports the key file and asks no relay", async () => {
+    writeWebrtc(OWN_RELAYS);
+    const { exit, exitCode, stdout, stderr } = await check("--relay", "--json");
+    expect(exit).toBe("");
+    expect(exitCode).toBe(CHECK_PROBLEMS_EXIT_CODE);
+    expect((JSON.parse(stdout) as CheckOutput).problems).toEqual([
+      {
+        setting: "key_store",
+        cause: { kind: "fileMissing", path: keyFile },
+        remedy: { kind: "newInvitation" },
+      },
+    ]);
+    expect(stderr).not.toContain("This check contacts");
+    expect(gatherRelayCandidate).not.toHaveBeenCalled();
+    expect(askWebSocketRelay).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 

@@ -10,11 +10,15 @@ import {
 } from "@alcove/core";
 
 import { configurationProblems } from "../../../src/commands/check";
+import { saveKeyFile } from "../../../src/keyFile";
 
 let dir: string;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-check-no-name-"));
+  saveKeyFile(path.join(dir, ".alcove.key"), {
+    sharedSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM",
+  });
 });
 
 afterEach(() => {

@@ -8,6 +8,7 @@ import { generateSigningIdentity, isDualCertificate } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { configurationProblems } from "../../../src/commands/check";
+import { saveKeyFile } from "../../../src/keyFile";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
@@ -29,6 +30,9 @@ let dir: string;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-check-mldsa-"));
+  saveKeyFile(path.join(dir, ".alcove.key"), {
+    sharedSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM",
+  });
 });
 
 afterEach(() => {
