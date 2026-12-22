@@ -12,6 +12,8 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/core";
 
+import { systemRealPath } from "./util/realPath";
+
 const log = getLogger("file-utils");
 
 // Generic filesystem helpers shared across the CLI's file-custody modules
@@ -698,7 +700,7 @@ export function warnIfHardLinked(
   let written: string = `${shown}`;
   try {
     if (fs.lstatSync(filePath).isSymbolicLink())
-      written = `${show(fs.realpathSync(filePath))}, the file the link names`;
+      written = `${show(systemRealPath(filePath))}, the file the link names`;
   } catch {
     /* the write reports what cannot be resolved */
   }
@@ -718,7 +720,7 @@ export function warnIfHardLinked(
  */
 function existingWriteTarget(filePath: string): string | undefined {
   try {
-    return fs.realpathSync(filePath);
+    return systemRealPath(filePath);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     if (detectFileConflicts([filePath]).length > 0) throw err;

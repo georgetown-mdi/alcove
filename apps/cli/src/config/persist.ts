@@ -30,6 +30,7 @@ import type { Document, Node } from "yaml";
 import { detectFileConflicts, writeFileInPlace } from "../fileUtils";
 import { editSensitiveYamlDocument } from "../sensitiveFile";
 import type { SensitiveFileLabel } from "../sensitiveFile";
+import { systemRealPath } from "../util/realPath";
 
 /**
  * The label the sensitive-parse chokepoint names the operator's own
@@ -158,7 +159,7 @@ export function writeConfigInPlace(configPath: string, text: string): void {
 function linkTarget(configPath: string): string | undefined {
   try {
     if (!fs.lstatSync(configPath).isSymbolicLink()) return undefined;
-    return fs.realpathSync(configPath);
+    return systemRealPath(configPath);
   } catch {
     return undefined;
   }
@@ -647,7 +648,7 @@ export function assertPartnerFingerprintRecordable(
  */
 export function configFileWritable(configPath: string): boolean {
   try {
-    const target = fs.realpathSync(configPath);
+    const target = systemRealPath(configPath);
     fs.accessSync(path.dirname(target), fs.constants.W_OK);
     fs.accessSync(target, fs.constants.W_OK);
     return true;

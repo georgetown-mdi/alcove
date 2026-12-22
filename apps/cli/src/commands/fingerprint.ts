@@ -85,6 +85,7 @@ import type { SigningIdentityLocation } from "../signingIdentityLocation";
 import { runOrExit } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
+import { systemRealPath } from "../util/realPath";
 
 // `alcove identity fingerprint` is the front door to the signing identity:
 // generation is lazy and anchored here, not at exchange time, since an
@@ -835,7 +836,7 @@ function identityFolderMustBeWritable(
   let throughLink = false;
   try {
     const isLink = fs.lstatSync(identityPath).isSymbolicLink();
-    written = fs.realpathSync(identityPath);
+    written = systemRealPath(identityPath);
     throughLink = isLink;
   } catch {
     /* the folder of the path as given is the best that can be named */

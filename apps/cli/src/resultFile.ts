@@ -12,6 +12,8 @@ import {
   UsageError,
 } from "@alcove/core";
 
+import { pathForSystem } from "./util/realPath";
+
 /** Basename stem of the result file a run names itself. */
 export const DEFAULT_RESULT_BASENAME = "alcove-results";
 
@@ -44,7 +46,7 @@ export function resultFilePath(folder: string, createdAt: string): string {
  * kept as written.
  */
 function canonicalPath(filePath: string): string {
-  const absolute = path.resolve(filePath);
+  const absolute = pathForSystem(filePath);
   try {
     return fs.realpathSync.native(absolute);
   } catch {

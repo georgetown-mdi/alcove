@@ -148,7 +148,7 @@ test.skipIf(process.platform === "win32")(
   () => {
     const link = path.join(dir, "link");
     fs.symlinkSync(path.join(dir, "missing"), link);
-    vi.spyOn(fs, "realpathSync").mockImplementation(() => {
+    vi.spyOn(fs.realpathSync, "native").mockImplementation(() => {
       throw Object.assign(new Error("EACCES: permission denied"), {
         code: "EACCES",
       });
@@ -169,7 +169,7 @@ test.skipIf(process.platform === "win32")(
     fs.symlinkSync(file, link);
     const real = fs.lstatSync;
     vi.spyOn(fs, "lstatSync").mockImplementation(((p: fs.PathLike) => {
-      if (p === fs.realpathSync(file))
+      if (p === fs.realpathSync.native(file))
         throw Object.assign(new Error("ENOENT: gone"), { code: "ENOENT" });
       return real(p);
     }) as typeof fs.lstatSync);

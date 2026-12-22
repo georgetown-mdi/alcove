@@ -33,6 +33,7 @@ import {
 import { runOrExit } from "../util/exit";
 import { singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
+import { systemRealPath } from "../util/realPath";
 import { configFileVaultKeyStore } from "../vaultKeyStore";
 
 /**
@@ -129,7 +130,7 @@ function resolveKeyFile(keyFilePath: string, location: string): string {
   }
   if (!isLink) return keyFilePath;
   try {
-    return fs.realpathSync(keyFilePath);
+    return systemRealPath(keyFilePath);
   } catch {
     throw keyFileChanged(keyFilePath, location);
   }

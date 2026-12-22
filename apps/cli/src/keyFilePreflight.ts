@@ -13,6 +13,7 @@ import {
 import { ownerOnlyTempPath, warnIfHardLinked } from "./fileUtils";
 import { classifyKeyPath } from "./keyPathClassification";
 import type { NotRegularEntry } from "./keyPathClassification";
+import { systemRealPath } from "./util/realPath";
 
 /** The consequence every pre-flight rejection states. */
 const FAILS_AFTER_KEY_EXCHANGE =
@@ -126,7 +127,7 @@ export function keyFileIsMountPoint(keyFilePath: string): boolean {
     return false;
   }
   const entry = path.join(
-    fs.realpathSync(path.dirname(keyFilePath)),
+    systemRealPath(path.dirname(keyFilePath)),
     path.basename(keyFilePath),
   );
   return mountPointsOf(mountinfo).has(entry);
