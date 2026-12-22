@@ -460,7 +460,8 @@ fi
 # routes one, and otherwise to the realm's name on the registrar's port -- and
 # the token and key reach curl on stdin, never its command line. Judged by the
 # status code and by reading the mapping and the table back, never by the
-# response text.
+# response text. A proxy in the environment is bypassed: the probe tests the
+# address it names.
 REGISTRAR_TOKEN_FILE="${ALCOVE_RELAY_REGISTRAR_TOKEN_FILE:-$ETC/registrar-token}"
 if [ -n "${ALCOVE_RELAY_REGISTRAR_NAME:-}" ]; then
   REGISTRAR_HOST="$ALCOVE_RELAY_REGISTRAR_NAME"
@@ -480,7 +481,7 @@ registrar_status() {
       printf 'header = "Content-Type: application/json"\n'
       printf 'data = "%s"\n' "${body//\"/\\\"}"
     fi
-  } | bounded 150 curl -sS -K - --connect-to "$REGISTRAR_HOST:$REGISTRAR_PORT:$target:$REGISTRAR_PORT" \
+  } | bounded 150 curl -sS -K - --noproxy '*' --connect-to "$REGISTRAR_HOST:$REGISTRAR_PORT:$target:$REGISTRAR_PORT" \
     -o /dev/null -w '%{http_code}' 2>/dev/null
 }
 # 0 when the mapping points the id at this run's key and the table lists it, 3
