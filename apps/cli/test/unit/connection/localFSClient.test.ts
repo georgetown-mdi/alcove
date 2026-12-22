@@ -964,7 +964,9 @@ describe("symlink refusal in the rendezvous directory", () => {
   // Dirent.isFile() before get() sees the name; openNoFollow (O_NOFOLLOW) is
   // the safety check for one swapped in after the listing (a TOCTOU race). On
   // the write path, put()/createExclusive() destinations come from protocol
-  // state, never from list(), so O_NOFOLLOW is the primary defense there.
+  // state, never from list(), so O_NOFOLLOW is the primary defense there only
+  // when a write skips the rename; a default-mode write reaches its final name
+  // by rename, which replaces a planted symlink.
   //
   // POSIX-only: O_NOFOLLOW is absent on Windows and symlink creation there needs
   // privilege, so the primitive-level assertions are skipped on win32.
