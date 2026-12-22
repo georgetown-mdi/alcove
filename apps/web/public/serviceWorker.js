@@ -28,10 +28,14 @@
  *     only when the network fails. A successful root navigation replaces it, so
  *     the fallback tracks the deployment on every visit to the start URL -- and
  *     the manifest's start_url is the origin root, so every launch of the
- *     installed app is such a visit.
- *   - Build assets are content-hashed, so cache-first can only ever return the
- *     exact bytes their URL names. A new deployment's document references new
- *     URLs, which miss the cache and are fetched.
+ *     installed app is such a visit. The bound assumes a reachable origin: a
+ *     navigation whose fetch fails, for any reason including a network that
+ *     blocks only this app's host, gets the cached document whatever its age.
+ *   - Build assets are content-hashed, so cache-first returns the exact bytes
+ *     their URL names for an entry this worker fetched itself. A hit is served
+ *     with no check, so an entry that any other script of this origin wrote to
+ *     the cache is served too. A new deployment's document references new URLs,
+ *     which miss the cache and are fetched.
  *   - A new worker does NOT call skipWaiting() on install. It waits, and takes
  *     over when the last client controlled by the old worker goes away (the next
  *     cold start), or when a client applying it posts SKIP_WAITING_MESSAGE: as

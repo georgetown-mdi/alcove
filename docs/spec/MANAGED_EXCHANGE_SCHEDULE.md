@@ -584,6 +584,12 @@ run starts only once both have answered: a network error starts no run. A
 webrtc exchange's readiness check also asks where the coordination server does
 not answer; any other exchange's check reads the status as it stands.
 
+The cached copy of the app's page has no age bound.
+A navigation whose request to the server fails is answered with the last copy stored, whatever its age.
+A client that cannot reach the server therefore keeps the build it last loaded.
+The quick-exchange pages read `navigator.onLine` only.
+They do not read the last request to their own server, so a browser that reports a network while that server is blocked or refuses connections is not read as offline there.
+
 ## The command-line export's scheduled lines
 
 The command-line export's cron and Task Scheduler lines state the record's
