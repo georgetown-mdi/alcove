@@ -861,13 +861,13 @@ describe("applying a partner's terms update", () => {
   test("an update a newer Alcove made says so and gives the update remedy, and writes nothing", async () => {
     const record = await agencyBRecord();
     const before = storedBytes.get(record.id);
-    const identityAtVersion2: FormatVersionPolicy = {
-      current: 2,
+    const identityAtVersion3: FormatVersionPolicy = {
+      current: 3,
       features: [
         {
           path: ["linkageTerms", "identity"],
           name: "linkageTerms.identity",
-          version: 2,
+          version: 3,
           oldDefault: "an identity no update states",
         },
       ],
@@ -875,7 +875,7 @@ describe("applying a partner's terms update", () => {
     const update = await encodeTermsUpdate(
       termsUpdateFor(OWN_TERMS, undefined),
       CLI_TERMS_UPDATE_SECRET,
-      identityAtVersion2,
+      identityAtVersion3,
     );
 
     const error: unknown = await readManagedTermsUpdate(record, update).then(
