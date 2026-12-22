@@ -157,8 +157,9 @@ function fingerprintFailureMessage(
           "A shared-folder exchange is still open on this console, and it " +
           "syncs the folder your signing identity would be written into. " +
           "Wait for that exchange to finish, discard it, then create your " +
-          "identity. Or give the shared folder a mount of its own " +
-          `at ${CONSOLE_MOUNT_POINTS.sharedFolder} so your key is never in it.`,
+          "identity. Or start the console again with the shared folder " +
+          `mounted on its own at ${CONSOLE_MOUNT_POINTS.sharedFolder}, so ` +
+          "your key is never in it.",
       };
     case "invalid":
       return { message: outcome.message };

@@ -297,7 +297,7 @@ function pathFormsOverlap(
 
 /**
  * The warning for a pair compared without one or both legs' real paths, naming the
- * variable(s) that could not be resolved, or undefined when both resolved. Reports
+ * shared folder(s) and the path that could not be resolved, or undefined when both resolved. Reports
  * a check that ran narrower than intended, not a fault in the operator's layout.
  *
  * A single unresolved leg is worded narrower than a pair: the other leg's real
