@@ -321,14 +321,11 @@ const MANAGED_EXCHANGE_ARTIFACT_V3 = "alcove-managed-exchange-backup/v3";
 /** The v4 backup literal. */
 const MANAGED_EXCHANGE_ARTIFACT_V4 = "alcove-managed-exchange-backup/v4";
 
-/** The v5 backup literal. */
-const MANAGED_EXCHANGE_ARTIFACT_V5 = "alcove-managed-exchange-backup/v5";
-
 /** The backup file's migrations, run in memory at every import. A backup is
  * never rewritten: the next one an export writes is at the current version.
  * A v3 backup's exchange signs nothing, so its step moves the version alone,
- * as do the steps from v4 and v5; the tags before v3 are development ones no
- * step leads from. */
+ * as does the step from v4; the tags before v3 are development ones no step
+ * leads from. */
 export const MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({
     fileName: "The backup file",
@@ -342,11 +339,6 @@ export const MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS: FormatMigrations<string> =
       }),
       Object.freeze({
         from: MANAGED_EXCHANGE_ARTIFACT_V4,
-        to: MANAGED_EXCHANGE_ARTIFACT_V5,
-        migrate: (document: Record<string, unknown>) => ({ ...document }),
-      }),
-      Object.freeze({
-        from: MANAGED_EXCHANGE_ARTIFACT_V5,
         to: MANAGED_EXCHANGE_ARTIFACT_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),

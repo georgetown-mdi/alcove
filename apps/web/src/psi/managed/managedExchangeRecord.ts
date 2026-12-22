@@ -165,7 +165,7 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
   });
 
 /**
- * The `artifactVersion` literal this build writes for the v6 export/import
+ * The `artifactVersion` literal this build writes for the v5 export/import
  * artifact (see {@link ./managedExchangeArtifact.ts}). Distinct from
  * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}: the artifact is a separate on-disk
  * format (the embedded document plus the key pair plus the local block), so it
@@ -178,12 +178,10 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * the literal instead. It moves to v4 for the local block's signing identity,
  * which a restore needs to name a lost identity before the run. It moves to
  * v5 for the local block's SFTP relay, which production served v4 without;
- * v5 also holds the own relay's provider TURN key id. It moves to v6 for the
- * last run's `partner-channel-not-reliable`, which production served v5
- * without.
+ * v5 also holds the own relay's provider TURN key id.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
-  "alcove-managed-exchange-backup/v6";
+  "alcove-managed-exchange-backup/v5";
 
 /**
  * Upper bound on the operator's {@link ManagedExchangeRecord.label}, in

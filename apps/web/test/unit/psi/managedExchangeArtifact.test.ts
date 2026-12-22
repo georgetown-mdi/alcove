@@ -473,7 +473,7 @@ describe("rejection of malformed or tampered imports", () => {
 
   test("an unrecognized artifactVersion is rejected", () => {
     const artifact = JSON.parse(goodBytes());
-    artifact.artifactVersion = "alcove-managed-exchange-backup/v7";
+    artifact.artifactVersion = "alcove-managed-exchange-backup/v6";
     expect(() =>
       parseManagedExchangeArtifact(JSON.stringify(artifact)),
     ).toThrow();
@@ -1153,7 +1153,7 @@ describe("the signing identity", () => {
 
   test("a backup names the identity by fingerprint, holds the pin in its document, and restores both", () => {
     const artifact = encodeManagedExchangeArtifact(signingRecord());
-    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v6");
+    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v5");
     expect(artifact.local.signingIdentity).toBe(OWN);
     expect(artifact.exchangeDocument).toContain(PARTNER);
 
@@ -1228,46 +1228,24 @@ describe("the signing identity", () => {
     expect(restored.schedule).toEqual(schedule);
   });
 
-  test.each(["v4", "v5"])(
-    "a %s backup reads as v6 with every field kept",
-    (earlierTag) => {
-      const written = JSON.parse(
-        serializeManagedExchangeArtifact(
-          encodeManagedExchangeArtifact({ ...signingRecord(), schedule }),
-        ),
-      ) as Record<string, unknown>;
-      expect(written.artifactVersion).toBe(MANAGED_EXCHANGE_ARTIFACT_VERSION);
-      const earlier = {
-        ...written,
-        artifactVersion: `alcove-managed-exchange-backup/${earlierTag}`,
-      };
+  test("a v4 backup reads as v5 with every field kept", () => {
+    const written = JSON.parse(
+      serializeManagedExchangeArtifact(
+        encodeManagedExchangeArtifact({ ...signingRecord(), schedule }),
+      ),
+    ) as Record<string, unknown>;
+    expect(written.artifactVersion).toBe(MANAGED_EXCHANGE_ARTIFACT_VERSION);
+    const earlier = {
+      ...written,
+      artifactVersion: "alcove-managed-exchange-backup/v4",
+    };
 
-      const read = parseManagedExchangeArtifact(JSON.stringify(earlier));
+    const read = parseManagedExchangeArtifact(JSON.stringify(earlier));
 
-      expect(read.artifactVersion).toBe("alcove-managed-exchange-backup/v6");
-      expect(read).toEqual(written);
-      expect(read.local.signingIdentity).toBe(OWN);
-      expect(read.local.schedule).toEqual(schedule);
-    },
-  );
-
-  test("a v6 backup holding a last run of a partner's unreliable channel round-trips", () => {
-    const lastRun = {
-      at: "2026-12-20T10:00:00.000Z",
-      outcome: "failed",
-      failureKind: "partner-channel-not-reliable",
-    } as const;
-    const artifact = encodeManagedExchangeArtifact({
-      ...signingRecord(),
-      lastRun,
-    });
-    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v6");
-
-    const restored = importManagedExchangeArtifact(
-      serializeManagedExchangeArtifact(artifact),
-    ).record;
-
-    expect(restored.lastRun).toEqual(lastRun);
+    expect(read.artifactVersion).toBe("alcove-managed-exchange-backup/v5");
+    expect(read).toEqual(written);
+    expect(read.local.signingIdentity).toBe(OWN);
+    expect(read.local.schedule).toEqual(schedule);
   });
 
   test("an identity that is not a fingerprint is refused", () => {
