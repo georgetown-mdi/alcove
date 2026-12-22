@@ -1,6 +1,6 @@
 # Using a network file drop with Alcove on Windows
 
-Your file-drop folder lives on a network location -- you open it in File
+Your file-drop folder lives on a network location - you open it in File
 Explorer as a mapped drive (`Z:\Exchange`) or a network path
 (`\\fileserver\exchange`). Pointing Docker at it does not work:
 
@@ -46,7 +46,7 @@ launcher names the linked-to folder, which you share with the engine or give
 instead.
 
 `Start-Alcove.ps1` takes one folder shared with your partner, or the pair some
-partners name -- one they write into for you to read, and one you write into
+partners name - one they write into for you to read, and one you write into
 for them. Keep a pair side by side inside one exchange folder: two folders on
 one share are reached through a single connection to the folder that holds
 both, so folders further apart leave it reaching everything between them.
@@ -90,7 +90,7 @@ line, or if the launcher will not run here.
 - **The username and password the file server accepts for that folder.** Often
   your usual Windows sign-in, but not always, as some servers want a separate
   account for the share. If you can create a new account just for the project,
-  [choosing an account](passwords.md) is five minutes well spent first -- it is
+  [choosing an account](passwords.md) is five minutes well spent first - it is
   the one choice here that is awkward to undo.
 
 ## Which version to run
@@ -115,7 +115,7 @@ Open the Start menu, type `PowerShell`, or `cmd` for the Command Prompt version,
 and press Enter. Do not choose **Run as administrator**: an elevated window
 cannot see the drive letters you mapped as yourself.
 
-First, make a folder for the script and download it there -- its own folder
+First, make a folder for the script and download it there - its own folder
 rather than loose among everything else in your user folder, so that it is easy
 to find again and easy to delete when you are finished.
 
@@ -129,7 +129,7 @@ Invoke-WebRequest -UseBasicParsing `
   -OutFile .\Setup-AlcoveFileDrop.ps1
 ```
 
-**Command Prompt** -- two files rather than one, and **both have to be in the
+**Command Prompt** - two files rather than one, and **both have to be in the
 same folder**, which is what the folder is for: the script feeds the other one
 to Docker.
 
@@ -142,7 +142,7 @@ curl -fL -o cmd_alcove-credcheck.sh %BASE%/cmd_alcove-credcheck.sh
 ```
 
 Use the command rather than saving from a browser, which saves it in a form
-Windows will not run. Nothing appears on screen when the download works -- that
+Windows will not run. Nothing appears on screen when the download works - that
 is success, and the files land in `C:\Users\<you>\alcove`.
 
 If a download fails with a 404 (Not Found) error, that release is still being
@@ -176,7 +176,7 @@ It asks you for three things, in this order:
 
 1. **The file-drop folder**, exactly as you see it in Explorer.
 2. **Whether the server, share and folder it worked out are right.** The
-   **share** is the first name after the server -- in
+   **share** is the first name after the server - in
    `\\fileserver\exchange\dropbox` it is `exchange`. If you are not sure, answer
    `Y`; a later check catches a wrong answer.
 3. **A username, a domain, and a password.** If you sign in to Windows as
@@ -194,7 +194,7 @@ says underneath what to do about it.
 It prints the `docker run` command for an exchange with your volume name already
 filled in, and explains underneath which parts to replace. One of them is a
 folder on this PC that holds your input file; results are written back into the
-same folder. It should be a folder on this PC -- not the file drop, and not a
+same folder. It should be a folder on this PC - not the file drop, and not a
 network path.
 
 ## When you are done with this partner
@@ -213,7 +213,7 @@ The setup script on its own names the volume `alcove-sync` unless you gave
 `docker volume rm alcove-sync`.
 
 That does not end the exposure of the password you gave it. Having that password
-changed, or the account switched off, is what does --
+changed, or the account switched off, is what does -
 [choosing an account, and where its password ends up](passwords.md) says why.
 
 ## If something goes wrong
