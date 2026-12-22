@@ -136,7 +136,7 @@ interface WalkCase {
   checkId: string;
   turn?: RelayCandidateAnswer;
   websocket?: WebSocketRelayAnswer;
-  fetch?: typeof globalThis.fetch;
+  fetch?: () => typeof globalThis.fetch;
 }
 
 const enrolled = () => [registrationAnswer()];
@@ -354,9 +354,12 @@ const CASES: ReadonlyArray<WalkCase> = [
   ),
   ...(
     [
-      ["refused", fakeRegistrar([jsonResponse(409, { error: "no" })]).fetch],
-      ["no connection", refusing("ECONNREFUSED")],
-      ["name not resolved", refusing("ENOTFOUND")],
+      [
+        "refused",
+        () => fakeRegistrar([jsonResponse(409, { error: "no" })]).fetch,
+      ],
+      ["no connection", () => refusing("ECONNREFUSED")],
+      ["name not resolved", () => refusing("ENOTFOUND")],
     ] as const
   ).map(([answer, fetch]): WalkCase => ({
     label: `enrollment ${answer}: ${REGISTRAR_SIDE.label}`,
@@ -405,7 +408,8 @@ async function checkOf(walkCase: WalkCase) {
     configFile,
     keyFile,
     writeStatementLine: () => undefined,
-    fetch: walkCase.fetch ?? fakeRegistrar(side.fetchAnswers?.() ?? []).fetch,
+    fetch:
+      walkCase.fetch?.() ?? fakeRegistrar(side.fetchAnswers?.() ?? []).fetch,
     gather: () => Promise.resolve(turn ?? { gathered: true, errorCodes: [] }),
     askWebSocket: () => {
       if (websocket === undefined)
