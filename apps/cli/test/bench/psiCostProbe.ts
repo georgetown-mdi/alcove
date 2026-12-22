@@ -21,6 +21,7 @@ import type { Worker } from "node:worker_threads";
 import {
   InProcessPsiEngine,
   type PsiBackendSelection,
+  type PsiEngineMode,
   type WorkerPsiEngine,
 } from "@alcove/core";
 import {
@@ -45,8 +46,8 @@ import {
 //
 //   node --import tsx apps/cli/test/bench/psiCostProbe.ts \
 //     --role joiner|starter --backend native|wasm --elements 1048576 \
-//     [--setup-elements 1048576] [--move-request] [--inputs dir] \
-//     [--out runs.jsonl]
+//     [--setup-elements 1048576] [--move-request] [--count-only] \
+//     [--inputs dir] [--out runs.jsonl]
 //
 // --elements is the request's size and --setup-elements the setup's: as many
 // by default for the joiner, and 1,000 for the starter.
@@ -59,6 +60,12 @@ import {
 //   --elements 4000000 --move-request, the first step is a single-pass
 //   sender's own setup, and `addedPeakBytes` less that of the same run at the
 //   default setup is what the setup adds to masking the request.
+//
+// --count-only runs the starter and the partner that makes the request in the
+// count-only (PSI-C) mode at width 1: the setup is a permuted one and the
+// response is permuted. The worker then creates its --setup-elements setup
+// once before the first step too, since a count-only engine takes one record
+// count for every setup.
 //
 // Every step starts after forced collections on both threads. This party's
 // values are in memory before the first, and the partner's messages are made
@@ -97,6 +104,7 @@ export interface PsiCostRecord extends HostDescription {
   readonly date: string;
   readonly role: Role;
   readonly backend: Backend;
+  readonly mode: PsiEngineMode;
   readonly elements: number;
   readonly setupElements: number;
   readonly requestMoved: boolean;
@@ -127,13 +135,13 @@ type PartnerMessage = "setup" | "request" | "response";
 const PARTNER_KEY = new Uint8Array(48).fill(0x11).fill(0, 0, 1);
 
 async function runPartner(args: string[]): Promise<void> {
-  const [message, file, elements, request] = args;
+  const [message, file, elements, mode, request] = args;
   const { library } = await loadCliPsiBackend();
   const engine = new InProcessPsiEngine(
     library,
     message === "request" ? "joiner" : "starter",
     "partner",
-    "identifier-revealing",
+    mode as PsiEngineMode,
     { secretKey: PARTNER_KEY },
   );
   const bytes =
@@ -152,9 +160,12 @@ function partnerMessage(
   message: PartnerMessage,
   directory: string,
   elements: number,
+  mode: PsiEngineMode,
   request?: string,
 ): string {
-  const file = join(directory, `${message}-${elements}.bin`);
+  const kind =
+    mode === "count-only-permuted" ? `${message}-count-only` : message;
+  const file = join(directory, `${kind}-${elements}.bin`);
   const kept =
     message !== "response" &&
     existsSync(file) &&
@@ -169,6 +180,7 @@ function partnerMessage(
       message,
       file,
       String(elements),
+      mode,
       ...(request === undefined ? [] : [request]),
     ],
     { stdio: ["ignore", "inherit", "inherit"] },
@@ -187,10 +199,10 @@ class MeasuredParty {
   readonly engine: WorkerPsiEngine;
   private readonly meter = new ResidentSetMeter();
 
-  constructor(backend: Backend, role: Role) {
+  constructor(backend: Backend, role: Role, mode: PsiEngineMode) {
     this.worker = startPsiWorkerThread(
       WORKER_ENTRY,
-      psiWorkerInit(backend, role, "probe", "identifier-revealing"),
+      psiWorkerInit(backend, role, "probe", mode),
     );
     this.engine = trackWorkerPsiEngine(this.worker);
   }
@@ -255,7 +267,8 @@ async function runJoiner(
   scratch: string,
 ): Promise<void> {
   const { engine } = party;
-  const setup = partnerMessage("setup", inputs, setupElements);
+  const mode = "identifier-revealing";
+  const setup = partnerMessage("setup", inputs, setupElements, mode);
   const values = probeValues(elements);
   await engine.createClientRequest(values.slice(0, WARM_UP_ELEMENTS));
   await party.step("receiveServerSetup", setupElements * POINT_BYTES, () =>
@@ -268,7 +281,7 @@ async function runJoiner(
       engine.createClientRequest(values),
     ),
   );
-  const response = partnerMessage("response", scratch, elements, request);
+  const response = partnerMessage("response", scratch, elements, mode, request);
   const [matched] = await party.step(
     "computeAssociationTable",
     elements * POINT_BYTES,
@@ -286,25 +299,42 @@ async function runStarter(
   elements: number,
   setupElements: number,
   requestMoved: boolean,
+  mode: PsiEngineMode,
   inputs: string,
 ): Promise<void> {
   const { engine } = party;
-  const request = partnerMessage("request", inputs, elements);
+  const countOnly = mode === "count-only-permuted";
+  const request = partnerMessage("request", inputs, elements, mode);
   const values = probeValues(setupElements);
-  await engine.createServerSetup(probeValues(WARM_UP_ELEMENTS));
-  const own = await party.step("createServerSetup", 0, () =>
-    engine.createServerSetup(values),
+  // One position an element in either mode: a count-only setup carries an
+  // index table where the other carries a permutation.
+  const createSetup = async (own: string[]) => {
+    if (countOnly) {
+      const { setup, indexTable } = await engine.createPermutedSetup(own);
+      return { setup, positions: indexTable };
+    }
+    const { setup, permutation } = await engine.createServerSetup(own);
+    return { setup, positions: permutation };
+  };
+  await createSetup(countOnly ? values : probeValues(WARM_UP_ELEMENTS));
+  const own = await party.step(
+    countOnly ? "createPermutedSetup" : "createServerSetup",
+    0,
+    () => createSetup(values),
   );
   const requestBytes = elements * POINT_BYTES;
   const response = await party.step("processClientRequest", requestBytes, () =>
-    engine.processClientRequest(readFileSync(request), undefined, undefined, {
-      transfer: requestMoved,
-    }),
+    engine.processClientRequest(
+      readFileSync(request),
+      countOnly ? elements : undefined,
+      undefined,
+      { transfer: requestMoved },
+    ),
   );
   // Read after the request is answered, so the setup is held until then.
   requireThat(
     own.setup.byteLength === values.length * POINT_BYTES &&
-      own.permutation.length === values.length &&
+      own.positions.length === values.length &&
       response.byteLength === requestBytes,
     "the setup or the response has the wrong number of elements",
   );
@@ -322,6 +352,7 @@ function parseFlags(args: string[]) {
       elements: { type: "string" },
       "setup-elements": { type: "string" },
       "move-request": { type: "boolean", default: false },
+      "count-only": { type: "boolean", default: false },
       inputs: { type: "string" },
       out: { type: "string" },
     },
@@ -340,9 +371,17 @@ function parseFlags(args: string[]) {
   );
   if (role === "joiner" && values["move-request"])
     throw new Error("--move-request takes --role starter");
+  if (role === "joiner" && values["count-only"])
+    throw new Error("--count-only takes --role starter");
+  if (values["count-only"] && values["move-request"])
+    throw new Error("--count-only does not take --move-request");
+  const mode: PsiEngineMode = values["count-only"]
+    ? "count-only-permuted"
+    : "identifier-revealing";
   return {
     role: role as Role,
     backend: backend as Backend,
+    mode,
     elements,
     setupElements,
     requestMoved: values["move-request"],
@@ -353,7 +392,7 @@ function parseFlags(args: string[]) {
 
 async function run(args: string[]): Promise<void> {
   const flags = parseFlags(args);
-  const { role, backend, elements, setupElements, requestMoved } = flags;
+  const { role, backend, mode, elements, setupElements, requestMoved } = flags;
   requireThat(
     existsSync(WORKER_ENTRY),
     `${WORKER_ENTRY} is missing: run npm run build -w apps/cli`,
@@ -361,11 +400,19 @@ async function run(args: string[]): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), "psi-cost-probe-"));
   const inputs = flags.inputs ?? scratch;
   mkdirSync(inputs, { recursive: true });
-  const party = new MeasuredParty(backend, role);
+  const party = new MeasuredParty(backend, role, mode);
   try {
     if (role === "joiner")
       await runJoiner(party, elements, setupElements, inputs, scratch);
-    else await runStarter(party, elements, setupElements, requestMoved, inputs);
+    else
+      await runStarter(
+        party,
+        elements,
+        setupElements,
+        requestMoved,
+        mode,
+        inputs,
+      );
   } finally {
     party.engine.dispose();
     rmSync(scratch, { recursive: true, force: true });
@@ -378,6 +425,7 @@ async function run(args: string[]): Promise<void> {
     date: new Date().toISOString(),
     role,
     backend,
+    mode,
     elements,
     setupElements,
     requestMoved,
