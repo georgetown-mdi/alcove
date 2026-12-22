@@ -63,12 +63,12 @@ its local `staging` falls behind `origin/staging`. Sync it before branching:
    scripts/check-node-modules-drift.mjs || npm ci`. This is the same check
    `worktree-init.sh` runs to refuse a stale mirror (see its header), so a
    lockfile change skipped at an earlier sync is caught at the next one, not
-   only the sync that moved it. Skip the `npm ci` while `git worktree list`
-   shows any tree besides the clone: `worktree-init.sh` symlinks this install's
-   packages into each live tree, and a reinstall that re-hoists one leaves
-   their links dangling. Step 4's tree then installs its own, since
-   `worktree-init.sh` falls back to `npm ci` when the mirror lags its lockfile;
-   the drift check runs again at the first sync with no other live tree.
+   only the sync that moved it. Run the `npm ci` once no agent is running:
+   `worktree-init.sh` symlinks this install's packages into each live tree, so a
+   reinstall takes them away from an agent working there, and one that re-hoists
+   a package leaves the links to it dangling. Until then step 4's tree installs
+   its own, since `worktree-init.sh` falls back to `npm ci` when the mirror lags
+   its lockfile; the drift check runs again at the next sync.
 4. Cut the per-issue branch off the synced `staging` in a worktree of its own --
    `git worktree add -b <branch> .claude/worktrees/<branch> origin/staging`, then
    `bash .claude/scripts/worktree-init.sh` from it, which provisions that tree
