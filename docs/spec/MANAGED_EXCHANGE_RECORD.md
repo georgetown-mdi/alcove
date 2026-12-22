@@ -1857,8 +1857,7 @@ either imports with the answer or is refused entire. The artifact's own
   provider TURN key id, and is versioned again because production served v4
   without the local block's SFTP relay. v6 holds v5's fields and is versioned
   again because production served v5 without the last run's
-  `partner-channel-not-reliable`, which a v5 reader refuses as a plain schema
-  error rather than as a newer version's file. Every tag before
+  `partner-channel-not-reliable`. Every tag before
   v3 is a development one. A file at an earlier tag no step leads from, or whose step
   fails, is refused naming the version found, the current version and the
   cause, never a value the file holds; the import surface shows the refusal in
