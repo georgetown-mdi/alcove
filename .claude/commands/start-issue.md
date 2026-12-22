@@ -121,8 +121,8 @@ Know when to decide and when to ask:
 Implement on the branch, following CONTRIBUTING.md. Verify before you commit:
 rebuild core (`npm run build -w packages/core`) if you touched it -- it was built
 at issue start, so this only picks up changes you made. Then run the tests
-covering what you changed, and once they pass, the pre-push checks
-`CLAUDE.md`, Writing, tooling and commits, names, once. The integration,
+covering what you changed. The one `check:changed` run follows the commit, as
+`CLAUDE.md`, Writing, tooling and commits, says. The integration,
 browser, interop and webrtc tiers are CI's, on the draft PR. Then sweep your own
 diff (`git diff`): delete every comment that restates the code, narrates the
 change, or cites a board id, and move any "this cannot happen" claim into a

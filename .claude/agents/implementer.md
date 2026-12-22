@@ -67,21 +67,33 @@ caller, and treat a later message from the caller as new input.
 - CI is the gate: the caller pushes your commit as a draft pull request into
   staging, and CI runs every suite and check there. Locally you run two
   things, and a fix pass runs the same two for what the fix changed. The two
-  narrow the pre-push list in `CONTRIBUTING.md`, Code Conventions, for an
+  narrow the local list in `CONTRIBUTING.md`, Code Conventions, for an
   agent, whose draft CI runs in full:
   - While working, only the tests covering the code you changed: single test
     files (`npx vitest run <file>` from the repository root, which also reaches
     `scripts/`, `.claude/` and the hooks), or the touched workspace's unit
     suite (`CONTRIBUTING.md`, Testing). One integration file covering your
     change, such as the one a CI failure names, counts.
-  - Once, before you report a commit: `npm run check:changed`. It rebuilds a
-    changed package, formats, lints and typechecks what changed, and runs the
-    unit tests `vitest related` and its rules select (every consumer's, after
-    a package change) and the repo checks the diff reaches; its output names
-    what it skipped and why.
-  Do not run `npm run check:all`, `npm run test`, a whole integration,
-  browser, interop or webrtc suite, or the builds only they need, unless your
-  prompt names it or a CI failure points there: CI runs them on the draft.
+  - Once, after you commit, so CI runs beside it: `npm run check:changed`.
+    When those tests pass, format and lint the files you changed
+    (`npx prettier --write <files>`, `npx eslint <files>`), commit, start
+    `timeout 2400 npm run check:changed` in the background, and end your turn
+    with the commit's sha. The caller pushes on that interim report, the one
+    you make while a run of yours is going, and the harness resumes you with
+    the result. Commit what it reformatted and the fix for any failure as a
+    new commit, rerunning only what failed, then report in full. It rebuilds a
+    changed package whose dist is stale, formats, lints and typechecks what
+    changed, and runs the unit tests `vitest related` and its rules select
+    (every consumer's, after a package change) and the repo checks the diff
+    reaches; its output names what it skipped and why.
+  - A fix pass gives that run `-- --base <last passing head>`: the branch's
+    newest commit whose CI passed or whose own `check:changed` passed. The
+    first pass, and the first after a rebase or a merge of staging, keeps the
+    default base: from an older head, the diff holds all that staging gained.
+  Never run `npm run check:all`. Do not run `npm run test`, a whole
+  integration, browser, interop or webrtc suite, or the builds only they need,
+  unless your prompt names it or a CI failure points there: CI runs them on
+  the draft.
   `node scripts/required-suites.mjs` names what CI will run for your diff.
   Your report states which local checks ran and their results, that CI
   has not yet run, and whether the work is committed.

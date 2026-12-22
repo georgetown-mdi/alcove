@@ -1156,7 +1156,7 @@ Other sessions shared the machine, so each figure holds only near the load it wa
 
 Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.mjs`.
 
-- A changed source of a built package (`BUILT_PACKAGES` in `scripts/lib/distFreshness.mjs`) rebuilds it.
+- A changed source of a built package (`BUILT_PACKAGES` in `scripts/lib/distFreshness.mjs`) rebuilds it, unless its dist is already newer than its sources (`describeDistStaleness` there).
   Every workspace consuming it, by its `package.json` dependencies and through other workspace packages, runs `vitest related` with its dist entries.
   A consumer of an unbuilt workspace package runs `related` on that package's changed sources.
   A change to a package's own tests reaches no consumer.
@@ -1170,6 +1170,7 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
 - A change to a workspace's vitest config, a file that config names by path (a setup file, `distFreshness.mjs`), or its `package.json` runs that whole project.
   A change to the root `package.json` runs the script projects whole, since about twenty script tests read it.
   A change to the lockfile rebuilds every built package, since a bundle inlines third-party packages, and runs every project whole.
+  It rebuilds a fresh dist too, since freshness reads the package's own sources and not the lockfile.
 - Only test files the workspace's `unit` project runs are selected, by the `include` and `exclude` globs of the `unit` project in the workspace's vitest config, which is loaded on each run.
   An integration, interop, browser or stress test that a rule above selects, or that changed itself, is listed under Skips, since `vitest related --project unit` would drop it.
   One that only imports a changed module is not listed.
@@ -1184,6 +1185,24 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   bundle-notices (`bundleNoticesInputs`) reads the config of each bundle it builds, the lockfile, the root and workspace manifests, and `NOTICE`.
   What a bundle inlines is known only from the bundler's module graph, which only the check's own in-memory builds produce, so a new package import in workspace source stands for it.
   `test:scripts` is replaced by the script-project selection above.
+
+### Which base, and when it runs
+
+A fix pass names the last passing head as `--base`, so its check covers the commits since then.
+Measured 2026-12-22 in the 10-CPU dev container: a branch's full diff, one core file among its seven, took 2,150 CPU-seconds and 1,010 s, and a one-file fix to it against its last head 45 CPU-seconds and 23 s.
+The base is used through its merge base with HEAD, which is the passing head itself while that head is an ancestor.
+After a rebase it is not: the merge base is where the branch first left `staging`, so the diff holds the whole branch and everything `staging` gained.
+After a merge of `staging`, the diff from the passing head holds what the merge brought in.
+Both cover more than the default base, which gives the branch's own diff, so either is followed by a run on the default.
+
+The run follows the commit and its push, so CI starts without waiting for it.
+An implementer agent does not push: it commits, starts the run in the background and ends its turn, its caller pushes on that report, and the harness resumes the implementer with the result.
+
+### The cores figure
+
+Each line of the closing summary gives the average cores in use while that step ran, from the container's own CPU accounting (`scripts/cores-in-use.mjs`), so a timeout can be read against contention.
+Reading it at each end of the step adds no wait.
+The load average counts the whole virtual machine: on 2026-12-22 it read 20 while the container was idle.
 
 ### What selection misses, and what catches it
 

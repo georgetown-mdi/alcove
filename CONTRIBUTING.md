@@ -221,7 +221,7 @@ not add one. Rationale and what the report covers: [docs/TESTING.md](docs/TESTIN
 - **Markdown**: an existing file keeps the wrap style it has, soft or hard, and is never reflowed; a new file uses semantic line breaks, starting each sentence or clause on its own line. Single space after periods, ASCII punctuation (`-` not em-dash, `->` not arrow character).
 - **Capital-letter emphasis**: words set in capitals for emphasis come out of code comments and user docs as each file is touched. Agent-only rule text (`CLAUDE.md` and the files under `.claude/`) keeps them, where they mark the few lines an agent must not miss.
 
-Linting, formatting, and the repository's guard checks are enforced by CI. Run them locally before pushing:
+Linting, formatting, and the repository's guard checks are enforced by CI. To run them locally:
 
 ```sh
 npm run check:changed        # what the diff reaches; CI runs everything
@@ -232,7 +232,7 @@ npm run check:all            # the repo-wide guards, driven from one list
 npm run check:all -- --list  # what each covers, and what it does not run
 ```
 
-Before pushing, run `npm run check:changed` once, after the last edit and after the tests for your change pass. It diffs against the merge base with `origin/staging` (`npm run check:changed -- --base <ref>` names another), formats, lints and typechecks what changed, and runs the unit tests and the `check:all` checks the diff reaches, naming what it skips; `--plan` prints that and runs nothing. CI runs every check and suite on the pull request. Run the repo-wide commands after it in the block when you need the whole picture; each reads the whole repository, and several agents running them at once on one machine slow every one of them. While working, check only what you changed: `npx eslint <paths>`, `npx tsc -p <workspace>/tsconfig.json --noEmit`, and `npx vitest run <file>` for the test files you touched.
+Once the tests for your change pass, commit, push to a draft pull request, and run `npm run check:changed` once while CI runs. It diffs against the merge base with `origin/staging`, formats, lints and typechecks what changed, and runs the unit tests and the `check:all` checks the diff reaches, naming what it skips; `--plan` prints that and runs nothing. For a fix to a branch that has passed, run `npm run check:changed -- --base <last passing head>`, the newest commit whose CI passed or whose own `check:changed` passed; after a rebase or a merge of `staging`, keep the default base. CI runs every check and suite on the pull request, so an agent never runs `check:all`. Run the repo-wide commands after it in the block when you need the whole picture; each reads the whole repository, and several agents running them at once on one machine slow every one of them. While working, check only what you changed: `npx eslint <paths>`, `npx tsc -p <workspace>/tsconfig.json --noEmit`, and `npx vitest run <file>` for the test files you touched.
 
 `check:all` drives its checks from one list in [`scripts/run-checks.mjs`](scripts/run-checks.mjs), which also states which checks it does not run and why -- the production dependency audit needs the npm registry, and the rest need a token, a release tag, CI's own install, or minutes the merge path does not have. It runs past a failing check, so one red result does not hide the rest.
 

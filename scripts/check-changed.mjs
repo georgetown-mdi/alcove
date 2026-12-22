@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// `npm run check:changed [-- [--base <ref>] [--plan]]`: the local pre-push
-// run, over what a diff reaches. The diff is the merge base of <ref> (default
+// `npm run check:changed [-- [--base <ref>] [--plan]]`: the local run
+// over what a diff reaches. The diff is the merge base of <ref> (default
 // origin/staging) and HEAD against the working tree, plus untracked files. In
-// order it rebuilds a changed built package, formats, lints and typechecks the
-// changed files and the tsc projects owning them (each with a cache under
+// order it rebuilds a changed built package whose dist is older than its
+// sources, formats, lints and typechecks the changed files and the tsc projects owning them (each with a cache under
 // node_modules/.cache/check-changed), runs the check:all checks the diff
 // reaches, and runs `vitest related` in each workspace the diff reaches and in
 // the root script projects, with the test files the selection rules add.
@@ -32,7 +32,11 @@ import {
   mergeBase,
   untrackedPaths,
 } from "./lib/changedPaths.mjs";
-import { BUILT_PACKAGES, distEntries } from "./lib/distFreshness.mjs";
+import {
+  BUILT_PACKAGES,
+  describeDistStaleness,
+  distEntries,
+} from "./lib/distFreshness.mjs";
 import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
@@ -188,6 +192,26 @@ function nameTokens(text) {
 }
 
 /**
+ * What the selection reads of the built package `pkg`, an entry of
+ * `BUILT_PACKAGES`, its paths relative to `root`. `fresh` is whether its dist
+ * is at least as new as its sources.
+ */
+export function builtPackageFacts(root, pkg) {
+  const dir = posix.relative(
+    root.split("\\").join("/"),
+    pkg.dir.split("\\").join("/").replace(/\/$/, ""),
+  );
+  return {
+    name: pkg.name,
+    dir,
+    sources: pkg.sources.map((source) => `${dir}/${source}`),
+    buildCommand: pkg.buildCommand.split(" "),
+    distEntries: distEntries(pkg.dir).map((entry) => `${dir}/${entry}`),
+    fresh: describeDistStaleness(pkg) === null,
+  };
+}
+
+/**
  * The facts the selection reads, derived from the repository: its files, the
  * workspaces and what each consumes, the unit and script test projects, the
  * tsc projects `npm run typecheck` runs, the built packages, the eslint
@@ -277,19 +301,9 @@ export async function repositoryFacts(root = repositoryRoot()) {
     return { name: tsconfig, dir: posix.dirname(tsconfig), command };
   });
 
-  const builtPackages = BUILT_PACKAGES.map((pkg) => {
-    const dir = posix.relative(
-      root.split("\\").join("/"),
-      pkg.dir.split("\\").join("/").replace(/\/$/, ""),
-    );
-    return {
-      name: pkg.name,
-      dir,
-      sources: pkg.sources.map((source) => `${dir}/${source}`),
-      buildCommand: pkg.buildCommand.split(" "),
-      distEntries: distEntries(pkg.dir).map((entry) => `${dir}/${entry}`),
-    };
-  });
+  const builtPackages = BUILT_PACKAGES.map((pkg) =>
+    builtPackageFacts(root, pkg),
+  );
 
   const scriptFileOf = (script) =>
     /\bnode\b.*?\s(scripts\/\S+\.mjs)/.exec(scripts[script] ?? "")?.[1];
@@ -395,6 +409,7 @@ export function planChecks(change, facts) {
   const plan = {
     paths,
     builds: [],
+    freshBuilds: [],
     format: null,
     lint: null,
     typecheck: { run: [], skipped: [] },
@@ -445,16 +460,20 @@ export function planChecks(change, facts) {
   }
 
   // Builds.
-  // A lockfile change rebuilds every built package: a bundle inlines the
-  // third-party packages it imports.
-  const rebuilt = facts.builtPackages.filter(
+  // A lockfile change rebuilds every built package, fresh or not: a bundle
+  // inlines the third-party packages it imports, which `fresh` does not read.
+  const changedBuilt = facts.builtPackages.filter(
     (pkg) =>
       lockfile ||
       paths.some((path) =>
         pkg.sources.some((source) => path === source || under(path, source)),
       ),
   );
-  for (const pkg of rebuilt) {
+  for (const pkg of changedBuilt) {
+    if (pkg.fresh && !lockfile) {
+      plan.freshBuilds.push(pkg.name);
+      continue;
+    }
     const source = lockfile
       ? LOCKFILE
       : paths.find((path) =>
@@ -466,7 +485,7 @@ export function planChecks(change, facts) {
       reason: `${source} changed`,
     });
   }
-  const distArgs = rebuilt.flatMap((pkg) => pkg.distEntries);
+  const distArgs = changedBuilt.flatMap((pkg) => pkg.distEntries);
 
   // Format and lint.
   const wholeTree = (trigger) =>
@@ -768,7 +787,9 @@ export function formatPlan(plan, source) {
   const skipped = [];
   for (const build of plan.builds)
     run.push(`build      ${build.name}: ${build.reason}`);
-  if (plan.builds.length === 0)
+  for (const name of plan.freshBuilds)
+    skipped.push(`build      ${name}: its dist is newer than its sources`);
+  if (plan.builds.length + plan.freshBuilds.length === 0)
     skipped.push("build      no built package's source changed");
   for (const [tool, step] of [
     ["format", plan.format],
@@ -928,7 +949,8 @@ Formats, lints and typechecks what changed since the merge base of <ref>
 (default ${DEFAULT_BASE}) and HEAD, uncommitted and untracked work included,
 then runs the repo checks and the unit tests the change reaches.
 
-  --base <ref>  diff against the merge base with <ref>
+  --base <ref>  diff against the merge base with <ref>; a fix pass names the
+                last head that passed, unless the branch was rebased since
   --plan        print what would run and why, and run nothing`;
 
 /** Parses the arguments; returns `{base, planOnly}` or `{error}`. */

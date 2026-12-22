@@ -1,7 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { beforeAll, describe, expect, it } from "vitest";
@@ -12,6 +18,7 @@ import {
   CHECK_INPUTS,
   REPLACED_CHECKS,
   addedPackageImports,
+  builtPackageFacts,
   consumersOf,
   formatPlan,
   importClosure,
@@ -171,6 +178,7 @@ function facts(texts = TEXTS) {
         sources: ["packages/lib/src", "packages/lib/rollup.config.ts"],
         buildCommand: ["npm", "run", "build", "-w", "packages/lib"],
         distEntries: ["packages/lib/dist/lib.js"],
+        fresh: false,
       },
     ],
     eslintConfigs: ["eslint.config.mjs", "eslint.rules.mjs"],
@@ -303,6 +311,61 @@ describe("the built packages", () => {
     expect(result.tests.skipped.map((entry) => entry.project)).toEqual([
       "apps/cli",
     ]);
+  });
+
+  it("skip the rebuild when the dist is newer than the sources, and rebuild a stale or missing one", () => {
+    const root = mkdtempSync(join(tmpdir(), "check-changed-dist-"));
+    try {
+      const at = (path, day) => {
+        const file = join(root, "packages/lib", path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, "{}");
+        const time = new Date(`2026-01-0${day}T00:00:00Z`);
+        utimesSync(file, time, time);
+      };
+      const planned = (paths) =>
+        planChecks(
+          { paths },
+          {
+            ...facts(),
+            builtPackages: [
+              builtPackageFacts(root, {
+                name: "@fixture/lib",
+                dir: join(root, "packages/lib"),
+                sources: ["src"],
+                buildCommand: "npm run build -w packages/lib",
+              }),
+            ],
+          },
+        );
+      const source = ["packages/lib/src/a.ts"];
+      at("src/a.ts", 1);
+      at("package.json", 1);
+      writeFileSync(
+        join(root, "packages/lib/package.json"),
+        JSON.stringify({ exports: { ".": "./dist/lib.js" } }),
+      );
+      expect(planned(source).builds).toHaveLength(1);
+
+      at("dist/lib.js", 2);
+      const fresh = planned(source);
+      expect(fresh.builds).toEqual([]);
+      expect(formatPlan(fresh, "fixture")).toContain(
+        "@fixture/lib: its dist is newer than its sources",
+      );
+      expect(testRun(fresh, "apps/web").files).toContain(
+        "packages/lib/dist/lib.js",
+      );
+      expect(planned(["package-lock.json"]).builds).toHaveLength(1);
+
+      at("src/a.ts", 3);
+      const stale = planned(source);
+      expect(stale.builds.map((build) => build.command.join(" "))).toEqual([
+        "npm run build -w packages/lib",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("do not rebuild for a file outside the build's sources, and reach no consumer for a non-module", () => {

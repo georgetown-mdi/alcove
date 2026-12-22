@@ -268,9 +268,8 @@ there is the one the brief describes.
   with the small edits written out inside the same brief.
 - The brief ends by ordering the verification and the commit: build core
   (`npm run build -w packages/core`) if the fix touched it, then the tests
-  covering what the fix changed, then the pre-push checks `CLAUDE.md`,
-  Writing, tooling and commits, names, once, for what the fix changed, then a
-  commit to the branch -- never staging or main -- following
+  covering what the fix changed, then a commit to the branch -- never staging
+  or main -- following
   `CONTRIBUTING.md`, Commit Messages (no markdown, no top-level lists, no
   self-attribution). The integration tiers are left to CI, which reruns when
   the session pushes the fix. Report what the spawn ran and what it reported.

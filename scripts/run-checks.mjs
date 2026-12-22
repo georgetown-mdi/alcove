@@ -20,10 +20,11 @@
 
 import { spawn } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
-import { availableParallelism, loadavg } from "node:os";
+import { availableParallelism } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { coresBetween, readCpuTime } from "./cores-in-use.mjs";
 import { BUILD_OUTPUT } from "./lib/hostedBuild.mjs";
 
 /** A check that runs alone: see `group` on CHECKS. */
@@ -377,7 +378,7 @@ export const OUT_OF_CHECK_ALL = [
     script: "check:changed",
     expiresOn: "2027-06-30",
     reason:
-      "The local pre-push run over what a diff reaches, which runs the checks on this list that the diff reaches itself; CI runs the whole list.",
+      "The local run over what a diff reaches, which runs the checks on this list that the diff reaches itself; CI runs the whole list.",
   },
   {
     script: "check:pr-checklist",
@@ -437,13 +438,6 @@ export function rootScripts(root = repositoryRoot()) {
     .scripts;
 }
 
-/**
- * The one-minute load average, or null on Windows, where Node reports zero.
- */
-export function oneMinuteLoad() {
-  return process.platform === "win32" ? null : loadavg()[0];
-}
-
 // A working value: the CI runner has four CPUs, and test:scripts, in the pool,
 // spreads over vitest workers of its own.
 const POOL_CEILING = 4;
@@ -454,8 +448,8 @@ export function poolSize(cpuCount = availableParallelism()) {
 }
 
 /**
- * Runs one check and resolves with how it went and the one-minute load average
- * when it started. Its output is written through as it comes, or with `buffer`
+ * Runs one check and resolves with how it went and the average cores in use
+ * while it ran (cores-in-use.mjs), the check's own included. Its output is written through as it comes, or with `buffer`
  * collected into `output` in arrival order, stdout and stderr together. A
  * command that cannot be started fails the check with the reason in `output`.
  * `onStart`, when given, is called once the command is running with a handle
@@ -463,7 +457,7 @@ export function poolSize(cpuCount = availableParallelism()) {
  *
  */
 export function runCheck(check, root, { buffer = false, onStart } = {}) {
-  const load = oneMinuteLoad();
+  const cpuAtStart = readCpuTime();
   const startedAt = Date.now();
   const [file, ...args] = check.command ?? ["npm", "run", check.script];
   return new Promise((settle) => {
@@ -476,7 +470,7 @@ export function runCheck(check, root, { buffer = false, onStart } = {}) {
         script: check.script,
         ok,
         seconds: (Date.now() - startedAt) / 1000,
-        load,
+        cores: coresBetween(cpuAtStart, readCpuTime()),
         output: Buffer.concat(chunks).toString("utf8"),
       });
     };
@@ -614,9 +608,8 @@ export async function runAll(
 }
 
 /**
- * Formats the closing summary: one line per check with the one-minute load
- * average it started under, then the failures. `cpuCount` puts the load in
- * scale; `wallSeconds`, when given, states how long the whole run took.
+ * Formats the closing summary: one line per check with the average cores in
+ * use while it ran, then the failures. `cpuCount` puts that figure in scale; `wallSeconds`, when given, states how long the whole run took.
  *
  */
 export function summarize(
@@ -625,16 +618,16 @@ export function summarize(
   wallSeconds,
 ) {
   const width = Math.max(...results.map((result) => result.script.length));
-  const loadText = (load) =>
-    typeof load === "number" ? `load ${load.toFixed(2)}` : "load n/a";
+  const coresText = (cores) =>
+    typeof cores === "number" ? `cores ${cores.toFixed(1)}` : "cores n/a";
   const lines = results.map(
     (result) =>
-      `  ${result.ok ? "pass" : "FAIL"}  ${result.script.padEnd(width)}  ${`${result.seconds.toFixed(1)}s`.padStart(7)}  ${loadText(result.load)}`,
+      `  ${result.ok ? "pass" : "FAIL"}  ${result.script.padEnd(width)}  ${`${result.seconds.toFixed(1)}s`.padStart(7)}  ${coresText(result.cores)}`,
   );
   const total = results.reduce((sum, result) => sum + result.seconds, 0);
   const failed = results.filter((result) => !result.ok);
   lines.push(
-    `\n${results.length - failed.length} of ${results.length} checks passed in ${total.toFixed(1)}s, on ${cpuCount} CPUs; each load is the one-minute load average when the check started.`,
+    `\n${results.length - failed.length} of ${results.length} checks passed in ${total.toFixed(1)}s, on ${cpuCount} CPUs; each cores figure is the average this container used while the check ran (the whole machine, where there is no cgroup v2).`,
   );
   if (typeof wallSeconds === "number") {
     lines.push(
