@@ -76,7 +76,7 @@ export const PROBE_CHECK_IDS = [
 const PROBE_CHECK_NAMES: Record<(typeof PROBE_CHECK_IDS)[number], string> = {
   name_resolution: "finding the server by name",
   tcp_445: "reaching the server on port 445",
-  smbclient_available: "finding smbclient in this image",
+  smbclient_available: "finding smbclient where these checks are running",
   authentication: "signing in to the server",
   share_open: "opening the share",
   subdirectory: "opening the folder inside the share",
@@ -290,6 +290,16 @@ function shareArgs(
     "-c",
     command,
   ];
+}
+
+/**
+ * The share and exchange folder as the Windows path `alcove doctor mount`
+ * takes, quoted when a part holds a space.
+ */
+function uncPath(input: SmbProbeInput): string {
+  const folders = input.subdirectory.split(/[\\/]+/).filter((p) => p !== "");
+  const path = `\\\\${[input.server, input.share, ...folders].join("\\")}`;
+  return /\s/.test(path) ? `"${path}"` : path;
 }
 
 /** Arguments for the share-list run that answers the authentication question. */
@@ -616,9 +626,10 @@ export async function runProbe(
         fail(
           "name_resolution",
           `cannot resolve '${input.server}'.`,
-          "this container runs its own resolver. It does not inherit Windows' " +
-            "DNS suffix search list and has no NetBIOS name resolution, so a " +
-            "short server name that works in File Explorer often fails here.",
+          "this machine looks names up with its own resolver, which may not " +
+            "use Windows' DNS suffix search list and has no NetBIOS name " +
+            "resolution, so a short server name that works in File Explorer " +
+            "can fail here.",
           `on Windows, run Resolve-DnsName ${input.server} and use the full ` +
             "name or the address it prints. See " +
             windowsTroubleshootingSection(
@@ -636,11 +647,11 @@ export async function runProbe(
       fail(
         "tcp_445",
         `cannot reach ${input.server}:${SMB_PORT}.`,
-        "this container reaches the network through its runtime's address " +
-          "translation, so to the file server it looks like a different " +
-          "machine than Windows does. A VPN that routes only the Windows side, " +
-          "a host firewall rule, or a server-side address restriction blocks it " +
-          "while File Explorer keeps working.",
+        "this machine may reach the network through address translation, as a " +
+          "container runtime does, so to the file server it can look like a " +
+          "different machine than Windows does. A VPN that routes only the " +
+          "Windows side, a host firewall rule, or a server-side address " +
+          "restriction blocks it while File Explorer keeps working.",
         "if you are on a VPN, that is the likely cause. See " +
           windowsTroubleshootingSection(
             "The container cannot reach the server",
@@ -662,13 +673,13 @@ export async function runProbe(
       fail(
         "smbclient_available",
         "smbclient is not available where these checks are running.",
-        "these checks need the smbclient the Alcove image carries, and it was " +
+        "these checks need the smbclient the Alcove image has, and it was " +
           "not found. Nothing has been established about the credentials, the " +
           "share, the folder, or write access; the name and reachability " +
           "checks above stand.",
-        "if this machine reaches the share itself, as Windows does in the " +
-          "native install, run `alcove doctor mount \\\\SERVER\\SHARE` " +
-          "on it; otherwise use a current Alcove release and run this again.",
+        "if this is an older Alcove image, use a current release and run this " +
+          "again. If it is a machine that is not the image, run " +
+          `\`alcove doctor mount ${uncPath(input)}\` there instead.`,
         { blocksRun: true },
       ),
     );

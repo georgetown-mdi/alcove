@@ -738,8 +738,53 @@ describe("checks that could not run are fatal, not a verdict", () => {
       ),
     );
     const check = checkById(report, "smbclient_available");
-    expect(check.action).toContain("alcove doctor mount \\\\SERVER\\SHARE");
+    expect(check.action).toContain(
+      "alcove doctor mount \\\\files.example.org\\exchange\\dropbox`",
+    );
+    expect(check.action).toContain("use a current release");
     expect(check.meaning).toContain("Nothing has been established");
+  });
+
+  test("the doctor mount command names the share root when no subdirectory is set", async () => {
+    const report = await runProbe(
+      { ...INPUT, subdirectory: "" },
+      deps((args) =>
+        args.includes("--version")
+          ? { code: null, output: "", spawnErrorCode: "ENOENT" }
+          : healthyReply(args),
+      ),
+    );
+    expect(checkById(report, "smbclient_available").action).toContain(
+      "alcove doctor mount \\\\files.example.org\\exchange`",
+    );
+  });
+
+  test("the doctor mount command joins a nested subdirectory with backslashes and quotes a path with a space", async () => {
+    const report = await runProbe(
+      { ...INPUT, subdirectory: "/drop box/in/" },
+      deps((args) =>
+        args.includes("--version")
+          ? { code: null, output: "", spawnErrorCode: "ENOENT" }
+          : healthyReply(args),
+      ),
+    );
+    expect(checkById(report, "smbclient_available").action).toContain(
+      'alcove doctor mount "\\\\files.example.org\\exchange\\drop box\\in"`',
+    );
+  });
+
+  test("the name and reachability failures and the skipped check say nothing about a container", async () => {
+    const unresolved = await runProbe(
+      INPUT,
+      deps(healthyReply, { lookupHost: () => Promise.resolve(undefined) }),
+    );
+    const unreachable = await runProbe(
+      INPUT,
+      deps(healthyReply, { connectTcp: () => Promise.resolve(false) }),
+    );
+    const text = JSON.stringify([unresolved, unreachable]);
+    expect(text).not.toMatch(/this container|this image/);
+    expect(text).toContain("finding smbclient where these checks are running");
   });
 
   test("an unresolvable name stops before smbclient is invoked at all", async () => {
