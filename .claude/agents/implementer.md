@@ -28,12 +28,16 @@ caller, and treat a later message from the caller as new input.
   and builds core. Once the tree holds a commit or an edit the script leaves the
   base alone and only reports it, so moving the work onto `origin/staging` is then
   yours to do by hand.
-- Keep scratch and probe files -- measurement files, repro probes, one-off
-  scripts, build-output experiments -- in `/tmp`, never in the working tree,
-  whether it is a fresh worktree or one handed to you already holding a
-  branch's work: an untracked leftover there blocks
-  `require-clean-tree-for-review.mjs` on the branch's next review round.
-  Anything the change itself needs belongs in the commit.
+- Keep scratch -- measurement files, repro probes, one-off scripts,
+  build-output experiments -- in `/tmp`, never in any working tree: an untracked
+  leftover there blocks `require-clean-tree-for-review.mjs` on the branch's next
+  review round. Anything the change itself needs belongs in the commit.
+- Before you commit a fix, check the same rule in the changed function's other
+  branches and in the words and docs that state it: #3350 fixed who the 4003 and
+  4004 remedies ask, but not the 1011 remedy.
+- A change that keeps two lists in agreement across packages has a test of every
+  entry in its first commit: #3350's came after its second review round and found
+  26 disagreements.
 - Never set work aside with `git stash` in a worktree: every worktree of the
   clone shares one stash, so a pop can restore another session's work. Use a
   WIP commit.

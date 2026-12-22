@@ -53,6 +53,7 @@ const VERIFIER_SCHEMA = {
           "verification",
           "verificationNote",
           "userVisibleString",
+          "misleadingText",
           "edits",
           "verifyCommand",
         ],
@@ -74,6 +75,11 @@ const VERIFIER_SCHEMA = {
             type: "boolean",
             description:
               "True when the issue touches text a user or operator reads: UI copy, CLI output, an error, warning or log message shown to them, or user documentation.",
+          },
+          misleadingText: {
+            type: "boolean",
+            description:
+              "True when the issue is that a comment, a doc sentence or a name says something that is not so: an inexact or outdated statement, a stale name.",
           },
           edits: {
             type: "array",
@@ -495,7 +501,7 @@ ${docsClause}In a single pass -- no sub-agents, no iteration:
 1. Drop any finding that is not about ${base === null ? `${targetRef}'s own changes` : `the commits ${base}..${targetRef}`} (anything describing the branch's base moving, or staging's progress since the fork) -- discard it, do not even list it as refuted.
 2. Return one cluster per remaining finding, never merging findings; flaggedBy is 1 on every cluster.
 3. Verify each finding's core claim by reading only the specific hunks or files it names -- not the whole diff -- and set verification confirmed/refuted/unverifiable with a one-line verificationNote.
-4. Set userVisibleString on every cluster: true when the issue touches text a user or operator reads -- UI copy, CLI output, an error, warning or log message shown to them, or user documentation -- and false otherwise. Every nit with userVisibleString false is batched with the other such nits into one stated limit that nobody fixes, so judge it on what the text is, not on how much the nit matters.
+4. Set userVisibleString on every cluster: true when the issue touches text a user or operator reads -- UI copy, CLI output, an error, warning or log message shown to them, or user documentation -- and false otherwise. Set misleadingText on every cluster: true when the issue is that a comment, a doc sentence or a name says something that is not so -- an inexact or outdated statement, a stale name -- and false otherwise, text that is accurate but excess or awkward included. Every nit with both false is batched with the other such nits into one stated limit that nobody fixes, so judge each on what the text is, not on how much the nit matters.
 5. For each confirmed finding whose fix is determined -- one edit any careful engineer would make, with no design choice or open question in it -- write the fix as edits, each with the file, oldText copied verbatim from that file at ${targetRef} and long enough to occur exactly once in it, and newText; and write verifyCommand, one shell command scoped to the tree as above that shows the fix took (a test file run, a check script, a grep). When the fix needs a judgment call, and for every refuted or unverifiable cluster, leave edits empty and verifyCommand an empty string. Describe the edits only: do not apply them.
 
 ${requiredKeysClause(VERIFIER_SCHEMA)}`;
@@ -510,9 +516,15 @@ const verified = await agent(verifierPrompt, {
 if (!verified) throw new Error(salvage("The verifier"));
 
 const NIT_BATCH_NAME =
-  "Nits touching no user-visible string, booked as one stated limit";
+  "Nits touching no user-visible string or misleading text, booked as one stated limit";
 
-const coreOf = ({ userVisibleString, edits, verifyCommand, ...core }) => core;
+const coreOf = ({
+  userVisibleString,
+  misleadingText,
+  edits,
+  verifyCommand,
+  ...core
+}) => core;
 
 // A confirmed cluster keeps its fix only when both halves came back: an edit
 // with no command to check it, or a command with nothing to check, is a
@@ -564,7 +576,11 @@ function nitBatch(allNits) {
 const clusters = [];
 const batchedNits = [];
 for (const cluster of verified.clusters) {
-  if (cluster.severity === "nit" && cluster.userVisibleString !== true) {
+  if (
+    cluster.severity === "nit" &&
+    cluster.userVisibleString !== true &&
+    cluster.misleadingText !== true
+  ) {
     batchedNits.push(coreOf(cluster));
   } else {
     clusters.push(withFixShape(cluster));

@@ -155,8 +155,10 @@ user or partner can reach is usually best stated.
 behavior on a user- or partner-reachable surface: an internal naming preference,
 a test-only ergonomic, a support-script nicety, a shape a reviewer would write
 differently. Reach past it -- to a fix, or to any sink that costs a board item --
-only for a finding that reaches such a surface, or one you can say in a line why
-the branch is worse for leaving. Absent that line, state it and move on.
+only for a finding that reaches such a surface, for misleading text (a comment,
+doc sentence, or name that says what is not so), which a later agent follows and
+so is fixed, or for one you can say in a line why the branch is worse for
+leaving. Absent that line, state it and move on.
 
 - **A fix needs no permission.** Where the stated-limit default above lets a
   finding through to a fix, you do not need permission to fix something small
@@ -211,8 +213,11 @@ the branch is worse for leaving. Absent that line, state it and move on.
 - **Autonomy boundary.** Decide implementation details yourself. STOP and ask the
   owner or PM before a fix that reaches beyond this change: public API / CLI /
   config-schema, protocol or wire format, security-relevant behavior, a
-  dependency, a shared convention, or the branch's scope. Ask in prose with the
-  options and a recommendation; do NOT use the question tool.
+  dependency, a shared convention, or the branch's scope. A fix pass that finds
+  the branch further from done than its brief assumed is such a case: the brief
+  has the implementer report that, and you ask before the pass grows. A #3350
+  fix pass emptied a 26-answer exception list without asking. Ask in prose with
+  the options and a recommendation; do NOT use the question tool.
 - **Leave it** only when it is truly out of scope for this branch, not worth
   the change, or best taken as a limit per the four dispositions above
   -- narrowed, where the brief writes the limits line into the governing
@@ -243,18 +248,17 @@ there is the one the brief describes.
   <command>` or `git -C <TREE> <args>`, once per command. A single leading `cd`
   does not scope the commands after it, and `block-worktree-cd.mjs` refuses a
   `cd <TREE> && <command>` form.
-- **Direct the implementer's scratch to `/tmp`.** Every fix brief tells the
-  implementer that its own scratch -- measurement files, repro probes, one-off
-  scripts, build-output experiments -- goes to `/tmp`, never inside the branch
-  worktree: an untracked leftover there blocks
-  `require-clean-tree-for-review.mjs` on the branch's next round.
+- **Direct the implementer's scratch to `/tmp`**, never the branch worktree
+  (`.claude/agents/implementer.md`, Discipline).
 - **A small fix travels as its exact edit.** For a fix under roughly 20 lines,
   the brief contains the edit itself -- the file, the old text, the new text, and
-  the test to run -- and the spawn is a `haiku` implementer applying it. Writing
-  the edit out is the cheap path: the reading and the judgment already happened
-  here, and re-deriving them is what a full spawn would charge for. Dispatching
-  it rather than making it inline buys something else on a security surface: the
-  fresh hands keep reviewer independence intact.
+  the test to run -- and the spawn is a `haiku` implementer applying it. Its
+  sibling sweep (`.claude/agents/implementer.md`, Discipline) is yours, done
+  before you write the edits. Writing the edit out is the cheap path: the
+  reading and the judgment already happened here, and re-deriving them is what
+  a full spawn would charge for. Dispatching it rather than making it inline buys
+  something else on a security surface: the fresh hands keep reviewer
+  independence intact.
 - **A larger fix travels as a task.** Above that, the brief states the findings,
   the constraint, and the verification, and the spawn is an implementer on the
   tier `.claude/orchestration/ruleset.md`, Models and spawns, sets for that
