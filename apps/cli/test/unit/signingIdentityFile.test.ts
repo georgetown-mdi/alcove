@@ -13,6 +13,7 @@ import {
   getLogger,
   sanitizeErrorForDisplay,
 } from "@alcove/core";
+import type { SigningIdentity } from "@alcove/core";
 import { nextStepBeneathFailure } from "../../src/util/exit";
 import * as signingIdentityFile from "../../src/signingIdentityFile";
 import {
@@ -21,6 +22,7 @@ import {
   identityFormatNumber,
   loadSigningCertificate,
   loadSigningIdentity,
+  readableBoundLabel,
   saveSigningIdentity,
 } from "../../src/signingIdentityFile";
 import { pathAsShellWord } from "../platformPaths";
@@ -119,8 +121,7 @@ test("a v1 file holding a v2 certificate is refused by both loaders", async () =
         `and this version of Alcove could not move it to version ${SIGNING_IDENTITY_V2_VERSION}: ` +
         `its certificate is not an ${SIGNING_CERTIFICATE_VERSION} certificate. ` +
         `The file was not changed. Replace it with the command below, with NAME the identity your agreed terms ` +
-        `name (linkage_terms.identity); give --config-file for a configuration that holds ` +
-        `it in place of --identity. The replacement is a new identity: a new key with a new ` +
+        `name (linkage_terms.identity). The replacement is a new identity: a new key with a new ` +
         `fingerprint, which every partner who pinned the old one refuses until they trust the ` +
         `new one on their side, from their refusal of it.`,
     );
@@ -239,8 +240,7 @@ test.each([
     commandBelow: true,
     remedy:
       "Replace it with the command below, with NAME the identity your " +
-      "agreed terms name (linkage_terms.identity); give --config-file for a configuration that " +
-      "holds it in place of --identity. The replacement is a new identity: a " +
+      "agreed terms name (linkage_terms.identity). The replacement is a new identity: a " +
       "new key with a new fingerprint, which every partner who pinned the old " +
       "one refuses until they trust the new one on their side, from their " +
       "refusal of it.",
@@ -565,3 +565,74 @@ test.each([
     }
   },
 );
+
+// Every identity file format Alcove has written keeps the bound name at
+// `certificate.identity`: the two this version reads, and the development
+// formats before the 0.9.0-beta.1 reset, whose version strings stand in here
+// on a document of the current shape.
+test.each([
+  { format: "v1", version: SIGNING_IDENTITY_VERSION, dual: false },
+  { format: "v2", version: SIGNING_IDENTITY_V2_VERSION, dual: false },
+  { format: "v2", version: SIGNING_IDENTITY_V2_VERSION, dual: true },
+  {
+    format: "v1",
+    version: "psilink-signing-identity/v2",
+    certificateVersion: "psilink-signing-cert/v2",
+    dual: false,
+  },
+  {
+    format: "v1",
+    version: "alcove-signing-identity/v3",
+    certificateVersion: "alcove-signing-cert/v3",
+    dual: false,
+  },
+] as const)(
+  "readableBoundLabel reads the name a $version identity file is bound to (dual: $dual)",
+  async ({ format, version, dual, ...rest }) => {
+    const label = "Party A, Agency A";
+    const mlDsa87 = { verifies: async () => true, signs: async () => dual };
+    const id: SigningIdentity =
+      format === "v2"
+        ? await generateSigningIdentity(label, { format, mlDsa87 })
+        : await generateSigningIdentity(label);
+    const certificateVersion =
+      "certificateVersion" in rest ? rest.certificateVersion : undefined;
+    const idPath = path.join(dir, "id.json");
+    fs.writeFileSync(
+      idPath,
+      JSON.stringify({
+        ...id,
+        version,
+        certificate: {
+          ...id.certificate,
+          ...(certificateVersion !== undefined && {
+            version: certificateVersion,
+          }),
+        },
+      }),
+      { mode: 0o600 },
+    );
+    expect(readableBoundLabel(idPath)).toBe("Party A, Agency A");
+  },
+);
+
+test.each([
+  { name: "no file", content: undefined },
+  { name: "a file that is not JSON", content: "{ not json" },
+  { name: "a document that is not an object", content: "[]" },
+  { name: "no certificate", content: '{"version":"x"}' },
+  { name: "a certificate with no name", content: '{"certificate":{}}' },
+  {
+    name: "a name that is not text",
+    content: '{"certificate":{"identity":7}}',
+  },
+  { name: "an empty name", content: '{"certificate":{"identity":""}}' },
+  {
+    name: "a name linkage terms cannot state",
+    content: '{"certificate":{"identity":"Party\\u0007A"}}',
+  },
+])("readableBoundLabel reads no name from $name", ({ content }) => {
+  const idPath = path.join(dir, "id.json");
+  if (content !== undefined) fs.writeFileSync(idPath, content);
+  expect(readableBoundLabel(idPath)).toBeUndefined();
+});

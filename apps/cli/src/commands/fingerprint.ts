@@ -23,8 +23,6 @@ import {
   redactAndDisplayPartyIdentity,
   redactAndRenderOperatorSuppliedText,
   RUNTIME_ML_DSA_87_SUPPORT,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
   serializeCertificate,
   serializeSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
@@ -62,11 +60,13 @@ import { parseSensitiveJson } from "../sensitiveFile";
 import { declarePositionals } from "../util/positionals";
 import { warnOnIdentityDivergence } from "../signingIdentityDivergence";
 import {
+  FORCE_MAKES_A_NEW_KEY,
   IdentityFormatVersionError,
-  READ_IDENTITY_VERSIONS_TEXT,
   loadSigningIdentity,
   loadSigningIdentityFile,
+  readableBoundLabel,
   saveSigningIdentity,
+  signingIdentityRefusalReason,
 } from "../signingIdentityFile";
 import type { LoadedSigningIdentityFile } from "../signingIdentityFile";
 import {
@@ -82,7 +82,7 @@ import {
   warnOfSigningIdentityLocation,
 } from "../signingIdentityLocation";
 import type { SigningIdentityLocation } from "../signingIdentityLocation";
-import { runOrExit, withCommandsToCopyBeneath } from "../util/exit";
+import { runOrExit } from "../util/exit";
 import { parseOrExit, singleValue } from "../util/flags";
 import { configureLogging, logLevelFlag } from "../util/logging";
 
@@ -327,6 +327,37 @@ const UPGRADE_LABEL_REMEDY =
   "fingerprint --force --identity NAME' instead, which every partner must " +
   "pin again.";
 
+/** Why the identity file a `--force` run replaces did not load, as `err` says. */
+function whyNotLoaded(err: unknown): string {
+  if (err instanceof IdentityFormatVersionError)
+    return `${err.age === "newer" ? "a newer" : "an older"} version of Alcove wrote it`;
+  switch (signingIdentityRefusalReason(err)) {
+    case "unreadable":
+      return "it could not be read";
+    case "unmovable":
+      return "it is in an older format this version cannot use";
+    case "unsignable":
+      return "its ML-DSA-87 key cannot sign here";
+    default:
+      return "it is not a signing identity this version can read";
+  }
+}
+
+/**
+ * The refusal of a `--force` run over an identity file that did not load
+ * (`err`), where no name is available to bind the new key to.
+ */
+function cannotReplaceUnnamedError(
+  identityPath: string,
+  err: unknown,
+): UsageError {
+  return usageErrorNamingPath(
+    messageWithOperatorText`Cannot replace the signing identity at ${operatorSuppliedText(
+      identityPath,
+    )}: ${whyNotLoaded(err)}, and it states no name this command can use. Nothing was changed. Run again with --force --identity "Name, Organization, contact".`,
+  );
+}
+
 /** The signing-identity action taken by {@link resolveSigningIdentity}. */
 export type SigningIdentityAction = "Created" | "Regenerated" | "Loaded";
 
@@ -360,14 +391,17 @@ export interface ResolveSigningIdentityInput {
  * identity at `identityPath`; if absent (or `force`), generates and persists a
  * new v2 one, dual where this runtime signs with ML-DSA-87 and ECDSA-only where
  * not. A `--force` regeneration of an existing identity re-keys it under the
- * same bound identity unless `--identity` overrides. Every path warns and
- * proceeds when the identity it resolves differs from `configIdentity`, a
- * created binding and a loaded one alike (see {@link
- * warnOnIdentityDivergence}). Returns the identity and the action taken; never
- * auto-creates at any path other than this one.
+ * same bound identity unless `--identity` overrides; one that does not load,
+ * under the name {@link readableBoundLabel} reads from it, else
+ * `configIdentity`, and with a warning that the key is new before it is
+ * replaced (`newKeyWarned`). Every path warns and proceeds when the identity
+ * it resolves differs from `configIdentity`, a created binding and a loaded
+ * one alike (see {@link warnOnIdentityDivergence}). Returns the identity and
+ * the action taken; never auto-creates at any path other than this one.
  *
- * @throws {UsageError} if no identity is available to bind a new key, or if the
- *   one available fails {@link assertBindableIdentity}.
+ * @throws {UsageError} if no identity is available to bind a new key, before
+ *   a replacement is announced or a file is written, or if the one available fails
+ *   {@link assertBindableIdentity}.
  * @internal exported for testing
  */
 export async function resolveSigningIdentity(
@@ -375,6 +409,7 @@ export async function resolveSigningIdentity(
 ): Promise<{
   identity: SigningIdentity;
   action: SigningIdentityAction;
+  newKeyWarned?: true;
 }> {
   const mlDsa87 = input.mlDsa87 ?? RUNTIME_ML_DSA_87_SUPPORT;
   const warnIfDivergent = (identity: SigningIdentity): void => {
@@ -385,12 +420,10 @@ export async function resolveSigningIdentity(
     );
   };
 
-  // A file that exists but is unreadable (malformed/inconsistent) normally
-  // shows up as an error. With --force the user has explicitly asked to
-  // regenerate, so an unreadable existing file is treated as a file to replace
-  // rather than a blocker -- this makes --force a genuine recovery path.
+  // With --force, a file that does not load is replaced rather than refused,
+  // under the name its certificate states where that can be read.
   let existing: SigningIdentity | undefined;
-  let replacingUnreadable = false;
+  let unloadable: { error: unknown } | undefined;
   try {
     existing =
       input.onDisk !== undefined
@@ -402,24 +435,7 @@ export async function resolveSigningIdentity(
           );
   } catch (err) {
     if (!input.force) throw err;
-    // The operator asked for this --force run, so the refusal's remedy is not
-    // repeated.
-    input.log.info(
-      `the existing signing identity at ${redactAndRenderOperatorSuppliedText(
-        operatorSuppliedText(input.identityPath),
-      )} ` +
-        (err instanceof IdentityFormatVersionError
-          ? `was written by ${err.age === "newer" ? "a newer" : "an older"} ` +
-            "version of Alcove (its format is " +
-            `${sanitizeForDisplay(err.foundVersion)}, and this version ` +
-            `reads ${READ_IDENTITY_VERSIONS_TEXT}); --force replaces it.`
-          : withCommandsToCopyBeneath(
-              `could not be read (${sanitizeErrorForDisplay(err)}); --force ` +
-                "regenerates it.",
-              err,
-            )),
-    );
-    replacingUnreadable = true;
+    unloadable = { error: err };
   }
 
   if (existing !== undefined && !input.force) {
@@ -454,15 +470,26 @@ export async function resolveSigningIdentity(
     input.identityArg ??
     (existing !== undefined
       ? existing.certificate.identity
-      : input.configIdentity);
-  if (identityString === undefined || identityString.length === 0)
+      : ((unloadable !== undefined
+          ? readableBoundLabel(input.identityPath)
+          : undefined) ?? input.configIdentity));
+  if (identityString === undefined || identityString.length === 0) {
+    if (unloadable !== undefined)
+      throw cannotReplaceUnnamedError(input.identityPath, unloadable.error);
     throw new UsageError(
       "no identity available to create a signing identity; pass " +
         '--identity "Name, Organization, contact" or set ' +
         "linkage_terms.identity in the config",
     );
+  }
   assertBindableIdentity(identityString);
   assertIdentityPathCanBeWritten(input.identityPath);
+  if (unloadable !== undefined)
+    input.log.warn(
+      `Replacing the signing identity at ${redactAndRenderOperatorSuppliedText(
+        operatorSuppliedText(input.identityPath),
+      )}: ${whyNotLoaded(unloadable.error)}. ${FORCE_MAKES_A_NEW_KEY}`,
+    );
   if (input.ownerOnlyFolder !== undefined)
     fs.mkdirSync(input.ownerOnlyFolder, { recursive: true, mode: 0o700 });
   const identity = await generateSigningIdentity(identityString, {
@@ -474,7 +501,7 @@ export async function resolveSigningIdentity(
   // concurrent invocations cannot both generate and silently overwrite each
   // other. A --force regenerate (over a valid OR an unreadable file) is an
   // overwrite by design.
-  if (existing === undefined && !replacingUnreadable) {
+  if (existing === undefined && unloadable === undefined) {
     // First-time creation is an atomic create-if-absent so two concurrent
     // first-time creators cannot both win. Under a race three things can happen:
     // we win (Created); we lose and the winner's file is present (adopt it,
@@ -528,7 +555,11 @@ export async function resolveSigningIdentity(
   );
   saveSigningIdentity(input.identityPath, identity);
   warnIfDivergent(identity);
-  return { identity, action: "Regenerated" };
+  return {
+    identity,
+    action: "Regenerated",
+    ...(unloadable !== undefined && { newKeyWarned: true }),
+  };
 }
 
 /**
@@ -624,6 +655,7 @@ async function report(
   fingerprint: string,
   mlDsa87: MlDsa87Support,
   json: boolean,
+  newKeyWarned: boolean,
 ): Promise<void> {
   const cert = identity.certificate;
   const where = isDefaultLocation(location)
@@ -643,7 +675,7 @@ async function report(
   // The regeneration warning goes through the logger, not an ungated stderr
   // write: it obeys --log-level and --log-file like every other warning, and
   // leaves stdout holding only the value a caller captures.
-  if (action === "Regenerated")
+  if (action === "Regenerated" && !newKeyWarned)
     log.warn(
       "This is a new identity with a new fingerprint. A partner who pinned " +
         "the previous one refuses it until they trust this one: their run " +
@@ -1286,7 +1318,7 @@ export async function handler(
         );
       }
 
-      const { identity, action } = await resolveSigningIdentity({
+      const { identity, action, newKeyWarned } = await resolveSigningIdentity({
         identityPath,
         ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
         identityArg,
@@ -1312,7 +1344,16 @@ export async function handler(
           log,
         });
 
-      await report(log, action, location, identity, fingerprint, mlDsa87, json);
+      await report(
+        log,
+        action,
+        location,
+        identity,
+        fingerprint,
+        mlDsa87,
+        json,
+        newKeyWarned === true,
+      );
     });
   } finally {
     closeLogging();
