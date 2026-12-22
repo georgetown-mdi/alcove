@@ -76,7 +76,8 @@ export function psiRoundMemoryNeedBytes(elements: number): number {
 
 /**
  * The heap ceiling the PSI engine runs under, in bytes: what a round over
- * {@link PSI_TARGET_ELEMENTS} a side needs.
+ * {@link PSI_TARGET_ELEMENTS} a side needs. That resident-set figure bounds the
+ * worker's heap because the heap in use is part of the resident set it covers.
  */
 export const PSI_HEAP_CEILING_BYTES =
   psiRoundMemoryNeedBytes(PSI_TARGET_ELEMENTS);
@@ -96,9 +97,6 @@ export const PSI_HEAP_CEILING_MIB = Math.ceil(PSI_HEAP_CEILING_BYTES / 2 ** 20);
  */
 export const IMAGE_HEAP_LIMIT_MIB = 19_075;
 
-/** The V8 flag that sets a heap limit of {@link PSI_HEAP_CEILING_MIB}. */
-export const PSI_HEAP_CEILING_FLAG = `--max-old-space-size=${PSI_HEAP_CEILING_MIB}`;
-
 /**
  * The `--max-old-space-size` value, in MiB, to tell an operator whose heap
  * limit is under `needBytes`: {@link IMAGE_HEAP_LIMIT_MIB}, or more when the
@@ -110,7 +108,9 @@ export function suggestedHeapMiB(needBytes: number): number {
 
 /**
  * Peak V8 heap of the PSI worker per element of a set, in bytes, fitted over
- * measured joiner full rounds, the costlier role.
+ * measured joiner full rounds, the costlier role. Measured on the P-256 suite,
+ * and kept because a native call answers no heap sample, so the P-384 runs give
+ * only a lower bound on heap.
  */
 export const PSI_WORKER_HEAP_BYTES_PER_ELEMENT = 709;
 

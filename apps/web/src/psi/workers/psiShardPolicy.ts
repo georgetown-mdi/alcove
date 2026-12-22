@@ -8,10 +8,11 @@ import { PSI_CHUNK_MAX_ELEMENTS } from "@alcove/core";
 export const BROWSER_PSI_SHARD_CAP = 4;
 
 /**
- * The longest gap measured between two progress reports of one PSI worker of
- * a split operation, in milliseconds an element of the chunk it was masking,
- * rounded up (docs/spec/PROTOCOL.md, "The browser runs its masking across a
- * pool of PSI workers").
+ * The longest gap measured between two progress reports of a split operation,
+ * in milliseconds an element of one worker's chunk, rounded up. The page
+ * measured it on the workers' merged count, so it is a lower bound on a
+ * helper's own gap (docs/spec/PROTOCOL.md, "The browser runs its masking
+ * across a pool of PSI workers").
  */
 export const BROWSER_PSI_REPORT_GAP_MS_PER_ELEMENT = 1.98;
 
