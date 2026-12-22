@@ -10,6 +10,7 @@ import {
   MAX_ERROR_CAUSE_DEPTH,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
+  SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
   singleColumnDelimiterClause,
   summarizeLinkageShortfall,
 } from "@alcove/core";
@@ -17,8 +18,11 @@ import type {
   LinkageTerms,
   LinkageTermsStanding,
   Metadata,
+  SemanticType,
   Standardization,
 } from "@alcove/core";
+
+import { DECLARE_COLUMN_TYPE_DOC_URL } from "../docLinks";
 
 /**
  * Source-specific wording for {@link checkLinkageSatisfiability}. The accept,
@@ -55,6 +59,29 @@ export interface LinkagePreflightMessaging {
    * refusal already gives that same operator. Omitted on the seats whose terms
    * are a document someone authored. */
   keylessRemedyLead?: string;
+}
+
+/**
+ * The remedy for a key over a field whose type no column name gives a column
+ * ({@link SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS}): the same on every seat, since
+ * the type is declared in the exchange's configuration wherever the terms came
+ * from. The field names stand on the detail lines.
+ */
+const DECLARE_COLUMN_TYPE_REMEDY =
+  `No column name gives a column the type ${[
+    ...SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
+  ].join(" or ")}, so declare the column's type in a metadata block of the ` +
+  "exchange's configuration, which then lists every column the exchange " +
+  `uses. See ${DECLARE_COLUMN_TYPE_DOC_URL}.`;
+
+/** `clause` as the start of a sentence. */
+function asSentence(clause: string): string {
+  return clause.charAt(0).toUpperCase() + clause.slice(1);
+}
+
+/** `sentence` as the clause after "To fix:". */
+function asClause(sentence: string): string {
+  return sentence.charAt(0).toLowerCase() + sentence.slice(1);
 }
 
 /**
@@ -192,19 +219,49 @@ export function checkLinkageSatisfiability(
     ),
   ];
 
-  // A missing column is fixed in the CSV and a dead key only in the terms.
+  // A missing column is fixed in the CSV, unless its type is one only a
+  // metadata block gives, and a dead key only in the terms.
+  const needsDeclaredType = (field: { type: SemanticType }, column?: string) =>
+    column === undefined &&
+    SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type);
+  const blockingUnsatisfied = verdict.unsatisfiedFieldColumns.filter(
+    ({ field }) => blockingFieldNames.has(field.name),
+  );
+  const declareType = blockingUnsatisfied.some(({ field, column }) =>
+    needsDeclaredType(field, column),
+  );
+  const csvStillCovers = blockingUnsatisfied.some(
+    ({ field, column }) => !needsDeclaredType(field, column),
+  );
+  const deadKeyRemedy = "correct the cleaning steps those keys declare";
   const remedies: string[] = [];
-  if (verdict.unsatisfiableKeys.length > 0)
-    remedies.push(COVER_REQUIRED_FIELD_TYPES);
-  if (verdict.deadKeys.length > 0)
-    remedies.push("correct the cleaning steps those keys declare");
+  if (verdict.unsatisfiableKeys.length > 0 && (!declareType || csvStillCovers))
+    remedies.push(
+      declareType
+        ? "provide a CSV that covers the other required field types"
+        : COVER_REQUIRED_FIELD_TYPES,
+    );
+  if (verdict.deadKeys.length > 0) remedies.push(deadKeyRemedy);
+  const remedyLine = declareType
+    ? "To fix: " +
+      asClause(
+        [
+          DECLARE_COLUMN_TYPE_REMEDY,
+          asSentence(
+            remedies.length > 0
+              ? `${remedies.join(" and ")}, ${messaging.blockRemedy}`
+              : messaging.blockRemedy,
+          ),
+        ].join(" "),
+      )
+    : `To fix: ${remedies.join(" and ")}, ${messaging.blockRemedy}`;
 
   const lines = [
     `this CSV cannot satisfy every linkage key the ${messaging.source} ` +
       `declares: ${summarizeLinkageShortfall(verdict, messaging.termsStanding)}. ` +
       singleColumnDelimiterClause(columns.length) +
       messaging.blockConsequence,
-    `To fix: ${remedies.join(" and ")}, ${messaging.blockRemedy}`,
+    remedyLine,
   ];
   throw keepFirstPartyLineBreaks(
     new LinkageTermsUnsatisfiableError(lines.join("\n"), {

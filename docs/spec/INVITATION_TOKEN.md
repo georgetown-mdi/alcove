@@ -107,10 +107,13 @@ Version 1 holds every member above, the split directory pair and the webrtc `rel
 | --- | --- | --- |
 | 2 | `connectionEndpoint.relayUrl`, the [SFTP relay url](#the-sftp-relay-url) of an `sftp` endpoint | none, so a token naming one is always written at version 2 |
 | 3 | `inviterSigningFingerprint`, [the inviter's signing fingerprint](#the-inviters-signing-fingerprint) | none, so a token naming one is always written at version 3 |
+| 4 | the value `other_id` of `linkageTerms.linkageFields[].type` ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#other_id)) | none, so a token whose terms hold it is always written at version 4 |
 
 A token naming neither is written at version 1, so a decoder that reads only version 1 reads it; a token naming only the SFTP relay url is written at version 2.
 A decoder that reads only version 1 refuses a token naming the relay url by its version, as made by a newer Alcove; a token naming one under a declared version 1 is refused by this build naming `connectionEndpoint.relayUrl` and version 2, and by a decoder that reads only version 1 as an endpoint key outside the allowlist, naming `relayUrl`.
 A decoder that reads up to version 2 likewise refuses a token naming the inviter's fingerprint by its version, telling its operator to update Alcove; a token naming it under a declared version 1 or 2 is refused by this build naming `inviterSigningFingerprint` and version 3.
+A decoder that reads up to version 3 refuses a token whose terms hold `other_id` by its version, telling its operator to update Alcove.
+This build reads that value under a declared earlier version too, which a decoder that reads up to version 3 refuses at the type.
 
 ### Connection endpoint
 

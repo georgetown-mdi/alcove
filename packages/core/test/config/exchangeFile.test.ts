@@ -535,13 +535,13 @@ test("a file using no newer field is minted at version 1 and read by this build"
 });
 
 test("a file using a newer field is minted at that version, refused by this build by version", () => {
-  const fieldsAtVersion4: FormatVersionPolicy = {
-    current: 4,
+  const fieldsAtVersion5: FormatVersionPolicy = {
+    current: 5,
     features: [
       {
         path: ["retentionDisposition"],
         name: "retention_disposition",
-        version: 4,
+        version: 5,
       },
     ],
   };
@@ -552,17 +552,17 @@ test("a file using a newer field is minted at that version, refused by this buil
         linkageTerms: baseTerms,
         retentionDisposition: "kept seven years",
       },
-      fieldsAtVersion4,
+      fieldsAtVersion5,
     ),
   ) as Record<string, unknown>;
-  expect(minted["format_version"]).toBe(4);
-  expect(() => parseExchangeSpec(minted, fieldsAtVersion4)).not.toThrow();
+  expect(minted["format_version"]).toBe(5);
+  expect(() => parseExchangeSpec(minted, fieldsAtVersion5)).not.toThrow();
   expect(firstIssue(() => parseExchangeSpec(minted))).toEqual({
     code: "custom",
     path: ["format_version"],
     message:
-      "The exchange file is format version 4, made by a newer version of " +
-      "Alcove than this one, which reads up to version 3. Use the version " +
+      "The exchange file is format version 5, made by a newer version of " +
+      "Alcove than this one, which reads up to version 4. Use the version " +
       "of Alcove that made the file, or a newer one.",
   });
 });

@@ -557,6 +557,69 @@ describe("acceptor quick-fix mapper", () => {
   });
 });
 
+describe("an Other ID field in the partner's terms", () => {
+  // The inviter named its field member_number; the acceptor's column is
+  // program_id, which inference makes the record identifier.
+  const otherIdTerms: LinkageTerms = {
+    ...nameTerms,
+    linkageFields: [
+      { name: "lastName", type: "last_name" },
+      { name: "member_number", type: "other_id" },
+    ],
+    linkageKeys: [
+      {
+        name: "id + last",
+        elements: [{ field: "member_number" }, { field: "lastName" }],
+      },
+    ],
+  };
+  const columns = ["last_name", "program_id"];
+  const fileRows: Array<CSVRow> = [
+    { last_name: "Smith", program_id: "ab-12 34" },
+  ];
+
+  test("the mapper names the missing type as Other ID until a column is bound to it", () => {
+    const seed = acceptorInitialColumnsState(columns);
+    const before = acceptorColumnsEditorState(seed, otherIdTerms, fileRows);
+    expect(acceptorUnsatisfiedTypes(columns, otherIdTerms, before)).toEqual([
+      { type: "other_id", label: "Other ID" },
+    ]);
+    expect(acceptorVerdict(columns, otherIdTerms, before).kind).toBe("blocked");
+    const bound = acceptorColumnsEditorState(
+      {
+        ...seed,
+        metadata: setColumnTypeForMatching(
+          seed.metadata,
+          "program_id",
+          "other_id",
+        ),
+      },
+      otherIdTerms,
+      fileRows,
+    );
+    expect(acceptorVerdict(columns, otherIdTerms, bound).kind).toBe("allClear");
+  });
+
+  test("the bound column is cleaned as the inviter cleans the field", () => {
+    const seed = acceptorInitialColumnsState(columns);
+    const { standardization } = acceptorColumnsEditorState(
+      {
+        ...seed,
+        metadata: setColumnTypeForMatching(
+          seed.metadata,
+          "program_id",
+          "other_id",
+        ),
+      },
+      deriveAcceptedLinkageTerms(otherIdTerms, "Acceptor"),
+      fileRows,
+    );
+    const field = standardization.find((t) => t.output === "member_number");
+    expect(field?.input).toBe("program_id");
+    expect(runPipeline("ab-12 34", field?.steps ?? [])).toBe("AB1234");
+  });
+});
+
 describe("acceptor launch gates", () => {
   // The gate IS the reason: `undefined` is the only enabled state, so a test that
   // pins the sentence pins the gate too, and a state that closes the gate without a

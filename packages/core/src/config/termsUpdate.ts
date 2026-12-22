@@ -20,7 +20,7 @@ import {
 } from "./invitation.js";
 import {
   declaredFormatVersion,
-  FIRST_FORMAT_VERSION_POLICY,
+  EACH_ELEMENT,
   FORMAT_VERSION_TEXT,
   FormatInfoBlockSchema,
   formatVersionNeeded,
@@ -75,9 +75,28 @@ export function termsUpdateFor(
 /** The `kind` a terms update's body states. */
 const TERMS_UPDATE_KIND = "terms-update";
 
-/** The format version table of the terms update. */
-export const TERMS_UPDATE_VERSION_POLICY: FormatVersionPolicy =
-  FIRST_FORMAT_VERSION_POLICY;
+/**
+ * The format version table of the terms update. Version 2 is the `other_id`
+ * type in the terms, which every earlier build refuses; an update stating it
+ * under version 1 is read too.
+ */
+export const TERMS_UPDATE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
+  current: 2,
+  features: Object.freeze([
+    Object.freeze({
+      path: Object.freeze([
+        "linkageTerms",
+        "linkageFields",
+        EACH_ELEMENT,
+        "type",
+      ]),
+      name: "linkageTerms.linkageFields[].type: other_id",
+      version: 2,
+      value: "other_id",
+      readUnderEarlierVersions: true,
+    }),
+  ]),
+});
 
 const TERMS_UPDATE_FILE_NAME = "This terms update";
 

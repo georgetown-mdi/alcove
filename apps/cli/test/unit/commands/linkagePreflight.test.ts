@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   inferMetadata,
@@ -219,6 +219,101 @@ test("a column the configuration's metadata names and the CSV lacks is named, wi
     `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
   );
   expect(links.join("\n")).not.toContain("\\x0a");
+});
+
+describe("a key over a type no column name infers", () => {
+  const otherIdTerms: LinkageTerms = {
+    ...dobTerms(),
+    linkageFields: [
+      { name: "dob", type: "date_of_birth" },
+      { name: "member_number", type: "other_id" },
+    ],
+    linkageKeys: [
+      {
+        name: "member + DOB",
+        elements: [{ field: "member_number" }, { field: "dob" }],
+      },
+    ],
+  };
+  const declareTypeSentence =
+    "no column name gives a column the type other_id, so declare the " +
+    "column's type in a metadata block of the exchange's configuration, " +
+    "which then lists every column the exchange uses. See " +
+    "https://alcoveproject.org/docs/CLI#declaring-a-columns-type.";
+  const remedyFor = (
+    seat: LinkagePreflightMessaging,
+    columns: string[],
+    metadata?: Parameters<typeof checkLinkageSatisfiability>[4],
+  ): string | undefined => {
+    let thrown: unknown;
+    try {
+      checkLinkageSatisfiability(
+        columns,
+        otherIdTerms,
+        seat,
+        undefined,
+        metadata,
+      );
+    } catch (err) {
+      thrown = err;
+    }
+    return remedyOf(sanitizeErrorForDisplay(thrown).split("\ncaused by: "));
+  };
+
+  test("the remedy is the one sentence, then the seat's own closing", () => {
+    expect(remedyFor(messaging, ["dob"])).toBe(
+      `To fix: ${declareTypeSentence} Request a fresh invitation.`,
+    );
+    expect(remedyFor(mintMessaging, ["dob"])).toBe(
+      `To fix: ${declareTypeSentence} Then generate the invitation again.`,
+    );
+  });
+
+  test("a missing column of a type a name infers keeps the CSV advice after the sentence", () => {
+    expect(remedyFor(messaging, ["notes"])).toBe(
+      `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
+        `other required field types, ${messaging.blockRemedy}`,
+    );
+  });
+
+  test("a field bound to a column the CSV lacks, beside one needing a declared type, keeps the CSV advice", () => {
+    expect(
+      remedyFor(
+        messaging,
+        ["member_number"],
+        [
+          {
+            name: "DOB",
+            type: "date_of_birth",
+            role: "linkage",
+            isPayload: false,
+          },
+        ],
+      ),
+    ).toBe(
+      `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
+        `other required field types, ${messaging.blockRemedy}`,
+    );
+  });
+
+  test("a shortfall of inferable types only leaves the remedy as it was", () => {
+    expect(
+      remedyFor(
+        messaging,
+        ["member_number"],
+        [
+          {
+            name: "member_number",
+            type: "other_id",
+            role: "linkage",
+            isPayload: false,
+          },
+        ],
+      ),
+    ).toBe(
+      `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
+    );
+  });
 });
 
 test("a private-key marker in a named column or field costs that name, not the text after it", () => {

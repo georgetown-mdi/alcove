@@ -945,8 +945,8 @@ describe("alcove terms apply", () => {
   test.each([
     [
       "a newer format version",
-      (content: Record<string, unknown>) => ({ ...content, version: "2" }),
-      "This terms update is format version 2, made by a newer version of Alcove",
+      (content: Record<string, unknown>) => ({ ...content, version: "3" }),
+      "This terms update is format version 3, made by a newer version of Alcove",
     ],
     [
       "a member it does not read",

@@ -112,6 +112,7 @@ export const SEMANTIC_TYPES = [
   "last_name",
   "date_of_birth",
   "identifier",
+  "other_id",
   "phone_number",
   "email_address",
   "street_number",

@@ -159,6 +159,19 @@ const PHONE_NUMBER_STEPS: StandardizationStep[] = [
   { function: "null_if", params: { value: "" } },
 ];
 
+// An ID's letters and digits in uppercase, so AB-12 34 and ab1234 agree. Leading
+// zeros are kept: an ID's width can be part of it. A fixed format one ID has is
+// the operator's own step.
+const OTHER_ID_STEPS: StandardizationStep[] = [
+  { function: "trim_whitespace" },
+  { function: "to_upper_case" },
+  {
+    function: "replace_regex",
+    params: { pattern: "[^0-9A-Z]", replacement: "" },
+  },
+  { function: "null_if", params: { value: "" } },
+];
+
 const EMAIL_ADDRESS_STEPS: StandardizationStep[] = [
   { function: "trim_whitespace" },
   { function: "remove_non_ascii" },
@@ -341,6 +354,7 @@ const MAX_PEOPLE_PER_VALUE = {
   first_name: undefined,
   last_name: undefined,
   date_of_birth: undefined,
+  other_id: undefined,
   phone_number: 5,
   email_address: 5,
   street_number: undefined,
@@ -361,6 +375,7 @@ const NULL_IF_LAST_NAME = {
   first_name: { values: ["JOHN", "JANE"], lastNames: ["DOE"] },
   last_name: undefined,
   date_of_birth: undefined,
+  other_id: undefined,
   phone_number: undefined,
   email_address: undefined,
   street_number: undefined,
@@ -392,6 +407,7 @@ const STEPS_FOR_TYPE = frozenLookupTable({
   last_name: () => LAST_NAME_STEPS,
   date_of_birth: (opts) =>
     dateOfBirthSteps(opts.dateInputFormat ?? DEFAULT_DATE_INPUT_FORMAT),
+  other_id: () => OTHER_ID_STEPS,
   phone_number: () => PHONE_NUMBER_STEPS,
   email_address: () => EMAIL_ADDRESS_STEPS,
   street_number: () => STREET_NUMBER_STEPS,

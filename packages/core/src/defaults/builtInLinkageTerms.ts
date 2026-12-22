@@ -564,6 +564,7 @@ const IS_LINKAGE_FIELD_TYPE = {
   last_name: true,
   date_of_birth: true,
   identifier: false,
+  other_id: true,
   phone_number: true,
   email_address: true,
   street_number: true,

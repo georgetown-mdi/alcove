@@ -2,6 +2,7 @@ import { z } from "zod";
 import { maxCodeUnits } from "../utils/maxCodeUnits.js";
 import { camelizeKey, type WidthBounds } from "../utils/camelizeKeys.js";
 import {
+  EACH_ELEMENT,
   FormatInfoBlockSchema,
   formatVersionBelowNeededIssues,
   formatVersionNeeded,
@@ -277,14 +278,15 @@ function safeParseWith(
 
 /**
  * The format version table of the exchange file. Version 2 adds the two
- * fields `0.9.0-beta.1` refuses, and version 3 the replaced fingerprint, which
+ * fields `0.9.0-beta.1` refuses, version 3 the replaced fingerprint, and
+ * version 4 the `other_id` type in the terms or the metadata, each of which
  * every earlier build refuses. A file declaring an earlier
  * version holding any of them is read too, so an operator who adds one to a
  * file by hand, or a run that writes one in place, need not change its
  * version (docs/spec/EXCHANGE_FILE.md, "The format version").
  */
 export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
-  current: 3,
+  current: 4,
   features: Object.freeze([
     Object.freeze({
       path: Object.freeze(["connection", "sftpRelay"]),
@@ -302,6 +304,25 @@ export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
       path: Object.freeze(["signing", "partnerPredecessor"]),
       name: "signing.partner_predecessor",
       version: 3,
+      readUnderEarlierVersions: true,
+    }),
+    Object.freeze({
+      path: Object.freeze([
+        "linkageTerms",
+        "linkageFields",
+        EACH_ELEMENT,
+        "type",
+      ]),
+      name: "linkage_terms.linkage_fields[].type: other_id",
+      version: 4,
+      value: "other_id",
+      readUnderEarlierVersions: true,
+    }),
+    Object.freeze({
+      path: Object.freeze(["metadata", EACH_ELEMENT, "type"]),
+      name: "metadata[].type: other_id",
+      version: 4,
+      value: "other_id",
       readUnderEarlierVersions: true,
     }),
   ]),
