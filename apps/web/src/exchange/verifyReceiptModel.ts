@@ -652,10 +652,9 @@ const TERMS_NOT_CHECKED_RECEIPT_WITHOUT_TERMS =
   "parties' terms to check the agreed-terms hash.";
 
 const TERMS_NOT_CHECKED_RECEIPT_TERMS_SET_ASIDE =
-  "The partner terms carried in the signed receipt you loaded could not be " +
-  "read by this version of Alcove, so they were not used. Load the " +
-  "agreed-terms file saved beside the record, or paste both parties' terms " +
-  "to check the agreed-terms hash.";
+  "The copy of your partner's terms in the signed receipt you loaded could " +
+  "not be read, so it was not used. Load the agreed-terms file saved beside " +
+  "the record, or paste both parties' terms to check the agreed-terms hash.";
 
 // The readable name of each commitment, in the record's committed order. Fixed
 // strings owned by this page, never a value from a supplied file.
@@ -686,6 +685,28 @@ const SIGNATURE_NOTE =
 const SIGNATURE_NOTE_WITH_SIGNED_RECORD =
   "Your partner's signatures are checked below, against the signed receipt " +
   "you loaded.";
+
+/**
+ * Which cause the record verdict's not-checked terms row names for a loaded
+ * receipt: neither once the partner's terms were supplied for the run, since a
+ * supplied document takes the receipt's copy's place and the hash is checked
+ * against it.
+ */
+export function receiptTermsCauses(
+  receipt:
+    { record?: DualSignedRecord; carriedTermsSetAside?: boolean } | undefined,
+  partnerTermsSupplied: boolean,
+): { receiptHoldsNoPartnerTerms: boolean; receiptTermsSetAside: boolean } {
+  const setAside = receipt?.carriedTermsSetAside === true;
+  return {
+    receiptHoldsNoPartnerTerms:
+      !partnerTermsSupplied &&
+      receipt?.record !== undefined &&
+      receipt.record.partnerTerms === undefined &&
+      !setAside,
+    receiptTermsSetAside: !partnerTermsSupplied && setAside,
+  };
+}
 
 /**
  * Build the verdict view-model from a {@link RecordVerificationReport} and any
@@ -1111,8 +1132,8 @@ function signedTermsNotCheckedExplanation(
     : "Paste both parties' terms";
   const cause =
     supplied.carriedTermsSetAside === true
-      ? "The partner terms carried in the signed receipt you loaded could " +
-        "not be read by this version of Alcove, so they were not used."
+      ? "The copy of your partner's terms in the signed receipt you loaded " +
+        "could not be read, so it was not used."
       : "The signed receipt you loaded holds no copy of your partner's " +
         "linkage terms.";
   return (

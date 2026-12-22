@@ -475,8 +475,8 @@ function termsRemediation(supplied: SuppliedVerificationInputs): string {
 // terms are still missing, since a supplied document takes the copy's place.
 function carriedTermsCause(supplied: SuppliedVerificationInputs): string {
   return supplied.carriedTermsSetAside === true && !supplied.partnerTerms
-    ? "the partner terms carried in the signed receipt could not be read by " +
-        "this version of Alcove, so they were set aside; "
+    ? "the copy of your partner's terms in the signed receipt could not be " +
+        "read, so it was not used; "
     : "";
 }
 

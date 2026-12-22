@@ -64,6 +64,7 @@ import {
   partnerAnchorSource,
   pinnedFingerprintProblem,
   readSavedExchangeForVerify,
+  receiptTermsCauses,
   savedExchangePartnerValues,
   signedVerdictViewModel,
   unreadableFileMessage,
@@ -801,18 +802,21 @@ export function VerifyReceiptScreen() {
       // Both verdicts are set once both legs have run: the record verdict's
       // standing note points at the signed panel on the strength of the verdict
       // rendered beside it, never of the input supplied to produce it.
-      if (recordReport !== undefined)
+      if (recordReport !== undefined) {
+        const causes = receiptTermsCauses(
+          signedRecord,
+          partnerTermsForRun !== undefined,
+        );
         setVerdict(
           verdictViewModel(
             recordReport,
             recordWarnings,
             signedView !== undefined,
-            signedRecord?.record !== undefined &&
-              signedRecord.record.partnerTerms === undefined &&
-              signedRecord.carriedTermsSetAside !== true,
-            signedRecord?.carriedTermsSetAside === true,
+            causes.receiptHoldsNoPartnerTerms,
+            causes.receiptTermsSetAside,
           ),
         );
+      }
       if (signedView !== undefined) setSignedVerdict(signedView);
     } catch (error) {
       // The verify path is fail-safe in core (every check yields a status), so a

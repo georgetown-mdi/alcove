@@ -41,6 +41,7 @@ import {
   partnerAnchorSource,
   pinnedFingerprintProblem,
   readSavedExchangeForVerify,
+  receiptTermsCauses,
   savedExchangePartnerValues,
   signedVerdictViewModel,
   statedTermsForVerification,
@@ -448,10 +449,10 @@ describe("verdictViewModel: no re-supply", () => {
     const report = await verifyExchangeRecord(record, keys, {});
     const view = verdictViewModel(report, [], false, false, true);
     expect(view.termsHash.explanation).toBe(
-      "The partner terms carried in the signed receipt you loaded could not " +
-        "be read by this version of Alcove, so they were not used. Load the " +
-        "agreed-terms file saved beside the record, or paste both parties' " +
-        "terms to check the agreed-terms hash.",
+      "The copy of your partner's terms in the signed receipt you loaded " +
+        "could not be read, so it was not used. Load the agreed-terms file " +
+        "saved beside the record, or paste both parties' terms to check the " +
+        "agreed-terms hash.",
     );
   });
 
@@ -464,6 +465,59 @@ describe("verdictViewModel: no re-supply", () => {
     expect(view.termsHash.explanation).toContain(
       "holds no copy of your partner's linkage terms",
     );
+  });
+
+  describe("the receipt cause beside the partner's terms", () => {
+    async function receiptWithUnreadableTerms() {
+      const { record, keys } = await fixtures();
+      const { signed } = await signedFixture(record);
+      const document = {
+        ...JSON.parse(serializeDualSignedRecord(signed)),
+        partnerTerms: { ...signed.partnerTerms, linkageFields: [] },
+      };
+      const parsed = parseSignedRecordDocument(JSON.stringify(document));
+      if (parsed.kind !== "ok") throw new Error("the receipt did not parse");
+      const report = await verifyExchangeRecord(record, keys, {});
+      return { parsed, report, signed };
+    }
+
+    test("is named while no partner terms were supplied for the run", async () => {
+      const { parsed, report } = await receiptWithUnreadableTerms();
+      const causes = receiptTermsCauses(parsed, false);
+      const view = verdictViewModel(
+        report,
+        [],
+        true,
+        causes.receiptHoldsNoPartnerTerms,
+        causes.receiptTermsSetAside,
+      );
+      expect(view.termsHash.explanation).toContain(
+        "could not be read, so it was not used",
+      );
+    });
+
+    test("is not named once the partner's terms were supplied", async () => {
+      const { parsed, report, signed } = await receiptWithUnreadableTerms();
+      for (const receipt of [
+        parsed,
+        { record: { ...signed, partnerTerms: undefined } },
+      ]) {
+        const causes = receiptTermsCauses(receipt, true);
+        expect(causes).toEqual({
+          receiptHoldsNoPartnerTerms: false,
+          receiptTermsSetAside: false,
+        });
+        const view = verdictViewModel(
+          report,
+          [],
+          true,
+          causes.receiptHoldsNoPartnerTerms,
+          causes.receiptTermsSetAside,
+        );
+        expect(view.termsHash.explanation).not.toContain("could not be read");
+        expect(view.termsHash.explanation).not.toContain("holds no copy");
+      }
+    });
   });
 });
 
@@ -1590,10 +1644,9 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
     });
     expect(view.termsHash.status).toBe("Not checked");
     expect(view.termsHash.explanation).toBe(
-      "The partner terms carried in the signed receipt you loaded could not " +
-        "be read by this version of Alcove, so they were not used. Paste " +
-        "your partner's terms to check the agreed-terms hash, or load this " +
-        "exchange's record.",
+      "The copy of your partner's terms in the signed receipt you loaded " +
+        "could not be read, so it was not used. Paste your partner's terms " +
+        "to check the agreed-terms hash, or load this exchange's record.",
     );
     expect(view.termsHash.explanation).not.toContain("holds no copy");
   });

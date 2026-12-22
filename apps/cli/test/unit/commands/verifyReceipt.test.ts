@@ -2569,9 +2569,9 @@ describe("handler", () => {
         "receipt signature: verifies over this receipt's",
       );
       expect(stdout).toContain(
-        "agreed-terms hash: not checked (the partner terms carried in the " +
-          "signed receipt could not be read by this version of Alcove, so " +
-          "they were set aside; pass the exchange record, or --partner-terms)",
+        "agreed-terms hash: not checked (the copy of your partner's terms in " +
+          "the signed receipt could not be read, so it was not used; pass " +
+          "the exchange record, or --partner-terms)",
       );
       expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
     });
@@ -2594,7 +2594,7 @@ describe("handler", () => {
       expect(stdout).toContain(
         "agreed-terms hash: matches the terms this exchange agreed on",
       );
-      expect(stdout).not.toContain("could not be read by this version");
+      expect(stdout).not.toContain("could not be read, so it was not used");
     });
 
     test("still refuses a receipt whose signed content does not parse", async () => {
