@@ -628,6 +628,13 @@ Ratified by the owner:
   tested and released from this repository, agrees its key with the
   post-quantum hybrid wherever both runtimes offer it, and states its measured
   limits in `docs/spec/`.
+- **Native install** (board 9) -- Done is: an operator on a stock Windows host
+  with no container runtime installs Alcove from a signed installer, runs
+  `alcove` from a terminal and opens the console with a double-click, and
+  completes a two-party exchange on each channel the CLI conducts; a CI job
+  runs that exchange on the packaged artifact for every release; and the docs
+  name the container image as the recommended default and state what the
+  native install gives up.
 
 Drafted, pending the owner's ratification:
 
