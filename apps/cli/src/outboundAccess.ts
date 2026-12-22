@@ -23,11 +23,11 @@ export const TRUST_THE_NETWORK_CA =
 /**
  * What to do about a relay's certificate that does not verify on a network
  * that does not intercept TLS: the relay's operator is asked, or the partner
- * where the invitation names the relay.
+ * where the partner runs the relay.
  */
-export function askAboutRelayCertificate(fromInvitation: boolean): string {
+export function askAboutRelayCertificate(partnerRunsRelay: boolean): string {
   return (
-    `ask ${fromInvitation ? "your partner" : "the relay's operator"} whether ` +
+    `ask ${partnerRunsRelay ? "your partner" : "the relay's operator"} whether ` +
     "its certificate is current and issued for its host."
   );
 }

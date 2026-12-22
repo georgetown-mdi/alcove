@@ -12,7 +12,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
@@ -24,6 +26,8 @@ import {
   stageInstalledRuntime,
   stageRuntime,
 } from "./stage-runtime.mjs";
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const roots = [];
 afterAll(() => {
@@ -127,6 +131,22 @@ describe("stageInstallInputs", () => {
         "lib/engine.tgz",
       ].sort(),
     );
+  });
+});
+
+describe("the native_package workflow's path filter", () => {
+  it("runs on a change to each install input", () => {
+    const workflow = parse(
+      readFileSync(
+        join(repoRoot, ".github/workflows/native_package.yaml"),
+        "utf8",
+      ),
+    );
+    const paths = workflow.on.pull_request.paths;
+    for (const input of INSTALL_INPUTS) {
+      const isDirectory = lstatSync(join(repoRoot, input)).isDirectory();
+      expect(paths, input).toContain(isDirectory ? `${input}/**` : input);
+    }
   });
 });
 
