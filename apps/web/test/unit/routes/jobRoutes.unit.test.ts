@@ -2179,8 +2179,8 @@ describe("GET /api/jobs/rendezvous names the shared folder", () => {
       unknown
     >;
     expect(body.configured).toBe(false);
-    expect(body.problem).toContain("JOB_RENDEZVOUS_OUTBOUND_DIR");
-    // The reason names variables, never the console's own paths.
+    expect(body.problem).toContain("/rendezvous-out");
+    // The reason names the fixed mount points, never the console's own paths.
     expect(JSON.stringify(body)).not.toContain(root);
   });
 

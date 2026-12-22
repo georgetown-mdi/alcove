@@ -62,9 +62,18 @@ It shares the web application's look (components, layout, wording style), not it
 
 ### 4. The container as the runtime
 
-The launcher mounts the working folder and the shared folder at fixed paths.
-The separate input folder (`JOB_INPUT_DIR`) and the split inbound and outbound shared folders that [CONSOLE.md](../CONSOLE.md) supports need fixed paths of their own or a stated removal, which this design does not yet settle.
+Each folder the console uses has a fixed path in the container, set by the `docker run` line and by the lines the setup scripts print, and each optional folder is used only where it is mounted:
+
+- the working folder at `/data`
+- the input folder at `/input`, read-only
+- the shared folder, or the inbound one of a pair, at `/rendezvous`
+- the outbound shared folder of a pair at `/rendezvous-out`
+- the signing identity folder at `/run/signing`, read-only
+
+The owner chose this over keeping one mount or removing the separate and split folders.
+The operator's file names these paths.
 A file naming paths outside them gets `check`'s verdict, never a translation.
+The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 
 ## What is removed
 

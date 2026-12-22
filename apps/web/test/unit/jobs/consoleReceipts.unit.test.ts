@@ -1700,7 +1700,7 @@ describe("the receipts card's model", () => {
     expect(IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY).toMatch(
       /sign receipts in your name - for every exchange, with every partner/,
     );
-    expect(IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY).toMatch(/JOB_RENDEZVOUS_DIR/);
+    expect(IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY).toMatch(/\(\/rendezvous\)/);
   });
 
   test("the shared-mount advisory holds the sync to the exchange that does it", () => {
@@ -1748,7 +1748,7 @@ describe("the receipts card's model", () => {
     expect(IDENTITY_AT_REST_NOTICE).toMatch(/readable only by you/);
     expect(IDENTITY_AT_REST_NOTICE).toMatch(/not put it on shared storage/);
     expect(IDENTITY_AT_REST_NOTICE).not.toMatch(/partner/);
-    expect(IDENTITY_AT_REST_NOTICE).not.toMatch(/JOB_RENDEZVOUS_DIR/);
+    expect(IDENTITY_AT_REST_NOTICE).not.toMatch(/rendezvous/);
   });
 
   test("an established shared mount states the refusal and the one path it reads", () => {
@@ -1788,7 +1788,7 @@ describe("the receipts card's model", () => {
       /mounted a second time under another path/,
     );
     expect(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY).toMatch(
-      /JOB_RENDEZVOUS_DIR/,
+      /a mount of its own at \/rendezvous/,
     );
   });
 

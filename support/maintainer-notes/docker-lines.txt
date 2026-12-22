@@ -102,7 +102,7 @@ docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "${PWD}:/wor
   [docker.io/gumdi/alcove:latest]
   [serve]
 
-docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "${PWD}:/work" --env JOB_RENDEZVOUS_DIR=/shared --env JOB_RENDEZVOUS_NAME=shared-folder -v "/path/to/shared-folder:/shared" docker.io/gumdi/alcove:latest serve
+docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "${PWD}:/work" --env JOB_RENDEZVOUS_NAME=shared-folder -v "/path/to/shared-folder:/rendezvous" docker.io/gumdi/alcove:latest serve
   [run]
   [--rm]
   [-p]
@@ -112,15 +112,13 @@ docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "${PWD}:/wor
   [-v]
   [<working folder>:/work]
   [--env]
-  [JOB_RENDEZVOUS_DIR=/shared]
-  [--env]
   [JOB_RENDEZVOUS_NAME=shared-folder]
   [-v]
-  [/path/to/shared-folder:/shared]
+  [/path/to/shared-folder:/rendezvous]
   [docker.io/gumdi/alcove:latest]
   [serve]
 
-docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/data -v "/host/work:/data" --env JOB_RENDEZVOUS_DIR=/shared --env JOB_RENDEZVOUS_NAME=agency-a-agency-b -v "/host/agency-a-agency-b:/shared" docker.io/gumdi/alcove:latest serve
+docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/data -v "/host/work:/data" --env JOB_RENDEZVOUS_NAME=agency-a-agency-b -v "/host/agency-a-agency-b:/rendezvous" docker.io/gumdi/alcove:latest serve
   [run]
   [--rm]
   [-p]
@@ -130,10 +128,8 @@ docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/data -v "/host/work:
   [-v]
   [/host/work:/data]
   [--env]
-  [JOB_RENDEZVOUS_DIR=/shared]
-  [--env]
   [JOB_RENDEZVOUS_NAME=agency-a-agency-b]
   [-v]
-  [/host/agency-a-agency-b:/shared]
+  [/host/agency-a-agency-b:/rendezvous]
   [docker.io/gumdi/alcove:latest]
   [serve]

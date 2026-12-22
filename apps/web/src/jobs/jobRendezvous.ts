@@ -12,6 +12,7 @@ import {
   renderedDisplayCost,
 } from "@alcove/core";
 
+import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
 import { browseSegment } from "@jobContract/workInputName";
 
 import {
@@ -106,24 +107,26 @@ function resolveDataRoot(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 /** The inbound (or single shared) rendezvous mount together with WHERE it came
- * from: {@link JOB_RENDEZVOUS_DIR_ENV} itself, or the {@link JOB_DATA_ROOT_ENV}
- * fallback that lets one mount run a full console. The source is what separates a
- * provisioned split from a half-provisioned one, since the data root is the job
- * API's own feature gate and so resolves on every console that runs at all. */
+ * from: {@link JOB_RENDEZVOUS_DIR_ENV} or its fixed mount point, or the
+ * {@link JOB_DATA_ROOT_ENV} fallback that lets one mount run a full console. The
+ * source is what separates a provisioned split from a half-provisioned one, since
+ * the data root is the job API's own feature gate and so resolves on every
+ * console that runs at all. */
 function resolveInboundRendezvousMount(env: NodeJS.ProcessEnv): {
   dir: string | undefined;
-  fromOwnVariable: boolean;
+  ownMount: boolean;
 } {
   const mount = readJobDirectory(env, "rendezvousDir");
   return {
     dir: mount?.path,
-    fromOwnVariable: mount?.fromOwnVariable ?? false,
+    ownMount: mount?.ownMount ?? false,
   };
 }
 
 /** Resolve the outbound rendezvous leg from
- * {@link JOB_RENDEZVOUS_OUTBOUND_DIR_ENV}, or undefined when it is unset or empty --
- * the console is then provisioned for a single shared mount. No data-root
+ * {@link JOB_RENDEZVOUS_OUTBOUND_DIR_ENV} or its fixed mount point, or undefined
+ * when neither gives one -- the console is then provisioned for a single shared
+ * mount. No data-root
  * fallback: see the variable's own documentation.
  *
  * @internal exported for testing */
@@ -347,8 +350,9 @@ function splitPairProblem(
     return (
       "The inbound and outbound shared folders are the same folder, " +
       "or one is inside the other, so this console would read its own writes " +
-      `as your partner's. Mount ${JOB_RENDEZVOUS_OUTBOUND_DIR_ENV} outside ` +
-      `${JOB_RENDEZVOUS_DIR_ENV} and restart the console.`
+      "as your partner's. Mount two separate folders, the inbound one at " +
+      `${CONSOLE_MOUNT_POINTS.sharedFolder} and the outbound one at ` +
+      `${CONSOLE_MOUNT_POINTS.outboundSharedFolder}, and restart the console.`
     );
   if (locator === undefined || outboundLocator === undefined)
     return (
@@ -379,7 +383,7 @@ interface RendezvousSplitFaults {
  * Fault a split-provisioned console's rendezvous pair, or return nothing when
  * there is no split or the pair is coherent. An outbound leg beside an inbound one
  * that arrived only through the data-root fallback is faulted first -- a split
- * takes both legs from their own variables -- then the pair faults
+ * takes both legs from their own variables or mount points -- then the pair faults
  * {@link splitPairProblem} decides.
  *
  * Containment is checked over the configured paths and their real paths (see
@@ -392,17 +396,16 @@ interface RendezvousSplitFaults {
  */
 export function rendezvousSplitFaults(
   provisioning: JobRendezvousProvisioning,
-  inboundDirFromOwnVariable: boolean,
+  inboundIsOwnMount: boolean,
 ): RendezvousSplitFaults {
   const { dir, outboundDir } = provisioning;
   if (outboundDir === undefined) return {};
-  if (dir === undefined || !inboundDirFromOwnVariable)
+  if (dir === undefined || !inboundIsOwnMount)
     return {
       problem:
-        `${JOB_RENDEZVOUS_OUTBOUND_DIR_ENV} is set but ${JOB_RENDEZVOUS_DIR_ENV} ` +
-        "is not, so this console has only one of the two shared folders. Set " +
-        `${JOB_RENDEZVOUS_DIR_ENV} to the folder your partner writes into and ` +
-        "restart the console.",
+        "This console has an outbound shared folder but no inbound one. " +
+        "Mount the folder your partner writes into at " +
+        `${CONSOLE_MOUNT_POINTS.sharedFolder} and restart the console.`,
     };
   const inbound = resolvePathForms(dir);
   const outbound = resolvePathForms(outboundDir);
@@ -563,7 +566,7 @@ function rendezvousHoldsDataRoot(
 export function resolveJobRendezvousProvisioning(
   env: NodeJS.ProcessEnv,
 ): JobRendezvousProvisioning {
-  const { dir, fromOwnVariable } = resolveInboundRendezvousMount(env);
+  const { dir, ownMount } = resolveInboundRendezvousMount(env);
   const outboundDir = resolveJobRendezvousOutboundDir(env);
   const folderName = resolveJobRendezvousFolderName(env, dir);
   const outboundFolderName = resolveJobRendezvousOutboundFolderName(
@@ -586,7 +589,7 @@ export function resolveJobRendezvousProvisioning(
     provisioning.outboundLocator = outboundLocator;
   const { problem, unresolvedLegWarning } = rendezvousSplitFaults(
     provisioning,
-    fromOwnVariable,
+    ownMount,
   );
   if (problem !== undefined) provisioning.problem = problem;
   if (unresolvedLegWarning !== undefined)
@@ -890,7 +893,8 @@ function sharedFolderExposureNotice(
         : "configuration and results";
   const exposure =
     ` holds your ${contents}, so whoever syncs it gets them. Give the shared ` +
-    `folder its own mount with ${JOB_RENDEZVOUS_DIR_ENV} and restart the console.` +
+    `folder its own mount at ${CONSOLE_MOUNT_POINTS.sharedFolder} and restart ` +
+    "the console." +
     (nestedIn.size > 0
       ? ` It is also inside ${containerLabels(nestedIn)}.`
       : "");

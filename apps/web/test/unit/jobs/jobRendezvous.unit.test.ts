@@ -414,6 +414,10 @@ describe("the shared folder's name the invitation is minted from", () => {
   });
 });
 
+const HALF_PAIR_PROBLEM =
+  "This console has an outbound shared folder but no inbound one. Mount the " +
+  "folder your partner writes into at /rendezvous and restart the console.";
+
 describe("the split rendezvous a second mount provisions", () => {
   test("the outbound leg has no data-root fallback, so the variable is the whole signal", () => {
     // Set the variable and the console is split; leave it unset and it is not,
@@ -466,12 +470,14 @@ describe("the split rendezvous a second mount provisions", () => {
     ).toBeUndefined();
   });
 
-  test("two legs that are one directory are refused, naming the variable to move", () => {
+  test("two legs that are one directory are refused, naming the two mount points", () => {
     const problem = resolveJobRendezvousProvisioning({
       JOB_RENDEZVOUS_DIR: "/mnt/share",
       JOB_RENDEZVOUS_OUTBOUND_DIR: "/mnt/share",
     }).problem;
-    expect(problem).toContain("JOB_RENDEZVOUS_OUTBOUND_DIR");
+    expect(problem).toContain(
+      "the inbound one at /rendezvous and the outbound one at /rendezvous-out",
+    );
     expect(problem).toContain("read its own writes");
   });
 
@@ -683,8 +689,7 @@ describe("the split rendezvous a second mount provisions", () => {
       JOB_DATA_ROOT: "/data/jobs",
       JOB_RENDEZVOUS_OUTBOUND_DIR: "/data/out",
     }).problem;
-    expect(problem).toContain("JOB_RENDEZVOUS_DIR");
-    expect(problem).toContain("JOB_RENDEZVOUS_OUTBOUND_DIR");
+    expect(problem).toBe(HALF_PAIR_PROBLEM);
   });
 
   test("a mistyped inbound variable is the same refusal", () => {
@@ -694,7 +699,7 @@ describe("the split rendezvous a second mount provisions", () => {
         JOB_RENDEVOUS_DIR: "/mnt/in",
         JOB_RENDEZVOUS_OUTBOUND_DIR: "/mnt/out",
       }).problem,
-    ).toContain("JOB_RENDEZVOUS_DIR");
+    ).toBe(HALF_PAIR_PROBLEM);
   });
 
   test("an outbound mount with no data root behind it is refused too", () => {
@@ -702,7 +707,7 @@ describe("the split rendezvous a second mount provisions", () => {
       resolveJobRendezvousProvisioning({
         JOB_RENDEZVOUS_OUTBOUND_DIR: "/mnt/out",
       }).problem,
-    ).toContain("JOB_RENDEZVOUS_DIR");
+    ).toBe(HALF_PAIR_PROBLEM);
   });
 
   test("both legs named explicitly provisions the split beside a data root", () => {
@@ -2202,8 +2207,7 @@ const NOTICE_SHAPES: Array<NoticeShape> = [
       };
     },
     match: /whoever syncs it/,
-    tail: () =>
-      "its own mount with JOB_RENDEZVOUS_DIR and restart the console.",
+    tail: () => "its own mount at /rendezvous and restart the console.",
     namesMount: true,
   },
   {

@@ -1,4 +1,7 @@
+import fs from "node:fs";
 import path from "node:path";
+
+import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
 
 /** The environment variable naming the data root the job API creates workdirs
  * under. */
@@ -6,7 +9,8 @@ export const JOB_DATA_ROOT_ENV = "JOB_DATA_ROOT";
 
 /**
  * The environment variable naming the operator-mounted directory the console
- * lists and reads input CSVs from. When unset or empty, falls back to
+ * lists and reads input CSVs from. When unset or empty, falls back to the
+ * fixed mount point `/input` where a directory is there, then to
  * `JOB_DATA_ROOT` (so a single-folder console, one mount with only
  * `JOB_DATA_ROOT` set, still lists inputs). The feature is off only when both
  * are unset: the listing reports `configured: false` with an empty list and
@@ -17,9 +21,10 @@ export const JOB_INPUT_DIR_ENV = "JOB_INPUT_DIR";
 
 /**
  * Names the operator-mounted shared folder a filedrop exchange reads and
- * writes. Falls back to `JOB_DATA_ROOT` when unset or empty; filedrop is
- * unavailable only when both are unset. Server-side configuration, never a
- * browser-sent path.
+ * writes. When unset or empty, falls back to the fixed mount point
+ * `/rendezvous` where a directory is there, then to `JOB_DATA_ROOT`; filedrop
+ * is unavailable only when both variables are unset and nothing is mounted.
+ * Server-side configuration, never a browser-sent path.
  *
  * With {@link JOB_RENDEZVOUS_OUTBOUND_DIR_ENV} also set, this names the INBOUND
  * (peer-written) leg of a split rendezvous, not a directory both parties write.
@@ -33,8 +38,9 @@ export const JOB_RENDEZVOUS_DIR_ENV = "JOB_RENDEZVOUS_DIR";
  * console runs then uses the CLI's `inbound_path`/`outbound_path` pair instead of
  * a single shared `path`.
  *
- * No {@link JOB_DATA_ROOT_ENV} fallback: this variable being set is the only signal
- * that a split is provisioned. An inbound leg that arrived through the data-root
+ * No {@link JOB_DATA_ROOT_ENV} fallback: this variable, or a directory at the
+ * fixed mount point `/rendezvous-out`, is the only signal that a split is
+ * provisioned. An inbound leg that arrived through the data-root
  * fallback is refused rather than synced (`rendezvousSplitFaults` in
  * `./jobRendezvous`). Server-side configuration, never a browser-sent path.
  */
@@ -84,7 +90,11 @@ interface JobDirectoryVariable {
   /** Whether the value is made absolute with `path.resolve`, which also
    * normalizes it; otherwise it is used as configured. */
   resolve: boolean;
-  /** The directory whose variable is read when this one is unset or blank. */
+  /** The fixed container path used when the variable is unset or blank and a
+   * directory is mounted there. */
+  mountPoint?: string;
+  /** The directory whose variable is read when neither this one's variable nor
+   * its mount point gives a path. */
   fallback?: JobDirectory;
 }
 
@@ -95,16 +105,19 @@ const JOB_DIRECTORY_VARIABLES: Readonly<
   inputDir: {
     variable: JOB_INPUT_DIR_ENV,
     resolve: true,
+    mountPoint: CONSOLE_MOUNT_POINTS.input,
     fallback: "dataRoot",
   },
   rendezvousDir: {
     variable: JOB_RENDEZVOUS_DIR_ENV,
     resolve: true,
+    mountPoint: CONSOLE_MOUNT_POINTS.sharedFolder,
     fallback: "dataRoot",
   },
   rendezvousOutboundDir: {
     variable: JOB_RENDEZVOUS_OUTBOUND_DIR_ENV,
     resolve: true,
+    mountPoint: CONSOLE_MOUNT_POINTS.outboundSharedFolder,
   },
   secretsDir: { variable: JOB_SECRETS_DIR_ENV, resolve: true },
   sftpCredentialDir: { variable: JOB_SFTP_CREDENTIAL_DIR_ENV, resolve: false },
@@ -119,17 +132,34 @@ function configuredValue(
   return value.length > 0 ? value : undefined;
 }
 
+/** Whether a directory is at `dir`, following a symlink; false on any error. */
+function isMountedDirectory(dir: string): boolean {
+  try {
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The path `env` configures for `directory`, from its own variable or else its
- * fallback's, resolved as {@link JOB_DIRECTORY_VARIABLES} states, with whether
- * it came from its own variable. Undefined when neither is set.
+ * The path `env` configures for `directory`: its own variable, else its fixed
+ * mount point where `isMounted` finds a directory there, else its fallback's
+ * variable, resolved as {@link JOB_DIRECTORY_VARIABLES} states. `ownMount` is
+ * whether the path came from its variable or its mount point rather than the
+ * fallback. Undefined when none gives a path.
  */
 export function readJobDirectory(
   env: NodeJS.ProcessEnv,
   directory: JobDirectory,
-): { path: string; fromOwnVariable: boolean } | undefined {
-  const { variable, resolve, fallback } = JOB_DIRECTORY_VARIABLES[directory];
-  const own = configuredValue(env, variable);
+  isMounted: (dir: string) => boolean = isMountedDirectory,
+): { path: string; ownMount: boolean } | undefined {
+  const { variable, resolve, mountPoint, fallback } =
+    JOB_DIRECTORY_VARIABLES[directory];
+  const own =
+    configuredValue(env, variable) ??
+    (mountPoint !== undefined && isMounted(mountPoint)
+      ? mountPoint
+      : undefined);
   const configured =
     own ??
     (fallback === undefined
@@ -138,7 +168,7 @@ export function readJobDirectory(
   if (configured === undefined) return undefined;
   return {
     path: resolve ? path.resolve(configured) : configured,
-    fromOwnVariable: own !== undefined,
+    ownMount: own !== undefined,
   };
 }
 
@@ -146,6 +176,7 @@ export function readJobDirectory(
 export function jobDirectory(
   env: NodeJS.ProcessEnv,
   directory: JobDirectory,
+  isMounted?: (dir: string) => boolean,
 ): string | undefined {
-  return readJobDirectory(env, directory)?.path;
+  return readJobDirectory(env, directory, isMounted)?.path;
 }

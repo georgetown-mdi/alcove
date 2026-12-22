@@ -98,6 +98,7 @@ import {
   moveOutOfWorkingFolderStep,
 } from "@console/consoleInvitationModel";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
+import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 import { RunRelayWatch } from "@psi/transport/runRelayWatch";
@@ -614,7 +615,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "new fingerprint, and every partner who pinned the old one refuses " +
         "it until they trust the new one on their side, from their refusal " +
         "of it. You can also give the " +
-        "shared folder a mount of its own (JOB_RENDEZVOUS_DIR), separate " +
+        "shared folder a mount of its own at " +
+        `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate ` +
         "from the folder holding your key, input, and results, then run the " +
         "exchange again."
       : "The console did not start it. A file sits at your signing " +
@@ -622,7 +624,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "partner. Whoever reads a signing key there can sign receipts in " +
         "your name - for every exchange, with every partner. Move that " +
         "file out of every folder you share with a partner, or give the " +
-        "shared folder a mount of its own (JOB_RENDEZVOUS_DIR), separate " +
+        "shared folder a mount of its own at " +
+        `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate ` +
         "from the folder holding your key, input, and results, then run the " +
         "exchange again.",
   }),

@@ -937,9 +937,23 @@ describe("acceptUnsupported (runnability by endpoint shape)", () => {
     },
   );
 
-  test("a single-directory filedrop with no rendezvous names JOB_RENDEZVOUS_DIR", () => {
+  test("a single-directory filedrop with no rendezvous names the shared folder's mount point", () => {
     const unsupported = acceptUnsupported(SINGLE_DIR_FILEDROP, NO_MOUNT);
-    expect(unsupported?.message).toContain("JOB_RENDEZVOUS_DIR");
+    expect(unsupported?.message).toBe(
+      "This invitation runs over a shared folder, but this console has no " +
+        "shared folder. Start the console again with a folder both parties " +
+        "can reach mounted at /rendezvous.",
+    );
+  });
+
+  test("a split filedrop with no rendezvous names both mount points", () => {
+    const unsupported = acceptUnsupported(SPLIT_FILEDROP, NO_MOUNT);
+    expect(unsupported?.message).toBe(
+      "This invitation runs over separate inbound and outbound folders, but " +
+        "this console has no shared folders. Start the console again with " +
+        "the folder your partner writes into mounted at /rendezvous and the " +
+        "one you write into at /rendezvous-out.",
+    );
   });
 
   test("a filedrop accept relays the console's own reason for an unusable pair", () => {
@@ -993,9 +1007,9 @@ describe("acceptFoldersMismatch (a warning, not a refusal)", () => {
     expect(warning?.title).toBe(ACCEPT_FOLDERS_MISMATCH_TITLE);
     expect(warning?.message).toBe(
       "Your partner reads from one folder and writes to another, and this " +
-        "console has one shared folder. Mount the second folder and set " +
-        "JOB_RENDEZVOUS_OUTBOUND_DIR to it, then reload, or ask your partner " +
-        "for an invitation over one shared folder.",
+        "console has one shared folder. Start the console again with the " +
+        "folder you write into mounted at /rendezvous-out, or ask your " +
+        "partner for an invitation over one shared folder.",
     );
   });
 
@@ -1024,9 +1038,9 @@ describe("acceptFoldersMismatch (a warning, not a refusal)", () => {
       expect(warning?.message).toBe(
         "Your partner uses one folder for both directions and does not keep " +
           "its exchange files, so starting on this console's separate inbound " +
-          "and outbound folders will be refused. Unset " +
-          "JOB_RENDEZVOUS_OUTBOUND_DIR and reload to use one shared folder, or " +
-          "ask your partner for an invitation over separate folders.",
+          "and outbound folders will be refused. Start the console again " +
+          "without the outbound folder (/rendezvous-out) to use one shared " +
+          "folder, or ask your partner for an invitation over separate folders.",
       );
     },
   );

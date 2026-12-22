@@ -1705,10 +1705,12 @@ describe("transport chooser copy by deployment", () => {
     );
   });
 
-  test("a console build without a rendezvous mount names JOB_RENDEZVOUS_DIR", () => {
+  test("a console build without a rendezvous mount names the shared folder's mount point", () => {
     const copy = transportChooserCopy(true, false, false);
     expect(copy.filedropLabel).toContain("command-line tool");
-    expect(copy.filedropDescription).toContain("JOB_RENDEZVOUS_DIR");
+    expect(copy.filedropDescription).toContain(
+      "mount a shared folder at /rendezvous and restart the console",
+    );
   });
 
   test("a split-provisioned console names both folders and the retain requirement", () => {
