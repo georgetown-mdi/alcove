@@ -706,6 +706,10 @@ test("a clean close the acknowledgement never comes to tears down at the ceiling
   expect((failure as ConnectionError).message).toBe(
     FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,
   );
+  expect(failureCauseOf(failure)).toEqual({
+    kind: "final-message-unconfirmed",
+    ending: "wait-expired",
+  });
 });
 
 test("a clean close whose partner goes before acknowledging tears down and rejects", async () => {
@@ -729,6 +733,10 @@ test("a clean close whose partner goes before acknowledging tears down and rejec
   expect((failure as ConnectionError).message).toBe(
     FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
   );
+  expect(failureCauseOf(failure)).toEqual({
+    kind: "final-message-unconfirmed",
+    ending: "link-lost",
+  });
 });
 
 test("a channel that leaves open during the close's drain is sent no sentinel", async () => {

@@ -477,6 +477,7 @@ import {
   parseAgreedTerms,
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
+  failureCauseOf,
   failureCauseSentence,
   markFailureCause,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
@@ -6560,21 +6561,27 @@ test("preflightRun refuses a run short of memory before any file is written", as
   mockFd3Open();
   vi.mocked(assertFirstRoundWithinSetMaximum).mockClear();
   try {
-    await expect(
-      preflightRun({
-        connection: { channel: "filedrop", path: dropDir },
-        auth: {
-          sharedSecret: TOKEN_A,
-          keyStore: fileKeyStore(path.join(tmpDir, "k")),
-        },
-        prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
-        output: undefined,
-        verbosity: -1,
-        loggerName: "test",
-        eventStream: true,
-      }),
-    ).rejects.toThrow(
-      /needs about 1\.45 GB of memory .* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/,
+    const refusal: unknown = await preflightRun({
+      connection: { channel: "filedrop", path: dropDir },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(path.join(tmpDir, "k")),
+      },
+      prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test",
+      eventStream: true,
+    }).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    expect(failureCauseOf(refusal)).toMatchObject({
+      kind: "memory-shortfall",
+      check: "own-round",
+    });
+    expect(renderFailureForOperator(refusal)).toMatch(
+      /needs about 1\.45 GB of memory .* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/s,
     );
   } finally {
     vi.mocked(fs.fstatSync).mockRestore();
@@ -6631,20 +6638,23 @@ test("--allow-memory-shortfall turns the refusal into a warning on both channels
 
 test("runProtocol with no preflight refuses a run short of memory before any file is written", async () => {
   mockState.memoryReadings = SHORT_MEMORY;
-  await expect(
-    runProtocol({
-      connection: { channel: "filedrop", path: dropDir },
-      auth: {
-        sharedSecret: TOKEN_A,
-        keyStore: fileKeyStore(path.join(tmpDir, "k")),
-      },
-      prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
-      output: undefined,
-      verbosity: -1,
-      loggerName: "test",
-      writeRecord: false,
-    }),
-  ).rejects.toThrow(/--allow-memory-shortfall/);
+  const refusal: unknown = await runProtocol({
+    connection: { channel: "filedrop", path: dropDir },
+    auth: {
+      sharedSecret: TOKEN_A,
+      keyStore: fileKeyStore(path.join(tmpDir, "k")),
+    },
+    prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test",
+    writeRecord: false,
+  }).then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  expect(failureCauseOf(refusal)?.kind).toBe("memory-shortfall");
+  expect(renderFailureForOperator(refusal)).toMatch(/--allow-memory-shortfall/);
   expect(fs.readdirSync(dropDir)).toEqual([]);
 });
 
@@ -6653,25 +6663,31 @@ test("a run whose preflight reported its memory does not report it again", async
   // memoryBudgetReported stands for a preflight that already decided the
   // run, so runProtocol neither logs the statement nor refuses a second time;
   // the run then fails for want of a partner, not for memory.
-  await expect(
-    runProtocol({
-      connection: {
-        channel: "filedrop",
-        path: dropDir,
-        options: { pollIntervalMs: 1, peerTimeoutMs: 50 },
-      },
-      auth: {
-        sharedSecret: TOKEN_A,
-        keyStore: fileKeyStore(path.join(tmpDir, "k")),
-      },
-      prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
-      output: undefined,
-      verbosity: -1,
-      loggerName: "test",
-      writeRecord: false,
-      memoryBudgetReported: true,
-    }),
-  ).rejects.not.toThrow(/--allow-memory-shortfall/);
+  const failure: unknown = await runProtocol({
+    connection: {
+      channel: "filedrop",
+      path: dropDir,
+      options: { pollIntervalMs: 1, peerTimeoutMs: 50 },
+    },
+    auth: {
+      sharedSecret: TOKEN_A,
+      keyStore: fileKeyStore(path.join(tmpDir, "k")),
+    },
+    prepared: { ...minimalPrepared, rowCount: SHORT_MEMORY_RECORDS },
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test",
+    writeRecord: false,
+    memoryBudgetReported: true,
+  }).then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  expect(failure).toBeInstanceOf(Error);
+  expect(failureCauseOf(failure)?.kind).not.toBe("memory-shortfall");
+  expect(renderFailureForOperator(failure)).not.toMatch(
+    /--allow-memory-shortfall/,
+  );
   expect(mockState.infos.filter((m) => m.startsWith("memory: "))).toEqual([]);
 });
 
@@ -6713,8 +6729,8 @@ test("the partner's round is held to this process's memory once the terms are ex
   expect(outcomes).toHaveLength(2);
   expect(refused).toHaveLength(1);
   expect(refused[0]).toBeInstanceOf(RoundCapacityError);
-  expect((refused[0] as Error).message).toMatch(
-    /^your partner's set for one linkage key can hold up to 1,000,000 values, .* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/,
+  expect(renderFailureForOperator(refused[0])).toMatch(
+    /^Your partner's set for one linkage key can hold up to 1,000,000 values, .* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/s,
   );
   expect(
     mockState.warnings.filter((m) =>

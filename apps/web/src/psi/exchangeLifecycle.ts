@@ -15,6 +15,7 @@ import {
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
+  finalMessageUnconfirmedRunNotice,
   partnerCertificateFirstContactRunNotice,
   partnerCertificateMovedRunNotice,
 } from "./runWarnings";
@@ -56,16 +57,14 @@ const log = getLogger("exchangeLifecycle");
  * Operator notice for a run that reported its result whose clean close then
  * waited for the peer up to the ceiling without the peer's take signal
  * arriving: this side's exchange finished, but the partner's may not have.
- * Composed raw and escaped once at the display boundary
+ * Core's `final-message-unconfirmed` sentence with this app's remedy,
+ * composed raw and escaped once at the display boundary
  * (`apps/web/src/psi/runWarnings.ts`). Names no duration -- the operator
  * does not set or see the ceiling -- and directs the operator to confirm with
  * the partner, since only the partner's result is in doubt.
  */
 export const FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING =
-  "your partner did not confirm taking the final message before the wait " +
-  "for them ran out, so their exchange may have ended without it. Your own " +
-  "results are complete; check with your partner that their exchange " +
-  "finished before either of you relies on their copy.";
+  finalMessageUnconfirmedRunNotice("wait-expired");
 
 /**
  * Operator notice for the same run when the close ends because the link went
@@ -77,10 +76,7 @@ export const FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING =
  * check resolves it.
  */
 export const FINAL_FRAME_UNCONFIRMED_LINK_LOST_WARNING =
-  "the connection closed before your partner could confirm taking the final " +
-  "message, so they may or may not have received it. Your own results are " +
-  "complete; check with your partner that their exchange finished before " +
-  "either of you relies on their copy.";
+  finalMessageUnconfirmedRunNotice("link-lost");
 
 /**
  * What a run tells its operator about each way the clean close's wait for the

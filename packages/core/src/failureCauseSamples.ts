@@ -149,4 +149,17 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     kind: "payload-columns-declined",
     configuration: "not-recorded",
   },
+  "memory-shortfall": {
+    kind: "memory-shortfall",
+    check: "single-pass-partner",
+    partnerRecords: 150_000,
+    task: "reading-and-masking",
+    taskBytes: 2_400_000_000,
+    ownMaskingBytes: 300_000_000,
+    availableBytes: 2_000_000_000,
+  },
+  "final-message-unconfirmed": {
+    kind: "final-message-unconfirmed",
+    ending: "wait-expired",
+  },
 };

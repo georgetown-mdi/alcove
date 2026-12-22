@@ -287,6 +287,51 @@ const SAMPLES: {
   "payload-columns-declined": [
     { kind: "payload-columns-declined", configuration: "not-recorded" },
   ],
+  "memory-shortfall": [
+    {
+      kind: "memory-shortfall",
+      check: "own-round",
+      records: 1_000_000,
+      needBytes: 1_447_000_000,
+      availableBytes: 1_000_000_000,
+      limitedBy: "container",
+    },
+    {
+      kind: "memory-shortfall",
+      check: "partner-round",
+      partnerValues: 1_000_000,
+      needBytes: 1_447_000_000,
+      availableBytes: 1_000_000_000,
+      limitedBy: "host",
+    },
+    {
+      kind: "memory-shortfall",
+      check: "single-pass-partner",
+      partnerRecords: 150_000,
+      task: "reading-and-masking",
+      taskBytes: 2_400_000_000,
+      ownMaskingBytes: 300_000_000,
+      availableBytes: 2_000_000_000,
+    },
+    {
+      kind: "memory-shortfall",
+      check: "own-values-heap",
+      distinctValues: 2_000_000,
+      needBytes: 30_000_000_000,
+      heapLimitBytes: 20_001_587_200,
+      suggestedHeapMiB: 28_611,
+    },
+    {
+      kind: "memory-shortfall",
+      check: "partner-message",
+      messageBytes: 52_428_800,
+      needBytes: 3_000_000_000,
+      availableBytes: 1_000_000_000,
+    },
+  ],
+  "final-message-unconfirmed": [
+    { kind: "final-message-unconfirmed", ending: "wait-expired" },
+  ],
 };
 
 // The kinds the console states in copy outside its remedy map, and the kinds
@@ -299,6 +344,7 @@ const KINDS_WITHOUT_CONSOLE_REMEDY: ReadonlyArray<FailureCauseKind> = [
   "result-not-delivered",
   "terms-change-not-taken",
   "payload-columns-declined",
+  "final-message-unconfirmed",
 ];
 
 const hasConsoleRemedy = (cause: FailureCause): boolean =>
@@ -378,8 +424,12 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.message.startsWith(`${failureCauseSentence(cause)} `)).toBe(
       true,
     );
-    // The certificate remedy's flags are docker run's, not the CLI's.
-    if (cause.kind !== "coordination-certificate-unverified")
+    // The certificate and memory remedies' flags are docker run's and Node's,
+    // not the CLI's.
+    if (
+      cause.kind !== "coordination-certificate-unverified" &&
+      cause.kind !== "memory-shortfall"
+    )
       expect(failure.message).not.toContain("--");
     expect(failure.message).not.toContain("the CLI's text");
     expect(failure.reportedCause).toBeUndefined();
@@ -441,6 +491,54 @@ describe("a console run that failed on a catalog cause", () => {
 
   test("declined payload columns take no console remedy", () => {
     for (const cause of SAMPLES["payload-columns-declined"])
+      expect(consoleFailureForCause(cause)).toBeUndefined();
+  });
+
+  test("a memory shortfall names the console's host and container, whose input to split, and never the CLI's override", () => {
+    const moreMemory =
+      "Run the console on a host with more memory, or with a larger docker " +
+      "run --memory";
+    expect(
+      SAMPLES["memory-shortfall"].map((cause) => consoleFailureForCause(cause)),
+    ).toEqual(
+      [
+        `${moreMemory}, or split the input into smaller files and run one exchange for each.`,
+        `${moreMemory}, or ask your partner to split their input into smaller files and run one exchange for each.`,
+        `${moreMemory}, or split your input, or ask your partner to split theirs, into smaller files and run one exchange for each.`,
+        "Restart the console with a larger heap limit, by adding --env " +
+          "NODE_OPTIONS=--max-old-space-size=28611 to your docker run " +
+          "command, then try again.",
+        `${moreMemory}.`,
+      ].map((remedy, index) => ({
+        title: "This computer does not have enough memory for this exchange",
+        message: `${failureCauseSentence(SAMPLES["memory-shortfall"][index])} ${remedy}`,
+      })),
+    );
+    for (const cause of SAMPLES["memory-shortfall"])
+      expect(consoleFailureForCause(cause)?.message).not.toContain(
+        "--allow-memory-shortfall",
+      );
+  });
+
+  test("the heap remedy names the heap figure the cause states, with none of its own", () => {
+    const remedy = (cause: FailureCause) =>
+      consoleFailureForCause(cause)?.message;
+    const belowCeiling = {
+      kind: "memory-shortfall",
+      check: "own-values-heap",
+      distinctValues: 2_000_000,
+      needBytes: 390_000_000,
+      heapLimitBytes: 268_435_456,
+      suggestedHeapMiB: 20_000,
+    } as const satisfies FailureCause;
+    expect(remedy(belowCeiling)).toContain("--max-old-space-size=20000 ");
+    expect(remedy({ ...belowCeiling, suggestedHeapMiB: 30_000 })).toContain(
+      "--max-old-space-size=30000 ",
+    );
+  });
+
+  test("a last message the partner did not confirm takes no console remedy", () => {
+    for (const cause of SAMPLES["final-message-unconfirmed"])
       expect(consoleFailureForCause(cause)).toBeUndefined();
   });
 

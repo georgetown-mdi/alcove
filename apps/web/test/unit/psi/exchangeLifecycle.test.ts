@@ -13,6 +13,7 @@ import {
   computeCertificateFingerprint,
   describeResolvedRunShape,
   exchangeRecordFromFailure,
+  failureCauseSentence,
   generateSharedSecret,
   generateSigningIdentity,
   getDefaultLinkageTerms,
@@ -49,6 +50,7 @@ import { PartnerSecretNotSavedError } from "../../../src/psi/partnerSecretNotSav
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { openWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
+import { webRemedyForCause } from "../../../src/exchange/webFailureRemedy.js";
 
 import {
   MOCKED_NEXT_SECRET_INPUTS,
@@ -520,6 +522,30 @@ describe("runExchangeLifecycle", () => {
     expect(CLOSE_OUTCOME_WARNINGS["run-aborted"]).toBe(
       FINAL_FRAME_UNCONFIRMED_LINK_LOST_WARNING,
     );
+  });
+
+  test("each unconfirmed notice is core's sentence with this app's remedy", () => {
+    expect(FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING).toBe(
+      "Your partner did not confirm receiving your last message " +
+        "before the wait for them ran out, so their exchange may have ended " +
+        "without it. Your own results are complete. Check with your partner " +
+        "that their exchange finished before either of you relies on their " +
+        "copy.",
+    );
+    expect(FINAL_FRAME_UNCONFIRMED_LINK_LOST_WARNING).toBe(
+      "The connection closed before your partner confirmed receiving your " +
+        "last message, so they may or may not have received it. Your " +
+        "own results are complete. Check with your partner that their " +
+        "exchange finished before either of you relies on their copy.",
+    );
+    for (const ending of ["wait-expired", "link-lost"] as const) {
+      const cause = { kind: "final-message-unconfirmed", ending } as const;
+      expect(
+        ending === "wait-expired"
+          ? FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING
+          : FINAL_FRAME_UNCONFIRMED_LINK_LOST_WARNING,
+      ).toBe(`${failureCauseSentence(cause)} ${webRemedyForCause(cause)}`);
+    }
   });
 
   test("the two unconfirmed notices do not reuse one sentence", () => {

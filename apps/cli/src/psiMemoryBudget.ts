@@ -4,13 +4,18 @@ import {
   MAX_PSI_DECODE_ELEMENTS,
   RoundCapacityError,
   UsageError,
+  failureCauseSentence,
   formatCount,
   inboundPsiFramePeakBytes,
+  markFailureCause,
   markStatesItsOwnNextStep,
+  memoryShortfallFinding,
   webRtcMessageReadBytes,
   webRtcMessageSendBytes,
   webRtcSinglePassHandOffBytes,
+  type FailureCauseOfKind,
   type InboundFrameMemoryCheck,
+  type MemoryShortfallFailure,
   type PsiBackendSelection,
   type SinglePassPartnerSize,
 } from "@alcove/core";
@@ -80,6 +85,15 @@ export const PSI_HEAP_CEILING_MIB = Math.ceil(PSI_HEAP_CEILING_BYTES / 2 ** 20);
 
 /** The V8 flag that sets a heap limit of {@link PSI_HEAP_CEILING_MIB}. */
 export const PSI_HEAP_CEILING_FLAG = `--max-old-space-size=${PSI_HEAP_CEILING_MIB}`;
+
+/**
+ * The `--max-old-space-size` value, in MiB, to tell an operator whose heap
+ * limit is under `needBytes`: {@link PSI_HEAP_CEILING_MIB}, or more when the
+ * need is more.
+ */
+export function suggestedHeapMiB(needBytes: number): number {
+  return Math.max(PSI_HEAP_CEILING_MIB, Math.ceil(needBytes / 2 ** 20));
+}
 
 /**
  * Peak V8 heap of the PSI worker per element of a set, in bytes, fitted over
@@ -194,15 +208,30 @@ function gigabytes(bytes: number): string {
   return `${(bytes / 1e9).toFixed(2)} GB`;
 }
 
-function roundedToHundredthGigabyte(bytes: number): number {
-  return Math.round(bytes / 1e7) * 1e7;
+function memoryShortfallCause(
+  failure: MemoryShortfallFailure,
+): FailureCauseOfKind<"memory-shortfall"> {
+  return { kind: "memory-shortfall", ...failure };
 }
 
-const LIMIT_NAMES: Record<PsiMemoryAssessment["limitedBy"], string> = {
-  heap: "the PSI engine's heap limit",
-  host: "this host's memory",
-  container: "its container's memory limit",
-};
+/**
+ * The warning for a run whose memory check found `cause` and that goes on
+ * under `--allow-memory-shortfall`. A round or a single-pass task can run out
+ * of memory partway through.
+ */
+export function memoryShortfallOverrideWarning(
+  cause: FailureCauseOfKind<"memory-shortfall">,
+): string {
+  const partway =
+    cause.check === "own-values-heap" || cause.check === "partner-message"
+      ? ""
+      : " partway through";
+  return (
+    `running with --allow-memory-shortfall: ${memoryShortfallFinding(cause)}. ` +
+    `The exchange may run out of memory${partway}, which fails it for both ` +
+    "parties."
+  );
+}
 
 /** The line every exchange logs once, before any network contact. */
 export function psiMemoryStatement(assessment: PsiMemoryAssessment): string {
@@ -227,44 +256,11 @@ export function psiMemoryStatement(assessment: PsiMemoryAssessment): string {
   );
 }
 
-function shortfallSentence(assessment: PsiMemoryAssessment): string {
-  return (
-    `this run needs about ${gigabytes(assessment.needBytes)} of memory for a ` +
-    `PSI round over its ${formatCount(assessment.records)} ` +
-    `records, and this process has ${gigabytes(assessment.availableBytes)} ` +
-    `(${LIMIT_NAMES[assessment.limitedBy]})`
-  );
-}
-
-/** The refusal for a run whose need is over what the process has. */
-export function psiMemoryShortfallMessage(
-  assessment: PsiMemoryAssessment,
-): string {
-  return (
-    `${shortfallSentence(assessment)}. Give the run more memory - a larger ` +
-    `host, or a larger docker run --memory - or split the input into ` +
-    `smaller files and run one exchange for each. Pass ` +
-    `--allow-memory-shortfall to run anyway; the exchange may then run out ` +
-    `of memory partway through, which fails it for both parties.`
-  );
-}
-
-/** The warning for a run {@link psiMemoryShortfallMessage} would refuse, run under the override. */
-export function psiMemoryShortfallOverrideWarning(
-  assessment: PsiMemoryAssessment,
-): string {
-  return (
-    `running with --allow-memory-shortfall: ${shortfallSentence(assessment)}. ` +
-    `The exchange may run out of memory partway through, which fails it for ` +
-    `both parties.`
-  );
-}
-
 /**
  * Log this run's memory statement -- at debug when the process has what the
  * round needs, at info when it does not -- and hold its need to what the
- * process has: a need over it is a {@link UsageError} naming both figures and
- * the override, or, with `allowShortfall`, a warning passed to
+ * process has: a need over it is a {@link UsageError} with the `own-round`
+ * memory-shortfall cause, or, with `allowShortfall`, a warning passed to
  * `onShortfallWarning` and the run continues. Returns the assessment.
  */
 export function checkPsiMemoryBudget(params: {
@@ -283,9 +279,16 @@ export function checkPsiMemoryBudget(params: {
     return assessment;
   }
   params.log.info(psiMemoryStatement(assessment));
+  const cause = memoryShortfallCause({
+    check: "own-round",
+    records: assessment.records,
+    needBytes: assessment.needBytes,
+    availableBytes: assessment.availableBytes,
+    limitedBy: assessment.limitedBy,
+  });
   if (!params.allowShortfall)
-    throw new UsageError(psiMemoryShortfallMessage(assessment));
-  params.onShortfallWarning(psiMemoryShortfallOverrideWarning(assessment));
+    throw markFailureCause(new UsageError(failureCauseSentence(cause)), cause);
+  params.onShortfallWarning(memoryShortfallOverrideWarning(cause));
   return assessment;
 }
 
@@ -408,8 +411,9 @@ export function singlePassOwnSetupBytes(
  * where this party sends, that charge plus what its own setup adds to the
  * masking, or the setup's creation if larger
  * ({@link singlePassOwnSetupBytes}, on `psiBackend`). A charge over the memory
- * available now is a {@link RoundCapacityError}, or, with `allowShortfall`, a
- * warning and the run continues. Every run states the partner's value slots and its worst-case
+ * available now is a {@link RoundCapacityError} with the `single-pass-partner`
+ * memory-shortfall cause, or, with `allowShortfall`, a warning and the run
+ * continues. Every run states the partner's value slots and its worst-case
  * memory and time. `envelopeVersion` is the one the key exchange negotiated,
  * or `undefined` on an unencrypted connection.
  */
@@ -436,48 +440,40 @@ export function checkSinglePassPartnerMemory(params: {
   const buildPeakBinds = ownSetup.buildPeakBytes > maskingNeedBytes;
   const needBytes = Math.max(maskingNeedBytes, ownSetup.buildPeakBytes);
   if (needBytes > availableBytes) {
-    const what = buildPeakBinds
-      ? `masking your own values to answer your partner's request could take up to ` +
-        `${gigabytes(ownSetup.buildPeakBytes)} of memory`
-      : `${
-          outboundBytes <= inboundBytes
-            ? size.inboundFrameUse === "decode"
-              ? "reading and masking what they send"
-              : "reading what they send"
-            : size.inboundFrameUse === "decode"
-              ? "sending your reply"
-              : "sending your values"
-        } ` +
-        `could take up to ${gigabytes(partnerShareBytes)} of memory` +
-        (ownSetup.maskingIncrementBytes > 0
-          ? `, plus ${gigabytes(ownSetup.maskingIncrementBytes)} for your own ` +
-            `masked values, ` +
-            `${gigabytes(roundedToHundredthGigabyte(partnerShareBytes) + roundedToHundredthGigabyte(ownSetup.maskingIncrementBytes))} in all`
-          : "");
-    const sentence =
-      `your partner declared ${formatCount(size.partnerRecordCount)} records, ` +
-      `and ${what}, but this machine has ${gigabytes(availableBytes)} ` +
-      `available now`;
-    const split = buildPeakBinds
-      ? `split your input into smaller files and run one exchange for each`
-      : ownSetup.buildPeakBytes > 0 || outboundBytes > inboundBytes
-        ? `split your input, or ask your partner to split theirs, into smaller ` +
-          `files and run one exchange for each`
-        : `ask your partner to split their input into smaller files and run ` +
-          `one exchange for each`;
-    if (!params.allowShortfall)
-      throw new RoundCapacityError(
-        `${sentence}, so the exchange stopped before any value was masked and ` +
-          `told your partner. Run the exchange on a host with more memory, or ` +
-          `${split}. Pass --allow-memory-shortfall to run anyway; the ` +
-          `exchange may then run out of memory partway through, which fails it ` +
-          `for both parties.`,
-        "terms-exchange",
-      );
-    params.onShortfallWarning(
-      `running with --allow-memory-shortfall: ${sentence}. The exchange may run ` +
-        `out of memory partway through, which fails it for both parties.`,
+    const decode = size.inboundFrameUse === "decode";
+    const cause = memoryShortfallCause(
+      buildPeakBinds
+        ? {
+            check: "single-pass-partner",
+            partnerRecords: size.partnerRecordCount,
+            task: "masking-own-values",
+            taskBytes: ownSetup.buildPeakBytes,
+            availableBytes,
+          }
+        : {
+            check: "single-pass-partner",
+            partnerRecords: size.partnerRecordCount,
+            task:
+              outboundBytes <= inboundBytes
+                ? decode
+                  ? "reading-and-masking"
+                  : "reading"
+                : decode
+                  ? "sending-reply"
+                  : "sending-values",
+            taskBytes: partnerShareBytes,
+            ...(ownSetup.maskingIncrementBytes > 0 && {
+              ownMaskingBytes: ownSetup.maskingIncrementBytes,
+            }),
+            availableBytes,
+          },
     );
+    if (!params.allowShortfall)
+      throw markFailureCause(
+        new RoundCapacityError(failureCauseSentence(cause), "terms-exchange"),
+        cause,
+      );
+    params.onShortfallWarning(memoryShortfallOverrideWarning(cause));
   }
   const slots = size.partnerValueSlots + size.localValueSlots;
   const minutes = Math.ceil(
@@ -492,53 +488,14 @@ export function checkSinglePassPartnerMemory(params: {
   );
 }
 
-function partnerShortfallSentence(assessment: PsiMemoryAssessment): string {
-  return (
-    `your partner's set for one linkage key can hold up to ` +
-    `${formatCount(assessment.records)} values, a PSI round over ` +
-    `that many needs about ${gigabytes(assessment.needBytes)} of memory, and ` +
-    `this process has ${gigabytes(assessment.availableBytes)} ` +
-    `(${LIMIT_NAMES[assessment.limitedBy]})`
-  );
-}
-
-/** The refusal for a partner round whose need is over what the process has. */
-export function partnerRoundMemoryShortfallMessage(
-  assessment: PsiMemoryAssessment,
-): string {
-  return (
-    `${partnerShortfallSentence(assessment)}, so the exchange stopped before ` +
-    `any linkage key was sent and told your partner. Run the exchange on a ` +
-    `host with more memory, or with a larger docker run --memory, or ask ` +
-    `your partner to split their input into smaller files and run one ` +
-    `exchange for each. Pass --allow-memory-shortfall to run anyway; the ` +
-    `exchange may then run out of memory partway through, which fails it ` +
-    `for both parties.`
-  );
-}
-
-/**
- * The warning for a run {@link partnerRoundMemoryShortfallMessage} would
- * refuse, run under the override.
- */
-export function partnerRoundMemoryShortfallOverrideWarning(
-  assessment: PsiMemoryAssessment,
-): string {
-  return (
-    `running with --allow-memory-shortfall: ` +
-    `${partnerShortfallSentence(assessment)}. The exchange may run out of ` +
-    `memory partway through, which fails it for both parties.`
-  );
-}
-
 /**
  * Hold the partner's round to what the process has, once the terms are
  * exchanged: `partnerRoundValues` is an upper bound on the values a
  * conforming partner's set for one linkage key holds, weighed at
  * {@link psiRoundMemoryNeedBytes} as the pre-contact check weighs this party's
- * own records. A need over it is a {@link RoundCapacityError} naming both
- * figures and the override, or, with `allowShortfall`, a warning passed to
- * `onShortfallWarning` and the run continues.
+ * own records. A need over it is a {@link RoundCapacityError} with the
+ * `partner-round` memory-shortfall cause, or, with `allowShortfall`, a
+ * warning passed to `onShortfallWarning` and the run continues.
  */
 export function checkPartnerRoundMemory(params: {
   partnerRoundValues: number;
@@ -551,14 +508,19 @@ export function checkPartnerRoundMemory(params: {
     params.readings,
   );
   if (assessment.needBytes <= assessment.availableBytes) return assessment;
+  const cause = memoryShortfallCause({
+    check: "partner-round",
+    partnerValues: assessment.records,
+    needBytes: assessment.needBytes,
+    availableBytes: assessment.availableBytes,
+    limitedBy: assessment.limitedBy,
+  });
   if (!params.allowShortfall)
-    throw new RoundCapacityError(
-      partnerRoundMemoryShortfallMessage(assessment),
-      "terms-exchange",
+    throw markFailureCause(
+      new RoundCapacityError(failureCauseSentence(cause), "terms-exchange"),
+      cause,
     );
-  params.onShortfallWarning(
-    partnerRoundMemoryShortfallOverrideWarning(assessment),
-  );
+  params.onShortfallWarning(memoryShortfallOverrideWarning(cause));
   return assessment;
 }
 
@@ -583,9 +545,11 @@ export function singlePassMainHeapNeedBytes(distinctValues: number): number {
 
 /**
  * Hold a single-pass link's own distinct values to this thread's heap limit,
- * before anything is masked: a need over it is a {@link UsageError} naming the
- * `--max-old-space-size` that fits, or, with `allowShortfall`, a warning
- * passed to `onShortfallWarning` and the run continues.
+ * before anything is masked: a need over it is a {@link UsageError} with the
+ * `own-values-heap` memory-shortfall cause, whose CLI remedy names the
+ * `--max-old-space-size` that fits ({@link suggestedHeapMiB}), or, with
+ * `allowShortfall`, a warning passed to `onShortfallWarning` and the run
+ * continues.
  */
 export function checkSinglePassOwnValuesHeap(params: {
   distinctValues: number;
@@ -596,35 +560,35 @@ export function checkSinglePassOwnValuesHeap(params: {
   const needBytes = singlePassMainHeapNeedBytes(params.distinctValues);
   const limit = params.heapLimitBytes ?? getHeapStatistics().heap_size_limit;
   if (needBytes <= limit) return;
-  const sentence =
-    `matching your ${formatCount(params.distinctValues)} distinct values ` +
-    `needs about ${gigabytes(needBytes)} of heap, more than this process's ` +
-    `limit of ${gigabytes(limit)}`;
-  const mib = Math.max(PSI_HEAP_CEILING_MIB, Math.ceil(needBytes / 2 ** 20));
-  if (!params.allowShortfall)
-    throw markStatesItsOwnNextStep(
-      new UsageError(
-        `${sentence}, so the exchange stopped and told your partner. Set ` +
-          `NODE_OPTIONS=--max-old-space-size=${mib} in the environment and ` +
-          `run the exchange again, or pass --allow-memory-shortfall to run ` +
-          `anyway; the exchange may then run out of memory, which fails it ` +
-          `for both parties.`,
-      ),
-    );
-  params.onShortfallWarning(
-    `running with --allow-memory-shortfall: ${sentence}. The exchange may ` +
-      `run out of memory, which fails it for both parties.`,
-  );
+  const cause = memoryShortfallCause({
+    check: "own-values-heap",
+    distinctValues: params.distinctValues,
+    needBytes,
+    heapLimitBytes: limit,
+    suggestedHeapMiB: suggestedHeapMiB(needBytes),
+  });
+  if (!params.allowShortfall) throw memoryShortfallStatingItsStep(cause);
+  params.onShortfallWarning(memoryShortfallOverrideWarning(cause));
 }
 
-function megabytes(bytes: number): string {
-  return `${(bytes / 1e6).toFixed(1)} MB`;
+/**
+ * The {@link UsageError} for a shortfall found partway through a run, marked
+ * as stating its own next step so an online setup's step beneath the remedy
+ * gives only the key file's part.
+ */
+function memoryShortfallStatingItsStep(
+  cause: FailureCauseOfKind<"memory-shortfall">,
+): UsageError {
+  return markStatesItsOwnNextStep(
+    markFailureCause(new UsageError(failureCauseSentence(cause)), cause),
+  );
 }
 
 /**
  * Weigh the memory a partner message needs (`needBytes`, for one of
  * `frameBytes`) against `availableBytes()`, by default
- * `process.availableMemory()`: a need over it is a {@link UsageError}, or,
+ * `process.availableMemory()`: a need over it is a {@link UsageError} with the
+ * `partner-message` memory-shortfall cause, or,
  * with `allowShortfall`, a warning passed to `onShortfallWarning` and the run
  * continues. The file-sync read gate takes it before each read, and the PSI
  * worker before it takes a frame. Each check warns on its first shortfall only.
@@ -640,24 +604,15 @@ export function inboundFrameMemoryCheck(params: {
   return (frameBytes, needBytes) => {
     const available = availableBytes();
     if (needBytes <= available) return;
-    const sentence =
-      `your partner's message is ${megabytes(frameBytes)} and needs about ` +
-      `${gigabytes(needBytes)} of memory to process, but this machine has ` +
-      `${gigabytes(available)} available now`;
-    if (!params.allowShortfall)
-      throw markStatesItsOwnNextStep(
-        new UsageError(
-          `${sentence}, so the exchange stopped. Run the exchange on a host ` +
-            `with more memory, or pass --allow-memory-shortfall to run ` +
-            `anyway; the exchange may then run out of memory, which fails it ` +
-            `for both parties.`,
-        ),
-      );
+    const cause = memoryShortfallCause({
+      check: "partner-message",
+      messageBytes: frameBytes,
+      needBytes,
+      availableBytes: available,
+    });
+    if (!params.allowShortfall) throw memoryShortfallStatingItsStep(cause);
     if (warned) return;
     warned = true;
-    params.onShortfallWarning(
-      `running with --allow-memory-shortfall: ${sentence}. The exchange may ` +
-        `run out of memory, which fails it for both parties.`,
-    );
+    params.onShortfallWarning(memoryShortfallOverrideWarning(cause));
   };
 }

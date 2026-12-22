@@ -239,10 +239,8 @@ const {
   WEBRTC_BROKER_PATH_REFUSED,
 } = await import("../../../src/connection/webrtc/weriftPeer");
 const { loadKeyFile, saveKeyFile } = await import("../../../src/keyFile");
-const {
-  FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
-  FinalFrameUnconfirmedError,
-} = await import("../../../src/connection/webrtc/webrtcMessageConnection");
+const { FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE, finalFrameUnconfirmed } =
+  await import("../../../src/connection/webrtc/webrtcMessageConnection");
 const { failureRemedy, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
   await import("../../../src/failureRemedy");
 const {
@@ -836,15 +834,17 @@ function captureSignalExit(): {
   return { exit, exited };
 }
 
-test("a finished exchange whose last message the partner never confirmed warns the operator once", async () => {
+test("a finished exchange whose last message the partner never confirmed warns the operator once, with the remedy beneath", async () => {
   pair.inviter.close = async () => {
-    throw new FinalFrameUnconfirmedError(
-      FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
-    );
+    throw finalFrameUnconfirmed("link-lost");
   };
   await Promise.all([runParty("inviter"), runParty("acceptor")]);
-  const warning = sanitizeErrorForDisplay(
-    new FinalFrameUnconfirmedError(FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE),
+  const warning =
+    `${FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE}\n` +
+    "Check with your partner that their exchange finished before either of " +
+    "you relies on their copy.";
+  expect(failureRemedy(finalFrameUnconfirmed("link-lost"))).toBe(
+    warning.split("\n")[1],
   );
   expect(mockState.warnLines.filter((line) => line === warning)).toHaveLength(
     1,

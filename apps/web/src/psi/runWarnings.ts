@@ -1,11 +1,14 @@
 import {
+  FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   describeUndeclaredColumns,
+  failureCauseSentence,
   sanitizeForDisplay,
 } from "@alcove/core";
 
 import type {
   Displayable,
+  FailureCauseOfKind,
   PartnerCertificateMove,
   PinnedCertificateSelfSignature,
   PreparedExchange,
@@ -47,6 +50,27 @@ export function undeclaredColumnsRunNotice(
   return describeUndeclaredColumns(
     prepared.undeclaredColumns ?? [],
     'To send one, set it to "Sent to your partner" in the column settings.',
+  );
+}
+
+/**
+ * This app's remedy for a last message the partner did not confirm, raised
+ * only after a run that reported its result, so only the partner's copy is
+ * in doubt.
+ */
+export const FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY = `Your own results are complete. ${FINAL_MESSAGE_UNCONFIRMED_REMEDY}`;
+
+/**
+ * The run notice for a clean close whose wait for the partner's confirmation
+ * of the last message ended as `ending`: core's sentence, then
+ * {@link FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY}.
+ */
+export function finalMessageUnconfirmedRunNotice(
+  ending: FailureCauseOfKind<"final-message-unconfirmed">["ending"],
+): string {
+  return (
+    `${failureCauseSentence({ kind: "final-message-unconfirmed", ending })} ` +
+    FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY
   );
 }
 

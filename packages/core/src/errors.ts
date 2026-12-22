@@ -342,7 +342,8 @@ export type RoundCapacityStage = "terms-exchange" | "set-first-part";
  * record count (`checkPartnerRoundCapacity` in exchange.ts), or at the first
  * part of a partner's set over this party's receive ceiling (`receivePsiSet`);
  * `stage` states which. The message names the count, this party's limit, and
- * the remedy, and is composed only from counts and fixed text. States its own
+ * the remedy, or states a catalog cause whose remedy each app writes, and is
+ * composed only from counts and fixed text. States its own
  * next step ({@link markStatesItsOwnNextStep}): a retry against the same
  * partner input refuses identically, so the CLI's generic retry advisory is
  * suppressed.
