@@ -15,6 +15,8 @@ import { build } from "vite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
+  BUNDLES,
+  bundleNoticesInputs,
   cliRuntimePackageDirs,
   coreUpstream,
   missingNotices,
@@ -350,5 +352,22 @@ describe("unattributedPackages", () => {
         readFileSync(join(repoRoot, "NOTICE"), "utf8"),
       ),
     ).toEqual([]);
+  });
+});
+
+describe("bundleNoticesInputs", () => {
+  it("names each bundle's config, the lockfile, the root and workspace manifests and NOTICE", () => {
+    const { inputs, newPackageImports } = bundleNoticesInputs(repoRoot);
+    expect(inputs).toEqual([
+      ...Object.values(BUNDLES).map(
+        ({ workspace, config }) => `${workspace}/${config}`,
+      ),
+      "package-lock.json",
+      "package.json",
+      "apps/*/package.json",
+      "packages/*/package.json",
+      "NOTICE",
+    ]);
+    expect(newPackageImports).toBe(true);
   });
 });

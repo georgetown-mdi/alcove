@@ -41,6 +41,43 @@ import {
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
+/** The bundles main() builds, each by workspace and config file. */
+export const BUNDLES = {
+  core: { workspace: "packages/core", config: "rollup.config.ts" },
+  sftpRelay: { workspace: "packages/sftp-relay", config: "rollup.config.mjs" },
+  console: { workspace: "apps/web", config: "vite.console.config.ts" },
+  hosted: { workspace: "apps/web", config: "vite.hosted.config.ts" },
+};
+
+const LOCKFILE = "package-lock.json";
+const NOTICE = "NOTICE";
+
+/**
+ * What this check reads from the tree, relative to `root`, for `npm run
+ * check:changed`. `inputs`: each bundle's config, the lockfile and the root and
+ * workspace manifests `npm ls` and the bundlers resolve packages from, and
+ * NOTICE. The packages a bundle inlines come from its module graph, which only
+ * this check's own builds produce, so `newPackageImports` stands for them: a
+ * diff adding a package import to workspace source.
+ */
+export function bundleNoticesInputs(root = repoRoot) {
+  const { workspaces } = JSON.parse(
+    readFileSync(join(root, "package.json"), "utf8"),
+  );
+  return {
+    inputs: [
+      ...Object.values(BUNDLES).map(
+        ({ workspace, config }) => `${workspace}/${config}`,
+      ),
+      LOCKFILE,
+      "package.json",
+      ...workspaces.map((glob) => `${glob}/package.json`),
+      NOTICE,
+    ],
+    newPackageImports: true,
+  };
+}
+
 const REBUILD_CORE =
   "rebuild core (npm run build -w packages/core) if its dist is missing or older than its sources";
 
@@ -60,7 +97,7 @@ async function inDir(dir, fn) {
   }
 }
 
-async function rollupChunks(workspace, configFile) {
+async function rollupChunks({ workspace, config: configFile }) {
   const { rollup } = await import("rollup");
   const dir = join(repoRoot, workspace);
   return inDir(dir, async () => {
@@ -88,22 +125,20 @@ async function rollupChunks(workspace, configFile) {
   });
 }
 
-const webDir = join(repoRoot, "apps/web");
-
 const viteFiles = (result) => [result].flat().flatMap(({ output }) => output);
 
-async function consoleServerChunks() {
+async function consoleServerChunks({ workspace, config }) {
   const { build } = await import("vite");
   process.env.VITE_DEPLOYMENT_PROFILE = "console";
   const result = await build({
-    configFile: join(webDir, "vite.console.config.ts"),
+    configFile: join(repoRoot, workspace, config),
     logLevel: "error",
     build: { ssr: "server/console/main.ts", write: false },
   });
   return viteFiles(result)
     .filter((file) => file.type === "chunk")
     .map((file) => ({
-      path: join(webDir, "dist/console-server", file.fileName),
+      path: join(repoRoot, workspace, "dist/console-server", file.fileName),
       code: file.code,
       moduleIds: file.moduleIds,
     }));
@@ -113,8 +148,9 @@ async function consoleServerChunks() {
  * A client build's chunks, its workers' included, each paired with the text of
  * the notices file the build wrote (empty when it wrote none) as `code`.
  */
-async function clientChunks(profile, configFile, outDir) {
+async function clientChunks(profile, { workspace, config }, outDir) {
   const { build } = await import("vite");
+  const dir = join(repoRoot, workspace);
   process.env.VITE_DEPLOYMENT_PROFILE = profile;
   const workerChunks = [];
   const recordWorkerChunks = {
@@ -126,7 +162,7 @@ async function clientChunks(profile, configFile, outDir) {
     },
   };
   const result = await build({
-    configFile: join(webDir, configFile),
+    configFile: join(dir, config),
     logLevel: "error",
     worker: { rollupOptions: { output: { plugins: [recordWorkerChunks] } } },
     build: { write: false },
@@ -141,10 +177,10 @@ async function clientChunks(profile, configFile, outDir) {
     ...files.filter((file) => file.type === "chunk"),
     ...workerChunks,
   ].map((file) => ({
-    path: join(webDir, outDir, file.fileName),
+    path: join(dir, outDir, file.fileName),
     code: text,
     moduleIds: file.moduleIds,
-    noticesPath: join(webDir, outDir, NOTICES_FILE),
+    noticesPath: join(dir, outDir, NOTICES_FILE),
   }));
 }
 
@@ -266,7 +302,7 @@ async function main() {
   const cliDirs = cliRuntimePackageDirs();
   const cliGaps = unattributedPackages(
     cliDirs,
-    readFileSync(join(repoRoot, "NOTICE"), "utf8"),
+    readFileSync(join(repoRoot, NOTICE), "utf8"),
   );
   if (cliGaps.length > 0) {
     console.error(
@@ -278,7 +314,7 @@ async function main() {
   console.log(
     `check:bundle-notices: ${cliDirs.length} package(s) the CLI loads each ship a license file or have their notice in NOTICE`,
   );
-  const core = await rollupChunks("packages/core", "rollup.config.ts");
+  const core = await rollupChunks(BUNDLES.core);
   const { upstream, missing } = coreUpstream(core);
   if (missing) {
     console.error(
@@ -289,14 +325,10 @@ async function main() {
   process.env.VITE_SIGNALING_SERVER_URL ??= "wss://signaling.example.org/api/";
   const chunks = [
     ...core,
-    ...(await rollupChunks("packages/sftp-relay", "rollup.config.mjs")),
-    ...(await consoleServerChunks()),
-    ...(await clientChunks("hosted", "vite.hosted.config.ts", "dist/hosted")),
-    ...(await clientChunks(
-      "console",
-      "vite.console.config.ts",
-      "dist/console",
-    )),
+    ...(await rollupChunks(BUNDLES.sftpRelay)),
+    ...(await consoleServerChunks(BUNDLES.console)),
+    ...(await clientChunks("hosted", BUNDLES.hosted, "dist/hosted")),
+    ...(await clientChunks("console", BUNDLES.console, "dist/console")),
   ];
   const gaps = missingNotices(chunks, upstream);
   if (gaps.length > 0) {

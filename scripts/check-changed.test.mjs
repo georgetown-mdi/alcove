@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   ALWAYS,
   CACHE_DIR,
+  CHECK_INPUTS,
   REPLACED_CHECKS,
-  UNIT_TEST_GLOBS,
   addedPackageImports,
   consumersOf,
   formatPlan,
@@ -22,6 +22,7 @@ import {
   planChecks,
   planCommands,
   readChange,
+  relativeImports,
   repositoryFacts,
 } from "./check-changed.mjs";
 import { globPathspec, matchPaths } from "./lib/changedPaths.mjs";
@@ -124,10 +125,29 @@ function facts(texts = TEXTS) {
       },
     ],
     unitWorkspaces: [
-      { dir: "packages/lib", config: "packages/lib/vitest.config.ts" },
-      { dir: "packages/broker", config: "packages/broker/vitest.config.ts" },
-      { dir: "apps/cli", config: "apps/cli/vitest.config.mts" },
-      { dir: "apps/web", config: "apps/web/vite.config.ts" },
+      {
+        dir: "packages/lib",
+        config: "packages/lib/vitest.config.ts",
+        unit: { include: ["test/**/*.test.ts"], exclude: [] },
+      },
+      {
+        dir: "packages/broker",
+        config: "packages/broker/vitest.config.ts",
+        unit: { include: ["test/**/*.test.ts"], exclude: [] },
+      },
+      {
+        dir: "apps/cli",
+        config: "apps/cli/vitest.config.mts",
+        unit: { include: ["test/unit/**/*.test.ts"], exclude: [] },
+      },
+      {
+        dir: "apps/web",
+        config: "apps/web/vite.config.ts",
+        unit: {
+          include: ["test/unit/**/*.test.ts", "test/**/*.unit.test.ts"],
+          exclude: [],
+        },
+      },
     ],
     scriptProjects: {
       dirs: ["scripts", ".claude/hooks"],
@@ -392,24 +412,20 @@ describe("the test files the rules add", () => {
   });
 
   it("tell a workspace's unit tests from its other projects' by the unit project's globs", () => {
-    expect(inUnitProject("apps/cli/test/unit/a.test.ts", "apps/cli")).toBe(
+    const unit = {
+      include: ["test/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+      exclude: ["test/stress/**"],
+    };
+    expect(inUnitProject("packages/x/test/a.test.ts", "packages/x", unit)).toBe(
       true,
     );
     expect(
-      inUnitProject("apps/cli/test/integration/a.test.ts", "apps/cli"),
+      inUnitProject("packages/x/test/stress/a.test.ts", "packages/x", unit),
     ).toBe(false);
-    expect(inUnitProject("apps/web/test/a.unit.test.ts", "apps/web")).toBe(
-      true,
-    );
-    expect(inUnitProject("apps/web/test/interop/a.test.ts", "apps/web")).toBe(
+    expect(inUnitProject("packages/x/src/a.test.ts", "packages/x", unit)).toBe(
       false,
     );
-    expect(inUnitProject("packages/core/test/a.test.ts", "packages/core")).toBe(
-      true,
-    );
-    expect(
-      inUnitProject("packages/core/test/stress/a.test.ts", "packages/core"),
-    ).toBe(false);
+    expect(inUnitProject("packages/x/src/a.test.ts", "packages/x")).toBe(true);
   });
 
   it("select the tests walking a workspace's source tree when a source file there changes", () => {
@@ -690,17 +706,36 @@ describe("the facts read from this repository", () => {
     ).toContain("scripts/lib/bundleNotices.mjs");
   });
 
-  it("holds the unit test globs equal to each workspace's vitest config", async () => {
+  it("reads each workspace's unit test globs from its vitest config, and skips and names a test outside them", async () => {
     const real = await repositoryFacts(ROOT);
+    const unitOf = (dir) =>
+      real.unitWorkspaces.find((workspace) => workspace.dir === dir).unit;
+    for (const workspace of real.unitWorkspaces)
+      expect(workspace.unit?.include, workspace.dir).not.toEqual([]);
+    expect(unitOf("packages/core").exclude).toContain("test/stress/**");
     expect(
-      real.unitWorkspaces.map((workspace) => workspace.dir).sort(),
-    ).toEqual(Object.keys(UNIT_TEST_GLOBS).sort());
-    for (const workspace of real.unitWorkspaces) {
-      const config = real.read(workspace.config);
-      const globs = UNIT_TEST_GLOBS[workspace.dir];
-      for (const glob of [...globs.include, ...(globs.exclude ?? [])])
-        expect(config, `${workspace.dir}: ${glob}`).toContain(`"${glob}"`);
-    }
+      inUnitProject(
+        "apps/web/test/a.unit.test.ts",
+        "apps/web",
+        unitOf("apps/web"),
+      ),
+    ).toBe(true);
+    expect(
+      inUnitProject(
+        "apps/web/test/interop/a.test.ts",
+        "apps/web",
+        unitOf("apps/web"),
+      ),
+    ).toBe(false);
+
+    const integration = "apps/cli/test/integration/abortMarkerExchange.test.ts";
+    const result = planChecks({ paths: [integration] }, real);
+    expect(result.tests.run.map((run) => run.project)).not.toContain(
+      "apps/cli",
+    );
+    expect(
+      result.tests.skipped.find((entry) => entry.project === "apps/cli").reason,
+    ).toContain(integration);
   });
 
   it("follows relative imports from a file to every module it reaches", () => {
@@ -710,24 +745,38 @@ describe("the facts read from this repository", () => {
       "eslint.config.mjs",
       "eslint.rules.mjs",
     ]);
+    expect(
+      relativeImports(
+        "a/b.ts",
+        'import type * as x from "./x.ts";\nimport { y } from "./y.ts";\nexport type { Z } from "./z.ts";\n',
+      ),
+    ).toEqual(["a/y.ts"]);
   });
 });
 
-describe("the hand-kept input lists", () => {
-  const filtered = CHECKS.filter(
-    (entry) =>
-      entry.inputs || entry.addedOrDeletedInputs || entry.newPackageImports,
-  );
+describe("the inputs the skippable checks derive", () => {
+  let real;
+  beforeAll(async () => {
+    real = await repositoryFacts(ROOT);
+  });
+  const ran = (paths, change = {}) =>
+    checkNames(planChecks({ paths, ...change }, real));
 
-  it("are on config-integrity and bundle-notices only", () => {
-    expect(filtered.map((entry) => entry.script).sort()).toEqual([
-      "check:bundle-notices",
-      "check:config-integrity",
-    ]);
+  it("come from the checks' own scripts, not from the check list", () => {
+    const scripts = CHECKS.map((entry) => entry.script);
+    for (const script of Object.keys(CHECK_INPUTS))
+      expect(scripts, script).toContain(script);
+    for (const entry of CHECKS)
+      for (const field of [
+        "inputs",
+        "addedOrDeletedInputs",
+        "newPackageImports",
+      ])
+        expect(entry[field], `${entry.script}: ${field}`).toBeUndefined();
     expect(Object.keys(REPLACED_CHECKS)).toEqual(["test:scripts"]);
   });
 
-  it("match a tracked file with every glob, so a rename that strands one fails here", () => {
+  it("match a tracked file with every path and glob", () => {
     const tracked = execFileSync("git", ["ls-files", "-z"], {
       cwd: ROOT,
       encoding: "utf8",
@@ -735,9 +784,11 @@ describe("the hand-kept input lists", () => {
     })
       .split("\0")
       .filter((path) => path !== "");
-    for (const entry of filtered) {
+    for (const entry of real.checks.filter(
+      (check) => CHECK_INPUTS[check.script],
+    )) {
       for (const glob of [
-        ...(entry.inputs ?? []),
+        ...entry.inputs,
         ...(entry.addedOrDeletedInputs ?? []),
       ]) {
         expect(
@@ -746,5 +797,44 @@ describe("the hand-kept input lists", () => {
         ).not.toEqual([]);
       }
     }
+  });
+
+  it("reach config-integrity through the configs its tools load and the source trees it lists", () => {
+    for (const path of [
+      "tsconfig.base.json",
+      "apps/web/vite.config.ts",
+      "apps/web/src/utils/serverConfig.ts",
+      ".claude/hooks/vitest.config.mjs",
+    ])
+      expect(ran([path]), path).toContain("check:config-integrity");
+    for (const path of [
+      "apps/cli/tsconfig.test.json",
+      "apps/cli/vitest.stryker.config.mts",
+      "apps/web/test/liveWebrtc/legCommands.ts",
+    ])
+      expect(ran([path]), path).not.toContain("check:config-integrity");
+    const added = (path) => ran([path], { addedOrDeleted: [path] });
+    expect(added("apps/web/src/new.ts")).toContain("check:config-integrity");
+    expect(added("packages/testkit/src/new.ts")).not.toContain(
+      "check:config-integrity",
+    );
+  });
+
+  it("reach bundle-notices through the bundles' configs and what they import, the manifests, the lockfile and NOTICE", () => {
+    for (const path of [
+      "apps/web/vite.hosted.config.ts",
+      "apps/web/hosted/headersFile.ts",
+      "packages/core/rollup.config.ts",
+      "apps/web/package.json",
+      "package-lock.json",
+      "NOTICE",
+    ])
+      expect(ran([path]), path).toContain("check:bundle-notices");
+    for (const path of [
+      ".github/wrangler/package.json",
+      "engine/package.json",
+      "apps/cli/rollup.config.ts",
+    ])
+      expect(ran([path]), path).not.toContain("check:bundle-notices");
   });
 });

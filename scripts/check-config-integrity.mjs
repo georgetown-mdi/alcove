@@ -14,9 +14,11 @@
 // docs/notes/repo-check-scripts.md.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, globSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { loadVitestConfig, vitestConfigFile } from "./lib/vitestConfigs.mjs";
 
 const SHARED_PACKAGE_STRICTNESS = {
   strict: true,
@@ -117,6 +119,54 @@ export const GUARDED_VITEST_CONFIGS = [
 /** Absolute path of the repository this file sits in. */
 export function repositoryRoot() {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..");
+}
+
+const RELATIVE_EXTENDS = /"extends"\s*:\s*"(\.{1,2}\/[^"]+)"/;
+
+/**
+ * What this check reads, relative to `root`, for `npm run check:changed`:
+ * `inputs`, each guarded tsconfig with the tsconfigs it extends and each
+ * vitest config a guarded run loads, the root run's project configs included;
+ * and `addedOrDeletedInputs`, the source trees it lists, where only an added or
+ * deleted file changes what it reports.
+ */
+export async function configIntegrityInputs(root = repositoryRoot()) {
+  const tsconfigs = [];
+  for (const guard of GUARDED_TSCONFIGS) {
+    let path = guard.tsconfig;
+    while (path !== undefined && !tsconfigs.includes(path)) {
+      tsconfigs.push(path);
+      const extended = RELATIVE_EXTENDS.exec(
+        readFileSync(resolve(root, path), "utf8"),
+      )?.[1];
+      path = extended && posix.join(posix.dirname(path), extended);
+    }
+  }
+  const vitestConfigs = new Set();
+  for (const guard of GUARDED_VITEST_CONFIGS) {
+    const config = vitestConfigFile(root, guard.directory);
+    if (config === undefined) continue;
+    vitestConfigs.add(config);
+    const { test } = await loadVitestConfig(root, config);
+    for (const entry of test?.projects ?? []) {
+      if (typeof entry !== "string") continue;
+      for (const match of globSync(entry, {
+        cwd: resolve(root, guard.directory),
+      })) {
+        const project = vitestConfigFile(
+          root,
+          posix.join(guard.directory, match.split("\\").join("/")),
+        );
+        if (project !== undefined) vitestConfigs.add(project);
+      }
+    }
+  }
+  return {
+    inputs: [...tsconfigs, ...vitestConfigs],
+    addedOrDeletedInputs: GUARDED_TSCONFIGS.map(
+      (guard) => `${guard.sourceDirectory}/**`,
+    ),
+  };
 }
 
 /**

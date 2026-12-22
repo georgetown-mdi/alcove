@@ -1173,14 +1173,17 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
 - A change to a workspace's vitest config, a file that config names by path (a setup file, `distFreshness.mjs`), or its `package.json` runs that whole project.
   A change to the root `package.json` runs the script projects whole, since about twenty script tests read it.
   A change to the lockfile rebuilds every built package, since a bundle inlines third-party packages, and runs every project whole.
-- Only test files the workspace's `unit` project runs are selected (`UNIT_TEST_GLOBS` in `scripts/check-changed.mjs`, held equal to each vitest config by a test).
+- Only test files the workspace's `unit` project runs are selected, by the `include` and `exclude` globs of the `unit` project in the workspace's vitest config, which is loaded on each run.
   An integration, interop, browser or stress test the change reaches is listed under Skips, since `vitest related --project unit` would drop it.
 - `vitest related` reruns everything when handed a `package.json` or a vite or vitest config, its default force-rerun triggers (driven 2026-12-21: cli-contract ran 11 of 11 files for either and none for `tsconfig.base.json`).
   Those files never go to it; the rules above decide what they reach.
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
   tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
-- A `check:all` check runs unless it declares inputs in `scripts/run-checks.mjs` and the diff touches none of them or the scripts its own script imports.
-  Only config-integrity (by its globs, or a source file added or deleted) and bundle-notices (by its globs, or a new package import in workspace source) declare inputs.
+- A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that, of what a config among it imports, or of the scripts its own script imports.
+  Each check reads its files through the list it exports, so the two cannot drift apart.
+  config-integrity (`configIntegrityInputs`) reads each guarded tsconfig and the tsconfigs it extends, and each vitest config a guarded run loads, from the tables it checks; a source file added to or deleted from a guarded `src` tree reaches it too, since it lists those trees.
+  bundle-notices (`bundleNoticesInputs`) reads the config of each bundle it builds, the lockfile, the root and workspace manifests, and `NOTICE`.
+  What a bundle inlines is known only from the bundler's module graph, which only the check's own in-memory builds produce, so a new package import in workspace source stands for it.
   `test:scripts` is replaced by the script-project selection above.
 
 ### What selection misses, and what catches it
@@ -1192,10 +1195,9 @@ CI runs every check and every suite on the draft pull request, so each of these 
 - A test in one workspace importing a module of another workspace that it does not declare as a dependency.
 - A type change that flips a type-aware lint rule on an unchanged file.
 - A spawned script two imports away from the changed module.
-- A check whose script starts reading a file its `inputs` globs do not name.
-  The test that each glob matches a tracked file catches only a rename.
+- A check reading a file outside the list it exports: a module a config reaches by a computed path, a bundle that starts inlining a package when a change makes a module already importing it reachable, or a config-integrity project that loses its last test file.
 
 ### What is kept by hand
 
-The two `inputs` lists, and the file kinds `check-changed.mjs` treats as tool configs.
-Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects, the tsc projects, the built packages and their dist entries, and the scripts each check runs.
+The file kinds `check-changed.mjs` treats as tool configs, and which checks export their inputs.
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the tsc projects, the built packages and their dist entries, the scripts each check runs, and what the two skippable checks read.

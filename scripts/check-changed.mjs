@@ -19,8 +19,10 @@ import { readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { availableParallelism } from "node:os";
 import { posix, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
+import { bundleNoticesInputs } from "./check-bundle-notices.mjs";
+import { configIntegrityInputs } from "./check-config-integrity.mjs";
 import {
   DEFAULT_BASE,
   MissingBaseError,
@@ -31,6 +33,7 @@ import {
   untrackedPaths,
 } from "./lib/changedPaths.mjs";
 import { BUILT_PACKAGES, distEntries } from "./lib/distFreshness.mjs";
+import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
   poolSize,
@@ -42,39 +45,30 @@ import {
 } from "./run-checks.mjs";
 
 /**
- * The test files each workspace's `unit` vitest project runs, as globs from
- * the workspace directory; a test elsewhere under the workspace belongs to
- * another project (integration, interop, browser, stress) that CI runs. The
- * check-changed test holds each glob equal to the workspace's vitest config.
+ * Whether the `unit` project of the workspace at `dir`, whose vitest config
+ * gives it the `include` and `exclude` globs `unit`, runs the test file
+ * `path`; a test it does not run belongs to another project (integration,
+ * interop, browser, stress) that CI runs. With no globs, as when the config
+ * does not load, every test there counts as a unit test.
  */
-export const UNIT_TEST_GLOBS = {
-  "packages/core": {
-    include: ["test/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
-    exclude: ["test/stress/**"],
-  },
-  "packages/cli-contract": { include: ["test/**/*.test.ts"] },
-  "packages/peerjs-broker": { include: ["test/**/*.test.ts"] },
-  "packages/websocket-relay": { include: ["test/**/*.test.ts"] },
-  "packages/sftp-relay": { include: ["test/**/*.test.ts"] },
-  "apps/cli": { include: ["test/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"] },
-  "apps/web": {
-    include: ["test/unit/**/*.{test,spec}.ts", "test/**/*.unit.{test,spec}.ts"],
-  },
-};
-
-/**
- * Whether the `unit` project of workspace `dir` runs the test file `path`. A
- * workspace with no entry is taken to run all its tests.
- */
-export function inUnitProject(path, dir) {
-  const globs = UNIT_TEST_GLOBS[dir];
-  if (!globs) return true;
+export function inUnitProject(path, dir, unit) {
+  if (!unit) return true;
   const relative = posix.relative(dir, path);
   return (
-    globs.include.some((glob) => posix.matchesGlob(relative, glob)) &&
-    !(globs.exclude ?? []).some((glob) => posix.matchesGlob(relative, glob))
+    unit.include.some((glob) => posix.matchesGlob(relative, glob)) &&
+    !unit.exclude.some((glob) => posix.matchesGlob(relative, glob))
   );
 }
+
+/**
+ * The checks that say what they read, by script, each to the function in its
+ * own script returning `inputs` (paths and globs; a path's relative imports
+ * count too), `addedOrDeletedInputs` and `newPackageImports`.
+ */
+export const CHECK_INPUTS = {
+  "check:config-integrity": configIntegrityInputs,
+  "check:bundle-notices": bundleNoticesInputs,
+};
 
 /** The check:all entries the test selection below replaces, with why. */
 export const REPLACED_CHECKS = {
@@ -115,8 +109,9 @@ const FORCE_RERUN = /(^|\/)(?:vitest|vite)\.config\.[^/]+$/;
 // source file, so any source change can reach it.
 const DIRECTORY_LISTING = /\b(?:readdirSync|readdir|opendirSync|globSync)\s*\(/;
 const SOURCE_ROOT = /(?:["'`]|\/)src\/?["'`]/;
+// A type-only import or export is erased before anything loads it.
 const RELATIVE_IMPORT =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}\/[^"']+)["']/g;
+  /(?<!\b(?:import|export)\s+type\b[^;]*)(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}\/[^"']+)["']/g;
 const IMPORT_SPECIFIER =
   /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
 const TOKEN = /[\w.-]+/g;
@@ -259,12 +254,22 @@ export async function repositoryFacts(root = repositoryRoot()) {
       )
       .find(exists);
 
-  const rootConfig = (
-    await import(pathToFileURL(resolve(root, "vitest.config.mts")).href)
-  ).default;
+  const rootConfig = await loadVitestConfig(root, "vitest.config.mts");
   const scriptDirs = rootConfig.test.projects.filter(
     (entry) => !entry.includes("*"),
   );
+  const unitWorkspaces = [];
+  for (const dir of unitDirs) {
+    const config = configOf(dir);
+    let unit;
+    try {
+      if (config)
+        unit = projectGlobs(await loadVitestConfig(root, config), "unit");
+    } catch {
+      // Left without globs; the project's own run reports the load failure.
+    }
+    unitWorkspaces.push({ dir, config, unit });
+  }
 
   const typecheck = scripts.typecheck.split("&&").map((part) => {
     const command = part.trim().split(/\s+/);
@@ -288,13 +293,39 @@ export async function repositoryFacts(root = repositoryRoot()) {
 
   const scriptFileOf = (script) =>
     /\bnode\b.*?\s(scripts\/\S+\.mjs)/.exec(scripts[script] ?? "")?.[1];
+  const checks = [];
+  for (const check of CHECKS) {
+    const script = scriptFileOf(check.script);
+    let declared = {};
+    try {
+      declared = (await CHECK_INPUTS[check.script]?.(root)) ?? {};
+    } catch {
+      // A check whose inputs cannot be read, as when a config it loads is
+      // broken, declares none and so runs.
+    }
+    checks.push({
+      ...check,
+      ...declared,
+      ...(declared.inputs && {
+        inputs: [
+          ...new Set(
+            declared.inputs.flatMap((input) => [
+              input,
+              ...importClosure(input, read, exists),
+            ]),
+          ),
+        ],
+      }),
+      scriptFiles: script ? importClosure(script, read, exists) : [],
+    });
+  }
 
   return {
     root,
     files,
     read,
     packages,
-    unitWorkspaces: unitDirs.map((dir) => ({ dir, config: configOf(dir) })),
+    unitWorkspaces,
     scriptProjects: {
       dirs: scriptDirs,
       names: [...scripts["test:scripts"].matchAll(/--project (\S+)/g)].map(
@@ -307,13 +338,7 @@ export async function repositoryFacts(root = repositoryRoot()) {
     eslintConfigs: files
       .filter((path) => ESLINT_CONFIG.test(path))
       .flatMap((path) => importClosure(path, read, exists)),
-    checks: CHECKS.map((check) => {
-      const script = scriptFileOf(check.script);
-      return {
-        ...check,
-        scriptFiles: script ? importClosure(script, read, exists) : [],
-      };
-    }),
+    checks,
   };
 }
 
@@ -386,6 +411,9 @@ export function planChecks(change, facts) {
   // deleted module counts: what imported it has to change too. A consumer
   // sees a built package only through its build, and no package's tests.
   const consumers = consumersOf(facts.packages);
+  const unitOf = new Map(
+    facts.unitWorkspaces.map((workspace) => [workspace.dir, workspace.unit]),
+  );
   const builtSource = (path) =>
     facts.builtPackages.some((pkg) =>
       pkg.sources.some((source) => path === source || under(path, source)),
@@ -400,7 +428,10 @@ export function planChecks(change, facts) {
       (path) =>
         under(path, pkg.dir) &&
         hasExtension(path, GRAPH_EXTENSIONS) &&
-        !(TEST_FILE.test(path) && !inUnitProject(path, pkg.dir)),
+        !(
+          TEST_FILE.test(path) &&
+          !inUnitProject(path, pkg.dir, unitOf.get(pkg.dir))
+        ),
     );
     if (inPackage.length === 0) continue;
     reach(pkg.dir, `${inPackage[0]} changed`);
@@ -598,7 +629,7 @@ export function planChecks(change, facts) {
       TEST_FILE.test(path) &&
       owner !== null &&
       owner !== "scripts" &&
-      !inUnitProject(path, owner)
+      !inUnitProject(path, owner, unitOf.get(owner))
     );
   };
   const outside = new Map();
