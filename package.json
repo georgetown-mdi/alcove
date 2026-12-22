@@ -20,6 +20,7 @@
     "site:build": "vitepress build site",
     "site:dev": "vitepress dev site",
     "check:all": "node scripts/run-checks.mjs",
+    "check:changed": "node scripts/check-changed.mjs",
     "check:contributing": "node scripts/check-contributing-scope.mjs",
     "check:claudemd-budget": "node scripts/check-instruction-budgets.mjs CLAUDE.md",
     "check:ruleset-budget": "node scripts/check-instruction-budgets.mjs .claude/orchestration/ruleset.md",

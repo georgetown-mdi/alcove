@@ -38,6 +38,8 @@ check off it. Beside them:
   exchanges through them;
 - [`required-suites.mjs`](required-suites.mjs), which prints the builds, test
   suites, and gates a diff needs, as read from the workflows CI runs;
+- [`check-changed.mjs`](check-changed.mjs), the `npm run check:changed`
+  pre-push run over what a diff reaches;
 - `slowest-test-files.mjs`, the ranking of slowest test files CI writes into
   each test job's summary;
 - `scheduled-run-streak.mjs`, the tally of each scheduled workflow's red

@@ -40,7 +40,13 @@ export const INDEPENDENT = "independent";
  * runs beside the others in its group after every shared check has ended (the
  * one exception, the route tree the web tooling rewrites only when it is
  * stale: docs/notes/repo-check-scripts.md, Check runner);
- * `usesBuild` marks a check that needs the shared web build; `description`
+ * `usesBuild` marks a check that needs the shared web build; `inputs`,
+ * `addedOrDeletedInputs` and `newPackageImports`, read only by
+ * `npm run check:changed`, say which diffs reach a check that takes long
+ * enough to skip: a changed path matching an `inputs` glob, an added or deleted
+ * one matching an `addedOrDeletedInputs` glob, or a new import of a package in
+ * workspace source (scripts/check-changed.mjs); a check without them always
+ * runs there; `description`
  * states in one line what the check holds; `expiresOn` is the last date, YYYY-MM-DD, the entry stands
  * before it is renewed or deleted, held by scripts/check-expiry-dates.mjs as
  * on every entry in the two lists below. The pool starts its checks in list
@@ -66,6 +72,12 @@ export const CHECKS = [
   {
     script: "check:config-integrity",
     group: INDEPENDENT,
+    inputs: [
+      "**/tsconfig*.json",
+      "**/vitest.config.*",
+      "apps/web/vite.config.ts",
+    ],
+    addedOrDeletedInputs: ["packages/*/src/**", "apps/*/src/**"],
     expiresOn: "2027-06-30",
     description:
       "The configs the gates rest on still say what they are held to: every guarded tsconfig resolves with its strictness options over every source file in its workspace, and every vitest config declares the projects its suites run under.",
@@ -249,6 +261,15 @@ export const CHECKS = [
     script: "check:bundle-notices",
     // The web builds write apps/web/.tanstack/ when it is absent or stale.
     group: SHARED,
+    inputs: [
+      "package-lock.json",
+      "**/package.json",
+      "NOTICE",
+      "packages/core/rollup.config.ts",
+      "packages/sftp-relay/rollup.config.mjs",
+      "apps/web/vite*.config.ts",
+    ],
+    newPackageImports: true,
     expiresOn: "2027-06-30",
     description:
       "Every chunk of core's dist, the SFTP relay bundle and the console server bundle has the license text of each third-party package it inlines, and the hosted app's and the console client's third-party-licenses.txt has that of every package their chunks and workers inline; NOTICE has the declared notice of every package the CLI loads that ships no license file.",
@@ -373,6 +394,12 @@ export const CHECKS = [
  * list. A `check:*` script belongs here or in CHECKS; nothing else.
  */
 export const OUT_OF_CHECK_ALL = [
+  {
+    script: "check:changed",
+    expiresOn: "2027-06-30",
+    reason:
+      "The local pre-push run over what a diff reaches, which runs the checks on this list that the diff reaches itself; CI runs the whole list.",
+  },
   {
     script: "check:pr-checklist",
     expiresOn: "2027-06-30",
