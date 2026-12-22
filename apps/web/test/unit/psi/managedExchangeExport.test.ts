@@ -6,16 +6,17 @@ import {
 } from "@alcove/core";
 
 import {
+  ManagedRelayUrlHeldError,
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
+import {
   backUpManagedExchangeToFolder,
   exportManagedBackup,
   exportManagedCronFiles,
   managedBackupFileName,
 } from "@psi/managed/managedExchangeExport";
-import {
-  buildManagedExchangeRecord,
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
 import { importManagedExchangeArtifact } from "@psi/managed/managedExchangeArtifact";
 
 import {
@@ -56,6 +57,18 @@ function record(): ManagedExchangeRecord {
     side: "inviter",
     sharedSecret: generateSharedSecret(),
   });
+}
+
+/** {@link record} holding, in its own relay, a TURN entry with a url that is
+ * not valid, as a build before the comma split could store it. */
+function heldRecord(): ManagedExchangeRecord {
+  return {
+    ...record(),
+    ownRelay: {
+      turn: ["turns:relay.example.org:443,https://relay.example.org"],
+      stun: [],
+    },
+  };
 }
 
 /** The name every backup of {@link record} taken at 2026-07-14T12:00:00Z takes,
@@ -198,6 +211,20 @@ describe("exportManagedBackup", () => {
     await exportManagedBackup(rec.id, deps);
     expect(deps.order).toEqual(["readAndMark", "download"]);
   });
+
+  test("a record a relay url holds is refused inside the step: no marker, no download", async () => {
+    // The restore reads the stored lists under the refusing schemas, so a
+    // file holding them could not be restored.
+    const rec = heldRecord();
+    const deps = backupDeps(rec);
+
+    await expect(exportManagedBackup(rec.id, deps)).rejects.toThrow(
+      ManagedRelayUrlHeldError,
+    );
+    expect(deps.readAndMark).toHaveBeenCalledOnce();
+    expect(deps.savedAs).toEqual([]);
+    expect(deps.downloaded).toEqual([]);
+  });
 });
 
 describe("exportManagedCronFiles", () => {
@@ -247,6 +274,11 @@ describe("exportManagedCronFiles", () => {
         };
       },
       /authentication block/,
+    ],
+    [
+      "a relay url that holds the record's runs",
+      heldRecord,
+      /cannot be exported for the command line/,
     ],
   ];
 
@@ -568,6 +600,28 @@ describe("backUpManagedExchangeToFolder", () => {
       ),
     ).toEqual({ kind: "secret-changed" });
     expect(folder.files.size).toBe(0);
+    expect(markIfCurrent).not.toHaveBeenCalled();
+  });
+
+  test("a record a relay url holds writes nothing, stamps nothing, and removes nothing", async () => {
+    const previousName = "alcove-backup-Riverbend-quarterly-earlier.json";
+    const folder = fakeFolder({ holding: { [previousName]: "earlier" } });
+    const rec = { ...heldRecord(), workingDirectoryHandle: folder.handle };
+    const { deps, markIfCurrent } = folderBackupDeps(
+      rec,
+      fakePermission("granted"),
+    );
+
+    const backup = await backUpManagedExchangeToFolder(rec.id, deps, {
+      kind: "folder",
+      folderName: "Riverbend exchange",
+      fileName: previousName,
+    });
+
+    expect(backup.kind).toBe("failed");
+    if (backup.kind === "failed")
+      expect(backup.error).toBeInstanceOf(ManagedRelayUrlHeldError);
+    expect([...folder.files.keys()]).toEqual([previousName]);
     expect(markIfCurrent).not.toHaveBeenCalled();
   });
 

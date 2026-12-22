@@ -32,9 +32,12 @@ import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "./managedExchangeArtifact";
+import {
+  refuseManagedRelayUrlHold,
+  runnableManagedExchangeOrRefuse,
+} from "./managedExchangeRecord";
 import { backupLocationNameFits } from "./managedLocalStateShape";
 import { composeManagedCronExport } from "./managedCronExport";
-import { runnableManagedExchangeOrRefuse } from "./managedExchangeRecord";
 import { storedWorkingDirectoryUsable } from "./managedWorkingDirectory";
 
 import type {
@@ -90,8 +93,11 @@ export interface ManagedExportDeps {
 /** The bytes of a backup of `record`: the one composition every backup file
  * holds, downloaded or written into the working folder.
  *
- * @throws {Error} if the record holds a configuration only. */
+ * @throws {Error} if the record holds a configuration only.
+ * @throws {ManagedRelayUrlHeldError} if a relay url holds the record's runs,
+ *   which the backup's restore would refuse. */
 function backupArtifactBytes(record: ManagedExchangeRecord): string {
+  refuseManagedRelayUrlHold(record, "backed up");
   return serializeManagedExchangeArtifact(
     encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(record)),
   );
@@ -123,6 +129,8 @@ interface ManagedBackupResult {
  * renders the same instant it persisted.
  *
  * @throws {Error} if no record with `id` exists.
+ * @throws {ManagedRelayUrlHeldError} if a relay url holds the record's runs;
+ *   no marker is stamped.
  * @throws {ZodError} if the stored record or its sibling entry is invalid.
  */
 export async function exportManagedBackup(

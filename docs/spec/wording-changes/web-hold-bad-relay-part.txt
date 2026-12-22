@@ -12,6 +12,9 @@
 - - -> A url of the exchange file's own `stun` or `turn` list is replaced only by setting the exchange up again, and one of `connection.invitationRelay` only by accepting a new invitation from the partner.
 - - -> **New values are refused.**
 - A backup restore holding such a url is refused the same way. -> A record built from an import, an accepted invitation, or a backup restore, and an `ownRelay` a Connection settings save writes, are read under the refusing schemas, so no new value holding such a url is written.
+- - -> **No backup or command-line export.**
+- - -> A held record is neither backed up, by download or into its working folder, nor exported for the command line (`refuseManagedRelayUrlHold` in `apps/web/src/psi/managed/managedExchangeRecord.ts`).
+- - -> A backup holding such a url is refused whole at restore, and the command line refuses a configuration holding one.
 - A record that lost its input handle, or holds no shared secret, stops with no disposition, as the passed-over records below do. -> A record that lost its input handle, holds no shared secret, or holds a relay url that is not valid, stops with no disposition, as the passed-over records below do.
 - Two records are passed over rather than attempted, each leaving its window with no disposition at all -- the wake that finds the window elapsed counts it exactly as one this runtime slept through: -> Three records are passed over rather than attempted, each leaving its window with no disposition at all -- the wake that finds the window elapsed counts it exactly as one this runtime slept through:
 - - -> One holding a relay url that is not valid, whose runs are held until the url is replaced ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#record-shape)).

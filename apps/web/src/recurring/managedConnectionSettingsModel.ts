@@ -149,8 +149,8 @@ export function relayUrlHoldMessage(hold: ManagedRelayUrlHold): string {
     case "exchange-file":
       return (
         `The ${list} this exchange was set up with ` +
-        `${storedListProblem(hold.position)}. That list cannot be changed ` +
-        `here. ${HELD_RUNS} until you set it up again.`
+        `${storedListProblem(hold.position)}. ${HELD_RUNS} until you set up ` +
+        "this exchange again."
       );
     case "invitation-relay":
       return (

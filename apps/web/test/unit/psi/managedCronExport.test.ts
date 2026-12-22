@@ -25,8 +25,10 @@ import {
 } from "@psi/managed/managedCronExport";
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
+  ManagedRelayUrlHeldError,
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
+  managedRelayUrlHold,
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
@@ -1078,4 +1080,43 @@ describe("the relay key registration", () => {
       ).toThrow("but this exchange names no TURN url");
     });
   });
+});
+
+describe("a record a relay url holds", () => {
+  const REFUSED_STUN = "stun:a.org:3478,https://relay.example.org";
+
+  /** A stored record holding `REFUSED_STUN` in `setting`, as a build before
+   * the comma split could store it. */
+  function heldRecord(
+    setting: "own-relay" | "invitation-relay",
+  ): RunnableManagedExchangeRecord {
+    const record = managedRecord();
+    if (setting === "own-relay")
+      return { ...record, ownRelay: { turn: [], stun: [REFUSED_STUN] } };
+    const connection = record.exchangeFile.connection as WebRTCConnectionConfig;
+    return {
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        connection: {
+          ...connection,
+          invitationRelay: { stun: [REFUSED_STUN] },
+        },
+      },
+    };
+  }
+
+  test.each(["own-relay", "invitation-relay"] as const)(
+    "is refused for the command line, both halves (%s)",
+    (setting) => {
+      const record = heldRecord(setting);
+      expect(managedRelayUrlHold(record)?.setting).toBe(setting);
+      expect(() => composeManagedCronExport(record)).toThrow(
+        ManagedRelayUrlHeldError,
+      );
+      expect(() => composeManagedCronExportConfig(record)).toThrow(
+        "cannot be exported for the command line",
+      );
+    },
+  );
 });

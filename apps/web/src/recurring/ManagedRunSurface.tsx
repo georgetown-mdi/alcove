@@ -520,7 +520,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
             )}
             {relayUrlHold !== undefined && (
               <Alert color="warn" title={RELAY_URL_HOLD_TITLE} mb="md">
-                {relayUrlHoldMessage(relayUrlHold)}
+                {relayUrlHoldMessage(relayUrlHold)} Backing it up and exporting
+                it for the command line wait for the same fix.
               </Alert>
             )}
             <p>
@@ -556,6 +557,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               failed={exportFailed}
               runInFlight={runInFlight}
               scheduleOn={load.record.schedule !== undefined}
+              withheld={relayUrlHold !== undefined}
               onBackUp={backUp}
             />
             {managedSftpRunTarget(load.record) !== undefined && (

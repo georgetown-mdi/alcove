@@ -26,8 +26,10 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
+  managedRelayUrlHold,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
+import { relayUrlHoldMessage } from "@recurring/managedConnectionSettingsModel";
 
 import type { ExchangeLocator, WebRTCExchangeLocator } from "@alcove/core";
 import type {
@@ -519,6 +521,41 @@ describe("the line naming the server a command-line run asks for its public addr
     );
     expect(line).toContain("stun:relay.example.org\\x1b\\u202e:3478");
     expect(line).not.toMatch(/[\p{Cc}‮]/u);
+  });
+});
+
+describe("a record a relay url holds", () => {
+  const HELD_OWN_RELAY = {
+    turn: ["turns:relay.example.org:443,https://relay.example.org"],
+    stun: [],
+  };
+
+  test("both panels present the hold as a refusal, in the hold notice's words", () => {
+    const runnable = { ...managedRecord(), ownRelay: HELD_OWN_RELAY };
+    const { sharedSecret: _secret, ...configurationOnly } = runnable;
+    const hold = managedRelayUrlHold(runnable);
+    if (hold === undefined) throw new Error("the fixture is not held");
+    const expected =
+      `${relayUrlHoldMessage(hold)} ` +
+      "Exporting it for the command line waits for the same fix.";
+
+    expect(managedCronExportPanelState(runnable, IMAGE)).toEqual({
+      kind: "refused",
+      reason: expected,
+    });
+    expect(managedConfigurationExportState(configurationOnly, IMAGE)).toEqual({
+      kind: "refused",
+      reason: expected,
+    });
+  });
+
+  test("the same record with the url replaced exports", () => {
+    const record = {
+      ...managedRecord(),
+      ownRelay: { turn: ["turns:relay.example.org:443"], stun: [] },
+    };
+    expect(managedRelayUrlHold(record)).toBeUndefined();
+    expect(managedCronExportPanelState(record, IMAGE).kind).toBe("exportable");
   });
 });
 

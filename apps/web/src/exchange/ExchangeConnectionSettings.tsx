@@ -12,6 +12,7 @@ import {
 } from "@mantine/core";
 
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
+import { RELAY_URL_FIELD_LABELS } from "@recurring/managedConnectionSettingsModel";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import styles from "@styles/app.module.css";
@@ -110,7 +111,7 @@ export function RelayFields({
       <Stack gap="sm">
         <Textarea
           ref={fieldRef}
-          label="TURN server urls"
+          label={RELAY_URL_FIELD_LABELS.turn}
           description={TURN_FIELD_DESCRIPTION}
           autosize
           minRows={2}
@@ -120,7 +121,7 @@ export function RelayFields({
           onChange={(event) => onChange({ turn: event.currentTarget.value })}
         />
         <Textarea
-          label="STUN server urls"
+          label={RELAY_URL_FIELD_LABELS.stun}
           description={STUN_FIELD_DESCRIPTION}
           autosize
           minRows={2}

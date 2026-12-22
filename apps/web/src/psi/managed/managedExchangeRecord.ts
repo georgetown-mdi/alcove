@@ -1745,6 +1745,38 @@ export function managedRelayUrlHold(
   return undefined;
 }
 
+/**
+ * Raised where a backup or a command-line export is asked of a record whose
+ * runs a relay url holds ({@link managedRelayUrlHold}): a backup's restore
+ * refuses the url, and so does the command line. `hold` is what holds it.
+ */
+export class ManagedRelayUrlHeldError extends Error {
+  /** The url that holds the record. */
+  readonly hold: ManagedRelayUrlHold;
+
+  constructor(hold: ManagedRelayUrlHold, refused: string) {
+    super(
+      `This exchange holds a relay url that is not valid, so it cannot be ` +
+        `${refused} until that url is replaced.`,
+    );
+    this.name = "ManagedRelayUrlHeldError";
+    this.hold = hold;
+  }
+}
+
+/**
+ * Refuse `record` where a relay url holds its runs, naming what was refused.
+ *
+ * @throws {ManagedRelayUrlHeldError} if {@link managedRelayUrlHold} holds it.
+ */
+export function refuseManagedRelayUrlHold(
+  record: Pick<ManagedExchangeRecord, "ownRelay" | "exchangeFile">,
+  refused: "backed up" | "exported for the command line",
+): void {
+  const hold = managedRelayUrlHold(record);
+  if (hold !== undefined) throw new ManagedRelayUrlHeldError(hold, refused);
+}
+
 /** The fields a caller supplies to create a new managed exchange record. The
  * `id` and `schemaVersion` are assigned by {@link buildManagedExchangeRecord};
  * the local policy and bookkeeping fields default to absent (the opt-in

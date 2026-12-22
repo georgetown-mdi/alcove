@@ -336,9 +336,9 @@ describe("a saved exchange whose runs are held over a relay url", () => {
       }),
     ).toBe(
       "The STUN server list this exchange was set up with holds a url that " +
-        "is not valid: url 3 of entry 1. That list cannot be changed here. " +
+        "is not valid: url 3 of entry 1. " +
         "This exchange does not run, on its schedule or from this page, " +
-        "until you set it up again.",
+        "until you set up this exchange again.",
     );
   });
 

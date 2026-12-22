@@ -930,10 +930,9 @@ type WindowReadiness =
  * operator's standing compromise response; no shared secret, since such a
  * record runs from the command line and nowhere else (the record schema
  * keeps a schedule and a handle off one, so this reports a store hand-edited
- * past that rule); a relay url its Connection settings refuse
- * ({@link managedRelayUrlHold}), which holds every run until a save corrects
- * it; and no working folder, without which the input cannot be read with
- * nobody present (re-selecting it needs an operator).
+ * past that rule); a relay url core refuses ({@link managedRelayUrlHold}),
+ * which holds every run; and no working folder, without which the input cannot
+ * be read with nobody present (re-selecting it needs an operator).
  */
 function windowBlocker(record: ManagedExchangeRecord): WindowReadiness {
   if (standingCompromiseResponse(record) !== undefined)

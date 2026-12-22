@@ -23,8 +23,8 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 // A saved exchange whose own relay holds a url that is not valid, as a build
 // before the comma split could store, loads with its runs held: the run
-// surface says which line of which field to correct, and offers no run until
-// the corrected list is saved.
+// surface says which line of which field to correct, and offers no run and no
+// backup until the corrected list is saved.
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -72,7 +72,7 @@ afterEach(async () => {
 });
 
 describe("a saved exchange holding a relay url that is not valid", () => {
-  test("shows why its runs are held and offers no run", async () => {
+  test("shows why its runs are held and offers no run and no backup", async () => {
     const id = await heldExchange();
     app.render(createElement(ManagedRunSurface, { id }));
 
@@ -89,6 +89,12 @@ describe("a saved exchange holding a relay url that is not valid", () => {
     await expect
       .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeDisabled();
+    expect(app.container.textContent).toContain(
+      "Backing it up and exporting it for the command line wait for the same fix.",
+    );
+    expect(
+      page.getByRole("button", { name: "Download a backup" }).elements(),
+    ).toHaveLength(0);
   });
 
   test("offers a run once the corrected list is saved", async () => {
@@ -101,6 +107,9 @@ describe("a saved exchange holding a relay url that is not valid", () => {
     await expect
       .element(page.getByRole("button", { name: "Run exchange" }))
       .toBeEnabled();
+    await expect
+      .element(page.getByRole("button", { name: "Download a backup" }))
+      .toBeInTheDocument();
     expect(app.container.textContent).not.toContain(RELAY_URL_HOLD_TITLE);
   });
 });
