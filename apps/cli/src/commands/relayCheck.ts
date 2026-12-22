@@ -95,7 +95,7 @@ export async function checkRelay(
 
 /** The line naming Vault before a check signs in to read `location`. */
 function vaultSignInStatement(location: string): string {
-  return `Signing in to Vault to read the shared secret from ${location}.`;
+  return `Signing in to read the shared secret from ${location}.`;
 }
 
 /** What {@link prepareRelayCheck} leaves for the relays to be asked. */

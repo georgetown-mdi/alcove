@@ -288,7 +288,7 @@ describe("alcove check --relay", () => {
       problems: [],
     });
     expect(stderr).toContain(
-      "The channel is filedrop, which has no relay to check, so --relay asked none.",
+      "The channel is filedrop, which uses no relay, so --relay has nothing to check.",
     );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -339,7 +339,7 @@ describe("alcove check --relay", () => {
       expect(exit).toBe("exit:64");
       expect(stdout).toBe("");
       expect(stderr).toContain("this configuration lists no relay");
-      expect(stderr).not.toContain("Signing in to Vault");
+      expect(stderr).not.toContain("Signing in to read the shared secret");
       expect(vault.requests).toEqual([]);
       expect(fetchSpy).not.toHaveBeenCalled();
     });
@@ -350,7 +350,7 @@ describe("alcove check --relay", () => {
       expect(exit).toBe("");
       expect(exitCode).toBeUndefined();
       expect(stderr).toContain(
-        "Signing in to Vault to read the shared secret from the Vault secret " +
+        "Signing in to read the shared secret from the Vault secret " +
           "secret/alcove/agency-b at https://vault.example.org:8200.",
       );
       expect(vault.requests).not.toEqual([]);

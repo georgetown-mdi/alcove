@@ -1415,7 +1415,7 @@ test("a check that signs in to Vault names Vault on stderr first", async () => {
   });
 
   expect(linesAtFirstVaultRequest[0]).toEqual([
-    "Signing in to Vault to read the shared secret from the Vault secret " +
+    "Signing in to read the shared secret from the Vault secret " +
       "secret/alcove/agency-b at https://vault.example.org:8200.",
   ]);
 });
