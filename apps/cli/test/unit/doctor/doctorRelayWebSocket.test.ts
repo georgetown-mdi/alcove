@@ -805,9 +805,9 @@ describe("an own relay alcove relay enroll refuses the configuration of", () => 
         gathered,
       );
       expect(only(enroll.report, "websocket_1").action).toBe(
-        `Add ${needs} to the configuration, which alcove relay enroll needs ` +
-          "to enroll this exchange's relay key at the relay's registrar, " +
-          "then enroll it with alcove relay enroll and run this check again.",
+        `Add ${needs} to the configuration, then enroll this exchange's ` +
+          "relay key at the relay's registrar with alcove relay enroll and " +
+          "run this check again.",
       );
       expect(websocketRemedy(enroll.report, "websocket_1")).toEqual({
         kind: "changeSetting",
@@ -819,10 +819,9 @@ describe("an own relay alcove relay enroll refuses the configuration of", () => 
         gathered,
       );
       expect(only(replace.report, "websocket_1").action).toBe(
-        `Add ${needs} to the configuration, which alcove relay enroll needs ` +
-          "to register the current key at the relay's registrar, then " +
-          "register it with alcove relay enroll --replace-relay-key and run " +
-          "this check again.",
+        `Add ${needs} to the configuration, then register the current key ` +
+          "at the relay's registrar with alcove relay enroll " +
+          "--replace-relay-key and run this check again.",
       );
       expect(websocketRemedy(replace.report, "websocket_1")).toEqual({
         kind: "changeSetting",
@@ -958,6 +957,32 @@ test("the invitation's relay under an exchange id the invitation names asks the 
       "hold: they run 'alcove relay enroll', or 'alcove enroll-relay' on " +
       "Alcove 0.9.0-beta.1. Then run this check again.",
   );
+});
+
+test("the invitation's own relay with no registrar and no exchange id asks the partner to enroll it, in the action and the --json remedy", async () => {
+  writeConfig(
+    webrtcConnection({ invitation_relay: { websocket: INVITATION_WEBSOCKET } }),
+  );
+
+  const { report } = await check({
+    [INVITATION_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 },
+  });
+
+  const record = only(report, "websocket_1");
+  const askPartner =
+    "Ask your partner to enroll this exchange's relay key at their relay's " +
+    "registrar with their relay-owner token, which this side does not " +
+    "hold: they run 'alcove relay enroll', or 'alcove enroll-relay' on " +
+    "Alcove 0.9.0-beta.1. Then run this check again.";
+  expect(record.action).toBe(askPartner);
+  expect(verdictOf(report).checks[0]?.action).toBe(askPartner);
+  expect(verdictLines(report)).toContain(
+    "             alcove enroll-relay   (Alcove 0.9.0-beta.1)",
+  );
+  expect(websocketRemedy(report, "websocket_1")).toEqual({
+    kind: "askPartner",
+    setting: "connection.invitation_relay.websocket",
+  });
 });
 
 test("the human rendering of the partner's enrollment lists each command on a line of its own, and --json keeps the one sentence", async () => {

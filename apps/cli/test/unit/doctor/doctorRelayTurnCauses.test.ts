@@ -318,10 +318,9 @@ describe("a refused credential, error code 401", () => {
       status: "fail",
       meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
       action:
-        "Add connection.relay_registrar to the configuration, which alcove " +
-        "relay enroll needs to enroll this exchange's relay key at the " +
-        "relay's registrar, then enroll it with alcove relay enroll and run " +
-        "this check again.",
+        "Add connection.relay_registrar to the configuration, then enroll " +
+        "this exchange's relay key at the relay's registrar with alcove " +
+        "relay enroll and run this check again.",
       remedy: {
         kind: "changeSetting",
         setting: "connection.relay_registrar",

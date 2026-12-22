@@ -55,10 +55,9 @@ export function ownRelayEnrollAction(enrollNeeds: string | undefined): string {
   return enrollNeeds === undefined
     ? "Enroll this exchange's relay key at the relay's registrar with " +
         "alcove relay enroll, then run this check again."
-    : `Add ${enrollNeeds} to the configuration, which alcove relay enroll ` +
-        "needs to enroll this exchange's relay key at the relay's " +
-        "registrar, then enroll it with alcove relay enroll and run this " +
-        "check again.";
+    : `Add ${enrollNeeds} to the configuration, then enroll this ` +
+        "exchange's relay key at the relay's registrar with alcove relay " +
+        "enroll and run this check again.";
 }
 
 /**
@@ -70,10 +69,9 @@ function ownRelayReplaceKeyAction(enrollNeeds: string | undefined): string {
   return enrollNeeds === undefined
     ? "Register the current key with alcove relay enroll " +
         "--replace-relay-key, then run this check again."
-    : `Add ${enrollNeeds} to the configuration, which alcove relay enroll ` +
-        "needs to register the current key at the relay's registrar, then " +
-        "register it with alcove relay enroll --replace-relay-key and run " +
-        "this check again.";
+    : `Add ${enrollNeeds} to the configuration, then register the ` +
+        "current key at the relay's registrar with alcove relay enroll " +
+        "--replace-relay-key and run this check again.";
 }
 
 /**
@@ -184,7 +182,7 @@ export function webSocketRelayRefusalWords(
             "names is up, since either of you enrolling the exchange there " +
             "lets the relay admit it.",
         };
-      if (context.partnersUnderInvitationExchangeId)
+      if (context.fromInvitation || context.partnersUnderInvitationExchangeId)
         return partnerEnrollRelayKeyWords(meaning, "run this check again.");
       return { meaning, action: ownRelayEnrollAction(context.enrollNeeds) };
     }
