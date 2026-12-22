@@ -43,6 +43,8 @@ const CREDENTIAL = {
   credential: "placeholder-not-a-secret",
 };
 
+const FILES = { configFile: "alcove.yaml", keyFile: ".alcove.key" };
+
 /** How `turn_1`'s meaning opens for each outcome the check reports. */
 const CREDENTIAL_REFUSED_MEANING = /^the relay answered and refused /;
 const NOT_REACHED_MEANING = /^nothing on this host reached this relay: /;
@@ -227,17 +229,24 @@ test("a relay that answers each allocate request with a 401 is reported as refus
   const url = `turn:127.0.0.1:${relay.port}`;
   const started = Date.now();
 
-  const report = await runRelayCheck(
-    ownPlan(url),
-    gatherRelayCandidate,
-    10_000,
-  );
+  const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
+    files: FILES,
+    boundMs: 10_000,
+  });
 
   expect(Date.now() - started).toBeLessThan(ENDED_ON_REFUSAL_WITHIN_MS);
   expect(relay.allocateRequests()).toBeGreaterThanOrEqual(1);
   expect(report.checks).toHaveLength(1);
-  expect(report.checks[0]).toMatchObject({ id: "turn_1", status: "fail", url });
-  expect(report.checks[0]?.summary).toContain(NO_RELAY_CANDIDATE_GATHERED);
+  expect(report.checks[0]).toMatchObject({
+    id: "turn_1",
+    status: "fail",
+    url,
+    outcome: "not_admitted",
+  });
+  expect(report.checks[0]?.summary).toBe(
+    `${url} over UDP, then TCP, the relay a run allocates on: the relay ` +
+      `refused the credential; ${NO_RELAY_CANDIDATE_GATHERED}.`,
+  );
   expect(report.checks[0]?.meaning).toMatch(CREDENTIAL_REFUSED_MEANING);
 }, 15_000);
 
@@ -246,7 +255,10 @@ test("a relay that never answers is reported not reached when the bound expires,
   const url = `turn:127.0.0.1:${relay.port}`;
   const started = Date.now();
 
-  const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, 2_000);
+  const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
+    files: FILES,
+    boundMs: 2_000,
+  });
 
   const elapsed = Date.now() - started;
   expect(elapsed).toBeGreaterThanOrEqual(1_900);
@@ -273,11 +285,10 @@ test("a TCP port nothing listens on is reported not reached, by its error code",
   const url = `turn:127.0.0.1:${port}?transport=tcp`;
   const started = Date.now();
 
-  const report = await runRelayCheck(
-    ownPlan(url),
-    gatherRelayCandidate,
-    10_000,
-  );
+  const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
+    files: FILES,
+    boundMs: 10_000,
+  });
 
   // 34 ms measured on werift 0.29.4: the refusal, not the bound, ends it.
   expect(Date.now() - started).toBeLessThan(ENDED_ON_REFUSAL_WITHIN_MS);
@@ -306,11 +317,10 @@ test("a UDP port no socket is bound to is reported not reached once werift gives
   const url = `turn:127.0.0.1:${port}`;
   const started = Date.now();
 
-  const report = await runRelayCheck(
-    ownPlan(url),
-    gatherRelayCandidate,
-    20_000,
-  );
+  const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
+    files: FILES,
+    boundMs: 20_000,
+  });
 
   // About 6.4 s on werift 0.29.4, against the 20 s bound given here.
   expect(Date.now() - started).toBeLessThan(10_000);
@@ -345,11 +355,10 @@ test.skipIf(loopbackTlsCert === null)(
       throw new Error("the TLS listener has no port");
     const url = `turns:localhost:${address.port}?transport=tcp`;
 
-    const report = await runRelayCheck(
-      ownPlan(url),
-      gatherRelayCandidate,
-      10_000,
-    );
+    const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
+      files: FILES,
+      boundMs: 10_000,
+    });
 
     expect(handshakes).toBe(0);
     expect(report.checks[0]).toMatchObject({
@@ -419,7 +428,7 @@ test("a configuration listing two relays sends requests to the first alone, and 
   const report = await runRelayCheck(
     ownPlan(firstUrl, secondUrl),
     gatherRelayCandidate,
-    10_000,
+    { files: FILES, boundMs: 10_000 },
   );
 
   expect(first.allocateRequests()).toBeGreaterThanOrEqual(1);

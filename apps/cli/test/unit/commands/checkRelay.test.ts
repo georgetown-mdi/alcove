@@ -357,7 +357,7 @@ describe("alcove check --relay", () => {
     });
   });
 
-  test("reports a relay that does not answer, naming the setting and the relay", async () => {
+  test("reports an own relay this host made no connection to, remedied by opening outbound access to it", async () => {
     writeWebrtc(OWN_RELAYS);
     gathered.answers.set(OWN_TURN, { gathered: false, errorCodes: [701] });
     gathered.websocket.set(OWN_WEBSOCKET, {
@@ -371,14 +371,21 @@ describe("alcove check --relay", () => {
       {
         setting: "connection.turn[0]",
         cause: { kind: "relayNotReached", url: OWN_TURN },
-        remedy: { kind: "changeSetting", setting: "connection.turn[0]" },
+        remedy: {
+          kind: "openOutboundAccess",
+          host: "own-relay.example.org",
+          port: 3478,
+          protocol: "tcp",
+        },
       },
       {
         setting: "connection.websocket_relay",
         cause: { kind: "relayNotReached", url: OWN_WEBSOCKET },
         remedy: {
-          kind: "changeSetting",
-          setting: "connection.websocket_relay",
+          kind: "openOutboundAccess",
+          host: "own-relay.example.org",
+          port: 443,
+          protocol: "tcp",
         },
       },
     ]);
@@ -386,11 +393,88 @@ describe("alcove check --relay", () => {
     expect(report.stdout.split("\n")).toEqual([
       `Checked config file ${configFile}: 2 problems found.`,
       `  connection.turn[0]: Nothing on this host reached the relay at ${OWN_TURN}.`,
-      "    To fix, set connection.turn[0] in the config file.",
+      "    To fix, give this host outbound access to own-relay.example.org " +
+        "on TCP port 3478: have that port opened in this network's firewall " +
+        "or proxy, or run from a network that allows it.",
       `  connection.websocket_relay: Nothing on this host reached the relay at ${OWN_WEBSOCKET}.`,
-      "    To fix, set connection.websocket_relay in the config file.",
+      "    To fix, give this host outbound access to own-relay.example.org " +
+        "on TCP port 443: have that port opened in this network's firewall " +
+        "or proxy, or run from a network that allows it.",
       "",
     ]);
+  });
+
+  test.each([
+    ["name-not-resolved", "its host name did not resolve"],
+    [
+      "no-answer",
+      "its socket opened and closed, or the bound ran out after it opened",
+    ],
+  ] as const)(
+    "remedies an own WebSocket relay not reached with %s (%s) by changing the setting",
+    async (failure, _what) => {
+      writeWebrtc(OWN_RELAYS);
+      gathered.websocket.set(OWN_WEBSOCKET, {
+        outcome: "not_reached",
+        failure,
+        certificateNotChecked: false,
+      });
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.websocket_relay",
+          cause: { kind: "relayNotReached", url: OWN_WEBSOCKET },
+          remedy: {
+            kind: "changeSetting",
+            setting: "connection.websocket_relay",
+          },
+        },
+      ]);
+    },
+  );
+
+  test.each<[number, string[]]>([
+    [4003, []],
+    [4004, ["--replace-relay-key"]],
+  ])(
+    "remedies an own WebSocket relay closing with %i by enrolling the exchange there",
+    async (closeCode, replace) => {
+      writeWebrtc(OWN_RELAYS);
+      gathered.websocket.set(OWN_WEBSOCKET, {
+        outcome: "not_admitted",
+        closeCode,
+      });
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.websocket_relay",
+          cause: { kind: "relayRefused", url: OWN_WEBSOCKET },
+          remedy: {
+            kind: "runCommand",
+            command: [
+              "alcove",
+              "relay",
+              "enroll",
+              ...replace,
+              "--config-file",
+              configFile,
+              "--key-file",
+              keyFile,
+            ],
+          },
+        },
+      ]);
+    },
+  );
+
+  test("remedies an own WebSocket relay refusing with another close code by changing the setting", async () => {
+    writeWebrtc(OWN_RELAYS);
+    gathered.websocket.set(OWN_WEBSOCKET, {
+      outcome: "not_admitted",
+      closeCode: 4001,
+    });
+    expect((await relayProblems())[0]?.remedy).toEqual({
+      kind: "changeSetting",
+      setting: "connection.websocket_relay",
+    });
   });
 
   const ASK_ABOUT_INVITATION_TURN: CheckRemedy = {

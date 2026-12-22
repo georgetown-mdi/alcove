@@ -54,6 +54,8 @@ const INVITATION_WEBSOCKET = "wss://relay.example.org/relay";
 const SECOND_INVITATION_TURN = "turn:relay-2.example.org:3478";
 const REGISTRAR = "https://registrar.example.org";
 const LAPSES_AT = "2026-01-01T01:10:00Z";
+// The folder each case's files are in, as the recorded --json line names it.
+const CHECK_DIR = "/check";
 const STATIC_PAIR = {
   username: "static-user",
   credential: "placeholder-not-a-secret",
@@ -127,7 +129,11 @@ async function printed(options: {
     },
     now: new Date("2026-01-01T00:00:00Z"),
   });
-  return { statement, lines: verdictLines(report), json: verdictJson(report) };
+  return {
+    statement,
+    lines: verdictLines(report),
+    json: verdictJson(report).replaceAll(dir, CHECK_DIR),
+  };
 }
 
 const INVITATION_FIRST = {

@@ -102,6 +102,7 @@ const INVITATION_TURN = "turns:relay.example.org:443?transport=tcp";
 const SECOND_INVITATION_TURN = "turn:relay-2.example.org:3478";
 const REGISTRAR = "https://registrar.example.org";
 const LAPSES_AT = "2026-01-01T01:10:00Z";
+const CHECK_FILES = { configFile: "alcove.yaml", keyFile: ".alcove.key" };
 
 const LATER_URL_MEANING =
   "a run of this configuration does not contact this relay: a run " +
@@ -883,7 +884,7 @@ test("a gather that rejects ends the check with its error and aborts its signal"
       signals.push(signal);
       return Promise.reject(new Error("gather failed"));
     },
-    60_000,
+    { files: CHECK_FILES, boundMs: 60_000 },
   );
 
   await expect(checked).rejects.toThrow("gather failed");
@@ -899,9 +900,13 @@ test("an enrollment given where the run would not enroll is refused as a fault",
   const requests: Array<RTCIceServer> = [];
 
   await expect(
-    runRelayCheck(plan, scriptedGathering({}, requests), 60_000, {
-      registrar: REGISTRAR,
-      outcome: { kind: "enrolled", lapsesAt: null },
+    runRelayCheck(plan, scriptedGathering({}, requests), {
+      files: CHECK_FILES,
+      boundMs: 60_000,
+      enrollment: {
+        registrar: REGISTRAR,
+        outcome: { kind: "enrolled", lapsesAt: null },
+      },
     }),
   ).rejects.toThrow("an enrollment is given exactly where a run enrolls");
   expect(requests).toEqual([]);
@@ -1020,6 +1025,10 @@ test("a refused enrollment is a WARN line that, with the first url reached and a
     meaning: enrollment?.meaning,
     action: ENROLLMENT_FAILED_ACTION,
     registrar: REGISTRAR,
+    remedy: {
+      kind: "askPartner",
+      setting: "connection.invitation_relay.registrar",
+    },
   });
   expect(verdictLines(report)[0]).toBe(
     `WARN: the relay registrar at ${REGISTRAR} that your partner's ` +

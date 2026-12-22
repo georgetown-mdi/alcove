@@ -683,6 +683,18 @@ test("an own relay that refuses the proof as not enrolled points at alcove relay
     "Enroll this exchange's relay key at the relay's registrar with alcove " +
       "relay enroll, then run this check again.",
   );
+  expect(verdictOf(report).checks[0]?.remedy).toEqual({
+    kind: "runCommand",
+    command: [
+      "alcove",
+      "relay",
+      "enroll",
+      "--config-file",
+      configFile,
+      "--key-file",
+      keyFile,
+    ],
+  });
 });
 
 test("a relay holding another key points at replacing it", async () => {
@@ -695,6 +707,19 @@ test("a relay holding another key points at replacing it", async () => {
   expect(only(report, "websocket_1").action).toContain(
     "alcove relay enroll --replace-relay-key",
   );
+  expect(verdictOf(report).checks[0]?.remedy).toEqual({
+    kind: "runCommand",
+    command: [
+      "alcove",
+      "relay",
+      "enroll",
+      "--replace-relay-key",
+      "--config-file",
+      configFile,
+      "--key-file",
+      keyFile,
+    ],
+  });
 });
 
 test("an own relay naming the invitation's url is decided by the url, as the run's enrollment is: the failed enrollment is its likely cause, and the partner's registrar the action", async () => {
@@ -720,6 +745,10 @@ test("an own relay naming the invitation's url is decided by the url, as the run
     "The likely cause is the failed enrollment above.",
   );
   expect(record.action).toMatch(/^Run this check again\. .*your partner/);
+  expect(verdictOf(report).checks[1]?.remedy).toEqual({
+    kind: "askPartner",
+    setting: "connection.websocket_relay",
+  });
 });
 
 test("the invitation's relay under an exchange id the invitation names asks the partner to enroll it, with no enrollment to blame", async () => {
@@ -924,6 +953,10 @@ test("a relay that sends a message the run's relay client does not take is that 
         action: record.action,
         url: OWN_WEBSOCKET,
         outcome: "unexpected_message",
+        remedy: {
+          kind: "changeSetting",
+          setting: "connection.websocket_relay",
+        },
       },
     ],
   });
@@ -980,6 +1013,12 @@ test("a relay that is not reached fails the check, distinct from not admitted", 
       action: record.action,
       url: OWN_WEBSOCKET,
       outcome: "not_reached",
+      remedy: {
+        kind: "openOutboundAccess",
+        host: "own-relay.example.org",
+        port: 443,
+        protocol: "tcp",
+      },
     },
   ]);
   expect(record.summary).toBe(

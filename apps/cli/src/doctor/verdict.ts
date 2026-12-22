@@ -7,6 +7,7 @@ import {
   DOCTOR_FINDINGS_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
+import type { CheckRemedy } from "@alcove/cli-contract";
 import { partnerCommandLead, redactPrivateKeyMaterial } from "@alcove/core";
 import type {
   PartnerCommandStep,
@@ -75,10 +76,18 @@ export type DoctorCheck = {
   registrar?: string;
   /** When that enrollment lapses, as the registrar stated it. */
   lapses_at?: string;
-  /** What a `relay` run's check of a WebSocket relay found there. */
+  /**
+   * What a `relay` run's check of a WebSocket relay found there, or why its
+   * TURN relay check failed where the relay's answer says.
+   */
   outcome?: WebSocketRelayCheckOutcome;
   /** The close the WebSocket relay refused the proof with, where it did. */
   close_code?: number;
+  /**
+   * The remedy of a `relay` run's `fail` or `warn` check, the one
+   * `alcove check --relay` reports for the same answer.
+   */
+  remedy?: CheckRemedy;
 };
 
 /**
@@ -245,6 +254,7 @@ export function verdictOf(report: DoctorReport): DoctorVerdict {
           ...(check.close_code !== undefined
             ? { close_code: check.close_code }
             : {}),
+          ...(check.remedy !== undefined ? { remedy: check.remedy } : {}),
         }) satisfies DoctorCheck,
     ),
   } satisfies DoctorVerdict;

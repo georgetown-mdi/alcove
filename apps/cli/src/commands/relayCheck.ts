@@ -84,13 +84,14 @@ export async function checkRelay(
   options: RelayCheckOptions,
 ): Promise<DoctorReport> {
   const { plan, enrollment } = await prepareRelayCheck(options);
-  return runRelayCheck(
-    plan,
-    options.gather ?? gatherRelayCandidate,
-    options.boundMs,
-    enrollment,
-    options.askWebSocket,
-  );
+  return runRelayCheck(plan, options.gather ?? gatherRelayCandidate, {
+    files: { configFile: options.configFile, keyFile: options.keyFile },
+    ...(options.boundMs !== undefined && { boundMs: options.boundMs }),
+    ...(enrollment !== undefined && { enrollment }),
+    ...(options.askWebSocket !== undefined && {
+      askWebSocket: options.askWebSocket,
+    }),
+  });
 }
 
 /** The line naming Vault before a check signs in to read `location`. */
@@ -154,6 +155,7 @@ export async function prepareRelayCheck(
     runRelayCredential,
     websocketDials,
     minted,
+    configured,
   );
   for (const line of relayHostStatementLines(
     relayHostStatement(plan, connection),
