@@ -1174,13 +1174,15 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   A change to the root `package.json` runs the script projects whole, since about twenty script tests read it.
   A change to the lockfile rebuilds every built package, since a bundle inlines third-party packages, and runs every project whole.
 - Only test files the workspace's `unit` project runs are selected, by the `include` and `exclude` globs of the `unit` project in the workspace's vitest config, which is loaded on each run.
-  An integration, interop, browser or stress test the change reaches is listed under Skips, since `vitest related --project unit` would drop it.
+  An integration, interop, browser or stress test that a rule above selects, or that changed itself, is listed under Skips, since `vitest related --project unit` would drop it.
+  One that only imports a changed module is not listed.
 - `vitest related` reruns everything when handed a `package.json` or a vite or vitest config, its default force-rerun triggers (driven 2026-12-21: cli-contract ran 11 of 11 files for either and none for `tsconfig.base.json`).
   Those files never go to it; the rules above decide what they reach.
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
   tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
 - A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that, of what a config among it imports, or of the scripts its own script imports.
-  Each check reads its files through the list it exports, so the two cannot drift apart.
+  Each such script exports the list of what it reads.
+  bundle-notices builds its bundles from the config list it exports, but config-integrity's list is derived separately from the tsconfig `extends` chain and the vitest configs it loads, so a read outside a list is a miss, as listed below.
   config-integrity (`configIntegrityInputs`) reads each guarded tsconfig and the tsconfigs it extends, and each vitest config a guarded run loads, from the tables it checks; a source file added to or deleted from a guarded `src` tree reaches it too, since it lists those trees.
   bundle-notices (`bundleNoticesInputs`) reads the config of each bundle it builds, the lockfile, the root and workspace manifests, and `NOTICE`.
   What a bundle inlines is known only from the bundler's module graph, which only the check's own in-memory builds produce, so a new package import in workspace source stands for it.

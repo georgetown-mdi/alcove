@@ -118,7 +118,7 @@ Adjacent comment lines are joined into one block before matching, since a phrase
 The override is scoped tighter than the block: to the one `//` line or block comment it is written in.
 
 Uncommitted work and untracked files are in the range because the rule is a pre-commit sweep:
-a contributor running `npm run check:changed` before a push is the run the check is written for.
+a contributor running `npm run check:changed` before committing is the run the check is written for.
 
 ## What it does not reach
 

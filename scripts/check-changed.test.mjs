@@ -711,7 +711,7 @@ describe("the facts read from this repository", () => {
     const unitOf = (dir) =>
       real.unitWorkspaces.find((workspace) => workspace.dir === dir).unit;
     for (const workspace of real.unitWorkspaces)
-      expect(workspace.unit?.include, workspace.dir).not.toEqual([]);
+      expect(workspace.unit?.include.length, workspace.dir).toBeGreaterThan(0);
     expect(unitOf("packages/core").exclude).toContain("test/stress/**");
     expect(
       inUnitProject(
@@ -737,6 +737,34 @@ describe("the facts read from this repository", () => {
       result.tests.skipped.find((entry) => entry.project === "apps/cli").reason,
     ).toContain(integration);
   });
+
+  it("predicts the files vitest lists for each workspace's unit project", async () => {
+    const real = await repositoryFacts(ROOT);
+    for (const workspace of real.unitWorkspaces) {
+      const listed = execFileSync(
+        "npx",
+        ["vitest", "list", "--project", "unit", "--filesOnly"],
+        {
+          cwd: resolve(ROOT, workspace.dir),
+          encoding: "utf8",
+          maxBuffer: 64 * 1024 * 1024,
+        },
+      )
+        .split("\n")
+        .filter((line) => line.startsWith("[unit] "))
+        .map((line) => `${workspace.dir}/${line.slice("[unit] ".length)}`)
+        .sort();
+      const predicted = real.files
+        .filter(
+          (path) =>
+            path.startsWith(`${workspace.dir}/`) &&
+            inUnitProject(path, workspace.dir, workspace.unit),
+        )
+        .sort();
+      expect(listed.length, workspace.dir).toBeGreaterThan(0);
+      expect(predicted, workspace.dir).toEqual(listed);
+    }
+  }, 120_000);
 
   it("follows relative imports from a file to every module it reaches", () => {
     const read = (path) => TEXTS[path] ?? "";

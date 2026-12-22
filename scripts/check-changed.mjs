@@ -740,15 +740,16 @@ export function planChecks(change, facts) {
       ...new Set([...graphFiles, ...distArgs, ...tests.map(([test]) => test)]),
     ];
     if (reasons.length === 0 || files.length === 0) {
-      plan.tests.skipped.push({
-        project: project.key,
-        reason:
-          reasons.length > 0
-            ? "only deleted modules changed, which no test can import; the typecheck reaches what imported them"
-            : project.key === "scripts"
-              ? "no changed module to trace and no script test the rules add"
-              : `no changed module under ${project.dir} or a package it consumes, and no test there the rules add`,
-      });
+      if (reasons.length > 0 || outsideTests.length === 0)
+        plan.tests.skipped.push({
+          project: project.key,
+          reason:
+            reasons.length > 0
+              ? "only deleted modules changed, which no test can import; the typecheck reaches what imported them"
+              : project.key === "scripts"
+                ? "no changed module to trace and no script test the rules add"
+                : `no changed module under ${project.dir} or a package it consumes, and no test there the rules add`,
+        });
       continue;
     }
     plan.tests.run.push({ ...base, scope: "related", files, reasons });
