@@ -109,32 +109,18 @@ test.each(OPERATIONS)(
   },
 );
 
-test.each([
-  ["createSetupMessage", BROWSER_PSI_SET_MAX_ELEMENTS, 5],
-  ["createRequest", BROWSER_PSI_SET_MAX_ELEMENTS, 5],
-  ["processRequest", BROWSER_PSI_SET_MAX_ELEMENTS, 5],
-  ["createSetupMessage", 2 ** 24, 5],
-  ["createRequest", 2 ** 24, 5],
-  ["processRequest", 2 ** 24, 6],
-] as const)(
-  "%s over %i elements runs in %i chunks under the budget",
-  (operation, elements, chunks) => {
+test.each(
+  OPERATIONS.flatMap((operation) =>
+    [BROWSER_PSI_SET_MAX_ELEMENTS, MAX_PSI_DECODE_ELEMENTS].map(
+      (elements) => [operation, elements] as const,
+    ),
+  ),
+)(
+  "%s over %i elements runs at the chunk policy's sizes",
+  (operation, elements) => {
     expect(
       maskingChunkRanges(elements, operation, WASM_PSI_CALL_BUDGET_BYTES),
-    ).toHaveLength(chunks);
-  },
-);
-
-test.each(OPERATIONS)(
-  "%s at the browser ceiling runs at the chunk policy's sizes",
-  (operation) => {
-    expect(
-      maskingChunkRanges(
-        BROWSER_PSI_SET_MAX_ELEMENTS,
-        operation,
-        WASM_PSI_CALL_BUDGET_BYTES,
-      ),
-    ).toStrictEqual(psiChunkRanges(BROWSER_PSI_SET_MAX_ELEMENTS));
+    ).toStrictEqual(psiChunkRanges(elements));
   },
 );
 
@@ -162,26 +148,25 @@ test("a masking chunk below the floor is an internal error", () => {
 // What the budget answers to, measured on the WebAssembly engine in Node
 // (docs/spec/PROTOCOL.md, "The single-pass dataset ceiling: receiver memory
 // and masking compute"): the engine starts at 16.25 MiB, answering a request
-// at the 2,960,685-element chunk the budget allows peaked at 1,424 MiB, and
-// creating a setup or a request at the policy's 3,355,444-element chunk at
-// 2^24 peaked at 1,263 MiB.
+// in one call of the 2,960,685 elements the budget allows peaked at 1,424 MiB,
+// and creating a setup or a request in one call of 3,355,444 elements peaked
+// at 1,263 MiB.
 const MEASURED_ENGINE_START_BYTES = 17_039_360;
-const MEASURED_MASKING_CHUNK_PEAK_BYTES = 1_493_172_224;
-const MEASURED_POLICY_CHUNK_PEAK_BYTES = 1_324_351_488;
+const MEASURED_ANSWER_CALL_PEAK_BYTES = 1_493_172_224;
+const MEASURED_CREATE_CALL_PEAK_BYTES = 1_324_351_488;
 
 test("the budget sits above the measured calls and inside the maximum less the engine's start", () => {
-  expect(MEASURED_MASKING_CHUNK_PEAK_BYTES).toBeLessThanOrEqual(
+  expect(MEASURED_ANSWER_CALL_PEAK_BYTES).toBeLessThanOrEqual(
     WASM_PSI_CALL_BUDGET_BYTES,
   );
-  expect(MEASURED_POLICY_CHUNK_PEAK_BYTES).toBeLessThanOrEqual(
+  expect(MEASURED_CREATE_CALL_PEAK_BYTES).toBeLessThanOrEqual(
     WASM_PSI_CALL_BUDGET_BYTES,
   );
   expect(
-    maskingChunkRanges(
-      MAX_PSI_DECODE_ELEMENTS,
-      "processRequest",
-      WASM_PSI_CALL_BUDGET_BYTES,
-    )[0]!.end,
+    Math.floor(
+      WASM_PSI_CALL_BUDGET_BYTES /
+        WASM_MASKING_BYTES_PER_ELEMENT.processRequest,
+    ),
   ).toBeLessThanOrEqual(2_960_685);
   expect(
     WASM_PSI_CALL_BUDGET_BYTES + MEASURED_ENGINE_START_BYTES,

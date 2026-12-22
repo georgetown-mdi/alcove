@@ -45,8 +45,8 @@ No browser is installed in this container, so it was not re-measured.
 What the figures decide:
 
 - **Progress reports are too sparse to be the signal.**
-  An operation reports at each fifth of its set (`PSI_CHUNK_TARGET_COUNT`).
-  At the browser's ceiling one worker masks 1,677,722 elements a chunk: about 973 s between reports at 0.58 ms, and 1,017 s at the WebAssembly figure above.
+  Under the chunk policy of that date an operation reported at each fifth of its set.
+  At the browser's ceiling one worker masked 1,677,722 elements a chunk: about 973 s between reports at 0.58 ms, and 1,017 s at the WebAssembly figure above.
   The message is therefore sent on a timer, and the progress count is not forwarded.
 - **The transports already detect a lost link.**
   The CLI's peer reports a vanished partner in about 30 s by consent freshness (measured, [WEBRTC_STACK.md](../spec/WEBRTC_STACK.md#the-behavioural-assumptions)).
