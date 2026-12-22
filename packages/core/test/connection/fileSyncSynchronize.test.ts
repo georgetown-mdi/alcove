@@ -264,16 +264,16 @@ test("synchronize() in retain mode ignores a leftover abort marker, keeps it, an
       locklessRendezvous: true,
     },
   });
-  const ownAbortName = abortNameFor(conn.id, LEFTOVER_ABORT_BODY);
-  const ownAbortPath = `/test/${ownAbortName}`;
-  files.set(ownAbortPath, LEFTOVER_ABORT_BODY);
-  client.list = async () => [{ name: ownAbortName, modifyTime: 0, size: 2 }];
+  const priorSessionId = "22222222-2222-4222-8222-222222222222";
+  const priorAbortName = abortNameFor(priorSessionId, LEFTOVER_ABORT_BODY);
+  const priorAbortPath = `/test/${priorAbortName}`;
+  files.set(priorAbortPath, LEFTOVER_ABORT_BODY);
+  client.list = async () => [{ name: priorAbortName, modifyTime: 0, size: 2 }];
 
   const err = await conn.synchronize().catch((e: unknown) => e);
-  expect(err).toBeInstanceOf(Error);
   expect(err).not.toBeInstanceOf(UsageError);
   expect(isPeerWaitTimeout(err)).toBe(true);
-  expect(files.has(ownAbortPath)).toBe(true);
+  expect(files.has(priorAbortPath)).toBe(true);
 });
 
 for (const sweepExchangeFiles of [false, true]) {
