@@ -6,9 +6,7 @@ import {
   INBOUND_FRAME_MEMORY_MULTIPLES,
   InProcessPsiEngine,
   WorkerPsiEngine,
-  psiFrameHandlingBytes,
   type InboundFrameMemoryCheck,
-  type InboundPsiFrameUse,
   type PsiEngine,
   type PsiEngineMode,
   type PsiFrameHandOff,
@@ -106,35 +104,18 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     this.#mode = mode;
   }
 
+  // Weighs `frame` at `multiple` times its size, then runs `run`, which posts it.
   #checked<T>(
-    frameBytes: number,
-    needBytes: number,
+    frame: ArrayBufferView,
+    multiple: number,
     run: () => Promise<T>,
   ): Promise<T> {
     try {
-      this.#checkFrame(frameBytes, needBytes);
+      this.#checkFrame(frame.byteLength, frame.byteLength * multiple);
     } catch (error) {
       return Promise.reject(error);
     }
     return run();
-  }
-
-  #checkedFrame<T>(
-    bytes: Uint8Array,
-    use: InboundPsiFrameUse,
-    run: () => Promise<T>,
-    handOff?: PsiFrameHandOff,
-  ): Promise<T> {
-    return this.#checked(
-      bytes.byteLength,
-      psiFrameHandlingBytes(
-        bytes.byteLength,
-        use,
-        handOff?.transfer === true,
-        this.#mode,
-      ),
-      run,
-    );
   }
 
   override processClientRequest(
@@ -143,9 +124,13 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     width?: number,
     handOff?: PsiFrameHandOff,
   ): Promise<Uint8Array> {
-    return this.#checkedFrame(
+    return this.#checked(
       requestBytes,
-      "decode",
+      handOff?.transfer === true
+        ? INBOUND_FRAME_MEMORY_MULTIPLES.handedOverRequest
+        : this.#mode === "count-only-permuted"
+          ? INBOUND_FRAME_MEMORY_MULTIPLES.copiedCountOnlyRequest
+          : INBOUND_FRAME_MEMORY_MULTIPLES.copiedRequest,
       () =>
         super.processClientRequest(
           requestBytes,
@@ -153,13 +138,14 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
           width,
           handOff,
         ),
-      handOff,
     );
   }
 
   override receiveServerSetup(setupBytes: Uint8Array): Promise<void> {
-    return this.#checkedFrame(setupBytes, "setup", () =>
-      super.receiveServerSetup(setupBytes),
+    return this.#checked(
+      setupBytes,
+      INBOUND_FRAME_MEMORY_MULTIPLES.copiedSetup,
+      () => super.receiveServerSetup(setupBytes),
     );
   }
 
@@ -167,11 +153,12 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     piece: Uint8Array,
     handOff?: PsiFrameHandOff,
   ): Promise<void> {
-    return this.#checkedFrame(
+    return this.#checked(
       piece,
-      "setup",
+      handOff?.transfer === true
+        ? INBOUND_FRAME_MEMORY_MULTIPLES.streamedSetup
+        : INBOUND_FRAME_MEMORY_MULTIPLES.copiedSetup,
       () => super.receiveServerSetupPiece(piece, handOff),
-      handOff,
     );
   }
 
@@ -179,11 +166,12 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     responseBytes: Uint8Array,
     handOff?: PsiFrameHandOff,
   ): Promise<[Array<number>, Array<number>]> {
-    return this.#checkedFrame(
+    return this.#checked(
       responseBytes,
-      "response",
+      handOff?.transfer === true
+        ? INBOUND_FRAME_MEMORY_MULTIPLES.streamedSetup
+        : INBOUND_FRAME_MEMORY_MULTIPLES.copiedResponse,
       () => super.computeAssociationTable(responseBytes, handOff),
-      handOff,
     );
   }
 
@@ -192,15 +180,17 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     width?: number,
   ): Promise<void> {
     return this.#checked(
-      indexTable.byteLength,
-      indexTable.byteLength * INBOUND_FRAME_MEMORY_MULTIPLES.workerClone,
+      indexTable,
+      INBOUND_FRAME_MEMORY_MULTIPLES.workerClone,
       () => super.receiveIndexTable(indexTable, width),
     );
   }
 
   override matchPermutedRound(responseBytes: Uint8Array): Promise<void> {
-    return this.#checkedFrame(responseBytes, "response", () =>
-      super.matchPermutedRound(responseBytes),
+    return this.#checked(
+      responseBytes,
+      INBOUND_FRAME_MEMORY_MULTIPLES.copiedResponse,
+      () => super.matchPermutedRound(responseBytes),
     );
   }
 }

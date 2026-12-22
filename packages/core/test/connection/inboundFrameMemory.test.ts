@@ -9,7 +9,6 @@ import {
   INBOUND_FRAME_MEMORY_MULTIPLES,
   inboundFrameReadBytes,
   inboundPsiFramePeakBytes,
-  psiFrameHandlingBytes,
   WEBRTC_PART_MEMORY_MULTIPLES,
   webRtcMessageReadBytes,
   webRtcMessageSendBytes,
@@ -52,8 +51,7 @@ describe("the measured multiples of an inbound frame", () => {
       copiedRequest: 3.5,
       copiedSetup: 3.1,
       copiedResponse: 2.2,
-      // Held to the spec's row below, not restated here.
-      copiedCountOnlyRequest: expect.any(Number),
+      copiedCountOnlyRequest: 3.8,
     });
     expect(specMultiples()).toEqual(INBOUND_FRAME_MEMORY_MULTIPLES);
   });
@@ -116,47 +114,9 @@ describe("the measured multiples of an inbound frame", () => {
     );
   });
 
-  test("a copied request, setup or response is weighed at its own multiple", () => {
-    expect(psiFrameHandlingBytes(100, "decode")).toBe(350);
-    expect(psiFrameHandlingBytes(100, "setup")).toBe(
-      100 * INBOUND_FRAME_MEMORY_MULTIPLES.copiedSetup,
-    );
-    expect(psiFrameHandlingBytes(100, "response")).toBe(
-      100 * INBOUND_FRAME_MEMORY_MULTIPLES.copiedResponse,
-    );
-    expect(psiFrameHandlingBytes(100, "stream")).toBe(200);
-  });
-
-  test("a count-only engine's copied request has a multiple of its own", () => {
-    const { copiedRequest, copiedCountOnlyRequest } =
-      INBOUND_FRAME_MEMORY_MULTIPLES;
-    expect(
-      psiFrameHandlingBytes(100, "decode", false, "count-only-permuted"),
-    ).toBe(100 * copiedCountOnlyRequest);
-    expect(copiedCountOnlyRequest).toBeGreaterThan(copiedRequest);
-  });
-
-  test("a frame moved to the worker is weighed without the worker's copy", () => {
-    expect(psiFrameHandlingBytes(100, "decode", true)).toBe(300);
-    expect(
-      psiFrameHandlingBytes(100, "decode", true, "count-only-permuted"),
-    ).toBe(300);
-    for (const use of ["setup", "response", "stream"] as const)
-      expect(psiFrameHandlingBytes(100, use, true)).toBe(100);
-  });
-
   test("a single-pass hand-off over file-sync is the request moved and masked, or the reply, at the measured multiples", () => {
     expect(fileSyncSinglePassHandOffBytes(100, "decode")).toBe(300);
     expect(fileSyncSinglePassHandOffBytes(100, "stream")).toBe(120);
-  });
-
-  test("the terms exchange charges a single-pass request what the hand-off check charges it", () => {
-    expect(fileSyncSinglePassHandOffBytes(100, "decode")).toBe(
-      psiFrameHandlingBytes(100, "decode", true),
-    );
-    expect(webRtcSinglePassHandOffBytes(100, "decode", false)).toBe(
-      psiFrameHandlingBytes(100, "decode"),
-    );
   });
 
   test("a frame's peak is the larger of its read and of the frame with its hand-off", () => {

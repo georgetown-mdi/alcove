@@ -3,7 +3,6 @@
 // "Memory an inbound frame takes".
 
 import { CHUNKED_ENVELOPE_VERSION } from "./chunkedAead";
-import type { PsiEngineMode } from "../psi/psiEngine";
 
 /**
  * The most memory opening a version-2 frame was measured to take above the
@@ -60,11 +59,10 @@ export const INBOUND_FRAME_MEMORY_MULTIPLES = {
 } as const;
 
 /**
- * What the PSI engine does with a partner frame: "decode" a request whole,
- * take a "setup" or a "response" by its own call, or "stream" a single-pass
- * reply, which holds both.
+ * What the PSI engine does with a single-pass frame: "decode" a request whole,
+ * or "stream" a reply, taking its setup and its response in turn.
  */
-export type InboundPsiFrameUse = "decode" | "stream" | "setup" | "response";
+export type InboundPsiFrameUse = "decode" | "stream";
 
 /**
  * The memory reading one frame of `frameBytes` takes: the frame and, on an
@@ -81,33 +79,6 @@ export function inboundFrameReadBytes(
   return envelopeVersion === CHUNKED_ENVELOPE_VERSION
     ? frameBytes + CHUNKED_OPEN_PEAK_BYTES
     : frameBytes * INBOUND_FRAME_MEMORY_MULTIPLES.aeadOpen;
-}
-
-/**
- * The memory handing a frame already read to the PSI worker adds: the
- * worker's copy, unless the frame is `transferred` rather than copied, and
- * what an engine in `mode` builds from it.
- */
-export function psiFrameHandlingBytes(
-  frameBytes: number,
-  use: InboundPsiFrameUse,
-  transferred: boolean = false,
-  mode: PsiEngineMode = "identifier-revealing",
-): number {
-  const multiples = INBOUND_FRAME_MEMORY_MULTIPLES;
-  if (use === "decode") {
-    if (transferred) return frameBytes * multiples.handedOverRequest;
-    return (
-      frameBytes *
-      (mode === "count-only-permuted"
-        ? multiples.copiedCountOnlyRequest
-        : multiples.copiedRequest)
-    );
-  }
-  if (transferred) return frameBytes * multiples.streamedSetup;
-  if (use === "setup") return frameBytes * multiples.copiedSetup;
-  if (use === "response") return frameBytes * multiples.copiedResponse;
-  return frameBytes * (multiples.workerClone + multiples.streamedSetup);
 }
 
 /**
@@ -132,19 +103,18 @@ export function fileSyncSinglePassHandOffBytes(
  * The memory handing a single-pass request or reply read over WebRTC to the
  * PSI worker adds, beyond the frame: the request copied and masked, at the
  * measured `copiedRequest` multiple; a reply in one frame, not `inParts`, at
- * the measured `copiedReply` multiple; and a reply in parts at the worker's
- * copy and what the engine builds ({@link psiFrameHandlingBytes}).
+ * the measured `copiedReply` multiple; and a reply in parts at
+ * `workerClone + streamedSetup` times its size.
  */
 export function webRtcSinglePassHandOffBytes(
   frameBytes: number,
   use: InboundPsiFrameUse,
   inParts: boolean,
 ): number {
-  if (use === "decode")
-    return frameBytes * INBOUND_FRAME_MEMORY_MULTIPLES.copiedRequest;
-  return inParts
-    ? psiFrameHandlingBytes(frameBytes, use)
-    : frameBytes * INBOUND_FRAME_MEMORY_MULTIPLES.copiedReply;
+  const { copiedRequest, copiedReply, workerClone, streamedSetup } =
+    INBOUND_FRAME_MEMORY_MULTIPLES;
+  if (use === "decode") return frameBytes * copiedRequest;
+  return frameBytes * (inParts ? workerClone + streamedSetup : copiedReply);
 }
 
 /**

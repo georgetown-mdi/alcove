@@ -247,7 +247,6 @@ export type { PartnerProgressReporter } from "./exchange/stillWorking";
 export {
   INBOUND_FRAME_MEMORY_MULTIPLES,
   inboundPsiFramePeakBytes,
-  psiFrameHandlingBytes,
   WEBRTC_PART_MEMORY_MULTIPLES,
   webRtcMessageReadBytes,
   webRtcMessageSendBytes,
