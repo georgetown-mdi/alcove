@@ -27,7 +27,7 @@ The core library includes the base PSI function, linkage term verification, inpu
 
 ## Command line application
 
-The command line application enables the automation of all exchange operations and can be integrated into data transformations. Recurring exchanges are run by external schedulers or orchestrators ([Scheduling the run](CLI.md#scheduling-the-run)). The application is distributed as a Docker image with a default working directory of `/work`; users mount their exchange directory there so that configuration, credentials, and data files are all accessible within the container.
+The command line application enables the automation of all exchange operations and can be integrated into data transformations. Recurring exchanges are run by external schedulers or orchestrators ([Scheduling the run](CLI.md#scheduling-the-run)). The application is distributed as a Docker image with a default working directory of `/work`; users mount their exchange directory there so that configuration, credentials, and data files are all accessible within the container. A CLI party and a browser party exchange over WebRTC through the shared peer-coordination server (`alcove exchange` on a `channel: webrtc` configuration). No WebSocket-to-TCP proxy is involved: that prerequisite is for a browser reaching a TCP service such as an SFTP server, and the command line application opens its sockets itself ([COMMUNICATION.md](COMMUNICATION.md#websocket-to-tcp-proxy)).
 
 ## Web application
 
