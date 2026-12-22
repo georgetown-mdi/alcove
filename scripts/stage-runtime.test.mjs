@@ -205,6 +205,29 @@ describe("stageInstalledRuntime", () => {
     );
   });
 
+  it("refuses a kept link written as an absolute path inside the output", () => {
+    const paths = fixture();
+    symlinkSync(
+      join(paths.outDir, "packages/core/dist/index.js"),
+      join(paths.checkout, "packages/core/dist/absolute.js"),
+    );
+    expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
+      /packages\/core\/dist\/absolute\.js links to the absolute path/,
+    );
+  });
+
+  it("keeps a build-folder link whose target is in the staged node_modules", () => {
+    const paths = fixture();
+    symlinkSync(
+      "../../../node_modules",
+      join(paths.checkout, "packages/core/dist/modules"),
+    );
+    stageInstalledRuntime({ ...paths, links: "keep" });
+    expect(listTree(paths.outDir)).toContain(
+      "packages/core/dist/modules -> ../../../node_modules",
+    );
+  });
+
   it("keeps a link inside a copied build folder whose target is staged", () => {
     const paths = fixture();
     symlinkSync(
@@ -219,7 +242,7 @@ describe("stageInstalledRuntime", () => {
 
   it("refuses a link in a copied build folder that points outside the output, under keep", () => {
     const paths = fixture();
-    symlinkSync(scratch(), join(paths.checkout, "packages/core/dist/evil"));
+    symlinkSync("../../../..", join(paths.checkout, "packages/core/dist/evil"));
     expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
       /packages\/core\/dist\/evil links to .*, which the staged runtime does not hold/,
     );

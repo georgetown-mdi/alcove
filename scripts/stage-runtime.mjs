@@ -207,13 +207,20 @@ function realPathOrUndefined(path) {
 }
 
 /**
- * Throws unless every link kept as written resolves, through any link on its
- * way, to an existing path inside `outDir`. The kernel follows an intermediate
- * link before it applies a `..`, so the check resolves real paths.
+ * Throws unless every link kept as written is relative and resolves, through
+ * any link on its way, to an existing path inside `outDir`. The kernel follows
+ * an intermediate link before it applies a `..`, so the check resolves real
+ * paths.
  */
 function checkKeptLinks(outDir, keptLinks) {
   const realOutDir = realpathSync.native(outDir);
   for (const { link, written } of keptLinks) {
+    if (isAbsolute(written)) {
+      const shown = relative(outDir, link).split(sep).join("/");
+      throw new Error(
+        `${shown} links to the absolute path ${written}, which no longer resolves once the staged runtime is copied to its final place. Make the link relative, or remove the dependency on it.`,
+      );
+    }
     const target = realPathOrUndefined(link);
     if (target === undefined || !isWithin(realOutDir, target)) {
       const shown = relative(outDir, link).split(sep).join("/");
@@ -258,8 +265,7 @@ export function stageInstalledRuntime({
       `${shown} is a link in a build folder, which a runtime staged by copying links cannot hold. Replace it with a copy of its target in the build, or remove it.`,
     );
   }
-  checkKeptLinks(outDir, copiedLinks);
-  const keptLinks = [];
+  const keptLinks = [...copiedLinks];
   const install = realpathSync.native(installRoot);
   copyInstalled(join(install, "node_modules"), join(outDir, "node_modules"), {
     installRoot: install,
