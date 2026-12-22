@@ -391,35 +391,28 @@ describe("the built packages", () => {
     }
   });
 
-  it("rebuild a stale dist outside the diff when the plan typechecks or tests a consumer", () => {
-    for (const path of [
-      "packages/broker/src/b.ts",
-      "apps/web/test/integration/a.test.ts",
-    ]) {
-      const texts = { ...TEXTS, [path]: "export {};\n" };
-      expect(plan([path], {}, texts).builds, path).toEqual([
-        {
-          name: "@fixture/lib",
-          command: ["npm", "run", "build", "-w", "packages/lib"],
-          reason:
-            "its dist is older than its sources, and a workspace reached here consumes it",
-        },
-      ]);
-      expect(planFresh([path]).builds, path).toEqual([]);
+  it("rebuild a stale dist for a docs-only diff, which reaches no consumer", () => {
+    const result = plan(["docs/UNNAMED.md"]);
+    expect(result.builds).toEqual([
+      {
+        name: "@fixture/lib",
+        command: ["npm", "run", "build", "-w", "packages/lib"],
+        reason: "its dist is older than its sources",
+      },
+    ]);
+    expect(planCommands(result, "/repo")[0].script).toBe("build @fixture/lib");
+  });
+
+  it("do not rebuild a fresh dist whose sources the diff leaves alone", () => {
+    for (const path of ["docs/UNNAMED.md", "packages/broker/src/b.ts"]) {
+      const result = planFresh([path]);
+      expect(result.builds, path).toEqual([]);
+      expect(result.freshBuilds, path).toEqual([]);
     }
   });
 
-  it("leave a stale dist outside the diff alone when no consumer is reached", () => {
-    for (const path of [
-      "docs/UNNAMED.md",
-      "apps/cli/src/main.ts",
-      "packages/lib/test/a.test.ts",
-    ])
-      expect(plan([path]).builds, path).toEqual([]);
-  });
-
   it("do not rebuild for a file outside the build's sources, and reach no consumer for a non-module", () => {
-    const result = plan(["packages/lib/README.md"]);
+    const result = planFresh(["packages/lib/README.md"]);
     expect(result.builds).toEqual([]);
     expect(testedProjects(result)).toEqual([]);
   });

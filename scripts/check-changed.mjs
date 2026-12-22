@@ -2,11 +2,11 @@
 // `npm run check:changed [-- [--base <ref>] [--plan]]`: the local run
 // over what a diff reaches. The diff is the merge base of <ref> (default
 // origin/staging) and HEAD against the working tree, plus untracked files. In
-// order it rebuilds a built package whose dist is older than its sources, when
-// those changed or a workspace the diff reaches consumes it; formats, lints and
-// typechecks the changed files and the tsc projects owning them (each with a
-// cache under node_modules/.cache/check-changed); runs the check:all checks the
-// diff reaches; and runs the changed test files, those importing a changed file
+// order it rebuilds every built package whose dist is older than its sources,
+// whether or not the diff touches them; formats, lints and typechecks the
+// changed files and the tsc projects owning them (each with a cache under
+// node_modules/.cache/check-changed); runs the check:all checks the diff
+// reaches; and runs the changed test files, those importing a changed file
 // directly, and those the selection rules add. A test the change reaches only
 // through another module, a built package included, is left to CI.
 // It prints what it selected and what it skipped, each with its reason, runs
@@ -561,6 +561,29 @@ export function planChecks(change, facts) {
       reach(dir, `it consumes ${pkg.name}, where ${exposed} changed`);
   }
 
+  // Builds. A stale dist is rebuilt whatever the diff reaches: checks that
+  // always run and core's own tests refuse one. A lockfile change rebuilds
+  // every package, fresh or not: a bundle inlines third-party packages, which
+  // `fresh` does not read.
+  for (const pkg of facts.builtPackages) {
+    const source = lockfile
+      ? LOCKFILE
+      : paths.find((path) =>
+          pkg.sources.some((entry) => path === entry || under(path, entry)),
+        );
+    if (pkg.fresh && !lockfile) {
+      if (source) plan.freshBuilds.push(pkg.name);
+      continue;
+    }
+    plan.builds.push({
+      name: pkg.name,
+      command: pkg.buildCommand,
+      reason: source
+        ? `${source} changed`
+        : "its dist is older than its sources",
+    });
+  }
+
   // Format and lint.
   const wholeTree = (trigger) =>
     trigger ? { scope: "all", files: [], reason: `${trigger} changed` } : null;
@@ -864,37 +887,6 @@ export function planChecks(change, facts) {
         project: project.key,
         reason: `its other ${left} unit test file(s), which neither changed nor import a changed file directly; CI runs them`,
       });
-  }
-
-  // Builds, in `builtPackages` order. A consumer the plan typechecks or tests
-  // reads the dist, so a stale one outside the diff, as after a rebase, is
-  // rebuilt too. A lockfile change rebuilds every package, fresh or not: a
-  // bundle inlines third-party packages, which `fresh` does not read.
-  const reached = new Set([
-    ...reachedBy.keys(),
-    ...plan.typecheck.run.map(({ dir }) => dir),
-    ...plan.tests.run.map(({ cwd }) => cwd),
-  ]);
-  for (const pkg of facts.builtPackages) {
-    const source = lockfile
-      ? LOCKFILE
-      : paths.find((path) =>
-          pkg.sources.some((entry) => path === entry || under(path, entry)),
-        );
-    if (source && pkg.fresh && !lockfile) {
-      plan.freshBuilds.push(pkg.name);
-      continue;
-    }
-    const stale =
-      !pkg.fresh && [...consumers.get(pkg.dir)].some((dir) => reached.has(dir));
-    if (!source && !stale) continue;
-    plan.builds.push({
-      name: pkg.name,
-      command: pkg.buildCommand,
-      reason: source
-        ? `${source} changed`
-        : "its dist is older than its sources, and a workspace reached here consumes it",
-    });
   }
   return plan;
 }

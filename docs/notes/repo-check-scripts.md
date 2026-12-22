@@ -1157,7 +1157,7 @@ Other sessions shared the machine, so each figure holds only near the load it wa
 Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.mjs`.
 
 - A changed source of a built package (`BUILT_PACKAGES` in `scripts/lib/distFreshness.mjs`) rebuilds it, unless its dist is already newer than its sources (`describeDistStaleness` there).
-  A stale dist whose sources are outside the diff, as after a rebase over a core change, is rebuilt too when a workspace the plan typechecks or tests consumes the package, since that workspace reads the dist.
+  A stale dist is rebuilt whatever the diff reaches, as after a rebase over a core change: checks that always run (`check:vectors`, `check:init-template-coverage`) and core's built-entry tests read it.
   Every workspace consuming it, by its `package.json` dependencies and through other workspace packages, is typechecked against the dist's declarations, so a changed source with a stale dist always needs the rebuild.
   A change to a package's own tests reaches no consumer.
 - A unit test runs when it changed or imports a changed file directly.

@@ -77,7 +77,7 @@ caller, and treat a later message from the caller as new input.
   - Once, in the foreground: `npm run check:changed`. Commit when those tests
     pass, run it on that commit, put what it reformats and the fix for any
     failure in a further commit, rerunning only what failed, then report: the
-    caller pushes on your report. It rebuilds a changed package whose dist is
+    caller pushes on your report. It rebuilds a built package whose dist is
     stale, formats, lints and typechecks what changed, and runs the repo
     checks the diff reaches and the unit tests that changed, import a changed
     file directly, or are added by its rules. Its output names what it leaves
