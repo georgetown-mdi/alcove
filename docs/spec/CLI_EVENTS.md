@@ -729,6 +729,8 @@ The cause of a failed enrollment at the invitation's registrar has the registrar
 
 `alcove relay check --json` gives each `fail` and `warn` check the remedy a problem here gets for the same answer from the same relay or registrar, in the check's `remedy` member ([CLI_DOCTOR.md](CLI_DOCTOR.md#the-verdict-document)).
 
+One limit of `alcove check`'s readable report: it tells a relay the partner runs only by the setting the invitation set. At your own relay setting that names the invitation's relay, enrolls at the invitation's registrar, or is dialed under the invitation's exchange id, the report asks the relay's operator about a certificate that does not verify where `alcove relay check` asks the partner, and an `askPartner` remedy's text says the invitation set a setting your own configuration set. The partner form of the certificate step does not name the relay.
+
 Under a remedy that replaces the signing identity, a `runCommand` with `--force` or a `nameIdentity` for a cause other than `fileMissing`, `alcove check` adds a line saying that `--force` makes a new key, and that partners who saved the old fingerprint must trust the new one.
 
 No value of a credential is in the line: a file is checked for its type and access only, so the line holds a credential's file path and never what the file holds, and a credential written in the configuration as typed names no file and is not checked.
