@@ -10,9 +10,10 @@
 - - -> A key whose shared secret expires within the window in which a run warns, after it, that the secret expires soon is not a problem, since a run uses it.
 - - -> Where a `key_store` is set, a run does not read the key file, and it is not checked.
 - - -> Where the key file has a problem, no relay is asked and nothing is contacted.
-- - -> `keyMalformed` | `path` | The key file does not hold a key this version reads: it is not JSON, or not in the form a key file takes, or it is larger than a key file is.
+- - -> `keyMalformed` | `path` | The key file does not hold a key this version reads: it is not JSON, or not in the form a key file takes, or it is too large to read as text.
 - - -> `keyFormatNewer` | `path` | A newer version of Alcove wrote the key file, in a format this version does not read.
 - `updateAlcove` | none | Run the newer version of Alcove that wrote the file. Given for `identityFormatNewer`. -> `updateAlcove` | none | Run the newer version of Alcove that wrote the file. Given for `identityFormatNewer` and `keyFormatNewer`.
 - - -> `keyExpired` | `path` | The shared secret in the key file has expired, so a run refuses it.
 - - -> `newInvitation` | none | Make a new shared secret with the partner: one party runs `alcove invite` and the other `alcove accept` with that invitation. Given for `keyExpired`, after removing the expired key file. Given, at the key file, for a `fileMissing` whose folder is there, `notAFile`, and `keyMalformed`, unless the key file is elsewhere, where the remedy is to name it with `--key-file`; for `notAFile` and `keyMalformed`, after removing what is at the path; for a `fileMissing`, the text also names `alcove exchange --invitation` for an invitation the partner already sent, which saves the key.
-- - -> A stated limit: the key file is read whole and with no time limit, as a run reads it, so a large file at the path is held in memory until it is reported as `keyMalformed`, and a read that does not answer holds the command, as it holds a run.
+- - -> A stated limit: the key file is read whole and with no time limit, as a run reads it, so a large file at the path is held in memory before it is checked, one too large to read as text is reported as `keyMalformed`, and a read that does not answer holds the command, as it holds a run.
+- - -> A stated limit: a key file that is a mount point of its own, and a key folder a run cannot write to, which a run refuses before it connects, are not checked, since a run's check of them writes files.

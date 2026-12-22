@@ -637,7 +637,8 @@ Where `signing.mode` is `certificate`, the command then loads the signing identi
 It and the key file are the files the command reads, and the load is skipped where the check of `signing.identity_file` as a file already found a problem.
 
 Where the configuration sets no `key_store`, the command then checks the key file a run reads, at `--key-file` or `.alcove.key` beside the configuration, resolved as a run resolves it: first as a file, as above, then read as a run reads it before it connects.
-A stated limit: the key file is read whole and with no time limit, as a run reads it, so a large file at the path is held in memory until it is reported as `keyMalformed`, and a read that does not answer holds the command, as it holds a run.
+A stated limit: the key file is read whole and with no time limit, as a run reads it, so a large file at the path is held in memory before it is checked, one too large to read as text is reported as `keyMalformed`, and a read that does not answer holds the command, as it holds a run.
+A stated limit: a key file that is a mount point of its own, and a key folder a run cannot write to, which a run refuses before it connects, are not checked, since a run's check of them writes files.
 A file that holds no key a run reads, and a key whose shared secret has expired, which a run refuses, are problems.
 A key whose shared secret expires within the window in which a run warns, after it, that the secret expires soon is not a problem, since a run uses it.
 Where a `key_store` is set, a run does not read the key file, and it is not checked.
@@ -689,7 +690,7 @@ The cause of a failed enrollment at the invitation's registrar has the registrar
 | `identityFormatOlder` | `path` | The signing identity is in an older format this version does not read, or in one it could not move to its own. |
 | `identityKeyUnsupported` | `path` | The signing identity has an ML-DSA-87 key, and this runtime cannot sign with ML-DSA-87. |
 | `identityNameDiffers` | `path` | The signing identity's certificate is bound to a name other than `linkage_terms.identity`, the name the partner checks a receipt against. |
-| `keyMalformed` | `path` | The key file does not hold a key this version reads: it is not JSON, or not in the form a key file takes, or it is larger than a key file is. |
+| `keyMalformed` | `path` | The key file does not hold a key this version reads: it is not JSON, or not in the form a key file takes, or it is too large to read as text. |
 | `keyFormatNewer` | `path` | A newer version of Alcove wrote the key file, in a format this version does not read. |
 | `keyExpired` | `path` | The shared secret in the key file has expired, so a run refuses it. |
 | `relayNotReached` | `url` | Nothing on this host reached the relay: the TURN relay's answer says so, or the WebSocket relay was not reached in time. On a `turns:` url, a TLS certificate this host does not trust gives the same answer. At the invitation's registrar, the enrollment got no answer: no connection was made, the host name did not resolve, or the registrar did not answer within the run's wait. |
