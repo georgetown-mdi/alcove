@@ -22,6 +22,8 @@ import type {
   Standardization,
 } from "@alcove/core";
 
+import { DECLARE_COLUMN_TYPE_DOC_URL } from "../docLinks";
+
 /**
  * Source-specific wording for {@link checkLinkageSatisfiability}. The accept,
  * exchange, and invite entry points share the refusal and the field sanitization
@@ -70,8 +72,7 @@ const DECLARE_COLUMN_TYPE_REMEDY =
     ...SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
   ].join(" or ")}, so declare the column's type in a metadata block of the ` +
   "exchange's configuration, which then lists every column the exchange " +
-  "uses. See " +
-  "https://github.com/georgetown-mdi/alcove/blob/main/docs/EXCHANGE_REFERENCE.md#input-metadata.";
+  `uses. See ${DECLARE_COLUMN_TYPE_DOC_URL}.`;
 
 /** `clause` as the start of a sentence. */
 function asSentence(clause: string): string {
@@ -235,7 +236,11 @@ export function checkLinkageSatisfiability(
   const deadKeyRemedy = "correct the cleaning steps those keys declare";
   const remedies: string[] = [];
   if (verdict.unsatisfiableKeys.length > 0 && (!declareType || csvStillCovers))
-    remedies.push(COVER_REQUIRED_FIELD_TYPES);
+    remedies.push(
+      declareType
+        ? "provide a CSV that covers the other required field types"
+        : COVER_REQUIRED_FIELD_TYPES,
+    );
   if (verdict.deadKeys.length > 0) remedies.push(deadKeyRemedy);
   const remedyLine = declareType
     ? "To fix: " +

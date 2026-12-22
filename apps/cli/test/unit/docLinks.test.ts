@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 
 import {
+  DECLARE_COLUMN_TYPE_DOC_URL,
   OUT_OF_SYNC_TOKENS_DOC_URL,
   OWN_SETTINGS_DOC_URL,
   RELAY_CHECK_DOC_URL,
@@ -49,6 +50,11 @@ describe("the CLI's documentation links are full URLs", () => {
       RELAY_CHECK_DOC_URL,
       "https://alcoveproject.org/docs/CLI#checking-the-relay-of-a-webrtc-exchange",
       "Checking the relay of a WebRTC exchange",
+    ],
+    [
+      DECLARE_COLUMN_TYPE_DOC_URL,
+      "https://alcoveproject.org/docs/CLI#declaring-a-columns-type",
+      "Declaring a column's type",
     ],
   ])("%s names a section docs/CLI.md has", (url, expected, heading) => {
     expect(url).toBe(expected);

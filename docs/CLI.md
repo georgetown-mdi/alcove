@@ -530,11 +530,18 @@ Where that configuration signs and the invitation states no fingerprint, the inv
 
 If `INPUT_FILE` is provided, its columns are checked against the invitation's terms before you are asked to confirm. Acceptance stops unless the input can satisfy **every** linkage key the terms declare; there is no partial acceptance. The error names what is short and writes no files. The remedy is a fresh invitation over terms both files can satisfy, agreed on out of band. Three shapes stop it:
 
-- **The input cannot produce a key's fields** -- the columns are absent, or have a type the terms' cleaning cannot bind. The error names the fields and the keys they cost; supply a CSV covering them, or agree on new terms. No column name gives a column the type `other_id`, so a key over an `other_id` field stops this way on any CSV, and the error says to declare the column's type in the exchange's configuration, in a [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) block that lists every column the exchange uses.
+- **The input cannot produce a key's fields** -- the columns are absent, or have a type the terms' cleaning cannot bind. The error names the fields and the keys they cost; supply a CSV covering them, or agree on new terms. No column name gives a column the type `other_id`, so a key over an `other_id` field stops this way on any CSV, and the error points to [Declaring a column's type](#declaring-a-columns-type).
 - **A key's own cleaning can never produce a value** -- a `parse_date` whose `input_format` omits a component, or a `substring` whose window reads nothing from a value of any length. The key is named even though its columns are present; the fix is a corrected invitation.
 - **The terms declare no linkage key at all.**
 
 **The input discloses columns the invitation will not accept.** Where the inviting party is entitled to the result but accepts no payload column, while your input discloses some, a warning names them. Set them not to transmit in the written configuration (`is_payload: false`, or the `ignored` role), or ask for an invitation that accepts them. An acceptance that runs the exchange stops with a configuration error (exit 64) before the terms are displayed, writing nothing; one that writes only a configuration proceeds, and `alcove exchange` refuses later. An invitation that gives the inviting party no result is not this case: nothing is sent to it.
+
+### Declaring a column's type
+
+A column whose type no column name gives (`other_id`) is typed in a [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) block of the exchange's configuration, which then lists every column the exchange uses.
+
+- **A configuration is already there.** Add the block to it and run the command again.
+- **A first `alcove accept` given an input file.** The refusal writes no configuration, so there is nothing to edit. Run `alcove accept` with the invitation and no input file (and, on the online form, no URL), add the block to the configuration it writes, then run `alcove exchange` with your input file.
 
 ### Accepting and running a WebRTC exchange
 

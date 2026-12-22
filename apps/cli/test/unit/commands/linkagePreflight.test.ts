@@ -239,8 +239,7 @@ describe("a key over a type no column name infers", () => {
     "no column name gives a column the type other_id, so declare the " +
     "column's type in a metadata block of the exchange's configuration, " +
     "which then lists every column the exchange uses. See " +
-    "https://github.com/georgetown-mdi/alcove/blob/main/docs/" +
-    "EXCHANGE_REFERENCE.md#input-metadata.";
+    "https://alcoveproject.org/docs/CLI#declaring-a-columns-type.";
   const remedyFor = (
     seat: LinkagePreflightMessaging,
     columns: string[],
@@ -273,7 +272,7 @@ describe("a key over a type no column name infers", () => {
   test("a missing column of a type a name infers keeps the CSV advice after the sentence", () => {
     expect(remedyFor(messaging, ["notes"])).toBe(
       `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
-        `required field types, ${messaging.blockRemedy}`,
+        `other required field types, ${messaging.blockRemedy}`,
     );
   });
 
@@ -293,7 +292,7 @@ describe("a key over a type no column name infers", () => {
       ),
     ).toBe(
       `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
-        `required field types, ${messaging.blockRemedy}`,
+        `other required field types, ${messaging.blockRemedy}`,
     );
   });
 

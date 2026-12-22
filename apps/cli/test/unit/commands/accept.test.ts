@@ -1077,9 +1077,8 @@ describe("linkage pre-flight (block vs warn)", () => {
         "To fix: no column name gives a column the type other_id, so " +
           "declare the column's type in a metadata block of the exchange's " +
           "configuration, which then lists every column the exchange uses. " +
-          "See https://github.com/georgetown-mdi/alcove/blob/main/docs/" +
-          "EXCHANGE_REFERENCE.md#input-metadata. Or ask your partner for an " +
-          "invitation with different linkage terms.",
+          "See https://alcoveproject.org/docs/CLI#declaring-a-columns-type. " +
+          "Or ask your partner for an invitation with different linkage terms.",
       );
       expect(fs.existsSync(options.configFile)).toBe(false);
     } finally {

@@ -59,6 +59,12 @@ export const KEY_STORE_CHECK_DOC_URL = docsSectionUrl(
   "checking-the-vault-key-store",
 );
 
+/** The CLI guide's section on typing a column no column name gives a type. */
+export const DECLARE_COLUMN_TYPE_DOC_URL = docsSectionUrl(
+  "CLI",
+  "declaring-a-columns-type",
+);
+
 /**
  * The Windows file-drop troubleshooting page. It lives under `support/`, which
  * the project site does not publish, so it is linked in the repository.
