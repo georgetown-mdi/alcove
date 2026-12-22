@@ -69,18 +69,16 @@ caller, and treat a later message from the caller as new input.
     `scripts/`, `.claude/` and the hooks), or the touched workspace's unit
     suite (`CONTRIBUTING.md`, Testing). One integration file covering your
     change, such as the one a CI failure names, counts.
-  - Once, before you report a commit: `npm run typecheck`, `npm run lint`,
-    `npm run format`, and the unit suites of the workspaces you touched, plus
-    `npm run test` when you touched a package under `packages/`, so the apps
-    that consume it run too (rebuild core first when it changed: `CLAUDE.md`,
-    Commands). Add `npm run check:all` when the diff touches an instruction
-    file (`CLAUDE.md`, `CONTRIBUTING.md`, anything under `.claude/`) or a
-    Markdown doc: those checks are cheap and their failures are the common
-    ones.
-  Do not run a whole integration, browser, interop or webrtc suite, or the
-  builds only they need, unless your prompt names it: CI runs them on the
-  draft. `node scripts/required-suites.mjs` names what CI will run for your
-  diff. Your report states which local checks ran and their results, that CI
+  - Once, before you report a commit: `npm run check:changed`. It rebuilds a
+    changed package, formats, lints and typechecks what changed, and runs the
+    unit tests `vitest related` and its rules select (every consumer's, after
+    a package change) and the repo checks the diff reaches; its output names
+    what it skipped and why.
+  Do not run `npm run check:all`, `npm run test`, a whole integration,
+  browser, interop or webrtc suite, or the builds only they need, unless your
+  prompt names it or a CI failure points there: CI runs them on the draft.
+  `node scripts/required-suites.mjs` names what CI will run for your diff.
+  Your report states which local checks ran and their results, that CI
   has not yet run, and whether the work is committed.
 - An edit to a Markdown file under `docs/spec/` takes a wording-changes list:
   run `npm run check:spec-sentences` (it reads the working tree), paste the

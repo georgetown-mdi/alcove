@@ -92,7 +92,7 @@ PSI_REQUIRE_NATIVE=1 npm run test   # the JavaScript tests, on both backends
 ## Testing
 
 ```sh
-npm run test   # unit tests of core, cli-contract, the broker, the two relays, cli and web (not test:scripts); run before pushing a core change, since the apps mock core
+npm run test   # unit tests of core, cli-contract, the broker, the two relays, cli and web (not test:scripts); npm run check:changed runs the part a diff reaches
 npm test -w packages/core
 npm test -w packages/cli-contract
 npm test -w packages/peerjs-broker
@@ -223,6 +223,7 @@ not add one. Rationale and what the report covers: [docs/TESTING.md](docs/TESTIN
 Linting, formatting, and the repository's guard checks are enforced by CI. Run them locally before pushing:
 
 ```sh
+npm run check:changed        # what the diff reaches; CI runs everything
 npm run typecheck
 npm run lint
 npm run format
@@ -230,7 +231,7 @@ npm run check:all            # the repo-wide guards, driven from one list
 npm run check:all -- --list  # what each covers, and what it does not run
 ```
 
-Run these repo-wide commands once, after the last edit and after the tests for your change pass. While working, check only what you changed: `npx eslint <paths>`, `npx tsc -p <workspace>/tsconfig.json --noEmit`, and `npx vitest run <file>` for the test files you touched. Each repo-wide command reads the whole repository, and several agents running them at once on one machine slow every one of them.
+Before pushing, run `npm run check:changed` once, after the last edit and after the tests for your change pass. It diffs against the merge base with `origin/staging` (`npm run check:changed -- --base <ref>` names another), formats, lints and typechecks what changed, and runs the unit tests and the `check:all` checks the diff reaches, naming what it skips; `--plan` prints that and runs nothing. CI runs every check and suite on the pull request. Run the repo-wide commands after it in the block when you need the whole picture; each reads the whole repository, and several agents running them at once on one machine slow every one of them. While working, check only what you changed: `npx eslint <paths>`, `npx tsc -p <workspace>/tsconfig.json --noEmit`, and `npx vitest run <file>` for the test files you touched.
 
 `check:all` drives its checks from one list in [`scripts/run-checks.mjs`](scripts/run-checks.mjs), which also states which checks it does not run and why -- the production dependency audit needs the npm registry, and the rest need a token, a release tag, CI's own install, or minutes the merge path does not have. It runs past a failing check, so one red result does not hide the rest.
 
