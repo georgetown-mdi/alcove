@@ -671,7 +671,8 @@ export interface ReadDualSignedRecord {
  * bounded linkage-terms schema refuses is set aside instead: the record is
  * returned without it, as a receipt that carried none, and the result says so.
  * A later build that tightens the terms schema therefore still verifies the
- * signatures of a receipt an earlier build wrote.
+ * signatures of a receipt an earlier build wrote. The carried terms are
+ * taken off before the migration runs, so it never copies them.
  *
  * @param migrations the format's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails.
@@ -681,9 +682,19 @@ export function readDualSignedRecord(
   raw: unknown,
   migrations: FormatMigrations<string> = SIGNED_RECEIPT_MIGRATIONS,
 ): ReadDualSignedRecord {
-  const migrated = migrateOnRead(raw, migrations);
-  const signed = DualSignedRecordSignedFieldsSchema.parse(migrated);
-  const carried = (migrated as Record<string, unknown>)["partnerTerms"];
+  let carried: unknown;
+  let document = raw;
+  if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+    const withoutTerms = { ...(raw as Record<string, unknown>) };
+    if (Object.hasOwn(withoutTerms, "partnerTerms")) {
+      carried = withoutTerms["partnerTerms"];
+      delete withoutTerms["partnerTerms"];
+    }
+    document = withoutTerms;
+  }
+  const signed = DualSignedRecordSignedFieldsSchema.parse(
+    migrateOnRead(document, migrations),
+  );
   if (carried === undefined)
     return { record: signed, carriedTermsSetAside: false };
   const terms = safeParseLinkageTerms(carried);

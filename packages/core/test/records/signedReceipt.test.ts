@@ -1283,6 +1283,40 @@ describe("serialize / parse dual-signed record", () => {
     }
   });
 
+  describe("carried terms nested past the stack depth of a clone", () => {
+    function nestedTerms(depth: number): unknown {
+      let value: unknown = {};
+      for (let level = 0; level < depth; level += 1) value = { a: value };
+      return value;
+    }
+
+    for (const version of [SIGNED_RECEIPT_VERSION, SIGNED_RECEIPT_V2_VERSION]) {
+      test(`are set aside from a ${version} receipt`, () => {
+        const base = {
+          ...(recordCarrying(termsB) as object),
+          version,
+        } as Record<string, unknown>;
+        const withoutTerms = readDualSignedRecord({
+          ...base,
+          partnerTerms: undefined,
+        });
+        const read = readDualSignedRecord({
+          ...base,
+          partnerTerms: nestedTerms(3000),
+        });
+        expect(read.carriedTermsSetAside).toBe(true);
+        expect(read.record).toEqual(withoutTerms.record);
+      });
+    }
+  });
+
+  test("returns readable carried terms of a v1 receipt after its migration", () => {
+    const read = readDualSignedRecord(recordCarrying(termsB));
+    expect(read.record.version).toBe(SIGNED_RECEIPT_V2_VERSION);
+    expect(read.carriedTermsSetAside).toBe(false);
+    expect(read.record.partnerTerms).toEqual(termsB);
+  });
+
   test("reports no set-aside for readable or stripped carried terms", () => {
     const readable = readDualSignedRecord(recordCarrying(termsB));
     expect(readable.carriedTermsSetAside).toBe(false);
