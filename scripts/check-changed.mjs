@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// `npm run check:changed [-- [--base <ref>] [--plan]]`: the local pre-push
-// run, over what a diff reaches. The diff is the merge base of <ref> (default
+// `npm run check:changed [-- [--base <ref>] [--plan]]`: the local run
+// over what a diff reaches. The diff is the merge base of <ref> (default
 // origin/staging) and HEAD against the working tree, plus untracked files. In
-// order it rebuilds a changed built package, formats, lints and typechecks the
+// order it rebuilds every built package whose dist is older than its sources,
+// whether or not the diff touches them; formats, lints and typechecks the
 // changed files and the tsc projects owning them (each with a cache under
-// node_modules/.cache/check-changed), runs the check:all checks the diff
-// reaches, and runs `vitest related` in each workspace the diff reaches and in
-// the root script projects, with the test files the selection rules add.
+// node_modules/.cache/check-changed); runs the check:all checks the diff
+// reaches; and runs the changed test files, those importing a changed file
+// directly, and those the selection rules add. A test the change reaches only
+// through another module, a built package included, is left to CI.
 // It prints what it selected and what it skipped, each with its reason, runs
 // past a failure, and exits 1 if anything failed, 2 on a usage error or a
 // missing base. `--plan` prints the selection and runs nothing. CI runs every
@@ -15,11 +17,13 @@
 // Local check selection.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { availableParallelism } from "node:os";
-import { posix, resolve } from "node:path";
+import { dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import ts from "typescript";
 
 import { bundleNoticesInputs } from "./check-bundle-notices.mjs";
 import { configIntegrityInputs } from "./check-config-integrity.mjs";
@@ -32,7 +36,7 @@ import {
   mergeBase,
   untrackedPaths,
 } from "./lib/changedPaths.mjs";
-import { BUILT_PACKAGES, distEntries } from "./lib/distFreshness.mjs";
+import { BUILT_PACKAGES, describeDistStaleness } from "./lib/distFreshness.mjs";
 import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
@@ -104,14 +108,13 @@ const PRETTIER_INPUT =
   /(^|\/)(\.prettierrc[^/]*|prettier\.config\.[^/]+|\.prettierignore|\.gitignore|\.editorconfig)$/;
 const ESLINT_CONFIG = /^eslint\.config\.[cm]?js$/;
 const VITEST_CONFIG = /(^|\/)vitest\.config\.[cm]?[jt]s$/;
-const FORCE_RERUN = /(^|\/)(?:vitest|vite)\.config\.[^/]+$/;
 // A test that lists a directory and names a `src` root: it reads every
 // source file, so any source change can reach it.
 const DIRECTORY_LISTING = /\b(?:readdirSync|readdir|opendirSync|globSync)\s*\(/;
 const SOURCE_ROOT = /(?:["'`]|\/)src\/?["'`]/;
 // A type-only import or export is erased before anything loads it.
-const RELATIVE_IMPORT =
-  /(?<!\b(?:import|export)\s+type\b[^;]*)(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}\/[^"']+)["']/g;
+const LOADED_IMPORT =
+  /(?<!\b(?:import|export)\s+type\b[^;]*)(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
 const IMPORT_SPECIFIER =
   /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
 const TOKEN = /[\w.-]+/g;
@@ -119,6 +122,7 @@ const RELATIVE_PATH = /["'`]((?:\.{1,2}\/)+[^"'`\s]+)["'`]/g;
 
 const extension = (path) => posix.extname(path);
 const hasExtension = (path, list) => list.includes(extension(path));
+const slashed = (path) => path.split("\\").join("/").replace(/\/$/, "");
 const under = (path, dir) => dir === "." || path.startsWith(`${dir}/`);
 
 /**
@@ -160,11 +164,84 @@ export const isShippedSource = (path) =>
   hasExtension(path, MODULE_EXTENSIONS) &&
   !isTestPath(path);
 
+const loadedSpecifiers = (text) =>
+  [...text.matchAll(LOADED_IMPORT)].map(([, specifier]) => specifier);
+const isRelative = (specifier) => /^\.{1,2}(?:\/|$)/.test(specifier);
+const fromDirectoryOf = (from, specifier) =>
+  posix.normalize(posix.join(posix.dirname(from), specifier));
+
 /** The relative specifiers `text` imports, resolved against `from`. */
 export function relativeImports(from, text) {
-  return [...text.matchAll(RELATIVE_IMPORT)].map(([, specifier]) =>
-    posix.normalize(posix.join(posix.dirname(from), specifier)),
-  );
+  return loadedSpecifiers(text)
+    .filter(isRelative)
+    .map((specifier) => fromDirectoryOf(from, specifier));
+}
+
+/**
+ * A function placing a specifier written in `from`, a path relative to `root`,
+ * where TypeScript resolves it under the compiler `options`: the file's path
+ * relative to `root`, or undefined. `root` holds no symlink.
+ */
+export function moduleResolver(root, options, host = ts.sys) {
+  const base = slashed(root);
+  const cache = ts.createModuleResolutionCache(base, (name) => name, options);
+  return (specifier, from) => {
+    const { resolvedModule } = ts.resolveModuleName(
+      specifier,
+      posix.join(base, from),
+      options,
+      host,
+      cache,
+    );
+    return (
+      resolvedModule && posix.relative(base, resolvedModule.resolvedFileName)
+    );
+  };
+}
+
+// A file system host that looks each path up once: the tests' imports ask for
+// the same directories over and over.
+function lookUpOnce() {
+  const once = (look) => {
+    const seen = new Map();
+    return (path) => {
+      if (!seen.has(path)) seen.set(path, look(path));
+      return seen.get(path);
+    };
+  };
+  return {
+    ...ts.sys,
+    fileExists: once(ts.sys.fileExists),
+    directoryExists: once(ts.sys.directoryExists),
+  };
+}
+
+// The compiler options of `dir`'s tsconfig.json, merged as tsc merges them.
+function compilerOptions(root, dir) {
+  const file = resolve(root, dir, "tsconfig.json");
+  const { config = {} } = ts.readConfigFile(file, ts.sys.readFile);
+  // Only the options are read, so no `include` glob is expanded.
+  const host = { ...ts.sys, readDirectory: () => [] };
+  return ts.parseJsonConfigFileContent(config, host, dirname(file)).options;
+}
+
+/**
+ * The files `text`, the content of `from`, imports directly, those `exists`
+ * knows: the file a relative specifier names, and otherwise the one
+ * `resolveModule`, a {@link moduleResolver}, places the specifier at.
+ */
+export function directImports(from, text, { exists, resolveModule }) {
+  const files = new Set();
+  for (const written of loadedSpecifiers(text)) {
+    const specifier = written.replace(/[?#].*$/, "");
+    // The named file comes first: TypeScript places a `.mjs` specifier on the
+    // `.d.mts` beside it.
+    const named = isRelative(specifier) && fromDirectoryOf(from, specifier);
+    const file =
+      named && exists(named) ? named : resolveModule(specifier, from);
+    if (file && exists(file)) files.add(file);
+  }
+  return [...files];
 }
 
 /** `start` and every file it reaches through relative imports. */
@@ -185,6 +262,22 @@ function nameTokens(text) {
   return new Set(
     [...text.matchAll(TOKEN)].map(([token]) => token.replace(/\.+$/, "")),
   );
+}
+
+/**
+ * What the selection reads of the built package `pkg`, an entry of
+ * `BUILT_PACKAGES`, its paths relative to `root`. `fresh` is whether its dist
+ * is at least as new as its sources.
+ */
+export function builtPackageFacts(root, pkg) {
+  const dir = posix.relative(slashed(root), slashed(pkg.dir));
+  return {
+    name: pkg.name,
+    dir,
+    sources: pkg.sources.map((source) => `${dir}/${source}`),
+    buildCommand: pkg.buildCommand.split(" "),
+    fresh: describeDistStaleness(pkg) === null,
+  };
 }
 
 /**
@@ -277,19 +370,9 @@ export async function repositoryFacts(root = repositoryRoot()) {
     return { name: tsconfig, dir: posix.dirname(tsconfig), command };
   });
 
-  const builtPackages = BUILT_PACKAGES.map((pkg) => {
-    const dir = posix.relative(
-      root.split("\\").join("/"),
-      pkg.dir.split("\\").join("/").replace(/\/$/, ""),
-    );
-    return {
-      name: pkg.name,
-      dir,
-      sources: pkg.sources.map((source) => `${dir}/${source}`),
-      buildCommand: pkg.buildCommand.split(" "),
-      distEntries: distEntries(pkg.dir).map((entry) => `${dir}/${entry}`),
-    };
-  });
+  const builtPackages = BUILT_PACKAGES.map((pkg) =>
+    builtPackageFacts(root, pkg),
+  );
 
   const scriptFileOf = (script) =>
     /\bnode\b.*?\s(scripts\/\S+\.mjs)/.exec(scripts[script] ?? "")?.[1];
@@ -320,10 +403,23 @@ export async function repositoryFacts(root = repositoryRoot()) {
     });
   }
 
+  const realRoot = realpathSync(root);
+  const resolvers = new Map();
+  const host = lookUpOnce();
+  const resolveModule = (specifier, from, dir) => {
+    if (!resolvers.has(dir))
+      resolvers.set(
+        dir,
+        moduleResolver(realRoot, compilerOptions(realRoot, dir), host),
+      );
+    return resolvers.get(dir)(specifier, from);
+  };
+
   return {
     root,
     files,
     read,
+    resolveModule,
     packages,
     unitWorkspaces,
     scriptProjects: {
@@ -381,6 +477,26 @@ function configNames(configText, configDir, path) {
   );
 }
 
+// Each set of facts' imports by test, read once however many plans use them.
+const importsByFacts = new WeakMap();
+
+function importsOf(test, owner, facts, tracked) {
+  if (!importsByFacts.has(facts)) importsByFacts.set(facts, new Map());
+  const imports = importsByFacts.get(facts);
+  if (!imports.has(test)) {
+    // The script projects' tests resolve under the root tsconfig.json.
+    const dir = owner === "scripts" ? "." : owner;
+    imports.set(
+      test,
+      directImports(test, facts.read(test), {
+        exists: (path) => tracked.has(path),
+        resolveModule: (specifier) => facts.resolveModule(specifier, test, dir),
+      }),
+    );
+  }
+  return imports.get(test);
+}
+
 /**
  * What a change reaches, as a plan: `builds`, `format`, `lint`, `typecheck`,
  * `checks` and `tests`, each with what it selected and skipped and why.
@@ -395,6 +511,7 @@ export function planChecks(change, facts) {
   const plan = {
     paths,
     builds: [],
+    freshBuilds: [],
     format: null,
     lint: null,
     typecheck: { run: [], skipped: [] },
@@ -444,29 +561,28 @@ export function planChecks(change, facts) {
       reach(dir, `it consumes ${pkg.name}, where ${exposed} changed`);
   }
 
-  // Builds.
-  // A lockfile change rebuilds every built package: a bundle inlines the
-  // third-party packages it imports.
-  const rebuilt = facts.builtPackages.filter(
-    (pkg) =>
-      lockfile ||
-      paths.some((path) =>
-        pkg.sources.some((source) => path === source || under(path, source)),
-      ),
-  );
-  for (const pkg of rebuilt) {
+  // Builds. A stale dist is rebuilt whatever the diff reaches: checks that
+  // always run and core's own tests refuse one. A lockfile change rebuilds
+  // every package, fresh or not: a bundle inlines third-party packages, which
+  // `fresh` does not read.
+  for (const pkg of facts.builtPackages) {
     const source = lockfile
       ? LOCKFILE
       : paths.find((path) =>
           pkg.sources.some((entry) => path === entry || under(path, entry)),
         );
+    if (pkg.fresh && !lockfile) {
+      if (source) plan.freshBuilds.push(pkg.name);
+      continue;
+    }
     plan.builds.push({
       name: pkg.name,
       command: pkg.buildCommand,
-      reason: `${source} changed`,
+      reason: source
+        ? `${source} changed`
+        : "its dist is older than its sources",
     });
   }
-  const distArgs = rebuilt.flatMap((pkg) => pkg.distEntries);
 
   // Format and lint.
   const wholeTree = (trigger) =>
@@ -622,7 +738,7 @@ export function planChecks(change, facts) {
   };
 
   // A workspace test its `unit` project does not run is listed as skipped,
-  // not handed to `vitest related --project unit`, which would drop it.
+  // not handed to `vitest run --project unit`, which would drop it.
   const outsideUnit = (path) => {
     const owner = ownerOf(path);
     return (
@@ -675,15 +791,26 @@ export function planChecks(change, facts) {
     }
   }
 
-  // vitest's default force-rerun triggers would turn `related` into a whole
-  // run; the rules above decide what those files reach.
-  const graphFiles = existing.filter(
-    (path) =>
-      hasExtension(path, GRAPH_EXTENSIONS) &&
-      !MANIFEST.test(path) &&
-      !FORCE_RERUN.test(path) &&
-      !outsideUnit(path),
+  // The unit tests that changed or import a changed file directly, by project,
+  // each with the changed file. A deleted file is in no test's reach: the
+  // typecheck finds what imported it.
+  const changedFiles = new Set(
+    existing.filter((path) => hasExtension(path, GRAPH_EXTENSIONS)),
   );
+  const reachedTests = new Map(projects.map(({ key }) => [key, new Map()]));
+  const unitTests = new Map(projects.map(({ key }) => [key, 0]));
+  for (const test of testFiles) {
+    if (outsideUnit(test)) continue;
+    const owner = ownerOf(test);
+    unitTests.set(owner, unitTests.get(owner) + 1);
+    const changedFile = changedFiles.has(test)
+      ? test
+      : changedFiles.size > 0 &&
+        importsOf(test, owner, facts, fileSet).find((path) =>
+          changedFiles.has(path),
+        );
+    if (changedFile) reachedTests.get(owner).set(test, changedFile);
+  }
   for (const project of projects) {
     const outsideTests = [...outside.keys()].filter(
       (test) => ownerOf(test) === project.key,
@@ -723,36 +850,43 @@ export function planChecks(change, facts) {
       });
       continue;
     }
-    const reasons = [];
-    if (project.key === "scripts") {
-      const traced = graphFiles.filter(
-        (path) => !(ownerOf(path) !== "scripts" && isTestPath(path)),
-      );
-      if (traced.length > 0)
-        reasons.push(
-          `${traced.length} changed module(s) outside the workspaces' tests to trace`,
-        );
-    } else {
-      reasons.push(...(reachedBy.get(project.dir) ?? []));
-    }
-    for (const [test, why] of tests) reasons.push(`${test}: ${why}`);
+    const reached = reachedTests.get(project.key);
     const files = [
-      ...new Set([...graphFiles, ...distArgs, ...tests.map(([test]) => test)]),
+      ...new Set([...reached.keys(), ...tests.map(([test]) => test)]),
     ];
-    if (reasons.length === 0 || files.length === 0) {
-      if (reasons.length > 0 || outsideTests.length === 0)
+    const left = unitTests.get(project.key) - files.length;
+    if (files.length === 0) {
+      const why = reachedBy.get(project.dir)?.[0];
+      if (why || outsideTests.length === 0)
         plan.tests.skipped.push({
           project: project.key,
-          reason:
-            reasons.length > 0
-              ? "only deleted modules changed, which no test can import; the typecheck reaches what imported them"
-              : project.key === "scripts"
-                ? "no changed module to trace and no script test the rules add"
-                : `no changed module under ${project.dir} or a package it consumes, and no test there the rules add`,
+          reason: `${why ? `${why}, but ` : ""}no unit test here changed, imports a changed file directly, or is added by the rules; CI runs all ${left}`,
         });
       continue;
     }
-    plan.tests.run.push({ ...base, scope: "related", files, reasons });
+    const importers = new Map();
+    let changedTests = 0;
+    for (const [test, path] of reached) {
+      if (test === path) changedTests += 1;
+      else importers.set(path, (importers.get(path) ?? 0) + 1);
+    }
+    plan.tests.run.push({
+      ...base,
+      scope: "files",
+      files,
+      reasons: [
+        ...(changedTests > 0 ? [`${changedTests} changed`] : []),
+        ...[...importers].map(([path, count]) => `${count} import ${path}`),
+        ...tests
+          .filter(([test]) => !reached.has(test))
+          .map(([test, why]) => `${test}: ${why}`),
+      ],
+    });
+    if (left > 0)
+      plan.tests.skipped.push({
+        project: project.key,
+        reason: `its other ${left} unit test file(s), which neither changed nor import a changed file directly; CI runs them`,
+      });
   }
   return plan;
 }
@@ -768,7 +902,9 @@ export function formatPlan(plan, source) {
   const skipped = [];
   for (const build of plan.builds)
     run.push(`build      ${build.name}: ${build.reason}`);
-  if (plan.builds.length === 0)
+  for (const name of plan.freshBuilds)
+    skipped.push(`build      ${name}: its dist is newer than its sources`);
+  if (plan.builds.length + plan.freshBuilds.length === 0)
     skipped.push("build      no built package's source changed");
   for (const [tool, step] of [
     ["format", plan.format],
@@ -797,7 +933,7 @@ export function formatPlan(plan, source) {
     const what =
       tests.scope === "whole"
         ? "the whole unit project"
-        : `vitest related over ${tests.files.length} file(s)`;
+        : `${tests.files.length} test file(s)`;
     run.push(`tests      ${tests.project}: ${what}, because`);
     for (const reason of tests.reasons) run.push(`             ${reason}`);
   }
@@ -877,8 +1013,7 @@ export function planCommands(plan, root) {
           : [
               "npx",
               "vitest",
-              "related",
-              "--run",
+              "run",
               "--passWithNoTests",
               ...projectFlags,
               ...tests.files.map(at),
@@ -928,7 +1063,8 @@ Formats, lints and typechecks what changed since the merge base of <ref>
 (default ${DEFAULT_BASE}) and HEAD, uncommitted and untracked work included,
 then runs the repo checks and the unit tests the change reaches.
 
-  --base <ref>  diff against the merge base with <ref>
+  --base <ref>  diff against the merge base with <ref>; a fix pass names the
+                last head that passed, unless the branch was rebased since
   --plan        print what would run and why, and run nothing`;
 
 /** Parses the arguments; returns `{base, planOnly}` or `{error}`. */

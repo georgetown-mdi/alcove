@@ -119,8 +119,7 @@ Know when to decide and when to ask:
 Implement on the branch, following CONTRIBUTING.md. Verify before you commit:
 rebuild core (`npm run build -w packages/core`) if you touched it -- it was built
 at issue start, so this only picks up changes you made. Then run the tests
-covering what you changed, and once they pass, the pre-push checks
-`CLAUDE.md`, Writing, tooling and commits, names, once. The integration,
+covering what you changed. The integration,
 browser, interop and webrtc tiers are CI's, on the draft PR. Then sweep your own
 diff (`git diff`): delete every comment that restates the code, narrates the
 change, or cites a board id, and move any "this cannot happen" claim into a
@@ -132,7 +131,9 @@ each question and the route it took -- settled as obvious, paneled, or asked.
 Commit to the new branch following `CONTRIBUTING.md`, Commit Messages (no
 markdown, no top-level lists, no self-attribution). Never commit to staging or
 main. Each substantial set of changes should receive its own commit; small
-patches can be amendments. Stop at the commit -- do not push or open a PR unless
+patches can be amendments. Once committed, run `npm run check:changed` once, as
+`CLAUDE.md`, Writing, tooling and commits, says, and commit what it reformats and
+the fix for any failure. Stop there -- do not push or open a PR unless
 asked; an instruction to orchestrate is that ask (see Orchestrating, below).
 
 ## Step 5 -- Recommend the review tier

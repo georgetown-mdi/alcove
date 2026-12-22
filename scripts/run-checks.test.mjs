@@ -598,9 +598,9 @@ describe("reporting", () => {
   it("names every failed check in the summary and counts the passes", () => {
     const summary = summarize(
       [
-        { script: "linkcheck", ok: true, seconds: 1.24, load: 0.5 },
-        { script: "check:vectors", ok: false, seconds: 9.5, load: 12.25 },
-        { script: "test:scripts", ok: false, seconds: 30, load: null },
+        { script: "linkcheck", ok: true, seconds: 1.24, cores: 0.5 },
+        { script: "check:vectors", ok: false, seconds: 9.5, cores: 7.25 },
+        { script: "test:scripts", ok: false, seconds: 30, cores: null },
       ],
       8,
     );
@@ -610,30 +610,30 @@ describe("reporting", () => {
     expect(summary).toContain("pass  linkcheck");
   });
 
-  it("states the load average each check started under", () => {
+  it("states the cores in use while each check ran", () => {
     const lines = summarize(
       [
-        { script: "linkcheck", ok: true, seconds: 1.24, load: 0.5 },
-        { script: "check:vectors", ok: false, seconds: 9.5, load: 12.25 },
-        { script: "test:scripts", ok: true, seconds: 30, load: null },
+        { script: "linkcheck", ok: true, seconds: 1.24, cores: 0.5 },
+        { script: "check:vectors", ok: false, seconds: 9.5, cores: 7.25 },
+        { script: "test:scripts", ok: true, seconds: 30, cores: null },
       ],
       8,
     ).split("\n");
 
     expect(lines.find((line) => line.includes("linkcheck"))).toMatch(
-      /load 0\.50$/,
+      /cores 0\.5$/,
     );
     expect(lines.find((line) => line.includes("check:vectors"))).toMatch(
-      /load 12\.25$/,
+      /cores 7\.3$/,
     );
     expect(lines.find((line) => line.includes("test:scripts"))).toMatch(
-      /load n\/a$/,
+      /cores n\/a$/,
     );
   });
 
   it("states the run's wall-clock time when given it", () => {
     const summary = summarize(
-      [{ script: "linkcheck", ok: true, seconds: 1.24, load: 0.5 }],
+      [{ script: "linkcheck", ok: true, seconds: 1.24, cores: 0.5 }],
       8,
       12.5,
     );
@@ -641,15 +641,14 @@ describe("reporting", () => {
     expect(summary).toContain("The run took 12.5s;");
   });
 
-  it("records the load average a real check started under", async () => {
+  it("records the cores in use while a real check ran", async () => {
     const result = await runCheck(
       { script: "probe", command: [process.execPath, "-e", ""] },
       ROOT,
     );
 
     expect(result.ok).toBe(true);
-    if (process.platform === "win32") expect(result.load).toBeNull();
-    else expect(result.load).toBeGreaterThanOrEqual(0);
+    expect(result.cores).toBeGreaterThanOrEqual(0);
   });
 
   it("lists what runs and what does not with its reason", () => {

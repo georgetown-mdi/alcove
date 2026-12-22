@@ -64,7 +64,7 @@ File the reading's mechanical corrections now through one `project-manager` spaw
 One brief, `D/BRIEF.md`, shared ground rules then one section per scout:
 read-only outside `D/<id>/`; full coverage where a script can do it and a stated frame where reading is needed; a stated bound is a result; every claim opened at its evidence; impact in dollars per window, owner turns per window, or defect risk on a named surface; no earlier retro report read except the baseline named; a final reply under 600 tokens.
 Each section states a scope bound the agent can hold -- what to read and how much -- in place of a dollar cap; Step 6 prices every agent afterwards with the kit.
-Spawn them in one message, each with a literal model; hold a spawn while the load average is above about eight.
+Spawn them in one message, each with a literal model; hold a spawn as `.claude/orchestration/ruleset.md`, Models and spawns, says.
 
 - A, rulings and the trend table (Opus). Scope: each ruling owed a reading plus each moved row; at most one kit re-run per ruling.
   For each ruling of the previous retro that states a number, met, missed or inconclusive, read by mechanism and within the fixed size cuts, never by the aggregate alone; each moved row of the trend table with its cause named or marked unexplained.
