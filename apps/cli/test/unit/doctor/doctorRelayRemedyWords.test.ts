@@ -124,6 +124,8 @@ function agrees(remedy: CheckRemedy, action: string): boolean {
 /** A configuration's relays, and what the registrar and a provider answer. */
 interface Side {
   label: string;
+  /** The partner runs the relay: the invitation's, or an own entry at its url. */
+  partners?: true;
   connection: Record<string, unknown>;
   fetchAnswers?: () => Response[];
 }
@@ -169,10 +171,12 @@ const TURN_SIDES: ReadonlyArray<Side> = [
   },
   {
     label: "invitation's relay",
+    partners: true,
     connection: { invitation_relay: { turn: [INVITATION_TURN] } },
   },
   {
     label: "invitation's relay, enrolled at its registrar",
+    partners: true,
     connection: {
       invitation_relay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
     },
@@ -180,6 +184,7 @@ const TURN_SIDES: ReadonlyArray<Side> = [
   },
   {
     label: "invitation's relay, its enrollment failed",
+    partners: true,
     connection: {
       invitation_relay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
     },
@@ -187,6 +192,7 @@ const TURN_SIDES: ReadonlyArray<Side> = [
   },
   {
     label: "own relay at the invitation's url, enrolling at its registrar",
+    partners: true,
     connection: {
       turn: [{ url: INVITATION_TURN }],
       invitation_relay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
@@ -224,10 +230,12 @@ const WEBSOCKET_SIDES: ReadonlyArray<Side> = [
   },
   {
     label: "invitation's relay",
+    partners: true,
     connection: { invitation_relay: { websocket: INVITATION_WEBSOCKET } },
   },
   {
     label: "invitation's relay, enrolled at its registrar",
+    partners: true,
     connection: {
       invitation_relay: {
         websocket: INVITATION_WEBSOCKET,
@@ -238,6 +246,7 @@ const WEBSOCKET_SIDES: ReadonlyArray<Side> = [
   },
   {
     label: "own relay at the invitation's url, enrolling at its registrar",
+    partners: true,
     connection: {
       websocket_relay: INVITATION_WEBSOCKET,
       invitation_relay: {
@@ -249,6 +258,7 @@ const WEBSOCKET_SIDES: ReadonlyArray<Side> = [
   },
   {
     label: "own relay at the invitation's url, under its exchange id",
+    partners: true,
     connection: {
       websocket_relay: INVITATION_WEBSOCKET,
       invitation_relay: {
@@ -319,6 +329,7 @@ function refusing(code: string): typeof globalThis.fetch {
 
 const REGISTRAR_SIDE: Side = {
   label: "invitation's registrar",
+  partners: true,
   connection: {
     invitation_relay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
   },
@@ -429,6 +440,11 @@ describe("every relay answer's remedy is the step its action names", () => {
       if (remedy === undefined || action === undefined)
         throw new Error(`${label}: no remedy or no action`);
       seen.add(remedy.kind);
+      if (walkCase.side.partners === true)
+        expect(
+          action,
+          `${label}: the partner runs this relay, so its operator is not asked directly`,
+        ).not.toMatch(/\bask the relay's operator/i);
       expect(
         agrees(remedy, action),
         `${label}: remedy ${JSON.stringify(remedy)} for action: ${action}`,

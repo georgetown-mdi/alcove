@@ -81,7 +81,11 @@ import type {
   RelayCheckFiles,
   RelayRemedyContext,
 } from "../doctor/relayRemedy";
-import { outboundAccessStep, TRUST_THE_NETWORK_CA } from "../outboundAccess";
+import {
+  askAboutRelayCertificate,
+  outboundAccessStep,
+  TRUST_THE_NETWORK_CA,
+} from "../outboundAccess";
 import { assertIdentityMatchesAgreedTerms } from "../signingIdentityDivergence";
 import {
   FORCE_MAKES_A_NEW_KEY,
@@ -1005,7 +1009,10 @@ function remedyText(
     case "trustCertificateAuthority":
       return (
         `if this network intercepts TLS, ${TRUST_THE_NETWORK_CA}, then run ` +
-        "the check again."
+        "the check again. Otherwise " +
+        askAboutRelayCertificate(
+          setting === webSocketRelaySetting({ source: "invitation" }),
+        )
       );
   }
 }

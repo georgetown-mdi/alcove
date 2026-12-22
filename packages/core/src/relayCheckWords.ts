@@ -18,20 +18,14 @@ const RELAY_NOT_REACHED_STEPS =
   "the relay, or arrange a direct path; waiting longer changes nothing.";
 
 /**
- * What to do when no relay candidate was gathered from a configured relay,
- * as docs/CLI.md, When a WebRTC exchange does not connect, states it.
- */
-export const RELAY_NOT_REACHED_REMEDY = `Fix ${RELAY_NOT_REACHED_STEPS}`;
-
-/**
  * What to do about a TURN relay that gave no relay address and whose cause
  * is not reported: its operator is asked to fix it, the partner where the
- * invitation named it, or a direct path is arranged.
+ * partner runs it, or a direct path is arranged.
  */
 export function turnRelayCauseNotReportedAction(
-  fromInvitation: boolean,
+  partnersRelay: boolean,
 ): string {
-  return `Ask ${fromInvitation ? "your partner" : "the relay's operator"} to fix ${RELAY_NOT_REACHED_STEPS}`;
+  return `Ask ${partnersRelay ? "your partner" : "the relay's operator"} to fix ${RELAY_NOT_REACHED_STEPS}`;
 }
 
 /**
@@ -181,6 +175,15 @@ export interface WebSocketRelayRefusalContext {
   enrollNeeds?: string;
 }
 
+/** Whether the partner runs the relay `context` describes, so is the one asked. */
+function partnersRelay(context: WebSocketRelayRefusalContext): boolean {
+  return (
+    context.fromInvitation ||
+    context.enrollsAtInvitationRegistrar ||
+    context.partnersUnderInvitationExchangeId
+  );
+}
+
 /**
  * What a WebSocket relay's refusal of the hello with `closeCode` means, and
  * what to do (docs/spec/CLI_DOCTOR.md, The relay check, the WebSocket relay
@@ -255,8 +258,13 @@ export function webSocketRelayRefusalWords(
               "this computer's clock is not the cause.",
             action:
               "Run this check again. If the relay refuses the proof the " +
-              "same way, check the relay and the exchange's enrollment at " +
-              "its registrar.",
+              `same way, ${
+                partnersRelay(context)
+                  ? "ask your partner to check the relay and the exchange's " +
+                    "enrollment at its registrar."
+                  : "check the relay and the exchange's enrollment at its " +
+                    "registrar."
+              }`,
           }
         : {
             meaning:
@@ -266,8 +274,10 @@ export function webSocketRelayRefusalWords(
               "relay's may differ by more than five minutes.",
             action:
               `Correct this computer's clock, ${WEBSOCKET_RELAY_RETRY} If ` +
-              "the relay refuses the proof the same way, ask the relay's " +
-              "operator to check its clock.",
+              "the relay refuses the proof the same way, ask " +
+              (partnersRelay(context)
+                ? "your partner to have the relay's operator check its clock."
+                : "the relay's operator to check its clock."),
           };
     case 4007:
       return {
@@ -289,7 +299,7 @@ export function webSocketRelayRefusalWords(
     case 1011:
       return {
         meaning: "the relay could not check the proof a run presents.",
-        action: context.fromInvitation
+        action: partnersRelay(context)
           ? "Ask your partner to have the relay's operator check its key " +
             `table, ${WEBSOCKET_RELAY_RETRY}`
           : "Ask the relay's operator to check its key table, " +

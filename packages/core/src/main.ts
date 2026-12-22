@@ -1301,7 +1301,6 @@ export {
   ownRelayEnrollAction,
   partnerEnrollRelayKeyWords,
   partnerStepSentence,
-  RELAY_NOT_REACHED_REMEDY,
   RELAY_REFUSES_UNTIL_ENROLLED_AT_REGISTRAR,
   TURN_RELAY_CAUSE_NOT_REPORTED_MEANING,
   turnRelayCauseNotReportedAction,

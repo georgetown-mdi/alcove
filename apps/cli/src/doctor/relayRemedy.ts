@@ -170,7 +170,8 @@ export interface TurnRelayAsked {
  * exchange there ({@link relayEnrollRemedy}), unless a run enrolls on its
  * url's account at the invitation's registrar, which the partner is asked
  * about. A relay that gave no address and no cause is remedied by asking its
- * operator, or the partner where the invitation named it.
+ * operator, or the partner where the invitation named it or a run enrolls at
+ * the invitation's registrar on its url's account.
  */
 export function turnRelayRemedy(
   asked: TurnRelayAsked,
@@ -179,6 +180,7 @@ export function turnRelayRemedy(
 ): CheckRemedy {
   const { server, mintedBy, setting, enrollsAtInvitationRegistrar } = asked;
   const fromInvitation = server.source === "invitation";
+  const partnersRelay = fromInvitation || enrollsAtInvitationRegistrar;
   switch (cause) {
     case "notReached":
       return (
@@ -188,11 +190,11 @@ export function turnRelayRemedy(
     case "credentialRefused":
       if (server.credential !== undefined || mintedBy !== undefined)
         return settingRemedy(setting, fromInvitation);
-      return fromInvitation || enrollsAtInvitationRegistrar
+      return partnersRelay
         ? { kind: "askPartner", setting }
         : relayEnrollRemedy(context);
     case "causeNotReported":
-      return fromInvitation
+      return partnersRelay
         ? { kind: "askPartner", setting }
         : { kind: "askRelayOperator" };
   }
@@ -226,6 +228,10 @@ export function webSocketRelayRemedy(
 ): CheckRemedy {
   const setting = webSocketRelaySetting(relay);
   const fromInvitation = relay.source === "invitation";
+  const partnersRelay =
+    fromInvitation ||
+    relay.enrollsAtInvitationRegistrar ||
+    relay.partnersUnderInvitationExchangeId;
   switch (answer.outcome) {
     case "not_reached":
       return (
@@ -236,9 +242,7 @@ export function webSocketRelayRemedy(
       switch (answer.closeCode) {
         case NOT_ENROLLED:
         case PROOF_REFUSED:
-          return fromInvitation ||
-            relay.enrollsAtInvitationRegistrar ||
-            relay.partnersUnderInvitationExchangeId
+          return partnersRelay
             ? { kind: "askPartner", setting }
             : relayEnrollRemedy(context, answer.closeCode === PROOF_REFUSED);
         case PROOF_EXPIRED:
@@ -251,7 +255,7 @@ export function webSocketRelayRemedy(
         case GOING_AWAY:
           return { kind: "runAgainLater" };
         case INTERNAL_ERROR:
-          return fromInvitation
+          return partnersRelay
             ? { kind: "askPartner", setting }
             : { kind: "askRelayOperator" };
         default:

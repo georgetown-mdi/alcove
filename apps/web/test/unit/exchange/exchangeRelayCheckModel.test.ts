@@ -1,10 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  DEFAULT_MAX_DISPLAY_LENGTH,
-  RELAY_NOT_REACHED_REMEDY,
-  sanitizeForDisplay,
-} from "@alcove/core";
+import { DEFAULT_MAX_DISPLAY_LENGTH, sanitizeForDisplay } from "@alcove/core";
 
 import {
   exchangeRelayCheckLineShown,
@@ -80,7 +76,7 @@ describe("each outcome's message and remedy", () => {
         "If it still fails, check this relay, or remove it from " +
         "Connection settings.",
     });
-    expect(line.action).not.toBe(RELAY_NOT_REACHED_REMEDY);
+    expect(line.action).not.toContain("arrange a direct path");
   });
 
   test("a plain turn: relay not reached does not name a certificate; a turns: relay does", () => {

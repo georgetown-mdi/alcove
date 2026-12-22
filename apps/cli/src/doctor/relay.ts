@@ -51,6 +51,7 @@ import type { RelayCandidateAnswer } from "../connection/webrtc/weriftPeer";
 import { enrollAtInvitationRelay } from "../invitationRelayEnrollment";
 import type { InvitationRelayEnrollment } from "../invitationRelayEnrollment";
 import {
+  askAboutRelayCertificate,
   type OutboundAccess,
   outboundAccessStep,
   TRUST_THE_NETWORK_CA,
@@ -647,7 +648,9 @@ function relayCheckRecord(
     context.enrollMissing,
   ) ?? {
     meaning: causeNotReportedMeaning(target, enrollment),
-    action: turnRelayCauseNotReportedAction(server.source === "invitation"),
+    action: turnRelayCauseNotReportedAction(
+      server.source === "invitation" || target.enrollsAtInvitationRegistrar,
+    ),
   };
   const withLineBelow = (text: string): string =>
     dialsWebSocketRelay ? `${text} ${WEBSOCKET_RELAY_LINE_BELOW}` : text;
@@ -797,8 +800,11 @@ function webSocketRelayCheckRecord(
           "this host, as one does where the network intercepts TLS.",
         action:
           `If this network intercepts TLS, ${TRUST_THE_NETWORK_CA}, ` +
-          `${RUN_AGAIN} Otherwise ask the relay's operator ` +
-          "whether its certificate is current and issued for its host.",
+          `${RUN_AGAIN} Otherwise ${askAboutRelayCertificate(
+            relay.source === "invitation" ||
+              relay.enrollsAtInvitationRegistrar ||
+              relay.partnersUnderInvitationExchangeId,
+          )}`,
         url,
         outcome: "certificate_not_verified",
         remedy,

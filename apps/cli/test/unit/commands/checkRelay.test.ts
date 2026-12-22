@@ -723,12 +723,17 @@ describe("alcove check --relay", () => {
     },
   );
 
-  test.each<[string, object, string]>([
-    ["an own", OWN_RELAYS, OWN_WEBSOCKET],
-    ["the invitation's", INVITATION_RELAYS, INVITATION_WEBSOCKET],
+  test.each<[string, object, string, string]>([
+    ["an own", OWN_RELAYS, OWN_WEBSOCKET, "the relay's operator"],
+    [
+      "the invitation's",
+      INVITATION_RELAYS,
+      INVITATION_WEBSOCKET,
+      "your partner",
+    ],
   ])(
-    "remedies %s WebSocket relay whose certificate does not verify by trusting the network's certificate authority",
-    async (_whose, relays, url) => {
+    "remedies %s WebSocket relay whose certificate does not verify by trusting the network's certificate authority, else asking who runs it",
+    async (_whose, relays, url, asked) => {
       writeWebrtc(relays);
       gathered.websocket.set(url, { outcome: "certificate_not_verified" });
       expect(await relayProblems()).toEqual([
@@ -744,7 +749,9 @@ describe("alcove check --relay", () => {
       expect((await check("--relay")).stdout.split("\n")).toContain(
         "    To fix, if this network intercepts TLS, add its certificate " +
           "authority to this machine's trust store, or name a file holding " +
-          "it in NODE_EXTRA_CA_CERTS, then run the check again.",
+          "it in NODE_EXTRA_CA_CERTS, then run the check again. Otherwise " +
+          `ask ${asked} whether its certificate is current and ` +
+          "issued for its host.",
       );
     },
   );
