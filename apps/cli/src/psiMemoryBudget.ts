@@ -38,10 +38,10 @@ export const PSI_ROUND_BYTES_PER_ELEMENT = 307;
 
 /**
  * The fixed part of a PSI round's peak process memory, in bytes: the process
- * before it reads any frame (62 MB) plus the intercept of the joiner's full
- * round (143 MB), the higher of the two roles' fits.
+ * before it reads any frame (214.8 MB) plus the intercept of the joiner's full
+ * round (142.33 MB), the higher of the two roles' fits, rounded up.
  */
-export const PSI_ROUND_FIXED_BYTES = 205_000_000;
+export const PSI_ROUND_FIXED_BYTES = 358_000_000;
 
 /**
  * The peak memory a single-pass party reached per value slot of the two

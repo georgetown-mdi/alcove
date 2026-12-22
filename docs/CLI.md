@@ -1805,10 +1805,10 @@ Follow [Compromise response](SECURITY_DESIGN.md#compromise-response).
 Every exchange-running command (the quick exchange, `alcove exchange`, the online `alcove invite`, and an `alcove accept` that runs the exchange) logs one line before it contacts the server or your partner, stating the heap limits the matching and the input reading run under, the memory a matching round over your input needs, and the memory the run has. It is at `debug` when the run has enough and at `info` when it does not:
 
 ```text
-memory: the PSI engine runs in a worker thread under a heap limit of 5.36 GB, and this process's main thread, which reads the input, under 4.40 GB; a round over this run's 1,000,000 records needs about 0.51 GB, and this process has 5.36 GB (host memory 25.42 GB, no container memory limit)
+memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; a round over this run's 1,000,000 records needs about 0.67 GB, and this process has 5.51 GB (host memory 25.42 GB, no container memory limit)
 ```
 
-What the run has is the least of the matching's heap limit, the machine's memory, and the container's memory limit. The need includes a fixed 205 MB, so a container memory limit below about 206 MB refuses every run without `--allow-memory-shortfall`. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
+What the run has is the least of the matching's heap limit, the machine's memory, and the container's memory limit. The need includes a fixed 358 MB, so a container memory limit below about 359 MB refuses every run without `--allow-memory-shortfall`. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
 
 **When the need is over what the run has**, the run exits 64 before any network contact, naming both figures. To go ahead:
 

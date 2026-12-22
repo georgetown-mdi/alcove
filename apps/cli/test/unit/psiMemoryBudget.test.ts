@@ -98,9 +98,9 @@ describe("the budget", () => {
   it("derives the ceiling from the measured cost at the 2^24 target", () => {
     expect(PSI_TARGET_ELEMENTS).toBe(16_777_216);
     expect(PSI_ROUND_BYTES_PER_ELEMENT).toBe(307);
-    expect(PSI_ROUND_FIXED_BYTES).toBe(205_000_000);
-    expect(PSI_HEAP_CEILING_BYTES).toBe(5_355_605_312);
-    expect(PSI_HEAP_CEILING_MIB).toBe(5_108);
+    expect(PSI_ROUND_FIXED_BYTES).toBe(358_000_000);
+    expect(PSI_HEAP_CEILING_BYTES).toBe(5_508_605_312);
+    expect(PSI_HEAP_CEILING_MIB).toBe(5_254);
     expect(PSI_HEAP_CEILING_MIB * 2 ** 20).toBeGreaterThanOrEqual(
       PSI_HEAP_CEILING_BYTES,
     );
@@ -114,8 +114,8 @@ describe("the budget", () => {
   });
 
   it("needs the fixed part plus the per-element cost", () => {
-    expect(psiRoundMemoryNeedBytes(0)).toBe(205_000_000);
-    expect(psiRoundMemoryNeedBytes(1_000)).toBe(205_307_000);
+    expect(psiRoundMemoryNeedBytes(0)).toBe(358_000_000);
+    expect(psiRoundMemoryNeedBytes(1_000)).toBe(358_307_000);
   });
 
   it("takes the least of the heap limit, host memory and container limit", () => {
@@ -226,7 +226,7 @@ describe("the check", () => {
     expect(debugs).toEqual([
       "memory: the PSI engine runs on this process's main thread under a " +
         "heap limit of 4.40 GB; a round over this run's 1,000 records needs " +
-        "about 0.21 GB, and this process has 0.51 GB (host memory 2.00 GB, " +
+        "about 0.36 GB, and this process has 0.51 GB (host memory 2.00 GB, " +
         "container memory limit 0.51 GB)",
     ]);
   });
@@ -247,9 +247,9 @@ describe("the check", () => {
     );
     expect(statement).toBe(
       "memory: the PSI engine runs in a worker thread under a heap limit of " +
-        "5.36 GB, and this process's main thread, which reads the input, " +
+        "5.51 GB, and this process's main thread, which reads the input, " +
         "under 20.10 GB; a round over this run's 1,000 records needs about " +
-        "0.21 GB, and this process has 5.36 GB (host memory 64.00 GB, no " +
+        "0.36 GB, and this process has 5.51 GB (host memory 64.00 GB, no " +
         "container memory limit)",
     );
   });
@@ -265,7 +265,7 @@ describe("the check", () => {
     const { outcome, infos, warnings } = run(2_000_000, false);
     expect(outcome).toBeInstanceOf(UsageError);
     expect(shown(outcome)).toBe(
-      "This run needs about 0.82 GB of memory for a PSI round over its " +
+      "This run needs about 0.97 GB of memory for a PSI round over its " +
         "2,000,000 records, and this process has 0.51 GB (its container's " +
         "memory limit), so nothing was sent.\nGive the run more memory - a larger host, or a " +
         "larger docker run --memory - or split the input into smaller files " +
@@ -282,7 +282,7 @@ describe("the check", () => {
     expect(outcome).not.toBeInstanceOf(Error);
     expect(infos).toHaveLength(1);
     expect(warnings).toEqual([
-      "running with --allow-memory-shortfall: this run needs about 0.82 GB " +
+      "running with --allow-memory-shortfall: this run needs about 0.97 GB " +
         "of memory for a PSI round over its 2,000,000 records, and this " +
         "process has 0.51 GB (its container's memory limit). The exchange " +
         "may run out of memory partway through, which fails it for both " +
@@ -328,7 +328,7 @@ describe("the partner's round", () => {
     expect(outcome).toBeInstanceOf(UsageError);
     expect(shown(outcome)).toBe(
       "Your partner's set for one linkage key can hold up to 2,000,000 " +
-        "values, a PSI round over that many needs about 0.82 GB of memory, " +
+        "values, a PSI round over that many needs about 0.97 GB of memory, " +
         "and this process has 0.51 GB (its container's memory limit), so the " +
         "exchange stopped before any linkage key was sent and told your " +
         "partner.\nRun the exchange on a host with more memory, or with a " +
@@ -368,7 +368,7 @@ describe("the partner's round", () => {
     expect(warnings).toEqual([
       "running with --allow-memory-shortfall: your partner's set for one " +
         "linkage key can hold up to 2,000,000 values, a PSI round over that " +
-        "many needs about 0.82 GB of memory, and this process has 0.51 GB " +
+        "many needs about 0.97 GB of memory, and this process has 0.51 GB " +
         "(its container's memory limit). The exchange may run out of memory " +
         "partway through, which fails it for both parties.",
     ]);
@@ -999,7 +999,7 @@ describe("the partner's round in a cascade or count-only exchange", () => {
       }).needBytes,
     ).toBe(PSI_ROUND_FIXED_BYTES + 4_000_000 * PSI_ROUND_BYTES_PER_ELEMENT);
     expect(PSI_ROUND_BYTES_PER_ELEMENT).toBe(307);
-    expect(PSI_ROUND_FIXED_BYTES).toBe(205_000_000);
+    expect(PSI_ROUND_FIXED_BYTES).toBe(358_000_000);
   });
 });
 

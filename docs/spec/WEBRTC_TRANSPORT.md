@@ -787,7 +787,7 @@ party logs against the one it was weighed at.
 
 **The CLI's own check.** The pre-contact check and the partner's-round check
 ([FILE_SYNC_MEMORY.md, Memory a PSI round needs](FILE_SYNC_MEMORY.md#memory-a-psi-round-needs))
-weigh the PSI round alone, `205,000,000 + 307 * n` bytes. The P-256 suite's
+weigh the PSI round alone, `358,000,000 + 307 * n` bytes. The P-256 suite's
 round was 50% to 73% of every fitted WebRTC peak; no peak has been fitted on
 the P-384 suite. The check is a lower bound by its own statement, and
 it leaves out the main thread on every channel, so a WebRTC party it admits

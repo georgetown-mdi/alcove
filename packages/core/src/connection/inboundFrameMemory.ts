@@ -56,7 +56,7 @@ export const INBOUND_FRAME_MEMORY_MULTIPLES = {
    * frame: as `copiedRequest`, with the response held in request order and
    * permuted.
    */
-  copiedCountOnlyRequest: 5.1,
+  copiedCountOnlyRequest: 3.8,
 } as const;
 
 /**
