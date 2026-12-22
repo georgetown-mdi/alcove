@@ -28,10 +28,12 @@ import {
   InternalConsistencyError,
   KEY_FILE_FIELD_SCHEMAS,
   MAX_REGISTRAR_RETRY_AFTER_SECONDS,
+  MAX_RELAY_LOCATOR_URLS,
   MAX_SFTP_RELAY_URL_LENGTH,
   ROTATION_HISTORY_MAX_ENTRIES,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
+  StoredRecordExchangeSpecSchema,
   UsageError,
   WebRTCEndpointSchema,
   assembleExchangeSpec,
@@ -39,12 +41,15 @@ import {
   declaresLaterFormatVersion,
   deriveAcceptedLinkageTerms,
   isRelayUrlRefusalIssue,
+  isTurnProviderEntry,
   matchingKeyUnavailableReason,
   maxCodeUnits,
   migrateOnRead,
   offerablePrevious,
   pruneRotationHistory,
+  readRelayUrlValue,
   sftpRelayUrlRefusal,
+  splitRelayUrlValue,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/core";
 
@@ -52,8 +57,12 @@ import { z } from "zod";
 
 import { APP_UPDATE_HOLDERS } from "@utils/appUpdateHolder";
 
+import {
+  OwnRelaySchema,
+  StoredOwnRelaySchema,
+  ownRelayUrlProblem,
+} from "../transport/ownRelaySetting";
 import { DEFAULT_RELAY_REFUSAL_CAUSES } from "../transport/defaultRelayRefusal";
-import { OwnRelaySchema } from "../transport/ownRelaySetting";
 import { applyDisclosure } from "../metadataEditing";
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";
 import { tokenMaxAgeDaysSchema } from "../tokenMaxAge";
@@ -79,7 +88,11 @@ import type {
   WebRTCEndpoint,
   WebRTCExchangeLocator,
 } from "@alcove/core";
-import type { OwnRelay, OwnRelayRead } from "../transport/ownRelaySetting";
+import type {
+  OwnRelay,
+  OwnRelayRead,
+  OwnRelayUrlProblem,
+} from "../transport/ownRelaySetting";
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { DefaultRelayRefusalCause } from "../transport/defaultRelayRefusal";
 import type { DisclosureChoice } from "../metadataEditing";
@@ -1019,8 +1032,11 @@ export { tokenMaxAgeDaysSchema };
  * the document, so a stored record cannot smuggle a secret through the document
  * half. Guards the read path against a hand-edited or corrupted store;
  * composition never produces the block (see {@link composeManagedExchangeFile}).
+ * A relay url list holding a url core refuses is kept as stored
+ * ({@link StoredRecordExchangeSpecSchema}), and {@link managedRelayUrlHold}
+ * holds the record's runs while it stands.
  */
-const persistedExchangeFileSchema = ExchangeSpecSchema.refine(
+const persistedExchangeFileSchema = StoredRecordExchangeSpecSchema.refine(
   (spec) => spec.authentication === undefined,
   { message: "exchangeFile must not contain an authentication block" },
 );
@@ -1214,7 +1230,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
     relayRegistrar: RelayRegistrarSchema.optional(),
     relayRegistrationPendingSince: z.iso.datetime().optional(),
     relayRegistrationPendingReason: z.literal("reinvite").optional(),
-    ownRelay: OwnRelaySchema.optional(),
+    ownRelay: StoredOwnRelaySchema.optional(),
     defaultRelayOn: z.literal(true).optional(),
     rotationHistory: rotationHistorySchema.optional(),
     previousSharedSecret: z.string().regex(SHARED_SECRET_REGEX).optional(),
@@ -1643,6 +1659,135 @@ export function managedOwnRelayRead(
     : { kind: "none" };
 }
 
+/** Where a stored relay url list's first refused url is, counted from 1: its
+ * entry, and its place among the urls the entry joins with commas where it
+ * joins several; or, for a list every url of which reads, the most urls the
+ * list may hold, which it names more than. */
+export type StoredRelayUrlPosition =
+  { entry: number; url?: number } | { pastLimit: number };
+
+/**
+ * A relay url a stored record holds that core refuses, which holds the
+ * record's runs ({@link managedRelayUrlHold}), by the setting it is in, since
+ * that decides the fix: the exchange's own relay, edited in its Connection
+ * settings; a list of the exchange file it was set up with; or a list of the
+ * relay its partner's invitation named.
+ */
+export type ManagedRelayUrlHold =
+  | ({ setting: "own-relay" } & OwnRelayUrlProblem)
+  | {
+      setting: "exchange-file" | "invitation-relay";
+      kind: "turn" | "stun";
+      position: StoredRelayUrlPosition;
+    };
+
+function storedRelayUrlPosition(
+  values: ReadonlyArray<string | undefined>,
+  kind: "turn" | "stun",
+  limit?: number,
+): StoredRelayUrlPosition | undefined {
+  let urls = 0;
+  for (const [index, value] of values.entries()) {
+    if (value === undefined) continue;
+    const read = readRelayUrlValue(value, kind, index);
+    if (read.refusals.length > 0) {
+      const parts = splitRelayUrlValue(value);
+      if (parts.length === 1) return { entry: index + 1 };
+      const url = parts.findIndex(
+        (part) => readRelayUrlValue(part, kind).refusals.length > 0,
+      );
+      return { entry: index + 1, url: url + 1 };
+    }
+    urls += read.urls.length;
+    if (limit !== undefined && urls > limit) return { pastLimit: limit };
+  }
+  return undefined;
+}
+
+/**
+ * What holds `record`'s runs, scheduled and attended alike: the first relay
+ * url it holds that core refuses, looked for in its own relay
+ * ({@link ownRelayUrlProblem}), then its exchange file's TURN and STUN lists,
+ * then those of the relay its partner's invitation named. Read from the
+ * stored values themselves, so the write that replaces the url lifts it and
+ * nothing else does. Undefined where the record's runs are not held.
+ */
+export function managedRelayUrlHold(
+  record: Pick<ManagedExchangeRecord, "ownRelay" | "exchangeFile">,
+): ManagedRelayUrlHold | undefined {
+  const own =
+    record.ownRelay === undefined
+      ? undefined
+      : ownRelayUrlProblem(record.ownRelay);
+  if (own !== undefined) return { setting: "own-relay", ...own };
+  const { connection } = record.exchangeFile;
+  if (connection.channel !== MANAGED_RUN_CHANNEL) return undefined;
+  const lists = [
+    {
+      setting: "exchange-file",
+      kind: "turn",
+      values: (connection.turn ?? []).map((entry) =>
+        isTurnProviderEntry(entry) ? undefined : entry.url,
+      ),
+    },
+    { setting: "exchange-file", kind: "stun", values: connection.stun ?? [] },
+    {
+      setting: "invitation-relay",
+      kind: "turn",
+      values: connection.invitationRelay?.turn ?? [],
+      limit: MAX_RELAY_LOCATOR_URLS,
+    },
+    {
+      setting: "invitation-relay",
+      kind: "stun",
+      values: connection.invitationRelay?.stun ?? [],
+      limit: MAX_RELAY_LOCATOR_URLS,
+    },
+  ] as const;
+  for (const list of lists) {
+    const position = storedRelayUrlPosition(
+      list.values,
+      list.kind,
+      "limit" in list ? list.limit : undefined,
+    );
+    if (position !== undefined)
+      return { setting: list.setting, kind: list.kind, position };
+  }
+  return undefined;
+}
+
+/**
+ * Raised where a backup or a command-line export is asked of a record whose
+ * runs a relay url holds ({@link managedRelayUrlHold}): a backup's restore
+ * refuses the url, and so does the command line. `hold` is what holds it.
+ */
+export class ManagedRelayUrlHeldError extends Error {
+  /** The url that holds the record. */
+  readonly hold: ManagedRelayUrlHold;
+
+  constructor(hold: ManagedRelayUrlHold, refused: string) {
+    super(
+      `This exchange holds a relay url that is not valid, so it cannot be ` +
+        `${refused} until that url is replaced.`,
+    );
+    this.name = "ManagedRelayUrlHeldError";
+    this.hold = hold;
+  }
+}
+
+/**
+ * Refuse `record` where a relay url holds its runs, naming what was refused.
+ *
+ * @throws {ManagedRelayUrlHeldError} if {@link managedRelayUrlHold} holds it.
+ */
+export function refuseManagedRelayUrlHold(
+  record: Pick<ManagedExchangeRecord, "ownRelay" | "exchangeFile">,
+  refused: "backed up" | "exported for the command line",
+): void {
+  const hold = managedRelayUrlHold(record);
+  if (hold !== undefined) throw new ManagedRelayUrlHeldError(hold, refused);
+}
+
 /** The fields a caller supplies to create a new managed exchange record. The
  * `id` and `schemaVersion` are assigned by {@link buildManagedExchangeRecord};
  * the local policy and bookkeeping fields default to absent (the opt-in
@@ -1714,10 +1859,12 @@ export interface NewManagedExchange {
  * `heldAppUpdate` and `defaultRelayRefusal` hold {@link NO_HELD_APP_UPDATE}
  * and {@link NO_DEFAULT_RELAY_REFUSAL}: each is this device's alone.
  * `signingIdentity` holds {@link NO_SIGNING_IDENTITY} unless the caller names
- * one.
+ * one. The document and the own relay are new values, so a relay url the
+ * stored record's read would keep is refused here.
  *
  * @throws {ZodError} if the assembled record is invalid (an over-long label, a
- *   malformed secret, a document holding an `authentication` block).
+ *   malformed secret, a document holding an `authentication` block, a relay
+ *   url that is not valid).
  */
 export function buildManagedExchangeRecord(
   fields: NewManagedExchange,
@@ -1726,7 +1873,7 @@ export function buildManagedExchangeRecord(
     schemaVersion: MANAGED_EXCHANGE_SCHEMA_VERSION,
     id: crypto.randomUUID(),
     label: fields.label,
-    exchangeFile: fields.exchangeFile,
+    exchangeFile: ExchangeSpecSchema.parse(fields.exchangeFile),
     ...(fields.side !== undefined ? { side: fields.side } : {}),
     ...(fields.sftpRelayUrl !== undefined
       ? { sftpRelayUrl: fields.sftpRelayUrl }
@@ -1758,7 +1905,9 @@ export function buildManagedExchangeRecord(
     fields.rotationHistory.length > 0
       ? { rotationHistory: fields.rotationHistory }
       : {}),
-    ...(fields.ownRelay !== undefined ? { ownRelay: fields.ownRelay } : {}),
+    ...(fields.ownRelay !== undefined
+      ? { ownRelay: OwnRelaySchema.parse(fields.ownRelay) }
+      : {}),
     ...(fields.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
     standingCondition: fields.standingCondition ?? NO_STANDING_CONDITION,
     heldAppUpdate: NO_HELD_APP_UPDATE,
@@ -3897,7 +4046,13 @@ export function applyManagedExchangeLocalEdits(
       next,
       signingWithIdentity(next.exchangeFile, edits.signingIdentity),
     );
-  setOrDelete(next, "ownRelay", edits.ownRelay);
+  setOrDelete(
+    next,
+    "ownRelay",
+    edits.ownRelay === undefined || edits.ownRelay === null
+      ? edits.ownRelay
+      : OwnRelaySchema.parse(edits.ownRelay),
+  );
   if (edits.defaultRelayOn === true) next.defaultRelayOn = true;
   else if (edits.defaultRelayOn === false) delete next.defaultRelayOn;
   if (LOCAL_DOCUMENT_EDIT_FIELDS.some((field) => edits[field] !== undefined)) {

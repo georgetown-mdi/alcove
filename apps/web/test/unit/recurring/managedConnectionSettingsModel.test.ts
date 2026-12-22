@@ -5,7 +5,9 @@ import {
   connectionSettingsEdits,
   connectionSettingsTextFrom,
   exchangeConnectionRead,
+  relayUrlHoldMessage,
   signalingServerText,
+  storedRelayFieldErrors,
   turnProviderRead,
   withTurnProvider,
 } from "@recurring/managedConnectionSettingsModel";
@@ -302,5 +304,96 @@ describe("a saved exchange's Cloudflare TURN key", () => {
     expect(withTurnProvider({ ownRelay: null }, undefined)).toEqual({
       ownRelay: null,
     });
+  });
+});
+
+describe("a saved exchange whose runs are held over a relay url", () => {
+  test("an own relay url names its field, line, and refusal, and the fix in Connection settings", () => {
+    expect(
+      relayUrlHoldMessage({
+        setting: "own-relay",
+        kind: "turn",
+        problem: {
+          line: 2,
+          message:
+            "the 2nd turn url in this line is empty; remove the extra comma",
+        },
+      }),
+    ).toBe(
+      "Line 2 of TURN server urls under Connection settings: the 2nd turn " +
+        "url in this line is empty; remove the extra comma. This exchange " +
+        "does not run, on its schedule or from this page, until you correct " +
+        "it there and save.",
+    );
+  });
+
+  test("an own relay entry with no line names its field and the save that fixes it", () => {
+    expect(
+      relayUrlHoldMessage({
+        setting: "own-relay",
+        kind: "stun",
+        problem: {
+          message: "stored entry 2 is blank; a save writes the list without it",
+        },
+      }),
+    ).toBe(
+      "STUN server urls under Connection settings: stored entry 2 is " +
+        "blank; a save writes the list without it. This exchange does not " +
+        "run, on its schedule or from this page, until you correct it there " +
+        "and save.",
+    );
+  });
+
+  test("a url of the file it was set up with names the list and the url, and to set it up again", () => {
+    expect(
+      relayUrlHoldMessage({
+        setting: "exchange-file",
+        kind: "stun",
+        position: { entry: 1, url: 3 },
+      }),
+    ).toBe(
+      "The STUN server list this exchange was set up with holds a url that " +
+        "is not valid: url 3 of entry 1. " +
+        "This exchange does not run, on its schedule or from this page, " +
+        "until you set up this exchange again.",
+    );
+  });
+
+  test("a url of the partner's invitation names the list, and to be invited again", () => {
+    expect(
+      relayUrlHoldMessage({
+        setting: "invitation-relay",
+        kind: "turn",
+        position: { entry: 2 },
+      }),
+    ).toBe(
+      "The TURN server list in your partner's invitation holds a url that " +
+        "is not valid: entry 2. This exchange does not run, on its schedule " +
+        "or from this page, until your partner invites you again and you " +
+        "accept the new invitation.",
+    );
+    expect(
+      relayUrlHoldMessage({
+        setting: "invitation-relay",
+        kind: "stun",
+        position: { pastLimit: 8 },
+      }),
+    ).toContain(
+      "The STUN server list in your partner's invitation holds more than 8 urls.",
+    );
+  });
+
+  test("the fields of a stored own relay show its refusals as the section opens", () => {
+    expect(
+      storedRelayFieldErrors({
+        ownRelay: { turn: [OWN_TURN], stun: ["stun:a.org,"] },
+      }),
+    ).toEqual({
+      stun: "Line 1: the 2nd stun url in this line is empty; remove the extra comma",
+    });
+    expect(
+      storedRelayFieldErrors({ ownRelay: { turn: [OWN_TURN], stun: [] } }),
+    ).toEqual({});
+    expect(storedRelayFieldErrors({})).toEqual({});
   });
 });

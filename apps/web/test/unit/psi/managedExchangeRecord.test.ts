@@ -56,6 +56,7 @@ import {
   documentPartsThisAppDoesNotRun,
   managedAllowedRelays,
   managedOwnRelayRead,
+  managedRelayUrlHold,
   managedSftpRunTarget,
   managedSigningFingerprint,
   parseManagedExchangeRecord,
@@ -75,6 +76,10 @@ import {
   storedRecordAheadOfThisBuild,
   trustablePartnerCertificate,
 } from "@psi/managed/managedExchangeRecord";
+import {
+  connectionSettingsEdits,
+  connectionSettingsTextFrom,
+} from "@recurring/managedConnectionSettingsModel";
 import { managedKeyExchangeRole } from "@psi/managed/managedExchangeRun";
 
 import {
@@ -4419,10 +4424,6 @@ describe("the exchange's own relays and default relay switch", () => {
 
   test.each([
     ["names no url", { turn: [], stun: [] }],
-    [
-      "holds a url of the wrong scheme",
-      { turn: ["stun:relay.example.org"], stun: [] },
-    ],
     ["holds a credential", { ...OWN_RELAY, username: "operator" }],
   ])("an own relay that %s is refused", (_case, ownRelay) => {
     const record = buildManagedExchangeRecord(newExchange());
@@ -4431,21 +4432,34 @@ describe("the exchange's own relays and default relay switch", () => {
     );
   });
 
-  /** A record stored with `commaStun` as the one stun entry of its own relay
-   * and its connection, as a build before the split wrote it. */
-  function storedWithStunEntry(commaStun: string): unknown {
+  type StunSetting = "own-relay" | "exchange-file" | "invitation-relay";
+
+  /** A record stored with `commaStun` as the one stun entry of each setting
+   * of `settings`, as a build before the split wrote it. */
+  function storedWithStunEntry(
+    commaStun: string,
+    settings: ReadonlyArray<StunSetting> = [
+      "own-relay",
+      "exchange-file",
+      "invitation-relay",
+    ],
+  ): ManagedExchangeRecord {
     const record = buildManagedExchangeRecord(newExchange());
     if (record.exchangeFile.connection.channel !== "webrtc")
       throw new Error("not a webrtc record");
     return {
       ...record,
-      ownRelay: { turn: [], stun: [commaStun] },
+      ...(settings.includes("own-relay") && {
+        ownRelay: { turn: [], stun: [commaStun] },
+      }),
       exchangeFile: {
         ...record.exchangeFile,
         connection: {
           ...record.exchangeFile.connection,
-          stun: [commaStun],
-          invitationRelay: { stun: [commaStun] },
+          ...(settings.includes("exchange-file") && { stun: [commaStun] }),
+          ...(settings.includes("invitation-relay") && {
+            invitationRelay: { stun: [commaStun] },
+          }),
         },
       },
     };
@@ -4461,43 +4475,212 @@ describe("the exchange's own relays and default relay switch", () => {
       stun: split,
       invitationRelay: { stun: split },
     });
+    expect(managedRelayUrlHold(read)).toBeUndefined();
   });
 
-  test("a stored stun entry joining a url that is not valid is refused, naming the url by position and never its text", () => {
-    let thrown: unknown;
-    try {
-      parseManagedExchangeRecord(
-        storedWithStunEntry("stun:a.org:3478,b.org,https://SECRET.org"),
-      );
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(ZodError);
-    expect(refusedRelayUrlOf(thrown)).toEqual({
-      kind: "stun",
-      reason:
-        "the 3rd stun url in the 1st entry must begin with stun: or stuns:, " +
-        "for example stun:stun.example.org:3478",
-    });
-    expect(JSON.stringify(refusedRelayUrlOf(thrown))).not.toContain("SECRET");
+  const SECRET_STUN = "stun:a.org:3478,b.org,https://SECRET.org";
+
+  test.each([
+    [
+      "own-relay" as const,
+      {
+        setting: "own-relay",
+        kind: "stun",
+        problem: {
+          line: 1,
+          message:
+            "the 3rd stun url in this line must begin with stun: or " +
+            "stuns:, for example stun:stun.example.org:3478",
+        },
+      },
+    ],
+    [
+      "exchange-file" as const,
+      {
+        setting: "exchange-file",
+        kind: "stun",
+        position: { entry: 1, url: 3 },
+      },
+    ],
+    [
+      "invitation-relay" as const,
+      {
+        setting: "invitation-relay",
+        kind: "stun",
+        position: { entry: 1, url: 3 },
+      },
+    ],
+  ])(
+    "a record stored with a %s stun entry joining a url that is not valid loads as stored, its runs held, naming the url by position and never its text",
+    (setting, hold) => {
+      const stored = storedWithStunEntry(SECRET_STUN, [setting]);
+      const read = parseManagedExchangeRecord(stored);
+      expect(read).toEqual(stored);
+      expect(managedRelayUrlHold(read)).toEqual(hold);
+      expect(JSON.stringify(managedRelayUrlHold(read))).not.toContain("SECRET");
+    },
+  );
+
+  test("the own relay's hold is named first, then the exchange file's, then the invitation's", () => {
+    const all = storedWithStunEntry(SECRET_STUN);
+    expect(managedRelayUrlHold(all)?.setting).toBe("own-relay");
+    expect(
+      managedRelayUrlHold(
+        storedWithStunEntry(SECRET_STUN, ["exchange-file", "invitation-relay"]),
+      )?.setting,
+    ).toBe("exchange-file");
   });
 
-  test("a stored turn entry with a trailing comma is refused, naming the empty part", () => {
+  test("a stored turn entry with a trailing comma loads held, naming the empty part", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    let thrown: unknown;
-    try {
-      parseManagedExchangeRecord({
-        ...record,
-        ownRelay: { turn: ["turns:relay.example.org:443,"], stun: [] },
-      });
-    } catch (error) {
-      thrown = error;
-    }
-    expect(refusedRelayUrlOf(thrown)).toEqual({
+    if (record.exchangeFile.connection.channel !== "webrtc")
+      throw new Error("not a webrtc record");
+    const ownRelay = { turn: ["turns:relay.example.org:443,"], stun: [] };
+    expect(
+      managedRelayUrlHold(parseManagedExchangeRecord({ ...record, ownRelay })),
+    ).toEqual({
+      setting: "own-relay",
       kind: "turn",
-      reason:
-        "the 2nd turn url in the 1st entry is empty; remove the extra comma",
+      problem: {
+        line: 1,
+        message:
+          "the 2nd turn url in this line is empty; remove the extra comma",
+      },
     });
+    const turn = [
+      { url: "turn:ok.example.org" },
+      { url: "turn:a.example.org:3478,", username: "u", credential: "c" },
+    ];
+    const read = parseManagedExchangeRecord({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        connection: { ...record.exchangeFile.connection, turn },
+      },
+    });
+    expect(read.exchangeFile.connection).toMatchObject({ turn });
+    expect(managedRelayUrlHold(read)).toEqual({
+      setting: "exchange-file",
+      kind: "turn",
+      position: { entry: 2, url: 2 },
+    });
+  });
+
+  test.each([
+    [
+      "a blank turn entry",
+      { turn: ["turns:a.org:443", ""], stun: [] },
+      "turn",
+      "stored entry 2 is blank; a save writes the list without it",
+    ],
+    [
+      "a whitespace stun entry",
+      { turn: [], stun: ["stun:a.org", " "] },
+      "stun",
+      "stored entry 2 is blank; a save writes the list without it",
+    ],
+    [
+      "a turn entry holding a line break",
+      { turn: ["turns:a.org:443\nturns:b.org:443"], stun: [] },
+      "turn",
+      "stored entry 1 holds a line break; a save writes each line as its own entry",
+    ],
+  ] as const)(
+    "a stored own relay with %s loads held, and a save of the list as the field shows it lifts the hold",
+    (_shape, ownRelay, kind, message) => {
+      const record = buildManagedExchangeRecord(newExchange());
+      const held = parseManagedExchangeRecord({ ...record, ownRelay });
+      expect(held.ownRelay).toEqual(ownRelay);
+      expect(managedRelayUrlHold(held)).toEqual({
+        setting: "own-relay",
+        kind,
+        problem: { message },
+      });
+
+      const shown = connectionSettingsTextFrom(held, "https:");
+      const edits = connectionSettingsEdits(shown, shown.server, "https:");
+      if (!edits.ok) throw new Error("the field shows a list a save refuses");
+      const saved = applyManagedExchangeLocalEdits(held, edits.edits);
+      expect(managedRelayUrlHold(saved)).toBeUndefined();
+    },
+  );
+
+  test("an invitation's relay list past its limit loads held", () => {
+    const hosts = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    const record = buildManagedExchangeRecord(newExchange());
+    if (record.exchangeFile.connection.channel !== "webrtc")
+      throw new Error("not a webrtc record");
+    const read = parseManagedExchangeRecord({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        connection: {
+          ...record.exchangeFile.connection,
+          invitationRelay: { turn: [`turn:${hosts}`] },
+        },
+      },
+    });
+    expect(managedRelayUrlHold(read)).toEqual({
+      setting: "invitation-relay",
+      kind: "turn",
+      position: { pastLimit: 8 },
+    });
+  });
+
+  test("a new record or own relay with a url that is not valid is refused", () => {
+    const record = buildManagedExchangeRecord(newExchange());
+    const held = storedWithStunEntry(SECRET_STUN);
+    expect(() =>
+      buildManagedExchangeRecord(
+        newExchange({ exchangeFile: held.exchangeFile }),
+      ),
+    ).toThrow(ZodError);
+    expect(() =>
+      buildManagedExchangeRecord(
+        newExchange({ ownRelay: { turn: [], stun: [SECRET_STUN] } }),
+      ),
+    ).toThrow(ZodError);
+    expect(() =>
+      applyManagedExchangeLocalEdits(record, {
+        ownRelay: { turn: ["stun:relay.example.org"], stun: [] },
+      }),
+    ).toThrow(ZodError);
+  });
+
+  test("a held record keeps its hold through other writes, and a corrected own relay lifts it, keeping the key and the partner pin", () => {
+    const signed = buildManagedExchangeRecord(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          signing: {
+            mode: "certificate",
+            partnerFingerprint: PARTNER_FINGERPRINT,
+          },
+        }),
+        signingIdentity: { kind: "browser", fingerprint: SIGNING_FINGERPRINT },
+      }),
+    );
+    const held = parseManagedExchangeRecord({
+      ...signed,
+      ownRelay: { turn: ["turns:relay.example.org:443,"], stun: [] },
+    });
+    expect(managedRelayUrlHold(held)).toBeDefined();
+
+    const relabelled = applyManagedExchangeLocalEdits(held, { label: "x" });
+    expect(relabelled.ownRelay).toEqual(held.ownRelay);
+    expect(managedRelayUrlHold(relabelled)).toBeDefined();
+
+    const fixed = applyManagedExchangeLocalEdits(relabelled, {
+      ownRelay: OWN_RELAY,
+    });
+    expect(managedRelayUrlHold(fixed)).toBeUndefined();
+    expect(fixed.sharedSecret).toBe(held.sharedSecret);
+    expect(fixed.exchangeFile.signing?.partnerFingerprint).toBe(
+      PARTNER_FINGERPRINT,
+    );
+    expect(managedSigningFingerprint(fixed)).toBe(SIGNING_FINGERPRINT);
+    expect(runnableManagedExchange(fixed)).toBe(true);
   });
 
   test("a read failing for another reason names no relay url", () => {

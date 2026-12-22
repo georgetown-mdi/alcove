@@ -709,6 +709,36 @@ describe("runManagedRerun: the record a run uses", () => {
     expect(inputRead).toBe(false);
   });
 
+  test("a record holding a relay url that is not valid refuses before the input is read", async () => {
+    stubGrantingWebLocks();
+    storedRecord.value = record({
+      ownRelay: { turn: ["turns:relay.example.org:443,"], stun: [] },
+    });
+    let inputRead = false;
+
+    await expect(
+      runManagedRerun(record(), {
+        acquireInput: () => {
+          inputRead = true;
+          return Promise.resolve("rows");
+        },
+        handshake: () => {
+          throw new Error("the handshake must not run while runs are held");
+        },
+        dataExchange: () => {
+          throw new Error("the data exchange must not run while runs are held");
+        },
+      }),
+    ).rejects.toSatisfy(
+      (error) =>
+        error instanceof ManagedExchangeNotRunnableError &&
+        error.cause instanceof Error &&
+        error.cause.message.includes("its runs are held"),
+    );
+
+    expect(inputRead).toBe(false);
+  });
+
   test("a record holding a configuration only is recorded as a local refusal, not a transport failure", async () => {
     stubGrantingWebLocks();
     storedRecord.value = record({ sharedSecret: undefined, side: undefined });

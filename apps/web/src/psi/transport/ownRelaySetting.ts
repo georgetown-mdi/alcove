@@ -57,6 +57,24 @@ const ownRelayFields = {
   provider: OwnRelayProviderSchema.optional(),
 };
 
+// A stored list the url grammar refuses is kept as stored, every entry
+// unsplit, so the refusal is read again from it ({@link ownRelayUrlProblem})
+// until a save replaces it.
+const storedRelayListSchema = (kind: "turn" | "stun") =>
+  z
+    .array(z.string().check(maxCodeUnits(MAX_RELAY_URL_LENGTH)))
+    .max(MAX_RELAY_URLS)
+    .transform((values) => {
+      const read = relayUrlListSchema(kind, MAX_RELAY_URLS).safeParse(values);
+      return read.success ? read.data : values;
+    });
+
+const storedOwnRelayFields = {
+  ...ownRelayFields,
+  turn: storedRelayListSchema("turn"),
+  stun: storedRelayListSchema("stun"),
+};
+
 function namesARelay(value: {
   turn: ReadonlyArray<string>;
   stun: ReadonlyArray<string>;
@@ -83,12 +101,76 @@ export interface OwnRelay extends RelayLocator {
 /**
  * The validator of an {@link OwnRelay} an exchange keeps: the url grammar
  * and list bounds of its Connection settings, and at least one url or a
- * provider's key. A relay read back from storage is read under it too, so a
- * url it refuses is refused there as well.
+ * provider's key. Every new value is read under it: the Connection settings,
+ * an import, a backup restore, and a kept invitation.
  */
 export const OwnRelaySchema: z.ZodType<OwnRelay> = z
   .strictObject(ownRelayFields)
   .refine(namesARelay, { message: "a relay names no url" });
+
+/**
+ * {@link OwnRelaySchema} for the relay a saved exchange's record holds: a
+ * TURN or STUN list the url grammar refuses is kept as stored rather than
+ * refusing the record, and {@link ownRelayUrlProblem} reads the refusal from
+ * it. The length and count bounds still apply.
+ */
+export const StoredOwnRelaySchema: z.ZodType<OwnRelay> = z
+  .strictObject(storedOwnRelayFields)
+  .refine(namesARelay, { message: "a relay names no url" });
+
+/** A url of a stored relay that the Connection settings refuse: the list it
+ * is in, and the refusal a save of that list would show. */
+export interface OwnRelayUrlProblem {
+  kind: "turn" | "stun";
+  problem: RelayUrlProblem;
+}
+
+/**
+ * The first url of `relay`'s TURN, then STUN, list that the Connection
+ * settings refuse, as a save of the list shown one entry per line reports
+ * it ({@link parseRelayUrlLines}); undefined where both lists read under the
+ * grammar the stored list is kept by. A list that grammar refuses and that
+ * shows no refused line (a blank entry, or one holding a line break) names
+ * the entry, since a save of the field writes the list as the field shows it.
+ */
+export function ownRelayUrlProblem(
+  relay: OwnRelay,
+): OwnRelayUrlProblem | undefined {
+  for (const kind of ["turn", "stun"] as const) {
+    const stored = relay[kind];
+    const read = relayUrlListSchema(kind, MAX_RELAY_URLS).safeParse(stored);
+    if (read.success) continue;
+    const lines = parseRelayUrlLines(stored.join("\n"), kind);
+    return {
+      kind,
+      problem: lines.ok
+        ? storedEntryProblem(stored, read.error.issues)
+        : (lines.problems[0] ?? storedEntryProblem(stored, read.error.issues)),
+    };
+  }
+  return undefined;
+}
+
+// The refusal of a stored list that no line of the field shows as refused:
+// the first entry the grammar refuses, named by its place in the stored list.
+function storedEntryProblem(
+  stored: ReadonlyArray<string>,
+  issues: ReadonlyArray<z.core.$ZodIssue>,
+): RelayUrlProblem {
+  const issue = issues.find(
+    (candidate) => typeof candidate.path[0] === "number",
+  );
+  const at = typeof issue?.path[0] === "number" ? issue.path[0] : 0;
+  const entry = stored[at] ?? "";
+  const which = `stored entry ${at + 1}`;
+  if (entry.trim() === "")
+    return { message: `${which} is blank; a save writes the list without it` };
+  if (/[\r\n]/.test(entry))
+    return {
+      message: `${which} holds a line break; a save writes each line as its own entry`,
+    };
+  return { message: `${which}: ${issue?.message ?? "not a valid url"}` };
+}
 
 /** An exchange's own relay as a run reads it. */
 export type OwnRelayRead = { kind: "none" } | { kind: "set"; relay: OwnRelay };

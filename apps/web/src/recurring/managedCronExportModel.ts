@@ -28,15 +28,16 @@ import {
 } from "@alcove/core";
 
 import {
+  ManagedRelayUrlHeldError,
+  managedSftpRunTarget,
+  sftpDocumentNamesCredential,
+} from "@psi/managed/managedExchangeRecord";
+import {
   SFTP_PRIVATE_KEY_PLACEHOLDER,
   composeManagedCronExport,
   composeManagedCronExportConfig,
   turnProviderTokenFileName,
 } from "@psi/managed/managedCronExport";
-import {
-  managedSftpRunTarget,
-  sftpDocumentNamesCredential,
-} from "@psi/managed/managedExchangeRecord";
 import { buildImageReference } from "@psi/dockerRunCommand";
 
 import { bindPathsCaveat, runLines } from "./scheduledRunCommand";
@@ -45,6 +46,7 @@ import {
   scheduleDescription,
   scheduleNote,
 } from "./scheduleTemplates";
+import { relayUrlHoldMessage } from "./managedConnectionSettingsModel";
 
 import type {
   ManagedCommandLineConfig,
@@ -260,7 +262,9 @@ type ManagedCronExportPanelState<TComposed extends ManagedCommandLineConfig> =
       kind: "refused";
       /** The composer's reason, escaped for display: it names the stored fields
        * that put the record outside what the app composes, and a stored document
-       * can hold names this app did not author (an imported artifact's). */
+       * can hold names this app did not author (an imported artifact's). A
+       * relay url hold's message is shown as the hold notice shows it: it
+       * names a setting and a position, never a stored url. */
       reason: string;
     };
 
@@ -317,8 +321,13 @@ function scheduledRunLines(
   };
 }
 
+const HELD_EXPORT_SENTENCE =
+  "Exporting it for the command line waits for the same fix.";
+
 /** Compose through `compose`, presenting its refusal rather than re-deriving the
- * rule, and add the lines the composed command runs under. */
+ * rule, and add the lines the composed command runs under. A record a relay
+ * url holds is refused with the message the hold notice shows
+ * ({@link relayUrlHoldMessage}), since a page may show no notice. */
 function exportPanelState<TComposed extends ManagedCommandLineConfig>(
   record: ManagedExchangeRecord,
   compose: () => TComposed,
@@ -328,7 +337,13 @@ function exportPanelState<TComposed extends ManagedCommandLineConfig>(
   try {
     composed = compose();
   } catch (error) {
-    return { kind: "refused", reason: sanitizeErrorForDisplay(error) };
+    return {
+      kind: "refused",
+      reason:
+        error instanceof ManagedRelayUrlHeldError
+          ? `${relayUrlHoldMessage(error.hold)} ${HELD_EXPORT_SENTENCE}`
+          : sanitizeErrorForDisplay(error),
+    };
   }
   const schedule =
     record.schedule === undefined ? undefined : runScheduleFor(record.schedule);

@@ -53,6 +53,7 @@ import {
   ManagedRelayRegistrarStaleError,
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
+  managedRelayUrlHold,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -1093,6 +1094,41 @@ describe("a webrtc acceptor's saved exchange taking an opened invitation", () =>
     expect(storedRecord(record.id)).toEqual(holding);
   });
 
+  test("held over a relay url of the partner's earlier invitation, runs once it takes a fresh one", async () => {
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(
+        newExchange({
+          side: "acceptor",
+          exchangeFile: composeManagedExchangeFile({
+            connection: LOCATOR,
+            linkageTerms: acceptedTerms,
+          }),
+        }),
+      ),
+    );
+    const stored = storedRecord(record.id) as {
+      exchangeFile: { connection: object };
+    };
+    stored.exchangeFile.connection = {
+      ...stored.exchangeFile.connection,
+      invitationRelay: { turn: ["turn:relay.example.org:3478,"] },
+    };
+    const held = await getManagedExchange(record.id);
+    expect(managedRelayUrlHold(held!)).toEqual({
+      setting: "invitation-relay",
+      kind: "turn",
+      position: { entry: 1, url: 2 },
+    });
+
+    const fresh = webrtcInvitation(generateSharedSecret());
+    expect((await take(record.id, await encodeInvitation(fresh))).kind).toBe(
+      "taken",
+    );
+    const taken = await getManagedExchange(record.id);
+    expect(managedRelayUrlHold(taken!)).toBeUndefined();
+    expect(taken?.sharedSecret).toBe(fresh.sharedSecret);
+  });
+
   test("on an exchange enrolled at a registrar, stores the registration as pending for the re-invite and registers the fresh key signed with the replaced secret", async () => {
     const registrar: RelayRegistrar = {
       url: "https://registrar.example.org",
@@ -1138,31 +1174,44 @@ describe("a webrtc acceptor's saved exchange taking an opened invitation", () =>
   });
 });
 
-describe("the diagnostic read of a record whose relay url is refused", () => {
-  test("lists it as unreadable, with the url's kind, never its text", async () => {
+describe("a stored record holding a relay url that is not valid", () => {
+  const BAD_STUN = "stun:a.example.org,ftp:SECRET.example.org";
+
+  test("lists and loads, held, and a corrected own relay lifts the hold, keeping its secret", async () => {
     const record = await createRunnable();
-    const readable = await createRunnable();
     const stored = storedRecord(record.id) as Record<string, unknown>;
-    stored.ownRelay = {
-      turn: [],
-      stun: ["stun:a.example.org,ftp:SECRET.example.org"],
+    stored.ownRelay = { turn: [], stun: [BAD_STUN] };
+    const connection = (stored.exchangeFile as { connection: object })
+      .connection;
+    (stored.exchangeFile as { connection: object }).connection = {
+      ...connection,
+      invitationRelay: { stun: [BAD_STUN] },
     };
 
     const entries = await listManagedExchangesDiagnostic();
-
-    expect(entries).toContainEqual({
-      kind: "unreadable",
-      id: record.id,
-      backedUp: false,
-      relayUrlRefusal: { kind: "stun" },
-    });
-    expect(entries).toContainEqual(
+    expect(entries).toEqual([
       expect.objectContaining({
         kind: "readable",
-        essentials: expect.objectContaining({ id: readable.id }),
+        essentials: expect.objectContaining({ id: record.id }),
       }),
-    );
-    expect(JSON.stringify(entries)).not.toContain("SECRET");
+    ]);
+    expect((await listManagedExchanges()).map(({ id }) => id)).toEqual([
+      record.id,
+    ]);
+    const loaded = await getManagedExchange(record.id);
+    expect(loaded?.ownRelay?.stun).toEqual([BAD_STUN]);
+    expect(managedRelayUrlHold(loaded!)?.setting).toBe("own-relay");
+
+    const fixed = await updateManagedExchangeLocalFields(record.id, {
+      ownRelay: { turn: [], stun: ["stun:a.example.org"] },
+    });
+    expect(managedRelayUrlHold(fixed)?.setting).toBe("invitation-relay");
+    expect(fixed.sharedSecret).toBe(record.sharedSecret);
+    expect(storedRecord(record.id)).toMatchObject({
+      sharedSecret: record.sharedSecret,
+      ownRelay: { stun: ["stun:a.example.org"] },
+      exchangeFile: { connection: { invitationRelay: { stun: [BAD_STUN] } } },
+    });
   });
 
   test("names no relay url for a record unreadable for another reason", async () => {

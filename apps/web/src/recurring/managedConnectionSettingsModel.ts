@@ -26,6 +26,8 @@ import { turnProviderTokenProblem } from "@psi/transport/providerTurn";
 import type {
   ManagedExchangeLocalEdits,
   ManagedExchangeRecord,
+  ManagedRelayUrlHold,
+  StoredRelayUrlPosition,
 } from "@psi/managed/managedExchangeRecord";
 import type {
   OwnRelay,
@@ -98,6 +100,83 @@ export function connectionSettingsTextFrom(
     websocket: record.ownRelay?.websocket ?? "",
     defaultRelayOn: record.defaultRelayOn === true,
   };
+}
+
+/** The Connection settings field each relay url list is entered in. */
+export const RELAY_URL_FIELD_LABELS: Readonly<Record<"turn" | "stun", string>> =
+  { turn: "TURN server urls", stun: "STUN server urls" };
+
+/** The title of the notice a saved exchange shows while its runs are held
+ * over a relay url ({@link relayUrlHoldMessage}). */
+export const RELAY_URL_HOLD_TITLE = "Runs are held until a relay url is fixed";
+
+const HELD_RUNS =
+  "This exchange does not run, on its schedule or from this page,";
+
+function storedListProblem(position: StoredRelayUrlPosition): string {
+  if ("pastLimit" in position)
+    return `holds more than ${position.pastLimit} urls`;
+  const where =
+    position.url === undefined
+      ? `entry ${position.entry}`
+      : `url ${position.url} of entry ${position.entry}`;
+  return `holds a url that is not valid: ${where}`;
+}
+
+/**
+ * Why a saved exchange's runs are held, from `hold`
+ * (`managedRelayUrlHold`): the setting and the place in it of the url, and
+ * the fix for that setting. A url of the exchange's own relay names its
+ * Connection settings field and line and the refusal a save of that field
+ * shows; one of a list the exchange was set up with, or of its partner's
+ * invitation, names the list, since only a new setup or a new invitation
+ * replaces it.
+ */
+export function relayUrlHoldMessage(hold: ManagedRelayUrlHold): string {
+  const list = `${hold.kind.toUpperCase()} server list`;
+  switch (hold.setting) {
+    case "own-relay": {
+      const field = RELAY_URL_FIELD_LABELS[hold.kind];
+      const where =
+        hold.problem.line === undefined
+          ? field
+          : `Line ${hold.problem.line} of ${field}`;
+      return (
+        `${where} under Connection settings: ${hold.problem.message}. ` +
+        `${HELD_RUNS} until you correct it there and save.`
+      );
+    }
+    case "exchange-file":
+      return (
+        `The ${list} this exchange was set up with ` +
+        `${storedListProblem(hold.position)}. ${HELD_RUNS} until you set up ` +
+        "this exchange again."
+      );
+    case "invitation-relay":
+      return (
+        `The ${list} in your partner's invitation ` +
+        `${storedListProblem(hold.position)}. ${HELD_RUNS} until your ` +
+        "partner invites you again and you accept the new invitation."
+      );
+  }
+}
+
+/**
+ * The relay field errors a save of `record`'s stored settings would show,
+ * so a field holding a url the settings refuse shows why as the page opens;
+ * none where both lists read.
+ */
+export function storedRelayFieldErrors(
+  record: Pick<ManagedExchangeRecord, "ownRelay">,
+): ConnectionSettingsErrors {
+  const errors: ConnectionSettingsErrors = {};
+  for (const kind of ["turn", "stun"] as const) {
+    const error = linesError(
+      parseRelayUrlLines(record.ownRelay?.[kind].join("\n") ?? "", kind),
+    );
+    if (error !== undefined) errors[kind] = error;
+  }
+  return errors;
 }
 
 function linesError(lines: RelayUrlLines): string | undefined {

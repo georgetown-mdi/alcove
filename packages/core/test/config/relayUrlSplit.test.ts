@@ -12,6 +12,8 @@ import {
   turnEntryWrittenIndexes,
 } from "../../src/config/connection";
 import {
+  ExchangeSpecSchema,
+  StoredRecordExchangeSpecSchema,
   parseExchangeSpec,
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec";
@@ -402,6 +404,86 @@ describe("a saved file", () => {
     expect(parseExchangeSpec(own).connection).toMatchObject({
       stun: nineHosts.split(",").map((host) => `stun:${host}`),
     });
+  });
+});
+
+describe("a web record's stored exchange file", () => {
+  const stored = (connection: Record<string, unknown>) => ({
+    connection: {
+      channel: "webrtc",
+      server: { host: "signal.example" },
+      ...connection,
+    },
+    linkageTerms: terms,
+  });
+
+  test.each([
+    ["stun", { stun: ["stun:ok.org,b.org", "stun:a.org,"] }],
+    [
+      "turn",
+      {
+        turn: [
+          { url: "turn:ok.org,b.org" },
+          { url: "turn:a.org:3478,", username: "u", credential: "c" },
+          { provider: "cloudflare", keyId: "key", apiToken: "token" },
+        ],
+      },
+    ],
+    ["invitation relay stun", { invitationRelay: { stun: ["stun:a.org,"] } }],
+    [
+      "invitation relay turn",
+      { invitationRelay: { turn: [`turn:${nineHosts}`] } },
+    ],
+  ])(
+    "keeps a %s list holding a refused url exactly as stored, which a new file's read refuses",
+    (_name, connection) => {
+      const document = stored(connection);
+      expect(StoredRecordExchangeSpecSchema.parse(document).connection).toEqual(
+        document.connection,
+      );
+      const strict = ExchangeSpecSchema.safeParse(document);
+      expect(strict.success).toBe(false);
+      expect(strict.error?.issues.every(isRelayUrlRefusalIssue)).toBe(true);
+      expect(safeParseConnectionRelayUrls(document.connection).success).toBe(
+        false,
+      );
+    },
+  );
+
+  test("splits a list every url of which reads, as a new file's read does", () => {
+    const document = stored({
+      stun: ["stun:a.org:3478,b.org"],
+      turn: [{ url: "turn:t.org,u.org" }],
+      invitationRelay: { stun: ["stun:c.org,d.org"] },
+    });
+    expect(StoredRecordExchangeSpecSchema.parse(document)).toEqual(
+      ExchangeSpecSchema.parse(document),
+    );
+  });
+
+  test("refuses every other fault of a list it keeps", () => {
+    expect(
+      issueMessages(
+        StoredRecordExchangeSpecSchema.safeParse(
+          stored({ turn: [{ url: "turn:a.org,", username: "u" }] }),
+        ),
+      ),
+    ).toEqual([
+      [
+        "connection.turn.0",
+        expect.stringContaining("sets username and credential together"),
+      ],
+    ]);
+    expect(
+      StoredRecordExchangeSpecSchema.safeParse(
+        stored({ invitationRelay: { stun: ["stun:a.org,"], extra: true } }),
+      ).success,
+    ).toBe(false);
+    expect(
+      StoredRecordExchangeSpecSchema.safeParse(
+        stored({ stun: ["stun:a.org,"], unknownKey: true }),
+      ).success,
+    ).toBe(false);
   });
 });
 

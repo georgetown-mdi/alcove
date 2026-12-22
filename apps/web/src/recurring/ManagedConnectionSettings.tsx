@@ -8,13 +8,16 @@ import {
   RelayFields,
   SERVER_FIELD_DESCRIPTION,
 } from "@exchange/ExchangeConnectionSettings";
+import {
+  managedRelayUrlHold,
+  runnableManagedExchange,
+} from "@psi/managed/managedExchangeRecord";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { ExchangeRelayCheck } from "@exchange/ExchangeRelayCheck";
 import { SAVED_EXCHANGE_RELAY_CHECK_SCOPE } from "@exchange/exchangeRelayCheckModel";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import { managedRelayCheckSubject } from "@psi/managed/managedRendezvous";
 import { managedTurnProviderTokenSaved } from "@psi/managed/managedTurnProviderToken";
-import { runnableManagedExchange } from "@psi/managed/managedExchangeRecord";
 import { runsRegisterAtOwnRelay } from "@psi/managed/managedRelayRegistration";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
@@ -27,6 +30,7 @@ import {
   connectionSettingsEdits,
   connectionSettingsTextFrom,
   signalingServerText,
+  storedRelayFieldErrors,
   turnProviderRead,
   turnProviderTextFrom,
   withTurnProvider,
@@ -51,7 +55,9 @@ import type { DefaultRelayBuild } from "@utils/clientConfig";
  * where the build offers its relay server switched off, the switch that
  * turns it on for this exchange, and a Cloudflare TURN key. One Save writes
  * them all, the key's API token with them, through the store's local-fields
- * edit.
+ * edit. A stored relay list the fields refuse shows its error as the section
+ * opens, and the relay check is withheld while the exchange's runs are held
+ * (`managedRelayUrlHold`).
  */
 export function ManagedConnectionSettings({
   record,
@@ -71,7 +77,9 @@ export function ManagedConnectionSettings({
   const [text, setText] = useState<ConnectionSettingsText>(() =>
     connectionSettingsTextFrom(record, pageProtocol),
   );
-  const [errors, setErrors] = useState<ConnectionSettingsErrors>({});
+  const [errors, setErrors] = useState<ConnectionSettingsErrors>(() =>
+    storedRelayFieldErrors(record),
+  );
   const [providerText, setProviderText] = useState<TurnProviderText>(() =>
     turnProviderTextFrom(record),
   );
@@ -194,15 +202,16 @@ export function ManagedConnectionSettings({
       <Button mt="sm" onClick={save} loading={saving}>
         Save connection settings
       </Button>
-      {runnableManagedExchange(record) && (
-        <ExchangeRelayCheck
-          subject={managedRelayCheckSubject(record)}
-          {...(invitationRelay !== undefined && { invitationRelay })}
-          relayRegistrationOffered={relayRegistrationOffered(record)}
-          relayRegistrationRenewedByRuns={runsRegisterAtOwnRelay(record)}
-          scope={SAVED_EXCHANGE_RELAY_CHECK_SCOPE}
-        />
-      )}
+      {runnableManagedExchange(record) &&
+        managedRelayUrlHold(record) === undefined && (
+          <ExchangeRelayCheck
+            subject={managedRelayCheckSubject(record)}
+            {...(invitationRelay !== undefined && { invitationRelay })}
+            relayRegistrationOffered={relayRegistrationOffered(record)}
+            relayRegistrationRenewedByRuns={runsRegisterAtOwnRelay(record)}
+            scope={SAVED_EXCHANGE_RELAY_CHECK_SCOPE}
+          />
+        )}
     </div>
   );
 }

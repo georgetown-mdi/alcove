@@ -51,6 +51,9 @@ interface BackupPanelProps {
   /** Whether this copy has a schedule on, which the notice beside the download
    * names. */
   scheduleOn: boolean;
+  /** Whether the download is withheld: a relay url holds the exchange's runs,
+   * and the backup's restore would refuse it. */
+  withheld: boolean;
   onBackUp: () => void;
 }
 
@@ -68,6 +71,7 @@ export function BackupPanel({
   failed,
   runInFlight,
   scheduleOn,
+  withheld,
   onBackUp,
 }: BackupPanelProps) {
   const state = deriveManagedBackupState(marker);
@@ -108,10 +112,12 @@ export function BackupPanel({
           Nothing changed here; try again.
         </Alert>
       )}
-      <Button mt="sm" variant="default" onClick={onBackUp} loading={busy}>
-        Download a backup
-      </Button>
-      {runInFlight && (
+      {!withheld && (
+        <Button mt="sm" variant="default" onClick={onBackUp} loading={busy}>
+          Download a backup
+        </Button>
+      )}
+      {!withheld && runInFlight && (
         <p className={styles.small}>{RUN_IN_FLIGHT_EXPORT_NOTE}</p>
       )}
     </div>

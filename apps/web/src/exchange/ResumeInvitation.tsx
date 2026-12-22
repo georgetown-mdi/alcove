@@ -349,6 +349,26 @@ export function ResumeInvitationElsewhere({
 }
 
 /**
+ * In place of the offer, on the inviter's file step, where the invitation
+ * this tab kept was removed because a relay url it lists is not valid
+ * (`offerPendingInvitation`): it cannot be waited on, so this says why and
+ * points to a new one.
+ */
+export function ResumeInvitationDropped() {
+  const headingId = useId();
+  return (
+    <section className={styles.callout} aria-labelledby={headingId}>
+      <h2 id={headingId}>Your earlier invitation was removed</h2>
+      <p className={styles.small}>
+        The invitation this tab was waiting on lists a relay server url that is
+        not valid, so it cannot be waited on again. Create a new invitation
+        below and send it to your partner in place of the earlier one.
+      </p>
+    </section>
+  );
+}
+
+/**
  * The run on an invitation the operator chose to wait on again after a
  * reload: the inviter's share, run, and completion screens for that
  * invitation alone. Its setup steps are not restored, so leaving the run --

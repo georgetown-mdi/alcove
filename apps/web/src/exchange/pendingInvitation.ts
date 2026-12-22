@@ -9,6 +9,7 @@ import {
   decodeInvitation,
   getLogger,
   isCsvDelimiterChoice,
+  isRelayUrlRefusalIssue,
   normalizeAllowedRelay,
   parseBoundedJson,
   safeParseMetadata,
@@ -21,7 +22,12 @@ import { invitationUsable } from "@psi/formatting";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 import { whenDiagnostic } from "@utils/diagnostics";
 
-import { PENDING_INVITATION_STORAGE_KEY } from "./pendingInvitationKey";
+import { ZodError } from "zod";
+
+import {
+  PENDING_INVITATION_DROPPED_KEY,
+  PENDING_INVITATION_STORAGE_KEY,
+} from "./pendingInvitationKey";
 
 import type {
   Metadata,
@@ -363,9 +369,12 @@ function ownDeepLink(encoded: string): string | undefined {
  * by being the one this page builds, the name by a terms party identity, the
  * file name by 255 code points, the column names by the header line the CSV
  * read accepts, each allowed relay by core's entry rule, and the signing
- * fingerprint by core's fingerprint form.
+ * fingerprint by core's fingerprint form. An own relay whose url the
+ * Connection settings refuse is {@link RELAY_URL_REFUSED}.
  */
-function storedRecordOf(value: unknown): StoredRecord | undefined {
+function storedRecordOf(
+  value: unknown,
+): StoredRecord | typeof RELAY_URL_REFUSED | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     return undefined;
   const fields = value as Record<string, unknown>;
@@ -408,7 +417,8 @@ function storedRecordOf(value: unknown): StoredRecord | undefined {
   let ownRelay: OwnRelay | undefined;
   if (fields.ownRelay !== undefined) {
     const parsed = OwnRelaySchema.safeParse(fields.ownRelay);
-    if (!parsed.success) return undefined;
+    if (!parsed.success)
+      return refusesRelayUrl(parsed.error) ? RELAY_URL_REFUSED : undefined;
     ownRelay = parsed.data;
   }
   if (
@@ -454,9 +464,22 @@ function storedRecordOf(value: unknown): StoredRecord | undefined {
   };
 }
 
+/** A kept invitation that lists a relay url this build refuses: in its own
+ * relay, or in the relay the invitation names. */
+const RELAY_URL_REFUSED = "relay-url-refused";
+
+function refusesRelayUrl(error: unknown): boolean {
+  return (
+    error instanceof ZodError &&
+    error.issues.some((issue) => isRelayUrlRefusalIssue(issue))
+  );
+}
+
 /**
  * The kept invitation, or undefined where none is kept, it no longer reads, or
- * it has expired. An entry that does not read or has expired is removed.
+ * it has expired. An entry that does not read or has expired is removed, and
+ * one removed because it lists a relay url this build refuses is noted
+ * for {@link offerPendingInvitation} to report.
  */
 export async function readPendingInvitation(
   now: Date,
@@ -469,26 +492,49 @@ export async function readPendingInvitation(
   }
   if (raw === null) return undefined;
   const record = await pendingInvitationOf(raw, now);
-  if (record === undefined) clearPendingInvitation();
-  return record;
+  if (record !== undefined && record !== RELAY_URL_REFUSED) return record;
+  clearPendingInvitation();
+  if (record === RELAY_URL_REFUSED) noteDroppedForRelayUrl();
+  return undefined;
+}
+
+function noteDroppedForRelayUrl(): void {
+  try {
+    storage()?.setItem(PENDING_INVITATION_DROPPED_KEY, RELAY_URL_REFUSED);
+  } catch (error) {
+    whenDiagnostic(() => log.warn("pending invitation note failed:", error));
+  }
+}
+
+/** Whether a kept invitation was removed for a refused relay url since the
+ * last call; the note is removed as it is read. */
+function takeDroppedForRelayUrl(): boolean {
+  try {
+    const noted = storage()?.getItem(PENDING_INVITATION_DROPPED_KEY) ?? null;
+    if (noted === null) return false;
+    storage()?.removeItem(PENDING_INVITATION_DROPPED_KEY);
+    return noted === RELAY_URL_REFUSED;
+  } catch {
+    return false;
+  }
 }
 
 async function pendingInvitationOf(
   raw: string,
   now: Date,
-): Promise<PendingInvitation | undefined> {
-  let stored: StoredRecord | undefined;
+): Promise<PendingInvitation | typeof RELAY_URL_REFUSED | undefined> {
+  let stored: StoredRecord | typeof RELAY_URL_REFUSED | undefined;
   try {
     stored = storedRecordOf(parseBoundedJson(raw));
   } catch {
     return undefined;
   }
-  if (stored === undefined) return undefined;
+  if (stored === undefined || stored === RELAY_URL_REFUSED) return stored;
   let token;
   try {
     token = await decodeInvitation(stored.encoded);
-  } catch {
-    return undefined;
+  } catch (error) {
+    return refusesRelayUrl(error) ? RELAY_URL_REFUSED : undefined;
   }
   const { expires } = token;
   if (expires === undefined || !invitationUsable(expires, now))
@@ -542,17 +588,22 @@ export async function prunePendingInvitation(now: Date): Promise<void> {
 export type PendingInvitationOffer =
   | { kind: "offer"; pending: PendingInvitation }
   /** Another tab of this browser keeps or offers the same invitation. */
-  | { kind: "open-elsewhere" };
+  | { kind: "open-elsewhere" }
+  /** The kept invitation was removed because a relay url it lists is not
+   * valid; offered once. */
+  | { kind: "dropped-relay-url" };
 
 /**
  * The kept invitation to offer for a resume, claimed for this tab, or the
- * note that another tab holds it; undefined where none is kept.
+ * note that another tab holds it, or that it was removed for a relay url;
+ * undefined where none is kept.
  */
 export async function offerPendingInvitation(
   now: Date,
 ): Promise<PendingInvitationOffer | undefined> {
   const pending = await readPendingInvitation(now);
-  if (pending === undefined) return undefined;
+  if (pending === undefined)
+    return takeDroppedForRelayUrl() ? { kind: "dropped-relay-url" } : undefined;
   return (await claimPendingInvitation(pending.invitation.encoded))
     ? { kind: "offer", pending }
     : { kind: "open-elsewhere" };

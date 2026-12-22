@@ -30,6 +30,8 @@
  *   refine in {@link ./managedExchangeRecord.ts}); the spelling is the
  *   block's operator-authored, secret-free one, and the block is a strict
  *   object, so a typo fails closed.
+ * - It REFUSES a record a relay url holds (`managedRelayUrlHold`),
+ *   whose lists the command line refuses.
  * - It REFUSES any stored document the app could not have held: a
  *   connection holding a field outside what a configuration on its channel
  *   holds, or a literal credential, a stored `authentication` block, or a
@@ -98,9 +100,12 @@ import {
   literalCredentialFields,
 } from "./managedCommandLineDocument";
 
+import {
+  managedSigningFingerprint,
+  refuseManagedRelayUrlHold,
+} from "./managedExchangeRecord";
 import { MANAGED_RELAY_REENROLLMENT_STEP } from "./managedRelayRegistration";
 import { keyFileFieldsFromRecord } from "./managedExchangeArtifact";
-import { managedSigningFingerprint } from "./managedExchangeRecord";
 
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
 import { shellJoinCommand } from "./recurringHandoff";
@@ -430,6 +435,8 @@ function assertComposableDocumentFields(document: ExchangeSpec): void {
  * discipline, so a value the exchange-file schema would not accept fails
  * here rather than at the operator's first scheduled run.
  *
+ * @throws {ManagedRelayUrlHeldError} if a relay url holds the record's runs,
+ *   which the command line refuses.
  * @throws {Error} if the stored connection holds a field or a literal
  *   credential the app does not hold, a webrtc record holds no side, the
  *   stored document holds an `authentication` block, it holds a top-level
@@ -440,6 +447,7 @@ function assertComposableDocumentFields(document: ExchangeSpec): void {
 function composeCronExportDocument(
   record: ManagedExchangeRecord,
 ): ExchangeSpec {
+  refuseManagedRelayUrlHold(record, "exported for the command line");
   const connection = heldConnectionOrRefuse(record.exchangeFile);
   assertNoStoredAuthentication(record.exchangeFile);
   const identityFile = exportedIdentityFile(record);
@@ -536,6 +544,7 @@ function exportedExchangeArgv(
  * defaults (`apps/cli/src/commands/exchange.ts`) and the options
  * {@link exportedExchangeArgv} adds.
  *
+ * @throws {ManagedRelayUrlHeldError} if a relay url holds the record's runs.
  * @throws {Error} if the record's stored connection holds a field or a
  *   literal credential the app does not hold, its stored document holds an
  *   `authentication` block or a top-level field the app does not compose, or
@@ -569,6 +578,7 @@ export function composeManagedCronExportConfig(
  * the runnable one, so the key half cannot be asked of a record that holds no
  * secret.
  *
+ * @throws {ManagedRelayUrlHeldError} if a relay url holds the record's runs.
  * @throws {Error} if the record's stored connection holds a field or a
  *   literal credential the app does not hold, its stored document holds an
  *   `authentication` block or a top-level field the app does not compose, its

@@ -2014,6 +2014,19 @@ describe("records the tick leaves alone", () => {
     expect(runner.advances).toHaveLength(0);
   });
 
+  test("a record holding a relay url that is not valid", async () => {
+    const { entry, runner } = await tickOne(
+      parseManagedExchangeRecord({
+        ...recordWith(),
+        ownRelay: { turn: ["turns:relay.example.org:443,"], stun: [] },
+      }),
+    );
+    expect(entry.skipped).toBe("relay-url-held");
+    expect(entry.disposition).toBeUndefined();
+    expect(attempted).toBe(0);
+    expect(runner.advances).toHaveLength(0);
+  });
+
   test("a record holding no shared secret", async () => {
     // The schema refuses this shape, so it stands for a hand-edited store.
     const { sharedSecret: _dropped, ...rest } = recordWith();
@@ -2355,6 +2368,25 @@ describe("a record written mid-window", () => {
     const [entry] = await tickManagedSchedules(runner.seams);
 
     expect(entry).toMatchObject({ attempts: 1, skipped: "configuration-only" });
+    expect(runner.advances).toHaveLength(0);
+  });
+
+  test("stops once a relay url that is not valid is stored", async () => {
+    const record = recordWith();
+    const runner = harness({
+      records: [record],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: noShowScript(),
+      writeDuringAttempt: (held) =>
+        parseManagedExchangeRecord({
+          ...held,
+          ownRelay: { turn: [], stun: ["stun:a.org,"] },
+        }),
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry).toMatchObject({ attempts: 1, skipped: "relay-url-held" });
     expect(runner.advances).toHaveLength(0);
   });
 
