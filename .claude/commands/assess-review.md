@@ -213,11 +213,8 @@ leaving. Absent that line, state it and move on.
 - **Autonomy boundary.** Decide implementation details yourself. STOP and ask the
   owner or PM before a fix that reaches beyond this change: public API / CLI /
   config-schema, protocol or wire format, security-relevant behavior, a
-  dependency, a shared convention, or the branch's scope. A fix pass that finds
-  the branch further from done than its brief assumed is such a case: the brief
-  has the implementer report that, and you ask before the pass grows. A #3350
-  fix pass emptied a 26-answer exception list without asking. Ask in prose with
-  the options and a recommendation; do NOT use the question tool.
+  dependency, a shared convention, or the branch's scope. Ask in prose with the
+  options and a recommendation; do NOT use the question tool.
 - **Leave it** only when it is truly out of scope for this branch, not worth
   the change, or best taken as a limit per the four dispositions above
   -- narrowed, where the brief writes the limits line into the governing
