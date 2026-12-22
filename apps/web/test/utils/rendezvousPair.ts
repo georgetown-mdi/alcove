@@ -66,12 +66,27 @@ export async function connectRendezvousPair(
   const inviterId = await deriveRendezvousPeerId(sharedSecret, "inviter");
   const acceptorId = await deriveRendezvousPeerId(sharedSecret, "acceptor");
 
+  // The error a PeerJS peer emits for a failed WebRTC step keeps none of the
+  // browser's exception, which only its error log shows; the log is kept here
+  // so a failure can name it. PeerJS holds one logger per page, so a later pair
+  // replaces this one.
+  const peerErrorLog: Array<string> = [];
   const peerOptions = {
     host: broker.address,
     path: "/api/",
     port: broker.port,
     config: { iceServers: [] },
+    debug: 1 as const,
+    logFunction: (_level: unknown, ...logged: Array<unknown>) => {
+      peerErrorLog.push(logged.map(String).join(" "));
+    },
   };
+  const peerFailed = (side: string, err: unknown): Error =>
+    new Error(
+      `the ${side}'s peer failed before the pair connected: ` +
+        `${String(err)}; PeerJS logged: ${peerErrorLog.join(" | ") || "nothing"}`,
+      { cause: err },
+    );
 
   const inviterPeer = new Peer(inviterId, peerOptions);
   await peerOpened(inviterPeer);
@@ -92,9 +107,7 @@ export async function connectRendezvousPair(
       const onConnection = (conn: DataConnection) =>
         conn.once("open", () => settle(() => resolve(conn)));
       const onError = (err: unknown) =>
-        settle(() =>
-          reject(err instanceof Error ? err : new Error(String(err))),
-        );
+        settle(() => reject(peerFailed("inviter", err)));
       inviterPeer.on("connection", onConnection);
       inviterPeer.on("error", onError);
     },
@@ -103,30 +116,37 @@ export async function connectRendezvousPair(
   // Acceptor dials the inviter's derived id directly (the inviter is already
   // listening, so there is no peer-unavailable retry to exercise here).
   const acceptorPeer = new Peer(acceptorId, peerOptions);
-  const acceptorConn: DataConnection = await new Promise<DataConnection>(
-    (resolve, reject) => {
-      let settled = false;
-      const settle = (action: () => void) => {
-        if (settled) return;
-        settled = true;
-        acceptorPeer.off("open", onOpen);
-        acceptorPeer.off("error", onError);
-        action();
-      };
-      const onOpen = () => {
-        const conn = acceptorPeer.connect(inviterId, { reliable: true });
-        conn.once("open", () => settle(() => resolve(conn)));
-      };
-      const onError = (err: unknown) =>
-        settle(() =>
-          reject(err instanceof Error ? err : new Error(String(err))),
-        );
-      acceptorPeer.on("open", onOpen);
-      acceptorPeer.on("error", onError);
-    },
-  );
+  const acceptorConnPromise = new Promise<DataConnection>((resolve, reject) => {
+    let settled = false;
+    const settle = (action: () => void) => {
+      if (settled) return;
+      settled = true;
+      acceptorPeer.off("open", onOpen);
+      acceptorPeer.off("error", onError);
+      action();
+    };
+    const onOpen = () => {
+      const conn = acceptorPeer.connect(inviterId, { reliable: true });
+      conn.once("open", () => settle(() => resolve(conn)));
+    };
+    const onError = (err: unknown) =>
+      settle(() => reject(peerFailed("acceptor", err)));
+    acceptorPeer.on("open", onOpen);
+    acceptorPeer.on("error", onError);
+  });
 
-  const inviterConn = await inviterConnPromise;
-
-  return { inviterPeer, acceptorPeer, inviterConn, acceptorConn };
+  // Both sides are awaited together: a failure on the inviter's side leaves
+  // the acceptor's connection never opening, so awaiting the acceptor first
+  // would wait out the test's own timeout instead of reporting the failure.
+  try {
+    const [acceptorConn, inviterConn] = await Promise.all([
+      acceptorConnPromise,
+      inviterConnPromise,
+    ]);
+    return { inviterPeer, acceptorPeer, inviterConn, acceptorConn };
+  } catch (err) {
+    inviterPeer.destroy();
+    acceptorPeer.destroy();
+    throw err;
+  }
 }

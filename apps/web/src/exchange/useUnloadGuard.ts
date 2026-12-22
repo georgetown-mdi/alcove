@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 import { holdAppShellUpdateAcrossWindows } from "@utils/appShellUpdateHold";
 
@@ -47,7 +47,10 @@ export function useBeforeUnloadPrompt(
   armed: boolean,
   holder: AppUpdateHolderAcrossWindows = "run",
 ): void {
-  useEffect(() => {
+  // A layout effect arms and disarms in the commit that renders the state it
+  // guards: a passive effect runs after paint, leaving a frame that shows a
+  // live run while an unload would still go unasked.
+  useLayoutEffect(() => {
     if (!armed) return;
     function handleBeforeUnload(event: BeforeUnloadEvent) {
       // preventDefault + a non-empty returnValue is the cross-browser contract
