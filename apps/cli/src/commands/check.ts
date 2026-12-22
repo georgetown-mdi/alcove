@@ -986,6 +986,20 @@ function remedyText(
       );
     case "newInvitation":
       return newInvitationText(cause.kind);
+    case "fixClock":
+      return "correct this computer's clock, then run the check again.";
+    case "runAgainLater":
+      return "run the check again later.";
+    case "checkNetworkPath":
+      return (
+        "check the network path to the relay, including any proxy, then " +
+        "run the check again."
+      );
+    case "askRelayOperator":
+      return (
+        "ask the relay's operator to check its key table, then run the " +
+        "check again."
+      );
   }
 }
 

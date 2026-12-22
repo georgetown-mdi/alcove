@@ -535,6 +535,72 @@ describe("alcove check --relay", () => {
     });
   });
 
+  test.each<[WebSocketRelayAnswer, CheckRemedy, string]>([
+    [
+      { outcome: "not_admitted", closeCode: 4005 },
+      { kind: "fixClock" },
+      "correct this computer's clock, then run the check again.",
+    ],
+    [
+      {
+        outcome: "not_admitted",
+        closeCode: 4005,
+        proofRemadeOnRelayClock: true,
+      },
+      { kind: "runAgainLater" },
+      "run the check again later.",
+    ],
+    [
+      { outcome: "not_admitted", closeCode: 4007 },
+      { kind: "checkNetworkPath" },
+      "check the network path to the relay, including any proxy, then run " +
+        "the check again.",
+    ],
+    [
+      { outcome: "not_admitted", closeCode: 4008 },
+      { kind: "runAgainLater" },
+      "run the check again later.",
+    ],
+    [
+      { outcome: "not_admitted", closeCode: 1001 },
+      { kind: "runAgainLater" },
+      "run the check again later.",
+    ],
+    [
+      { outcome: "not_admitted", closeCode: 1011 },
+      { kind: "askRelayOperator" },
+      "ask the relay's operator to check its key table, then run the check " +
+        "again.",
+    ],
+  ])(
+    "remedies an own WebSocket relay answering %o with %o, and says what to do",
+    async (answer, remedy, text) => {
+      writeWebrtc(OWN_RELAYS);
+      gathered.websocket.set(OWN_WEBSOCKET, answer);
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.websocket_relay",
+          cause: { kind: "relayRefused", url: OWN_WEBSOCKET },
+          remedy,
+        },
+      ]);
+      const report = await check("--relay");
+      expect(report.stdout.split("\n")).toContain(`    To fix, ${text}`);
+    },
+  );
+
+  test("asks the partner about the invitation's WebSocket relay that could not check the proof", async () => {
+    writeWebrtc(INVITATION_RELAYS);
+    gathered.websocket.set(INVITATION_WEBSOCKET, {
+      outcome: "not_admitted",
+      closeCode: 1011,
+    });
+    expect((await relayProblems())[0]?.remedy).toEqual({
+      kind: "askPartner",
+      setting: "connection.invitation_relay.websocket",
+    });
+  });
+
   const ASK_ABOUT_INVITATION_TURN: CheckRemedy = {
     kind: "askPartner",
     setting: "connection.invitation_relay.turn[0]",

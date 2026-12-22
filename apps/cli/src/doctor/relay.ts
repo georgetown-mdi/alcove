@@ -377,6 +377,19 @@ function outboundAccessAction(access: OutboundAccess): string {
   return `${capitalized(outboundAccessStep(access))}, ${RUN_AGAIN}`;
 }
 
+/**
+ * `access`'s step at a relay of one's own, whose url may be what is wrong:
+ * where this host already has that access, checking the url's address and
+ * port, then running the check again.
+ */
+function ownRelayOutboundAccessAction(access: OutboundAccess): string {
+  return (
+    `${capitalized(outboundAccessStep(access))}. If this host already ` +
+    "has that access, check that the url names the relay's address " +
+    `and port, ${RUN_AGAIN}`
+  );
+}
+
 /** What to do about a failed enrollment, by its {@link registrarRemedy}. */
 function enrollmentFailedAction(
   outcome: Extract<RelayCheckEnrollment["outcome"], { kind: "failed" }>,
@@ -551,9 +564,7 @@ function serverNotReachedWords(target: RelayCheckTarget): RelayCheckWords {
       ? checkUrl
       : server.source === "invitation"
         ? outboundAccessAction(access)
-        : `${capitalized(outboundAccessStep(access))}. If this host already ` +
-          "has that access, check that the url names the relay's address " +
-          `and port, ${RUN_AGAIN}`;
+        : ownRelayOutboundAccessAction(access);
   return transport === "tls"
     ? {
         meaning:
@@ -804,7 +815,9 @@ function webSocketRelayCheckRecord(
     case "not_reached": {
       const reach =
         remedy.kind === "openOutboundAccess"
-          ? outboundAccessAction(remedy)
+          ? relay.source === "invitation"
+            ? outboundAccessAction(remedy)
+            : ownRelayOutboundAccessAction(remedy)
           : remedy.kind === "askPartner"
             ? ASK_PARTNER_ABOUT_RELAY
             : WEBSOCKET_NOT_REACHED_ACTION;

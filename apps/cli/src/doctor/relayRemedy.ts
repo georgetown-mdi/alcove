@@ -74,8 +74,15 @@ export interface RelayRemedyContext {
   enrollMissing: RelayEnrollMissing | undefined;
 }
 
-const { notEnrolled: NOT_ENROLLED, proofRefused: PROOF_REFUSED } =
-  WebSocketRelayCloseCode;
+const {
+  notEnrolled: NOT_ENROLLED,
+  proofRefused: PROOF_REFUSED,
+  proofExpired: PROOF_EXPIRED,
+  helloTimeout: HELLO_TIMEOUT,
+  relayFull: RELAY_FULL,
+  goingAway: GOING_AWAY,
+  internalError: INTERNAL_ERROR,
+} = WebSocketRelayCloseCode;
 
 export const REGISTRAR_SETTING = "connection.invitation_relay.registrar";
 
@@ -198,7 +205,8 @@ export function turnRelayRemedy(
  * registrar or dials it under the exchange id the invitation names, either
  * is the partner's to ask about, as at the invitation's own relay: the key
  * is held on the partner's account, or at a registrar where an enrollment
- * without a token cannot replace it.
+ * without a token cannot replace it. Every other refusal takes the step
+ * `webSocketRelayRefusalWords` names for its close code.
  */
 export function webSocketRelayRemedy(
   relay: Pick<
@@ -219,16 +227,31 @@ export function webSocketRelayRemedy(
         unreachedUrlOutboundAccess(relay.url, answer.failure) ??
         settingRemedy(setting, fromInvitation)
       );
-    case "not_admitted": {
-      const { closeCode } = answer;
-      if (closeCode !== NOT_ENROLLED && closeCode !== PROOF_REFUSED)
-        return settingRemedy(setting, fromInvitation);
-      return fromInvitation ||
-        relay.enrollsAtInvitationRegistrar ||
-        relay.partnersUnderInvitationExchangeId
-        ? { kind: "askPartner", setting }
-        : relayEnrollRemedy(context, closeCode === PROOF_REFUSED);
-    }
+    case "not_admitted":
+      switch (answer.closeCode) {
+        case NOT_ENROLLED:
+        case PROOF_REFUSED:
+          return fromInvitation ||
+            relay.enrollsAtInvitationRegistrar ||
+            relay.partnersUnderInvitationExchangeId
+            ? { kind: "askPartner", setting }
+            : relayEnrollRemedy(context, answer.closeCode === PROOF_REFUSED);
+        case PROOF_EXPIRED:
+          return answer.proofRemadeOnRelayClock === true
+            ? { kind: "runAgainLater" }
+            : { kind: "fixClock" };
+        case HELLO_TIMEOUT:
+          return { kind: "checkNetworkPath" };
+        case RELAY_FULL:
+        case GOING_AWAY:
+          return { kind: "runAgainLater" };
+        case INTERNAL_ERROR:
+          return fromInvitation
+            ? { kind: "askPartner", setting }
+            : { kind: "askRelayOperator" };
+        default:
+          return settingRemedy(setting, fromInvitation);
+      }
     case "certificate_not_verified":
     case "unexpected_message":
       return settingRemedy(setting, fromInvitation);

@@ -841,9 +841,7 @@ describe("a 4004 at a relay with the invitation's url", () => {
   const ASK_REGISTRAR_OPERATOR =
     "Ask your partner to have the operator of the relay registrar their " +
     "invitation names replace the key it holds for this exchange with the " +
-    "current one, then run this check again. An enrollment without a " +
-    "token, the one either of you makes there, cannot replace a key the " +
-    "registrar already holds.";
+    "current one, then run this check again.";
 
   test("as an own entry dialed under the exchange id the invitation names asks the partner to replace it, whatever alcove relay enroll would enroll", async () => {
     writeConfig(
@@ -1237,7 +1235,33 @@ test("a relay that is not reached fails the check, distinct from not admitted", 
   expect(record.summary).toBe(
     `${OWN_WEBSOCKET}, a WebSocket relay a run dials: not reached within 30 s.`,
   );
-  expect(record.action).not.toContain("NODE_EXTRA_CA_CERTS");
+  expect(record.action).toBe(
+    "Give this host outbound access to own-relay.example.org on TCP port " +
+      "443: have that port opened in this network's firewall or proxy, or " +
+      "run from a network that allows it. If this host already has that " +
+      "access, check that the url names the relay's address and port, then " +
+      "run this check again.",
+  );
+});
+
+test("the invitation's relay this host made no connection to is remedied by outbound access alone", async () => {
+  writeConfig(
+    webrtcConnection({ invitation_relay: { websocket: INVITATION_WEBSOCKET } }),
+  );
+
+  const { report } = await check({
+    [INVITATION_WEBSOCKET]: {
+      outcome: "not_reached",
+      failure: "no-connection",
+      certificateNotChecked: false,
+    },
+  });
+
+  expect(only(report, "websocket_1").action).toBe(
+    "Give this host outbound access to relay.example.org on TCP port 443: " +
+      "have that port opened in this network's firewall or proxy, or run " +
+      "from a network that allows it, then run this check again.",
+  );
 });
 
 test("a relay whose certificate does not verify under this host's trust names trusting the network's certificate authority", async () => {

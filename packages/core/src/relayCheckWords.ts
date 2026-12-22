@@ -197,9 +197,7 @@ export function webSocketRelayRefusalWords(
           action:
             "Ask your partner to have the operator of the relay registrar " +
             "their invitation names replace the key it holds for this " +
-            "exchange with the current one, then run this check again. An " +
-            "enrollment without a token, the one either of you makes " +
-            "there, cannot replace a key the registrar already holds.",
+            "exchange with the current one, then run this check again.",
         };
       if (context.fromInvitation || context.partnersUnderInvitationExchangeId) {
         const partnerStep: PartnerCommandStep = {
@@ -265,9 +263,11 @@ export function webSocketRelayRefusalWords(
     case 1011:
       return {
         meaning: "the relay could not check the proof a run presents.",
-        action:
-          "Ask the relay's operator to check its key table, " +
-          WEBSOCKET_RELAY_RETRY,
+        action: context.fromInvitation
+          ? "Ask your partner to have the relay's operator check its key " +
+            `table, ${WEBSOCKET_RELAY_RETRY}`
+          : "Ask the relay's operator to check its key table, " +
+            WEBSOCKET_RELAY_RETRY,
       };
     case 1001:
       return {
