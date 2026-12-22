@@ -3090,7 +3090,7 @@ function acceptDeclareTypeRoute(
   return {
     firstStep:
       mode === "online"
-        ? "Accept with 'alcove accept INVITATION', without the URL or the input file."
+        ? "Accept again without the URL or the input file, keeping your other options."
         : "Accept without the input file.",
     configPath,
     nextStep: "Then run 'alcove exchange'.",

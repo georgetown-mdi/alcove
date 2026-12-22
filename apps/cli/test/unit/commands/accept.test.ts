@@ -1076,14 +1076,116 @@ describe("linkage pre-flight (block vs warn)", () => {
         "To fix: accept without the input file. Add a metadata block to " +
           `${options.configFile} that lists every column the exchange uses, ` +
           "each with its type, role, and is_payload, and gives the column " +
-          "the key reads type: other_id and role: linkage. Then run 'alcove " +
-          "exchange'. Or ask your partner for an invitation with different " +
-          "linkage terms.",
+          "that holds member_number type: other_id and role: linkage. Then " +
+          "run 'alcove exchange'. Or ask your partner for an invitation with " +
+          "different linkage terms.",
       );
       expect(fs.existsSync(options.configFile)).toBe(false);
     } finally {
       fs.rmSync(input, { force: true });
     }
+  });
+
+  /** The "To fix:" line an acceptance of `token` over `columns` is refused with. */
+  async function refusedRemedy(
+    token: InvitationToken,
+    columns: string[],
+    mode: "online" | "offline",
+    options: CommonBootstrapOptions,
+  ): Promise<string | undefined> {
+    const input = writeInputCSV(columns);
+    try {
+      const invitation = await encodeInvitation(token);
+      const raised = await validateAccept({
+        resolved:
+          mode === "online"
+            ? {
+                mode: "online",
+                url: new URL("sftp://host/drop"),
+                invitation,
+                input,
+              }
+            : { mode: "offline", invitation, input },
+        options,
+        log: silentLog,
+      }).then(
+        () => {
+          throw new Error("the acceptance should have been refused");
+        },
+        (reason: unknown) => reason,
+      );
+      expect(raised).toBeInstanceOf(UsageError);
+      return sanitizeErrorForDisplay(raised)
+        .split("\n")
+        .find((line) => line.startsWith("To fix: "));
+    } finally {
+      fs.rmSync(input, { force: true });
+    }
+  }
+
+  function tokenOver(
+    fields: Array<{ name: string; type: string }>,
+  ): InvitationToken {
+    const base = sampleToken(FUTURE());
+    return {
+      ...base,
+      linkageTerms: {
+        ...base.linkageTerms,
+        linkageFields: fields as LinkageTerms["linkageFields"],
+        linkageKeys: [
+          {
+            name: "every field",
+            elements: fields.map(({ name }) => ({ field: name })),
+          },
+        ],
+      },
+    };
+  }
+
+  test("validateAccept: the online route's first step is to accept again, keeping the other options", async () => {
+    const options = testOptions();
+    expect(
+      await refusedRemedy(
+        tokenOver([
+          { name: "last_name", type: "last_name" },
+          { name: "member_number", type: "other_id" },
+        ]),
+        ["last_name", "member_number"],
+        "online",
+        options,
+      ),
+    ).toBe(
+      "To fix: accept again without the URL or the input file, keeping your " +
+        "other options. Add a metadata block to " +
+        `${options.configFile} that lists every column the exchange uses, ` +
+        "each with its type, role, and is_payload, and gives the column " +
+        "that holds member_number type: other_id and role: linkage. Then " +
+        "run 'alcove exchange'. Or ask your partner for an invitation with " +
+        "different linkage terms.",
+    );
+  });
+
+  test("validateAccept: a shortfall of both kinds keeps the CSV step beside the route", async () => {
+    const options = testOptions();
+    expect(
+      await refusedRemedy(
+        tokenOver([
+          { name: "last_name", type: "last_name" },
+          { name: "member_number", type: "other_id" },
+        ]),
+        ["notes"],
+        "offline",
+        options,
+      ),
+    ).toBe(
+      "To fix: accept without the input file. Add a metadata block to " +
+        `${options.configFile} that lists every column the exchange uses, ` +
+        "each with its type, role, and is_payload, and gives the column " +
+        "that holds member_number type: other_id and role: linkage. Provide " +
+        "a CSV that covers the other required field types. Then run " +
+        "'alcove exchange'. Or ask your partner for an invitation with " +
+        "different linkage terms.",
+    );
   });
 });
 

@@ -78,27 +78,48 @@ export interface DeclareTypeRoute {
   nextStep?: string;
 }
 
+/** A linkage field whose column needs a type only a `metadata` block gives. */
+interface FieldNeedingDeclaredType {
+  name: string;
+  type: string;
+}
+
+/** The step for a key whose other required fields a CSV can still cover. */
+const COVER_OTHER_REQUIRED_FIELD_TYPES =
+  "Provide a CSV that covers the other required field types.";
+
 /**
- * The remedy for keys that need `types`, which only a `metadata` block gives a
- * column: add the block where `metadataDeclared` is false, since inference
+ * The remedy for keys over `fields`, whose types only a `metadata` block gives
+ * a column: add the block where `metadataDeclared` is false, since inference
  * runs only without one and then needs every column listed, else type the
- * column in it.
+ * columns in it. Each column is named by the field it holds, so no one column
+ * is implied to serve several fields. `alsoCoverWithCsv` adds the step for
+ * required fields of other types, which a CSV covers.
  */
 function declareTypeSteps(
   route: DeclareTypeRoute,
-  types: ReadonlyArray<string>,
+  fields: ReadonlyArray<FieldNeedingDeclaredType>,
   metadataDeclared: boolean,
+  alsoCoverWithCsv: boolean,
 ): string[] {
   const configuration = route.configPath ?? "the configuration";
-  const typed = `type: ${types.join(" or ")} and role: linkage`;
+  const holders = fields.map(
+    ({ name, type }) =>
+      `the column that holds ${redactPrivateKeyMaterial(name)} type: ${type} and role: linkage`,
+  );
+  const typed =
+    holders.length === 1
+      ? holders[0]!
+      : `${holders.slice(0, -1).join("; ")}; and ${holders[holders.length - 1]!}`;
   const edit = metadataDeclared
-    ? `Give the column the key reads ${typed} in the metadata block of ${configuration}.`
+    ? `Give ${typed} in the metadata block of ${configuration}.`
     : `Add a metadata block to ${configuration} that lists every column the ` +
       "exchange uses, each with its type, role, and is_payload, and gives " +
-      `the column the key reads ${typed}.`;
+      `${typed}.`;
   return [
     ...(route.firstStep !== undefined ? [route.firstStep] : []),
     edit,
+    ...(alsoCoverWithCsv ? [COVER_OTHER_REQUIRED_FIELD_TYPES] : []),
     ...(route.nextStep !== undefined ? [route.nextStep] : []),
   ];
 }
@@ -250,20 +271,26 @@ export function checkLinkageSatisfiability(
 
   // A missing column is fixed in the CSV, unless its type is one only a
   // metadata block gives, and a dead key only in the terms.
-  const typesOnlyMetadataGives = [
-    ...new Set(
-      verdict.unsatisfiedFieldColumns
-        .filter(
-          ({ field, column }) =>
-            column === undefined &&
-            blockingFieldNames.has(field.name) &&
-            SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type),
+  const columnlessBlockingFields = verdict.unsatisfiedFieldColumns.filter(
+    ({ field, column }) =>
+      column === undefined && blockingFieldNames.has(field.name),
+  );
+  const fieldsNeedingDeclaredType: FieldNeedingDeclaredType[] = [
+    ...new Map(
+      columnlessBlockingFields
+        .filter(({ field }) =>
+          SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type),
         )
-        .map(({ field }) => field.type),
-    ),
+        .map(({ field }) => [field.name, field] as const),
+    ).values(),
   ];
+  const inferableFieldsStillMissing = columnlessBlockingFields.some(
+    ({ field }) => !SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type),
+  );
   const route =
-    typesOnlyMetadataGives.length > 0 ? messaging.declareTypeRoute : undefined;
+    fieldsNeedingDeclaredType.length > 0
+      ? messaging.declareTypeRoute
+      : undefined;
   const deadKeyRemedy = "correct the cleaning steps those keys declare";
   const remedies: string[] = [];
   if (verdict.unsatisfiableKeys.length > 0)
@@ -277,8 +304,9 @@ export function checkLinkageSatisfiability(
           [
             ...declareTypeSteps(
               route,
-              typesOnlyMetadataGives,
+              fieldsNeedingDeclaredType,
               metadata !== undefined,
+              inferableFieldsStillMissing,
             ),
             ...(verdict.deadKeys.length > 0
               ? [`${asSentence(deadKeyRemedy)}.`]

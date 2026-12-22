@@ -264,8 +264,9 @@ describe("a key over a type no column name infers", () => {
     expect(remedyFor(exchangeSeat)).toBe(
       "To fix: add a metadata block to the configuration that lists every " +
         "column the exchange uses, each with its type, role, and is_payload, " +
-        "and gives the column the key reads type: other_id and role: linkage. " +
-        "Then run 'alcove exchange' again. Or re-establish the exchange.",
+        "and gives the column that holds member_number type: other_id and role: " +
+        "linkage. Then run 'alcove exchange' again. Or re-establish the " +
+        "exchange.",
     );
   });
 
@@ -283,15 +284,92 @@ describe("a key over a type no column name infers", () => {
         ],
       ),
     ).toBe(
-      "To fix: give the column the key reads type: other_id and role: " +
-        "linkage in the metadata block of alcove.yaml. Then generate the " +
-        "invitation again.",
+      "To fix: give the column that holds member_number type: other_id and " +
+        "role: linkage in the metadata block of alcove.yaml. Then generate " +
+        "the invitation again.",
     );
+  });
+
+  describe("with two fields needing a declared type", () => {
+    const twoFieldTerms: LinkageTerms = {
+      ...otherIdTerms,
+      linkageFields: [
+        { name: "member_number", type: "other_id" },
+        { name: "account_number", type: "other_id" },
+      ],
+      linkageKeys: [
+        {
+          name: "member + account",
+          elements: [{ field: "member_number" }, { field: "account_number" }],
+        },
+      ],
+    };
+    const twoFieldRemedy = (
+      seat: LinkagePreflightMessaging,
+      metadata?: Parameters<typeof checkLinkageSatisfiability>[4],
+    ): string | undefined => {
+      let thrown: unknown;
+      try {
+        checkLinkageSatisfiability(
+          ["dob"],
+          twoFieldTerms,
+          seat,
+          undefined,
+          metadata,
+        );
+      } catch (err) {
+        thrown = err;
+      }
+      return remedyOf(sanitizeErrorForDisplay(thrown).split("\ncaused by: "));
+    };
+
+    test("each column is named by its field, in a new metadata block", () => {
+      expect(twoFieldRemedy(exchangeSeat)).toBe(
+        "To fix: add a metadata block to the configuration that lists every " +
+          "column the exchange uses, each with its type, role, and " +
+          "is_payload, and gives the column that holds member_number type: " +
+          "other_id and role: linkage; and the column that holds " +
+          "account_number type: other_id and role: linkage. Then run " +
+          "'alcove exchange' again. Or re-establish the exchange.",
+      );
+    });
+
+    test("each column is named by its field, in a declared metadata block", () => {
+      expect(
+        twoFieldRemedy(
+          { ...mintMessaging, declareTypeRoute: { configPath: "alcove.yaml" } },
+          [
+            {
+              name: "dob",
+              type: "date_of_birth",
+              role: "linkage",
+              isPayload: false,
+            },
+          ],
+        ),
+      ).toBe(
+        "To fix: give the column that holds member_number type: other_id and " +
+          "role: linkage; and the column that holds account_number type: " +
+          "other_id and role: linkage in the metadata block of alcove.yaml. " +
+          "Then generate the invitation again.",
+      );
+    });
   });
 
   test("a seat with no route keeps the CSV advice", () => {
     expect(remedyFor(messaging)).toBe(
       `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
+    );
+  });
+
+  test("a missing column of a type a name infers, beside one that needs a declared type, keeps both steps", () => {
+    expect(remedyFor(exchangeSeat, undefined, ["other"])).toBe(
+      "To fix: add a metadata block to the configuration that lists every " +
+        "column the exchange uses, each with its type, role, and is_payload, " +
+        "and gives the column that holds member_number type: other_id and " +
+        "role: linkage. Provide a CSV that covers the other required field " +
+        "types. Then run 'alcove exchange' again. Or re-establish the " +
+        "exchange.",
     );
   });
 
