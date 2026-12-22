@@ -1362,7 +1362,7 @@ How each threshold is derived:
   from the instance's own `NetworkOut` history, at a 1-hour period.
 - **Shutoff.** 11 GB is $0.99 of traffic at $0.09 a GB, the price of data out
   to the internet in us-west-2 (AWS's pricing API, 2026-12-20). It is about
-  three and a half of the largest measured exchange, 3.2 GB
+  two and a half of the largest measured exchange, 4.5 GB
   ([webrtc-relay-deployment.md](../../docs/notes/webrtc-relay-deployment.md)).
   The one-hour alarm has the same amount. It is there for a server started
   from the AWS console while the one-day alarm is still in ALARM. It can also
