@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import type { Argv, Arguments } from "yargs";
+import { ZodError } from "zod";
 
 import {
   CHECK_OUTPUT_VERSION,
@@ -17,6 +18,7 @@ import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   failureCauseOf,
   isTurnProviderEntry,
+  keyFileRefusedAsNewer,
   normalizeFiledropPath,
   reasonTermsCannotStateIdentity,
   redactAndSanitizeForDisplay,
@@ -49,6 +51,7 @@ import {
   DEFAULT_KEY_FILE_HELP,
   defaultKeyFileFor,
   type KeyFile,
+  OVERSIZED_READ_CODES,
 } from "../keyFile";
 import { fileKeyStore } from "../keyStore";
 import {
@@ -183,7 +186,8 @@ async function nothingAt(checked: string): Promise<boolean> {
 /**
  * The problem with the file `named` names, if any. A missing file whose
  * folder is not there either is remedied by mounting that folder, and one
- * this process is refused access to by granting it. The path is opened and
+ * this process is refused access to by granting it. A link to a missing file
+ * is something other than a file. The path is opened and
  * closed with nothing read: on Windows `fs.access` does not read access lists,
  * so only opening a file shows a refusal. The open does not wait for a named
  * pipe's writer (`O_NONBLOCK`, absent on Windows).
@@ -219,6 +223,13 @@ async function fileProblem({
         ? problem(setting, "notAFile", file, changeSetting)
         : unreadable(err);
     }
+    if (
+      await fs.lstat(file).then(
+        () => true,
+        () => false,
+      )
+    )
+      return problem(setting, "notAFile", file, changeSetting);
     const folder = path.dirname(file);
     return problem(
       setting,
@@ -554,7 +565,10 @@ async function keyFileProblem(
   try {
     key = fileKeyStore(keyFile).startingContents();
   } catch (err) {
-    if (typeof errnoOf(err) !== "string")
+    if (err instanceof ZodError && keyFileRefusedAsNewer(err))
+      return found("keyFormatNewer", { kind: "updateAlcove" });
+    const code = errnoOf(err);
+    if (typeof code !== "string" || OVERSIZED_READ_CODES.has(code))
       return found("keyMalformed", newInvitation);
     return found(
       "fileUnreadable",
@@ -881,6 +895,9 @@ const CAUSE_TEXT: Readonly<Record<CheckCauseKind, (shown: string) => string>> =
       "linkage_terms.identity, so your partner would refuse it.",
     keyMalformed: (shown) =>
       `${shown} is not a key file this version of Alcove can read.`,
+    keyFormatNewer: (shown) =>
+      `The key file at ${shown} was written by a newer version of Alcove, ` +
+      "in a format this version cannot read.",
     keyExpired: (shown) => `The shared secret in ${shown} has expired.`,
     relayNotReached: (shown) =>
       `Nothing on this host reached the relay at ${shown}.`,
@@ -928,8 +945,10 @@ function replacesIdentity(remedy: CheckRemedy, cause: CheckCauseKind): boolean {
 
 /**
  * What a new invitation asks of the operator for a key file problem of
- * `cause`: a key file elsewhere is named with `--key-file`, and anything at
- * the path other than a missing file is removed before the invitation.
+ * `cause`: a key file elsewhere is named with `--key-file`, anything at the
+ * path other than a missing file is removed before the invitation, and for a
+ * missing file an invitation the partner already sent is used with
+ * `alcove exchange --invitation`.
  */
 function newInvitationText(cause: CheckCauseKind): string {
   const invitation =
@@ -937,10 +956,16 @@ function newInvitationText(cause: CheckCauseKind): string {
     "invite, and the other runs alcove accept with that invitation.";
   if (cause === "keyExpired")
     return `remove the expired key file and ${invitation}`;
+  if (cause === "fileMissing")
+    return (
+      "if your key file is elsewhere, name it with --key-file; if your " +
+      "partner sent you an invitation, run alcove exchange --invitation " +
+      "with it, which saves the key; otherwise " +
+      invitation
+    );
   return (
     "if your key file is elsewhere, name it with --key-file; otherwise " +
-    (cause === "fileMissing" ? "" : "remove what is at that path and ") +
-    invitation
+    `remove what is at that path and ${invitation}`
   );
 }
 

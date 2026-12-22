@@ -70,8 +70,9 @@ export type CheckRemedy =
  * (`identityFormatOlder`), its ML-DSA-87 key cannot sign here
  * (`identityKeyUnsupported`), or its certificate is bound to a name other than
  * `linkage_terms.identity` (`identityNameDiffers`). Or the key file does not
- * hold a key this version reads (`keyMalformed`), or its shared secret has
- * expired (`keyExpired`).
+ * hold a key this version reads (`keyMalformed`), a newer version of Alcove
+ * wrote it (`keyFormatNewer`), or its shared secret has expired
+ * (`keyExpired`).
  */
 export const CHECK_PATH_CAUSE_KINDS = [
   "fileMissing",
@@ -86,6 +87,7 @@ export const CHECK_PATH_CAUSE_KINDS = [
   "identityKeyUnsupported",
   "identityNameDiffers",
   "keyMalformed",
+  "keyFormatNewer",
   "keyExpired",
 ] as const;
 

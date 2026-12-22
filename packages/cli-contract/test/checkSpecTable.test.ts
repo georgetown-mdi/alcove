@@ -57,6 +57,7 @@ const CAUSE_MEMBERS: {
   identityKeyUnsupported: "path",
   identityNameDiffers: "path",
   keyMalformed: "path",
+  keyFormatNewer: "path",
   keyExpired: "path",
   relayNotReached: "url",
   relayNoAddress: "url",

@@ -122,10 +122,25 @@ describe("alcove check, the key file", () => {
     expect(await reportLines()).toEqual([
       `  key_store: There is no file at ${keyFile}.`,
       "    To fix, if your key file is elsewhere, name it with --key-file; " +
-        "otherwise make a new shared secret with your partner: one of you " +
-        "runs alcove invite, and the other runs alcove accept with that " +
-        "invitation.",
+        "if your partner sent you an invitation, run alcove exchange " +
+        "--invitation with it, which saves the key; otherwise make a new " +
+        "shared secret with your partner: one of you runs alcove invite, " +
+        "and the other runs alcove accept with that invitation.",
     ]);
+    expect((await reportLines())[1]).toContain("--invitation");
+  });
+
+  test("reports a link to a missing file as not a file, with removal in the remedy", async () => {
+    writeConfig();
+    fs.symlinkSync(path.join(dir, "gone.key"), keyFile);
+    expect(await problems()).toEqual([
+      {
+        setting: "key_store",
+        cause: { kind: "notAFile", path: keyFile },
+        remedy: { kind: "newInvitation" },
+      },
+    ]);
+    expect((await reportLines())[1]).toContain("remove what is at that path");
   });
 
   test("reports a missing key file whose folder is not there, with a mount remedy", async () => {
@@ -217,6 +232,53 @@ describe("alcove check, the key file", () => {
     expect((await reportLines())[0]).toBe(
       `  key_store: ${keyFile} is not a key file this version of Alcove can read.`,
     );
+  });
+
+  test("reports a key file a newer version wrote, with the update remedy and no removal", async () => {
+    writeConfig();
+    fs.writeFileSync(
+      keyFile,
+      JSON.stringify({ version: 99, sharedSecret: SECRET }),
+      { mode: 0o600 },
+    );
+    expect(await problems()).toEqual([
+      {
+        setting: "key_store",
+        cause: { kind: "keyFormatNewer", path: keyFile },
+        remedy: { kind: "updateAlcove" },
+      },
+    ]);
+    const lines = await reportLines();
+    expect(lines[0]).toBe(
+      `  key_store: The key file at ${keyFile} was written by a newer ` +
+        "version of Alcove, in a format this version cannot read.",
+    );
+    expect(lines.join("\n")).not.toContain("remove");
+  });
+
+  test("reports a key file too large to read as one that holds no key", async () => {
+    writeConfig();
+    saveKeyFile(keyFile, { sharedSecret: SECRET });
+    const read = fs.readFileSync;
+    vi.spyOn(fs, "readFileSync").mockImplementation(((
+      file: fs.PathOrFileDescriptor,
+      ...rest: unknown[]
+    ) => {
+      if (file === keyFile)
+        throw Object.assign(new Error("file too large"), {
+          code: "ERR_FS_FILE_TOO_LARGE",
+        });
+      return (read as (...a: unknown[]) => unknown)(file, ...rest);
+    }) as typeof fs.readFileSync);
+    expect(
+      (await configurationProblems(configFile, { keyFile })).problems,
+    ).toEqual([
+      {
+        setting: "key_store",
+        cause: { kind: "keyMalformed", path: keyFile },
+        remedy: { kind: "newInvitation" },
+      },
+    ]);
   });
 
   test("reports an expired key, which a run refuses, with a new invitation", async () => {
