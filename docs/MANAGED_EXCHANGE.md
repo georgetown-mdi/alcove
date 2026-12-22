@@ -461,7 +461,7 @@ Results kept in the browser:
   control, which removes the kept results and the notes about where results went
   without removing the exchange, results already in a folder, or the accounting
   of disclosures. Downloading them does not remove them.
-- **Are at most 200 MB**, the same cap as the input file. A larger result is not
+- **Are at most 200 MiB**, the same cap as the input file. A larger result is not
   kept at all, and the next visit states its size and what to do about the
   working folder, which takes a result of any size: choose one, grant it again,
   or check that it exists and has room.

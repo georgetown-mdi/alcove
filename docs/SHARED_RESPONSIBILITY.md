@@ -1,7 +1,7 @@
 ---
 title: "Alcove Deployment Model and Shared Responsibility"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-20"
+last_reviewed: "2026-12-22"
 ---
 
 # Deployment model and shared responsibility
@@ -12,7 +12,7 @@ It is not a certification, an attestation, or a contract. It describes how Alcov
 
 ## Alcove is not a hosted service
 
-The deploying agency runs the software and is the sole controller of the data it processes; the project is neither controller, processor, nor business associate for that data, and operates nothing on the agency's behalf. The single exception is the hosted deployment of the web application, bounded in [Hosted web application](#hosted-web-application) below. Nothing in either deployment asks an agency to register, checks a license, or reports usage, and the one update check is the web application's request to the site that served it for a new version of its own code ([PRIVACY.md](../PRIVACY.md#the-projects-role)).
+The deploying agency runs the software and is the sole controller of the data it processes; the project is neither controller, processor, nor business associate for that data, and operates nothing on the agency's behalf. The single exception is the hosted deployment of the web application, bounded in [Hosted web application](#hosted-web-application) below. Nothing in either deployment asks an agency to register, checks a license, or reports usage, and the one update check is the web application's request to the site that served it for a new version of its own code, and the open page of a recurring exchange's request to that site for one small static file, sending no data, every 15 seconds ([PRIVACY.md](../PRIVACY.md#the-projects-role); [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#what-works-with-no-network)).
 
 No personal data is collected, transmitted, or retained by the project on its own behalf. [PRIVACY.md](../PRIVACY.md) is the authority on that answer.
 

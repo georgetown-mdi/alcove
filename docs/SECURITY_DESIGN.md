@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-18"
+last_reviewed: "2026-12-22"
 ---
 
 # Alcove security
@@ -168,7 +168,7 @@ The hosted inviter keeps the encoded invitation in the tab's session storage whi
 
 - **What is kept.** The encoded invitation, with its secret, and this party's own settings for the run: its name, the file's name, column names and row count, and its cleaning and disclosure choices. For a run that signs a receipt, the fingerprint of the browser signing identity it signs with, never the key; a resume signs with that identity or, where this browser no longer holds it, does not start until the operator loads that identity's file, which is taken only where its certificate's fingerprint is the one kept. Nothing the partner sent, and no row of the file.
 - **When it is removed.** When the run completes or fails in a way the same invitation cannot retry, when the operator discards it or starts over, and when the invitation expires while the inviter screen is open. An invitation that expires after the operator has left that screen is removed the next time the app loads or the inviter screen opens. An expired invitation is never offered.
-- **Exposure.** Session storage is scoped to the origin and the tab. Two browser behaviors may extend it, neither verified against a real browser: a browser that restores closed tabs or sessions may write session storage to disk, and a duplicated tab may receive a copy of it.
+- **Exposure.** Session storage is scoped to the origin and the tab. Two browser behaviors may extend it. With session restore on, Chromium 156.0.8078.4 (under Playwright 1.64.1, on macOS arm64) wrote a test value in a tab's session storage to disk when the tab closed, unencrypted, in the profile's `Default/Session Storage/` folder, and the restored tab read it back, so the kept invitation and its secret can sit in the browser profile on disk. The test used a marker value, not an invitation. Not measured: a duplicated tab receiving a copy of session storage, and any other browser.
 
 A hosted inviter that creates an invitation from the sample data also notes, in the browser's local storage, a SHA-256 digest of the encoded invitation and its expiry, so the accept screen in another tab offers the sample partner file for that invitation alone. The note holds neither the invitation nor its secret, and is dropped after that expiry, the next time this browser records a sample invitation or looks one up on the hosted build.
 

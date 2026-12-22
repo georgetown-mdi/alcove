@@ -163,6 +163,8 @@ A count-only exchange runs every agreed key in order and counts each matched rec
 
 - `deduplicate: true`;
 - payload in either direction -- a non-empty `payload.send` or `payload.receive`, or [input metadata](#input-metadata) that would transmit a column (`is_payload: true` on a column whose `role` is not `ignored`);
+- a fan-out step in a party's own `standardization`, refused when that party prepares its data (stated below).
+
 The refusal happens where the terms are authored, where an invitation over them is created, and where a received invitation is parsed or accepted. It is never resolved by narrowing the document to the count-only shape or by running it as `psi`; the reasoning is in [PSI_C.md](spec/PSI_C.md#psi-c). None of this constrains `psi` terms.
 
 A `split_on` step in a party's own `standardization` is refused under `psi-c` when that party prepares its data, naming the step and the output it cleans: the terms do not state how many parts it adds to each record, so no width covers it. Remove that step, and to match on the parts, add it to the `transform` of the linkage key elements that read that field; or set the algorithm to `psi`.
@@ -1315,7 +1317,7 @@ The block is validated **strictly**, as the document's top level is: an unrecogn
 
 `alcove exchange` requires `shared_secret`: with no key file, the CLI aborts before any connection is attempted. Quick exchanges (the subcommand-less invocation) use no key file and rely on transport-layer authentication. The block itself is never required in a configuration file.
 
-**Provisioning the key file from an invitation.** A configuration downloaded from the web application, like every `alcove.yaml`, holds no shared secret: that is in the key file. An `alcove.yaml` holds a credential, such as an SFTP password, only where one was written into it as a value rather than as an [`@`-file reference](#file-references). Pass `--invitation CODE` to `alcove exchange` (the same invitation `alcove accept` takes) to write your key file from it and run the exchange in one command: the CLI validates the invitation (checksum, schema, and expiry), writes the key file with its shared secret and expiry, and then runs. Use the `@`-file form, `--invitation "@invitation.txt"`, to keep it out of shell history. A malformed or expired invitation fails before anything is written. `--invitation` is refused if a key file already exists at the key path, since the secret rotates after the first exchange; run without it, or re-invite. See [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md).
+**Provisioning the key file from an invitation.** A configuration downloaded from the web application, like every `alcove.yaml`, holds no shared secret: that is in the key file. An `alcove.yaml` holds a credential, such as an SFTP password, only where one was written into it as a value rather than as an [`@`-file reference](#file-references). Pass `--invitation CODE` to `alcove exchange` (the same invitation `alcove accept` takes) to write your key file from it and run the exchange in one command: the CLI validates the invitation (checksum, schema, and expiry), writes the key file with its shared secret and expiry, and then runs. Use the `@`-file form, `--invitation "@invitation.txt"`, to keep it out of shell history. A malformed or expired invitation fails before anything is written. `--invitation` is refused over a key file at the key path that holds a different key, since the secret rotates after the first exchange; run without it, or re-invite. A key file already holding the key this invitation provided is used as it is. See [EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md).
 
 **Rotation.** The shared secret rotates at the terms exchange that follows each successful authentication handshake, before the data exchange: both parties derive the replacement from the handshake's key agreement and a random value from each party, with no extra round trip, and save it one after the other ([The rotation at the terms exchange](spec/SHARED_SECRET_ROTATION.md#the-rotation-at-the-terms-exchange)). The CLI persists it; a library consumer of `runExchange` persists it through the `store` of its `rotation` option.
 
@@ -1495,7 +1497,7 @@ The sign-in methods:
 
 The block is validated strictly, as `authentication` and `signing` are. What a run does with it:
 
-- **A secret holding no version** (never written, or its latest version deleted) stops the run, exit 64, naming the secret. [`alcove exchange --invitation`](CLI.md#provisioning-the-key-file-from-an-invitation) writes its first version instead, and is refused while the secret holds a key, as it is over an existing key file; the refusal names `alcove accept`, which [takes a new invitation into the secret](CLI.md#taking-a-new-invitation-into-a-kept-configuration) in place.
+- **A secret holding no version** (never written, or its latest version deleted) stops the run, exit 64, naming the secret. [`alcove exchange --invitation`](CLI.md#provisioning-the-key-file-from-an-invitation) writes its first version instead, and is refused while the secret holds a different key, as it is over a different key in a key file; the refusal names `alcove accept`, which [takes a new invitation into the secret](CLI.md#taking-a-new-invitation-into-a-kept-configuration) in place.
 - **Every write is a check-and-set** naming the version the run read before it connected, or the one its own last write made. A secret that changed in between, because another copy of this exchange ran, refuses the write, and so does a secret that no longer holds the run's shared secret. The run reports that as a failed save of the rotated secret, exit 69, with the recovery in [Out-of-sync tokens](CLI.md#out-of-sync-tokens).
 - **A sign-in or read the server refuses** stops the run before it connects, exit 64, naming the server, the secret or the role. A server that cannot be reached exits 69. A Vault token that expires during the run is replaced: the run signs in again and repeats the refused request once.
 - **Nothing of the shared secret or of either token** reaches a log or an error message. An error message quotes Vault's own error text only where that text repeats nothing the run sent.
@@ -1879,7 +1881,7 @@ The syntax, the size limit, and the JavaScript differences are specified in [TRA
 
 | Function | Description | Parameters |
 |----------|-------------|------------|
-| `remove_non_ascii` | Remove all characters outside of the ASCII set, including emojii and symbols | - |
+| `remove_non_ascii` | Remove all characters outside of the ASCII set, including emoji and symbols | - |
 | `remove_punctuation` | Remove ASCII punctuation and symbols | - |
 | `remove_dashes` | Remove hyphens | - |
 | `replace_separators_with_spaces` | Replace hyphens, apostrophes, ampersands, slashes, and underscores with spaces, including the typographic apostrophes and dashes in the [punctuation map](spec/DEFAULT_STANDARDIZATION.md#punctuation-map) | - |

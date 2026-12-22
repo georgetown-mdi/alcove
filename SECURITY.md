@@ -1,7 +1,7 @@
 ---
 title: "Security Policy"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-13"
+last_reviewed: "2026-12-22"
 ---
 
 # Security Policy
@@ -59,7 +59,7 @@ We ask reporters to hold public disclosure until we have published the advisory 
 
 The following are in scope for this policy:
 
-- Cryptographic protocol implementation: P-256 ECDH key exchange, key derivation, secret rotation, key confirmation
+- Cryptographic protocol implementation: P-256 ECDH key exchange, ML-KEM-1024 key encapsulation where the runtime provides it, key derivation, secret rotation, key confirmation, AES-GCM encryption of the exchange's messages and files, and P-256 ECDSA and ML-DSA-87 receipt signing
 - Key file handling and credential exposure through configuration parsing
 - PSI protocol correctness: a result that leaks more than the agreed intersection
 - The PSI engine in `engine/`, the source of the vendored `@openmined/psi.js`: its C++ core and its WebAssembly and native addon bindings. No outside cryptographer has reviewed its P-384 masking. If the flaw is also in upstream [OpenMined/PSI](https://github.com/OpenMined/PSI), say so in the report; the engine does not track upstream, so its fix is made here
@@ -81,5 +81,7 @@ Alcove's security properties depend on several upstream cryptographic components
 | Dependency          | Role                                        | Upstream                                                            |
 | ------------------- | ------------------------------------------- | ------------------------------------------------------------------- |
 | `@openmined/psi.js` | PSI primitive (vendored WASM and native addon) | This repository (`engine/`), derived from [OpenMined/PSI](https://github.com/OpenMined/PSI); report here |
-| Web Crypto API      | P-256 ECDH keygen and key agreement, P-256 ECDSA receipt signing, SHA-256, HMAC-SHA-256, HKDF | Platform-provided; report to browser/runtime vendor    |
+| Web Crypto API      | P-256 ECDH keygen and key agreement, ML-KEM-1024 key encapsulation and ML-DSA-87 signing where the runtime provides them, P-256 ECDSA receipt signing, AES-GCM, SHA-256, HMAC-SHA-256, HKDF | Platform-provided; report to browser/runtime vendor    |
+| `ssh2` (CLI only) | The SSH transport of an SFTP exchange | [mscdex/ssh2](https://github.com/mscdex/ssh2) |
+| `@microsoft/dev-tunnels-ssh` (web app only) | The SSH client of the web app's SFTP exchanges, through an SFTP relay | [microsoft/dev-tunnels-ssh](https://github.com/microsoft/dev-tunnels-ssh) |
 | `werift` (CLI only) | WebRTC DTLS beneath the exchange's AEAD; its DTLS key exchange uses its own `@noble/curves`   | [shinyoshiaki/werift-webrtc](https://github.com/shinyoshiaki/werift-webrtc) |
