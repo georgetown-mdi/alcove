@@ -235,15 +235,16 @@ describe("a key over a type no column name infers", () => {
       },
     ],
   };
-  const exchangeSeat = {
-    ...messaging,
-    blockRemedy: "or re-establish the exchange.",
-    declareTypeRoute: { nextStep: "Then run 'alcove exchange' again." },
-  } satisfies LinkagePreflightMessaging;
+  const declareTypeSentence =
+    "no column name gives a column the type other_id, so declare the " +
+    "column's type in a metadata block of the exchange's configuration, " +
+    "which then lists every column the exchange uses. See " +
+    "https://github.com/georgetown-mdi/alcove/blob/main/docs/" +
+    "EXCHANGE_REFERENCE.md#input-metadata.";
   const remedyFor = (
     seat: LinkagePreflightMessaging,
+    columns: string[],
     metadata?: Parameters<typeof checkLinkageSatisfiability>[4],
-    columns = ["dob", "member_number"],
   ): string | undefined => {
     let thrown: unknown;
     try {
@@ -260,23 +261,30 @@ describe("a key over a type no column name infers", () => {
     return remedyOf(sanitizeErrorForDisplay(thrown).split("\ncaused by: "));
   };
 
-  test("with no metadata block, the route adds one listing every column", () => {
-    expect(remedyFor(exchangeSeat)).toBe(
-      "To fix: add a metadata block to the configuration that lists every " +
-        "column the exchange uses, each with its type, role, and is_payload, " +
-        "and gives the column that holds member_number type: other_id and role: " +
-        "linkage. Then run 'alcove exchange' again. Or re-establish the " +
-        "exchange.",
+  test("the remedy is the one sentence, then the seat's own closing", () => {
+    expect(remedyFor(messaging, ["dob"])).toBe(
+      `To fix: ${declareTypeSentence} Request a fresh invitation.`,
+    );
+    expect(remedyFor(mintMessaging, ["dob"])).toBe(
+      `To fix: ${declareTypeSentence} Then generate the invitation again.`,
     );
   });
 
-  test("with a metadata block, the route types the column in it, at the path named", () => {
+  test("a missing column of a type a name infers keeps the CSV advice after the sentence", () => {
+    expect(remedyFor(messaging, ["notes"])).toBe(
+      `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
+        `required field types, ${messaging.blockRemedy}`,
+    );
+  });
+
+  test("a field bound to a column the CSV lacks, beside one needing a declared type, keeps the CSV advice", () => {
     expect(
       remedyFor(
-        { ...mintMessaging, declareTypeRoute: { configPath: "alcove.yaml" } },
+        messaging,
+        ["member_number"],
         [
           {
-            name: "dob",
+            name: "DOB",
             type: "date_of_birth",
             role: "linkage",
             isPayload: false,
@@ -284,107 +292,27 @@ describe("a key over a type no column name infers", () => {
         ],
       ),
     ).toBe(
-      "To fix: give the column that holds member_number type: other_id and " +
-        "role: linkage in the metadata block of alcove.yaml. Then generate " +
-        "the invitation again.",
+      `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
+        `required field types, ${messaging.blockRemedy}`,
     );
   });
 
-  describe("with two fields needing a declared type", () => {
-    const twoFieldTerms: LinkageTerms = {
-      ...otherIdTerms,
-      linkageFields: [
-        { name: "member_number", type: "other_id" },
-        { name: "account_number", type: "other_id" },
-      ],
-      linkageKeys: [
-        {
-          name: "member + account",
-          elements: [{ field: "member_number" }, { field: "account_number" }],
-        },
-      ],
-    };
-    const twoFieldRemedy = (
-      seat: LinkagePreflightMessaging,
-      metadata?: Parameters<typeof checkLinkageSatisfiability>[4],
-    ): string | undefined => {
-      let thrown: unknown;
-      try {
-        checkLinkageSatisfiability(
-          ["dob"],
-          twoFieldTerms,
-          seat,
-          undefined,
-          metadata,
-        );
-      } catch (err) {
-        thrown = err;
-      }
-      return remedyOf(sanitizeErrorForDisplay(thrown).split("\ncaused by: "));
-    };
-
-    test("each column is named by its field, in a new metadata block", () => {
-      expect(twoFieldRemedy(exchangeSeat)).toBe(
-        "To fix: add a metadata block to the configuration that lists every " +
-          "column the exchange uses, each with its type, role, and " +
-          "is_payload, and gives the column that holds member_number type: " +
-          "other_id and role: linkage; and the column that holds " +
-          "account_number type: other_id and role: linkage. Then run " +
-          "'alcove exchange' again. Or re-establish the exchange.",
-      );
-    });
-
-    test("each column is named by its field, in a declared metadata block", () => {
-      expect(
-        twoFieldRemedy(
-          { ...mintMessaging, declareTypeRoute: { configPath: "alcove.yaml" } },
-          [
-            {
-              name: "dob",
-              type: "date_of_birth",
-              role: "linkage",
-              isPayload: false,
-            },
-          ],
-        ),
-      ).toBe(
-        "To fix: give the column that holds member_number type: other_id and " +
-          "role: linkage; and the column that holds account_number type: " +
-          "other_id and role: linkage in the metadata block of alcove.yaml. " +
-          "Then generate the invitation again.",
-      );
-    });
-  });
-
-  test("a seat with no route keeps the CSV advice", () => {
-    expect(remedyFor(messaging)).toBe(
-      `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
-    );
-  });
-
-  test("a missing column of a type a name infers, beside one that needs a declared type, keeps both steps", () => {
-    expect(remedyFor(exchangeSeat, undefined, ["other"])).toBe(
-      "To fix: add a metadata block to the configuration that lists every " +
-        "column the exchange uses, each with its type, role, and is_payload, " +
-        "and gives the column that holds member_number type: other_id and " +
-        "role: linkage. Provide a CSV that covers the other required field " +
-        "types. Then run 'alcove exchange' again. Or re-establish the " +
-        "exchange.",
-    );
-  });
-
-  test("a missing column of a type a name infers keeps the CSV advice on a seat with a route", () => {
+  test("a shortfall of inferable types only leaves the remedy as it was", () => {
     expect(
-      remedyFor(exchangeSeat, [
-        {
-          name: "member_number",
-          type: "other_id",
-          role: "linkage",
-          isPayload: false,
-        },
-      ]),
+      remedyFor(
+        messaging,
+        ["member_number"],
+        [
+          {
+            name: "member_number",
+            type: "other_id",
+            role: "linkage",
+            isPayload: false,
+          },
+        ],
+      ),
     ).toBe(
-      `To fix: provide a CSV that covers the required field types, ${exchangeSeat.blockRemedy}`,
+      `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
     );
   });
 });

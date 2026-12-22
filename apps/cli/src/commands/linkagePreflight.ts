@@ -18,6 +18,7 @@ import type {
   LinkageTerms,
   LinkageTermsStanding,
   Metadata,
+  SemanticType,
   Standardization,
 } from "@alcove/core";
 
@@ -56,73 +57,21 @@ export interface LinkagePreflightMessaging {
    * refusal already gives that same operator. Omitted on the seats whose terms
    * are a document someone authored. */
   keylessRemedyLead?: string;
-  /** The steps that give a column a type no column name infers, for a key
-   * that needs one: no CSV gives a column that type, so the CSV remedy is
-   * replaced. Omitted on a seat whose terms never declare such a key. */
-  declareTypeRoute?: DeclareTypeRoute;
 }
 
 /**
- * Where and when an operator declares a column's type in a `metadata` block
- * ({@link SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS}). Each step is a whole
- * sentence.
+ * The remedy for a key over a field whose type no column name gives a column
+ * ({@link SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS}): the same on every seat, since
+ * the type is declared in the exchange's configuration wherever the terms came
+ * from. The field names stand on the detail lines.
  */
-export interface DeclareTypeRoute {
-  /** The step before the edit, where the configuration is not yet written. */
-  firstStep?: string;
-  /** The configuration to edit, as the operator wrote its path. Omitted for
-   * the configuration this command runs, named as "the configuration". */
-  configPath?: string;
-  /** The step after the edit, where the seat's `blockRemedy` does not give
-   * it. */
-  nextStep?: string;
-}
-
-/** A linkage field whose column needs a type only a `metadata` block gives. */
-interface FieldNeedingDeclaredType {
-  name: string;
-  type: string;
-}
-
-/** The step for a key whose other required fields a CSV can still cover. */
-const COVER_OTHER_REQUIRED_FIELD_TYPES =
-  "Provide a CSV that covers the other required field types.";
-
-/**
- * The remedy for keys over `fields`, whose types only a `metadata` block gives
- * a column: add the block where `metadataDeclared` is false, since inference
- * runs only without one and then needs every column listed, else type the
- * columns in it. Each column is named by the field it holds, so no one column
- * is implied to serve several fields. `alsoCoverWithCsv` adds the step for
- * required fields of other types, which a CSV covers.
- */
-function declareTypeSteps(
-  route: DeclareTypeRoute,
-  fields: ReadonlyArray<FieldNeedingDeclaredType>,
-  metadataDeclared: boolean,
-  alsoCoverWithCsv: boolean,
-): string[] {
-  const configuration = route.configPath ?? "the configuration";
-  const holders = fields.map(
-    ({ name, type }) =>
-      `the column that holds ${redactPrivateKeyMaterial(name)} type: ${type} and role: linkage`,
-  );
-  const typed =
-    holders.length === 1
-      ? holders[0]!
-      : `${holders.slice(0, -1).join("; ")}; and ${holders[holders.length - 1]!}`;
-  const edit = metadataDeclared
-    ? `Give ${typed} in the metadata block of ${configuration}.`
-    : `Add a metadata block to ${configuration} that lists every column the ` +
-      "exchange uses, each with its type, role, and is_payload, and gives " +
-      `${typed}.`;
-  return [
-    ...(route.firstStep !== undefined ? [route.firstStep] : []),
-    edit,
-    ...(alsoCoverWithCsv ? [COVER_OTHER_REQUIRED_FIELD_TYPES] : []),
-    ...(route.nextStep !== undefined ? [route.nextStep] : []),
-  ];
-}
+const DECLARE_COLUMN_TYPE_REMEDY =
+  `No column name gives a column the type ${[
+    ...SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
+  ].join(" or ")}, so declare the column's type in a metadata block of the ` +
+  "exchange's configuration, which then lists every column the exchange " +
+  "uses. See " +
+  "https://github.com/georgetown-mdi/alcove/blob/main/docs/EXCHANGE_REFERENCE.md#input-metadata.";
 
 /** `clause` as the start of a sentence. */
 function asSentence(clause: string): string {
@@ -271,49 +220,36 @@ export function checkLinkageSatisfiability(
 
   // A missing column is fixed in the CSV, unless its type is one only a
   // metadata block gives, and a dead key only in the terms.
-  const columnlessBlockingFields = verdict.unsatisfiedFieldColumns.filter(
-    ({ field, column }) =>
-      column === undefined && blockingFieldNames.has(field.name),
+  const needsDeclaredType = (field: { type: SemanticType }, column?: string) =>
+    column === undefined &&
+    SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type);
+  const blockingUnsatisfied = verdict.unsatisfiedFieldColumns.filter(
+    ({ field }) => blockingFieldNames.has(field.name),
   );
-  const fieldsNeedingDeclaredType: FieldNeedingDeclaredType[] = [
-    ...new Map(
-      columnlessBlockingFields
-        .filter(({ field }) =>
-          SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type),
-        )
-        .map(({ field }) => [field.name, field] as const),
-    ).values(),
-  ];
-  const inferableFieldsStillMissing = columnlessBlockingFields.some(
-    ({ field }) => !SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type),
+  const declareType = blockingUnsatisfied.some(({ field, column }) =>
+    needsDeclaredType(field, column),
   );
-  const route =
-    fieldsNeedingDeclaredType.length > 0
-      ? messaging.declareTypeRoute
-      : undefined;
+  const csvStillCovers = blockingUnsatisfied.some(
+    ({ field, column }) => !needsDeclaredType(field, column),
+  );
   const deadKeyRemedy = "correct the cleaning steps those keys declare";
   const remedies: string[] = [];
-  if (verdict.unsatisfiableKeys.length > 0)
+  if (verdict.unsatisfiableKeys.length > 0 && (!declareType || csvStillCovers))
     remedies.push(COVER_REQUIRED_FIELD_TYPES);
   if (verdict.deadKeys.length > 0) remedies.push(deadKeyRemedy);
-  const remedyLine =
-    route === undefined
-      ? `To fix: ${remedies.join(" and ")}, ${messaging.blockRemedy}`
-      : "To fix: " +
-        asClause(
-          [
-            ...declareTypeSteps(
-              route,
-              fieldsNeedingDeclaredType,
-              metadata !== undefined,
-              inferableFieldsStillMissing,
-            ),
-            ...(verdict.deadKeys.length > 0
-              ? [`${asSentence(deadKeyRemedy)}.`]
-              : []),
-            asSentence(messaging.blockRemedy),
-          ].join(" "),
-        );
+  const remedyLine = declareType
+    ? "To fix: " +
+      asClause(
+        [
+          DECLARE_COLUMN_TYPE_REMEDY,
+          asSentence(
+            remedies.length > 0
+              ? `${remedies.join(" and ")}, ${messaging.blockRemedy}`
+              : messaging.blockRemedy,
+          ),
+        ].join(" "),
+      )
+    : `To fix: ${remedies.join(" and ")}, ${messaging.blockRemedy}`;
 
   const lines = [
     `this CSV cannot satisfy every linkage key the ${messaging.source} ` +
