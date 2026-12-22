@@ -302,7 +302,7 @@ An entry planted there as a **symlink**, if the transport followed it, would red
 A followed read could pull a local file (a credential, an unrelated document) into the read path, and -- the sharper impact -- a followed write could truncate or clobber a local file outside the rendezvous directory with exchange bytes.
 The directory's contents are partner-supplied but the surrounding local filesystem is the trusted operator's, so this is a partner-reachable path-redirection vector distinct in kind from the memory bounds above and the liveness bounds in [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md) (a confidentiality/integrity break, not a resource exhaustion).
 
-The local-filesystem adapter refuses it at the open: every rendezvous read/write primitive -- `get()`, `put()`, and `createExclusive()` -- opens its target through `openNoFollow` (`localFSClient.ts`), which adds `O_NOFOLLOW` to the open flags, so an open whose final path component is a symlink is refused (POSIX `ELOOP`) rather than resolved to the link target.
+The local-filesystem adapter refuses it at the open: every rendezvous read/write primitive -- `get()`, `put()`, `createExclusive()`, and `rename()` -- either opens its target through `openNoFollow` (`localFSClient.ts`), which adds `O_NOFOLLOW` to the open flags, so an open whose final path component is a symlink is refused (POSIX `ELOOP`) rather than resolved to the link target, or, for `rename()`, replaces an entry at its destination without following it.
 This mirrors the `O_NOFOLLOW` temp-file discipline the credential and result writers use (see [CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#posix-write-discipline)).
 `O_NOFOLLOW` is absent on Windows, where it drops from the open mask and leaves the open otherwise unchanged.
 It refuses only a symlinked final *entry*, not an intermediate directory component, so a legitimately symlinked share root or mount point is still traversed and a rendezvous directory that is itself a mounted symlink is unaffected.
@@ -310,7 +310,8 @@ It refuses only a symlinked final *entry*, not an intermediate directory compone
 The critical control on the read path is not `O_NOFOLLOW` but the directory listing's own symlink filter.
 `list()` enumerates through `fs.opendir` and retains only `Dirent.isFile()` entries (see [Directory-listing bound](#directory-listing-bound) above), so a symlink is dropped before its name is ever handed to `get()`, and every `get()` call site -- the poll loop's message reads and the rendezvous gate's hello read alike -- reads only a name the listing reported.
 `O_NOFOLLOW` is the primitive-level safety check there, for a symlink swapped in at a name the listing already committed as a regular file, a time-of-check/time-of-use race the filter alone cannot close.
-On the write path there is no such filter: `put()` and `createExclusive()` destinations are built from authenticated protocol state at predictable rendezvous names, never from a listing, so `O_NOFOLLOW` is the *primary* defense against a symlink pre-planted at one of those names, not a safety check.
+On the write path there is no such filter: `put()`, `createExclusive()`, and `rename()` destinations are built from authenticated protocol state at predictable rendezvous names, never from a listing.
+In the default mode a final name is reached by a rename, which replaces an entry planted there without following it, so `O_NOFOLLOW` is the *primary* defense against a symlink pre-planted at a predictable name only for the lock and under writing without renaming, not a safety check.
 `createExclusive()` additionally opens with `O_EXCL`, which already refuses any pre-existing entry -- a planted symlink included -- so its `O_NOFOLLOW` is redundant defense in depth on the same open.
 A whole-file `put()` (flag `w`, the default) opens its destination without `O_TRUNC` and `fstat`s the handle: when the regular file there has more than one link, the handle is closed, the name unlinked, and a new file created at it with `O_EXCL` and `O_NOFOLLOW`, so the write replaces the name and leaves the file its other links name unchanged; otherwise the file is truncated through the open handle.
 
@@ -318,7 +319,7 @@ Every exchange file is a regular file, and `openNoFollow` holds its opens to tha
 Each open also passes `O_NONBLOCK`, which is absent on Windows and has no effect on a regular file.
 After the open, `openNoFollow` `fstat`s the handle, and when the handle is not a regular file it closes the handle and refuses with a `UsageError`.
 The read path therefore applies the listing's `isFile()` filter a second time on the handle it actually reads.
-The lock joiner's `<id>-joining-<bytes>.json` sentinel is written temp-then-rename, the same as the hello (see [FILE_SYNC.md](FILE_SYNC.md)).
+The lock joiner's `<id>-joining-<bytes>.json` sentinel is written temp-then-rename, the same as the hello (see [FILE_SYNC.md](FILE_SYNC.md)), unless writing without renaming, where it is put at its name directly, through the same `O_NOFOLLOW` open as any `put()`.
 
 The control is scoped to the local-filesystem adapter.
 The SFTP adapter resolves every path on the server, where the server admin is already the in-scope adversary with full control of the files it serves (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#threat-model)), so a server-side symlink grants no capability the threat model does not already cede.

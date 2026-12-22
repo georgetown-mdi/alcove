@@ -1032,6 +1032,22 @@ describe("symlink refusal in the rendezvous directory", () => {
   );
 
   test.skipIf(process.platform === "win32")(
+    "a default-mode write reaches a final name by rename, replacing a planted symlink and leaving its target unchanged",
+    async () => {
+      const target = path.join(dir, "rename-target.txt");
+      await fs.writeFile(target, "original");
+      const finalPath = path.join(dir, "final-name.json");
+      await fs.symlink(target, finalPath);
+      const tempPath = path.join(dir, "temp-0.tmp");
+      await client.put(Buffer.from("written"), tempPath);
+      await client.rename(tempPath, finalPath);
+      expect((await fs.lstat(finalPath)).isFile()).toBe(true);
+      expect(await fs.readFile(finalPath, "utf8")).toBe("written");
+      expect(await fs.readFile(target, "utf8")).toBe("original");
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
     "createExclusive refuses a symlink pre-planted at the target",
     async () => {
       const target = path.join(dir, "excl-target.txt");
