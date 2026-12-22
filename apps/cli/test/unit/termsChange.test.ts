@@ -256,6 +256,9 @@ describe("an unattended run", () => {
       kind: "terms-change-not-taken",
       reason: "unattended",
     });
+    expect(
+      renderFailureForOperator(error).split("alcove terms apply"),
+    ).toHaveLength(2);
     expect(renderFailureForOperator(error).split("\n")).toEqual([
       "This run is not attended (no terminal on stdin), so it did not take " +
         "on your partner's changed linkage terms, wrote them beside the " +

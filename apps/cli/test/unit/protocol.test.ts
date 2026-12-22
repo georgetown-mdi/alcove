@@ -560,6 +560,7 @@ import {
   BOTH_SWEPT_GUIDANCE,
   configAppearedLateStepShown,
   markConfigAppearedLate,
+  markTermsApplyCommand,
 } from "../../src/failureRemedy";
 import { captureProcessExit, recordProcessExit } from "../exitCapture";
 import { fileKeyStore } from "../../src/keyStore";
@@ -7689,6 +7690,95 @@ test("runProtocol sanitizes a hostile cause chain in the signal in-flight log", 
     expect(inFlight).toBeDefined();
     expect(inFlight).toContain("\\x1b[31mEVIL\\x0aFAKE.json");
     expect(inFlight).not.toContain("\x1b");
+  } finally {
+    exitSpy.mockRestore();
+  }
+}, 20_000);
+
+test("runProtocol states the command that applies a terms proposal in the signal in-flight log", async () => {
+  const exitSpy = recordProcessExit();
+
+  let rejectA!: (err: Error) => void;
+  let rejectB!: (err: Error) => void;
+  vi.mocked(runExchange)
+    .mockImplementationOnce(
+      () =>
+        new Promise<never>((_, reject) => {
+          rejectA = reject;
+        }),
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise<never>((_, reject) => {
+          rejectB = reject;
+        }),
+    );
+
+  const pA = runProtocol({
+    connection: {
+      channel: "filedrop",
+      path: dropDir,
+      options: TWO_PARTY_OPTIONS,
+    },
+    auth: null,
+    prepared: minimalPrepared,
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test-a",
+  });
+  const pB = runProtocol({
+    connection: {
+      channel: "filedrop",
+      path: dropDir,
+      options: TWO_PARTY_OPTIONS,
+    },
+    auth: null,
+    prepared: minimalPrepared,
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test-b",
+  });
+
+  try {
+    await vi.waitFor(
+      () =>
+        expect(vi.mocked(runExchange).mock.calls.length).toBeGreaterThanOrEqual(
+          2,
+        ),
+      { timeout: 10_000 },
+    );
+    process.emit("SIGINT");
+    await awaitSignalExits(exitSpy, 130, 2);
+
+    const command =
+      "alcove terms apply --config-file b.yaml --key-file b.key @b.proposed-terms";
+    const cause = {
+      kind: "terms-change-not-taken",
+      reason: "unattended",
+    } as const;
+    rejectA(
+      markTermsApplyCommand(
+        markFailureCause(
+          new OperatorConfigError(failureCauseSentence(cause)),
+          cause,
+        ),
+        command,
+      ),
+    );
+    rejectB(new Error("synthetic transport failure"));
+
+    await Promise.allSettled([pA, pB]);
+
+    expect(
+      mockState.errors.filter((m) =>
+        m.startsWith("error in flight when SIGINT arrived"),
+      ),
+    ).toContain(
+      "error in flight when SIGINT arrived: " +
+        `${failureCauseSentence(cause)}\n` +
+        "To fix, review and apply them, then run the exchange again:\n" +
+        `  ${command}`,
+    );
   } finally {
     exitSpy.mockRestore();
   }
