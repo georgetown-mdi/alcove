@@ -1133,6 +1133,31 @@ describe("the main thread's heap, from this party's distinct values", () => {
     expect(statesItsOwnNextStep(refusal)).toBe(true);
   });
 
+  it("states the heap figure its remedy names as a fact of the cause, never under the ceiling", () => {
+    const causeOf = (distinctValues: number, heapLimitBytes: number) => {
+      try {
+        checkSinglePassOwnValuesHeap({
+          distinctValues,
+          allowShortfall: false,
+          onShortfallWarning: () => undefined,
+          heapLimitBytes,
+        });
+      } catch (err) {
+        return failureCauseOf(err);
+      }
+      return undefined;
+    };
+    expect(causeOf(2_000_000, 300_000_000)).toMatchObject({
+      check: "own-values-heap",
+      suggestedHeapMiB: PSI_HEAP_CEILING_MIB,
+    });
+    const huge = 1_000_000_000;
+    expect(causeOf(huge, 300_000_000)).toMatchObject({
+      check: "own-values-heap",
+      suggestedHeapMiB: Math.ceil(singlePassMainHeapNeedBytes(huge) / 2 ** 20),
+    });
+  });
+
   it("warns instead under --allow-memory-shortfall", () => {
     const { run, warnings } = check(300_000_000, true);
     expect(run).not.toThrow();

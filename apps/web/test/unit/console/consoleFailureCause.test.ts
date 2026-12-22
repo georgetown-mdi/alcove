@@ -319,6 +319,7 @@ const SAMPLES: {
       distinctValues: 2_000_000,
       needBytes: 30_000_000_000,
       heapLimitBytes: 20_001_587_200,
+      suggestedHeapMiB: 28_611,
     },
     {
       kind: "memory-shortfall",
@@ -517,6 +518,23 @@ describe("a console run that failed on a catalog cause", () => {
       expect(consoleFailureForCause(cause)?.message).not.toContain(
         "--allow-memory-shortfall",
       );
+  });
+
+  test("the heap remedy names the heap figure the cause states, with none of its own", () => {
+    const remedy = (cause: FailureCause) =>
+      consoleFailureForCause(cause)?.message;
+    const belowCeiling = {
+      kind: "memory-shortfall",
+      check: "own-values-heap",
+      distinctValues: 2_000_000,
+      needBytes: 390_000_000,
+      heapLimitBytes: 268_435_456,
+      suggestedHeapMiB: 20_000,
+    } as const satisfies FailureCause;
+    expect(remedy(belowCeiling)).toContain("--max-old-space-size=20000 ");
+    expect(remedy({ ...belowCeiling, suggestedHeapMiB: 30_000 })).toContain(
+      "--max-old-space-size=30000 ",
+    );
   });
 
   test("a last message the partner did not confirm takes no console remedy", () => {

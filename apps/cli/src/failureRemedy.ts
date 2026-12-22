@@ -56,7 +56,6 @@ import {
   newSetupRemedy,
   type KeyStoreKind,
 } from "./keyStoreWords";
-import { suggestedHeapMiB } from "./psiMemoryBudget";
 
 /**
  * Which flag bounds this run's wait for the partner: `--accept-timeout` for an
@@ -262,7 +261,7 @@ const memoryShortfall = (
     case "own-values-heap":
       return (
         "Set NODE_OPTIONS=--max-old-space-size=" +
-        `${suggestedHeapMiB(cause.needBytes)} in the environment and run the ` +
+        `${cause.suggestedHeapMiB} in the environment and run the ` +
         `exchange again, ${OR_OVERRIDE}`
       );
     case "partner-message":

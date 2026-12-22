@@ -105,6 +105,7 @@ function memoryShortfallFields(
         distinctValues: toStreamCount(cause.distinctValues),
         needBytes: toStreamCount(cause.needBytes),
         heapLimitBytes: toStreamCount(cause.heapLimitBytes),
+        suggestedHeapMiB: toStreamCount(cause.suggestedHeapMiB),
       };
     case "partner-message":
       return {

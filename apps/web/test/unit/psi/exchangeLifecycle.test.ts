@@ -526,15 +526,15 @@ describe("runExchangeLifecycle", () => {
 
   test("each unconfirmed notice is core's sentence with this app's remedy", () => {
     expect(FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_WARNING).toBe(
-      "Your partner did not confirm receiving this side's last message " +
+      "Your partner did not confirm receiving your last message " +
         "before the wait for them ran out, so their exchange may have ended " +
         "without it. Your own results are complete. Check with your partner " +
         "that their exchange finished before either of you relies on their " +
         "copy.",
     );
     expect(FINAL_FRAME_UNCONFIRMED_LINK_LOST_WARNING).toBe(
-      "The connection closed before your partner confirmed receiving this " +
-        "side's last message, so they may or may not have received it. Your " +
+      "The connection closed before your partner confirmed receiving your " +
+        "last message, so they may or may not have received it. Your " +
         "own results are complete. Check with your partner that their " +
         "exchange finished before either of you relies on their copy.",
     );

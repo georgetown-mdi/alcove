@@ -497,6 +497,7 @@ const SAMPLES: {
       distinctValues: 2_000_000,
       needBytes: 390_000_000,
       heapLimitBytes: 268_435_456,
+      suggestedHeapMiB: 4096,
     },
     {
       kind: "memory-shortfall",
@@ -903,8 +904,8 @@ describe("the failure-cause catalog", () => {
         failureCauseSentence(cause),
       ),
     ).toEqual([
-      "Your partner did not confirm receiving this side's last message before the wait for them ran out, so their exchange may have ended without it.",
-      "The connection closed before your partner confirmed receiving this side's last message, so they may or may not have received it.",
+      "Your partner did not confirm receiving your last message before the wait for them ran out, so their exchange may have ended without it.",
+      "The connection closed before your partner confirmed receiving your last message, so they may or may not have received it.",
     ]);
   });
 
@@ -1157,6 +1158,25 @@ describe("failureCauseFromUntrusted", () => {
         extra: { nested: true },
       }),
     ).toEqual({ kind: "partner-never-arrived", channel: "filedrop" });
+  });
+
+  test("keeps a suggested heap on a heap shortfall only", () => {
+    expect(
+      failureCauseFromUntrusted({
+        kind: "memory-shortfall",
+        check: "partner-message",
+        messageBytes: 52_428_800,
+        needBytes: 3_000_000_000,
+        availableBytes: 1_000_000_000,
+        suggestedHeapMiB: 4096,
+      }),
+    ).toEqual({
+      kind: "memory-shortfall",
+      check: "partner-message",
+      messageBytes: 52_428_800,
+      needBytes: 3_000_000_000,
+      availableBytes: 1_000_000_000,
+    });
   });
 
   test("rebuilds an uncounted set-size cause from its stage and limit alone", () => {
@@ -1892,6 +1912,49 @@ describe("failureCauseFromUntrusted", () => {
         taskBytes: 2_652_000_000,
         ownMaskingBytes: 300_000_000,
         availableBytes: 2_000_000_000,
+      },
+    ],
+    [
+      "a heap shortfall with no suggested heap",
+      {
+        kind: "memory-shortfall",
+        check: "own-values-heap",
+        distinctValues: 2_000_000,
+        needBytes: 390_000_000,
+        heapLimitBytes: 268_435_456,
+      },
+    ],
+    [
+      "a heap shortfall whose suggested heap is zero",
+      {
+        kind: "memory-shortfall",
+        check: "own-values-heap",
+        distinctValues: 2_000_000,
+        needBytes: 390_000_000,
+        heapLimitBytes: 268_435_456,
+        suggestedHeapMiB: 0,
+      },
+    ],
+    [
+      "a heap shortfall whose suggested heap is fractional",
+      {
+        kind: "memory-shortfall",
+        check: "own-values-heap",
+        distinctValues: 2_000_000,
+        needBytes: 390_000_000,
+        heapLimitBytes: 268_435_456,
+        suggestedHeapMiB: 4096.5,
+      },
+    ],
+    [
+      "a heap shortfall whose suggested heap is text",
+      {
+        kind: "memory-shortfall",
+        check: "own-values-heap",
+        distinctValues: 2_000_000,
+        needBytes: 390_000_000,
+        heapLimitBytes: 268_435_456,
+        suggestedHeapMiB: "4096",
       },
     ],
     [

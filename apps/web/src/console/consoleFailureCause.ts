@@ -185,7 +185,7 @@ const consoleMemoryShortfall = (
         title: MEMORY_SHORTFALL_TITLE,
         remedy:
           "Restart the console with a larger heap limit, by adding --env " +
-          `NODE_OPTIONS=--max-old-space-size=${Math.ceil(cause.needBytes / 2 ** 20)} ` +
+          `NODE_OPTIONS=--max-old-space-size=${cause.suggestedHeapMiB} ` +
           "to your docker run command, then try again.",
       };
     case "partner-message":

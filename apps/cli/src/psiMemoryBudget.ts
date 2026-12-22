@@ -565,6 +565,7 @@ export function checkSinglePassOwnValuesHeap(params: {
     distinctValues: params.distinctValues,
     needBytes,
     heapLimitBytes: limit,
+    suggestedHeapMiB: suggestedHeapMiB(needBytes),
   });
   if (!params.allowShortfall) throw memoryShortfallStatingItsStep(cause);
   params.onShortfallWarning(memoryShortfallOverrideWarning(cause));

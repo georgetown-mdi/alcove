@@ -473,7 +473,8 @@ export const SINGLE_PASS_MEMORY_TASKS = [
  *   set a single-pass party, taking `taskBytes`, plus `ownMaskingBytes` where
  *   this party's own masked values add to it;
  * - `own-values-heap`: matching this party's `distinctValues` in a
- *   single-pass link, against this process's `heapLimitBytes`;
+ *   single-pass link, against this process's `heapLimitBytes`, with the
+ *   `--max-old-space-size` in MiB the remedy names as `suggestedHeapMiB`;
  * - `partner-message`: processing a partner message of `messageBytes`.
  *
  * `needBytes` is what the check needs, `availableBytes` what the process has,
@@ -507,6 +508,7 @@ export type MemoryShortfallFailure =
       readonly distinctValues: number;
       readonly needBytes: number;
       readonly heapLimitBytes: number;
+      readonly suggestedHeapMiB: number;
     }
   | {
       readonly check: "partner-message";
@@ -1072,15 +1074,18 @@ function memoryShortfallFromUntrusted(
         : undefined;
     }
     case "own-values-heap": {
-      const { distinctValues, heapLimitBytes } = fields;
+      const { distinctValues, heapLimitBytes, suggestedHeapMiB } = fields;
       return isWholeNumber(distinctValues) &&
         isWholeNumber(needBytes) &&
-        isWholeNumber(heapLimitBytes)
+        isWholeNumber(heapLimitBytes) &&
+        isWholeNumber(suggestedHeapMiB) &&
+        suggestedHeapMiB > 0
         ? {
             check: "own-values-heap",
             distinctValues,
             needBytes,
             heapLimitBytes,
+            suggestedHeapMiB,
           }
         : undefined;
     }
@@ -2019,11 +2024,11 @@ const SENTENCES: {
   "memory-shortfall": memoryShortfallSentence,
   "final-message-unconfirmed": ({ ending }) =>
     ending === "wait-expired"
-      ? "Your partner did not confirm receiving this side's last message " +
+      ? "Your partner did not confirm receiving your last message " +
         "before the wait for them ran out, so their exchange may have ended " +
         "without it."
-      : "The connection closed before your partner confirmed receiving this " +
-        "side's last message, so they may or may not have received it.",
+      : "The connection closed before your partner confirmed receiving your " +
+        "last message, so they may or may not have received it.",
 };
 
 /**

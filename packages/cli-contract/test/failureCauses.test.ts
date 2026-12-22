@@ -478,6 +478,7 @@ describe("the stream field", () => {
         distinctValues: 2_000_000,
         needBytes: 390_000_000,
         heapLimitBytes: 268_435_456,
+        suggestedHeapMiB: 4096,
       },
       {
         kind: "memory-shortfall",
@@ -508,7 +509,7 @@ describe("the stream field", () => {
         needBytes: 3_000_000_000.75,
         availableBytes: Number.NaN,
       } as const,
-      { records: 5, ownMaskingBytes: 1 },
+      { records: 5, ownMaskingBytes: 1, suggestedHeapMiB: 4096 },
     );
     const field = failureCauseStreamField(stray as FailureCause);
     expect(field).toEqual({
@@ -519,6 +520,25 @@ describe("the stream field", () => {
       availableBytes: 0,
     });
     expect(failureCauseFromUntrusted(field)).toEqual(field);
+  });
+
+  it("states a heap shortfall's suggested heap as a whole count the reader accepts only when positive", () => {
+    const heapShortfall = {
+      kind: "memory-shortfall",
+      check: "own-values-heap",
+      distinctValues: 2_000_000,
+      needBytes: 390_000_000,
+      heapLimitBytes: 268_435_456,
+      suggestedHeapMiB: 4096.7,
+    } as const;
+    const field = failureCauseStreamField(heapShortfall);
+    expect(field).toMatchObject({ suggestedHeapMiB: 4096 });
+    expect(failureCauseFromUntrusted(field)).toEqual(field);
+    expect(
+      failureCauseFromUntrusted(
+        failureCauseStreamField({ ...heapShortfall, suggestedHeapMiB: 0 }),
+      ),
+    ).toBeUndefined();
   });
 
   it("drops a cause whose kind has no row rather than throwing", () => {

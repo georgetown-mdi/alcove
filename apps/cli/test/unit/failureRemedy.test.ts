@@ -106,6 +106,7 @@ const MEMORY_SHORTFALLS = [
     distinctValues: 2_000_000,
     needBytes: 30_000_000_000,
     heapLimitBytes: 268_435_456,
+    suggestedHeapMiB: 28_611,
   },
   {
     kind: "memory-shortfall",
@@ -113,6 +114,7 @@ const MEMORY_SHORTFALLS = [
     distinctValues: 2_000_000,
     needBytes: 390_000_000,
     heapLimitBytes: 268_435_456,
+    suggestedHeapMiB: PSI_HEAP_CEILING_MIB,
   },
   {
     kind: "memory-shortfall",
