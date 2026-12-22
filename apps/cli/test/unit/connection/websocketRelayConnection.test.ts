@@ -416,6 +416,10 @@ test("a clean close the partner's abnormal end answers rejects as unconfirmed", 
   expect((error as Error).message).toBe(
     FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
   );
+  expect(failureCauseOf(error)).toEqual({
+    kind: "final-message-unconfirmed",
+    ending: "link-lost",
+  });
 });
 
 test("a clean close no answer reaches within its budget ends the socket abnormally", async () => {
@@ -427,6 +431,10 @@ test("a clean close no answer reaches within its budget ends the socket abnormal
   expect((error as Error).message).toBe(
     FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,
   );
+  expect(failureCauseOf(error)).toEqual({
+    kind: "final-message-unconfirmed",
+    ending: "wait-expired",
+  });
   expect(socket.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
 });
 

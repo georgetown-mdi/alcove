@@ -17,6 +17,7 @@ import {
   TURN_PROVIDER_NAMES,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
+  memoryShortfallSplitStep,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
@@ -159,6 +160,38 @@ const consoleInterceptedTlsStep = (interceptor: string): string =>
   "certificate authority's file mounted read-only and named in " +
   "NODE_EXTRA_CA_CERTS, by adding -v /path/to/ca.pem:/etc/alcove/ca.pem:ro " +
   "--env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem to your docker run command";
+
+const MEMORY_SHORTFALL_TITLE =
+  "This computer does not have enough memory for this exchange";
+
+// The console runs the command-line tool without --allow-memory-shortfall,
+// and its processes take NODE_OPTIONS from the container's environment.
+const consoleMemoryShortfall = (
+  cause: FailureCauseOfKind<"memory-shortfall">,
+): ConsoleFailureRemedy => {
+  const moreMemory =
+    "Run the console on a host with more memory, or with a larger docker " +
+    "run --memory";
+  switch (cause.check) {
+    case "own-round":
+    case "partner-round":
+    case "single-pass-partner":
+      return {
+        title: MEMORY_SHORTFALL_TITLE,
+        remedy: `${moreMemory}, or ${memoryShortfallSplitStep(cause)}.`,
+      };
+    case "own-values-heap":
+      return {
+        title: MEMORY_SHORTFALL_TITLE,
+        remedy:
+          "Restart the console with a larger heap limit, by adding --env " +
+          `NODE_OPTIONS=--max-old-space-size=${Math.ceil(cause.needBytes / 2 ** 20)} ` +
+          "to your docker run command, then try again.",
+      };
+    case "partner-message":
+      return { title: MEMORY_SHORTFALL_TITLE, remedy: `${moreMemory}.` };
+  }
+};
 
 const IGNORED_HELLO_TITLE = "Your partner's hello file may have been ignored";
 
@@ -433,6 +466,10 @@ const CONSOLE_FAILURE_REMEDIES: {
   // The console's command-line tool asks no question, so it takes the
   // partner's declared columns without one.
   "payload-columns-declined": undefined,
+  "memory-shortfall": consoleMemoryShortfall,
+  // The command-line tool states it on stderr after a completed run, never
+  // on its terminal event.
+  "final-message-unconfirmed": undefined,
 };
 
 /**

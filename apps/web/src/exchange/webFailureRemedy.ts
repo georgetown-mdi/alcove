@@ -36,6 +36,7 @@ import {
   TURN_PROVIDER_KEY_ID_LABEL,
   TURN_PROVIDER_TOKEN_LABEL,
 } from "@psi/transport/providerTurn";
+import { FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY } from "@psi/runWarnings";
 
 import type {
   FailureCause,
@@ -206,6 +207,12 @@ const WEB_FAILURE_REMEDIES: {
   // Raised only by the command-line tool, at the terms exchange.
   "terms-change-not-taken": undefined,
   "payload-columns-declined": undefined,
+  // Raised only by the command-line tool's memory checks: this browser
+  // checks no memory a run needs.
+  "memory-shortfall": undefined,
+  // Stated after a run that reported its result, which only the partner's
+  // copy is in doubt over.
+  "final-message-unconfirmed": () => FINAL_MESSAGE_UNCONFIRMED_WEB_REMEDY,
 };
 
 /** The title over a run whose SFTP connect ran out of time. */

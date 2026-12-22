@@ -44,6 +44,7 @@ export {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   FAILURE_CAUSE_PATH_MAX_LENGTH,
+  FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   INVALID_TERM_MAX_LENGTH,
   failureCauseFromUntrusted,
   failureCauseOf,
@@ -51,6 +52,8 @@ export {
   formatWaitDuration,
   markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
+  memoryShortfallFinding,
+  memoryShortfallSplitStep,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
@@ -70,6 +73,7 @@ export {
 } from "./failureCause";
 export type {
   CoordinationServerConnectionFailure,
+  MemoryShortfallFailure,
   ResultNotDeliveredFailure,
   TermsChangeNotTakenFailure,
   SftpServerNotSshFailure,

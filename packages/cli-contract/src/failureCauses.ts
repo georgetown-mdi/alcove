@@ -12,6 +12,7 @@ import type {
   FailureCauseKind,
   FailureCauseOfKind,
   MatchesOverLimitFailure,
+  MemoryShortfallFailure,
   RelayRegistrarUnreachableFailure,
   SetOverLimitFailure,
   SinglePassOverLimitFailure,
@@ -64,6 +65,54 @@ function turnCredentialFailureFields(
       };
     default:
       return { failure: cause.failure };
+  }
+}
+
+function memoryShortfallFields(
+  cause: MemoryShortfallFailure,
+): MemoryShortfallFailure {
+  switch (cause.check) {
+    case "own-round":
+      return {
+        check: cause.check,
+        records: toStreamCount(cause.records),
+        needBytes: toStreamCount(cause.needBytes),
+        availableBytes: toStreamCount(cause.availableBytes),
+        limitedBy: cause.limitedBy,
+      };
+    case "partner-round":
+      return {
+        check: cause.check,
+        partnerValues: toStreamCount(cause.partnerValues),
+        needBytes: toStreamCount(cause.needBytes),
+        availableBytes: toStreamCount(cause.availableBytes),
+        limitedBy: cause.limitedBy,
+      };
+    case "single-pass-partner":
+      return {
+        check: cause.check,
+        partnerRecords: toStreamCount(cause.partnerRecords),
+        task: cause.task,
+        taskBytes: toStreamCount(cause.taskBytes),
+        ...(cause.ownMaskingBytes !== undefined && {
+          ownMaskingBytes: toStreamCount(cause.ownMaskingBytes),
+        }),
+        availableBytes: toStreamCount(cause.availableBytes),
+      };
+    case "own-values-heap":
+      return {
+        check: cause.check,
+        distinctValues: toStreamCount(cause.distinctValues),
+        needBytes: toStreamCount(cause.needBytes),
+        heapLimitBytes: toStreamCount(cause.heapLimitBytes),
+      };
+    case "partner-message":
+      return {
+        check: cause.check,
+        messageBytes: toStreamCount(cause.messageBytes),
+        needBytes: toStreamCount(cause.needBytes),
+        availableBytes: toStreamCount(cause.availableBytes),
+      };
   }
 }
 
@@ -342,6 +391,14 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   "payload-columns-declined": ({ configuration }) => ({
     kind: "payload-columns-declined",
     configuration,
+  }),
+  "memory-shortfall": (cause) => ({
+    kind: "memory-shortfall",
+    ...memoryShortfallFields(cause),
+  }),
+  "final-message-unconfirmed": ({ ending }) => ({
+    kind: "final-message-unconfirmed",
+    ending,
   }),
 };
 

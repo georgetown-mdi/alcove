@@ -349,8 +349,25 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
       invalidTerm: "linkage_terms",
     },
     { kind: "payload-columns-declined", configuration: "none" },
+    {
+      kind: "memory-shortfall",
+      check: "partner-message",
+      messageBytes: 52_428_800,
+      needBytes: 3_000_000_000,
+      availableBytes: 1_000_000_000,
+    },
   ] as const)
     expect(webRemedyForCause(cause)).toBeUndefined();
+});
+
+test("a last message the partner did not confirm says this side's results are complete and asks to check with the partner", () => {
+  for (const ending of ["wait-expired", "link-lost"] as const)
+    expect(
+      webRemedyForCause({ kind: "final-message-unconfirmed", ending }),
+    ).toBe(
+      "Your own results are complete. Check with your partner that their " +
+        "exchange finished before either of you relies on their copy.",
+    );
 });
 
 test.each([

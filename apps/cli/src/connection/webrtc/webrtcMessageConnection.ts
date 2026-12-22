@@ -4,6 +4,8 @@ import {
   INACTIVITY_TIMEOUT_KEY,
   QueuedMessageConnection,
   asConnectionError,
+  failureCauseSentence,
+  markFailureCause,
   packCloseSentinel,
 } from "@alcove/core";
 
@@ -12,7 +14,11 @@ import { framedTransport, sendCutError } from "./framedTransport";
 import { openWebRtcPeerSession } from "./weriftPeer";
 
 import type { WebRtcPeerOptions, WebRtcPeerSession } from "./weriftPeer";
-import type { BoundedInboundFrames, MessageConnection } from "@alcove/core";
+import type {
+  BoundedInboundFrames,
+  FailureCauseOfKind,
+  MessageConnection,
+} from "@alcove/core";
 import type { RTCDataChannel } from "werift";
 
 /**
@@ -146,19 +152,36 @@ export interface WebRtcMessageConnectionOptions {
  */
 export class FinalFrameUnconfirmedError extends DeliveryUnconfirmedError {}
 
-/** @internal */
-export const FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE =
-  "the exchange partner did not confirm receiving this side's last message " +
-  "before the wait for them ran out, so their exchange may have ended " +
-  "without it. Check with your partner that their exchange finished before " +
-  "either of you relies on their copy.";
+/**
+ * The {@link FinalFrameUnconfirmedError} for a close whose wait for the
+ * partner's acknowledgement ended as `ending`, stating the catalog's sentence
+ * and tagged with its `final-message-unconfirmed` cause.
+ */
+export function finalFrameUnconfirmed(
+  ending: FailureCauseOfKind<"final-message-unconfirmed">["ending"],
+): FinalFrameUnconfirmedError {
+  const cause: FailureCauseOfKind<"final-message-unconfirmed"> = {
+    kind: "final-message-unconfirmed",
+    ending,
+  };
+  return markFailureCause(
+    new FinalFrameUnconfirmedError(failureCauseSentence(cause)),
+    cause,
+  );
+}
 
 /** @internal */
-export const FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE =
-  "the connection closed before the exchange partner confirmed receiving " +
-  "this side's last message, so they may or may not have received it. Check " +
-  "with your partner that their exchange finished before either of you " +
-  "relies on their copy.";
+export const FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE =
+  failureCauseSentence({
+    kind: "final-message-unconfirmed",
+    ending: "wait-expired",
+  });
+
+/** @internal */
+export const FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE = failureCauseSentence({
+  kind: "final-message-unconfirmed",
+  ending: "link-lost",
+});
 
 /**
  * Wait until `settled` holds -- or until there is no live peer left to drain
@@ -325,10 +348,8 @@ export function webRtcMessageConnection(
               closeFlushTimeoutMs,
             );
             if (!acknowledged)
-              unconfirmed = new FinalFrameUnconfirmedError(
-                channelSendable()
-                  ? FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE
-                  : FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
+              unconfirmed = finalFrameUnconfirmed(
+                channelSendable() ? "wait-expired" : "link-lost",
               );
             // werift queues a send on a channel that has left `open`, so the
             // sentinel goes only while the channel can still deliver it.

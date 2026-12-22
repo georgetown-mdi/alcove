@@ -445,6 +445,82 @@ describe("the stream field", () => {
     }
   });
 
+  it("round trips a memory shortfall and an unconfirmed last message through a stream line and the validator", () => {
+    for (const cause of [
+      {
+        kind: "memory-shortfall",
+        check: "own-round",
+        records: 1_000_000,
+        needBytes: 1_447_000_000,
+        availableBytes: 1_000_000_000,
+        limitedBy: "container",
+      },
+      {
+        kind: "memory-shortfall",
+        check: "partner-round",
+        partnerValues: 1_000_000,
+        needBytes: 1_447_000_000,
+        availableBytes: 1_000_000_000,
+        limitedBy: "host",
+      },
+      {
+        kind: "memory-shortfall",
+        check: "single-pass-partner",
+        partnerRecords: 150_000,
+        task: "reading-and-masking",
+        taskBytes: 2_400_000_000,
+        ownMaskingBytes: 300_000_000,
+        availableBytes: 2_000_000_000,
+      },
+      {
+        kind: "memory-shortfall",
+        check: "own-values-heap",
+        distinctValues: 2_000_000,
+        needBytes: 390_000_000,
+        heapLimitBytes: 268_435_456,
+      },
+      {
+        kind: "memory-shortfall",
+        check: "partner-message",
+        messageBytes: 52_428_800,
+        needBytes: 3_000_000_000,
+        availableBytes: 1_000_000_000,
+      },
+      { kind: "final-message-unconfirmed", ending: "wait-expired" },
+      { kind: "final-message-unconfirmed", ending: "link-lost" },
+    ] as const satisfies ReadonlyArray<FailureCause>) {
+      const line = JSON.stringify({
+        v: 1,
+        type: "error",
+        cause: failureCauseStreamField(cause),
+      });
+      const read = (parseBoundedJson(line) as { cause: unknown }).cause;
+      expect(failureCauseFromUntrusted(read)).toEqual(cause);
+    }
+  });
+
+  it("states a memory shortfall's figures as whole counts, and only the facts of its check", () => {
+    const stray = Object.assign(
+      {
+        kind: "memory-shortfall",
+        check: "partner-message",
+        messageBytes: 52_428_800.5,
+        needBytes: 3_000_000_000.75,
+        availableBytes: Number.NaN,
+      } as const,
+      { records: 5, ownMaskingBytes: 1 },
+    );
+    const field = failureCauseStreamField(stray as FailureCause);
+    expect(field).toEqual({
+      kind: "memory-shortfall",
+      check: "partner-message",
+      messageBytes: 52_428_800,
+      needBytes: 3_000_000_000,
+      availableBytes: 0,
+    });
+    expect(failureCauseFromUntrusted(field)).toEqual(field);
+  });
+
   it("drops a cause whose kind has no row rather than throwing", () => {
     for (const kind of ["partner-went-away", "toString", "__proto__", ""]) {
       const unknown = { kind } as unknown as FailureCause;

@@ -442,6 +442,90 @@ export const PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS = [
 ] as const;
 
 /**
+ * The figure that sets the memory a process has: the PSI engine's heap limit
+ * (`heap`), the host's memory (`host`), or its container's memory limit
+ * (`container`).
+ */
+export const MEMORY_LIMITS = ["heap", "host", "container"] as const;
+
+/**
+ * What a single-pass party's check weighed against the memory available now:
+ * masking its own values to answer the partner's request
+ * (`masking-own-values`), reading what the partner sends (`reading`), reading
+ * and masking it (`reading-and-masking`), sending this party's reply
+ * (`sending-reply`), or sending its values (`sending-values`).
+ */
+export const SINGLE_PASS_MEMORY_TASKS = [
+  "masking-own-values",
+  "reading",
+  "reading-and-masking",
+  "sending-reply",
+  "sending-values",
+] as const;
+
+/**
+ * What a memory check found over the memory this process has, by `check`:
+ *
+ * - `own-round`: a PSI round over this party's `records`, before contact;
+ * - `partner-round`: a PSI round over the `partnerValues` the partner's set
+ *   for one linkage key can hold, after the terms exchange;
+ * - `single-pass-partner`: the `task` the partner's declared `partnerRecords`
+ *   set a single-pass party, taking `taskBytes`, plus `ownMaskingBytes` where
+ *   this party's own masked values add to it;
+ * - `own-values-heap`: matching this party's `distinctValues` in a
+ *   single-pass link, against this process's `heapLimitBytes`;
+ * - `partner-message`: processing a partner message of `messageBytes`.
+ *
+ * `needBytes` is what the check needs, `availableBytes` what the process has,
+ * and `limitedBy` the figure that sets it.
+ */
+export type MemoryShortfallFailure =
+  | {
+      readonly check: "own-round";
+      readonly records: number;
+      readonly needBytes: number;
+      readonly availableBytes: number;
+      readonly limitedBy: (typeof MEMORY_LIMITS)[number];
+    }
+  | {
+      readonly check: "partner-round";
+      readonly partnerValues: number;
+      readonly needBytes: number;
+      readonly availableBytes: number;
+      readonly limitedBy: (typeof MEMORY_LIMITS)[number];
+    }
+  | {
+      readonly check: "single-pass-partner";
+      readonly partnerRecords: number;
+      readonly task: (typeof SINGLE_PASS_MEMORY_TASKS)[number];
+      readonly taskBytes: number;
+      readonly ownMaskingBytes?: number;
+      readonly availableBytes: number;
+    }
+  | {
+      readonly check: "own-values-heap";
+      readonly distinctValues: number;
+      readonly needBytes: number;
+      readonly heapLimitBytes: number;
+    }
+  | {
+      readonly check: "partner-message";
+      readonly messageBytes: number;
+      readonly needBytes: number;
+      readonly availableBytes: number;
+    };
+
+/**
+ * How the clean close's wait for the partner to confirm the last message this
+ * side sent ended without it: the wait ran out with the partner still
+ * connected (`wait-expired`), or the connection closed first (`link-lost`).
+ */
+export const FINAL_MESSAGE_UNCONFIRMED_ENDINGS = [
+  "wait-expired",
+  "link-lost",
+] as const;
+
+/**
  * A failure whose cause the catalog names. Members hold facts only: a channel,
  * a path, an errno code, a duration. A path is composed into the sentence raw
  * and escaped where the message is shown, like every other error fragment.
@@ -679,6 +763,18 @@ export type FailureCause =
        */
       readonly kind: "payload-columns-declined";
       readonly configuration: (typeof PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS)[number];
+    }
+  | ({
+      /** A run needs more memory than this process has, as `check` found. */
+      readonly kind: "memory-shortfall";
+    } & MemoryShortfallFailure)
+  | {
+      /**
+       * An exchange that completed closed without the partner confirming it
+       * received the last message this side sent.
+       */
+      readonly kind: "final-message-unconfirmed";
+      readonly ending: (typeof FINAL_MESSAGE_UNCONFIRMED_ENDINGS)[number];
     };
 
 /** The discriminant of {@link FailureCause}. */
@@ -733,6 +829,8 @@ export const FAILURE_CAUSE_KINDS = [
   "result-not-delivered",
   "terms-change-not-taken",
   "payload-columns-declined",
+  "memory-shortfall",
+  "final-message-unconfirmed",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
 const FAILURE_CAUSE = annotationKey<FailureCause>("failure cause");
@@ -910,6 +1008,93 @@ function turnCredentialFailureFromUntrusted({
   return oneOf(TURN_CREDENTIAL_NOT_MINTED_FAILURES, failure)
     ? { failure }
     : undefined;
+}
+
+function memoryShortfallFromUntrusted(
+  fields: Record<string, unknown>,
+): MemoryShortfallFailure | undefined {
+  const { needBytes, availableBytes, limitedBy } = fields;
+  switch (fields.check) {
+    case "own-round":
+    case "partner-round": {
+      const count =
+        fields.check === "own-round" ? fields.records : fields.partnerValues;
+      if (
+        !isWholeNumber(count) ||
+        !isWholeNumber(needBytes) ||
+        !isWholeNumber(availableBytes) ||
+        !oneOf(MEMORY_LIMITS, limitedBy)
+      )
+        return undefined;
+      return fields.check === "own-round"
+        ? {
+            check: "own-round",
+            records: count,
+            needBytes,
+            availableBytes,
+            limitedBy,
+          }
+        : {
+            check: "partner-round",
+            partnerValues: count,
+            needBytes,
+            availableBytes,
+            limitedBy,
+          };
+    }
+    case "single-pass-partner": {
+      const { partnerRecords, task, taskBytes, ownMaskingBytes } = fields;
+      if (
+        !isWholeNumber(partnerRecords) ||
+        !oneOf(SINGLE_PASS_MEMORY_TASKS, task) ||
+        !isWholeNumber(taskBytes) ||
+        !isWholeNumber(availableBytes)
+      )
+        return undefined;
+      if (ownMaskingBytes === undefined)
+        return {
+          check: "single-pass-partner",
+          partnerRecords,
+          task,
+          taskBytes,
+          availableBytes,
+        };
+      // Masking its own values is the whole task, with nothing beside it.
+      return isWholeNumber(ownMaskingBytes) && task !== "masking-own-values"
+        ? {
+            check: "single-pass-partner",
+            partnerRecords,
+            task,
+            taskBytes,
+            ownMaskingBytes,
+            availableBytes,
+          }
+        : undefined;
+    }
+    case "own-values-heap": {
+      const { distinctValues, heapLimitBytes } = fields;
+      return isWholeNumber(distinctValues) &&
+        isWholeNumber(needBytes) &&
+        isWholeNumber(heapLimitBytes)
+        ? {
+            check: "own-values-heap",
+            distinctValues,
+            needBytes,
+            heapLimitBytes,
+          }
+        : undefined;
+    }
+    case "partner-message": {
+      const { messageBytes } = fields;
+      return isWholeNumber(messageBytes) &&
+        isWholeNumber(needBytes) &&
+        isWholeNumber(availableBytes)
+        ? { check: "partner-message", messageBytes, needBytes, availableBytes }
+        : undefined;
+    }
+    default:
+      return undefined;
+  }
 }
 
 const FROM_UNTRUSTED: {
@@ -1150,6 +1335,16 @@ const FROM_UNTRUSTED: {
   "payload-columns-declined": ({ configuration }) =>
     oneOf(PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS, configuration)
       ? { kind: "payload-columns-declined", configuration }
+      : undefined,
+  "memory-shortfall": (fields) => {
+    const failure = memoryShortfallFromUntrusted(fields);
+    return failure === undefined
+      ? undefined
+      : { kind: "memory-shortfall", ...failure };
+  },
+  "final-message-unconfirmed": ({ ending }) =>
+    oneOf(FINAL_MESSAGE_UNCONFIRMED_ENDINGS, ending)
+      ? { kind: "final-message-unconfirmed", ending }
       : undefined,
 };
 
@@ -1569,6 +1764,111 @@ const PAYLOAD_COLUMNS_DECLINED_CONFIGURATION_CLAUSES: Record<
     ", and no columns you receive were recorded in the configuration.",
 };
 
+const gigabytes = (bytes: number): string => `${(bytes / 1e9).toFixed(2)} GB`;
+
+const megabytes = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
+
+const roundedToHundredthGigabyte = (bytes: number): number =>
+  Math.round(bytes / 1e7) * 1e7;
+
+const MEMORY_LIMIT_NAMES: Record<(typeof MEMORY_LIMITS)[number], string> = {
+  heap: "the PSI engine's heap limit",
+  host: "this host's memory",
+  container: "its container's memory limit",
+};
+
+const SINGLE_PASS_MEMORY_TASK_WORDS: Record<
+  (typeof SINGLE_PASS_MEMORY_TASKS)[number],
+  string
+> = {
+  "masking-own-values":
+    "masking your own values to answer your partner's request",
+  reading: "reading what they send",
+  "reading-and-masking": "reading and masking what they send",
+  "sending-reply": "sending your reply",
+  "sending-values": "sending your values",
+};
+
+/**
+ * What a memory-shortfall cause found, as a clause starting in lower case:
+ * the need and what the process has, with no word of what the run did next.
+ * The run that goes ahead under the CLI's override states the same clause in
+ * its warning.
+ */
+export function memoryShortfallFinding(
+  cause: FailureCauseOfKind<"memory-shortfall">,
+): string {
+  switch (cause.check) {
+    case "own-round":
+      return (
+        `this run needs about ${gigabytes(cause.needBytes)} of memory for a ` +
+        `PSI round over its ${formatCount(cause.records)} records, and this ` +
+        `process has ${gigabytes(cause.availableBytes)} ` +
+        `(${MEMORY_LIMIT_NAMES[cause.limitedBy]})`
+      );
+    case "partner-round":
+      return (
+        "your partner's set for one linkage key can hold up to " +
+        `${formatCount(cause.partnerValues)} values, a PSI round over that ` +
+        `many needs about ${gigabytes(cause.needBytes)} of memory, and this ` +
+        `process has ${gigabytes(cause.availableBytes)} ` +
+        `(${MEMORY_LIMIT_NAMES[cause.limitedBy]})`
+      );
+    case "single-pass-partner": {
+      const { ownMaskingBytes, taskBytes } = cause;
+      const own =
+        ownMaskingBytes === undefined
+          ? ""
+          : `, plus ${gigabytes(ownMaskingBytes)} for your own masked ` +
+            `values, ${gigabytes(roundedToHundredthGigabyte(taskBytes) + roundedToHundredthGigabyte(ownMaskingBytes))} in all`;
+      return (
+        `your partner declared ${formatCount(cause.partnerRecords)} records, ` +
+        `and ${SINGLE_PASS_MEMORY_TASK_WORDS[cause.task]} could take up to ` +
+        `${gigabytes(taskBytes)} of memory${own}, but this machine has ` +
+        `${gigabytes(cause.availableBytes)} available now`
+      );
+    }
+    case "own-values-heap":
+      return (
+        `matching your ${formatCount(cause.distinctValues)} distinct values ` +
+        `needs about ${gigabytes(cause.needBytes)} of heap, more than this ` +
+        `process's limit of ${gigabytes(cause.heapLimitBytes)}`
+      );
+    case "partner-message":
+      return (
+        `your partner's message is ${megabytes(cause.messageBytes)} and ` +
+        `needs about ${gigabytes(cause.needBytes)} of memory to process, but ` +
+        `this machine has ${gigabytes(cause.availableBytes)} available now`
+      );
+  }
+}
+
+const MEMORY_SHORTFALL_STOPPED: Record<
+  MemoryShortfallFailure["check"],
+  string
+> = {
+  "own-round": ", so nothing was sent.",
+  "partner-round":
+    ", so the exchange stopped before any linkage key was sent and told " +
+    "your partner.",
+  "single-pass-partner":
+    ", so the exchange stopped before any value was masked and told your " +
+    "partner.",
+  "own-values-heap": ", so the exchange stopped and told your partner.",
+  "partner-message": ", so the exchange stopped.",
+};
+
+function memoryShortfallSentence(
+  cause: FailureCauseOfKind<"memory-shortfall">,
+): string {
+  const finding = memoryShortfallFinding(cause);
+  return (
+    finding.charAt(0).toUpperCase() +
+    finding.slice(1) +
+    MEMORY_SHORTFALL_STOPPED[cause.check]
+  );
+}
+
 const SENTENCES: {
   readonly [K in FailureCauseKind]: (cause: FailureCauseOfKind<K>) => string;
 } = {
@@ -1716,6 +2016,14 @@ const SENTENCES: {
     "you, so the exchange stopped before sending any of your linkage keys " +
     "or data" +
     PAYLOAD_COLUMNS_DECLINED_CONFIGURATION_CLAUSES[configuration],
+  "memory-shortfall": memoryShortfallSentence,
+  "final-message-unconfirmed": ({ ending }) =>
+    ending === "wait-expired"
+      ? "Your partner did not confirm receiving this side's last message " +
+        "before the wait for them ran out, so their exchange may have ended " +
+        "without it."
+      : "The connection closed before your partner confirmed receiving this " +
+        "side's last message, so they may or may not have received it.",
 };
 
 /**
@@ -1785,6 +2093,46 @@ export const PARTNER_LEFT_BEFORE_START_REMEDY =
 export const PARTNER_CHANNEL_NOT_RELIABLE_REMEDY =
   "Ask your partner to connect with the Alcove web app or command-line " +
   "application, then run the exchange again.";
+
+/**
+ * The remedy for a last message the partner did not confirm: no setting
+ * changes what the partner's run took, so each app that reports it states it.
+ */
+export const FINAL_MESSAGE_UNCONFIRMED_REMEDY =
+  "Check with your partner that their exchange finished before either of you " +
+  "relies on their copy.";
+
+/**
+ * The step a memory-shortfall cause from a check a smaller input clears takes
+ * on the input, as a clause starting in lower case. A single-pass party
+ * splits its own input where masking its own values is the task, either party
+ * where its own values add to the need or it sends more than it reads, and the
+ * partner otherwise.
+ */
+export function memoryShortfallSplitStep(
+  cause: FailureCauseOfKind<"memory-shortfall"> & {
+    readonly check: "own-round" | "partner-round" | "single-pass-partner";
+  },
+): string {
+  const partnerSplits =
+    "ask your partner to split their input into smaller files and run one " +
+    "exchange for each";
+  switch (cause.check) {
+    case "own-round":
+      return "split the input into smaller files and run one exchange for each";
+    case "partner-round":
+      return partnerSplits;
+    case "single-pass-partner":
+      if (cause.task === "masking-own-values")
+        return "split your input into smaller files and run one exchange for each";
+      return cause.ownMaskingBytes !== undefined ||
+        cause.task === "sending-reply" ||
+        cause.task === "sending-values"
+        ? "split your input, or ask your partner to split theirs, into " +
+            "smaller files and run one exchange for each"
+        : partnerSplits;
+  }
+}
 
 /** The remedy for a partner that stopped responding during matching. */
 export const PARTNER_STOPPED_RESPONDING_REMEDY =

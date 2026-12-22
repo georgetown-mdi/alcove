@@ -11,6 +11,7 @@ import {
   RoundCapacityError,
   WEBRTC_PART_MEMORY_MULTIPLES,
   UsageError,
+  failureCauseOf,
   statesItsOwnNextStep,
   type InboundPsiFrameUse,
 } from "@alcove/core";
@@ -43,6 +44,23 @@ import {
   type PsiBackend,
 } from "../../src/psiMemoryBudget";
 import { startPsiWorkerThread } from "../../src/psiWorkerHost";
+import { renderFailureForOperator } from "../../src/util/exit";
+
+// A refusal as the CLI shows it: the catalog's sentence, then its remedy.
+function shown(refusal: unknown): string {
+  expect(failureCauseOf(refusal)?.kind).toBe("memory-shortfall");
+  return renderFailureForOperator(refusal);
+}
+
+// What `run` throws, as the CLI shows it.
+function shownThrown(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    return shown(error);
+  }
+  throw new Error("expected a refusal");
+}
 
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
 const ENTRYPOINT = path.join(REPO_ROOT, "docker-entrypoint.sh");
@@ -235,10 +253,10 @@ describe("the check", () => {
   it("refuses a run short of memory, naming both figures and the override", () => {
     const { outcome, infos, warnings } = run(1_000_000, false);
     expect(outcome).toBeInstanceOf(UsageError);
-    expect((outcome as Error).message).toBe(
-      "this run needs about 1.45 GB of memory for a PSI round over its " +
+    expect(shown(outcome)).toBe(
+      "This run needs about 1.45 GB of memory for a PSI round over its " +
         "1,000,000 records, and this process has 0.51 GB (its container's " +
-        "memory limit). Give the run more memory - a larger host, or a " +
+        "memory limit), so nothing was sent.\nGive the run more memory - a larger host, or a " +
         "larger docker run --memory - or split the input into smaller files " +
         "and run one exchange for each. Pass --allow-memory-shortfall to run " +
         "anyway; the exchange may then run out of memory partway through, " +
@@ -297,12 +315,12 @@ describe("the partner's round", () => {
     const { outcome, warnings } = run(1_000_000, false);
     expect(outcome).toBeInstanceOf(RoundCapacityError);
     expect(outcome).toBeInstanceOf(UsageError);
-    expect((outcome as Error).message).toBe(
-      "your partner's set for one linkage key can hold up to 1,000,000 " +
+    expect(shown(outcome)).toBe(
+      "Your partner's set for one linkage key can hold up to 1,000,000 " +
         "values, a PSI round over that many needs about 1.45 GB of memory, " +
         "and this process has 0.51 GB (its container's memory limit), so the " +
         "exchange stopped before any linkage key was sent and told your " +
-        "partner. Run the exchange on a host with more memory, or with a " +
+        "partner.\nRun the exchange on a host with more memory, or with a " +
         "larger docker run --memory, or ask your partner to split their " +
         "input into smaller files and run one exchange for each. Pass " +
         "--allow-memory-shortfall to run anyway; the exchange may then run " +
@@ -531,8 +549,8 @@ describe("the single-pass partner size at the terms exchange", () => {
   it("refuses a reply whose index table alone cannot fit what is available", () => {
     const over = () => run({ irreducibleReplyBytes: 15_000_001 }, 15_000_000);
     expect(over).toThrow(RoundCapacityError);
-    expect(over).toThrow(
-      /could take up to 0\.0\d GB of memory, but this machine has 0\.0\d GB available now.*--allow-memory-shortfall/,
+    expect(shownThrown(over)).toMatch(
+      /could take up to 0\.0\d GB of memory, but this machine has 0\.0\d GB available now.*--allow-memory-shortfall/s,
     );
   });
 
@@ -721,16 +739,18 @@ describe("the single-pass partner size at the terms exchange", () => {
   );
 
   it("refuses with one plain message naming the override", () => {
-    expect(() =>
-      run(
-        { inboundFrameBytes: 500_000_000, inboundFrameUse: "stream" },
-        1_200_000_000,
+    expect(
+      shownThrown(() =>
+        run(
+          { inboundFrameBytes: 500_000_000, inboundFrameUse: "stream" },
+          1_200_000_000,
+        ),
       ),
-    ).toThrow(
-      "your partner declared 150,000 records, and reading what they send " +
+    ).toBe(
+      "Your partner declared 150,000 records, and reading what they send " +
         "could take up to 2.00 GB of memory, but this machine has 1.20 GB " +
         "available now, so the exchange stopped before any value was masked " +
-        "and told your partner. Run the exchange on a host with more memory, " +
+        "and told your partner.\nRun the exchange on a host with more memory, " +
         "or ask your partner to split their input into smaller files and run " +
         "one exchange for each. Pass --allow-memory-shortfall to run anyway; " +
         "the exchange may then run out of memory partway through, which " +
@@ -797,12 +817,12 @@ describe("the single-pass partner size at the terms exchange", () => {
     });
 
     it("names the masking of this party's own values where the build peak is the larger charge", () => {
-      expect(() => run(smallRequest, 200_000_000)).toThrow(
-        "your partner declared 150,000 records, and masking your own values " +
+      expect(shownThrown(() => run(smallRequest, 200_000_000))).toContain(
+        "Your partner declared 150,000 records, and masking your own values " +
           "to answer your partner's request could take up to 0.31 GB of " +
           "memory, but this machine has 0.20 GB available now, so the " +
           "exchange stopped before any value was masked and told your " +
-          "partner. Run the exchange on a host with more memory, or split " +
+          "partner.\nRun the exchange on a host with more memory, or split " +
           "your input into smaller files and run one exchange for each.",
       );
     });
@@ -884,12 +904,12 @@ describe("the single-pass partner size at the terms exchange", () => {
     });
 
     it("refuses a request whose masking is over what is available, naming both shares, the total and the override", () => {
-      expect(() => run(request, decodedOnly)).toThrow(
-        "your partner declared 150,000 records, and reading and masking what " +
+      expect(shownThrown(() => run(request, decodedOnly))).toBe(
+        "Your partner declared 150,000 records, and reading and masking what " +
           "they send could take up to 4.35 GB of memory, plus 0.14 GB for " +
           "your own masked values, 4.49 GB in all, but this machine has " +
           "1.21 GB available now, so the exchange stopped before any value " +
-          "was masked and told your partner. Run the exchange on a host with " +
+          "was masked and told your partner.\nRun the exchange on a host with " +
           "more memory, or split your input, or ask your partner to split " +
           "theirs, into smaller files and run one exchange for each. Pass " +
           "--allow-memory-shortfall to run anyway; the exchange may then run " +
@@ -902,8 +922,8 @@ describe("the single-pass partner size at the terms exchange", () => {
         /plus 0\.14 GB for your own masked values, 4\.49 GB in all/;
       expect(() => run(request, maskedWithoutOwnSetup)).toThrow(ownShare);
       const reply = { ...request, inboundFrameUse: "stream" as const };
-      expect(() => run(reply, 1)).toThrow(
-        /could take up to 0\.31 GB of memory, but this machine has .*ask your partner to split their input/,
+      expect(shownThrown(() => run(reply, 1))).toMatch(
+        /could take up to 0\.31 GB of memory, but this machine has .*ask your partner to split their input/s,
       );
       expect(() => run(reply, 1)).not.toThrow(/your own masked values/);
     });
@@ -987,10 +1007,10 @@ describe("the memory check before a partner message is read or handed to the wor
       refusal = err;
     }
     expect(refusal).toBeInstanceOf(UsageError);
-    expect((refusal as Error).message).toBe(
-      "your partner's message is 480.0 MB and needs about 1.92 GB of memory " +
+    expect(shown(refusal)).toBe(
+      "Your partner's message is 480.0 MB and needs about 1.92 GB of memory " +
         "to process, but this machine has 1.20 GB available now, so the " +
-        "exchange stopped. Run the exchange on a host with more memory, or " +
+        "exchange stopped.\nRun the exchange on a host with more memory, or " +
         "pass --allow-memory-shortfall to run anyway; the exchange may then " +
         "run out of memory, which fails it for both parties.",
     );
@@ -1102,10 +1122,10 @@ describe("the main thread's heap, from this party's distinct values", () => {
       refusal = err;
     }
     expect(refusal).toBeInstanceOf(UsageError);
-    expect((refusal as Error).message).toBe(
-      "matching your 2,000,000 distinct values needs about 0.39 GB of heap, " +
+    expect(shown(refusal)).toBe(
+      "Matching your 2,000,000 distinct values needs about 0.39 GB of heap, " +
         "more than this process's limit of 0.30 GB, so the exchange stopped " +
-        "and told your partner. Set NODE_OPTIONS=--max-old-space-size=" +
+        "and told your partner.\nSet NODE_OPTIONS=--max-old-space-size=" +
         `${PSI_HEAP_CEILING_MIB} in the environment and run the exchange ` +
         "again, or pass --allow-memory-shortfall to run anyway; the exchange " +
         "may then run out of memory, which fails it for both parties.",

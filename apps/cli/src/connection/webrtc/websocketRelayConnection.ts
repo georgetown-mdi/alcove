@@ -24,9 +24,7 @@ import { framedTransport, sendCutError } from "./framedTransport";
 import {
   DEFAULT_CLOSE_FLUSH_TIMEOUT_MS,
   DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS,
-  FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
-  FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,
-  FinalFrameUnconfirmedError,
+  finalFrameUnconfirmed,
   SEND_WINDOW_BYTES,
   SEND_WINDOW_LOW_BYTES,
 } from "./webrtcMessageConnection";
@@ -876,10 +874,8 @@ function relayMessageConnection(
             if (code === WebSocketRelayCloseCode.normal) return;
             if (socket.readyState !== WEBSOCKET_CLOSED)
               socket.close(RELAY_ABANDON_CLOSE_CODE);
-            throw new FinalFrameUnconfirmedError(
-              code === undefined
-                ? FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE
-                : FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
+            throw finalFrameUnconfirmed(
+              code === undefined ? "wait-expired" : "link-lost",
             );
           }
           sendStopped = true;

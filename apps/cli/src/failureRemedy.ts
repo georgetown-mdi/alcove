@@ -11,9 +11,11 @@ import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseOf,
+  FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   keepOperatorSuppliedText,
   markStatesItsOwnNextStep,
   MATCHES_OVER_LIMIT_REMEDY,
+  memoryShortfallSplitStep,
   messageWithOperatorText,
   operatorSuppliedText,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
@@ -54,6 +56,7 @@ import {
   newSetupRemedy,
   type KeyStoreKind,
 } from "./keyStoreWords";
+import { suggestedHeapMiB } from "./psiMemoryBudget";
 
 /**
  * Which flag bounds this run's wait for the partner: `--accept-timeout` for an
@@ -228,6 +231,45 @@ const termsChangeNotTaken = (
   }
 };
 
+const OVERRIDE_PARTWAY =
+  "Pass --allow-memory-shortfall to run anyway; the exchange may then run " +
+  "out of memory partway through, which fails it for both parties.";
+
+const OR_OVERRIDE =
+  "or pass --allow-memory-shortfall to run anyway; the exchange may then " +
+  "run out of memory, which fails it for both parties.";
+
+const memoryShortfall = (
+  cause: FailureCauseOfKind<"memory-shortfall">,
+): string => {
+  switch (cause.check) {
+    case "own-round":
+      return (
+        "Give the run more memory - a larger host, or a larger docker run " +
+        `--memory - or ${memoryShortfallSplitStep(cause)}. ${OVERRIDE_PARTWAY}`
+      );
+    case "partner-round":
+      return (
+        "Run the exchange on a host with more memory, or with a larger " +
+        `docker run --memory, or ${memoryShortfallSplitStep(cause)}. ` +
+        OVERRIDE_PARTWAY
+      );
+    case "single-pass-partner":
+      return (
+        "Run the exchange on a host with more memory, or " +
+        `${memoryShortfallSplitStep(cause)}. ${OVERRIDE_PARTWAY}`
+      );
+    case "own-values-heap":
+      return (
+        "Set NODE_OPTIONS=--max-old-space-size=" +
+        `${suggestedHeapMiB(cause.needBytes)} in the environment and run the ` +
+        `exchange again, ${OR_OVERRIDE}`
+      );
+    case "partner-message":
+      return `Run the exchange on a host with more memory, ${OR_OVERRIDE}`;
+  }
+};
+
 const FILE_HANDLING_SETTING_KEYS = {
   "retain-files": "retain_files",
   "lockless-rendezvous": "lockless_rendezvous",
@@ -389,6 +431,8 @@ export const CLI_FAILURE_REMEDIES: {
     configuration === "not-written"
       ? "Ask your partner about the columns."
       : `${ASKED_AGAIN_STEP} your partner about the columns.`,
+  "memory-shortfall": memoryShortfall,
+  "final-message-unconfirmed": () => FINAL_MESSAGE_UNCONFIRMED_REMEDY,
 };
 
 /**
@@ -484,12 +528,13 @@ export function failureRemedy(err: unknown): string | undefined {
       });
 }
 
-// Kinds whose remedy answers terms this run did not take, which an online
-// setup's step for what it saved does not address, so that step follows the
-// remedy rather than taking its place.
+// Kinds whose remedy answers terms this run did not take, or the memory it
+// lacked, which an online setup's step for what it saved does not address, so
+// that step follows the remedy rather than taking its place.
 const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
   "terms-change-not-taken",
   "payload-columns-declined",
+  "memory-shortfall",
 ]);
 
 /**

@@ -77,6 +77,7 @@ import {
 import { LocalFSClient } from "./connection/localFSClient";
 import {
   bothSweptStep,
+  failureRemedy,
   isConfigAppearedLate,
   keyFileStateStep,
   keyFileWriteFailure,
@@ -1849,7 +1850,9 @@ async function closeRunLayers(params: {
       !unconfirmedReported
     ) {
       unconfirmedReported = true;
-      log.warn(sanitizeErrorForDisplay(err));
+      const shown = sanitizeErrorForDisplay(err);
+      const remedy = failureRemedy(err);
+      log.warn(remedy === undefined ? shown : `${shown}\n${remedy}`);
     } else log.debug(label, sanitizeErrorForDisplay(err));
   };
   return closeWithinCeiling(ceilingMs, async () => {
