@@ -76,6 +76,10 @@ import {
   storedRecordAheadOfThisBuild,
   trustablePartnerCertificate,
 } from "@psi/managed/managedExchangeRecord";
+import {
+  connectionSettingsEdits,
+  connectionSettingsTextFrom,
+} from "@recurring/managedConnectionSettingsModel";
 import { managedKeyExchangeRole } from "@psi/managed/managedExchangeRun";
 
 import {
@@ -4506,6 +4510,45 @@ describe("the exchange's own relays and default relay switch", () => {
       position: { entry: 2, url: 2 },
     });
   });
+
+  test.each([
+    [
+      "a blank turn entry",
+      { turn: ["turns:a.org:443", ""], stun: [] },
+      "turn",
+      "stored entry 2 is blank; a save writes the list without it",
+    ],
+    [
+      "a whitespace stun entry",
+      { turn: [], stun: ["stun:a.org", " "] },
+      "stun",
+      "stored entry 2 is blank; a save writes the list without it",
+    ],
+    [
+      "a turn entry holding a line break",
+      { turn: ["turns:a.org:443\nturns:b.org:443"], stun: [] },
+      "turn",
+      "stored entry 1 holds a line break; a save writes each line as its own entry",
+    ],
+  ] as const)(
+    "a stored own relay with %s loads held, and a save of the list as the field shows it lifts the hold",
+    (_shape, ownRelay, kind, message) => {
+      const record = buildManagedExchangeRecord(newExchange());
+      const held = parseManagedExchangeRecord({ ...record, ownRelay });
+      expect(held.ownRelay).toEqual(ownRelay);
+      expect(managedRelayUrlHold(held)).toEqual({
+        setting: "own-relay",
+        kind,
+        problem: { message },
+      });
+
+      const shown = connectionSettingsTextFrom(held, "https:");
+      const edits = connectionSettingsEdits(shown, shown.server, "https:");
+      if (!edits.ok) throw new Error("the field shows a list a save refuses");
+      const saved = applyManagedExchangeLocalEdits(held, edits.edits);
+      expect(managedRelayUrlHold(saved)).toBeUndefined();
+    },
+  );
 
   test("an invitation's relay list past its limit loads held", () => {
     const hosts = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");

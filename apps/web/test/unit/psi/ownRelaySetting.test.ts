@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { deriveRelayExchangeId, generateSharedSecret } from "@alcove/core";
+import {
+  deriveRelayExchangeId,
+  generateSharedSecret,
+  relayUrlListSchema,
+} from "@alcove/core";
 
 import {
   MAX_RELAY_URLS,
@@ -137,6 +141,70 @@ describe("an exchange's own relay", () => {
       problem: { message: `enter at most ${MAX_RELAY_URLS} urls` },
     });
   });
+
+  test("names the entry of a stored list the url grammar refuses that shows no refused line", () => {
+    expect(
+      ownRelayUrlProblem({ turn: ["turns:a.org:443", ""], stun: [] }),
+    ).toEqual({
+      kind: "turn",
+      problem: {
+        message: "stored entry 2 is blank; a save writes the list without it",
+      },
+    });
+    expect(
+      ownRelayUrlProblem({ turn: [], stun: ["stun:a.org", " "] })?.kind,
+    ).toBe("stun");
+  });
+
+  const NINE = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+
+  test.each([
+    [
+      "valid lists",
+      { turn: ["turns:a.org:443", "turn:b.org"], stun: ["stun:a.org"] },
+      false,
+    ],
+    [
+      "a joined entry that reads",
+      { turn: ["turn:a.org,b.org"], stun: [] },
+      false,
+    ],
+    ["a blank turn entry", { turn: ["turns:a.org:443", ""], stun: [] }, true],
+    ["a whitespace stun entry", { turn: [], stun: ["stun:a.org", " "] }, true],
+    [
+      "a turn entry holding a line break",
+      { turn: ["turns:a.org:443\nturns:b.org:443"], stun: [] },
+      true,
+    ],
+    ["a list past its limit", { turn: [`turn:${NINE}`], stun: [] }, true],
+    [
+      "a turn entry with a bad scheme",
+      { turn: ["https://a.org"], stun: [] },
+      true,
+    ],
+    [
+      "a stun entry with a bad scheme",
+      { turn: [], stun: ["turn:a.org"] },
+      true,
+    ],
+    [
+      "a joined entry with a bad part",
+      { turn: [], stun: ["stun:a.org,ftp:b.org"] },
+      true,
+    ],
+  ] as const)(
+    "a stored relay with %s is held exactly where the strict list grammar refuses it",
+    (_shape, lists, held) => {
+      const refused = (["turn", "stun"] as const).some(
+        (kind) =>
+          !relayUrlListSchema(kind, MAX_RELAY_URLS).safeParse(lists[kind])
+            .success,
+      );
+      expect(refused).toBe(held);
+      const stored = StoredOwnRelaySchema.parse(lists);
+      expect(ownRelayUrlProblem(stored) !== undefined).toBe(held);
+    },
+  );
 
   test("reads as none where it is absent", () => {
     expect(ownRelayRead(undefined)).toEqual({ kind: "none" });

@@ -327,6 +327,23 @@ describe("a saved exchange whose runs are held over a relay url", () => {
     );
   });
 
+  test("an own relay entry with no line names its field and the save that fixes it", () => {
+    expect(
+      relayUrlHoldMessage({
+        setting: "own-relay",
+        kind: "stun",
+        problem: {
+          message: "stored entry 2 is blank; a save writes the list without it",
+        },
+      }),
+    ).toBe(
+      "STUN server urls under Connection settings: stored entry 2 is " +
+        "blank; a save writes the list without it. This exchange does not " +
+        "run, on its schedule or from this page, until you correct it there " +
+        "and save.",
+    );
+  });
+
   test("a url of the file it was set up with names the list and the url, and to set it up again", () => {
     expect(
       relayUrlHoldMessage({

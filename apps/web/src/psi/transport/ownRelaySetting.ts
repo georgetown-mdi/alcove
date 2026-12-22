@@ -128,17 +128,48 @@ export interface OwnRelayUrlProblem {
 /**
  * The first url of `relay`'s TURN, then STUN, list that the Connection
  * settings refuse, as a save of the list shown one entry per line reports
- * it ({@link parseRelayUrlLines}); undefined where both lists read.
+ * it ({@link parseRelayUrlLines}); undefined where both lists read under the
+ * grammar the stored list is kept by. A list that grammar refuses and that
+ * shows no refused line (a blank entry, or one holding a line break) names
+ * the entry, since a save of the field writes the list as the field shows it.
  */
 export function ownRelayUrlProblem(
   relay: OwnRelay,
 ): OwnRelayUrlProblem | undefined {
   for (const kind of ["turn", "stun"] as const) {
-    const lines = parseRelayUrlLines(relay[kind].join("\n"), kind);
-    const problem = lines.ok ? undefined : lines.problems[0];
-    if (problem !== undefined) return { kind, problem };
+    const stored = relay[kind];
+    const read = relayUrlListSchema(kind, MAX_RELAY_URLS).safeParse(stored);
+    if (read.success) continue;
+    const lines = parseRelayUrlLines(stored.join("\n"), kind);
+    return {
+      kind,
+      problem: lines.ok
+        ? storedEntryProblem(stored, read.error.issues)
+        : (lines.problems[0] ?? storedEntryProblem(stored, read.error.issues)),
+    };
   }
   return undefined;
+}
+
+// The refusal of a stored list that no line of the field shows as refused:
+// the first entry the grammar refuses, named by its place in the stored list.
+function storedEntryProblem(
+  stored: ReadonlyArray<string>,
+  issues: ReadonlyArray<z.core.$ZodIssue>,
+): RelayUrlProblem {
+  const issue = issues.find(
+    (candidate) => typeof candidate.path[0] === "number",
+  );
+  const at = typeof issue?.path[0] === "number" ? issue.path[0] : 0;
+  const entry = stored[at] ?? "";
+  const which = `stored entry ${at + 1}`;
+  if (entry.trim() === "")
+    return { message: `${which} is blank; a save writes the list without it` };
+  if (/[\r\n]/.test(entry))
+    return {
+      message: `${which} holds a line break; a save writes each line as its own entry`,
+    };
+  return { message: `${which}: ${issue?.message ?? "not a valid url"}` };
 }
 
 /** An exchange's own relay as a run reads it. */
