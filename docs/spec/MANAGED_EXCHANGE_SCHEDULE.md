@@ -335,8 +335,9 @@ same read ends the occupancy:
   the window was claimed on, stops the same way with no disposition: the
   window's conditioned write would be dropped, and the stored plan is the
   operator's.
-- A record that lost its input handle, or holds no shared secret, stops with no
-  disposition, as the passed-over records below do.
+- A record that lost its input handle, holds no shared secret, or holds a
+  relay url that is not valid, stops with no disposition, as the passed-over
+  records below do.
 - A record whose `lastRun` is a `"succeeded"` entry stamped inside the window
   ends it as `"succeeded"`: another context met the partner in it.
 
@@ -386,12 +387,14 @@ window already advanced past; a
 the window uncounted. Every other disposition's `lastRun` is written by the run
 itself, so the schedule advance has none and cannot contend with it.
 
-Two records are passed over rather than attempted, each leaving its window
+Three records are passed over rather than attempted, each leaving its window
 with no disposition at all -- the wake that finds the window elapsed counts it
 exactly as one this runtime slept through:
 
 - One with no persisted `workingDirectoryHandle`, which has no unattended read
   of the input at all.
+- One holding a relay url that is not valid, whose runs are held until the url
+  is replaced ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#record-shape)).
 - One whose runtime stopped while the window was still open.
 
 The rules above are implemented in `apps/web/src/psi/managed/managedScheduleRunner.ts`;

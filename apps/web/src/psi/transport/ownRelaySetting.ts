@@ -57,6 +57,24 @@ const ownRelayFields = {
   provider: OwnRelayProviderSchema.optional(),
 };
 
+// A stored list the url grammar refuses is kept as stored, every entry
+// unsplit, so the refusal is read again from it ({@link ownRelayUrlProblem})
+// until a save replaces it.
+const storedRelayListSchema = (kind: "turn" | "stun") =>
+  z
+    .array(z.string().check(maxCodeUnits(MAX_RELAY_URL_LENGTH)))
+    .max(MAX_RELAY_URLS)
+    .transform((values) => {
+      const read = relayUrlListSchema(kind, MAX_RELAY_URLS).safeParse(values);
+      return read.success ? read.data : values;
+    });
+
+const storedOwnRelayFields = {
+  ...ownRelayFields,
+  turn: storedRelayListSchema("turn"),
+  stun: storedRelayListSchema("stun"),
+};
+
 function namesARelay(value: {
   turn: ReadonlyArray<string>;
   stun: ReadonlyArray<string>;
@@ -83,12 +101,45 @@ export interface OwnRelay extends RelayLocator {
 /**
  * The validator of an {@link OwnRelay} an exchange keeps: the url grammar
  * and list bounds of its Connection settings, and at least one url or a
- * provider's key. A relay read back from storage is read under it too, so a
- * url it refuses is refused there as well.
+ * provider's key. Every new value is read under it: the Connection settings,
+ * an import, a backup restore, and a kept invitation.
  */
 export const OwnRelaySchema: z.ZodType<OwnRelay> = z
   .strictObject(ownRelayFields)
   .refine(namesARelay, { message: "a relay names no url" });
+
+/**
+ * {@link OwnRelaySchema} for the relay a saved exchange's record holds: a
+ * TURN or STUN list the url grammar refuses is kept as stored rather than
+ * refusing the record, and {@link ownRelayUrlProblem} reads the refusal from
+ * it. The length and count bounds still apply.
+ */
+export const StoredOwnRelaySchema: z.ZodType<OwnRelay> = z
+  .strictObject(storedOwnRelayFields)
+  .refine(namesARelay, { message: "a relay names no url" });
+
+/** A url of a stored relay that the Connection settings refuse: the list it
+ * is in, and the refusal a save of that list would show. */
+export interface OwnRelayUrlProblem {
+  kind: "turn" | "stun";
+  problem: RelayUrlProblem;
+}
+
+/**
+ * The first url of `relay`'s TURN, then STUN, list that the Connection
+ * settings refuse, as a save of the list shown one entry per line reports
+ * it ({@link parseRelayUrlLines}); undefined where both lists read.
+ */
+export function ownRelayUrlProblem(
+  relay: OwnRelay,
+): OwnRelayUrlProblem | undefined {
+  for (const kind of ["turn", "stun"] as const) {
+    const lines = parseRelayUrlLines(relay[kind].join("\n"), kind);
+    const problem = lines.ok ? undefined : lines.problems[0];
+    if (problem !== undefined) return { kind, problem };
+  }
+  return undefined;
+}
 
 /** An exchange's own relay as a run reads it. */
 export type OwnRelayRead = { kind: "none" } | { kind: "set"; relay: OwnRelay };

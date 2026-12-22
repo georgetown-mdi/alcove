@@ -12,6 +12,7 @@ import {
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
+  managedRelayUrlHold,
   managedSftpRunTarget,
   matchingKeyTurnedOffByWrite,
   sftpDocumentNamesCredential,
@@ -39,6 +40,10 @@ import {
 import { AppPage } from "@components/AppPage";
 import styles from "@styles/app.module.css";
 
+import {
+  RELAY_URL_HOLD_TITLE,
+  relayUrlHoldMessage,
+} from "./managedConnectionSettingsModel";
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
@@ -235,6 +240,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
     failure === undefined && record !== undefined
       ? recordedPartnerCertificateRefusal(record)
       : undefined;
+
+  const relayUrlHold =
+    record !== undefined ? managedRelayUrlHold(record) : undefined;
 
   // Which of the surface's views the main column shows, in the order the render
   // below chooses them. A change replaces the whole column, so focus moves to the
@@ -510,11 +518,20 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 onAnswer={termsChangeQuestion.answer}
               />
             )}
+            {relayUrlHold !== undefined && (
+              <Alert color="warn" title={RELAY_URL_HOLD_TITLE} mb="md">
+                {relayUrlHoldMessage(relayUrlHold)}
+              </Alert>
+            )}
             <p>
               <Button
                 onClick={startRun}
                 loading={running || preparingRun}
-                disabled={runInputSource === undefined || !online}
+                disabled={
+                  runInputSource === undefined ||
+                  !online ||
+                  relayUrlHold !== undefined
+                }
               >
                 Run exchange
               </Button>

@@ -797,33 +797,36 @@ export function splitRelayUrlValue(value: string): string[] {
   );
 }
 
-const TurnServerSchema = z
-  .object({
-    provider: z.undefined().optional(),
-    url: TurnUrlSchema,
-    username: z.string().min(1).optional(),
-    credential: z.string().min(1).optional(),
-    credentialType: z.enum(["password", "hmac-sha1"]).optional(),
-  })
-  .refine(
-    (server) =>
-      (server.username === undefined) === (server.credential === undefined),
-    {
-      error:
-        "a turn entry sets username and credential together, or neither to " +
-        "have its credential minted from the exchange's shared secret on " +
-        "each run",
-    },
-  )
-  .refine(
-    (server) =>
-      server.credentialType === undefined || server.credential !== undefined,
-    {
-      error:
-        "a turn entry sets credential_type only with a credential; remove it " +
-        "from an entry whose credential is minted from the shared secret",
-    },
-  );
+const turnServerSchema = (url: z.ZodType<string>) =>
+  z
+    .object({
+      provider: z.undefined().optional(),
+      url,
+      username: z.string().min(1).optional(),
+      credential: z.string().min(1).optional(),
+      credentialType: z.enum(["password", "hmac-sha1"]).optional(),
+    })
+    .refine(
+      (server) =>
+        (server.username === undefined) === (server.credential === undefined),
+      {
+        error:
+          "a turn entry sets username and credential together, or neither to " +
+          "have its credential minted from the exchange's shared secret on " +
+          "each run",
+      },
+    )
+    .refine(
+      (server) =>
+        server.credentialType === undefined || server.credential !== undefined,
+      {
+        error:
+          "a turn entry sets credential_type only with a credential; remove it " +
+          "from an entry whose credential is minted from the shared secret",
+      },
+    );
+
+const TurnServerSchema = turnServerSchema(TurnUrlSchema);
 
 // The keys a server entry sets that a provider entry takes from the provider's
 // answer instead, as the configuration file spells them.
@@ -876,16 +879,21 @@ const TurnProviderEntrySchema = z.strictObject(
   },
 );
 
-const TurnEntrySchema: z.ZodType<TurnEntry> = z.discriminatedUnion(
-  "provider",
-  [TurnServerSchema, TurnProviderEntrySchema],
-  {
+const turnEntrySchema = (
+  server: ReturnType<typeof turnServerSchema>,
+): z.ZodType<TurnEntry> =>
+  z.discriminatedUnion("provider", [server, TurnProviderEntrySchema], {
     error: (issue) =>
       issue.code === "invalid_union"
         ? `a turn entry's provider is one of ${TURN_PROVIDERS.join(", ")}`
         : undefined,
-  },
-);
+  });
+
+const TurnEntrySchema = turnEntrySchema(TurnServerSchema);
+
+// A turn entry of a list kept as stored (RelayUrlRead "keep"): every rule
+// but the url's grammar.
+const KeptTurnEntrySchema = turnEntrySchema(turnServerSchema(z.string()));
 
 // --- Relay url lists ---------------------------------------------------------
 
@@ -1015,6 +1023,23 @@ export function relayUrlListSchema(
   });
 }
 
+// How a schema reads a relay url list holding a url it refuses: "refuse" for
+// every value a person or a partner gives, and "keep" for an exchange file a
+// web record has already stored, which keeps such a list exactly as stored,
+// unsplit, so the record still loads and its reader holds its runs.
+type RelayUrlRead = "refuse" | "keep";
+
+function keptRelayUrlListSchema(
+  kind: "turn" | "stun",
+  limit?: number,
+): z.ZodType<string[], string[]> {
+  const strict = relayUrlListSchema(kind, limit);
+  return z.array(z.string()).transform((values) => {
+    const read = strict.safeParse(values);
+    return read.success ? read.data : values;
+  });
+}
+
 // A `turn` entry naming its own server, with a url to read, as the file holds
 // it: an entry naming a provider sets no url.
 function serverEntryUrl(entry: unknown): string | undefined {
@@ -1027,8 +1052,26 @@ function serverEntryUrl(entry: unknown): string | undefined {
 // The connection block's `turn` list: an entry whose url joins several with
 // commas becomes an entry for each, with the entry's username, credential and
 // credential_type. A refusal from the entry schema is
-// given the entry's position.
-function turnEntryListSchema(): z.ZodType<TurnEntry[]> {
+// given the entry's position. Under "keep", a list refused for its urls alone
+// is kept as stored, each entry read under every rule but its url's grammar.
+function turnEntryListSchema(
+  read: RelayUrlRead = "refuse",
+): z.ZodType<TurnEntry[]> {
+  if (read === "keep") {
+    const strict = turnEntryListSchema();
+    return z.array(z.unknown()).transform((entries, ctx) => {
+      const result = strict.safeParse(entries);
+      if (result.success) return result.data;
+      const urlsOnly = result.error.issues.every(isRelayUrlRefusalIssue);
+      const kept = z.array(KeptTurnEntrySchema).safeParse(entries);
+      if (urlsOnly && kept.success) return kept.data;
+      const issues =
+        urlsOnly && !kept.success ? kept.error.issues : result.error.issues;
+      for (const issue of issues)
+        ctx.addIssue({ ...issue } as z.core.$ZodRawIssue);
+      return z.NEVER;
+    });
+  }
   const split = z.array(z.unknown()).transform((entries, ctx): unknown[] => {
     const kept: TurnEntry[] = [];
     entries.forEach((entry, index) => {
@@ -1700,7 +1743,7 @@ export const MAX_RELAY_LOCATOR_URL_LENGTH = 1024;
 
 // Each entry's length is bounded before it is split, and the count both
 // before and after.
-const relayUrlList = (name: "turn" | "stun") => {
+const relayUrlList = (name: "turn" | "stun", read: RelayUrlRead) => {
   const tooMany =
     `a relay locator's ${name} list must not exceed ` +
     `${MAX_RELAY_LOCATOR_URLS} urls`;
@@ -1718,7 +1761,11 @@ const relayUrlList = (name: "turn" | "stun") => {
     MAX_RELAY_LOCATOR_URLS,
     tooMany,
     1,
-  ).pipe(relayUrlListSchema(name, MAX_RELAY_LOCATOR_URLS));
+  ).pipe(
+    read === "keep"
+      ? keptRelayUrlListSchema(name, MAX_RELAY_LOCATOR_URLS)
+      : relayUrlListSchema(name, MAX_RELAY_LOCATOR_URLS),
+  );
 };
 
 const relayLocatorRegistrarSchema = relayRegistrarUrlSchema(
@@ -1748,11 +1795,18 @@ const relayLocatorWebSocketExchangeIdSchema = relayExchangeIdSchema(
 export function relayLocatorSchema(
   unknownKeysMessage: (keys: ReadonlyArray<string>) => string,
 ): z.ZodType<RelayLocator> {
+  return relayLocatorSchemaReading(unknownKeysMessage, "refuse");
+}
+
+function relayLocatorSchemaReading(
+  unknownKeysMessage: (keys: ReadonlyArray<string>) => string,
+  read: RelayUrlRead,
+): z.ZodType<RelayLocator> {
   return z
     .strictObject(
       {
-        turn: relayUrlList("turn").optional(),
-        stun: relayUrlList("stun").optional(),
+        turn: relayUrlList("turn", read).optional(),
+        stun: relayUrlList("stun", read).optional(),
         websocket: relayLocatorWebSocketSchema.optional(),
         websocketExchangeId: relayLocatorWebSocketExchangeIdSchema.optional(),
         registrar: relayLocatorRegistrarSchema.optional(),
@@ -1800,12 +1854,14 @@ export function relayLocatorSchema(
     );
 }
 
-const ConnectionRelayLocatorSchema = relayLocatorSchema(
-  (keys) =>
-    `invitation_relay has no ${keys.length === 1 ? "key" : "keys"} ` +
-    `${keys.join(", ")}; it holds only turn and stun url lists, a ` +
-    "websocket url with its websocket_exchange_id, and a registrar url",
-);
+const connectionRelayLocatorSchema = (read: RelayUrlRead) =>
+  relayLocatorSchemaReading(
+    (keys) =>
+      `invitation_relay has no ${keys.length === 1 ? "key" : "keys"} ` +
+      `${keys.join(", ")}; it holds only turn and stun url lists, a ` +
+      "websocket url with its websocket_exchange_id, and a registrar url",
+    read,
+  );
 
 // --- Allowed relays ----------------------------------------------------------
 
@@ -2298,27 +2354,31 @@ function sftpRelayOnSftpOnlyMessage(key: string): string {
  * choose. {@link AuthenticationSchema} is strict for the same reason, and
  * EXCHANGE_FILE.md records what both cost an older reader.
  */
-const WebRtcConnectionConfigSchema = z.strictObject(
-  {
-    channel: z.literal("webrtc"),
-    server: WebRTCServerSchema,
-    role: z.enum(["inviter", "acceptor"]).optional(),
-    stun: relayUrlListSchema("stun").optional(),
-    turn: turnEntryListSchema().optional(),
-    invitationRelay: ConnectionRelayLocatorSchema.optional(),
-    allowedRelays: z.array(AllowedRelaySchema).optional(),
-    relayRegistrar: RelayRegistrarSchema.optional(),
-    websocketRelay: WebSocketRelayUrlSchema.optional(),
-    options: SharedOptionsSchema.optional(),
-    providerOptions: z.record(z.string(), z.unknown()).optional(),
-  },
-  {
-    error: (issue) =>
-      issue.code === "unrecognized_keys"
-        ? unknownWebRtcKeysMessage(issue.keys)
-        : undefined,
-  },
-);
+const webRtcConnectionConfigSchema = (read: RelayUrlRead) =>
+  z.strictObject(
+    {
+      channel: z.literal("webrtc"),
+      server: WebRTCServerSchema,
+      role: z.enum(["inviter", "acceptor"]).optional(),
+      stun: (read === "keep"
+        ? keptRelayUrlListSchema("stun")
+        : relayUrlListSchema("stun")
+      ).optional(),
+      turn: turnEntryListSchema(read).optional(),
+      invitationRelay: connectionRelayLocatorSchema(read).optional(),
+      allowedRelays: z.array(AllowedRelaySchema).optional(),
+      relayRegistrar: RelayRegistrarSchema.optional(),
+      websocketRelay: WebSocketRelayUrlSchema.optional(),
+      options: SharedOptionsSchema.optional(),
+      providerOptions: z.record(z.string(), z.unknown()).optional(),
+    },
+    {
+      error: (issue) =>
+        issue.code === "unrecognized_keys"
+          ? unknownWebRtcKeysMessage(issue.keys)
+          : undefined,
+    },
+  );
 
 const SFTPConnectionConfigSchema = z.object({
   channel: z.literal("sftp"),
@@ -2376,63 +2436,68 @@ function retainsFiles(conn: ConnectionConfigAwaitingAddress): boolean {
   );
 }
 
-const AwaitingAddressSchema: z.ZodType<ConnectionConfigAwaitingAddress> = z
-  .discriminatedUnion("channel", [
-    WebRtcConnectionConfigSchema,
-    SFTPConnectionConfigSchema,
-    FileDropConnectionConfigSchema,
-  ])
-  // The registrar holds the key this party's own minted turn entries sign
-  // with, so one named with no such entry registers a key no run presents.
-  .refine(
-    (conn) =>
-      !(
-        conn.channel === "webrtc" &&
-        conn.relayRegistrar !== undefined &&
-        !hasMintedTurnEntry(conn.turn)
-      ),
-    {
+const awaitingAddressSchema = (
+  read: RelayUrlRead,
+): z.ZodType<ConnectionConfigAwaitingAddress> =>
+  z
+    .discriminatedUnion("channel", [
+      webRtcConnectionConfigSchema(read),
+      SFTPConnectionConfigSchema,
+      FileDropConnectionConfigSchema,
+    ])
+    // The registrar holds the key this party's own minted turn entries sign
+    // with, so one named with no such entry registers a key no run presents.
+    .refine(
+      (conn) =>
+        !(
+          conn.channel === "webrtc" &&
+          conn.relayRegistrar !== undefined &&
+          !hasMintedTurnEntry(conn.turn)
+        ),
+      {
+        message:
+          "relay_registrar registers the key this party's own turn entries " +
+          "mint their credential from, so it requires a turn entry that sets " +
+          "no username or credential",
+      },
+    )
+    // File-sync directory mode (filedrop and sftp). A directory is given either
+    // as a single shared path or as a split inbound/outbound pair, never both and
+    // never just one half; a configured outbound directory (split mode) requires
+    // retain mode; and the two directories must differ, by the rule each
+    // channel's open() applies (fileSyncDirectories.ts).
+    .refine((conn) => directoryFormsAreExclusive(connectionDirectories(conn)), {
       message:
-        "relay_registrar registers the key this party's own turn entries " +
-        "mint their credential from, so it requires a turn entry that sets " +
-        "no username or credential",
-    },
-  )
-  // File-sync directory mode (filedrop and sftp). A directory is given either
-  // as a single shared path or as a split inbound/outbound pair, never both and
-  // never just one half; a configured outbound directory (split mode) requires
-  // retain mode; and the two directories must differ, by the rule each
-  // channel's open() applies (fileSyncDirectories.ts).
-  .refine((conn) => directoryFormsAreExclusive(connectionDirectories(conn)), {
-    message:
-      "set either a single shared folder (path / server.path) or the " +
-      "inbound_path/outbound_path pair, not both",
-  })
-  .refine((conn) => splitDirectoriesAreWhole(connectionDirectories(conn)), {
-    message:
-      "inbound_path and outbound_path must be set together; a split " +
-      "directory needs both halves",
-  })
-  .refine((conn) => splitDirectoriesDiffer(connectionDirectories(conn)), {
-    message: "inbound_path and outbound_path must differ",
-  })
-  .refine(
-    (conn) =>
-      !namesSplitDirectories(connectionDirectories(conn)) || retainsFiles(conn),
-    {
+        "set either a single shared folder (path / server.path) or the " +
+        "inbound_path/outbound_path pair, not both",
+    })
+    .refine((conn) => splitDirectoriesAreWhole(connectionDirectories(conn)), {
       message:
-        "a separate outbound directory (inbound_path/outbound_path) requires " +
-        "retain_files: true",
-    },
-  )
-  .refine(
-    (conn) => filedropNamesDirectory(conn.channel, connectionDirectories(conn)),
-    {
-      message:
-        "filedrop requires a directory: set path, or both inbound_path and " +
-        "outbound_path",
-    },
-  );
+        "inbound_path and outbound_path must be set together; a split " +
+        "directory needs both halves",
+    })
+    .refine((conn) => splitDirectoriesDiffer(connectionDirectories(conn)), {
+      message: "inbound_path and outbound_path must differ",
+    })
+    .refine(
+      (conn) =>
+        !namesSplitDirectories(connectionDirectories(conn)) ||
+        retainsFiles(conn),
+      {
+        message:
+          "a separate outbound directory (inbound_path/outbound_path) requires " +
+          "retain_files: true",
+      },
+    )
+    .refine(
+      (conn) =>
+        filedropNamesDirectory(conn.channel, connectionDirectories(conn)),
+      {
+        message:
+          "filedrop requires a directory: set path, or both inbound_path and " +
+          "outbound_path",
+      },
+    );
 
 /**
  * Whether a connection is anything but an sftp or webrtc server block with a
@@ -2460,11 +2525,30 @@ function statesCreatedServerHost(
  * issues.
  */
 export const ConnectionConfigSchema: z.ZodType<ConnectionConfig> =
-  AwaitingAddressSchema.refine(statesCreatedServerHost, {
+  connectionConfigSchema("refuse");
+
+/**
+ * {@link ConnectionConfigSchema} for the exchange file a web record has
+ * already stored, and for nothing else: a `stun` or `turn` list, or one of
+ * the `invitation_relay`'s, holding a url the block's own schema refuses is
+ * kept exactly as stored, unsplit, rather than refused, so the record still
+ * loads and its reader holds its runs while the url stands.
+ * {@link safeParseConnectionRelayUrls} finds the url. Every other rule holds.
+ */
+export const StoredRecordConnectionConfigSchema: z.ZodType<ConnectionConfig> =
+  connectionConfigSchema("keep");
+
+function connectionConfigSchema(
+  read: RelayUrlRead,
+): z.ZodType<ConnectionConfig> {
+  return awaitingAddressSchema(read).refine(statesCreatedServerHost, {
     path: ["server", "host"],
     message: UNALLOCATED_SERVER_HOST_MESSAGE,
     ...SERVER_HOST_REQUIREMENT_WHEN,
   });
+}
+
+const AwaitingAddressSchema = awaitingAddressSchema("refuse");
 
 // --- Parse -------------------------------------------------------------------
 
@@ -2514,8 +2598,8 @@ const ConnectionRelayUrlsSchema = z.object({
     .optional(),
   invitationRelay: z
     .object({
-      stun: relayUrlList("stun").optional(),
-      turn: relayUrlList("turn").optional(),
+      stun: relayUrlList("stun", "refuse").optional(),
+      turn: relayUrlList("turn", "refuse").optional(),
     })
     .optional(),
 });

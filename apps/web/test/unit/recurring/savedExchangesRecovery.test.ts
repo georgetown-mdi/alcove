@@ -145,46 +145,6 @@ describe("recoveryRow", () => {
     expect(row.lastRunAt).toBeUndefined();
     expect(row.unreadable).toBe(true);
     expect(row.migrationFailure).toBeUndefined();
-    expect(row.relayUrlRefusal).toBeUndefined();
-  });
-
-  test("an unreadable entry whose relay url was refused names the setting and the one fix", () => {
-    const row = recoveryRow({
-      kind: "unreadable",
-      id: "bad-key",
-      backedUp: false,
-      relayUrlRefusal: { kind: "stun" },
-    });
-
-    expect(row.label).toBe(UNREADABLE_RECORD_LABEL);
-    expect(row.relayUrlRefusal).toBe(
-      "Its STUN server urls hold one this app does not accept. Remove this " +
-        "record, then set up the exchange again.",
-    );
-    expect(recoveryRowOpens(row)).toBe(false);
-    expect(savedExchangesFailedCauses([row])).toEqual([
-      UNREADABLE_RECORDS_CAUSE,
-    ]);
-  });
-
-  test("a relay url refusal holds no part of core's reason or its in-file fix", () => {
-    const refusal = {
-      kind: "turn" as const,
-      reason:
-        "the 2nd turn url in the 1st entry is empty; remove the extra comma",
-    };
-    const row = recoveryRow({
-      kind: "unreadable",
-      id: "bad-key",
-      backedUp: false,
-      relayUrlRefusal: refusal,
-    });
-    expect(row.relayUrlRefusal).toBe(
-      "Its TURN server urls hold one this app does not accept. Remove this " +
-        "record, then set up the exchange again.",
-    );
-    expect(row.relayUrlRefusal).not.toContain("remove the extra comma");
-    expect(row.relayUrlRefusal).not.toContain("backup file");
   });
 
   test("an unreadable entry whose migration failed shows the refusal, escaped", () => {

@@ -67,6 +67,7 @@ import {
 import {
   NO_DEFAULT_RELAY_REFUSAL,
   NO_HELD_APP_UPDATE,
+  managedRelayUrlHold,
   parseStoredInstant,
   runnableManagedExchange,
   standingCompromiseResponse,
@@ -225,6 +226,7 @@ type ManagedScheduleSkipReason =
   | "in-flight"
   | "not-due"
   | "no-working-folder"
+  | "relay-url-held"
   | "plan-moved"
   | "window-closed"
   | "deleted"
@@ -405,7 +407,7 @@ async function occupyDueWindow(
   // The operator's answer that nothing added up, read off the record the store
   // holds: while it stands, this window connects to nobody and rotates nothing,
   // and the plan advances past it on the window's own skipped outcome. The
-  // other two blockers leave the window unaccounted: it counts as missed at
+  // other blockers leave the window unaccounted: it counts as missed at
   // the wake that finds it elapsed.
   const readiness = windowBlocker(claimed);
   if (readiness.blocker === "compromise-response") {
@@ -512,7 +514,12 @@ interface WindowOccupancy {
    * longer run unattended. The caller writes no bookkeeping for the window: a
    * deleted record has nothing to write onto, and a moved plan would drop the
    * conditioned write anyway. */
-  ended?: "deleted" | "plan-moved" | "configuration-only" | "no-working-folder";
+  ended?:
+    | "deleted"
+    | "plan-moved"
+    | "configuration-only"
+    | "no-working-folder"
+    | "relay-url-held";
 }
 
 /**
@@ -907,7 +914,10 @@ function windowMetByRecordedSuccess(
 type WindowReadiness =
   | {
       blocker:
-        "compromise-response" | "configuration-only" | "no-working-folder";
+        | "compromise-response"
+        | "configuration-only"
+        | "relay-url-held"
+        | "no-working-folder";
     }
   | {
       blocker?: undefined;
@@ -920,14 +930,18 @@ type WindowReadiness =
  * operator's standing compromise response; no shared secret, since such a
  * record runs from the command line and nowhere else (the record schema
  * keeps a schedule and a handle off one, so this reports a store hand-edited
- * past that rule); and no working folder, without which the input cannot be
- * read with nobody present (re-selecting it needs an operator).
+ * past that rule); a relay url its Connection settings refuse
+ * ({@link managedRelayUrlHold}), which holds every run until a save corrects
+ * it; and no working folder, without which the input cannot be read with
+ * nobody present (re-selecting it needs an operator).
  */
 function windowBlocker(record: ManagedExchangeRecord): WindowReadiness {
   if (standingCompromiseResponse(record) !== undefined)
     return { blocker: "compromise-response" };
   if (!runnableManagedExchange(record))
     return { blocker: "configuration-only" };
+  if (managedRelayUrlHold(record) !== undefined)
+    return { blocker: "relay-url-held" };
   const directory = record.workingDirectoryHandle;
   if (directory === undefined) return { blocker: "no-working-folder" };
   return { record, directory };

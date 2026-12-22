@@ -189,9 +189,13 @@ describe("the invitation kept for a resume", () => {
     expect(outcome.invitation.defaultRelayOn).toBe(true);
   });
 
-  /** Store an invitation whose own relay and token name `commaStun` as their
-   * one stun entry, as a build before the split wrote it. */
-  async function storeWithStunEntry(commaStun: string): Promise<void> {
+  /** Store an invitation whose token, and own relay unless `tokenOnly`, name
+   * `commaStun` as their one stun entry, as a build before the split wrote
+   * it. */
+  async function storeWithStunEntry(
+    commaStun: string,
+    tokenOnly = false,
+  ): Promise<void> {
     const ownRelay = {
       turn: ["turns:relay.example.org:443?transport=tcp"],
       stun: ["stun:a.org:3478"],
@@ -220,7 +224,7 @@ describe("the invitation kept for a resume", () => {
       Buffer.from(hash).subarray(0, 4).toString("base64url");
     entry.deepLink = entry.deepLink.replace(entry.encoded, encoded);
     entry.encoded = encoded;
-    entry.ownRelay.stun = [commaStun];
+    if (!tokenOnly) entry.ownRelay.stun = [commaStun];
     storage.setItem(STORAGE_KEY, JSON.stringify(entry));
   }
 
@@ -236,17 +240,30 @@ describe("the invitation kept for a resume", () => {
   });
 
   test.each([
-    ["a url that is not valid", "stun:a.org:3478,b.org,https://c.org"],
-    ["an empty part", "stun:a.org:3478,"],
+    ["a url that is not valid", "stun:a.org:3478,b.org,https://c.org", false],
+    ["an empty part", "stun:a.org:3478,", false],
+    ["an empty part in its token alone", "stun:a.org:3478,", true],
   ])(
-    "an invitation stored with a stun entry joining %s is not offered and is removed",
-    async (_, commaStun) => {
-      await storeWithStunEntry(commaStun);
+    "an invitation stored with a stun entry joining %s is not offered, is removed, and is reported once",
+    async (_, commaStun, tokenOnly) => {
+      await storeWithStunEntry(commaStun, tokenOnly);
 
       expect(await readPendingInvitation(new Date())).toBeUndefined();
       expect(storage.getItem(STORAGE_KEY)).toBeNull();
+      expect(await offerPendingInvitation(new Date())).toEqual({
+        kind: "dropped-relay-url",
+      });
+      expect(await offerPendingInvitation(new Date())).toBeUndefined();
     },
   );
+
+  test("an entry removed for another reason is not reported", async () => {
+    storage.setItem(STORAGE_KEY, JSON.stringify({ encoded: "x" }));
+
+    expect(await offerPendingInvitation(new Date())).toBeUndefined();
+    expect(storage.getItem(STORAGE_KEY)).toBeNull();
+    expect(storage.length).toBe(0);
+  });
 
   test("an invitation minted with no relay keeps none, and the switch off", async () => {
     writePendingInvitation(await mint(), context);

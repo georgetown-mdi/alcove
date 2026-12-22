@@ -21,7 +21,11 @@ import {
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
 } from "../csvDelimiter.js";
-import { AuthenticationSchema, ConnectionConfigSchema } from "./connection.js";
+import {
+  AuthenticationSchema,
+  ConnectionConfigSchema,
+  StoredRecordConnectionConfigSchema,
+} from "./connection.js";
 import type { ConnectionConfig } from "./connection.js";
 import { StandardizationSchema } from "./standardizationSchema.js";
 import { MetadataSchema, OwnColumnSelectionSchema } from "./metadata.js";
@@ -58,6 +62,17 @@ import { SigningConfigSchema } from "./signing.js";
  * apply it to.
  */
 export const ExchangeSpecSchema = exchangeSpecSchema(ConnectionConfigSchema);
+
+/**
+ * {@link ExchangeSpecSchema} for the exchange file a web record has already
+ * stored, and for nothing else: its connection reads under
+ * {@link StoredRecordConnectionConfigSchema}, which keeps a relay url list
+ * holding a refused url as stored. A file a person or a partner gives, a
+ * backup included, is read under {@link ExchangeSpecSchema}.
+ */
+export const StoredRecordExchangeSpecSchema = exchangeSpecSchema(
+  StoredRecordConnectionConfigSchema,
+);
 
 function exchangeSpecSchema(connection: z.ZodType<ConnectionConfig>) {
   return z

@@ -580,6 +580,7 @@ export { getDefaultStandardization } from "./defaults/builtInStandardization";
 export { lastNameColumn } from "./personColumns";
 export {
   ExchangeSpecSchema,
+  StoredRecordExchangeSpecSchema,
   atLowestExchangeFileVersion,
   parseExchangeSpec,
   safeParseExchangeSpec,

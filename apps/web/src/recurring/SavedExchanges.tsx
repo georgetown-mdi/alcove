@@ -680,11 +680,6 @@ function RecoveryListing({
                 {row.migrationFailure}
               </span>
             )}
-            {row.relayUrlRefusal !== undefined && (
-              <span className={`${styles.small} ${styles.sub}`}>
-                {row.relayUrlRefusal}
-              </span>
-            )}
             {row.stateUnreadable && (
               <span className={`${styles.small} ${styles.sub}`}>
                 {STATE_UNREADABLE_NOTE}

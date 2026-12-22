@@ -314,6 +314,7 @@ import {
 } from "./recurringSetup";
 
 import {
+  ResumeInvitationDropped,
   ResumeInvitationElsewhere,
   ResumeInvitationOffer,
   ResumedInvitationRun,
@@ -1681,6 +1682,7 @@ export function InviterScreen() {
   // rather than leave the partner holding a link nothing answers.
   const [pending, setPending] = useState<PendingInvitation>();
   const [pendingElsewhere, setPendingElsewhere] = useState(false);
+  const [pendingDropped, setPendingDropped] = useState(false);
   const [resumed, setResumed] = useState<{
     invitation: GeneratedInvitation;
     pending: PendingInvitation;
@@ -1692,6 +1694,7 @@ export function InviterScreen() {
     void offerPendingInvitation(new Date()).then((offer) => {
       if (cancelled || offer === undefined) return;
       if (offer.kind === "offer") setPending(offer.pending);
+      else if (offer.kind === "dropped-relay-url") setPendingDropped(true);
       else setPendingElsewhere(true);
     });
     return () => {
@@ -1702,12 +1705,14 @@ export function InviterScreen() {
     const offer = await offerPendingInvitation(new Date());
     if (offer?.kind === "open-elsewhere") return;
     setPendingElsewhere(false);
-    if (offer !== undefined) setPending(offer.pending);
+    if (offer?.kind === "offer") setPending(offer.pending);
+    else if (offer?.kind === "dropped-relay-url") setPendingDropped(true);
   }
   useEffect(() => {
     if (invitation === undefined) return;
     setPending(undefined);
     setPendingElsewhere(false);
+    setPendingDropped(false);
   }, [invitation]);
   // A WebRTC invitation alone: a hosted SFTP run's password is not kept, so a
   // reload has nothing to sign in with.
@@ -2786,6 +2791,9 @@ export function InviterScreen() {
           <ResumeInvitationElsewhere
             onCheckAgain={checkPendingInvitationAgain}
           />
+        )}
+        {section === "file" && invitation === undefined && pendingDropped && (
+          <ResumeInvitationDropped />
         )}
         {section === "file" && (
           <YourFileSection

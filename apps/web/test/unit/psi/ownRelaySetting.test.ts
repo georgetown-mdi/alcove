@@ -5,8 +5,10 @@ import { deriveRelayExchangeId, generateSharedSecret } from "@alcove/core";
 import {
   MAX_RELAY_URLS,
   OwnRelaySchema,
+  StoredOwnRelaySchema,
   ownRelayForInvitation,
   ownRelayRead,
+  ownRelayUrlProblem,
   parseRelayUrlLines,
   parseWebSocketRelayUrl,
   relayForRun,
@@ -14,6 +16,7 @@ import {
 } from "@psi/transport/ownRelaySetting";
 import { relayPlanForRun } from "@psi/transport/runRelayPlan";
 
+import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { RelayLocator } from "@psi/transport/rendezvous";
 
 const OWN: RelayLocator = {
@@ -92,6 +95,47 @@ describe("an exchange's own relay", () => {
       `the ${MAX_RELAY_URLS + 1}th stun url, in the 1st entry, is more than ` +
         `the ${MAX_RELAY_URLS} the list may hold; remove a url from the list`,
     ]);
+  });
+
+  test("a stored relay keeps a list holding a refused url as stored, and splits one that reads", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    const stored = {
+      turn: ["turn:t.org,u.org:3478"],
+      stun: ["stun:a.org:3478,ftp:SECRET.org", "stun:c.org"],
+    };
+    expect(StoredOwnRelaySchema.parse(stored)).toEqual({
+      turn: ["turn:t.org", "turn:u.org:3478"],
+      stun: stored.stun,
+    });
+    expect(
+      StoredOwnRelaySchema.parse({ turn: [`turn:${nine}`], stun: [] }),
+    ).toEqual({ turn: [`turn:${nine}`], stun: [] });
+    expect(
+      StoredOwnRelaySchema.safeParse({ turn: [], stun: [], username: "u" })
+        .success,
+    ).toBe(false);
+  });
+
+  test("names the first url a save of its Connection settings refuses, TURN first", () => {
+    expect(ownRelayUrlProblem(OWN as OwnRelay)).toBeUndefined();
+    expect(
+      ownRelayUrlProblem({
+        turn: ["turn:t.org", "turn:a.org,"],
+        stun: ["stun:a.org:3478,ftp:SECRET.org"],
+      }),
+    ).toEqual({
+      kind: "turn",
+      problem: {
+        line: 2,
+        message:
+          "the 2nd turn url in this line is empty; remove the extra comma",
+      },
+    });
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    expect(ownRelayUrlProblem({ turn: [], stun: [`stun:${nine}`] })).toEqual({
+      kind: "stun",
+      problem: { message: `enter at most ${MAX_RELAY_URLS} urls` },
+    });
   });
 
   test("reads as none where it is absent", () => {
