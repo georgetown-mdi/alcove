@@ -394,8 +394,25 @@ describe("alcove check, the key file", () => {
         `  key_store: The key file ${keyFile} is a mount point of its own, ` +
           "and saving the rotated key renames a new file over it, which a " +
           "mount point refuses.",
-        "    To fix, mount the directory that holds the key file instead, " +
-          `and name the file inside it with --key-file (${dir}).`,
+        `    To fix, mount the folder ${dir} instead of the key file alone, ` +
+          "and name the key file inside it with --key-file.",
+      ]);
+    });
+
+    test("reports a key file that is a mount point in an unwritable folder as the mount point alone", async () => {
+      writeConfig();
+      saveKeyFile(keyFile, { sharedSecret: SECRET });
+      const entry = path.join(fs.realpathSync(dir), ".alcove.key");
+      serveMountInfo(
+        `166 148 0:47 /secrets/key ${entry} rw,relatime - virtiofs virtiofs2 rw\n`,
+      );
+      refuseWrites(dir, "EROFS");
+      expect(await problems()).toEqual([
+        {
+          setting: "key_store",
+          cause: { kind: "keyFileMounted", path: keyFile },
+          remedy: { kind: "mountFolder", folder: dir },
+        },
       ]);
     });
 
@@ -435,6 +452,12 @@ describe("alcove check, the key file", () => {
           cause: { kind: "folderUnreachable", path: dir },
           remedy: { kind: "mountFolder", folder: dir },
         },
+      ]);
+      expect(await reportLines()).toEqual([
+        `  key_store: This process could not read and write in the folder ${dir}.`,
+        `    To fix, mount the folder ${dir} that holds the key file writable ` +
+          "(for example without :ro), at that path; a read-only mount cannot " +
+          "save the rotated key.",
       ]);
     });
 

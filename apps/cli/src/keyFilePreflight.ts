@@ -24,10 +24,13 @@ export const KEY_FILE_MOUNT_POINT_FACT =
   "is a mount point of its own, and saving the rotated key renames a new " +
   "file over it, which a mount point refuses";
 
-/** What to mount in place of a key file that is a mount point of its own. */
-export const MOUNT_THE_KEY_FOLDER =
-  "the directory that holds the key file instead, and name the file inside " +
-  "it with --key-file";
+/**
+ * What follows the folder to mount, in the instruction to mount the folder
+ * that holds a key file that is a mount point of its own.
+ */
+export const INSTEAD_OF_THE_KEY_FILE_ALONE =
+  " instead of the key file alone, and name the key file inside it with " +
+  "--key-file";
 
 /** The refusal for `message`, keeping the spans the operator supplied. */
 function refusal(message: ReturnType<typeof messageWithOperatorText>) {
@@ -365,7 +368,9 @@ export function preflightKeyFilePath(
   if (keyFileExists && keyFileIsMountPoint(target)) {
     const message = messageWithOperatorText`key file ${operatorSuppliedText(
       target,
-    )} ${KEY_FILE_MOUNT_POINT_FACT}. Mount ${MOUNT_THE_KEY_FOLDER}, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
+    )} ${KEY_FILE_MOUNT_POINT_FACT}. Mount the folder ${operatorSuppliedText(
+      path.dirname(target),
+    )}${INSTEAD_OF_THE_KEY_FILE_ALONE}, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`;
     throw keepOperatorSuppliedText(new UsageError(message.text), message);
   }
   if (keyFileExists) warnIfHardLinked(kfp, "key file", "shared secret", log);

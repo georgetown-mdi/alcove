@@ -54,9 +54,9 @@ import {
   OVERSIZED_READ_CODES,
 } from "../keyFile";
 import {
+  INSTEAD_OF_THE_KEY_FILE_ALONE,
   KEY_FILE_MOUNT_POINT_FACT,
   keyFileIsMountPoint,
-  MOUNT_THE_KEY_FOLDER,
 } from "../keyFilePreflight";
 import { classifyKeyPath } from "../keyPathClassification";
 import { fileKeyStore } from "../keyStore";
@@ -554,7 +554,8 @@ async function keyFolderProblem({
  * The problem with where a run saves the rotated key, for a key file at
  * `checked` that holds a key a run uses: a key file that is a mount point of
  * its own, which a run decides with {@link keyFileIsMountPoint}, or a folder
- * holding it that this process cannot write in. A link is followed to the file
+ * holding it that this process cannot write in. A mount point is reported
+ * alone, since mounting the folder in its place mends both. A link is followed to the file
  * it names, as a run follows it. Whether the check was abandoned on its time
  * limit is reported with the problem.
  */
@@ -566,22 +567,20 @@ async function keySaveProblem(
   if (where.kind !== "regular-file")
     return { found: undefined, abandoned: false };
   const folder = path.dirname(where.target);
-  const writable = await bounded(
+  if (keyFileIsMountPoint(where.target))
+    return {
+      found: problem(KEY_SETTING, "keyFileMounted", where.target, {
+        kind: "mountFolder",
+        folder,
+      }),
+      abandoned: false,
+    };
+  return bounded(
     { setting: KEY_SETTING, path: folder },
     keyFolderProblem,
     "folderUnreachable",
     timeoutMs,
   );
-  if (writable.found !== undefined) return writable;
-  if (!keyFileIsMountPoint(where.target))
-    return { found: undefined, abandoned: false };
-  return {
-    found: problem(KEY_SETTING, "keyFileMounted", where.target, {
-      kind: "mountFolder",
-      folder,
-    }),
-    abandoned: false,
-  };
 }
 
 /**
@@ -1044,6 +1043,7 @@ function newInvitationText(cause: CheckCauseKind): string {
  */
 function remedyText(
   remedy: CheckRemedy,
+  setting: string,
   cause: CheckProblem["cause"],
   configFile: string,
 ): string {
@@ -1066,7 +1066,13 @@ function remedyText(
       );
     case "mountFolder":
       if (cause.kind === "keyFileMounted")
-        return `mount ${MOUNT_THE_KEY_FOLDER} (${shownPath(remedy.folder)}).`;
+        return `mount the folder ${shownPath(remedy.folder)}${INSTEAD_OF_THE_KEY_FILE_ALONE}.`;
+      if (setting === KEY_SETTING && cause.kind === "folderUnreachable")
+        return (
+          `mount the folder ${shownPath(remedy.folder)} that holds the key ` +
+          "file writable (for example without :ro), at that path; a " +
+          "read-only mount cannot save the rotated key."
+        );
       return (
         `mount ${shownPath(remedy.folder)} so this process can reach it; ` +
         "in a container, mount it at that path."
@@ -1121,7 +1127,7 @@ export function problemsReport(
           ? shownPath(cause.path)
           : redactAndSanitizeForDisplay(cause.url),
       )}`,
-      `    To fix, ${remedyText(remedy, cause, configFile)}`,
+      `    To fix, ${remedyText(remedy, setting, cause, configFile)}`,
     );
     if (replacesIdentity(remedy, cause.kind))
       lines.push(`    ${FORCE_MAKES_A_NEW_KEY}`);
