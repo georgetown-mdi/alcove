@@ -1,3 +1,6 @@
+// Relative: scripts/docker-lines.test.mjs loads this file without the web aliases.
+import { CONSOLE_MOUNT_POINTS } from "../jobContract/consoleMountPoints";
+
 import type { AcceptKitEndpoint } from "@exchange/acceptKit";
 import type { FileDropEndpoint } from "@alcove/core";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
@@ -148,10 +151,6 @@ export const OPENED_SHARED_FOLDER_EXPOSURE_NOTICE =
   "results. Set the shared folder in alcove.yaml to a folder outside your " +
   "working folder, then open the file again.";
 
-/** The mount point {@link SHARED_FOLDER_MOUNT_FLAGS} binds the shared folder at:
- * outside the single-mount layout's own mount, so the two do not nest. */
-const SHARED_FOLDER_MOUNT_POINT = "/shared";
-
 /** The placeholder name {@link SHARED_FOLDER_MOUNT_FLAGS} gives the shared folder,
  * which {@link SHARED_FOLDER_MOUNT_HINT} tells the operator to replace. */
 const SHARED_FOLDER_PLACEHOLDER = "shared-folder";
@@ -161,14 +160,14 @@ const SHARED_FOLDER_PLACEHOLDER = "shared-folder";
  * no shell continuation and the whole mount value in one pair of double quotes,
  * so they drop in before the image name in Windows PowerShell 5.1, bash, and
  * POSIX sh alike (`scripts/docker-lines.test.mjs` and the Windows CI suite it
- * feeds). The folder's name is set explicitly because the mount point is named
- * for the container's layout, and without the name an invitation would hand the
- * partner the mount point's.
+ * feeds). The console takes the shared folder from its fixed mount point, so no
+ * variable names it. The folder's name is set explicitly because the mount point
+ * is named for the container's layout, and without the name an invitation would
+ * hand the partner the mount point's.
  */
 export const SHARED_FOLDER_MOUNT_FLAGS = [
-  `--env JOB_RENDEZVOUS_DIR=${SHARED_FOLDER_MOUNT_POINT}`,
   `--env JOB_RENDEZVOUS_NAME=${SHARED_FOLDER_PLACEHOLDER}`,
-  `-v "/path/to/${SHARED_FOLDER_PLACEHOLDER}:${SHARED_FOLDER_MOUNT_POINT}"`,
+  `-v "/path/to/${SHARED_FOLDER_PLACEHOLDER}:${CONSOLE_MOUNT_POINTS.sharedFolder}"`,
 ].join(" ");
 
 /** The line under {@link SHARED_FOLDER_MOUNT_FLAGS} saying what to replace in it. */

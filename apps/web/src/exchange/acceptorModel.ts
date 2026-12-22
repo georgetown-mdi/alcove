@@ -28,6 +28,8 @@ import {
 } from "@psi/transportChooser";
 import { acceptedSignalingServer } from "@console/signalingServerModel";
 
+import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+
 import { partnerResultOf } from "./trustFooter";
 
 import type { InvitationSummary, Metadata } from "@alcove/core";
@@ -595,18 +597,19 @@ export function acceptUnsupported(
       title: ACCEPT_UNSUPPORTED_TITLE,
       // The console's own reason wins where it has one: a pair of mounts the
       // console refuses reports itself unconfigured, and the generic
-      // set-JOB_RENDEZVOUS_DIR sentence would send an operator who already
+      // mount sentence would send an operator who already
       // mounted two folders to add a third.
       message:
         rendezvous.problem ??
         (split
           ? "This invitation runs over separate inbound and outbound folders, but " +
-            "this console has no shared folders configured. Set " +
-            "JOB_RENDEZVOUS_DIR to the folder your partner writes into and " +
-            "JOB_RENDEZVOUS_OUTBOUND_DIR to the one you write into, then reload."
+            "this console has no shared folders. Start the console again with " +
+            "the folder your partner writes into mounted at " +
+            `${CONSOLE_MOUNT_POINTS.sharedFolder} and the one you write into ` +
+            `at ${CONSOLE_MOUNT_POINTS.outboundSharedFolder}.`
           : "This invitation runs over a shared folder, but this console has no " +
-            "shared folder configured. Set JOB_RENDEZVOUS_DIR to a folder both " +
-            "parties can reach and reload."),
+            "shared folder. Start the console again with a folder both parties " +
+            `can reach mounted at ${CONSOLE_MOUNT_POINTS.sharedFolder}.`),
     };
   return undefined;
 }
@@ -637,8 +640,9 @@ export function acceptFoldersMismatch(
       title: ACCEPT_FOLDERS_MISMATCH_TITLE,
       message:
         "Your partner reads from one folder and writes to another, and this " +
-        "console has one shared folder. Mount the second folder and set " +
-        "JOB_RENDEZVOUS_OUTBOUND_DIR to it, then reload, or ask your partner " +
+        "console has one shared folder. Start the console again with the " +
+        "folder you write into mounted at " +
+        `${CONSOLE_MOUNT_POINTS.outboundSharedFolder}, or ask your partner ` +
         "for an invitation over one shared folder.",
     };
   if (!split && rendezvous.split === true)
@@ -650,9 +654,10 @@ export function acceptFoldersMismatch(
           "partner for an invitation over separate folders."
         : "Your partner uses one folder for both directions and does not " +
           "keep its exchange files, so starting on this console's separate " +
-          "inbound and outbound folders will be refused. Unset " +
-          "JOB_RENDEZVOUS_OUTBOUND_DIR and reload to use one shared folder, " +
-          "or ask your partner for an invitation over separate folders.",
+          "inbound and outbound folders will be refused. Start the console " +
+          "again without the outbound folder " +
+          `(${CONSOLE_MOUNT_POINTS.outboundSharedFolder}) to use one shared ` +
+          "folder, or ask your partner for an invitation over separate folders.",
     };
   return undefined;
 }

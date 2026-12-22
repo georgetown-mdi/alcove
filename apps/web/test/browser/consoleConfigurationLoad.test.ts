@@ -1359,7 +1359,7 @@ describe("the open configuration over the files it is derived across", () => {
       .element(notice.getByText(OPENED_SHARED_FOLDER_EXPOSURE_NOTICE))
       .toBeInTheDocument();
     expect(
-      notice.getByText("--env JOB_RENDEZVOUS_DIR", { exact: false }).query(),
+      notice.getByText("--env JOB_RENDEZVOUS_NAME", { exact: false }).query(),
     ).toBeNull();
     await expect
       .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))

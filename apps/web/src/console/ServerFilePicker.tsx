@@ -24,6 +24,8 @@ import { byteSizeLabel, dateTimeLabel } from "@psi/formatting";
 
 import styles from "@styles/app.module.css";
 
+import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+
 import {
   MountLoading,
   MountStateNotice,
@@ -39,6 +41,7 @@ import type {
   WorkInputReference,
 } from "@psi/jobClient/workInputClient";
 import type { CsvDelimiterResolution } from "@components/csvDelimiterChoice";
+import type { JobInputListing } from "@jobContract/workInputResponses";
 
 /** The picker's per-reason copy for a profile that could not be read: a title and a
  * body, so each distinct failure names what to fix instead of one generic "removed or
@@ -48,7 +51,7 @@ const PROFILE_UNAVAILABLE_COPY: Record<
   { title: string; body: string }
 > = {
   not_found: {
-    title: "This file is no longer in your folder",
+    title: "This file is no longer in the folder",
     body: "It may have been removed or replaced since the listing. Refresh the file list and try another.",
   },
   too_large: {
@@ -76,10 +79,20 @@ function listingLiveMessage(listing: JobInputsResult | "loading"): string {
     return "This console was started without a folder.";
   if (listing.kind === "error") return "The file listing could not be loaded.";
   const { files, configured, readable } = listing.listing;
+  const folder = listedFolderName(listing.listing);
   if (!configured) return "No input folder is configured on this console.";
-  if (!readable) return "Your folder could not be read.";
-  if (files.length === 0) return "No usable files in your folder.";
-  return `Loaded ${files.length} ${files.length === 1 ? "file" : "files"} from your folder.`;
+  if (!readable) return `Could not read ${folder}.`;
+  if (files.length === 0) return `No usable files in ${folder}.`;
+  return `Loaded ${files.length} ${files.length === 1 ? "file" : "files"} from ${folder}.`;
+}
+
+/** What the console calls the folder a listing is of: the input folder where
+ * one is mounted apart from the working folder, otherwise "your folder", the
+ * console's name for the working folder. */
+function listedFolderName(listing: JobInputListing): string {
+  return listing.separateFromWorkingFolder === true
+    ? "your input folder"
+    : "your folder";
 }
 
 /** The profile settle copy for the aria-live status region. */
@@ -334,8 +347,8 @@ function ListingView({
 
   const { files, configured, readable } = listing.listing;
 
-  // An unconfigured JOB_INPUT_DIR and an empty-but-mounted directory both list zero
-  // files; the unconfigured case is a deployment-config gap, so it names the env var
+  // An unconfigured input folder and an empty-but-mounted directory both list zero
+  // files; the unconfigured case is a deployment-config gap, so it names the mount
   // rather than telling the operator to place a file in a directory that does not exist.
   if (!configured)
     return (
@@ -344,10 +357,13 @@ function ListingView({
         title="No input folder configured"
         action={refreshButton}
       >
-        This console has no folder to list your input files from. Set
-        JOB_INPUT_DIR to the folder holding them, then restart the console.
+        {"This console has no folder to list your input files from. Mount " +
+          `the folder holding them at ${CONSOLE_MOUNT_POINTS.input}, then ` +
+          "start the console again."}
       </MountStateNotice>
     );
+
+  const folder = listedFolderName(listing.listing);
 
   // A configured-but-unreadable mount is distinct from an empty one: the directory is
   // there but could not be read (a mis-mount or a permission fault), so tell the
@@ -356,11 +372,11 @@ function ListingView({
     return (
       <MountStateNotice
         color="error"
-        title="Could not read your folder"
+        title={`Could not read ${folder}`}
         action={refreshButton}
       >
-        Your folder could not be read. Check that it is mounted and readable on
-        this console, then refresh.
+        {`Check that ${folder} is mounted and readable on this console, ` +
+          "then refresh."}
       </MountStateNotice>
     );
 
@@ -368,25 +384,25 @@ function ListingView({
     return (
       <MountStateNotice
         color="info"
-        title="No usable files in your folder"
+        title={`No usable files in ${folder}`}
         action={refreshButton}
       >
-        Place your input CSV in your folder, then refresh. Folders and
-        dot-prefixed files are not listed.
+        {`Place your input CSV in ${folder}, then refresh. Folders and ` +
+          "dot-prefixed files are not listed."}
       </MountStateNotice>
     );
 
   return (
     <Stack gap="sm">
       <Group justify="space-between" align="center">
-        <h2 style={{ margin: 0 }}>Choose a file from your folder</h2>
+        <h2 style={{ margin: 0 }}>{`Choose a file from ${folder}`}</h2>
         {refreshButton}
       </Group>
       <div className={styles.tableScroll}>
         <Table
           highlightOnHover
           withRowBorders={false}
-          aria-label="Files in your folder"
+          aria-label={`Files in ${folder}`}
         >
           <Table.Thead>
             <Table.Tr>

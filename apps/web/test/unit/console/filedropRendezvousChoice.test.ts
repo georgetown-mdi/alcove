@@ -10,7 +10,9 @@ import {
   sharedFolderExposure,
   splitRendezvousRetainProblem,
 } from "@console/filedropRendezvousChoice";
-import { resolveJobRendezvousProvisioning } from "@jobs/jobRendezvous";
+import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+import { readJobDirectory } from "@jobs/jobEnv";
+import { resolveJobRendezvousFolderName } from "@jobs/jobRendezvous";
 
 import type { InvitationToken } from "@alcove/core";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
@@ -209,10 +211,17 @@ describe("the notice for a shared folder that holds the working folder", () => {
     const mountPoint = /-v "[^"]+:(\/[^"]+)"/.exec(
       SHARED_FOLDER_MOUNT_FLAGS,
     )?.[1];
-    expect(mountPoint).toBe(env.JOB_RENDEZVOUS_DIR);
-    const provisioning = resolveJobRendezvousProvisioning(env);
-    expect(provisioning.sharesDataRoot).toBeUndefined();
-    expect(provisioning.problem).toBeUndefined();
-    expect(provisioning.folderName).toBe("shared-folder");
+    expect(mountPoint).toBe(CONSOLE_MOUNT_POINTS.sharedFolder);
+    expect(env.JOB_RENDEZVOUS_DIR).toBeUndefined();
+    const shared = readJobDirectory(
+      env,
+      "rendezvousDir",
+      (dir) => dir === mountPoint,
+    );
+    expect(shared).toEqual({ path: mountPoint, ownMount: true });
+    expect(mountPoint?.startsWith("/work")).toBe(false);
+    expect(resolveJobRendezvousFolderName(env, mountPoint)).toBe(
+      "shared-folder",
+    );
   });
 });

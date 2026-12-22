@@ -2564,7 +2564,7 @@ describe("a filedrop run that would publish the signing identity", () => {
     );
     expect(alert.category).toBe("config");
     expect(alert.message).toContain("The console did not start it");
-    expect(alert.message).toContain("JOB_RENDEZVOUS_DIR");
+    expect(alert.message).toContain("a mount of its own at /rendezvous");
     expect(alert.message).toContain("sign receipts in your name");
   });
 

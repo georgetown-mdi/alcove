@@ -587,17 +587,17 @@ describe("console inviter file picker states", () => {
       .toBeInTheDocument();
   });
 
-  test("an unconfigured input folder names the env var to set", async () => {
+  test("an unconfigured input folder names the mount point", async () => {
     stubJobApi({ listing: { configured: false, files: [] } });
     app.render(createElement(InviterScreen));
-    // An unset JOB_INPUT_DIR is a deployment-config gap, distinct from an
-    // empty-but-mounted directory: name the env var, do not tell the operator to
-    // place a file in a directory that is not configured.
+    // An unconfigured input folder is a deployment-config gap, distinct from an
+    // empty-but-mounted directory: name the mount point, do not tell the operator
+    // to place a file in a directory that is not configured.
     await expect
       .element(page.getByText("No input folder configured", { exact: true }))
       .toBeInTheDocument();
     await expect
-      .element(page.getByText("Set JOB_INPUT_DIR", { exact: false }))
+      .element(page.getByText("holding them at /input", { exact: false }))
       .toBeInTheDocument();
     expect(
       page.getByText("No usable files in your folder", { exact: true }).query(),
@@ -608,6 +608,23 @@ describe("console inviter file picker states", () => {
     stubJobApi({ listing: { configured: true, files: [CLIENTS_FILE] } });
     app.render(createElement(InviterScreen));
     await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  });
+
+  test("a separate input folder is named the input folder, as on the verify page", async () => {
+    stubJobApi({
+      listing: {
+        configured: true,
+        files: [CLIENTS_FILE],
+        separateFromWorkingFolder: true,
+      },
+    });
+    app.render(createElement(InviterScreen));
+    await expect
+      .element(page.getByText("Choose a file from your input folder"))
+      .toBeInTheDocument();
+    expect(
+      page.getByText("Choose a file from your folder", { exact: true }).query(),
+    ).toBeNull();
   });
 
   test("an unreadable mount is distinct from an empty directory", async () => {
@@ -771,9 +788,7 @@ describe("console inviter transports and sample data", () => {
       .element(notice.getByText(SHARED_FOLDER_EXPOSURE_NOTICE))
       .toBeInTheDocument();
     await expect
-      .element(
-        notice.getByText("--env JOB_RENDEZVOUS_DIR=/shared", { exact: false }),
-      )
+      .element(notice.getByText(':/rendezvous"', { exact: false }))
       .toBeInTheDocument();
     await expect
       .element(

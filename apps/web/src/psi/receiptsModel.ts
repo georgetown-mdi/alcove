@@ -18,6 +18,8 @@ import {
   SIGNING_IDENTITY_FILE_NAME,
 } from "@jobContract/intentSchemas";
 
+import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+
 import { OPT_IN_TOKEN_MAX_AGE_DAYS, maxAgeDaysError } from "./tokenMaxAge";
 
 import type {
@@ -759,7 +761,8 @@ export const IDENTITY_SHARED_MOUNT_LIMIT_ADVISORY =
   "does: your long-lived private key there lets whoever reads it sign receipts " +
   "in your name - for every exchange, with every partner. That check compares " +
   "folder locations and identity, so one folder mounted twice under two names " +
-  "passes it. Keep the shared folder (JOB_RENDEZVOUS_DIR) separate from the " +
+  "passes it. Keep the shared folder " +
+  `(${CONSOLE_MOUNT_POINTS.sharedFolder}) separate from the ` +
   "folder holding your key, input, and results, and check that the two are not " +
   "one folder under two names. You can also move the key out of the way here: " +
   "change where your signing identity is kept above and pick a file in your " +
@@ -786,7 +789,8 @@ export const IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY =
   "copy of your key under another name, and this folder mounted a second time " +
   "under another path, are not seen - and whoever reads your signing key can " +
   "sign receipts in your name, for every exchange, with every partner. Give " +
-  "the shared folder a mount of its own (JOB_RENDEZVOUS_DIR), separate from " +
+  "the shared folder a mount of its own at " +
+  `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate from ` +
   "the folder holding your key, input, and results, or change where your " +
   "signing identity is kept above and pick a file in your secrets folder, " +
   "outside every folder your partner syncs.";

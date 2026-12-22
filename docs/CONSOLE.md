@@ -20,28 +20,38 @@ Pass `serve` as the first argument to run the console instead of the headless CL
 
 `serve` starts one Node process that serves the web page and the job API on the same port. It listens on `PORT`, 3000 by default, at the address `HOST` names; the image sets `HOST=0.0.0.0` so that the published port reaches it, and outside a container the server binds `127.0.0.1` unless `HOST` says otherwise. On Ctrl-C it stops a running exchange, waits for its CLI to exit, and then exits. The variables, including the shutdown timeout, are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#environment-variables).
 
+The console's optional folders have fixed paths inside the container. Mount a folder at its path and the console uses it; leave a folder unmounted and the console does without it, or falls back as the table says. The working folder has no fixed path: `JOB_DATA_ROOT` names where you mounted it, and the commands below use `/work`.
+
+| Folder | Mount it at | When |
+| ------ | ----------- | ---- |
+| Your working folder | Any path you choose, such as `/work`, named by `--env JOB_DATA_ROOT=/work` | Always: setting `JOB_DATA_ROOT` turns the job API on. Holds the configuration, the secret, each run's files, and your results. |
+| Your input folder | `/input`, read-only (`:ro`) | Optional. Without it the console lists your input out of the working folder. |
+| The shared folder, or the inbound one of a pair | `/rendezvous` | A shared-folder exchange. Without it the exchange runs over the working folder. |
+| The outbound shared folder of a pair | `/rendezvous-out` | A pair of two folders only; it needs `/rendezvous` beside it. |
+| Your signing identity folder | `/run/signing`, read-only | Optional. Used only where your `alcove.yaml` names a file there in `signing.identity_file`. |
+
+A configuration you run as written names these container paths: `connection.path: /rendezvous`, or `inbound_path: /rendezvous` and `outbound_path: /rendezvous-out`. A path outside the mounts is not translated; `alcove check` reports that the folder is missing.
+
 For a shared-folder exchange, mount your working folder and the shared folder separately:
 
 ```sh
-docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/data -v "/host/work:/data" --env JOB_RENDEZVOUS_DIR=/shared --env JOB_RENDEZVOUS_NAME=agency-a-agency-b -v "/host/agency-a-agency-b:/shared" docker.io/gumdi/alcove:latest serve
+docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "/host/work:/work" --env JOB_RENDEZVOUS_NAME=agency-a-agency-b -v "/host/agency-a-agency-b:/rendezvous" docker.io/gumdi/alcove:latest serve
 ```
 
 The operator drops their input CSVs into `/host/work`; `/host/agency-a-agency-b` is the folder their sync tool shares with the partner.
 
-For an SFTP exchange, which syncs no folder with the partner, leave out the three shared-folder flags: the two `JOB_RENDEZVOUS_` variables and the second `-v`. A shared-folder exchange still runs on the single mount, out of `JOB_DATA_ROOT`, but then whoever syncs that folder gets your input, configuration, and results; the console warns where you choose the transport, with the flags to add to your `docker run` command just before the image name, and when the run starts (see [The input folder](#the-input-folder)).
+For an SFTP exchange, which syncs no folder with the partner, leave out the shared-folder flags: `JOB_RENDEZVOUS_NAME` and the second `-v`. A shared-folder exchange still runs on the single mount, out of `JOB_DATA_ROOT`, but then whoever syncs that folder gets your input, configuration, and results; the console warns where you choose the transport, with the flags to add to your `docker run` command just before the image name, and when the run starts (see [The input folder](#the-input-folder)).
 
 Inputs can have a mount of their own, which can be read-only. In a Mac or Linux terminal only, where a `\` ends each line, run:
 
 ```sh
 docker run --rm \
   -p 127.0.0.1:3000:3000 \
-  --env JOB_DATA_ROOT=/data/jobs \
-  --env JOB_INPUT_DIR=/data/input \
-  --env JOB_RENDEZVOUS_DIR=/data/rendezvous \
+  --env JOB_DATA_ROOT=/work \
   --env JOB_RENDEZVOUS_NAME=agency-a-agency-b \
-  -v "/host/jobs:/data/jobs" \
-  -v "/host/input:/data/input" \
-  -v "/host/agency-a-agency-b:/data/rendezvous" \
+  -v "/host/jobs:/work" \
+  -v "/host/input:/input:ro" \
+  -v "/host/agency-a-agency-b:/rendezvous" \
   docker.io/gumdi/alcove:latest serve
 ```
 
@@ -50,18 +60,17 @@ A partner-shared mailbox of two folders (see [Split inbound and outbound shared 
 ```sh
 docker run --rm \
   -p 127.0.0.1:3000:3000 \
-  --env JOB_DATA_ROOT=/data/jobs \
-  --env JOB_INPUT_DIR=/data/input \
-  --env JOB_RENDEZVOUS_DIR=/data/rendezvous-in \
-  --env JOB_RENDEZVOUS_OUTBOUND_DIR=/data/rendezvous-out \
+  --env JOB_DATA_ROOT=/work \
   --env JOB_RENDEZVOUS_NAME=agency-b-to-agency-a \
   --env JOB_RENDEZVOUS_OUTBOUND_NAME=agency-a-to-agency-b \
-  -v "/host/jobs:/data/jobs" \
-  -v "/host/input:/data/input" \
-  -v "/host/from-agency-b:/data/rendezvous-in" \
-  -v "/host/to-agency-b:/data/rendezvous-out" \
+  -v "/host/jobs:/work" \
+  -v "/host/input:/input:ro" \
+  -v "/host/from-agency-b:/rendezvous" \
+  -v "/host/to-agency-b:/rendezvous-out" \
   docker.io/gumdi/alcove:latest serve
 ```
+
+The two folders of a pair can be on one network share; see [The user the image runs as](DEPLOYMENT.md#the-user-the-image-runs-as), which gives the form and states that it is not yet measured.
 
 On a network that intercepts TLS, a WebRTC exchange fails until the console trusts that network's certificate authority. Mount the certificate authority's file read-only and name it in `NODE_EXTRA_CA_CERTS`, by adding these flags to any of the commands above, just before the image name:
 
@@ -91,11 +100,11 @@ The app also requires the request's `Host` header to name a loopback address (`1
 
 The job API is **off by default**: it serves no endpoint and spawns no CLI until a data root is set. The app refuses to serve the job routes in a hosted build even with `JOB_DATA_ROOT` set, so only the `console` build profile, which the published image has, can expose it. The variables:
 
-- `JOB_DATA_ROOT` -- the directory under which each job's working files are created. Set it to turn the API on. The input and shared folders default to it, so one mounted directory with only this set runs a full console.
-- `JOB_INPUT_DIR` -- the folder the console lists and profiles for this party's input CSVs; the CLI reads the selected file in place (see [The input folder](#the-input-folder)). Falls back to `JOB_DATA_ROOT`.
-- `JOB_RENDEZVOUS_DIR` -- the mounted shared folder a shared-folder (`filedrop`) exchange runs over. Falls back to `JOB_DATA_ROOT`; a separate mount is recommended. On a console that also sets `JOB_RENDEZVOUS_OUTBOUND_DIR`, this is the **inbound** folder, the one your partner writes into, and is required.
-- `JOB_RENDEZVOUS_OUTBOUND_DIR` -- optional; the **outbound** folder this party writes into, for a split pair (see [Split inbound and outbound shared folders](#split-inbound-and-outbound-shared-folders)). It has no fallback. Set without `JOB_RENDEZVOUS_DIR`, the console reports the missing variable and offers no shared-folder exchange.
-- `JOB_RENDEZVOUS_NAME` -- optional; the name of the shared folder as you and your partner know it, which a shared-folder invitation gives as its advisory locator and the accept kit prints. Unset, the console takes the mount point's last segment, so set it when the mount point is named for the container's layout (as `/data/rendezvous` is above, or as a launcher's fixed path is). A value that is not a plain folder name leaves the console with no name: the invitation still holds a locator, and the accept kit prints no folder name.
+- `JOB_DATA_ROOT` -- the directory under which each job's working files are created. Set it to turn the API on. The input and shared folders fall back to it where nothing is mounted at their fixed paths, so one mounted directory with only this set runs a full console.
+- `JOB_INPUT_DIR` -- the folder the console lists and profiles for this party's input CSVs; the CLI reads the selected file in place (see [The input folder](#the-input-folder)). Unset, the console uses `/input` where a folder is mounted there, else `JOB_DATA_ROOT`.
+- `JOB_RENDEZVOUS_DIR` -- the mounted shared folder a shared-folder (`filedrop`) exchange runs over. Unset, the console uses `/rendezvous` where a folder is mounted there, else `JOB_DATA_ROOT`; a separate mount is recommended. On a console that also has an outbound folder, this is the **inbound** folder, the one your partner writes into, and it needs a mount of its own.
+- `JOB_RENDEZVOUS_OUTBOUND_DIR` -- optional; the **outbound** folder this party writes into, for a split pair (see [Split inbound and outbound shared folders](#split-inbound-and-outbound-shared-folders)). Unset, the console uses `/rendezvous-out` where a folder is mounted there; it has no other fallback. With no folder mounted at `/rendezvous` beside it, the console names the missing mount and offers no shared-folder exchange.
+- `JOB_RENDEZVOUS_NAME` -- optional; the name of the shared folder as you and your partner know it, which a shared-folder invitation gives as its advisory locator and the accept kit prints. Unset, the console takes the mount point's last segment, so set it, as the examples above do, because the fixed `/rendezvous` is named for the container's layout, not for your folder. A value that is not a plain folder name leaves the console with no name: the invitation still holds a locator, and the accept kit prints no folder name.
 - `JOB_RENDEZVOUS_OUTBOUND_NAME` -- the same, for the outbound folder. The two names must differ, so set it when the two mounts' last segments coincide (`/mnt/in/alcove` and `/mnt/out/alcove`); until they differ the console offers no shared-folder exchange, naming this variable.
 - `JOB_SECRETS_DIR` -- optional; a directory, mounted read-only, that the console browses for a connection's credential file (a password file or an SSH private key) and for the file holding your signing identity. It has no fallback. Unset, the credential picker browses your mounted folder, with a warning, and the signing identity's picker offers no folder. The console writes nothing into this mount, with one exception: a signing identity removed between the console's presence check and its read is created again at that path, which a read-only mount prevents.
 - `JOB_SFTP_CREDENTIAL_DIR` -- the container-internal directory a pasted credential is written to. Leave it unset under the image's own account; set it when you run the container with `--user` ([The user the image runs as](DEPLOYMENT.md#the-user-the-image-runs-as)).
@@ -108,17 +117,18 @@ The resolution rules are normative in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md
 
 ### The input folder
 
-The console lists this party's input CSVs out of `JOB_INPUT_DIR`, or `JOB_DATA_ROOT` when that is unset. It profiles the file you select -- its columns, a bounded per-column sample of values, and per-field coverage -- and the CLI reads that same file in place. No copy is made.
+The console lists this party's input CSVs out of `JOB_INPUT_DIR`, or `/input` where a folder is mounted there, or `JOB_DATA_ROOT` when neither is. It profiles the file you select -- its columns, a bounded per-column sample of values, and per-field coverage -- and the CLI reads that same file in place. No copy is made.
 
+- **The input step calls a separate input folder "your input folder"** and your working folder "your folder".
 - **The listing is non-recursive.** Mount the directory that holds the CSVs, not a parent. Dot-prefixed files and subdirectories (the per-job working directories) are not shown, nor are `alcove.yaml` and its saved copy, the exported signing certificate, a shared-folder exchange's files, and the credential and signing-identity files your configuration points at.
-- **Nothing is written to the input directory** unless you ask for the sample files. Mount it read-only to state that at the mount; the container's account must still be able to read the inputs.
+- **Nothing is written to the input directory** unless you ask for the sample files. Mount it read-only (`-v /host/input:/input:ro`) to state that at the mount; the container's account must still be able to read the inputs.
 - **Sample files.** **Add sample files to my folder**, under the file list, and **See how it works with example data** on the landing page write `alcove-sample-inviter.csv` and `alcove-sample-partner.csv`, two CSVs of synthetic records. Choose the inviter file to practice; to run both sides, create a WebRTC invitation with the web app's coordination server ([Running a WebRTC exchange](#running-a-webrtc-exchange)) and accept it in the public web app with the partner file. A file already at either name is left as it is. On a read-only mount the console offers them as a download instead.
 - **The field separator.** "How your file separates fields" offers the comma, other common separators, and a detect option. The console profiles the file by that choice and states it as [`csv_delimiter`](EXCHANGE_REFERENCE.md#csv_delimiter) in the configuration it composes, or as `--csv-delimiter` for a quick exchange. Changing it re-profiles the file and asks you to confirm the columns again.
 
-A shared-folder exchange runs over `JOB_RENDEZVOUS_DIR`, or `JOB_DATA_ROOT` when that is unset. The sync runs both ways, so on the single-folder layout your input, configuration, and results go to your partner. Give the shared folder a dedicated mount, separate from and not nested with the working directory. The console warns, and still runs, in these cases:
+A shared-folder exchange runs over `JOB_RENDEZVOUS_DIR`, or `/rendezvous` where a folder is mounted there, or `JOB_DATA_ROOT` when neither is. The sync runs both ways, so on the single-folder layout your input, configuration, and results go to your partner. Give the shared folder a dedicated mount, separate from and not nested with the working directory. The console warns, and still runs, in these cases:
 
 - Where you choose the shared-folder transport on a single-folder console. When creating an invitation it also names the folder as the invitation will give it, which on that layout is the container's mount point.
-- At job start, once per shared folder that is the working folder, naming `JOB_RENDEZVOUS_DIR`, and a narrower warning for a shared folder nested inside the working folder.
+- At job start, once per shared folder that is the working folder, naming the mount to give it (`/rendezvous`), and a narrower warning for a shared folder nested inside the working folder.
 - At job start, when the shared folder holds an earlier exchange's files, naming them. An exchange refuses to start on such files, which a retain-mode run leaves after finishing normally. Turn on "Clear leftover exchange files before starting" ([Diagnosing a run that misbehaves](#diagnosing-a-run-that-misbehaves)) or delete them on the host. Files that are not an exchange's -- inputs, configuration, results -- raise no warning; the exchange's filename grammar decides which files count. Nor does your partner's one hello file, which the exchange starts on: when you accept, the inviting party's run is already waiting in the folder.
 
 Every console surface that watches a run shows these warnings. The console escapes each warning and caps its displayed length, so a long one, usually relayed from the CLI, can be shown abbreviated. A line the CLI logs at information level, not as a warning, shows in a separate information box beside the warnings and does not count toward them: the terms date mismatch, the pinned partner certificate, the resolved matching and its size advisory, the input columns the metadata does not declare, writing without renaming, and a relay registrar that did not enroll the exchange.
@@ -134,11 +144,11 @@ bound is in
 
 ### Split inbound and outbound shared folders
 
-Some deployments bridge two folders: this party reads its partner's files out of an **inbound** folder and writes its own into an **outbound** one. Set both `JOB_RENDEZVOUS_DIR` (inbound) and `JOB_RENDEZVOUS_OUTBOUND_DIR` (outbound), and every shared-folder exchange uses that pair, composing the CLI's `inbound_path`/`outbound_path` ([FILE_SYNC_MODES.md](spec/FILE_SYNC_MODES.md#split-inboundoutbound-directories)).
+Some deployments bridge two folders: this party reads its partner's files out of an **inbound** folder and writes its own into an **outbound** one. Mount the inbound folder at `/rendezvous` and the outbound folder at `/rendezvous-out` (or set `JOB_RENDEZVOUS_DIR` and `JOB_RENDEZVOUS_OUTBOUND_DIR` to other container paths), and every shared-folder exchange uses that pair, composing the CLI's `inbound_path`/`outbound_path` ([FILE_SYNC_MODES.md](spec/FILE_SYNC_MODES.md#split-inboundoutbound-directories)).
 
-- **Both variables are required.** With either missing, the console offers no shared-folder exchange and names the missing variable. `JOB_DATA_ROOT` never stands in for the inbound folder.
+- **The outbound folder needs an inbound mount of its own.** With none at `/rendezvous`, the console offers no shared-folder exchange and names the missing mount. `JOB_DATA_ROOT` never stands in for the inbound folder.
 - **It requires retain mode.** The console holds an exchange you create until you choose to keep every exchange file, and the CLI refuses the pair without `--retain-files`. An accept turns it on and shows it on and locked. An earlier exchange's files in either folder are ignored, as long as each run writes new file names ([Directory exclusivity](EXCHANGE_REFERENCE.md#directory-exclusivity)).
-- **The two folders must differ, and neither may sit inside the other.** The console offers no shared-folder exchange until they do, naming the variable to move.
+- **The two folders must differ, and neither may sit inside the other.** The console offers no shared-folder exchange until they do, naming the mounts.
 - **Each folder needs a name, and the names must differ** (`JOB_RENDEZVOUS_OUTBOUND_NAME`).
 - **Your partner runs the mirror image.** The accept kit gives them the two-folder commands and routes a partner on a network drive to the Windows launcher ([DEPLOYMENT.md](DEPLOYMENT.md#the-user-the-image-runs-as)).
 
@@ -169,7 +179,7 @@ If you already run this exchange with `alcove` on the command line, choose **Ope
 - **A file the console cannot open is refused whole**, naming the settings as your file spells them. An SFTP or `webrtc` file with a create-mode `provision` block and no `host` is refused until `alcove invite` fills it ([On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning)).
 - **Every configuration you open runs in place**, as `alcove exchange` runs it. The review step chooses the file's channel and shows the coordination server or SFTP server a `webrtc` or SFTP file names; to change it, edit `connection.server` and open the configuration again. **Start the exchange** first saves any change on the steps into `alcove.yaml`, then runs it with the `.alcove.key` beside it, so the secret rotates in that file and your partner's fingerprint is recorded in `alcove.yaml`. Discarding the run never removes either file.
   - An SFTP run connects to the server the file names and signs in with the credential it names, whatever connection the console holds; its `provision` block runs as on the command line. The connection tuning and file handling cards stay editable, and the save writes them.
-  - A shared-folder run reads and writes the folder the file names in `connection.path`, or the two it names in `connection.inbound_path` and `connection.outbound_path`, as written, whether or not this console mounts a shared folder of its own; `JOB_RENDEZVOUS_DIR` is not used. The path is read inside the container, so mount the folder at that same path (`-v /srv/exchange:/srv/exchange`). Where it is missing or cannot be read, `alcove exchange` refuses the run in its own words, which name the folder. The checks before the run, and the refusal of a signing identity in a partner-synced folder, read the folders the file names. Opening the file and following the run do not show the folders, but a warning a run raises about one of them, such as a folder that does not exist yet, names it. Where a folder the file names is your working folder or contains it, the review step warns before **Start the exchange** that whoever syncs it gets your input, configuration, and results; the run still starts. The connection tuning and file handling cards stay editable, and the save writes them but never the folders.
+  - A shared-folder run reads and writes the folder the file names in `connection.path`, or the two it names in `connection.inbound_path` and `connection.outbound_path`, as written, whether or not this console mounts a shared folder of its own; the console's own shared-folder mounts are not used. The path is read inside the container, so name the fixed mount points in the file (`connection.path: /rendezvous`, or `inbound_path: /rendezvous` and `outbound_path: /rendezvous-out`). A path outside the mounts is not translated; `alcove check` reports the folder as missing. Where it is missing or cannot be read, `alcove exchange` refuses the run in its own words, which name the folder. The checks before the run, and the refusal of a signing identity in a partner-synced folder, read the folders the file names. Opening the file and following the run do not show the folders, but a warning a run raises about one of them, such as a folder that does not exist yet, names it. Where a folder the file names is your working folder or contains it, the review step warns before **Start the exchange** that whoever syncs it gets your input, configuration, and results; the run still starts. The connection tuning and file handling cards stay editable, and the save writes them but never the folders.
   - A `webrtc` run contacts what the file names: its coordination server, STUN and TURN servers, its relay registrar where `connection.relay_registrar` names one, and a start-mode provisioning endpoint before each exchange.
   - It relays through its `connection.turn` entries and then `connection.invitation_relay`, each where `connection.allowed_relays` keeps it. The review step shows these but does not edit them. A file naming a registrar adds the step of running `alcove relay enroll` before the first run ([Registering the relay key at your relay](CLI.md#registering-the-relay-key-at-your-relay)); url-only `turn` entries with no registrar mean the relay's owner registers the key.
   - **Start the exchange** is not offered for a file with no usable `.alcove.key`, or for one naming a signing identity other than the receipts card's. **Save changes to alcove.yaml** is offered for a file with no usable `.alcove.key`: it writes your own settings and no terms, so the terms on the steps do not reach the file, and the console says so after the save when you changed them. To change the terms, edit `alcove.yaml`, or fix the key file as the console's notice says, open the configuration again, and choose **Save and make a terms update** after changing them.
@@ -433,7 +443,7 @@ By default the identity lives in your working folder, so treat that folder as yo
 
 - The refusal applies to shared-folder exchanges only, and only where the identity file is already in a partner-synced folder. An SFTP exchange from the same single mount runs, as does a shared folder beside or below your working folder. A run of a shared-folder `alcove.yaml` you opened is checked over the folders that file names, not the one this console mounts.
 - Creating the identity is refused only while a shared-folder exchange is running out of that same folder.
-- To run, give the shared folder its own mount (`JOB_RENDEZVOUS_DIR`), or point **where your signing identity is kept** at the secrets directory; a key left in a synced folder still refuses the run.
+- To run, give the shared folder its own mount, at `/rendezvous`, or point **where your signing identity is kept** at the secrets directory; a key left in a synced folder still refuses the run.
 - The check reads the mount paths, their resolved real paths, and folder identity, and one fixed file name. A layout bound in again under another name, or a copy of the key under another name, is not seen; the console says beside the signing control what the check covers. A separate mount is what removes the risk.
 - An exchange over an `alcove.yaml` you kept in your folder runs as on the command line, which warns rather than refuses where that file's signing identity is in the shared folder; the console shows the command's warning with the run.
 
@@ -491,7 +501,7 @@ Discarding a run deletes its folder. When the console can read the folder, the c
   - The verification keys and your partner's terms are read from beside the record when you choose none.
   - Your input and your result, chosen together, open the commitments.
   - A signed receipt beside an exchange record, your `alcove.yaml`, and your signing identity check the signatures. Choose your `alcove.yaml` when your identity is in the secrets folder: the CLI reads it from the path the file names.
-- **Choose your input from either folder.** On a console with a separate input folder (`JOB_INPUT_DIR`), your input has a second button, "Choose from input folder", offering the files [the input step](#the-input-folder) lists there. The CLI reads the file you choose where it is, so nothing is copied. Without a separate input folder, your input is chosen from the working folder like the other files.
+- **Choose your input from either folder.** On a console with a separate input folder (mounted at `/input`), your input has a second button, "Choose from input folder", offering the files [the input step](#the-input-folder) lists there. The CLI reads the file you choose where it is, so nothing is copied. Without a separate input folder, your input is chosen from the working folder like the other files.
 - **Your partner's fingerprint** is passed as `--partner-fingerprint`. The field delimiter, offered once you choose your input, starts on "As the configuration you choose sets it (comma if none)", which passes no `--csv-delimiter`, so the CLI takes the `csv_delimiter` of the configuration you chose in "Your configuration", or the comma. Any other choice is passed as `--csv-delimiter` and overrides it.
 - **The page shows the verdict and the CLI's report**: verified, verification failed, or some checks could not run, with each line the CLI printed and anything it warned. Where the CLI gives no verdict, for example for a file that is not an exchange record, the page shows its message. Check the files you chose, then verify again.
 - **One check runs at a time.** It runs beside an exchange, since it writes nothing.

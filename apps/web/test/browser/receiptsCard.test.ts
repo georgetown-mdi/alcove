@@ -913,7 +913,9 @@ describe("ReceiptsCard: a failed request", () => {
       .element(page.getByText(SYNCING_FAILURE, { exact: false }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain("discard it");
-    expect(app.container.textContent).toContain("JOB_RENDEZVOUS_DIR");
+    expect(app.container.textContent).toContain(
+      "mounted on its own at /rendezvous",
+    );
   });
 
   test("names the folder it creates in when the location is the default", async () => {
