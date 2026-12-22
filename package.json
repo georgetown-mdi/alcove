@@ -99,8 +99,8 @@
   "allowScripts": {
     "esbuild@0.25.12": false,
     "esbuild@0.28.1": true,
-    "ssh2@1.17.0": true,
-    "cpu-features@0.0.10": true,
+    "ssh2@1.17.0": false,
+    "cpu-features@0.0.10": false,
     "unrs-resolver": false,
     "fsevents@2.3.3": false
   },

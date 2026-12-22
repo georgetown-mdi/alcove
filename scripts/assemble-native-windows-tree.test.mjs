@@ -7,18 +7,20 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
   ATTRIBUTION_FILES,
   NODE_RUNTIME_PIN_PATH,
+  NODE_ZIP_MEMBERS,
   downloadNodeZip,
   nodeZipUrl,
   readNodeRuntimePin,
   verifySha256,
 } from "./assemble-native-windows-tree.mjs";
+import { productionInstallCommand } from "./stage-runtime.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -155,6 +157,22 @@ describe("the Node.js runtime pin's shape", () => {
     expect(() => readNodeRuntimePin(pinRoot(pin))).toThrow(
       `${NODE_RUNTIME_PIN_PATH} has no zipSha256 of 64 lowercase hex characters.`,
     );
+  });
+});
+
+describe("the zip members the assembly extracts", () => {
+  it("hold the node.exe and npm the production install runs", () => {
+    const release = "release";
+    const { command, args } = productionInstallCommand(release, {});
+    for (const path of [command, args[0]]) {
+      const member = relative(release, path).split(sep).join("/");
+      expect(
+        NODE_ZIP_MEMBERS.some(
+          (name) => member === name || member.startsWith(`${name}/`),
+        ),
+        member,
+      ).toBe(true);
+    }
   });
 });
 

@@ -97,10 +97,9 @@ jobs:
         run: |
           $version = (Get-Content native\windows\node-runtime.json | ConvertFrom-Json).version
           "version=$version" >> $env:GITHUB_OUTPUT
-      # The Node.js and npm that run the assembly and its production install,
-      # and whose headers node-gyp fetches for ssh2's binding: the release the
-      # tree ships, from native/windows/node-runtime.json. The install runs
-      # under the root .npmrc's install-script policy, as the image's does.
+      # The Node.js that runs the assembly script, at the release
+      # native/windows/node-runtime.json pins. The production install inside it
+      # runs on the node.exe and npm of that release's verified zip instead.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.node_pin.outputs.version }}
@@ -137,8 +136,11 @@ jobs:
           $node = Join-Path $install 'node\node.exe'
           & $node --version
           if (-not (Test-Path -LiteralPath (Join-Path $install 'node\LICENSE'))) { throw "The tree has no node\LICENSE." }
-          $binding = Join-Path $install 'app\node_modules\ssh2\lib\protocol\crypto\build\Release\sshcrypto.node'
-          Write-Output "ssh2's crypto binding built on the runner: $(Test-Path -LiteralPath $binding)"
+          foreach ($native in 'app\node_modules\ssh2\lib\protocol\crypto\build', 'app\node_modules\cpu-features') {
+            if (Test-Path -LiteralPath (Join-Path $install $native)) {
+              throw "The tree holds $native, output of the optional native build of ssh2. Keep the ssh2 install script disallowed in the root package.json allowScripts, and cpu-features omitted from the install."
+            }
+          }
           Push-Location (Join-Path $install 'app')
           & $node -e "require('@openmined/psi.js/psi_native_node.js')().then(() => console.log('The PSI engine addon loaded.'))"
           if ($LASTEXITCODE -ne 0) { throw "The PSI engine addon did not load from the tree (exit code $LASTEXITCODE)." }

@@ -1,20 +1,25 @@
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
   INSTALL_INPUTS,
+  PRODUCTION_INSTALL,
+  installProductionTree,
+  productionInstallCommand,
   stageInstallInputs,
   stageInstalledRuntime,
   stageRuntime,
@@ -66,7 +71,7 @@ function fixture() {
     "apps/cli/src/index.ts",
     "apps/web/dist/console/index.html",
     "apps/web/dist/console-server/main.js",
-    "apps/web/dist/hosted/index.html",
+    "apps/web/dist/unshipped/index.html",
   ]) {
     writeFile(join(checkout, path), path);
   }
@@ -121,6 +126,84 @@ describe("stageInstallInputs", () => {
         ...INSTALL_INPUTS.filter((path) => path !== "lib"),
         "lib/engine.tgz",
       ].sort(),
+    );
+  });
+});
+
+describe("the production install's command", () => {
+  it("runs the npm on PATH through a shell when no Node.js folder is named", () => {
+    const env = { PATH: "/usr/bin" };
+    expect(productionInstallCommand(undefined, env)).toEqual({
+      command: ["npm", ...PRODUCTION_INSTALL].join(" "),
+      args: [],
+      shell: true,
+      env,
+    });
+  });
+
+  it("runs the named folder's node.exe on its own npm, with the folder first on every PATH key", () => {
+    const nodeDir = join("release", "node-v26.0.0-win-x64");
+    const { command, args, shell, env } = productionInstallCommand(nodeDir, {
+      Path: "a",
+      PATH: "b",
+      HOME: "home",
+    });
+    expect(command).toBe(join(nodeDir, "node.exe"));
+    expect(args).toEqual([
+      join(nodeDir, "node_modules", "npm", "bin", "npm-cli.js"),
+      ...PRODUCTION_INSTALL,
+    ]);
+    expect(shell).toBe(false);
+    expect(env).toEqual({
+      Path: `${nodeDir}${delimiter}a`,
+      PATH: `${nodeDir}${delimiter}b`,
+      HOME: "home",
+    });
+  });
+
+  it("sets PATH to the named folder alone where the environment has none", () => {
+    expect(productionInstallCommand("release", {}).env).toEqual({
+      PATH: "release",
+    });
+  });
+
+  // node.exe is a shell script here, which only a POSIX system runs.
+  it.skipIf(process.platform === "win32")(
+    "runs the install with the named folder's node.exe and npm",
+    () => {
+      const nodeDir = realpathSync(scratch());
+      writeFile(
+        join(nodeDir, "node.exe"),
+        `#!/bin/sh\nALCOVE_STAGE_TEST_NODE=release exec '${process.execPath}' "$@"\n`,
+      );
+      chmodSync(join(nodeDir, "node.exe"), 0o755);
+      writeFile(
+        join(nodeDir, "node_modules/npm/bin/npm-cli.js"),
+        [
+          'const { writeFileSync } = require("node:fs");',
+          'writeFileSync("npm-ran.json", JSON.stringify({',
+          "  node: process.env.ALCOVE_STAGE_TEST_NODE,",
+          "  cli: __filename,",
+          "  args: process.argv.slice(2),",
+          "  path: process.env.PATH,",
+          "}));",
+        ].join("\n"),
+      );
+      const installRoot = scratch();
+      installProductionTree(installRoot, nodeDir);
+      const ran = JSON.parse(
+        readFileSync(join(installRoot, "npm-ran.json"), "utf8"),
+      );
+      expect(ran.node).toBe("release");
+      expect(ran.cli).toBe(join(nodeDir, "node_modules/npm/bin/npm-cli.js"));
+      expect(ran.args).toEqual(PRODUCTION_INSTALL);
+      expect(ran.path.split(delimiter)[0]).toBe(nodeDir);
+    },
+  );
+
+  it("names a Node.js folder holding no node.exe", () => {
+    expect(() => installProductionTree(scratch(), scratch())).toThrow(
+      /node\.exe .* could not start/,
     );
   });
 });

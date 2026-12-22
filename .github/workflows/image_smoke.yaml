@@ -1161,6 +1161,25 @@ jobs:
           fi
           echo "/app: the layout matches $expected"
 
+      # ssh2 runs its JavaScript crypto when its optional native add-on is
+      # absent, and every shipped runtime is built without it: the root
+      # package.json allowScripts disallows ssh2's install script, and the
+      # production install omits cpu-features.
+      - name: Assert the image ships no ssh2 native add-on
+        run: |
+          set -euo pipefail
+          docker run --rm --user 0 --entrypoint sh ${{ matrix.tag }} -c '
+            found=0
+            for path in /app/node_modules/ssh2/lib/protocol/crypto/build /app/node_modules/cpu-features; do
+              if [ -e "$path" ] || [ -L "$path" ]; then
+                echo "the image holds $path, output of the optional native build of ssh2. Keep the ssh2 install script disallowed in the root package.json allowScripts, and cpu-features omitted from the install." >&2
+                found=1
+              fi
+            done
+            exit "$found"
+          '
+          echo "/app: no ssh2 native add-on and no cpu-features"
+
       # Every setuid and setgid file in the built image, compared against the
       # inventory docs/spec/CONTAINER_IMAGES.md records for it. No reading of a
       # Dockerfile reaches these: the bits come from base-image state and from an

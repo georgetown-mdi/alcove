@@ -12,8 +12,10 @@
 //                             checked against the SHA-256 there before anything
 //                             is extracted
 //   <out-dir>\app\            the runtime scripts/stage-runtime.mjs stages, as
-//                             the image stages its /app, and the NOTICE files
-//                             the image copies beside it
+//                             the image stages its /app, its production install
+//                             run by the node.exe and npm of that same verified
+//                             zip, and the NOTICE files the image copies beside
+//                             it
 //
 // What the tree leaves out of the image, and why: docs/notes/native-install.md,
 // How the Windows tree is assembled.
@@ -56,6 +58,9 @@ export const ATTRIBUTION_FILES = [
 
 /** The files the tree takes from the Node.js release zip, into node\. */
 export const NODE_RUNTIME_FILES = ["node.exe", "LICENSE"];
+
+/** What the assembly extracts from the zip: the files the tree ships, and the npm that runs the production install. */
+export const NODE_ZIP_MEMBERS = [...NODE_RUNTIME_FILES, "node_modules/npm"];
 
 /** The pinned Node.js runtime: `{ version, zipSha256 }`. Throws unless the file holds a plain version and a lowercase SHA-256. */
 export function readNodeRuntimePin(repoRoot) {
@@ -119,12 +124,14 @@ export async function downloadNodeZip(pin, destination, fetchZip = fetch) {
 }
 
 /**
- * Extracts NODE_RUNTIME_FILES from the verified zip at `zipPath` into
- * `nodeDir`, with Windows' own tar.exe, which reads zip.
+ * Extracts NODE_ZIP_MEMBERS from the verified zip at `zipPath` into `scratch`,
+ * with Windows' own tar.exe, which reads zip, and copies NODE_RUNTIME_FILES
+ * into `nodeDir`. Returns the extracted release folder, laid out as the zip
+ * is, which the production install runs from.
  */
 export function extractNodeRuntime({ zipPath, version, scratch, nodeDir }) {
   const folder = nodeZipFolder(version);
-  const members = NODE_RUNTIME_FILES.map((name) => `${folder}/${name}`);
+  const members = NODE_ZIP_MEMBERS.map((name) => `${folder}/${name}`);
   const tar =
     process.platform === "win32"
       ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
@@ -138,13 +145,14 @@ export function extractNodeRuntime({ zipPath, version, scratch, nodeDir }) {
   );
   if (result.status !== 0) {
     throw new Error(
-      `${tar} could not extract ${members.join(" and ")} from ${zipPath} (exit ${result.status ?? result.signal}).`,
+      `${tar} could not extract ${members.join(", ")} from ${zipPath} (exit ${result.status ?? result.signal}).`,
     );
   }
   mkdirSync(nodeDir);
   for (const name of NODE_RUNTIME_FILES) {
     copyFileSync(join(scratch, folder, name), join(nodeDir, name));
   }
+  return join(scratch, folder);
 }
 
 async function main(outDir, launcher) {
@@ -170,17 +178,17 @@ async function main(outDir, launcher) {
       `${nodeZipFolder(pin.version)}.zip matches SHA-256 ${pin.zipSha256}`,
     );
     mkdirSync(outDir, { recursive: true });
-    const appDir = join(outDir, "app");
-    stageRuntime({ checkout: repoRoot, outDir: appDir });
-    for (const name of ATTRIBUTION_FILES) {
-      copyFileSync(join(repoRoot, name), join(appDir, name));
-    }
-    extractNodeRuntime({
+    const releaseDir = extractNodeRuntime({
       zipPath,
       version: pin.version,
       scratch,
       nodeDir: join(outDir, "node"),
     });
+    const appDir = join(outDir, "app");
+    stageRuntime({ checkout: repoRoot, outDir: appDir, nodeDir: releaseDir });
+    for (const name of ATTRIBUTION_FILES) {
+      copyFileSync(join(repoRoot, name), join(appDir, name));
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

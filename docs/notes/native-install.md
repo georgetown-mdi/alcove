@@ -144,7 +144,7 @@ The runtime is defined once, in `scripts/stage-runtime.mjs`, and each platform r
 
 The `Dockerfile` and `Dockerfile.fips` builder stages run it into `/runtime`, and their runtime stages copy that folder to `/app`. `scripts/dockerfile-freeze.test.mjs` holds the builder's install inputs equal to the script's, and `image_smoke.yaml` compares each built image's `/app` with the layout committed under `.github/image-app-layout/`.
 
-`scripts/assemble-native-windows-tree.mjs` (item 2) runs it on the Windows runner into the tree's `app` folder, adds the `NOTICE` files the images copy beside `/app`, and adds `node.exe` and `alcove.exe`. Whether ssh2's allowed install script builds its optional crypto binding there, where the Alpine image has no compiler to build it (advisory), is not predicted here: the job's smoke step prints whether it did, and runs the CLI from the tree whichever it is.
+`scripts/assemble-native-windows-tree.mjs` (item 2) runs it on the Windows runner into the tree's `app` folder, with the `node.exe` and npm of the verified Node.js zip the tree ships, adds the `NOTICE` files the images copy beside `/app`, and adds `node.exe` and `alcove.exe`. The root `package.json` disallows ssh2's install script, so neither the tree nor the image holds ssh2's optional native add-on, and the job's smoke step and `image_smoke.yaml` fail when either does.
 
 How `node.exe` is pinned:
 

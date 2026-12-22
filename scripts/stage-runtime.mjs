@@ -9,8 +9,10 @@
 // <checkout> holds the builds RUNTIME_FILES names. The production install runs
 // in a scratch folder holding only INSTALL_INPUTS, copied from <checkout>, so
 // it links the workspaces the runtime ships and no other, under the root
-// .npmrc's install-script policy. Its node_modules and RUNTIME_FILES land in
-// <out-dir> at the paths they have in <checkout>.
+// .npmrc's install-script policy. It runs the `npm` on PATH, or, where the
+// caller names a Node.js release folder, that release's own node.exe and npm.
+// Its node_modules and RUNTIME_FILES land in <out-dir> at the paths they have
+// in <checkout>.
 //
 // A link the install leaves in node_modules is kept as written where links are
 // relative symlinks, and its target must lie inside <out-dir>. On Windows, where
@@ -37,7 +39,15 @@ import {
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -133,19 +143,65 @@ export function stageInstallInputs({ checkout, installRoot }) {
   }
 }
 
-/** Runs the production install in `installRoot`, which holds INSTALL_INPUTS. */
-export function installProductionTree(installRoot) {
-  const command = ["npm", ...PRODUCTION_INSTALL].join(" ");
-  console.log(`> ${command}`);
-  // A shell, because on Windows npm is npm.cmd, which Node runs only through one.
-  const result = spawnSync(command, {
-    cwd: installRoot,
-    shell: true,
-    stdio: "inherit",
-  });
+/** A copy of `env` with `folder` first on its PATH, under every key Windows or POSIX spells it with. */
+function withFolderFirstOnPath(env, folder) {
+  const updated = { ...env };
+  const pathKeys = Object.keys(env).filter((key) => /^path$/i.test(key));
+  if (pathKeys.length === 0) {
+    updated.PATH = folder;
+    return updated;
+  }
+  for (const key of pathKeys) {
+    updated[key] = env[key] ? `${folder}${delimiter}${env[key]}` : folder;
+  }
+  return updated;
+}
+
+/**
+ * How the production install runs. With no `nodeDir`, the `npm` on PATH,
+ * through a shell, because on Windows npm is npm.cmd, which Node runs only
+ * through one. Given `nodeDir`, a folder laid out as the Node.js Windows zip
+ * is, that folder's node.exe runs its own npm, with the folder first on PATH,
+ * so every lifecycle script's `node` is that release too.
+ */
+export function productionInstallCommand(nodeDir, env = process.env) {
+  if (nodeDir === undefined) {
+    return {
+      command: ["npm", ...PRODUCTION_INSTALL].join(" "),
+      args: [],
+      shell: true,
+      env,
+    };
+  }
+  return {
+    command: join(nodeDir, "node.exe"),
+    args: [
+      join(nodeDir, "node_modules", "npm", "bin", "npm-cli.js"),
+      ...PRODUCTION_INSTALL,
+    ],
+    shell: false,
+    env: withFolderFirstOnPath(env, nodeDir),
+  };
+}
+
+/**
+ * Runs the production install in `installRoot`, which holds INSTALL_INPUTS,
+ * as productionInstallCommand states for `nodeDir`.
+ */
+export function installProductionTree(installRoot, nodeDir) {
+  const { command, args, shell, env } = productionInstallCommand(nodeDir);
+  const shown = [command, ...args].join(" ");
+  console.log(`> ${shown}`);
+  const options = { cwd: installRoot, env, stdio: "inherit" };
+  const result = shell
+    ? spawnSync(command, { ...options, shell: true })
+    : spawnSync(command, args, options);
+  if (result.error !== undefined) {
+    throw new Error(`${shown} could not start: ${result.error.message}`);
+  }
   if (result.status !== 0) {
     throw new Error(
-      `${command} failed (exit ${result.status ?? result.signal}). Its output is above.`,
+      `${shown} failed (exit ${result.status ?? result.signal}). Its output is above.`,
     );
   }
 }
@@ -276,8 +332,12 @@ export function stageInstalledRuntime({
   checkKeptLinks(outDir, keptLinks);
 }
 
-/** Installs the production tree from `checkout` in a scratch folder and stages the runtime in `outDir`, a new folder. */
-export function stageRuntime({ checkout, outDir, links }) {
+/**
+ * Installs the production tree from `checkout` in a scratch folder, with the
+ * Node.js release in `nodeDir` where one is named, and stages the runtime in
+ * `outDir`, a new folder.
+ */
+export function stageRuntime({ checkout, outDir, links, nodeDir }) {
   if (existsSync(outDir)) {
     throw new Error(
       `${outDir} already exists. Name a folder that does not exist.`,
@@ -290,7 +350,7 @@ export function stageRuntime({ checkout, outDir, links }) {
   );
   try {
     stageInstallInputs({ checkout, installRoot });
-    installProductionTree(installRoot);
+    installProductionTree(installRoot, nodeDir);
     stageInstalledRuntime({ checkout, installRoot, outDir, links });
   } finally {
     rmSync(installRoot, { recursive: true, force: true });
