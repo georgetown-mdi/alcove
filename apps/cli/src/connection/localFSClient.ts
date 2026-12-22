@@ -151,8 +151,11 @@ export async function checkFiledropDirectory(
       code === "EACCES" || code === "EPERM"
         ? "Give the account running Alcove read and write access to it, " +
           "then run again."
-        : "Mount the folder so this process can reach it (in a container, " +
-          "mount it at that path), then run again.";
+        : code === "EROFS"
+          ? "Mount the folder writable (in a container, drop :ro from its " +
+            "mount), then run again."
+          : "Mount the folder so this process can reach it (in a container, " +
+            "mount it at that path), then run again.";
     throw markStatesItsOwnNextStep(
       new Error(
         `Cannot read or write the folder ${redactPrivateKeyMaterial(dirPath)}` +

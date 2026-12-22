@@ -1372,6 +1372,34 @@ describe("connect retry and timeout", () => {
     }
   });
 
+  test("a folder on a read-only mount gets the writable-mount step", async () => {
+    const spy = vi.spyOn(fs, "opendir").mockRejectedValue(
+      Object.assign(new Error("EROFS: read-only file system"), {
+        code: "EROFS",
+      }),
+    );
+    try {
+      const err: unknown = await new LocalFSClient({
+        folderSources: folderSourcesFromConfiguration(
+          { inboundPath: dir, outboundPath: path.join(dir, "out") },
+          undefined,
+        ),
+      })
+        .connect({ path: dir, maxReconnectAttempts: 0 })
+        .catch((e: unknown) => e);
+      expect((err as Error).message).toBe(
+        `Cannot read or write the folder ${dir} (from ` +
+          "connection.inbound_path): EROFS: read-only file system. Mount " +
+          "the folder writable (in a container, drop :ro from its mount), " +
+          "then run again.",
+      );
+      expect(errorStatesItsOwnNextStep(err)).toBe(true);
+      expect(exitCodeForError(err)).toBe(69);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("a folder that fails other than by a refused access gets the mount step, not the access step", async () => {
     const spy = vi
       .spyOn(fs, "opendir")
