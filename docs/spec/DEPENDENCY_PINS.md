@@ -919,6 +919,18 @@ The release workflow differs by job:
   unmeasured: no Actions run here has been driven across branches or tags to
   show it.
 
+**An exception accepted on contained impact.** `.github/trivyignore.yaml`
+accepts CVE-2026-151236 in the default image's `talloc` package without the
+condition [the FIPS base's section](#bumping-the-fips-base-image) sets, that
+no Alcove role reaches the vulnerable path. `alcove doctor probe` runs
+`smbclient` against the file server holding the shared folder, and nothing
+limits that server to the operator's own organization, so the probe can talk
+to a server the partner runs, and whether that server's reply can trigger the
+bug is not established. The entry rests instead on the advisory's stated
+effect, a crash of the calling process, here one short-lived `smbclient`
+child of a diagnostic the operator runs. It expires on 2027-01-08 and comes
+out once the scanned image carries talloc 2.6.0-r0 or later.
+
 **What beyond the digest deserves a look.** `node:26-alpine` is a floating tag
 underneath its digest, so a rebuild the tag picked up can have a different
 Node minor or patch release, and a different bundled npm, than the digest it
