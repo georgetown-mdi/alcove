@@ -19,6 +19,7 @@ import type { LinkageTerms } from "../src/config/linkageTermsSchema";
 import {
   inferMetadata,
   inferMetadataForEveryColumn,
+  SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
 } from "../src/config/metadata";
 import type { Metadata } from "../src/config/metadata";
 import {
@@ -101,6 +102,10 @@ describe("the other_id default cleaning", () => {
     expect(clean("Ab.12/34")).toBe("AB1234");
   });
 
+  test("upper-casing comes before the removal, so a letter outside A-Z can become letters inside it", () => {
+    expect(clean("Straße1")).toBe("STRASSE1");
+  });
+
   test("a blank or all-punctuation value is dropped", () => {
     for (const value of ["", "   ", "---", "#/."])
       expect(clean(value), JSON.stringify(value)).toBeNull();
@@ -150,6 +155,10 @@ describe("no column is given the other_id type from its name", () => {
         ).not.toBe("other_id");
     },
   );
+
+  test("it is the one type listed as inferred from no column name", () => {
+    expect([...SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS]).toEqual(["other_id"]);
+  });
 
   test("an ID-named column still infers the record identifier", () => {
     expect(inferMetadataForEveryColumn(["program_id"], [])[0]?.type).toBe(

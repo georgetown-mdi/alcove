@@ -732,6 +732,20 @@ export const ALIAS_TYPE_META_MAP = buildAliasTypeMetaMap(
 );
 
 /**
+ * The semantic types {@link inferMetadata} gives no column, whatever its name:
+ * a column has one only where a `metadata` block declares it. `other` is the
+ * type inference gives a column it does not recognize, so it is not listed.
+ */
+export const SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS: ReadonlySet<SemanticType> =
+  new Set(
+    SEMANTIC_TYPES.filter(
+      (type) =>
+        type !== "other" &&
+        !DEFAULT_COLUMN_TYPES_AND_ALIASES.some((row) => row.type === type),
+    ),
+  );
+
+/**
  * Refuse a header holding an empty (zero-length) column name, naming the cause
  * that produced it.
  *

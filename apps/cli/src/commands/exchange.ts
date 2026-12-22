@@ -508,6 +508,7 @@ export async function prepareDataset(
         blockRemedy:
           "or re-establish the exchange with linkage terms the CSV satisfies.",
         termsStanding: "agreed",
+        declareTypeRoute: { nextStep: "Then run 'alcove exchange' again." },
       },
       exchangeDataSpec.standardization,
       exchangeDataSpec.metadata,

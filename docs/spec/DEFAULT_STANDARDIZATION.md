@@ -943,8 +943,9 @@ steps:
       value: ""
 ```
 
-Result: the ID's ASCII letters and digits, in uppercase, with every other
-character removed.
+Result: the ID upper-cased, then every character other than A-Z and 0-9
+removed, so a few letters outside A-Z become letters inside it (for example
+`ß` becomes `SS`).
 An ID both parties hold for the same person, such as a program or member
 number, takes this type.
 Values that differ only in case, spaces, or punctuation clean to one value, so

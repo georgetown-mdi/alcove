@@ -14,7 +14,7 @@
 - - -> - function: to_upper_case
 - - -> `other_id`
 - - -> pattern: "[^0-9A-Z]"
-- - -> Result: the ID's ASCII letters and digits, in uppercase, with every other character removed.
+- - -> Result: the ID upper-cased, then every character other than A-Z and 0-9 removed, so a few letters outside A-Z become letters inside it (for example `ß` becomes `SS`).
 - - -> An ID both parties hold for the same person, such as a program or member number, takes this type.
 - - -> Values that differ only in case, spaces, or punctuation clean to one value, so `ab-12 34` and `AB1234` agree.
 - - -> A value left empty, because it was blank or held only punctuation, is dropped.
@@ -42,3 +42,5 @@
 - - -> 4 | the value `other_id` of `linkageTerms.linkageFields[].type` ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#other_id)) | none, so a token whose terms hold it is always written at version 4
 - - -> A decoder that reads up to version 3 refuses a token whose terms hold `other_id` by its version, telling its operator to update Alcove.
 - - -> This build reads that value under a declared earlier version too, which a decoder that reads up to version 3 refuses at the type.
+- - -> **A file holding `other_id`.**
+- - -> A verifier from before the `other_id` type ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#other_id)) refuses a file whose terms hold it as not matching its schema, without naming a newer version, since the file keeps the one version literal.

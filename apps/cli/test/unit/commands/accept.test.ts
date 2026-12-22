@@ -1021,9 +1021,66 @@ describe("linkage pre-flight (block vs warn)", () => {
         "linkage key the CSV cannot produce: SSN + LN + DOB",
       );
       expect(rendered).toContain("more details of the terms this CSV cannot");
-      expect(rendered).toContain(
-        "or ask your partner for an invitation with different linkage terms.",
+      expect(rendered.split("\n")).toContain(
+        "To fix: provide a CSV that covers the required field types, or ask " +
+          "your partner for an invitation with different linkage terms.",
       );
+    } finally {
+      fs.rmSync(input, { force: true });
+    }
+  });
+
+  test("validateAccept: a key over an other_id field gives the metadata route, naming the configuration", async () => {
+    // No column name infers other_id, so no CSV satisfies this key on an
+    // acceptance given its input, and the CSV advice is replaced.
+    const options = testOptions();
+    const input = writeInputCSV(["last_name", "member_number"]);
+    const base = sampleToken(FUTURE());
+    const token: InvitationToken = {
+      ...base,
+      linkageTerms: {
+        ...base.linkageTerms,
+        linkageFields: [
+          { name: "last_name", type: "last_name" },
+          { name: "member_number", type: "other_id" },
+        ],
+        linkageKeys: [
+          {
+            name: "member number + last name",
+            elements: [{ field: "member_number" }, { field: "last_name" }],
+          },
+        ],
+      },
+    };
+    try {
+      const raised = await validateAccept({
+        resolved: {
+          mode: "offline",
+          invitation: await encodeInvitation(token),
+          input,
+        },
+        options,
+        log: silentLog,
+      }).then(
+        () => {
+          throw new Error("the acceptance should have been refused");
+        },
+        (reason: unknown) => reason,
+      );
+      expect(raised).toBeInstanceOf(UsageError);
+      const rendered = sanitizeErrorForDisplay(raised);
+      expect(rendered).toContain(
+        "this CSV has no column of type other_id for linkage field member_number",
+      );
+      expect(rendered.split("\n")).toContain(
+        "To fix: accept without the input file. Add a metadata block to " +
+          `${options.configFile} that lists every column the exchange uses, ` +
+          "each with its type, role, and is_payload, and gives the column " +
+          "the key reads type: other_id and role: linkage. Then run 'alcove " +
+          "exchange'. Or ask your partner for an invitation with different " +
+          "linkage terms.",
+      );
+      expect(fs.existsSync(options.configFile)).toBe(false);
     } finally {
       fs.rmSync(input, { force: true });
     }

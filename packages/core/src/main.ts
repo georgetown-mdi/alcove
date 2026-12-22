@@ -805,6 +805,7 @@ export {
   ownResultColumnNames,
   safeParseMetadata,
   safeParseMetadataTheReaderWrote,
+  SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
   undeclaredColumnNames,
 } from "./config/metadata";
 export type {

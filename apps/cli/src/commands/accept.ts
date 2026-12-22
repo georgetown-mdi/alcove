@@ -183,6 +183,8 @@ import {
   checkLinkageSatisfiability,
   RUN_BLOCK_CONSEQUENCE,
   warnColumnsTheInvitationWillNotAccept,
+  type AcceptMode,
+  type DeclareTypeRoute,
   type LinkagePreflightMessaging,
 } from "./linkagePreflight";
 import {
@@ -975,6 +977,7 @@ function acceptedDataSpec(params: {
   myIdentity: string;
   rows: Awaited<ReturnType<typeof loadInputRows>> | undefined;
   keptBlocks: ReturnType<typeof keptDataBlocks>;
+  declareTypeRoute: DeclareTypeRoute;
   requestedColumns: ReadonlyArray<string>;
   csvDelimiter: string | undefined;
 }): ResolvedDataSpec {
@@ -983,6 +986,7 @@ function acceptedDataSpec(params: {
     myIdentity,
     rows,
     keptBlocks,
+    declareTypeRoute,
     requestedColumns,
     csvDelimiter,
   } = params;
@@ -990,7 +994,7 @@ function acceptedDataSpec(params: {
     checkLinkageSatisfiability(
       rows.columns,
       myTerms,
-      INVITATION_PREFLIGHT_MESSAGING,
+      { ...INVITATION_PREFLIGHT_MESSAGING, declareTypeRoute },
       keptBlocks?.standardization,
       keptBlocks?.metadata,
     );
@@ -1699,6 +1703,11 @@ export async function validateAccept(params: {
   // what its run sends, and what its stop reads.
   // A configuration at the path is either kept or refused below.
   const keptBlocks = keptDataBlocks(keptConfig);
+  const declareTypeRoute = acceptDeclareTypeRoute(
+    options.configFile,
+    keptConfig !== undefined,
+    resolved.mode === "online" ? "online" : "offline",
+  );
 
   if (online !== undefined) {
     const {
@@ -1778,6 +1787,7 @@ export async function validateAccept(params: {
       myIdentity,
       rows,
       keptBlocks,
+      declareTypeRoute,
       requestedColumns,
       csvDelimiter,
     });
@@ -1999,6 +2009,7 @@ export async function validateAccept(params: {
     myIdentity,
     rows,
     keptBlocks,
+    declareTypeRoute,
     requestedColumns,
     csvDelimiter,
   });
@@ -3061,6 +3072,30 @@ const INVITATION_PREFLIGHT_MESSAGING: LinkagePreflightMessaging = {
     "or ask your partner for an invitation with different linkage terms.",
   termsStanding: "agreed",
 };
+
+/**
+ * Where an acceptance's operator types a column the invitation's terms need
+ * and no column name infers. The check reads a new configuration's types from
+ * the input's column names, so that configuration is written without the
+ * input, edited, and run; a kept one is edited and the invitation accepted
+ * again, since the check reads that file's own `metadata`.
+ */
+function acceptDeclareTypeRoute(
+  configPath: string,
+  keepsConfiguration: boolean,
+  mode: AcceptMode,
+): DeclareTypeRoute {
+  if (keepsConfiguration)
+    return { configPath, nextStep: "Then accept the invitation again." };
+  return {
+    firstStep:
+      mode === "online"
+        ? "Accept with 'alcove accept INVITATION', without the URL or the input file."
+        : "Accept without the input file.",
+    configPath,
+    nextStep: "Then run 'alcove exchange'.",
+  };
+}
 
 /**
  * Refuse, before the terms are displayed, an acceptance whose input file lacks

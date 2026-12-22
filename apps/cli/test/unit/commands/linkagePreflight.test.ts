@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   inferMetadata,
@@ -219,6 +219,96 @@ test("a column the configuration's metadata names and the CSV lacks is named, wi
     `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
   );
   expect(links.join("\n")).not.toContain("\\x0a");
+});
+
+describe("a key over a type no column name infers", () => {
+  const otherIdTerms: LinkageTerms = {
+    ...dobTerms(),
+    linkageFields: [
+      { name: "dob", type: "date_of_birth" },
+      { name: "member_number", type: "other_id" },
+    ],
+    linkageKeys: [
+      {
+        name: "member + DOB",
+        elements: [{ field: "member_number" }, { field: "dob" }],
+      },
+    ],
+  };
+  const exchangeSeat = {
+    ...messaging,
+    blockRemedy: "or re-establish the exchange.",
+    declareTypeRoute: { nextStep: "Then run 'alcove exchange' again." },
+  } satisfies LinkagePreflightMessaging;
+  const remedyFor = (
+    seat: LinkagePreflightMessaging,
+    metadata?: Parameters<typeof checkLinkageSatisfiability>[4],
+    columns = ["dob", "member_number"],
+  ): string | undefined => {
+    let thrown: unknown;
+    try {
+      checkLinkageSatisfiability(
+        columns,
+        otherIdTerms,
+        seat,
+        undefined,
+        metadata,
+      );
+    } catch (err) {
+      thrown = err;
+    }
+    return remedyOf(sanitizeErrorForDisplay(thrown).split("\ncaused by: "));
+  };
+
+  test("with no metadata block, the route adds one listing every column", () => {
+    expect(remedyFor(exchangeSeat)).toBe(
+      "To fix: add a metadata block to the configuration that lists every " +
+        "column the exchange uses, each with its type, role, and is_payload, " +
+        "and gives the column the key reads type: other_id and role: linkage. " +
+        "Then run 'alcove exchange' again. Or re-establish the exchange.",
+    );
+  });
+
+  test("with a metadata block, the route types the column in it, at the path named", () => {
+    expect(
+      remedyFor(
+        { ...mintMessaging, declareTypeRoute: { configPath: "alcove.yaml" } },
+        [
+          {
+            name: "dob",
+            type: "date_of_birth",
+            role: "linkage",
+            isPayload: false,
+          },
+        ],
+      ),
+    ).toBe(
+      "To fix: give the column the key reads type: other_id and role: " +
+        "linkage in the metadata block of alcove.yaml. Then generate the " +
+        "invitation again.",
+    );
+  });
+
+  test("a seat with no route keeps the CSV advice", () => {
+    expect(remedyFor(messaging)).toBe(
+      `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
+    );
+  });
+
+  test("a missing column of a type a name infers keeps the CSV advice on a seat with a route", () => {
+    expect(
+      remedyFor(exchangeSeat, [
+        {
+          name: "member_number",
+          type: "other_id",
+          role: "linkage",
+          isPayload: false,
+        },
+      ]),
+    ).toBe(
+      `To fix: provide a CSV that covers the required field types, ${exchangeSeat.blockRemedy}`,
+    );
+  });
 });
 
 test("a private-key marker in a named column or field costs that name, not the text after it", () => {

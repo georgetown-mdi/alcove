@@ -10,6 +10,7 @@ import {
   MAX_ERROR_CAUSE_DEPTH,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
+  SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
   singleColumnDelimiterClause,
   summarizeLinkageShortfall,
 } from "@alcove/core";
@@ -55,6 +56,61 @@ export interface LinkagePreflightMessaging {
    * refusal already gives that same operator. Omitted on the seats whose terms
    * are a document someone authored. */
   keylessRemedyLead?: string;
+  /** The steps that give a column a type no column name infers, for a key
+   * that needs one: no CSV gives a column that type, so the CSV remedy is
+   * replaced. Omitted on a seat whose terms never declare such a key. */
+  declareTypeRoute?: DeclareTypeRoute;
+}
+
+/**
+ * Where and when an operator declares a column's type in a `metadata` block
+ * ({@link SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS}). Each step is a whole
+ * sentence.
+ */
+export interface DeclareTypeRoute {
+  /** The step before the edit, where the configuration is not yet written. */
+  firstStep?: string;
+  /** The configuration to edit, as the operator wrote its path. Omitted for
+   * the configuration this command runs, named as "the configuration". */
+  configPath?: string;
+  /** The step after the edit, where the seat's `blockRemedy` does not give
+   * it. */
+  nextStep?: string;
+}
+
+/**
+ * The remedy for keys that need `types`, which only a `metadata` block gives a
+ * column: add the block where `metadataDeclared` is false, since inference
+ * runs only without one and then needs every column listed, else type the
+ * column in it.
+ */
+function declareTypeSteps(
+  route: DeclareTypeRoute,
+  types: ReadonlyArray<string>,
+  metadataDeclared: boolean,
+): string[] {
+  const configuration = route.configPath ?? "the configuration";
+  const typed = `type: ${types.join(" or ")} and role: linkage`;
+  const edit = metadataDeclared
+    ? `Give the column the key reads ${typed} in the metadata block of ${configuration}.`
+    : `Add a metadata block to ${configuration} that lists every column the ` +
+      "exchange uses, each with its type, role, and is_payload, and gives " +
+      `the column the key reads ${typed}.`;
+  return [
+    ...(route.firstStep !== undefined ? [route.firstStep] : []),
+    edit,
+    ...(route.nextStep !== undefined ? [route.nextStep] : []),
+  ];
+}
+
+/** `clause` as the start of a sentence. */
+function asSentence(clause: string): string {
+  return clause.charAt(0).toUpperCase() + clause.slice(1);
+}
+
+/** `sentence` as the clause after "To fix:". */
+function asClause(sentence: string): string {
+  return sentence.charAt(0).toLowerCase() + sentence.slice(1);
 }
 
 /**
@@ -192,19 +248,51 @@ export function checkLinkageSatisfiability(
     ),
   ];
 
-  // A missing column is fixed in the CSV and a dead key only in the terms.
+  // A missing column is fixed in the CSV, unless its type is one only a
+  // metadata block gives, and a dead key only in the terms.
+  const typesOnlyMetadataGives = [
+    ...new Set(
+      verdict.unsatisfiedFieldColumns
+        .filter(
+          ({ field, column }) =>
+            column === undefined &&
+            blockingFieldNames.has(field.name) &&
+            SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type),
+        )
+        .map(({ field }) => field.type),
+    ),
+  ];
+  const route =
+    typesOnlyMetadataGives.length > 0 ? messaging.declareTypeRoute : undefined;
+  const deadKeyRemedy = "correct the cleaning steps those keys declare";
   const remedies: string[] = [];
   if (verdict.unsatisfiableKeys.length > 0)
     remedies.push(COVER_REQUIRED_FIELD_TYPES);
-  if (verdict.deadKeys.length > 0)
-    remedies.push("correct the cleaning steps those keys declare");
+  if (verdict.deadKeys.length > 0) remedies.push(deadKeyRemedy);
+  const remedyLine =
+    route === undefined
+      ? `To fix: ${remedies.join(" and ")}, ${messaging.blockRemedy}`
+      : "To fix: " +
+        asClause(
+          [
+            ...declareTypeSteps(
+              route,
+              typesOnlyMetadataGives,
+              metadata !== undefined,
+            ),
+            ...(verdict.deadKeys.length > 0
+              ? [`${asSentence(deadKeyRemedy)}.`]
+              : []),
+            asSentence(messaging.blockRemedy),
+          ].join(" "),
+        );
 
   const lines = [
     `this CSV cannot satisfy every linkage key the ${messaging.source} ` +
       `declares: ${summarizeLinkageShortfall(verdict, messaging.termsStanding)}. ` +
       singleColumnDelimiterClause(columns.length) +
       messaging.blockConsequence,
-    `To fix: ${remedies.join(" and ")}, ${messaging.blockRemedy}`,
+    remedyLine,
   ];
   throw keepFirstPartyLineBreaks(
     new LinkageTermsUnsatisfiableError(lines.join("\n"), {
