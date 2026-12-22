@@ -12,8 +12,13 @@ export const CHECK_OUTPUT_VERSION = 1;
  * folder (`grantAccess`), run the newer version of Alcove that wrote a file
  * (`updateAlcove`), open outbound access from this host to a host and port
  * (`openOutboundAccess`), make the signing identity under a name the
- * operator gives (`nameIdentity`), or make a new shared secret with the
- * partner through an invitation (`newInvitation`).
+ * operator gives (`nameIdentity`), make a new shared secret with the
+ * partner through an invitation (`newInvitation`), correct this computer's
+ * clock (`fixClock`), run the check again later (`runAgainLater`), check the
+ * network path to a relay (`checkNetworkPath`), ask a relay's operator
+ * (`askRelayOperator`), or add the certificate authority of a network that
+ * intercepts TLS to this machine's trust store
+ * (`trustCertificateAuthority`).
  */
 export const CHECK_REMEDY_KINDS = [
   "changeSetting",
@@ -25,6 +30,11 @@ export const CHECK_REMEDY_KINDS = [
   "openOutboundAccess",
   "nameIdentity",
   "newInvitation",
+  "fixClock",
+  "runAgainLater",
+  "checkNetworkPath",
+  "askRelayOperator",
+  "trustCertificateAuthority",
 ] as const;
 
 /** One of {@link CHECK_REMEDY_KINDS}. */
@@ -39,8 +49,10 @@ export type CheckOutboundProtocol = "tcp" | "udp";
  * to run, as its words, the first `alcove`; the `setting` whose value came from
  * the partner; the `folder` to mount, as an absolute path; the `path` of the
  * file or folder to give this process access to; nothing for the newer
- * version of Alcove, for the name, or for a new invitation; or the `host`,
- * `port` and `protocol` to open outbound access to.
+ * version of Alcove, for the name, for a new invitation, for the clock, for
+ * running the check again, for the network path, for the relay's operator,
+ * or for the certificate authority to trust; or the `host`, `port` and
+ * `protocol` to open outbound access to.
  */
 export type CheckRemedy =
   | { kind: "changeSetting"; setting: string }
@@ -56,7 +68,12 @@ export type CheckRemedy =
       protocol: CheckOutboundProtocol;
     }
   | { kind: "nameIdentity" }
-  | { kind: "newInvitation" };
+  | { kind: "newInvitation" }
+  | { kind: "fixClock" }
+  | { kind: "runAgainLater" }
+  | { kind: "checkNetworkPath" }
+  | { kind: "askRelayOperator" }
+  | { kind: "trustCertificateAuthority" };
 
 /**
  * Why a setting cannot be used as written, at a path: nothing is at the file

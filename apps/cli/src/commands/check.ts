@@ -17,7 +17,6 @@ import {
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   failureCauseOf,
-  isTurnProviderEntry,
   keyFileRefusedAsNewer,
   normalizeFiledropPath,
   reasonTermsCannotStateIdentity,
@@ -25,12 +24,7 @@ import {
   sanitizeForDisplay,
   withTimeout,
 } from "@alcove/core";
-import type {
-  CertificateBody,
-  ExchangeSpec,
-  RunTurnServer,
-  WebRTCConnectionConfig,
-} from "@alcove/core";
+import type { CertificateBody, ExchangeSpec } from "@alcove/core";
 
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import { DEFAULT_CONFIG_PATH } from "../config";
@@ -77,12 +71,21 @@ import {
   keyFileFlag,
 } from "../optionDefinitions";
 import {
+  REGISTRAR_SETTING,
+  registrarRemedy,
+  turnRelayRemedy,
+  webSocketRelayRemedy,
+  webSocketRelaySetting,
+} from "../doctor/relayRemedy";
+import type {
+  RelayCheckFiles,
+  RelayRemedyContext,
+} from "../doctor/relayRemedy";
+import {
+  askAboutRelayCertificate,
   outboundAccessStep,
   TRUST_THE_NETWORK_CA,
-  turnRelayOutboundAccess,
-  unreachedUrlOutboundAccess,
 } from "../outboundAccess";
-import type { UnreachableFailure } from "../outboundAccess";
 import { assertIdentityMatchesAgreedTerms } from "../signingIdentityDivergence";
 import {
   FORCE_MAKES_A_NEW_KEY,
@@ -661,211 +664,96 @@ export interface RelayAsking {
 }
 
 const TURN_CAUSES: Readonly<
-  Record<TurnAnswerCause, CheckRelayCauseKind | undefined>
+  Record<Exclude<TurnAnswerCause, "gathered">, CheckRelayCauseKind>
 > = {
-  gathered: undefined,
   credentialRefused: "relayRefused",
   notReached: "relayNotReached",
   causeNotReported: "relayNoAddress",
 };
 
 const WEBSOCKET_CAUSES: Readonly<
-  Record<WebSocketRelayAnswer["outcome"], CheckRelayCauseKind | undefined>
+  Record<
+    Exclude<WebSocketRelayAnswer["outcome"], "admitted">,
+    CheckRelayCauseKind
+  >
 > = {
-  admitted: undefined,
   not_admitted: "relayRefused",
   not_reached: "relayNotReached",
   certificate_not_verified: "relayCertificateNotVerified",
   unexpected_message: "relayUnexpectedAnswer",
 };
 
-const REGISTRAR_SETTING = "connection.invitation_relay.registrar";
-
 /**
  * The problem of a failed enrollment at the invitation's `registrar`: one it
- * answered is refused, one it did not is not reached. A registrar this host
- * made no connection to is remedied by opening outbound access to it, and
- * any other by asking the partner, whose invitation names it.
+ * answered is refused, one it did not is not reached.
  */
 function registrarProblem(
   registrar: string,
   outcome: Extract<RelayCheckEnrollment["outcome"], { kind: "failed" }>,
 ): CheckProblem {
-  const { unreachable } = outcome;
   return {
     setting: REGISTRAR_SETTING,
     cause: {
       kind: outcome.answer === undefined ? "relayNotReached" : "relayRefused",
       url: registrar,
     },
-    remedy:
-      unreachable?.failure === "no-connection"
-        ? {
-            kind: "openOutboundAccess",
-            host: unreachable.host,
-            port: unreachable.port,
-            protocol: "tcp",
-          }
-        : { kind: "askPartner", setting: REGISTRAR_SETTING },
+    remedy: registrarRemedy(outcome),
   };
 }
 
 /**
- * How a relay was not reached, where it was: a TURN relay, whose answer does
- * not say why, or a WebSocket relay, by the class of its failure.
- */
-type NotReached = "turn" | UnreachableFailure;
-
-/**
- * The remedy for a relay the partner's invitation named: opening outbound
- * access to one this host made no connection to, else asking the partner. A
- * TURN relay's answer does not tell a name that did not resolve from no
- * answer, so a TURN relay not reached is remedied by opening outbound access.
- */
-function invitationRelayRemedy(
-  setting: string,
-  kind: CheckRelayCauseKind,
-  url: string,
-  notReached: NotReached | undefined,
-): CheckRemedy {
-  const access =
-    kind !== "relayNotReached" || notReached === undefined
-      ? undefined
-      : notReached === "turn"
-        ? turnRelayOutboundAccess(url)
-        : unreachedUrlOutboundAccess(url, notReached);
-  return access ?? { kind: "askPartner", setting };
-}
-
-/** `base`, with `[index]` where `index` names an entry of the list. */
-function listSetting(base: string, index: number): string {
-  return index === -1 ? base : `${base}[${index}]`;
-}
-
-/** The setting the TURN `server` a run allocates on is written at. */
-function turnSetting(
-  connection: WebRTCConnectionConfig,
-  server: RunTurnServer,
-  mintedBy: string | undefined,
-): string {
-  if (server.source === "invitation")
-    return listSetting(
-      "connection.invitation_relay.turn",
-      (connection.invitationRelay?.turn ?? []).indexOf(server.url),
-    );
-  return listSetting(
-    "connection.turn",
-    (connection.turn ?? []).findIndex((entry) =>
-      isTurnProviderEntry(entry)
-        ? entry.provider === mintedBy
-        : mintedBy === undefined && entry.url === server.url,
-    ),
-  );
-}
-
-/**
  * The problems a run of `spec` meets at the relays it uses, asked as
- * `alcove relay check` asks them ({@link prepareRelayCheck}, {@link askRelays}):
- * none for a connection that is not webrtc, which uses no relay. A failed
- * enrollment at the invitation's registrar comes first. A relay the
- * partner's invitation named is the partner's to correct, except one this
- * host did not reach, remedied by opening outbound access to it; an own TURN
- * relay that refused the credential derived from the shared secret is
- * remedied by enrolling the exchange there.
+ * `alcove relay check` asks them ({@link prepareRelayCheck}, {@link askRelays}),
+ * each with the remedy that check reports: none for a connection that is not
+ * webrtc, which uses no relay. A failed enrollment at the invitation's
+ * registrar comes first.
  *
  * @throws {UsageError} for each configuration `alcove relay check` refuses.
  */
 async function relayProblems(
   spec: ExchangeSpec,
-  configFile: string,
-  keyFile: string,
+  files: RelayCheckFiles,
   asking: RelayAsking,
 ): Promise<CheckProblem[]> {
-  const { connection } = spec;
-  if (connection.channel !== "webrtc") return [];
-  const { plan, enrollment } = await prepareRelayCheck({
-    configFile,
-    keyFile,
+  if (spec.connection.channel !== "webrtc") return [];
+  const { plan, enrollment, enrollMissing } = await prepareRelayCheck({
+    ...files,
     writeStatementLine: asking.writeStatementLine,
     ...(asking.fetch !== undefined && { fetch: asking.fetch }),
     ...(asking.now !== undefined && { now: asking.now }),
   });
+  const context: RelayRemedyContext = { files, enrollMissing };
   const answers = await askRelays(
     plan,
     asking.gather ?? gatherRelayCandidate,
     asking.boundMs,
     asking.askWebSocket,
   );
-  const found = (
-    setting: string,
-    kind: CheckRelayCauseKind,
-    url: string,
-    fromInvitation: boolean,
-    notReached: NotReached | undefined,
-    ownRemedy: CheckRemedy = { kind: "changeSetting", setting },
-  ): CheckProblem => ({
-    setting,
-    cause: { kind, url },
-    remedy: fromInvitation
-      ? invitationRelayRemedy(setting, kind, url, notReached)
-      : ownRemedy,
-  });
   const problems: CheckProblem[] =
     enrollment?.outcome.kind === "failed"
       ? [registrarProblem(enrollment.registrar, enrollment.outcome)]
       : [];
   const { contacted } = plan;
-  const turnKind =
-    answers.turn === undefined
-      ? undefined
-      : TURN_CAUSES[turnAnswerCause(answers.turn)];
-  if (contacted !== undefined && turnKind !== undefined) {
-    const { server, mintedBy } = contacted;
-    const enrolls =
-      turnKind === "relayRefused" &&
-      server.credential === undefined &&
-      mintedBy === undefined;
-    problems.push(
-      found(
-        turnSetting(connection, server, mintedBy),
-        turnKind,
-        server.url,
-        server.source === "invitation",
-        "turn",
-        enrolls
-          ? {
-              kind: "runCommand",
-              command: [
-                "alcove",
-                "relay",
-                "enroll",
-                "--config-file",
-                configFile,
-                "--key-file",
-                keyFile,
-              ],
-            }
-          : undefined,
-      ),
-    );
-  }
+  const turnCause =
+    answers.turn === undefined ? undefined : turnAnswerCause(answers.turn);
+  if (
+    contacted !== undefined &&
+    turnCause !== undefined &&
+    turnCause !== "gathered"
+  )
+    problems.push({
+      setting: contacted.setting,
+      cause: { kind: TURN_CAUSES[turnCause], url: contacted.server.url },
+      remedy: turnRelayRemedy(contacted, turnCause, context),
+    });
   plan.websocket.forEach((relay, index) => {
     const answer = answers.websocket[index];
-    const kind =
-      answer === undefined ? undefined : WEBSOCKET_CAUSES[answer.outcome];
-    if (kind === undefined) return;
-    const fromInvitation = relay.source === "invitation";
-    problems.push(
-      found(
-        fromInvitation
-          ? "connection.invitation_relay.websocket"
-          : "connection.websocket_relay",
-        kind,
-        relay.url,
-        fromInvitation,
-        answer?.outcome === "not_reached" ? answer.failure : undefined,
-      ),
-    );
+    if (answer === undefined || answer.outcome === "admitted") return;
+    problems.push({
+      setting: webSocketRelaySetting(relay),
+      cause: { kind: WEBSOCKET_CAUSES[answer.outcome], url: relay.url },
+      remedy: webSocketRelayRemedy(relay, answer, context),
+    });
   });
   return problems;
 }
@@ -931,7 +819,7 @@ export async function configurationProblems(
   if (key.found !== undefined) problems.push(key.found);
   else if (options.relay !== undefined)
     problems.push(
-      ...(await relayProblems(spec, configFile, keyFile, options.relay)),
+      ...(await relayProblems(spec, { configFile, keyFile }, options.relay)),
     );
   return {
     problems,
@@ -1102,6 +990,30 @@ function remedyText(
       );
     case "newInvitation":
       return newInvitationText(cause.kind);
+    case "fixClock":
+      return "correct this computer's clock, then run the check again.";
+    case "runAgainLater":
+      return "run the check again later.";
+    case "checkNetworkPath":
+      return (
+        "check the network path to the relay, including any proxy, then " +
+        "run the check again."
+      );
+    case "askRelayOperator":
+      return (
+        (cause.kind === "relayNoAddress"
+          ? "ask the relay's operator to fix the relay, "
+          : "ask the relay's operator to check its key table, ") +
+        "then run the check again."
+      );
+    case "trustCertificateAuthority":
+      return (
+        `if this network intercepts TLS, ${TRUST_THE_NETWORK_CA}, then run ` +
+        "the check again. Otherwise " +
+        askAboutRelayCertificate(
+          setting === webSocketRelaySetting({ source: "invitation" }),
+        )
+      );
   }
 }
 

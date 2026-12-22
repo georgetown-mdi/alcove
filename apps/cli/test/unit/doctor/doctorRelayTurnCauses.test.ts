@@ -4,16 +4,15 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
+import { relayCheckHeadline } from "@alcove/core";
+import type { RelayCheckFields } from "@alcove/core";
 import type { RTCIceServer } from "werift";
 
 import {
   checkRelay,
   handler as relayHandler,
 } from "../../../src/commands/relayCheck";
-import {
-  RELAY_NOT_REACHED_REMEDY,
-  TURN_SERVER_NOT_REACHED_CODE,
-} from "../../../src/doctor/relay";
+import { TURN_SERVER_NOT_REACHED_CODE } from "../../../src/doctor/relay";
 import type { RelayCandidateGathering } from "../../../src/doctor/relay";
 import { verdictLines, verdictOf } from "../../../src/doctor/verdict";
 import type { DoctorCheckRecord } from "../../../src/doctor/verdict";
@@ -219,9 +218,24 @@ const REFUSED_DERIVED =
   "the relay answered and refused the credential derived from the " +
   "exchange's shared secret, the one a run presents there.";
 
-const NOT_REACHED_ACTION =
-  "Check that this host can reach the relay and that the url names its " +
-  "address and port, then run this check again.";
+/** What to do about one's own relay at `port` over TCP, not reached. */
+function ownNotReachedAction(port: number): string {
+  return (
+    "Give this host outbound access to own-relay.example.org on TCP port " +
+    `${port}: have that port opened in this network's firewall or proxy, or ` +
+    "run from a network that allows it. If this host already has that " +
+    "access, check that the url names the relay's address and port, then " +
+    "run this check again."
+  );
+}
+
+/** The registrar `alcove relay enroll` enrolls at, where it enrolls. */
+const OWN_REGISTRAR = {
+  url: "https://own-registrar.example.org",
+  exchange_id: "exchange-1",
+};
+
+const NOT_REACHED_ACTION = ownNotReachedAction(3478);
 
 const CAUSE_NOT_REPORTED =
   "this relay gave no relay address, and the reason is not reported, so " +
@@ -247,12 +261,31 @@ describe("a refused credential, error code 401", () => {
       action:
         "Check the username and credential configured for this relay, " +
         "then run this check again.",
+      remedy: { kind: "changeSetting", setting: "connection.turn[0]" },
     });
     expect(check.summary).toContain("no relay candidate gathered");
   });
 
+  test("states the refusal, not the bound, in the summary and the --json outcome", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN, ...STATIC_PAIR }] });
+
+    const record = await turnCheck([UNAUTHORIZED_CODE]);
+
+    expect(record.summary).toBe(
+      `${OWN_TURN} over TCP, the relay a run allocates on: the relay ` +
+        "refused the credential; no relay candidate gathered.",
+    );
+    expect(record.summary).not.toContain("within");
+    const [json] = verdictOf({ mode: "relay", checks: [record] }).checks;
+    expect(json).toMatchObject({ id: "turn_1", outcome: "not_admitted" });
+    expect(relayCheckHeadline(json as RelayCheckFields)).toBe(record.summary);
+  });
+
   test("at a relay of one's own, enroll the relay key there", async () => {
-    writeConnection({ turn: [{ url: OWN_TURN }] });
+    writeConnection({
+      turn: [{ url: OWN_TURN }],
+      relay_registrar: OWN_REGISTRAR,
+    });
 
     await expect(turnCheck([UNAUTHORIZED_CODE])).resolves.toMatchObject({
       status: "fail",
@@ -260,6 +293,35 @@ describe("a refused credential, error code 401", () => {
       action:
         "Enroll this exchange's relay key at the relay's registrar with " +
         "alcove relay enroll, then run this check again.",
+      remedy: {
+        kind: "runCommand",
+        command: [
+          "alcove",
+          "relay",
+          "enroll",
+          "--config-file",
+          configFile,
+          "--key-file",
+          keyFile,
+        ],
+      },
+    });
+  });
+
+  test("at a relay of one's own with no relay_registrar, which alcove relay enroll refuses, names that setting in the action and the --json remedy", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    await expect(turnCheck([UNAUTHORIZED_CODE])).resolves.toMatchObject({
+      status: "fail",
+      meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
+      action:
+        "Add connection.relay_registrar to the configuration, then enroll " +
+        "this exchange's relay key at the relay's registrar with alcove " +
+        "relay enroll and run this check again.",
+      remedy: {
+        kind: "changeSetting",
+        setting: "connection.relay_registrar",
+      },
     });
   });
 
@@ -277,6 +339,10 @@ describe("a refused credential, error code 401", () => {
         "relay's registrar with their relay-owner token, which this side " +
         "does not hold: they run 'alcove relay enroll', or 'alcove " +
         "enroll-relay' on Alcove 0.9.0-beta.1. Then run this check again.",
+      remedy: {
+        kind: "askPartner",
+        setting: "connection.invitation_relay.turn[0]",
+      },
     });
   });
 
@@ -360,6 +426,25 @@ describe("a refused credential, error code 401", () => {
     });
   });
 
+  test("at an entry of one's own naming the invitation's url where a run enrolls, the partner is asked, in the action and the --json remedy", async () => {
+    writeConnection({
+      turn: [{ url: INVITATION_TURN }],
+      invitation_relay: { turn: [INVITATION_TURN], registrar: REGISTRAR },
+    });
+
+    const record = await turnCheck(
+      [UNAUTHORIZED_CODE],
+      [jsonResponse(409, { error: "no" })],
+    );
+
+    expect(record.action).toMatch(/^Run this check again\. .*your partner/);
+    expect(verdictOf({ mode: "relay", checks: [record] }).checks[0]).toEqual(
+      expect.objectContaining({
+        remedy: { kind: "askPartner", setting: "connection.turn[0]" },
+      }),
+    );
+  });
+
   test("outranks a 701 the same gathering reported", async () => {
     writeConnection({ turn: [{ url: OWN_TURN }] });
 
@@ -390,7 +475,10 @@ describe("a refused credential, error code 441", () => {
   });
 
   test("at a relay of one's own, gives the words a 401 gets", async () => {
-    writeConnection({ turn: [{ url: OWN_TURN }] });
+    writeConnection({
+      turn: [{ url: OWN_TURN }],
+      relay_registrar: OWN_REGISTRAR,
+    });
 
     await expect(turnCheck([WRONG_CREDENTIALS_CODE])).resolves.toMatchObject({
       status: "fail",
@@ -442,6 +530,24 @@ describe("a relay not reached, error code 701", () => {
     });
   });
 
+  test("at one's own relay, the --json remedy is the outbound access the action names, not a setting", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    const record = await turnCheck([TURN_SERVER_NOT_REACHED_CODE]);
+
+    expect(verdictOf({ mode: "relay", checks: [record] }).checks[0]).toEqual(
+      expect.objectContaining({
+        outcome: "not_reached",
+        remedy: {
+          kind: "openOutboundAccess",
+          host: "own-relay.example.org",
+          port: 3478,
+          protocol: "tcp",
+        },
+      }),
+    );
+  });
+
   test("over TLS, names the certificate as well, whatever the credential", async () => {
     writeConnection({ turn: [{ url: OWN_TURNS, ...STATIC_PAIR }] });
 
@@ -455,9 +561,15 @@ describe("a relay not reached, error code 701", () => {
         "TLS certificate that does not verify on this host; the two are " +
         "reported alike, so the check cannot tell which.",
       action:
-        `${NOT_REACHED_ACTION} If this network intercepts TLS, add its ` +
-        "certificate authority to this machine's trust store, or name a " +
+        `${ownNotReachedAction(443)} If this network intercepts TLS, add ` +
+        "its certificate authority to this machine's trust store, or name a " +
         "file holding it in NODE_EXTRA_CA_CERTS.",
+      remedy: {
+        kind: "openOutboundAccess",
+        host: "own-relay.example.org",
+        port: 443,
+        protocol: "tcp",
+      },
     });
   });
 
@@ -490,13 +602,10 @@ describe("a relay not reached, error code 701", () => {
     expect(json).toMatchObject({ id: "turn_1", outcome: "not_reached" });
   });
 
-  test.each([
-    ["a refused credential", [UNAUTHORIZED_CODE]],
-    ["no error code", []],
-  ])("states the bound, and no outcome, for %s", async (_label, errorCodes) => {
+  test("states the bound, and no outcome, for no error code", async () => {
     writeConnection({ turn: [{ url: OWN_TURN }] });
 
-    const record = await turnCheck(errorCodes);
+    const record = await turnCheck([]);
 
     expect(record.summary).toMatch(/within 30 s\.$/);
     expect(
@@ -550,7 +659,9 @@ test.each([
     await expect(turnCheck(errorCodes)).resolves.toMatchObject({
       status: "fail",
       meaning: `${CAUSE_NOT_REPORTED} ${OWN_RELAY_ENROLL}`,
-      action: RELAY_NOT_REACHED_REMEDY,
+      action:
+        "Ask the relay's operator to fix the relay, or arrange a direct path; " +
+        "waiting longer changes nothing.",
     });
   },
 );
@@ -566,6 +677,7 @@ describe("an enrollment a run makes for the invitation's WebSocket relay alone",
   beforeEach(() => {
     writeConnection({
       turn: [{ url: OWN_TURN }],
+      relay_registrar: OWN_REGISTRAR,
       invitation_relay: {
         websocket: "wss://relay.example.org/relay",
         registrar: REGISTRAR,

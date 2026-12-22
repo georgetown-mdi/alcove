@@ -376,6 +376,17 @@ describe("relayCheckHeadline", () => {
         "(error 701); no relay candidate gathered.",
     ],
     [
+      {
+        id: "turn_1",
+        status: "fail",
+        url: INVITATION_TURN,
+        transport: "udp",
+        outcome: "not_admitted",
+      },
+      `${INVITATION_TURN} over UDP, then TCP, the relay a run allocates on: ` +
+        "the relay refused the credential; no relay candidate gathered.",
+    ],
+    [
       { id: "turn_12", status: "skipped", url: OWN_TURN },
       `${OWN_TURN}, listed after the relay a run allocates on: not contacted.`,
     ],
@@ -501,6 +512,21 @@ describe("relayCheckHeadline", () => {
     },
     {
       id: "turn_1",
+      status: "ok",
+      url: OWN_TURN,
+      transport: "tcp",
+      outcome: "not_admitted",
+    },
+    {
+      id: "turn_1",
+      status: "fail",
+      url: OWN_TURN,
+      transport: "tcp",
+      outcome: "not_admitted",
+      close_code: 401,
+    },
+    {
+      id: "turn_2",
       status: "fail",
       url: OWN_TURN,
       transport: "tcp",

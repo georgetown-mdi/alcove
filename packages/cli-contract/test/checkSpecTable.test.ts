@@ -82,6 +82,11 @@ const REMEDY_MEMBERS: {
   openOutboundAccess: ["host", "port", "protocol"],
   nameIdentity: [],
   newInvitation: [],
+  fixClock: [],
+  runAgainLater: [],
+  checkNetworkPath: [],
+  askRelayOperator: [],
+  trustCertificateAuthority: [],
 };
 
 describe("the CLI_EVENTS.md configuration check tables", () => {

@@ -1301,15 +1301,16 @@ export type {
 export {
   INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
+  ownRelayEnrollAction,
   partnerEnrollRelayKeyWords,
   partnerStepSentence,
-  RELAY_NOT_REACHED_REMEDY,
   RELAY_REFUSES_UNTIL_ENROLLED_AT_REGISTRAR,
   TURN_RELAY_CAUSE_NOT_REPORTED_MEANING,
+  turnRelayCauseNotReportedAction,
   WEBSOCKET_RELAY_NOT_REACHED_ACTION,
   WEBSOCKET_RELAY_NOT_REACHED_MEANING,
-  WEBSOCKET_RELAY_UNEXPECTED_MESSAGE_WORDS,
   webSocketRelayRefusalWords,
+  webSocketRelayUnexpectedMessageWords,
 } from "./relayCheckWords";
 export type {
   RelayCheckWords,

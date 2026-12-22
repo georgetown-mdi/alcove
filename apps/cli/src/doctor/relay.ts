@@ -5,12 +5,12 @@ import {
   isTurnProviderEntry,
   LATER_TURN_URL_NOT_CONTACTED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
+  ownRelayEnrollAction,
   partnerEnrollRelayKeyWords,
   partnerStepSentence,
   providerTurnEntryToMint,
   RELAY_CHECK_BOUND_MS,
   RELAY_CHECK_ENROLLMENT_ID,
-  RELAY_NOT_REACHED_REMEDY,
   RELAY_REFUSES_UNTIL_ENROLLED_AT_REGISTRAR,
   registrarNotContactedReason,
   relayCheckHeadline,
@@ -19,14 +19,15 @@ import {
   TURN_PROVIDER_NAMES,
   TURN_RELAY_CAUSE_NOT_REPORTED_MEANING,
   TURN_SERVER_NOT_REACHED_CODE,
+  turnRelayCauseNotReportedAction,
   turnUrlTransport,
   UsageError,
   WEBSOCKET_RELAY_LINE_BELOW,
   WEBSOCKET_RELAY_NOT_REACHED_ACTION,
   WEBSOCKET_RELAY_NOT_REACHED_MEANING,
-  WEBSOCKET_RELAY_UNEXPECTED_MESSAGE_WORDS,
   webSocketRelayCheckId,
   webSocketRelayRefusalWords,
+  webSocketRelayUnexpectedMessageWords,
 } from "@alcove/core";
 import type {
   ConnectionConfig,
@@ -50,12 +51,23 @@ import type { RelayCandidateAnswer } from "../connection/webrtc/weriftPeer";
 import { enrollAtInvitationRelay } from "../invitationRelayEnrollment";
 import type { InvitationRelayEnrollment } from "../invitationRelayEnrollment";
 import {
+  askAboutRelayCertificate,
   type OutboundAccess,
   outboundAccessStep,
   TRUST_THE_NETWORK_CA,
   turnRelayOutboundAccess,
-  unreachedUrlOutboundAccess,
 } from "../outboundAccess";
+import {
+  registrarRemedy,
+  turnRelayRemedy,
+  webSocketRelayRemedy,
+} from "./relayRemedy";
+import type {
+  RelayCheckFiles,
+  RelayEnrollMissing,
+  RelayRemedyContext,
+  TurnRelayAsked,
+} from "./relayRemedy";
 import type { DoctorCheckRecord, DoctorReport } from "./verdict";
 import { askWebSocketRelay } from "./websocketRelay";
 import type {
@@ -74,7 +86,7 @@ import type {
 // Contract: docs/spec/CLI_DOCTOR.md; operator page: docs/CLI.md, Checking the
 // relay of a WebRTC exchange.
 
-export { RELAY_NOT_REACHED_REMEDY, turnUrlTransport };
+export { turnUrlTransport };
 
 /** The refusal of a configuration whose channel is not webrtc. */
 export const RELAY_CHECK_WEBRTC_ONLY =
@@ -118,11 +130,12 @@ export function relayCheckAllLeftOutMessage(
   );
 }
 
-/** The TURN url the check asks, with what it presents there. */
-export interface RelayCheckTarget extends RelayCheckContact {
+/**
+ * The TURN url the check asks, with what it presents there and the setting
+ * the configuration writes it at.
+ */
+export interface RelayCheckTarget extends RelayCheckContact, TurnRelayAsked {
   iceServer: RTCIceServer;
-  /** The provider that minted the url's credential, where one did. */
-  mintedBy?: TurnProviderEntry["provider"];
 }
 
 /** A TURN url listed after the one a run allocates on. */
@@ -200,7 +213,9 @@ export function relayCheckConnection(
  * what it presents to the first TURN url, the entry's static pair or else the
  * credential the run mints, and to each WebSocket relay, the run's dial
  * (`webSocketRelayDialsFor`). `minted` is the mint `connection` holds, if
- * any, which names the provider of a first TURN url it minted.
+ * any, which names the provider of a first TURN url it minted, and `written`
+ * the connection as its configuration writes it, before that mint, which
+ * names the setting of the first TURN url.
  *
  * @throws {Error} if the connection lists no relay, which
  *   {@link relayCheckConnection} refuses first, or if `websocketDials` is not
@@ -211,6 +226,7 @@ export function relayCheckPlan(
   runRelayCredential: RelayCredential | undefined,
   websocketDials: WebSocketRelayDial[] = [],
   minted?: Pick<ProviderTurnRun, "provider" | "servers">,
+  written: RunRelayConnection = connection,
 ): RelayCheckPlan {
   const plan = relayCheckHostPlan(connection);
   if (
@@ -237,11 +253,38 @@ export function relayCheckPlan(
       contacted: {
         ...contacted,
         iceServer: turnIceServer(contacted.server, runRelayCredential),
+        setting: turnSetting(written, contacted.server, mintedBy),
         ...(mintedBy !== undefined && { mintedBy }),
       },
     }),
     websocketDials,
   };
+}
+
+/** `base`, with `[index]` where `index` names an entry of the list. */
+function listSetting(base: string, index: number): string {
+  return index === -1 ? base : `${base}[${index}]`;
+}
+
+/** The setting the TURN `server` a run allocates on is written at. */
+function turnSetting(
+  connection: RunRelayConnection,
+  server: RunTurnServer,
+  mintedBy: TurnProviderEntry["provider"] | undefined,
+): string {
+  if (server.source === "invitation")
+    return listSetting(
+      "connection.invitation_relay.turn",
+      (connection.invitationRelay?.turn ?? []).indexOf(server.url),
+    );
+  return listSetting(
+    "connection.turn",
+    (connection.turn ?? []).findIndex((entry) =>
+      isTurnProviderEntry(entry)
+        ? entry.provider === mintedBy
+        : mintedBy === undefined && entry.url === server.url,
+    ),
+  );
 }
 
 // The provider that minted `server`, where `minted` lists it with the same
@@ -326,25 +369,36 @@ export const ENROLLMENT_FAILED_ACTION =
   "whether the relay registrar their invitation names is up. " +
   ENROLLMENT_FAILED_CONSEQUENCE;
 
-/** `access`'s step as a sentence that ends by running the check again. */
-function outboundAccessAction(access: OutboundAccess): string {
-  const step = outboundAccessStep(access);
-  return `${step.charAt(0).toUpperCase()}${step.slice(1)}, ${RUN_AGAIN}`;
+function capitalized(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
-/** What to do about a failed enrollment that made no connection. */
+/** `access`'s step as a sentence that ends by running the check again. */
+function outboundAccessAction(access: OutboundAccess): string {
+  return `${capitalized(outboundAccessStep(access))}, ${RUN_AGAIN}`;
+}
+
+/**
+ * `access`'s step at a relay of one's own, whose url may be what is wrong:
+ * where this host already has that access, checking the url's address and
+ * port, then running the check again.
+ */
+function ownRelayOutboundAccessAction(access: OutboundAccess): string {
+  return (
+    `${capitalized(outboundAccessStep(access))}. If this host already ` +
+    "has that access, check that the url names the relay's address " +
+    `and port, ${RUN_AGAIN}`
+  );
+}
+
+/** What to do about a failed enrollment, by its {@link registrarRemedy}. */
 function enrollmentFailedAction(
   outcome: Extract<RelayCheckEnrollment["outcome"], { kind: "failed" }>,
 ): string {
-  const { unreachable } = outcome;
-  if (unreachable?.failure !== "no-connection") return ENROLLMENT_FAILED_ACTION;
-  const access: OutboundAccess = {
-    kind: "openOutboundAccess",
-    host: unreachable.host,
-    port: unreachable.port,
-    protocol: "tcp",
-  };
-  return `${outboundAccessAction(access)} ${ENROLLMENT_FAILED_CONSEQUENCE}`;
+  const remedy = registrarRemedy(outcome);
+  return remedy.kind === "openOutboundAccess"
+    ? `${outboundAccessAction(remedy)} ${ENROLLMENT_FAILED_CONSEQUENCE}`
+    : ENROLLMENT_FAILED_ACTION;
 }
 
 /**
@@ -369,6 +423,7 @@ function enrollmentCheckRecord(
       meaning: ENROLLMENT_FAILED_MEANING,
       action: enrollmentFailedAction(outcome),
       registrar,
+      remedy: registrarRemedy(outcome),
     },
     { registrarAnswer: outcome.detail },
   );
@@ -429,10 +484,15 @@ export { TURN_SERVER_NOT_REACHED_CODE };
 
 const RUN_AGAIN = "then run this check again.";
 
-/** What a TURN relay that refused the credential the check presented means. */
+/**
+ * What a TURN relay that refused the credential the check presented means.
+ * `enrollMissing` is what `alcove relay enroll` lacks to enroll the
+ * configuration, where it does.
+ */
 function credentialRefusedWords(
   target: RelayCheckTarget,
   runEnrollment: RelayCheckEnrollment | undefined,
+  enrollMissing: RelayEnrollMissing | undefined,
 ): RelayCheckWords {
   const { server, mintedBy } = target;
   if (mintedBy !== undefined) {
@@ -485,27 +545,27 @@ function credentialRefusedWords(
     );
   return {
     meaning: `${refused} ${OWN_RELAY_REFUSES_UNTIL_ENROLLED}`,
-    action:
-      "Enroll this exchange's relay key at the relay's registrar with " +
-      `alcove relay enroll, ${RUN_AGAIN}`,
+    action: ownRelayEnrollAction(enrollMissing?.words),
   };
 }
 
 /**
- * What a TURN relay this host did not reach means. At a relay the partner's
- * invitation named, the step is opening outbound access to it.
+ * What a TURN relay this host did not reach means. The step is opening
+ * outbound access to it, and at a relay of one's own, checking its url too,
+ * each before running the check again.
  */
 function serverNotReachedWords(target: RelayCheckTarget): RelayCheckWords {
   const { transport, server } = target;
-  const access =
-    server.source === "invitation"
-      ? turnRelayOutboundAccess(server.url)
-      : undefined;
+  const access = turnRelayOutboundAccess(server.url);
+  const checkUrl =
+    "Check that this host can reach the relay and that the url names " +
+    `its address and port, ${RUN_AGAIN}`;
   const reach =
     access === undefined
-      ? "Check that this host can reach the relay and that the url names " +
-        `its address and port, ${RUN_AGAIN}`
-      : outboundAccessAction(access);
+      ? checkUrl
+      : server.source === "invitation"
+        ? outboundAccessAction(access)
+        : ownRelayOutboundAccessAction(access);
   return transport === "tls"
     ? {
         meaning:
@@ -550,10 +610,11 @@ function turnFailureWords(
   target: RelayCheckTarget,
   answer: RelayCandidateAnswer,
   enrollment: RelayCheckEnrollment | undefined,
+  enrollMissing: RelayEnrollMissing | undefined,
 ): RelayCheckWords | undefined {
   switch (turnAnswerCause(answer)) {
     case "credentialRefused":
-      return credentialRefusedWords(target, enrollment);
+      return credentialRefusedWords(target, enrollment, enrollMissing);
     case "notReached":
       return serverNotReachedWords(target);
     default:
@@ -569,17 +630,27 @@ function turnFailureWords(
 function relayCheckRecord(
   target: RelayCheckTarget,
   answer: RelayCandidateAnswer,
+  context: RelayRemedyContext,
   boundMs: number = RELAY_CHECK_BOUND_MS,
   enrollment?: RelayCheckEnrollment,
   dialsWebSocketRelay = false,
 ): DoctorCheckRecord {
   const id = "turn_1";
   const { server, transport } = target;
-  if (answer.gathered)
+  const cause = turnAnswerCause(answer);
+  if (cause === "gathered")
     return withHeadline({ id, status: "ok", url: server.url, transport });
-  const words = turnFailureWords(target, answer, enrollment) ?? {
+  const remedy = turnRelayRemedy(target, cause, context);
+  const words = turnFailureWords(
+    target,
+    answer,
+    enrollment,
+    context.enrollMissing,
+  ) ?? {
     meaning: causeNotReportedMeaning(target, enrollment),
-    action: RELAY_NOT_REACHED_REMEDY,
+    action: turnRelayCauseNotReportedAction(
+      server.source === "invitation" || target.enrollsAtInvitationRegistrar,
+    ),
   };
   const withLineBelow = (text: string): string =>
     dialsWebSocketRelay ? `${text} ${WEBSOCKET_RELAY_LINE_BELOW}` : text;
@@ -599,9 +670,11 @@ function relayCheckRecord(
       ...(partnerStep === undefined ? {} : { partnerStep }),
       url: server.url,
       transport,
-      ...(turnAnswerCause(answer) === "notReached" && {
-        outcome: "not_reached" as const,
+      ...(cause === "notReached" && { outcome: "not_reached" as const }),
+      ...(cause === "credentialRefused" && {
+        outcome: "not_admitted" as const,
       }),
+      remedy,
     },
     { boundMs },
   );
@@ -655,8 +728,11 @@ function webSocketRefusalWords(
   relay: RelayCheckWebSocketRelay,
   refusal: Extract<WebSocketRelayAnswer, { outcome: "not_admitted" }>,
   enrollment: RelayCheckEnrollment | undefined,
+  enrollMissing: RelayEnrollMissing | undefined,
 ): RelayCheckWords {
   return webSocketRelayRefusalWords(refusal.closeCode, {
+    ...(enrollMissing !== undefined && { enrollNeeds: enrollMissing.words }),
+    fromInvitation: relay.source === "invitation",
     enrollsAtInvitationRegistrar: relay.enrollsAtInvitationRegistrar,
     partnersUnderInvitationExchangeId: relay.partnersUnderInvitationExchangeId,
     enrollmentFailed:
@@ -690,22 +766,30 @@ function webSocketRelayCheckRecord(
   relay: RelayCheckWebSocketRelay,
   position: number,
   answer: WebSocketRelayAnswer,
+  context: RelayRemedyContext,
   boundMs: number = RELAY_CHECK_BOUND_MS,
   enrollment?: RelayCheckEnrollment,
 ): DoctorCheckRecord {
   const id = webSocketRelayCheckId(position);
   const { url } = relay;
+  if (answer.outcome === "admitted")
+    return withHeadline({ id, status: "ok", url, outcome: "admitted" });
+  const remedy = webSocketRelayRemedy(relay, answer, context);
   switch (answer.outcome) {
-    case "admitted":
-      return withHeadline({ id, status: "ok", url, outcome: "admitted" });
     case "not_admitted":
       return withHeadline({
         id,
         status: "fail",
-        ...webSocketRefusalWords(relay, answer, enrollment),
+        ...webSocketRefusalWords(
+          relay,
+          answer,
+          enrollment,
+          context.enrollMissing,
+        ),
         url,
         outcome: "not_admitted",
         close_code: answer.closeCode,
+        remedy,
       });
     case "certificate_not_verified":
       return withHeadline({
@@ -716,28 +800,31 @@ function webSocketRelayCheckRecord(
           "this host, as one does where the network intercepts TLS.",
         action:
           `If this network intercepts TLS, ${TRUST_THE_NETWORK_CA}, ` +
-          `${RUN_AGAIN} Otherwise ask the relay's operator ` +
-          "whether its certificate is current and issued for its host.",
+          `${RUN_AGAIN} Otherwise ${askAboutRelayCertificate(
+            relay.source === "invitation" ||
+              relay.enrollsAtInvitationRegistrar ||
+              relay.partnersUnderInvitationExchangeId,
+          )}`,
         url,
         outcome: "certificate_not_verified",
+        remedy,
       });
     case "unexpected_message":
       return withHeadline({
         id,
         status: "fail",
-        ...WEBSOCKET_RELAY_UNEXPECTED_MESSAGE_WORDS,
+        ...webSocketRelayUnexpectedMessageWords(relay.source === "invitation"),
         url,
         outcome: "unexpected_message",
+        remedy,
       });
     case "not_reached": {
-      const fromInvitation = relay.source === "invitation";
-      const access = fromInvitation
-        ? unreachedUrlOutboundAccess(url, answer.failure)
-        : undefined;
       const reach =
-        access !== undefined
-          ? outboundAccessAction(access)
-          : fromInvitation && answer.failure !== "no-connection"
+        remedy.kind === "openOutboundAccess"
+          ? relay.source === "invitation"
+            ? outboundAccessAction(remedy)
+            : ownRelayOutboundAccessAction(remedy)
+          : remedy.kind === "askPartner"
             ? ASK_PARTNER_ABOUT_RELAY
             : WEBSOCKET_NOT_REACHED_ACTION;
       return withHeadline(
@@ -754,6 +841,7 @@ function webSocketRelayCheckRecord(
             : reach,
           url,
           outcome: "not_reached",
+          remedy,
         },
         { boundMs },
       );
@@ -799,20 +887,40 @@ export async function askRelays(
   }
 }
 
+/** What {@link runRelayCheck} is handed beside the plan and the gathering. */
+export interface RunRelayCheckOptions {
+  /** The files the check read, which a `runCommand` remedy names. */
+  files: RelayCheckFiles;
+  /** `relayEnrollMissing` of the configuration the check read. */
+  enrollMissing: RelayEnrollMissing | undefined;
+  boundMs?: number;
+  /**
+   * The enrollment made before the requests, present exactly where the
+   * plan's registrar is contacted.
+   */
+  enrollment?: RelayCheckEnrollment;
+  askWebSocket?: WebSocketRelayAsking;
+}
+
 /**
  * Ask the relays of `plan` ({@link askRelays}) and report them after the
  * registrar's line, if the configuration names a registrar: the TURN relay's
  * line, a `skipped` line for each later TURN url, then each WebSocket relay's
- * line. `enrollment` is the one made before the requests, present exactly
- * where the plan's registrar is contacted.
+ * line. Each `fail` or `warn` line has its remedy.
  */
 export async function runRelayCheck(
   plan: RelayCheckPlan,
   gather: RelayCandidateGathering,
-  boundMs: number = RELAY_CHECK_BOUND_MS,
-  enrollment?: RelayCheckEnrollment,
-  askWebSocket: WebSocketRelayAsking = askWebSocketRelay,
+  options: RunRelayCheckOptions,
 ): Promise<DoctorReport> {
+  const {
+    files,
+    enrollMissing,
+    boundMs = RELAY_CHECK_BOUND_MS,
+    enrollment,
+    askWebSocket = askWebSocketRelay,
+  } = options;
+  const context: RelayRemedyContext = { files, enrollMissing };
   if ((plan.registrar?.contacted === true) !== (enrollment !== undefined))
     throw new InternalConsistencyError(
       "runRelayCheck: an enrollment is given exactly where a run enrolls",
@@ -832,6 +940,7 @@ export async function runRelayCheck(
           relayCheckRecord(
             contacted,
             answers.turn,
+            context,
             boundMs,
             enrollment,
             plan.websocket.length > 0,
@@ -853,6 +962,7 @@ export async function runRelayCheck(
           relay,
           index + 1,
           answer,
+          context,
           boundMs,
           enrollment,
         );

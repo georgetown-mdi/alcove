@@ -134,6 +134,13 @@ const OWN_RELAYS = {
   turn: [{ url: OWN_TURN }],
   websocket_relay: OWN_WEBSOCKET,
 };
+/** The registrar `alcove relay enroll` enrolls `OWN_RELAYS` at. */
+const OWN_REGISTRAR = {
+  relay_registrar: {
+    url: "https://own-registrar.example.org",
+    exchange_id: "exchange-1",
+  },
+};
 const INVITATION_RELAYS = {
   invitation_relay: {
     turn: [INVITATION_TURN],
@@ -357,7 +364,7 @@ describe("alcove check --relay", () => {
     });
   });
 
-  test("reports a relay that does not answer, naming the setting and the relay", async () => {
+  test("reports an own relay this host made no connection to, remedied by opening outbound access to it", async () => {
     writeWebrtc(OWN_RELAYS);
     gathered.answers.set(OWN_TURN, { gathered: false, errorCodes: [701] });
     gathered.websocket.set(OWN_WEBSOCKET, {
@@ -371,14 +378,21 @@ describe("alcove check --relay", () => {
       {
         setting: "connection.turn[0]",
         cause: { kind: "relayNotReached", url: OWN_TURN },
-        remedy: { kind: "changeSetting", setting: "connection.turn[0]" },
+        remedy: {
+          kind: "openOutboundAccess",
+          host: "own-relay.example.org",
+          port: 3478,
+          protocol: "tcp",
+        },
       },
       {
         setting: "connection.websocket_relay",
         cause: { kind: "relayNotReached", url: OWN_WEBSOCKET },
         remedy: {
-          kind: "changeSetting",
-          setting: "connection.websocket_relay",
+          kind: "openOutboundAccess",
+          host: "own-relay.example.org",
+          port: 443,
+          protocol: "tcp",
         },
       },
     ]);
@@ -386,11 +400,205 @@ describe("alcove check --relay", () => {
     expect(report.stdout.split("\n")).toEqual([
       `Checked config file ${configFile}: 2 problems found.`,
       `  connection.turn[0]: Nothing on this host reached the relay at ${OWN_TURN}.`,
-      "    To fix, set connection.turn[0] in the config file.",
+      "    To fix, give this host outbound access to own-relay.example.org " +
+        "on TCP port 3478: have that port opened in this network's firewall " +
+        "or proxy, or run from a network that allows it.",
       `  connection.websocket_relay: Nothing on this host reached the relay at ${OWN_WEBSOCKET}.`,
-      "    To fix, set connection.websocket_relay in the config file.",
+      "    To fix, give this host outbound access to own-relay.example.org " +
+        "on TCP port 443: have that port opened in this network's firewall " +
+        "or proxy, or run from a network that allows it.",
       "",
     ]);
+  });
+
+  test.each([
+    ["name-not-resolved", "its host name did not resolve"],
+    [
+      "no-answer",
+      "its socket opened and closed, or the bound ran out after it opened",
+    ],
+  ] as const)(
+    "remedies an own WebSocket relay not reached with %s (%s) by changing the setting",
+    async (failure, _what) => {
+      writeWebrtc(OWN_RELAYS);
+      gathered.websocket.set(OWN_WEBSOCKET, {
+        outcome: "not_reached",
+        failure,
+        certificateNotChecked: false,
+      });
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.websocket_relay",
+          cause: { kind: "relayNotReached", url: OWN_WEBSOCKET },
+          remedy: {
+            kind: "changeSetting",
+            setting: "connection.websocket_relay",
+          },
+        },
+      ]);
+    },
+  );
+
+  test.each<[number, string[]]>([
+    [4003, []],
+    [4004, ["--replace-relay-key"]],
+  ])(
+    "remedies an own WebSocket relay closing with %i by enrolling the exchange there",
+    async (closeCode, replace) => {
+      writeWebrtc({ ...OWN_RELAYS, ...OWN_REGISTRAR });
+      gathered.websocket.set(OWN_WEBSOCKET, {
+        outcome: "not_admitted",
+        closeCode,
+      });
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.websocket_relay",
+          cause: { kind: "relayRefused", url: OWN_WEBSOCKET },
+          remedy: {
+            kind: "runCommand",
+            command: [
+              "alcove",
+              "relay",
+              "enroll",
+              ...replace,
+              "--config-file",
+              configFile,
+              "--key-file",
+              keyFile,
+            ],
+          },
+        },
+      ]);
+    },
+  );
+
+  test.each([4003, 4004])(
+    "remedies an own WebSocket relay closing with %i, where alcove relay enroll refuses the configuration for want of a relay_registrar, by adding it",
+    async (closeCode) => {
+      writeWebrtc(OWN_RELAYS);
+      gathered.websocket.set(OWN_WEBSOCKET, {
+        outcome: "not_admitted",
+        closeCode,
+      });
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.websocket_relay",
+          cause: { kind: "relayRefused", url: OWN_WEBSOCKET },
+          remedy: {
+            kind: "changeSetting",
+            setting: "connection.relay_registrar",
+          },
+        },
+      ]);
+    },
+  );
+
+  test.each<[string, Record<string, unknown>]>([
+    [
+      "dialed under the exchange id the invitation names",
+      { websocket_exchange_id: "named-exchange" },
+    ],
+    [
+      "where a run enrolls at the invitation's registrar",
+      { registrar: "https://registrar.example.org" },
+    ],
+  ])(
+    "asks the partner about an own WebSocket relay with the invitation's url closing with 4004, %s",
+    async (_label, invitation) => {
+      writeWebrtc({
+        ...OWN_RELAYS,
+        ...OWN_REGISTRAR,
+        websocket_relay: INVITATION_WEBSOCKET,
+        invitation_relay: { websocket: INVITATION_WEBSOCKET, ...invitation },
+      });
+      gathered.websocket.set(INVITATION_WEBSOCKET, {
+        outcome: "not_admitted",
+        closeCode: 4004,
+      });
+      expect((await relayProblems()).at(-1)).toEqual({
+        setting: "connection.websocket_relay",
+        cause: { kind: "relayRefused", url: INVITATION_WEBSOCKET },
+        remedy: { kind: "askPartner", setting: "connection.websocket_relay" },
+      });
+    },
+  );
+
+  test("remedies an own WebSocket relay refusing with another close code by changing the setting", async () => {
+    writeWebrtc(OWN_RELAYS);
+    gathered.websocket.set(OWN_WEBSOCKET, {
+      outcome: "not_admitted",
+      closeCode: 4001,
+    });
+    expect((await relayProblems())[0]?.remedy).toEqual({
+      kind: "changeSetting",
+      setting: "connection.websocket_relay",
+    });
+  });
+
+  test.each<[WebSocketRelayAnswer, CheckRemedy, string]>([
+    [
+      { outcome: "not_admitted", closeCode: 4005 },
+      { kind: "fixClock" },
+      "correct this computer's clock, then run the check again.",
+    ],
+    [
+      {
+        outcome: "not_admitted",
+        closeCode: 4005,
+        proofRemadeOnRelayClock: true,
+      },
+      { kind: "runAgainLater" },
+      "run the check again later.",
+    ],
+    [
+      { outcome: "not_admitted", closeCode: 4007 },
+      { kind: "checkNetworkPath" },
+      "check the network path to the relay, including any proxy, then run " +
+        "the check again.",
+    ],
+    [
+      { outcome: "not_admitted", closeCode: 4008 },
+      { kind: "runAgainLater" },
+      "run the check again later.",
+    ],
+    [
+      { outcome: "not_admitted", closeCode: 1001 },
+      { kind: "runAgainLater" },
+      "run the check again later.",
+    ],
+    [
+      { outcome: "not_admitted", closeCode: 1011 },
+      { kind: "askRelayOperator" },
+      "ask the relay's operator to check its key table, then run the check " +
+        "again.",
+    ],
+  ])(
+    "remedies an own WebSocket relay answering %o with %o, and says what to do",
+    async (answer, remedy, text) => {
+      writeWebrtc(OWN_RELAYS);
+      gathered.websocket.set(OWN_WEBSOCKET, answer);
+      expect(await relayProblems()).toEqual([
+        {
+          setting: "connection.websocket_relay",
+          cause: { kind: "relayRefused", url: OWN_WEBSOCKET },
+          remedy,
+        },
+      ]);
+      const report = await check("--relay");
+      expect(report.stdout.split("\n")).toContain(`    To fix, ${text}`);
+    },
+  );
+
+  test("asks the partner about the invitation's WebSocket relay that could not check the proof", async () => {
+    writeWebrtc(INVITATION_RELAYS);
+    gathered.websocket.set(INVITATION_WEBSOCKET, {
+      outcome: "not_admitted",
+      closeCode: 1011,
+    });
+    expect((await relayProblems())[0]?.remedy).toEqual({
+      kind: "askPartner",
+      setting: "connection.invitation_relay.websocket",
+    });
   });
 
   const ASK_ABOUT_INVITATION_TURN: CheckRemedy = {
@@ -496,7 +704,6 @@ describe("alcove check --relay", () => {
 
   test.each<[WebSocketRelayAnswer, CheckProblem["cause"]["kind"]]>([
     [{ outcome: "not_admitted", closeCode: 4003 }, "relayRefused"],
-    [{ outcome: "certificate_not_verified" }, "relayCertificateNotVerified"],
     [{ outcome: "unexpected_message" }, "relayUnexpectedAnswer"],
   ])(
     "reports the invitation's WebSocket relay answering %o as %s, for the partner to correct",
@@ -515,6 +722,55 @@ describe("alcove check --relay", () => {
       ]);
     },
   );
+
+  test.each<[string, object, string, string]>([
+    ["an own", OWN_RELAYS, OWN_WEBSOCKET, "the relay's operator"],
+    [
+      "the invitation's",
+      INVITATION_RELAYS,
+      INVITATION_WEBSOCKET,
+      "your partner",
+    ],
+  ])(
+    "remedies %s WebSocket relay whose certificate does not verify by trusting the network's certificate authority, else asking who runs it",
+    async (_whose, relays, url, asked) => {
+      writeWebrtc(relays);
+      gathered.websocket.set(url, { outcome: "certificate_not_verified" });
+      expect(await relayProblems()).toEqual([
+        {
+          setting:
+            url === OWN_WEBSOCKET
+              ? "connection.websocket_relay"
+              : "connection.invitation_relay.websocket",
+          cause: { kind: "relayCertificateNotVerified", url },
+          remedy: { kind: "trustCertificateAuthority" },
+        },
+      ]);
+      expect((await check("--relay")).stdout.split("\n")).toContain(
+        "    To fix, if this network intercepts TLS, add its certificate " +
+          "authority to this machine's trust store, or name a file holding " +
+          "it in NODE_EXTRA_CA_CERTS, then run the check again. Otherwise " +
+          `ask ${asked} whether its certificate is current and ` +
+          "issued for its host.",
+      );
+    },
+  );
+
+  test("asks the relay's operator about an own TURN relay that gave no address and named no cause", async () => {
+    writeWebrtc({ turn: [{ url: OWN_TURN }] });
+    gathered.answers.set(OWN_TURN, { gathered: false, errorCodes: [] });
+    expect(await relayProblems()).toEqual([
+      {
+        setting: "connection.turn[0]",
+        cause: { kind: "relayNoAddress", url: OWN_TURN },
+        remedy: { kind: "askRelayOperator" },
+      },
+    ]);
+    expect((await check("--relay")).stdout.split("\n")).toContain(
+      "    To fix, ask the relay's operator to fix the relay, then run the " +
+        "check again.",
+    );
+  });
 
   test.each([
     [INVITATION_WEBSOCKET, 443],
@@ -676,8 +932,20 @@ describe("alcove check --relay", () => {
     });
   });
 
-  test("remedies an own relay refusing the derived credential by enrolling there", async () => {
+  test("remedies an own relay refusing the derived credential, where alcove relay enroll refuses the configuration, by adding the relay_registrar", async () => {
     writeWebrtc({ turn: [{ url: OWN_TURN }] });
+    gathered.answers.set(OWN_TURN, { gathered: false, errorCodes: [401] });
+    expect((await relayProblems())[0]?.remedy).toEqual({
+      kind: "changeSetting",
+      setting: "connection.relay_registrar",
+    });
+    expect((await check("--relay")).stdout.split("\n")[2]).toBe(
+      "    To fix, set connection.relay_registrar in the config file.",
+    );
+  });
+
+  test("remedies an own relay refusing the derived credential by enrolling there", async () => {
+    writeWebrtc({ turn: [{ url: OWN_TURN }], ...OWN_REGISTRAR });
     gathered.answers.set(OWN_TURN, { gathered: false, errorCodes: [401] });
     expect(await relayProblems()).toEqual([
       {

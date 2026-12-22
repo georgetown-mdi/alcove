@@ -594,10 +594,11 @@ export function relayCheckHeadline(
       ? webSocketRelayHeadline(check, boundMs)
       : undefined;
   }
-  const turnNotReached =
-    id === "turn_1" && status === "fail" && check.outcome === "not_reached";
+  const turnFailed = id === "turn_1" && status === "fail";
+  const turnNotReached = turnFailed && check.outcome === "not_reached";
+  const turnRefused = turnFailed && check.outcome === "not_admitted";
   if (
-    (check.outcome !== undefined && !turnNotReached) ||
+    (check.outcome !== undefined && !turnNotReached && !turnRefused) ||
     check.close_code !== undefined
   )
     return undefined;
@@ -630,11 +631,21 @@ export function relayCheckHeadline(
   const heading = `${url} over ${TRANSPORT_LABEL[transport]}, the relay a run allocates on`;
   if (status === "ok")
     return `${heading}: reached; the relay gave a relay address.`;
-  if (status === "fail")
-    return turnNotReached
-      ? `${heading}: not reached (error ${TURN_SERVER_NOT_REACHED_CODE}); ` +
-          `${NO_RELAY_CANDIDATE_GATHERED}.`
-      : `${heading}: ${NO_RELAY_CANDIDATE_GATHERED} within ` +
-          `${boundSeconds(boundMs)}.`;
+  if (status === "fail") {
+    if (turnNotReached)
+      return (
+        `${heading}: not reached (error ${TURN_SERVER_NOT_REACHED_CODE}); ` +
+        `${NO_RELAY_CANDIDATE_GATHERED}.`
+      );
+    if (turnRefused)
+      return (
+        `${heading}: the relay refused the credential; ` +
+        `${NO_RELAY_CANDIDATE_GATHERED}.`
+      );
+    return (
+      `${heading}: ${NO_RELAY_CANDIDATE_GATHERED} within ` +
+      `${boundSeconds(boundMs)}.`
+    );
+  }
   return undefined;
 }

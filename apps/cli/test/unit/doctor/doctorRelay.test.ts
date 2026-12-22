@@ -30,7 +30,6 @@ import {
   RELAY_CHECK_NO_RELAY,
   RELAY_CHECK_ROLE_REQUIRED,
   RELAY_CHECK_WEBRTC_ONLY,
-  RELAY_NOT_REACHED_REMEDY,
   relayCheckAllLeftOutMessage,
   relayCheckPlan,
   runRelayCheck,
@@ -102,6 +101,7 @@ const INVITATION_TURN = "turns:relay.example.org:443?transport=tcp";
 const SECOND_INVITATION_TURN = "turn:relay-2.example.org:3478";
 const REGISTRAR = "https://registrar.example.org";
 const LAPSES_AT = "2026-01-01T01:10:00Z";
+const CHECK_FILES = { configFile: "alcove.yaml", keyFile: ".alcove.key" };
 
 const LATER_URL_MEANING =
   "a run of this configuration does not contact this relay: a run " +
@@ -739,7 +739,9 @@ test("the relay a run allocates on that gives none fails the check, with the run
     id: "turn_1",
     status: "fail",
     transport: "tcp",
-    action: RELAY_NOT_REACHED_REMEDY,
+    action:
+      "Ask the relay's operator to fix the relay, or arrange a direct path; " +
+      "waiting longer changes nothing.",
   });
   expect(own.summary).toBe(
     `${OWN_TURN} over TCP, the relay a run allocates on: ` +
@@ -749,7 +751,9 @@ test("the relay a run allocates on that gives none fails the check, with the run
   expect(own.meaning).toContain("alcove relay enroll");
   const lines = verdictLines(report).join("\n");
   expect(lines).toContain(`FAIL: ${OWN_TURN} over TCP`);
-  expect(lines).toContain("ACTION:  Fix the relay, or arrange a direct path;");
+  expect(lines).toContain(
+    "ACTION:  Ask the relay's operator to fix the relay, or arrange a direct",
+  );
 });
 
 test("each later url is skipped, with no request, and leaves the verdict ok", async () => {
@@ -883,7 +887,7 @@ test("a gather that rejects ends the check with its error and aborts its signal"
       signals.push(signal);
       return Promise.reject(new Error("gather failed"));
     },
-    60_000,
+    { files: CHECK_FILES, enrollMissing: undefined, boundMs: 60_000 },
   );
 
   await expect(checked).rejects.toThrow("gather failed");
@@ -899,9 +903,14 @@ test("an enrollment given where the run would not enroll is refused as a fault",
   const requests: Array<RTCIceServer> = [];
 
   await expect(
-    runRelayCheck(plan, scriptedGathering({}, requests), 60_000, {
-      registrar: REGISTRAR,
-      outcome: { kind: "enrolled", lapsesAt: null },
+    runRelayCheck(plan, scriptedGathering({}, requests), {
+      files: CHECK_FILES,
+      enrollMissing: undefined,
+      boundMs: 60_000,
+      enrollment: {
+        registrar: REGISTRAR,
+        outcome: { kind: "enrolled", lapsesAt: null },
+      },
     }),
   ).rejects.toThrow("an enrollment is given exactly where a run enrolls");
   expect(requests).toEqual([]);
@@ -1020,6 +1029,10 @@ test("a refused enrollment is a WARN line that, with the first url reached and a
     meaning: enrollment?.meaning,
     action: ENROLLMENT_FAILED_ACTION,
     registrar: REGISTRAR,
+    remedy: {
+      kind: "askPartner",
+      setting: "connection.invitation_relay.registrar",
+    },
   });
   expect(verdictLines(report)[0]).toBe(
     `WARN: the relay registrar at ${REGISTRAR} that your partner's ` +
@@ -1046,7 +1059,10 @@ test("a refused enrollment with the first url not reached fails the check on tha
     ["turn_2", "skipped"],
   ]);
   const invitation = checkFor(report, INVITATION_TURN);
-  expect(invitation.action).toBe(RELAY_NOT_REACHED_REMEDY);
+  expect(invitation.action).toBe(
+    "Ask your partner to fix the relay, or arrange a direct path; waiting " +
+      "longer changes nothing.",
+  );
   expect(invitation.meaning).toContain(
     "The likely cause is the failed enrollment above",
   );

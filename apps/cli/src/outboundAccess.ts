@@ -20,6 +20,18 @@ export const TRUST_THE_NETWORK_CA =
   "add its certificate authority to this machine's trust store, or name a " +
   "file holding it in NODE_EXTRA_CA_CERTS";
 
+/**
+ * What to do about a relay's certificate that does not verify on a network
+ * that does not intercept TLS: the relay's operator is asked, or the partner
+ * where the invitation names the relay.
+ */
+export function askAboutRelayCertificate(fromInvitation: boolean): string {
+  return (
+    `ask ${fromInvitation ? "your partner" : "the relay's operator"} whether ` +
+    "its certificate is current and issued for its host."
+  );
+}
+
 /** The `openOutboundAccess` remedy: the host, port and protocol to open. */
 export type OutboundAccess = Extract<
   CheckRemedy,
