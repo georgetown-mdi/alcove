@@ -97,6 +97,34 @@ describe("a definitive answer", () => {
     });
   });
 
+  test("a shared folder the console judged to hold the working folder reaches the answer", async () => {
+    const { fetchImpl } = answering(200, {
+      configured: true,
+      present: true,
+      document: { ...DOCUMENT, channel: "filedrop", server: undefined },
+      carriedThrough: [],
+      warnings: [],
+      sharedFolderHoldsWorkingFolder: true,
+    });
+    const answer = await fetchMountedConfiguration(fetchImpl);
+    if (answer.kind !== "opened") throw new Error("expected an opened answer");
+    expect(answer.sharedFolderHoldsWorkingFolder).toBe(true);
+  });
+
+  test("a shared-folder judgment other than true is not read", async () => {
+    const { fetchImpl } = answering(200, {
+      configured: true,
+      present: true,
+      document: { ...DOCUMENT, channel: "filedrop", server: undefined },
+      carriedThrough: [],
+      warnings: [],
+      sharedFolderHoldsWorkingFolder: "/data",
+    });
+    expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
+      kind: "unavailable",
+    });
+  });
+
   test("a webrtc configuration reads as opened, for review", async () => {
     const { fetchImpl } = answering(200, {
       configured: true,

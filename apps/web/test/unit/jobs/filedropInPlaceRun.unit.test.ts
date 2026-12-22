@@ -326,6 +326,63 @@ describe("opening and saving a shared-folder file", () => {
     });
   });
 
+  test.each([
+    {
+      layout: "is the working folder",
+      folder: (work: string) => work,
+      holds: true,
+    },
+    {
+      layout: "contains the working folder",
+      folder: (work: string) => path.dirname(work),
+      holds: true,
+    },
+    {
+      layout: "is apart from the working folder",
+      folder: (work: string) => path.join(path.dirname(work), "drop"),
+      holds: false,
+    },
+  ])(
+    "the open judges a shared folder that $layout by the file's own folder",
+    ({ folder, holds }) => {
+      const dataRoot = path.join(scratchDir("filedrop-parent"), "work");
+      fs.mkdirSync(dataRoot);
+      const sharedFolder = folder(dataRoot);
+      fs.mkdirSync(sharedFolder, { recursive: true });
+      const { manager } = opened(
+        {},
+        operatorConfiguration({ path: sharedFolder }),
+        // The console's own mount holds the working folder in every case, so
+        // the answer is the file's folder's alone.
+        { dataRoot, jobRendezvousDir: dataRoot },
+      );
+      const response = manager.openMountedConfiguration();
+      expect(response.sharedFolderHoldsWorkingFolder === true).toBe(holds);
+      expect(JSON.stringify(response)).not.toContain(sharedFolder);
+    },
+  );
+
+  test("the open judges each folder of a split pair the file names", () => {
+    const dataRoot = path.join(scratchDir("filedrop-parent"), "work");
+    fs.mkdirSync(dataRoot);
+    const { manager } = opened(
+      {},
+      operatorConfiguration({
+        inbound_path: scratchDir("partner-in"),
+        outbound_path: path.dirname(dataRoot),
+        options: {
+          retain_files: true,
+          timestamp_in_filename: true,
+          lockless_rendezvous: true,
+        },
+      }),
+      { dataRoot },
+    );
+    expect(
+      manager.openMountedConfiguration().sharedFolderHoldsWorkingFolder,
+    ).toBe(true);
+  });
+
   test("a save turning the receipt off writes signing.mode none and leaves the folders alone", async () => {
     const record = path.join(scratchDir("config-set"), "record.json");
     const { manager } = opened(

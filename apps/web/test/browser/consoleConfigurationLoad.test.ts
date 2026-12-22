@@ -52,6 +52,7 @@ import {
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -1247,24 +1248,29 @@ describe("the open configuration over the files it is derived across", () => {
   });
 
   /** Open a mounted configuration on `channel`, on a console with an SFTP
-   * connection and a shared folder, and reach its review step. */
+   * connection and a shared folder, and reach its review step. `answered`
+   * adds to the open's answer. */
   async function reviewOpenedRun(
     channel: "sftp" | "filedrop",
     createRefusal?: string,
     saveRefusal?: { error: string; reason?: string },
+    answered: Record<string, unknown> = {},
   ): Promise<void> {
     stubConfigRoute(
       {
         status: 200,
-        body: openedBody(
-          channel === "sftp"
-            ? { ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }
-            : {
-                channel: "filedrop",
-                linkageTerms: CONFIG_DOCUMENT.linkageTerms,
-                metadata: STATED_COLUMNS,
-              },
-        ),
+        body: {
+          ...(openedBody(
+            channel === "sftp"
+              ? { ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }
+              : {
+                  channel: "filedrop",
+                  linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+                  metadata: STATED_COLUMNS,
+                },
+          ) as Record<string, unknown>),
+          ...answered,
+        },
       },
       {
         files: [CLIENTS_FILE],
@@ -1341,6 +1347,37 @@ describe("the open configuration over the files it is derived across", () => {
         .toBeEnabled();
     },
   );
+
+  test("a shared-folder file whose folder holds the working folder is warned of before Start, which stays available", async () => {
+    await reviewOpenedRun("filedrop", undefined, undefined, {
+      sharedFolderHoldsWorkingFolder: true,
+    });
+    const notice = page.getByRole("note").filter({
+      hasText: "The shared folder holds your own files",
+    });
+    await expect
+      .element(notice.getByText(OPENED_SHARED_FOLDER_EXPOSURE_NOTICE))
+      .toBeInTheDocument();
+    expect(
+      notice.getByText("--env JOB_RENDEZVOUS_DIR", { exact: false }).query(),
+    ).toBeNull();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeEnabled();
+  });
+
+  test("a shared-folder file whose folder is apart from the working folder is not warned of", async () => {
+    await reviewOpenedRun("filedrop");
+    expect(
+      page.getByText(OPENED_SHARED_FOLDER_EXPOSURE_NOTICE).query(),
+    ).toBeNull();
+    expect(
+      page
+        .getByRole("note")
+        .filter({ hasText: "The shared folder holds your own files" })
+        .query(),
+    ).toBeNull();
+  });
 
   test("an sftp configuration shows the server its file names, and is saved and then run in place", async () => {
     await reviewOpenedRun("sftp");

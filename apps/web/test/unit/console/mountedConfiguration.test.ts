@@ -37,6 +37,7 @@ import {
   openedChannel,
   openedRelayTurnUrls,
   openedSftpServer,
+  openedSharedFolderHoldsWorkingFolder,
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
@@ -765,6 +766,18 @@ describe("a webrtc configuration stating no relay settings", () => {
     ).state;
     expect(opensInPlace(filedrop)).toBe(true);
     expect(openedSftpServer(filedrop)).toBeUndefined();
+    expect(openedSharedFolderHoldsWorkingFolder(filedrop)).toBe(false);
+  });
+
+  test("a filedrop configuration whose shared folder holds the working folder says so to the review step", () => {
+    const answer = opened({ channel: "filedrop", server: undefined });
+    if (answer.kind !== "opened") throw new Error("expected an opened answer");
+    const filedrop = mountedConfigurationRead({
+      ...answer,
+      sharedFolderHoldsWorkingFolder: true,
+    }).state;
+    expect(openedSharedFolderHoldsWorkingFolder(filedrop)).toBe(true);
+    expect(openedSharedFolderHoldsWorkingFolder(state)).toBe(false);
   });
 
   test("one stating a relay shows its coordination server and its relay", () => {

@@ -87,8 +87,8 @@ import {
   consoleSigningIdentityLocation,
   signingIdentityPath,
 } from "./signingIdentity";
+import { jobRendezvousLegs, rendezvousHoldsDirectory } from "./jobRendezvous";
 import { isPathWithin } from "./pathContainment";
-import { jobRendezvousLegs } from "./jobRendezvous";
 import { resolveWorkdirFile } from "./workdir";
 import { unreadableCredentialFields } from "./credentialReadability";
 
@@ -189,6 +189,9 @@ export interface LoadedConfigurationResponse {
    * file at the name, or one that is not a key file. Absent where the key file
    * is usable. Nothing read from the file is sent. */
   keyFileFault?: MountedKeyFileFault;
+  /** A shared folder the filedrop file names is or holds the working folder
+   * ({@link sharedFolderHoldsWorkingFolder}). The folder's path is not sent. */
+  sharedFolderHoldsWorkingFolder?: true;
 }
 
 /**
@@ -950,6 +953,9 @@ export function openMountedConfiguration(
         ? { unreadableCredentials: credentials.unreadable }
         : {}),
       ...(keyFileFault !== undefined ? { keyFileFault } : {}),
+      ...(sharedFolderHoldsWorkingFolder(document, dataRoot)
+        ? { sharedFolderHoldsWorkingFolder: true as const }
+        : {}),
       ...(identityFile !== undefined
         ? {
             inPlaceSigningIdentity: {
@@ -1148,6 +1154,25 @@ function sharedFoldersOf(document: ExchangeSpec): RunSharedFolders | undefined {
     retainFiles: connection.options?.retainFiles === true,
     ...(peerId !== undefined ? { peerId } : {}),
   };
+}
+
+/**
+ * Whether a shared folder a filedrop `document` names IS or HOLDS
+ * `dataRoot`, the working folder, so the partner's sync reaches the input,
+ * `.alcove.key`, and the results there. Judged as the console judges its own
+ * mount ({@link rendezvousHoldsDirectory}): a hold that cannot be ruled out
+ * counts, as the notice it raises only warns. False for any other channel.
+ */
+export function sharedFolderHoldsWorkingFolder(
+  document: ExchangeSpec,
+  dataRoot: string,
+): boolean {
+  const sharedFolders = sharedFoldersOf(document);
+  if (sharedFolders === undefined) return false;
+  return rendezvousHoldsDirectory(
+    sharedFolders.legs.map(([dir]) => dir),
+    dataRoot,
+  ).holds;
 }
 
 /** The server an sftp document connects to, as its host, port, and username;

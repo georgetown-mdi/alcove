@@ -58,6 +58,10 @@ import {
   COORDINATION_SERVER_MISSING,
 } from "@console/signalingServerModel";
 import {
+  OpenedSharedFolderExposureNotice,
+  SharedFolderExposureNotice,
+} from "@console/SharedFolderExposureNotice";
+import {
   connectionTuningCapabilitiesFor,
   connectionTuningProblems,
 } from "@console/connectionTuningModel";
@@ -72,7 +76,6 @@ import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
-import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
 import { SignalingServerCard } from "@console/SignalingServerCard";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
@@ -160,6 +163,7 @@ export function ReviewCreateSection({
   onSignalingServer,
   openedChannel,
   openedSftpServer,
+  openedSharedFolderHoldsWorkingFolder = false,
   openedSignalingServer,
   openedRelayTurnUrls = [],
   openedAllowedRelays,
@@ -228,6 +232,10 @@ export function ReviewCreateSection({
    * the connection card, since its run connects there whatever the console
    * holds. */
   openedSftpServer?: DisclosedSftpServer;
+  /** Whether a shared folder an opened filedrop configuration names is or
+   * holds the working folder, as the console judged it; its run is warned
+   * of before Start. */
+  openedSharedFolderHoldsWorkingFolder?: boolean;
   /** The coordination server address that configuration names, shown in
    * place of the console's own server, which its run does not use. */
   openedSignalingServer?: string;
@@ -805,12 +813,16 @@ export function ReviewCreateSection({
             />
             {transport === "filedrop" &&
               consoleRun &&
-              !runsOpenedSharedFolders && (
+              (runsOpenedSharedFolders ? (
+                <OpenedSharedFolderExposureNotice
+                  holdsWorkingFolder={openedSharedFolderHoldsWorkingFolder}
+                />
+              ) : (
                 <SharedFolderExposureNotice
                   rendezvous={rendezvous}
                   mintsInvitation
                 />
-              )}
+              ))}
           </div>
           {webrtcOffered && (
             <div

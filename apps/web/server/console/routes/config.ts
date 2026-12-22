@@ -54,12 +54,9 @@ const CONFIG_SET_FAILED_MESSAGE =
  * folder; `inlineCredentials` and `consoleOwnedCredentials` name those stated
  * inline and those naming one of the console's own files -- names only in
  * each, since a setting's value is what can be the credential. The one path
- * the body states is `inPlaceSigningIdentity`, for a webrtc or sftp file run
- * in place: the identity file that run signs with, as the file spells it.
- *
- * The configuration as this read found it is what a run of the opened
- * configuration composes its recurring-run hand-off from, so a file changed
- * between this read and the run is reported on the run rather than exported.
+ * the body states is `inPlaceSigningIdentity`: the identity file a run of
+ * the file signs with, as the file spells it. `sharedFolderHoldsWorkingFolder`
+ * judges a filedrop file's folders without naming them.
  *
  * A file the console cannot open is a `400 { error }` naming the settings to fix
  * as the FILE spells them. The static `config` segment cannot be captured as a

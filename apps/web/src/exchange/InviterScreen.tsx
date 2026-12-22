@@ -179,6 +179,7 @@ import {
   openedPartnerFingerprint,
   openedRelayTurnUrls,
   openedSftpServer,
+  openedSharedFolderHoldsWorkingFolder,
   openedSignalingServer,
   openedUnreadableCredentials,
   openedWebrtcEndpoint,
@@ -2882,6 +2883,9 @@ export function InviterScreen() {
                 onSignalingServer={setSignalingServer}
                 openedChannel={configurationChannel}
                 openedSftpServer={openedSftpServer(mountedConfiguration)}
+                openedSharedFolderHoldsWorkingFolder={openedSharedFolderHoldsWorkingFolder(
+                  mountedConfiguration,
+                )}
                 openedSignalingServer={openedSignalingServer(
                   mountedConfiguration,
                 )}

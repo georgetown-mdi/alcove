@@ -79,7 +79,9 @@ export type MountedConfigurationState =
    * one ({@link inPlaceSigningIdentityShown}). `relayEnrollment` is a file
    * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}).
    * `keyFileFault` is why the `.alcove.key` beside the file would refuse its
-   * run ({@link keyFileNotice}). `partnerFingerprint` is the file's
+   * run ({@link keyFileNotice}). `sharedFolderHoldsWorkingFolder` is a
+   * filedrop file one of whose shared folders is or holds the working folder
+   * ({@link openedSharedFolderHoldsWorkingFolder}). `partnerFingerprint` is the file's
    * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}).
    * `warnings`, `inlineCredentials` and `consoleOwnedCredentials` are the
    * credential fields {@link credentialWarningNotice},
@@ -98,6 +100,7 @@ export type MountedConfigurationState =
       suppliedCredentials?: Array<string>;
       relayEnrollment?: true;
       keyFileFault?: "absent" | "invalid" | "newer";
+      sharedFolderHoldsWorkingFolder?: true;
       runsInPlace?: true;
       sftpServer?: DisclosedSftpServer;
       signalingServer?: string;
@@ -208,6 +211,19 @@ export function openedSignalingServer(
   return state.status === "opened" && state.runsInPlace === true
     ? state.signalingServer
     : undefined;
+}
+
+/** Whether a shared folder an opened filedrop configuration run in place
+ * names is or holds the working folder, as the console judged it on the
+ * open; false for any other state. */
+export function openedSharedFolderHoldsWorkingFolder(
+  state: MountedConfigurationState,
+): boolean {
+  return (
+    state.status === "opened" &&
+    state.runsInPlace === true &&
+    state.sharedFolderHoldsWorkingFolder === true
+  );
 }
 
 /** The SFTP server an opened sftp configuration run in place names, or
@@ -1137,6 +1153,9 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             ? { keyFileFault: answer.keyFileFault }
             : {}),
           ...(inPlace ? { runsInPlace: true as const } : {}),
+          ...(inPlace && answer.sharedFolderHoldsWorkingFolder === true
+            ? { sharedFolderHoldsWorkingFolder: true as const }
+            : {}),
           ...(inPlace && answer.document.server !== undefined
             ? { sftpServer: answer.document.server }
             : {}),

@@ -53,6 +53,9 @@ export type MountedConfigurationAnswer =
       /** The `.alcove.key` beside the configuration would refuse its run: none
        * is there, the file is not a key file, or a newer Alcove wrote it. */
       keyFileFault?: "absent" | "invalid" | "newer";
+      /** A shared folder the filedrop configuration names is or holds the
+       * working folder. */
+      sharedFolderHoldsWorkingFolder?: true;
       /** The identity file a webrtc configuration run in place signs with. */
       inPlaceSigningIdentity?: InPlaceSigningIdentity;
     }
@@ -191,7 +194,11 @@ export async function fetchMountedConfiguration(
       body.suppliedCredentials === undefined
         ? undefined
         : namesOf(body.suppliedCredentials);
-    const { relayRegistrarNamed, keyFileFault } = body;
+    const {
+      relayRegistrarNamed,
+      keyFileFault,
+      sharedFolderHoldsWorkingFolder,
+    } = body;
     const inPlaceSigningIdentity =
       body.inPlaceSigningIdentity === undefined
         ? undefined
@@ -206,6 +213,8 @@ export async function fetchMountedConfiguration(
       unreadableCredentials === null ||
       suppliedCredentials === null ||
       (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
+      (sharedFolderHoldsWorkingFolder !== undefined &&
+        sharedFolderHoldsWorkingFolder !== true) ||
       (keyFileFault !== undefined &&
         keyFileFault !== "absent" &&
         keyFileFault !== "invalid" &&
@@ -227,6 +236,9 @@ export async function fetchMountedConfiguration(
         ? { relayRegistrarNamed: true as const }
         : {}),
       ...(keyFileFault !== undefined ? { keyFileFault } : {}),
+      ...(sharedFolderHoldsWorkingFolder === true
+        ? { sharedFolderHoldsWorkingFolder: true as const }
+        : {}),
       ...(inPlaceSigningIdentity !== undefined
         ? { inPlaceSigningIdentity }
         : {}),

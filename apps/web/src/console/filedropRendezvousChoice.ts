@@ -136,6 +136,18 @@ export const SHARED_FOLDER_EXPOSURE_NOTICE =
   "folder its own mount: add these flags to your docker run command, just " +
   "before the image name, and restart the console.";
 
+/**
+ * What the review step says before Start where a shared folder an opened
+ * alcove.yaml names is or holds the working folder. The run uses the file's
+ * folders, so the remedy is in the file, not in the console's mounts. Warn
+ * and guide: Start stays available.
+ */
+export const OPENED_SHARED_FOLDER_EXPOSURE_NOTICE =
+  "The shared folder your alcove.yaml names is or contains the folder " +
+  "holding your files. Whoever syncs it gets your input, configuration, and " +
+  "results. Set the shared folder in alcove.yaml to a folder outside your " +
+  "working folder, then open the file again.";
+
 /** The mount point {@link SHARED_FOLDER_MOUNT_FLAGS} binds the shared folder at:
  * outside the single-mount layout's own mount, so the two do not nest. */
 const SHARED_FOLDER_MOUNT_POINT = "/shared";
