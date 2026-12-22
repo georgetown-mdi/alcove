@@ -140,4 +140,13 @@ export const REPRESENTATIVE_FAILURE_CAUSES: {
     failure: "stalled",
     timedOutMs: 60_000,
   },
+  "terms-change-not-taken": {
+    kind: "terms-change-not-taken",
+    reason: "would-not-load",
+    invalidTerm: "linkage_terms.payload",
+  },
+  "payload-columns-declined": {
+    kind: "payload-columns-declined",
+    configuration: "not-recorded",
+  },
 };

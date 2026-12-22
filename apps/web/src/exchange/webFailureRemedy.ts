@@ -203,6 +203,9 @@ const WEB_FAILURE_REMEDIES: {
     "instead.",
   // Raised only by the command-line tool, writing its result to stdout.
   "result-not-delivered": undefined,
+  // Raised only by the command-line tool, at the terms exchange.
+  "terms-change-not-taken": undefined,
+  "payload-columns-declined": undefined,
 };
 
 /** The title over a run whose SFTP connect ran out of time. */

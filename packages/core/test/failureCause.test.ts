@@ -416,6 +416,21 @@ const SAMPLES: {
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
   ],
+  "terms-change-not-taken": [
+    { kind: "terms-change-not-taken", reason: "unattended" },
+    { kind: "terms-change-not-taken", reason: "not-continuable" },
+    {
+      kind: "terms-change-not-taken",
+      reason: "would-not-load",
+      invalidTerm: "linkage_terms.payload",
+    },
+    { kind: "terms-change-not-taken", reason: "declined" },
+  ],
+  "payload-columns-declined": [
+    { kind: "payload-columns-declined", configuration: "none" },
+    { kind: "payload-columns-declined", configuration: "not-written" },
+    { kind: "payload-columns-declined", configuration: "not-recorded" },
+  ],
 };
 
 const allSamples: FailureCause[] = Object.values(SAMPLES).flat();
@@ -736,6 +751,31 @@ describe("the failure-cause catalog", () => {
     ).toEqual([
       "Nothing more of the result left the process for 1 minute, so the reader has stopped taking it and what is past that point is lost.",
       "The result could not be written to stdout, so what is past the point it stopped is lost.",
+    ]);
+  });
+
+  test("a terms change not taken reads as expected", () => {
+    expect(
+      SAMPLES["terms-change-not-taken"].map((cause) =>
+        failureCauseSentence(cause),
+      ),
+    ).toEqual([
+      "This run is not attended (no terminal on stdin), so it did not take on your partner's changed linkage terms, wrote them beside the configuration, and stopped before any linkage key or data moved.",
+      "Your partner's linkage terms change the linkage fields, keys, algorithm, strategy, or output direction, which this run was prepared under, or your partner's deduplicate, which a run does not take on, so this run wrote them beside the configuration and stopped before any linkage key or data moved.",
+      "Your partner's linkage terms would leave the configuration unable to load (its linkage_terms.payload term would be invalid), so the exchange stopped before any linkage key or data moved and the configuration was not changed.",
+      "You did not accept your partner's changed linkage terms, so the exchange stopped before any linkage key or data moved and the configuration was not changed.",
+    ]);
+  });
+
+  test("declined payload columns read as expected", () => {
+    expect(
+      SAMPLES["payload-columns-declined"].map((cause) =>
+        failureCauseSentence(cause),
+      ),
+    ).toEqual([
+      "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data.",
+      "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no configuration was written.",
+      "You did not accept the payload columns your partner declares it sends you, so the exchange stopped before sending any of your linkage keys or data, and no columns you receive were recorded in the configuration.",
     ]);
   });
 
@@ -1612,6 +1652,46 @@ describe("failureCauseFromUntrusted", () => {
         failure: "write-failed",
         timedOutMs: 60_000,
       },
+    ],
+    [
+      "a terms change's reason off the list",
+      { kind: "terms-change-not-taken", reason: "timed-out" },
+    ],
+    [
+      "a terms change that would not load with no term",
+      { kind: "terms-change-not-taken", reason: "would-not-load" },
+    ],
+    [
+      "a terms change whose term is not a configuration key",
+      {
+        kind: "terms-change-not-taken",
+        reason: "would-not-load",
+        invalidTerm: "linkage_terms payload\n",
+      },
+    ],
+    [
+      "a terms change whose term is too long",
+      {
+        kind: "terms-change-not-taken",
+        reason: "would-not-load",
+        invalidTerm: "a".repeat(65),
+      },
+    ],
+    [
+      "a declined terms change with a term",
+      {
+        kind: "terms-change-not-taken",
+        reason: "declined",
+        invalidTerm: "linkage_terms",
+      },
+    ],
+    [
+      "declined payload columns with no configuration fact",
+      { kind: "payload-columns-declined" },
+    ],
+    [
+      "declined payload columns with a configuration off the list",
+      { kind: "payload-columns-declined", configuration: "deleted" },
     ],
     ["an array", ["partner-never-arrived"]],
     ["a string", "partner-never-arrived"],

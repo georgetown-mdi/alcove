@@ -400,6 +400,48 @@ export type ResultNotDeliveredFailure =
   | { readonly failure: "stalled"; readonly timedOutMs: number };
 
 /**
+ * Why a run did not take on its partner's changed linkage terms: the run is
+ * not attended (`unattended`), or the change alters what the run was prepared
+ * under (`not-continuable`), each writing the partner's terms beside the
+ * configuration; the terms would leave the configuration unable to load,
+ * `invalidTerm` the term that would be invalid (`would-not-load`); or the
+ * operator declined them (`declined`).
+ */
+export type TermsChangeNotTakenFailure =
+  | {
+      readonly reason: (typeof TERMS_CHANGE_NOT_TAKEN_TERMLESS_REASONS)[number];
+    }
+  | { readonly reason: "would-not-load"; readonly invalidTerm: string };
+
+/** The `reason` facts of a `terms-change-not-taken` cause that hold no term. */
+const TERMS_CHANGE_NOT_TAKEN_TERMLESS_REASONS = [
+  "unattended",
+  "not-continuable",
+  "declined",
+] as const;
+
+/**
+ * The shape of an `invalidTerm` fact: a configuration key, or a key under it,
+ * as `linkage_terms.payload`, each of at most 64 characters.
+ */
+const INVALID_TERM_PATTERN = /^[a-z][a-z0-9_]{0,63}(\.[a-z][a-z0-9_]{0,63})?$/;
+
+/** The longest `invalidTerm` fact {@link INVALID_TERM_PATTERN} admits. */
+export const INVALID_TERM_MAX_LENGTH = 129;
+
+/**
+ * What became of the configuration when the operator declined the payload
+ * columns a partner declares: the run has none (`none`), its online setup
+ * wrote none (`not-written`), or none of the columns was recorded in it
+ * (`not-recorded`).
+ */
+export const PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS = [
+  "none",
+  "not-written",
+  "not-recorded",
+] as const;
+
+/**
  * A failure whose cause the catalog names. Members hold facts only: a channel,
  * a path, an errno code, a duration. A path is composed into the sentence raw
  * and escaped where the message is shown, like every other error fragment.
@@ -622,7 +664,22 @@ export type FailureCause =
        * did not all reach the program reading it.
        */
       readonly kind: "result-not-delivered";
-    } & ResultNotDeliveredFailure);
+    } & ResultNotDeliveredFailure)
+  | ({
+      /**
+       * The run stopped at the terms exchange on its partner's changed
+       * linkage terms without taking them on.
+       */
+      readonly kind: "terms-change-not-taken";
+    } & TermsChangeNotTakenFailure)
+  | {
+      /**
+       * The operator declined the payload columns the partner declares it
+       * sends, on a run whose configuration lists none it receives.
+       */
+      readonly kind: "payload-columns-declined";
+      readonly configuration: (typeof PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS)[number];
+    };
 
 /** The discriminant of {@link FailureCause}. */
 export type FailureCauseKind = FailureCause["kind"];
@@ -674,6 +731,8 @@ export const FAILURE_CAUSE_KINDS = [
   "exchange-file-not-regular",
   "file-handling-mismatch",
   "result-not-delivered",
+  "terms-change-not-taken",
+  "payload-columns-declined",
 ] as const satisfies ReadonlyArray<FailureCauseKind>;
 
 const FAILURE_CAUSE = annotationKey<FailureCause>("failure cause");
@@ -1077,6 +1136,21 @@ const FROM_UNTRUSTED: {
       ? { kind: "result-not-delivered", failure }
       : undefined;
   },
+  "terms-change-not-taken": ({ reason, invalidTerm }) => {
+    if (reason === "would-not-load")
+      return typeof invalidTerm === "string" &&
+        INVALID_TERM_PATTERN.test(invalidTerm)
+        ? { kind: "terms-change-not-taken", reason, invalidTerm }
+        : undefined;
+    return oneOf(TERMS_CHANGE_NOT_TAKEN_TERMLESS_REASONS, reason) &&
+      invalidTerm === undefined
+      ? { kind: "terms-change-not-taken", reason }
+      : undefined;
+  },
+  "payload-columns-declined": ({ configuration }) =>
+    oneOf(PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS, configuration)
+      ? { kind: "payload-columns-declined", configuration }
+      : undefined,
 };
 
 /**
@@ -1448,6 +1522,53 @@ function fileHandlingMismatchSentence({
   );
 }
 
+const STOPPED_BEFORE_KEYS_MOVED =
+  "stopped before any linkage key or data moved";
+
+function termsChangeNotTakenSentence(
+  cause: FailureCauseOfKind<"terms-change-not-taken">,
+): string {
+  switch (cause.reason) {
+    case "unattended":
+      return (
+        "This run is not attended (no terminal on stdin), so it did not " +
+        "take on your partner's changed linkage terms, wrote them beside " +
+        `the configuration, and ${STOPPED_BEFORE_KEYS_MOVED}.`
+      );
+    case "not-continuable":
+      return (
+        "Your partner's linkage terms change the linkage fields, keys, " +
+        "algorithm, strategy, or output direction, which this run was " +
+        "prepared under, or your partner's deduplicate, which a run does " +
+        "not take on, so this run wrote them beside the configuration and " +
+        `${STOPPED_BEFORE_KEYS_MOVED}.`
+      );
+    case "would-not-load":
+      return (
+        "Your partner's linkage terms would leave the configuration unable " +
+        `to load (its ${cause.invalidTerm} term would be invalid), so the ` +
+        `exchange ${STOPPED_BEFORE_KEYS_MOVED} and the configuration was ` +
+        "not changed."
+      );
+    case "declined":
+      return (
+        "You did not accept your partner's changed linkage terms, so the " +
+        `exchange ${STOPPED_BEFORE_KEYS_MOVED} and the configuration was ` +
+        "not changed."
+      );
+  }
+}
+
+const PAYLOAD_COLUMNS_DECLINED_CONFIGURATION_CLAUSES: Record<
+  (typeof PAYLOAD_COLUMNS_DECLINED_CONFIGURATIONS)[number],
+  string
+> = {
+  none: ".",
+  "not-written": ", and no configuration was written.",
+  "not-recorded":
+    ", and no columns you receive were recorded in the configuration.",
+};
+
 const SENTENCES: {
   readonly [K in FailureCauseKind]: (cause: FailureCauseOfKind<K>) => string;
 } = {
@@ -1589,6 +1710,12 @@ const SENTENCES: {
         "taking it and what is past that point is lost."
       : "The result could not be written to stdout, so what is past the " +
         "point it stopped is lost.",
+  "terms-change-not-taken": termsChangeNotTakenSentence,
+  "payload-columns-declined": ({ configuration }) =>
+    "You did not accept the payload columns your partner declares it sends " +
+    "you, so the exchange stopped before sending any of your linkage keys " +
+    "or data" +
+    PAYLOAD_COLUMNS_DECLINED_CONFIGURATION_CLAUSES[configuration],
 };
 
 /**

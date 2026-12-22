@@ -342,6 +342,13 @@ test("the SFTP host-key, server and file causes take the remedy this app can act
     { kind: "exchange-file-not-regular", path: "/exchange/hello.json" },
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
+    { kind: "terms-change-not-taken", reason: "unattended" },
+    {
+      kind: "terms-change-not-taken",
+      reason: "would-not-load",
+      invalidTerm: "linkage_terms",
+    },
+    { kind: "payload-columns-declined", configuration: "none" },
   ] as const)
     expect(webRemedyForCause(cause)).toBeUndefined();
 });

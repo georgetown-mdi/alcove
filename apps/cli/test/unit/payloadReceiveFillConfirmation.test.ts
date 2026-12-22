@@ -44,7 +44,10 @@ import {
   payloadReceiveTakenNotice,
   reportPayloadReceiveFill,
 } from "../../src/termsChange";
-import { exitCodeForError } from "../../src/util/exit";
+import {
+  exitCodeForError,
+  renderFailureForOperator,
+} from "../../src/util/exit";
 import { promptConfirm } from "../../src/util/prompt";
 import { captureStdio } from "../loggingTestSupport";
 
@@ -196,8 +199,12 @@ describe("an attended first run", () => {
     expect(bOutcome.status).toBe("rejected");
     const error = (bOutcome as PromiseRejectedResult).reason as Error;
     expect(error).toBeInstanceOf(OperatorConfigError);
-    expect(error.message).toMatch(
-      /did not accept the payload columns .* stopped before sending any of your linkage keys or data, and no columns you receive were recorded in /,
+    expect(renderFailureForOperator(error)).toBe(
+      "You did not accept the payload columns your partner declares it " +
+        "sends you, so the exchange stopped before sending any of your " +
+        "linkage keys or data, and no columns you receive were recorded in " +
+        "the configuration.\nRun the exchange again to be asked again, or " +
+        "ask your partner about the columns.",
     );
     expect(exitCodeForError(error)).toBe(64);
     expect(classifyTerminalError(error, "prepare")).toBe("config");
@@ -232,10 +239,12 @@ describe("an attended first run of an online setup", () => {
     expect(bOutcome.status).toBe("rejected");
     const error = (bOutcome as PromiseRejectedResult).reason as Error;
     expect(error).toBeInstanceOf(OperatorConfigError);
-    expect(error.message).toMatch(
-      /stopped before sending any of your linkage keys or data, and no configuration was written to .*\. Ask your partner about the columns\.$/,
+    expect(renderFailureForOperator(error)).toMatch(
+      /stopped before sending any of your linkage keys or data, and no configuration was written\.\nAsk your partner about the columns\.$/,
     );
-    expect(error.message).not.toContain("Run the exchange again");
+    expect(renderFailureForOperator(error)).not.toContain(
+      "Run the exchange again",
+    );
     expect(exitCodeForError(error)).toBe(64);
   });
 });

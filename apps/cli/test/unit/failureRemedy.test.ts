@@ -4,6 +4,8 @@ import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseSentence,
   markFailureCause,
+  markStatesItsOwnNextStep,
+  OperatorConfigError,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PeerAbortError,
@@ -40,6 +42,7 @@ import {
   markHostKeyTrustForRunOnly,
   markKeyFileSavedConfigNotWritten,
   markKeyStoreKind,
+  markTermsApplyCommand,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_SIGNS_NO_CONFIGURATION_STEP,
   remedyForCause,
@@ -287,6 +290,21 @@ const SAMPLES: {
   "result-not-delivered": [
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
+  ],
+  "terms-change-not-taken": [
+    { kind: "terms-change-not-taken", reason: "unattended" },
+    { kind: "terms-change-not-taken", reason: "not-continuable" },
+    {
+      kind: "terms-change-not-taken",
+      reason: "would-not-load",
+      invalidTerm: "include_own_columns",
+    },
+    { kind: "terms-change-not-taken", reason: "declined" },
+  ],
+  "payload-columns-declined": [
+    { kind: "payload-columns-declined", configuration: "none" },
+    { kind: "payload-columns-declined", configuration: "not-written" },
+    { kind: "payload-columns-declined", configuration: "not-recorded" },
   ],
 };
 
@@ -1032,6 +1050,94 @@ test("an undelivered result says the exchange completed and how to receive it", 
     "The exchange itself completed, so re-running conducts a second one: " +
       "fix the receiving command to read the result to its end, and write " +
       "the result to a path instead of a pipe if it cannot.",
+  );
+});
+
+test("a terms change written as a proposal names the command that applies it beneath the sentence", () => {
+  const command = "alcove terms apply --config-file b.yaml @b.proposed-terms";
+  for (const reason of ["unattended", "not-continuable"] as const) {
+    const cause = { kind: "terms-change-not-taken", reason } as const;
+    expect(remedyForCause(cause)).toBe(
+      "To fix, review and apply them with alcove terms apply, then run the " +
+        "exchange again.",
+    );
+    const err = markTermsApplyCommand(
+      markFailureCause(
+        new OperatorConfigError(failureCauseSentence(cause)),
+        cause,
+      ),
+      command,
+    );
+    expect(renderFailureForOperator(err)).toBe(
+      `${failureCauseSentence(cause)}\n` +
+        "To fix, review and apply them, then run the exchange again:\n" +
+        `  ${command}`,
+    );
+  }
+});
+
+test("a terms change this run did not take states the step for each reason", () => {
+  expect(
+    remedyForCause({
+      kind: "terms-change-not-taken",
+      reason: "would-not-load",
+      invalidTerm: "linkage_terms.payload",
+    }),
+  ).toBe("Ask your partner about the change.");
+  expect(
+    remedyForCause({ kind: "terms-change-not-taken", reason: "declined" }),
+  ).toBe(
+    "Run the exchange again to be asked again, or ask your partner about " +
+      "the change.",
+  );
+});
+
+test("declined payload columns advise running again only where a configuration is kept or none is needed", () => {
+  for (const configuration of ["none", "not-recorded"] as const)
+    expect(
+      remedyForCause({ kind: "payload-columns-declined", configuration }),
+    ).toBe(
+      "Run the exchange again to be asked again, or ask your partner about " +
+        "the columns.",
+    );
+  expect(
+    remedyForCause({
+      kind: "payload-columns-declined",
+      configuration: "not-written",
+    }),
+  ).toBe("Ask your partner about the columns.");
+});
+
+test("declined payload columns on an online setup state their remedy above the step for the saved key file", () => {
+  const cause = {
+    kind: "payload-columns-declined",
+    configuration: "not-written",
+  } as const;
+  const err = markKeyFileSavedConfigNotWritten(
+    markStatesItsOwnNextStep(
+      markFailureCause(
+        new OperatorConfigError(failureCauseSentence(cause)),
+        cause,
+      ),
+    ),
+    {
+      keyPath: "/k/.alcove.key",
+      configPath: "/k/alcove.yaml",
+      kept: false,
+      configWriteFailed: false,
+    },
+  );
+  expect(nextStepBeneathFailure(err)).toBe(
+    "Ask your partner about the columns.\n" +
+      keyFileSavedConfigNotWrittenRemedy(
+        {
+          keyPath: "/k/.alcove.key",
+          configPath: "/k/alcove.yaml",
+          kept: false,
+          configWriteFailed: false,
+        },
+        { kind: "failed", errorStatesItsStep: true },
+      ),
   );
 });
 

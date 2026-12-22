@@ -44,6 +44,7 @@ export {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   FAILURE_CAUSE_PATH_MAX_LENGTH,
+  INVALID_TERM_MAX_LENGTH,
   failureCauseFromUntrusted,
   failureCauseOf,
   failureCauseSentence,
@@ -70,6 +71,7 @@ export {
 export type {
   CoordinationServerConnectionFailure,
   ResultNotDeliveredFailure,
+  TermsChangeNotTakenFailure,
   SftpServerNotSshFailure,
   SshKeyExchangePrimitive,
   TurnCredentialNotMintedFailure,

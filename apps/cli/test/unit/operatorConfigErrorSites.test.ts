@@ -413,69 +413,23 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
   },
   {
     file: "apps/cli/src/termsChange.ts",
-    anchor: "proposalRefusal",
+    anchor: "catalogRefusal",
     raises: "OperatorConfigError",
-    interpolates: ["paths.proposalPath"],
+    interpolates: ["failureCauseSentence(cause)"],
     provenance:
-      "`paths.proposalPath` is derived from the configuration path the " +
-      "operator passed (--config-file, else the default). The command shown " +
-      "beneath the message is applyCommand's fixed text around that path, the " +
-      "proposal path, and the key file path from the same command line. The lead is one of two module " +
-      "constants of fixed prose. The partner's terms and column names are " +
-      "written into the proposal file and shown on the terms-change display, " +
-      "never quoted in the message.",
-  },
-  {
-    file: "apps/cli/src/termsChange.ts",
-    anchor: "termsChangeHandler",
-    raises: "OperatorConfigError",
-    interpolates: ["configPath", "invalidTerm"],
-    provenance:
-      "`configPath` is the operator's own path, as below. `invalidTerm` " +
-      "(termsUpdateInvalidTerm in config/termsUpdate.ts) is the top-level key " +
+      "the catalog's fixed sentence for a terms-change-not-taken or " +
+      "payload-columns-declined cause, naming no path. Its one fact from " +
+      "outside the catalog is a would-not-load cause's `invalidTerm` " +
+      "(termsUpdateInvalidTerm in config/termsUpdate.ts): the top-level key " +
       "of the operator's configuration a schema issue sits under -- a key " +
       "the operator wrote or one of the fixed keys the terms write sets -- " +
       "joined, under linkage_terms, to a field name only when it is on that " +
-      "function's fixed list. No partner-chosen text reaches it.",
-  },
-  {
-    file: "apps/cli/src/termsChange.ts",
-    anchor: "termsChangeHandler",
-    raises: "OperatorConfigError",
-    interpolates: ["configPath"],
-    provenance:
-      "`configPath` is the operator's own path, as above; the rest is fixed " +
-      "prose naming none of the partner's terms.",
-  },
-  {
-    file: "apps/cli/src/termsChange.ts",
-    anchor: "payloadReceiveFillConfirmation",
-    raises: "OperatorConfigError",
-    interpolates: [],
-    provenance:
-      "fixed prose: a zero-setup run without --save has no configuration to " +
-      "name, and the partner's declared column names are shown on the " +
-      "display before the question, never quoted in the message.",
-  },
-  {
-    file: "apps/cli/src/termsChange.ts",
-    anchor: "payloadReceiveFillConfirmation",
-    raises: "OperatorConfigError",
-    interpolates: ["configPath"],
-    provenance:
-      "`configPath` is the operator's own path, as above; the rest is fixed " +
-      "prose. The partner's declared column names are shown on the display " +
-      "before the question, never quoted in the message.",
-  },
-  {
-    file: "apps/cli/src/termsChange.ts",
-    anchor: "payloadReceiveFillConfirmation",
-    raises: "OperatorConfigError",
-    interpolates: ["configPath"],
-    provenance:
-      "`configPath` is the operator's own path, as above; the rest is fixed " +
-      "prose. The partner's declared column names are shown on the display " +
-      "before the question, never quoted in the message.",
+      "function's fixed list. No partner-chosen text reaches it; the " +
+      "partner's terms and column names are shown on the terms-change " +
+      "display and written into the proposal file, never quoted in the " +
+      "message. The command the remedy shows beneath it is applyCommand's " +
+      "fixed text around the configuration, key file and proposal paths " +
+      "from this party's own command line.",
   },
   {
     file: "apps/cli/src/signingIdentityDivergence.ts",

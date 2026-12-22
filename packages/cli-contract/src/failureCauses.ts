@@ -4,6 +4,7 @@
 
 import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
+  INVALID_TERM_MAX_LENGTH,
   redactAndSanitizeForDisplay,
 } from "@alcove/core";
 import type {
@@ -326,6 +327,22 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           timedOutMs: toStreamCount(cause.timedOutMs),
         }
       : { kind: "result-not-delivered", failure: cause.failure },
+  // The term is a configuration key the CLI read off its own schema; a value
+  // outside the validator's pattern still reaches the stream escaped and cut.
+  "terms-change-not-taken": (cause) =>
+    cause.reason === "would-not-load"
+      ? {
+          kind: "terms-change-not-taken",
+          reason: cause.reason,
+          invalidTerm: redactAndSanitizeForDisplay(cause.invalidTerm, {
+            maxLength: INVALID_TERM_MAX_LENGTH,
+          }),
+        }
+      : { kind: "terms-change-not-taken", reason: cause.reason },
+  "payload-columns-declined": ({ configuration }) => ({
+    kind: "payload-columns-declined",
+    configuration,
+  }),
 };
 
 /** Every cause kind the stream states: the keys of {@link FAILURE_CAUSE_STREAM_FIELDS}. */

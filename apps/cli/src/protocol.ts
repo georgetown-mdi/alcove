@@ -84,6 +84,7 @@ import {
   markKeyFileSavedConfigNotWritten,
   markKeyStoreKind,
   missingReceiptWarning,
+  remedyAboveSetupStep,
   type ArrivalWait,
   type KeyFileSavedConfigNotWritten,
   type OnlineSetupConfiguration,
@@ -2984,12 +2985,14 @@ export async function runProtocol(
     // cleanup noise, the surrounding "caught SIG..." context makes clear
     // the process is exiting on the signal regardless.
     if (run.signalReceived !== undefined) {
+      const inFlight = withCommandsToCopyBeneath(
+        sanitizeErrorForDisplay(reported),
+        reported,
+      );
+      const remedy = remedyAboveSetupStep(reported);
       log.error(
         `error in flight when ${run.signalReceived} arrived: ` +
-          withCommandsToCopyBeneath(
-            sanitizeErrorForDisplay(reported),
-            reported,
-          ),
+          (remedy === undefined ? inFlight : `${inFlight}\n${remedy}`),
       );
       // The run was cut short by a signal and the process is exiting.
       // Preserve configWriteError so a configuration-step failure recorded

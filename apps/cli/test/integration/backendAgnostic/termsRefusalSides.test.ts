@@ -304,8 +304,10 @@ test("an online accept that declines the payload columns writes no configuration
   expect(sendingRendered).toMatch(/^Your partner stopped the exchange\./);
   expect(fs.existsSync(configPath)).toBe(false);
   expect(loadKeyFile(keyPath)?.sharedSecret).not.toBe(SHARED_SECRET);
-  expect(acceptingRendered).toContain("and no configuration was written to ");
-  expect(acceptingRendered).toContain(". Ask your partner about the columns.");
+  expect(acceptingRendered).toContain(", and no configuration was written.\n");
+  expect(acceptingRendered).toContain(
+    "\nAsk your partner about the columns.\n",
+  );
   expect(acceptingRendered).not.toContain("Run the exchange again");
   expect(
     acceptingRendered.endsWith(
@@ -361,7 +363,7 @@ test("a kept configuration's stale acceptance record stops the next exchange at 
     () => true,
   );
   expect(keptRendered).toContain(
-    "your partner's deduplicate, which only alcove terms apply takes on",
+    "your partner's deduplicate, which a run does not take on",
   );
   expect(keptRendered).toContain("alcove terms apply ");
   expect(fs.existsSync(termsProposalPath(keptConfig))).toBe(true);

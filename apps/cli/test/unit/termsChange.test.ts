@@ -8,6 +8,7 @@ import YAML from "yaml";
 import PSI from "@openmined/psi.js";
 import {
   deriveAcceptedLinkageTerms,
+  failureCauseOf,
   generateSharedSecret,
   getDefaultLinkageTerms,
   getLogger,
@@ -251,10 +252,17 @@ describe("an unattended run", () => {
     expect(classifyTerminalError(error, "prepare")).toBe("config");
     const proposal = termsProposalPath(setup.config);
     expect(proposal).toBe(path.join(setup.dir, "b.proposed-terms"));
+    expect(failureCauseOf(error)).toEqual({
+      kind: "terms-change-not-taken",
+      reason: "unattended",
+    });
+    expect(
+      renderFailureForOperator(error).split("alcove terms apply"),
+    ).toHaveLength(2);
     expect(renderFailureForOperator(error).split("\n")).toEqual([
-      expect.stringContaining(
-        `Your partner's terms were written to ${proposal}.`,
-      ),
+      "This run is not attended (no terminal on stdin), so it did not take " +
+        "on your partner's changed linkage terms, wrote them beside the " +
+        "configuration, and stopped before any linkage key or data moved.",
       "To fix, review and apply them, then run the exchange again:",
       `  alcove terms apply --config-file ${setup.config} --key-file ${setup.key} @${proposal}`,
     ]);
@@ -456,7 +464,13 @@ describe("a partner that changes its deduplicate", () => {
         expect(error).toBeInstanceOf(OperatorConfigError);
         expect(exitCodeForError(error)).toBe(64);
         expect(error.message).toContain("deduplicate");
-        expect(error.message).toContain("alcove terms apply");
+        expect(failureCauseOf(error)).toEqual({
+          kind: "terms-change-not-taken",
+          reason: "not-continuable",
+        });
+        expect(renderFailureForOperator(error)).toContain(
+          "\n  alcove terms apply ",
+        );
         expect(promptConfirmMock).not.toHaveBeenCalled();
         expect(stderr).toContain("your partner's deduplicate: false -> true");
         expect(fs.existsSync(termsProposalPath(setup.config))).toBe(true);

@@ -280,6 +280,13 @@ const SAMPLES: {
     { kind: "result-not-delivered", failure: "stalled", timedOutMs: 60_000 },
     { kind: "result-not-delivered", failure: "write-failed" },
   ],
+  "terms-change-not-taken": [
+    { kind: "terms-change-not-taken", reason: "unattended" },
+    { kind: "terms-change-not-taken", reason: "not-continuable" },
+  ],
+  "payload-columns-declined": [
+    { kind: "payload-columns-declined", configuration: "not-recorded" },
+  ],
 };
 
 // The kinds the console states in copy outside its remedy map, and the kinds
@@ -290,6 +297,8 @@ const KINDS_WITHOUT_CONSOLE_REMEDY: ReadonlyArray<FailureCauseKind> = [
   "sftp-host-key-not-read",
   "sftp-connect-timed-out",
   "result-not-delivered",
+  "terms-change-not-taken",
+  "payload-columns-declined",
 ];
 
 const hasConsoleRemedy = (cause: FailureCause): boolean =>
@@ -406,6 +415,34 @@ describe("a console run that failed on a catalog cause", () => {
       expect(failure.reportedCause).toContain("the CLI's text");
     },
   );
+
+  test.each(SAMPLES["terms-change-not-taken"])(
+    "a terms change not taken ($reason) takes no console remedy and keeps the console's terms account",
+    (cause) => {
+      expect(consoleFailureForCause(cause)).toBeUndefined();
+      const error = relayed("the CLI's text", {
+        failureCause: cause,
+        exitCode: 64,
+      });
+      error.termsChange = {
+        proposalWritten: true,
+        delta: {
+          received: { added: ["county"], removed: [] },
+          sent: undefined,
+          partnerDeduplicate: undefined,
+          otherTerms: [],
+        },
+      };
+      const failure = failureFor("config", error);
+      expect(failure.title).toBe("Your partner's linkage terms changed");
+      expect(failure.termsChange).toBe(error.termsChange);
+    },
+  );
+
+  test("declined payload columns take no console remedy", () => {
+    for (const cause of SAMPLES["payload-columns-declined"])
+      expect(consoleFailureForCause(cause)).toBeUndefined();
+  });
 
   test("an unusable shared secret asks for a new invitation without naming a command", () => {
     const [malformed, expired] = SAMPLES["shared-secret-unusable"];
