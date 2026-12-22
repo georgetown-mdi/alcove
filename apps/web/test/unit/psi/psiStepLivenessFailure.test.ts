@@ -109,7 +109,7 @@ function stalledErrors(): Array<Error> {
 const STALLED_TITLE = "Encrypting the data made no progress";
 
 const STALLED_MESSAGE =
-  "Encrypting the data made no progress for 33 minutes. Run the exchange " +
+  "Encrypting the data made no progress for 7 minutes. Run the exchange " +
   "again.";
 
 const DIFFERENT_VERSIONS_TITLE =

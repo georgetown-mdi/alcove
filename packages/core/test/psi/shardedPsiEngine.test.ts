@@ -771,6 +771,46 @@ describe("the shard progress timeout", () => {
     }
   });
 
+  test("a helper's ticks that waited behind the primary's part, held past the timeout, do not fail the split", async () => {
+    const timeoutMs = 50;
+    const { port1: toPrimary, port2: atPrimary } = new MessageChannel();
+    try {
+      const helper = fakeEngine();
+      helper.createClientRequest.mockImplementation(
+        () =>
+          new Promise<Uint8Array>((resolve) => {
+            atPrimary.onmessage = ({ data }: MessageEvent<number>) => {
+              if (data < 3) helper.report?.(data);
+              else resolve(new Uint8Array(0));
+            };
+            for (const processed of [1, 2, 3]) toPrimary.postMessage(processed);
+          }),
+      );
+      const primary = fakeEngine();
+      primary.createClientRequest.mockImplementation(() => {
+        const release = performance.now() + 3 * timeoutMs;
+        while (performance.now() < release);
+        return Promise.resolve(new Uint8Array(0));
+      });
+      const engine = new ShardedPsiEngine(
+        "joiner",
+        "identifier-revealing",
+        primary,
+        [helper],
+        { minShardElements: 1, shardProgressTimeoutMs: timeoutMs },
+      );
+      const reported: Array<number> = [];
+      engine.observeProcessedElements((processed) => reported.push(processed));
+      await expect(
+        engine.createClientRequest(["a", "b", "c", "d"]),
+      ).resolves.toBeInstanceOf(Uint8Array);
+      expect(reported).toEqual([2, 3, 4]);
+    } finally {
+      toPrimary.close();
+      atPrimary.close();
+    }
+  });
+
   test("the message states a timeout that is not whole minutes in seconds", () => {
     expect(shardStalledError(90_000).message).toBe(
       "Encrypting the data made no progress for 90 seconds. Run the exchange again.",

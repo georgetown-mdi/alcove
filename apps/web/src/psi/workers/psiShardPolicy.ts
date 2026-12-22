@@ -1,3 +1,5 @@
+import { PSI_CHUNK_MAX_ELEMENTS } from "@alcove/core";
+
 /**
  * The most PSI workers one browser exchange runs at once. Throughput stops
  * rising at the physical core count and falls past it, and each worker holds
@@ -6,13 +8,24 @@
 export const BROWSER_PSI_SHARD_CAP = 4;
 
 /**
+ * The longest gap measured between two progress reports of one PSI worker of
+ * a split operation, in milliseconds an element of the chunk it was masking,
+ * rounded up (docs/spec/PROTOCOL.md, "The browser runs its masking across a
+ * pool of PSI workers").
+ */
+export const BROWSER_PSI_REPORT_GAP_MS_PER_ELEMENT = 1.98;
+
+/**
  * How long one PSI worker of a split operation may report no progress before
  * the run fails as if it had stopped, and how long a helper's setup is waited
- * for: four times the longest gap between two progress reports projected to
- * the browser's largest set, from a measurement (docs/spec/PROTOCOL.md, "The
- * browser runs its masking across a pool of PSI workers").
+ * for: four times the longest measured gap over the largest chunk a worker
+ * masks between two reports, rounded up to a minute.
  */
-export const BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS = 33 * 60_000;
+export const BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS =
+  Math.ceil(
+    (4 * BROWSER_PSI_REPORT_GAP_MS_PER_ELEMENT * PSI_CHUNK_MAX_ELEMENTS) /
+      60_000,
+  ) * 60_000;
 
 /**
  * The parts of `navigator` the shard policy reads; `navigator` itself
