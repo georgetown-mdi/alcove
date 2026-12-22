@@ -661,11 +661,14 @@ export async function runProbe(
     checks.push(
       fail(
         "smbclient_available",
-        "smbclient is not in the image these checks are running in.",
-        "this copy of the Alcove image predates the checks. Nothing has been " +
-          "established about the credentials, the share, the folder, or write " +
-          "access; the name and reachability checks above stand.",
-        "use a current Alcove release and run this again.",
+        "smbclient is not available where these checks are running.",
+        "these checks need the smbclient the Alcove image carries, and it was " +
+          "not found. Nothing has been established about the credentials, the " +
+          "share, the folder, or write access; the name and reachability " +
+          "checks above stand.",
+        "if this machine reaches the share itself, as Windows does in the " +
+          "native install, run `alcove doctor mount \\\\SERVER\\SHARE` " +
+          "on it; otherwise use a current Alcove release and run this again.",
         { blocksRun: true },
       ),
     );

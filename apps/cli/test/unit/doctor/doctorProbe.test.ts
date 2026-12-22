@@ -728,6 +728,20 @@ describe("checks that could not run are fatal, not a verdict", () => {
     expect(probeDeps.calls).toHaveLength(1);
   });
 
+  test("smbclient missing sends a machine that reaches the share itself to doctor mount", async () => {
+    const report = await runProbe(
+      INPUT,
+      deps((args) =>
+        args.includes("--version")
+          ? { code: null, output: "", spawnErrorCode: "ENOENT" }
+          : healthyReply(args),
+      ),
+    );
+    const check = checkById(report, "smbclient_available");
+    expect(check.action).toContain("alcove doctor mount \\\\SERVER\\SHARE");
+    expect(check.meaning).toContain("Nothing has been established");
+  });
+
   test("an unresolvable name stops before smbclient is invoked at all", async () => {
     const probeDeps = deps(healthyReply, {
       lookupHost: () => Promise.resolve(undefined),
