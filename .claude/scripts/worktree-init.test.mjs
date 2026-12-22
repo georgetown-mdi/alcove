@@ -259,6 +259,8 @@ function runInit(cwd, env = {}, script = SCRIPT) {
   }
 }
 
+const lastLines = (output, count) => output.trimEnd().split("\n").slice(-count);
+
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "worktree-init-"));
   cache = join(root, "npm-cache");
@@ -375,6 +377,8 @@ describe("the base a worktree starts on", () => {
     expect(output).toContain("re-pointing");
     expect(output).toContain("ALCOVE_WORKTREE_BASE_REF");
     expect(output).toContain("agrees with package-lock.json");
+    expect(output).not.toContain("WARNING");
+    expect(lastLines(output, 1)).toEqual(["worktree-init: ready"]);
     expect(head(tree)).toBe(staging);
     expect(
       existsSync(join(tree, "packages", "core", "dist", "built.txt")),
@@ -475,6 +479,12 @@ describe("installing a branch whose lockfile the primary's install does not matc
     expect(output).toContain("does not match its package-lock.json");
     expect(output).toContain("with 'npm ci'");
     expect(output).toContain("npm ci done");
+    const [warning, ready] = lastLines(output, 2);
+    expect(warning).toContain(
+      `WARNING: the install in ${primary} does not match this tree's package-lock.json`,
+    );
+    expect(warning).toContain(`running 'npm ci' in ${primary}`);
+    expect(ready).toBe("worktree-init: ready");
     expect(readLock(tree)).toBe(before);
     expect(git(["status", "--porcelain"], tree)).toBe("");
 
@@ -493,6 +503,7 @@ describe("installing a branch whose lockfile the primary's install does not matc
 
     expect(status).toBe(1);
     expect(output).toContain("'npm ci' failed");
+    expect(output).not.toContain("worktree-init: ready");
     expect(output).toContain("mirror lag");
     expect(output).toContain("Do NOT reach for 'npm install'");
     expect(readLock(tree)).toBe(before);
@@ -530,6 +541,104 @@ describe("installing a branch whose lockfile the primary's install does not matc
     expect(output).toContain("rewrote package-lock.json");
     expect(readLock(tree)).toBe(before);
     expect(git(["status", "--porcelain"], tree)).toBe("");
+  }, 180_000);
+});
+
+describe("a tree provisioned before the primary was reinstalled", () => {
+  // Dropping the root's widget 2.0.0 lets npm hoist core's 1.0.0 out of
+  // packages/core/node_modules, the move that takes a link's target away.
+  const rehoistedPair = (name) => {
+    const source = join(root, `${name}-source`);
+    const clone = join(root, `${name}-primary`);
+    const manifest = (dir, rootDependencies) => {
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "rehoist-fixture",
+          version: "0.0.0",
+          private: true,
+          workspaces: ["packages/*"],
+          dependencies: rootDependencies,
+        }),
+      );
+      // npm keeps the old placement while a lockfile or an install records it.
+      rmSync(join(dir, "package-lock.json"), { force: true });
+      rmSync(join(dir, "node_modules"), { recursive: true, force: true });
+      npm(["install"], dir);
+    };
+    for (const workspace of ["core", "cli-contract"]) {
+      mkdirSync(join(source, "packages", workspace), { recursive: true });
+      writeFileSync(
+        join(source, "packages", workspace, "package.json"),
+        JSON.stringify({
+          name: `@fixture/${workspace}`,
+          version: "0.0.0",
+          private: true,
+          scripts: { build: "node -e 0" },
+          dependencies:
+            workspace === "core" ? { widget: tarball("1.0.0") } : {},
+        }),
+      );
+    }
+    writeFileSync(join(source, ".gitignore"), "node_modules\n");
+    manifest(source, { widget: tarball("2.0.0") });
+    git(["init", "-q", "-b", "staging"], source);
+    git(["config", "user.email", "worktree-init-test@example.invalid"], source);
+    git(["config", "user.name", "Worktree Init Test"], source);
+    commitAll(source, "Pin two widget versions");
+    git(["clone", "-q", source, clone], root);
+    git(["config", "user.email", "worktree-init-test@example.invalid"], clone);
+    git(["config", "user.name", "Worktree Init Test"], clone);
+    npm(["ci"], clone);
+
+    const tree = join(root, "trees", name);
+    git(["worktree", "add", "-b", `wt-${name}`, tree, "origin/staging"], clone);
+    expect(runInit(tree).status).toBe(0);
+    const nested = join(tree, "packages", "core", "node_modules", "widget");
+    expect(existsSync(nested)).toBe(true);
+
+    return {
+      tree,
+      reinstallPrimary() {
+        manifest(source, {});
+        commitAll(source, "Drop the root's widget");
+        git(["pull", "-q"], clone);
+        npm(["ci"], clone);
+        expect(lstatSync(nested).isSymbolicLink()).toBe(true);
+        expect(existsSync(nested)).toBe(false);
+      },
+    };
+  };
+
+  const widgetSeenBy = (dir) =>
+    execFileSync("node", ["-p", 'require("widget")'], {
+      cwd: dir,
+      encoding: "utf8",
+    }).trim();
+
+  it("resolves the re-hoisted packages once the script runs again", () => {
+    const { tree, reinstallPrimary } = rehoistedPair("rehoisted");
+    reinstallPrimary();
+
+    const { status, output } = runInit(tree);
+
+    expect(status).toBe(0);
+    expect(output).not.toContain("WARNING");
+    expect(widgetSeenBy(join(tree, "packages", "core"))).toBe("widget@1.0.0");
+  }, 180_000);
+
+  it("installs a kept branch's own pins once the script runs again", () => {
+    const { tree, reinstallPrimary } = rehoistedPair("rehoisted-kept");
+    writeFileSync(join(tree, "work.txt"), "in flight\n");
+    commitAll(tree, "Work in flight");
+    reinstallPrimary();
+
+    const { status, output } = runInit(tree);
+
+    expect(status).toBe(0);
+    expect(output).toContain("npm ci done");
+    expect(widgetSeenBy(tree)).toBe("widget@2.0.0");
+    expect(widgetSeenBy(join(tree, "packages", "core"))).toBe("widget@1.0.0");
   }, 180_000);
 });
 

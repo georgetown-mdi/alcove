@@ -348,15 +348,19 @@ function isUnboundedBackground(command) {
   return bounded === 0;
 }
 
+// The harness moves an Agent-tool spawn's foreground call to the background at
+// 180 s, so that spawn's wait ends before then and is issued again.
+const BOUNDED_LOOP = "timeout 170 sh -c 'until <test>; do sleep 2; done'";
+
 function blockUnboundedLoop() {
   process.stderr.write(
     "Blocked by block-sleep-poll hook: this loop sleeps with no upper bound, so if " +
       "what it waits for never happens it keeps running after this session has " +
       "returned.\n" +
       "Bound the wait with a timeout wrapper -- " +
-      "`timeout 600 sh -c 'until <test>; do sleep 2; done'` -- " +
+      `\`${BOUNDED_LOOP}\`, repeated until the test passes -- ` +
       "or an iteration counter -- " +
-      "`n=0; until <test> || [ $((n+=1)) -gt 300 ]; do sleep 2; done`.\n",
+      "`n=0; until <test> || [ $((n+=1)) -gt 80 ]; do sleep 2; done`.\n",
   );
   process.exit(2);
 }
@@ -386,7 +390,7 @@ function blockNakedSleep(seconds) {
       "the foreground and let the tool wait for it; start it with run_in_background, " +
       "opening with `timeout <N>` (N not zero), and wait for the completion notification; " +
       "or loop on the condition itself inside one " +
-      "bounded call (`timeout 600 sh -c 'until <test>; do sleep 2; done'`).\n",
+      `bounded call, repeated until the test passes (\`${BOUNDED_LOOP}\`).\n`,
   );
   process.exit(2);
 }

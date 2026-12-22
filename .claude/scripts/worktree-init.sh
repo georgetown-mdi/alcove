@@ -241,3 +241,8 @@ npm run build -w packages/core >/dev/null
 echo "worktree-init: building @alcove/cli-contract ..."
 npm run build -w packages/cli-contract >/dev/null
 echo "worktree-init: done. @alcove/core and @alcove/cli-contract resolve to $WORKTREE/packages."
+# Last, so a caller that keeps only the tail of this output still sees it.
+if [ "$check_status" -eq 1 ]; then
+  echo "worktree-init: WARNING: the install in $PRIMARY does not match this tree's package-lock.json, so this run paid for a full 'npm ci', as every new worktree will until it is fixed. Report this to your caller, who fixes it by running 'npm ci' in $PRIMARY once no agent is running, unless this branch changes package-lock.json or predates a change to it." >&2
+fi
+echo "worktree-init: ready"

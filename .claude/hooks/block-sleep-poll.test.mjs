@@ -80,6 +80,7 @@ describe("block-sleep-poll hook", () => {
     expect(status).toBe(2);
     expect(stderr).toContain("800-second sleep");
     expect(stderr).toContain("run_in_background, opening with `timeout <N>`");
+    expect(stderr).toContain("timeout 170 sh -c 'until");
   });
 
   it("names the duration it refused", () => {
@@ -110,8 +111,8 @@ describe("block-sleep-poll hook", () => {
       const { status, stderr } = verdict(command);
       expect(status, command).toBe(2);
       expect(stderr, command).toContain("no upper bound");
-      expect(stderr, command).toContain("timeout 600 sh -c");
-      expect(stderr, command).toContain("$((n+=1))");
+      expect(stderr, command).toContain("timeout 170 sh -c 'until");
+      expect(stderr, command).toContain("$((n+=1)) -gt 80");
     }
   });
 
