@@ -1052,7 +1052,9 @@ describe("symlink refusal in the rendezvous directory", () => {
   // Dirent.isFile() before get() sees the name; openNoFollow (O_NOFOLLOW) is
   // the safety check for one swapped in after the listing (a TOCTOU race). On
   // the write path, put()/createExclusive() destinations come from protocol
-  // state, never from list(), so O_NOFOLLOW is the primary defense there.
+  // state, never from list(), so O_NOFOLLOW is the primary defense there only
+  // when a write skips the rename; a default-mode write reaches its final name
+  // by rename, which replaces a planted symlink.
   //
   // POSIX-only: O_NOFOLLOW is absent on Windows and symlink creation there needs
   // privilege, so the primitive-level assertions are skipped on win32.
@@ -1116,6 +1118,22 @@ describe("symlink refusal in the rendezvous directory", () => {
       expect(await fs.readFile(target, "utf8")).toBe("original");
       // The link itself is untouched -- not truncated or replaced with a file.
       expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a default-mode write reaches a final name by rename, replacing a planted symlink and leaving its target unchanged",
+    async () => {
+      const target = path.join(dir, "rename-target.txt");
+      await fs.writeFile(target, "original");
+      const finalPath = path.join(dir, "final-name.json");
+      await fs.symlink(target, finalPath);
+      const tempPath = path.join(dir, "temp-0.tmp");
+      await client.put(Buffer.from("written"), tempPath);
+      await client.rename(tempPath, finalPath);
+      expect((await fs.lstat(finalPath)).isFile()).toBe(true);
+      expect(await fs.readFile(finalPath, "utf8")).toBe("written");
+      expect(await fs.readFile(target, "utf8")).toBe("original");
     },
   );
 
