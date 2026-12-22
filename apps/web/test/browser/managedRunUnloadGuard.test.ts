@@ -112,6 +112,9 @@ describe("leaving the page during a managed re-run", () => {
 
     await runButton.click();
 
+    // Read once, with no wait, as soon as the page shows each state: the
+    // guard must change in the same commit that renders the run starting and
+    // ending, with no frame between them where the two disagree.
     await expect
       .element(page.getByText(/Connecting to your partner/))
       .toBeInTheDocument();

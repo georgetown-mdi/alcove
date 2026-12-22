@@ -59,6 +59,7 @@ import type {
   ReceiptContent,
 } from "@alcove/core/testing";
 
+import type { Locator } from "vitest/browser";
 import type { PageTrace } from "./pageTrace";
 
 /** Each fixture party's own name, held apart from the terms: `identity` is
@@ -297,6 +298,39 @@ async function uploadTo(label: string, file: File): Promise<void> {
   );
 }
 
+// Whether a disclosure panel is part-way through opening or closing: Mantine's
+// Collapse holds an inline height with its overflow hidden for the length of the
+// height transition, and a content change inside an opening panel starts another
+// one. A closed panel keeps both but is not displayed.
+function disclosurePanelMoving(): boolean {
+  return [...document.querySelectorAll("[aria-expanded][aria-controls]")].some(
+    (toggle) => {
+      const panelId = toggle.getAttribute("aria-controls") ?? "";
+      const collapse = document.getElementById(panelId)?.firstElementChild;
+      return (
+        collapse instanceof HTMLElement &&
+        collapse.style.overflow === "hidden" &&
+        collapse.style.height !== "" &&
+        collapse.style.display !== "none"
+      );
+    },
+  );
+}
+
+// Click only once no disclosure panel is moving. A press on a button the moving
+// panel's edge still clips focuses it, the browser scrolls the panel to show
+// it, and the release lands on whatever then sits under the pointer: the click
+// goes to an ancestor and the button's handler never runs. A panel moving above
+// the target can shift it between press and release the same way.
+async function click(target: Locator): Promise<void> {
+  await expect
+    .poll(disclosurePanelMoving, {
+      message: "a disclosure panel was still opening or closing",
+    })
+    .toBe(false);
+  await userEvent.click(target);
+}
+
 // The page mounts its dropzones after the first render; wait for the heading so
 // the file inputs exist before the first upload.
 async function mountVerifyScreen() {
@@ -348,7 +382,7 @@ async function verifyRecordAndSignedRecord(): Promise<{
 
   await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
   await uploadAt(1, jsonFile("rec.keys.json", serializeVerificationKeys(keys)));
-  await userEvent.click(
+  await click(
     page.getByRole("button", {
       name: "Check the partner's signatures with the signed receipt",
     }),
@@ -365,7 +399,7 @@ async function verifyRecordAndSignedRecord(): Promise<{
     "Your exported certificate",
     jsonFile("certificate.json", serializeCertificate(ourCertificate)),
   );
-  await userEvent.click(
+  await click(
     page.getByRole("button", { name: "Verify with the signed receipt" }),
   );
 
@@ -420,7 +454,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
 
     // A structure-only verify is incomplete (nothing re-supplied).
-    await userEvent.click(page.getByRole("button", { name: "Verify" }));
+    await click(page.getByRole("button", { name: "Verify" }));
     await expect.element(page.getByText("Incomplete")).toBeInTheDocument();
     await expect
       .element(
@@ -433,7 +467,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeInTheDocument();
 
     // Open the re-supply section and load the input and result CSVs.
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -446,21 +480,15 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       page.getByLabelText("Your linkage terms"),
       JSON.stringify(LOCAL_CONFIG),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).first());
     await userEvent.fill(
       page.getByLabelText("Your partner's linkage terms"),
       JSON.stringify(PARTNER_TERMS),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).nth(1));
 
     // Re-run with the re-supply: the verdict updates to verified.
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
+    await click(page.getByRole("button", { name: "Verify with these files" }));
     await expect.element(page.getByText("Verified")).toBeInTheDocument();
     await expect
       .element(page.getByText("Opened and matches").first())
@@ -468,6 +496,43 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect
       .element(page.getByText("Re-derives and matches"))
       .toBeInTheDocument();
+  });
+
+  // click() waits on disclosurePanelMoving(), which reads the inline styles
+  // Mantine's Collapse writes. If an upgrade changes them the predicate is false
+  // for good and click() degrades to a plain click with nothing failing; this
+  // fails instead, because a real toggle is never seen moving.
+  test("a disclosure panel reads as moving while it opens and as settled after", async () => {
+    await mountVerifyScreen();
+    expect(disclosurePanelMoving()).toBe(false);
+
+    // Sampled every frame from before the toggle: Mantine writes its styles in a
+    // frame after the toggle commits and clears them when the transition ends,
+    // so a single read could land on either side of the window.
+    let sawMoving = false;
+    let frame = requestAnimationFrame(function sample() {
+      if (disclosurePanelMoving()) sawMoving = true;
+      frame = requestAnimationFrame(sample);
+    });
+    onTestFinished(() => {
+      cancelAnimationFrame(frame);
+    });
+
+    await userEvent.click(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    await expect
+      .poll(() => sawMoving, {
+        message: "the opening panel was never read as moving",
+      })
+      .toBe(true);
+    await expect
+      .poll(disclosurePanelMoving, {
+        message: "the opened panel never read as settled",
+      })
+      .toBe(false);
   });
 
   test("under Detect the result file is read by the comma it was written with", async () => {
@@ -478,7 +543,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("semi.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -494,9 +559,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     ).toBeNull();
     await userEvent.selectOptions(delimiterSelect, "detect");
 
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
+    await click(page.getByRole("button", { name: "Verify with these files" }));
     await expect
       .element(page.getByText("Opened and matches").first())
       .toBeInTheDocument();
@@ -556,7 +619,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("alcove-record-x.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -576,19 +639,13 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       page.getByLabelText("Your linkage terms"),
       JSON.stringify(postFillConfig),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).first());
     await userEvent.fill(
       page.getByLabelText("Your partner's linkage terms"),
       JSON.stringify(PARTNER_TERMS),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).nth(1));
+    await click(page.getByRole("button", { name: "Verify with these files" }));
     await expect
       .element(page.getByText("Re-derives and matches"))
       .toBeInTheDocument();
@@ -614,16 +671,14 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     );
     // Open re-supply, load the input and result so the commitment is opened and
     // the mismatch is reached.
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
     );
     await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await uploadAt(4, csvFile("result.csv", RESULT_CSV));
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
+    await click(page.getByRole("button", { name: "Verify with these files" }));
 
     await expect
       .element(page.getByText("Verification failed"))
@@ -666,7 +721,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -678,9 +733,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       // holds it as an empty cell.
       csvFile("result.csv", "pid,partner_row,clinic\nP0,1,\nP1,0,north\n"),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
+    await click(page.getByRole("button", { name: "Verify with these files" }));
 
     await expect
       .element(page.getByText("Verification failed"))
@@ -713,7 +766,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -726,9 +779,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       // cell anywhere in the re-supplied payload.
       csvFile("result.csv", "pid,partner_row,clinic\nP0,1,east\nP1,0,north\n"),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
+    await click(page.getByRole("button", { name: "Verify with these files" }));
 
     await expect
       .element(page.getByText("Verification failed"))
@@ -763,7 +814,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(wrongKeys)),
     );
-    await userEvent.click(page.getByRole("button", { name: "Verify" }));
+    await click(page.getByRole("button", { name: "Verify" }));
 
     await expect.element(page.getByText("Incomplete")).toBeInTheDocument();
     await expect
@@ -834,7 +885,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       });
       await mountVerifyScreen();
       if (label !== "Exchange record" && label !== "Verification keys")
-        await userEvent.click(
+        await click(
           page.getByRole("button", {
             name: "Check the partner's signatures with the signed receipt",
           }),
@@ -866,7 +917,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByRole("button", { name: "Verify" }))
       .toBeEnabled();
 
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -927,7 +978,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -954,7 +1005,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -965,19 +1016,13 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       page.getByLabelText("Your linkage terms"),
       JSON.stringify(LOCAL_CONFIG),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).first());
     await userEvent.fill(
       page.getByLabelText("Your partner's linkage terms"),
       JSON.stringify(PARTNER_TERMS),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).nth(1));
+    await click(page.getByRole("button", { name: "Verify with these files" }));
     await expect.element(page.getByText("Verified")).toBeInTheDocument();
     await expect
       .element(page.getByText("Re-derives and matches"))
@@ -994,9 +1039,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       page.getByLabelText("Your partner's linkage terms"),
       JSON.stringify(otherPartnerTerms),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).nth(1));
     await expect.element(page.getByText("Verified")).not.toBeInTheDocument();
     await expect
       .element(page.getByText("Re-derives and matches"))
@@ -1012,7 +1055,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -1036,7 +1079,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -1045,9 +1088,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       page.getByLabelText("Your partner's linkage terms"),
       JSON.stringify(PARTNER_TERMS),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).nth(1));
     await expect
       .element(page.getByText("Loaded.", { exact: true }))
       .toBeInTheDocument();
@@ -1074,7 +1115,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -1085,19 +1126,13 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       page.getByLabelText("Your linkage terms"),
       JSON.stringify(LOCAL_CONFIG),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).first());
     await userEvent.fill(
       page.getByLabelText("Your partner's linkage terms"),
       JSON.stringify(PARTNER_TERMS),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).nth(1));
+    await click(page.getByRole("button", { name: "Verify with these files" }));
     await expect.element(page.getByText("Verified")).toBeInTheDocument();
     const loadedBadges = page.getByText("Loaded.", { exact: true });
     await expect.element(loadedBadges.nth(1)).toBeInTheDocument();
@@ -1130,7 +1165,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
       }),
@@ -1147,7 +1182,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       "Your exported certificate",
       jsonFile("certificate.json", serializeCertificate(ourCertificate)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", { name: "Verify with the signed receipt" }),
     );
 
@@ -1207,7 +1242,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
       }),
@@ -1224,7 +1259,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       "Your exported certificate",
       jsonFile(saved.fileName, saved.contents),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", { name: "Verify with the signed receipt" }),
     );
 
@@ -1272,7 +1307,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
       }),
@@ -1289,7 +1324,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       "Your exported certificate",
       jsonFile(other.fileName, other.contents),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", { name: "Verify with the signed receipt" }),
     );
 
@@ -1316,7 +1351,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
@@ -1327,10 +1362,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       page.getByLabelText("Your linkage terms"),
       JSON.stringify(LOCAL_CONFIG),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).first(),
-    );
-    await userEvent.click(
+    await click(page.getByRole("button", { name: "Load these terms" }).first());
+    await click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
       }),
@@ -1347,7 +1380,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       "Your exported certificate",
       jsonFile("certificate.json", serializeCertificate(ourCertificate)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", { name: "Verify with the signed receipt" }),
     );
   }
@@ -1377,12 +1410,8 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       page.getByLabelText("Your partner's linkage terms"),
       JSON.stringify({ ...PARTNER_TERMS, date: "2025-02-02" }),
     );
-    await userEvent.click(
-      page.getByRole("button", { name: "Load these terms" }).nth(1),
-    );
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify with these files" }),
-    );
+    await click(page.getByRole("button", { name: "Load these terms" }).nth(1));
+    await click(page.getByRole("button", { name: "Verify with these files" }));
 
     await expect.element(page.getByText("Does not match")).toBeInTheDocument();
     await expect
@@ -1400,7 +1429,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
       }),
@@ -1413,7 +1442,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       "Your exported certificate",
       jsonFile("certificate.json", serializeCertificate(ourCertificate)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", { name: "Verify with the signed receipt" }),
     );
 
@@ -1435,7 +1464,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     const { ourIdentity } = await buildSignedFixture(record);
     await mountVerifyScreen();
 
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
       }),
@@ -1470,7 +1499,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByRole("button", { name: "Verify", exact: true }))
       .toBeEnabled();
 
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
       }),
@@ -1552,9 +1581,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("alcove-receipt-x.json"))
       .not.toBeInTheDocument();
 
-    await userEvent.click(
-      page.getByRole("button", { name: "Verify", exact: true }),
-    );
+    await click(page.getByRole("button", { name: "Verify", exact: true }));
 
     await expect
       .element(page.getByText("What was checked"))
@@ -1579,13 +1606,13 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
     // Neither the record nor its keys is loaded, so nothing this run does
     // reads the re-supplied CSVs -- one of them dropped must not block it.
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
     );
     await uploadAt(3, csvFile("input.csv", INPUT_CSV));
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
       }),
@@ -1608,7 +1635,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
         page.getByRole("button", { name: "Verify with the signed receipt" }),
       )
       .toBeEnabled();
-    await userEvent.click(
+    await click(
       page.getByRole("button", { name: "Verify with the signed receipt" }),
     );
 
@@ -1632,13 +1659,13 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       1,
       jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
     );
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Re-supply your files to open the commitments",
       }),
     );
     await uploadAt(3, csvFile("input.csv", INPUT_CSV));
-    await userEvent.click(
+    await click(
       page.getByRole("button", {
         name: "Check the partner's signatures with the signed receipt",
       }),
