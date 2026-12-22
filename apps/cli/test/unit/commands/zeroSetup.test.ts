@@ -40,6 +40,7 @@ import {
   handler,
   existingFilesIgnoredWarning,
   QUICK_EXCHANGE_TRUST_NOTICE,
+  QUICK_EXCHANGE_WEBRTC_REFUSED,
   resolvePositionals,
 } from "../../../src/commands/zeroSetup";
 import { BARE_INVOCATION_SUMMARY } from "../../../src/usageHints";
@@ -352,6 +353,24 @@ test("a URL scheme a quick exchange cannot use is refused, naming the ones it ca
   expect(() => resolvePositionals(["http://host/path", "input.csv"])).toThrow(
     "unsupported URL scheme: http:; a quick exchange takes sftp://, ssh://, or file://",
   );
+});
+
+test("an http or https address is refused, naming the online invitation", () => {
+  for (const address of ["http://host/path", "https://host/path"]) {
+    expect(() => resolvePositionals([address, "input.csv"])).toThrow(
+      "run 'alcove invite --identity NAME WEB_APP_ADDRESS INPUT_FILE'",
+    );
+  }
+  expect(() => resolvePositionals(["ftp://host/path", "input.csv"])).toThrow(
+    /^unsupported URL scheme: ftp:; a quick exchange takes sftp:\/\/, ssh:\/\/, or file:\/\/$/,
+  );
+});
+
+test("the quick exchange's webrtc refusal names the online invitation and the partner's command", () => {
+  expect(QUICK_EXCHANGE_WEBRTC_REFUSED).toContain(
+    "run 'alcove invite --identity NAME wss://SERVER INPUT_FILE'",
+  );
+  expect(QUICK_EXCHANGE_WEBRTC_REFUSED).toContain("'alcove accept'");
 });
 
 test("a malformed credential-bearing server URL does not echo the credential", () => {
@@ -2239,11 +2258,10 @@ test("handler: a zero-setup retain run states no consent fact about the retained
 
 // --- handler: webrtc is refused for the reason it cannot work ----------------
 
-test("handler refuses a webrtc URL by naming the missing rendezvous secret", async () => {
-  // Deferred by design rather than unimplemented: the two parties find each
-  // other at signaling ids derived from a shared secret, and a zero-setup
-  // exchange is defined by not having one. The refusal has to say that, and it
-  // has to come before any file is read or written.
+test("handler refuses a webrtc URL by naming the online invitation, before any warning", async () => {
+  // The two parties find each other at ids derived from a shared secret, which
+  // a quick exchange lacks. The refusal comes before an ignored-flag warning
+  // and before any file is read or written.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-zerowebrtc-"));
   vi.mocked(runProtocol).mockClear();
   const stderrChunks: string[] = [];
@@ -2254,6 +2272,7 @@ test("handler refuses a webrtc URL by naming the missing rendezvous secret", asy
     return true;
   }) as never);
   const exitSpy = captureProcessExit();
+  getLogger("alcove").setLevel("info");
   try {
     const input = path.join(dir, "input.csv");
     fs.writeFileSync(
@@ -2264,16 +2283,20 @@ test("handler refuses a webrtc URL by naming the missing rendezvous secret", asy
       handler({
         _: ["wss://peers.example.org/", input],
         $0: "alcove",
+        "retain-files": true,
         "config-file": path.join(dir, "alcove.yaml"),
         "key-file": path.join(dir, ".alcove.key"),
         identity: "Tester",
         record: false,
-        "log-level": "error",
+        "log-level": "info",
       } as unknown as Arguments),
     ).rejects.toThrow("exit:64");
     const reported = stderrChunks.join("");
-    expect(reported).toContain("shared secret");
-    expect(reported).toContain("alcove invite");
+    expect(reported).toContain(
+      "alcove invite --identity NAME wss://SERVER INPUT_FILE",
+    );
+    expect(reported).toContain("alcove accept");
+    expect(reported).not.toContain("has no effect");
     // Nothing was attempted: no exchange, and no config or key reserved.
     expect(vi.mocked(runProtocol)).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(dir, "alcove.yaml"))).toBe(false);

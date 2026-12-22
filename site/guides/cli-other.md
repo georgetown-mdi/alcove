@@ -36,7 +36,7 @@ Mount the shared folder into the container at the same path, as on [Invite a par
 
 == WebRTC
 
-A quick exchange runs over SFTP or a shared folder only. For WebRTC, see [A partner in the browser](#a-partner-in-the-browser).
+A quick exchange runs over SFTP or a shared folder only. For WebRTC, see [A partner in the browser](#a-partner-in-the-browser). If your partner uses the command line, `alcove accept` takes the same invitation.
 
 :::
 

@@ -93,11 +93,7 @@ import {
   withLinkageStrategy,
 } from "../onlineBootstrap";
 import { runProtocol, type ProtocolConnectionConfig } from "../protocol";
-import {
-  checkRunMemoryBudget,
-  emitPrepareRefusal,
-  WEBRTC_RENDEZVOUS_SECRET_REQUIRED,
-} from "../run/prepare";
+import { checkRunMemoryBudget, emitPrepareRefusal } from "../run/prepare";
 import {
   assertNoProvisionConflicts,
   provisionConfigAndKey,
@@ -125,6 +121,21 @@ export const QUICK_EXCHANGE_USAGE =
   "run lists the columns sent and the ones held back. Each step waits\n" +
   "up to one poll interval (--polling-frequency), so even a small\n" +
   "practice run takes a minute or more.";
+
+/**
+ * The refusal of a quick exchange at a `ws://` or `wss://` URL: the parties
+ * meet over WebRTC at ids derived from a shared secret, which an invitation
+ * establishes and a quick exchange lacks.
+ */
+export const QUICK_EXCHANGE_WEBRTC_REFUSED =
+  "a quick exchange does not run over WebRTC. To exchange over WebRTC, run " +
+  "'alcove invite --identity NAME wss://SERVER INPUT_FILE'; your partner " +
+  "runs 'alcove accept'.";
+
+/** Added to the scheme refusal for an `http://` or `https://` address. */
+const WEB_APP_INVITE_REMEDY =
+  ". To invite a partner who uses the web app, run 'alcove invite " +
+  "--identity NAME WEB_APP_ADDRESS INPUT_FILE'.";
 
 /** Logged when a quick exchange starts. */
 export const QUICK_EXCHANGE_TRUST_NOTICE =
@@ -433,7 +444,10 @@ export function resolvePositionals(positionals: Array<unknown>): {
   if (channelForScheme(server.protocol) === undefined)
     throw new UsageError(
       `unsupported URL scheme: ${server.protocol}; a quick exchange takes ` +
-        "sftp://, ssh://, or file://",
+        "sftp://, ssh://, or file://" +
+        (server.protocol === "http:" || server.protocol === "https:"
+          ? WEB_APP_INVITE_REMEDY
+          : ""),
     );
   return { server, input: arg1, output: arg2 };
 }
@@ -801,6 +815,10 @@ export async function handler(argv: Arguments): Promise<void> {
       } catch {
         // Unknown URL scheme; createConnection handles this.
       }
+      // Refused before the ignored-flag warnings, file conflict check, and
+      // dataset read, so nothing else is reported or done on the way to it.
+      if (channel === "webrtc")
+        throw new UsageError(QUICK_EXCHANGE_WEBRTC_REFUSED);
       if (channel !== undefined)
         warnUnsupportedFileSyncFlags(
           channel,
@@ -829,14 +847,6 @@ export async function handler(argv: Arguments): Promise<void> {
         options.pollingFrequencyMs,
         log,
       );
-
-      // A zero-setup exchange over webrtc is refused for the reason it cannot
-      // work, rather than as an unsupported channel: the two parties find each
-      // other at signaling ids derived from a shared secret, and a zero-setup
-      // exchange is defined by not having one. Raised here, before any file
-      // conflict check or dataset read, so nothing is done on the way to it.
-      if (channel === "webrtc")
-        throw new UsageError(WEBRTC_RENDEZVOUS_SECRET_REQUIRED);
 
       // Detect a pre-existing config/key before any network activity. With --save
       // an existing target is an error, checked up front so it aborts before a
