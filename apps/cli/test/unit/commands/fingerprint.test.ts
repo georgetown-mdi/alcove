@@ -30,7 +30,7 @@ import {
   snapshotDiagnosticSinkAndLevel,
 } from "../../loggingTestSupport";
 import { captureProcessExit } from "../../exitCapture";
-import { pathAsShellWord, platformAbsolutePath } from "../../platformPaths";
+import { platformAbsolutePath } from "../../platformPaths";
 import {
   withConfigHome,
   withSigningEnvironment,
@@ -407,11 +407,14 @@ test("--force regenerates over a corrupt identity file", async () => {
   });
   expect(action).toBe("Regenerated");
   expect(identity.certificate.identity).toBe("Recovered");
-  expect(warn).not.toHaveBeenCalled();
-  expect(info).toHaveBeenCalledOnce();
-  expect(info.mock.calls[0]?.[0]).toMatch(
-    /could not be read \(.*\); --force regenerates it\.$/,
-  );
+  expect(info).not.toHaveBeenCalled();
+  expect(warn.mock.calls).toEqual([
+    [
+      `Replacing the signing identity at ${idPath}: it is not a signing ` +
+        "identity this version can read. --force makes a new key, and " +
+        "partners who saved the old fingerprint must trust the new one.",
+    ],
+  ]);
   // the file is now a valid, loadable identity
   await expect(loadSigningIdentity(idPath)).resolves.toEqual({
     ...identity,
@@ -419,7 +422,7 @@ test("--force regenerates over a corrupt identity file", async () => {
   });
 });
 
-test("--force over an identity this version cannot move ends its message with the replacement command", async () => {
+test("--force over an identity this version cannot move warns once, without the load's replacement command", async () => {
   const idPath = path.join(dir, "id.json");
   const mixed = await generateSigningIdentity("Party A", { format: "v2" });
   fs.writeFileSync(
@@ -427,22 +430,23 @@ test("--force over an identity this version cannot move ends its message with th
     JSON.stringify({ ...mixed, version: SIGNING_IDENTITY_VERSION }),
     { mode: 0o600 },
   );
+  const warn = vi.fn();
   const info = vi.fn();
-  await resolveSigningIdentity({
+  const { newKeyWarned } = await resolveSigningIdentity({
     identityPath: idPath,
     identityArg: "Recovered",
     force: true,
-    log: { warn: () => {}, info },
+    log: { warn, info },
   });
-  expect(info).toHaveBeenCalledOnce();
-  const message = String(info.mock.calls[0]?.[0]);
-  expect(message).toContain("could not be read (");
-  expect(
-    message.endsWith(
-      "--force regenerates it.\n" +
-        `  alcove identity fingerprint --identity-file=${pathAsShellWord(idPath)} --force --identity NAME`,
-    ),
-  ).toBe(true);
+  expect(newKeyWarned).toBe(true);
+  expect(info).not.toHaveBeenCalled();
+  expect(warn.mock.calls).toEqual([
+    [
+      `Replacing the signing identity at ${idPath}: it is in an older ` +
+        "format this version cannot use. --force makes a new key, and " +
+        "partners who saved the old fingerprint must trust the new one.",
+    ],
+  ]);
 });
 
 test("on a lost create race, adopts the winner's identity instead of failing", async () => {
@@ -1978,34 +1982,197 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+/** The warning a `--force` run gives before it replaces a file it cannot load. */
+function replacingWarning(idPath: string, why: string): string {
+  return (
+    `Replacing the signing identity at ${idPath}: ${why}. --force makes a ` +
+    "new key, and partners who saved the old fingerprint must trust the new " +
+    "one."
+  );
+}
+
+/** How often `part` appears in `text`. */
+function occurrences(text: string, part: string): number {
+  return text.split(part).length - 1;
+}
+
 test.each([
   { article: "an", age: "older", foundVersion: OLDER_IDENTITY_VERSION },
   { article: "a", age: "newer", foundVersion: NEWER_IDENTITY_VERSION },
 ])(
-  "--force replaces an identity file whose format version is $age and says so",
+  "--force replaces an identity file whose format version is $age and warns once",
   async ({ article, age, foundVersion }) => {
     const idPath = path.join(dir, "other-version.json");
     await writeIdentityOfVersion(idPath, foundVersion);
     const { stdout, stderr, thrown } = await runFingerprint({
       "identity-file": idPath,
-      identity: "Party A",
+      identity: "Party B",
       force: true,
+      "log-level": "warn",
     });
     expect(thrown).toBeUndefined();
-    expect(stderr).toContain(
-      `the existing signing identity at ${idPath} was written by ${article} ` +
-        `${age} version of Alcove (its format is ${foundVersion}, and this ` +
-        `version reads ${READ_VERSIONS_TEXT}); --force replaces it.`,
-    );
+    expect(
+      occurrences(
+        stderr,
+        replacingWarning(
+          idPath,
+          `${article} ${age} version of Alcove wrote it`,
+        ),
+      ),
+    ).toBe(1);
+    expect(stderr).not.toContain("This is a new identity");
     expect(stderr).not.toContain("Run ");
     const stored = await loadSigningIdentity(idPath);
     if (stored === undefined) throw new Error("the identity was not persisted");
+    expect(stored.certificate.identity).toBe("Party B");
     expect(writtenVersion(idPath)).toBe(SIGNING_IDENTITY_V2_VERSION);
     expect(stdout).toBe(
       `${await computeCertificateFingerprint(stored.certificate)}\n`,
     );
   },
 );
+
+describe("--force over an identity file this version cannot load", () => {
+  /** An identity file of format `version` bound to `label`, or to none. */
+  async function writeUnloadable(
+    idPath: string,
+    version: string,
+    label: string | undefined,
+  ): Promise<void> {
+    const id = await generateSigningIdentity("Party A");
+    fs.writeFileSync(
+      idPath,
+      JSON.stringify({
+        ...id,
+        version,
+        certificate: { ...id.certificate, identity: label },
+      }),
+      { mode: 0o600 },
+    );
+  }
+
+  test.each([
+    { age: "older", foundVersion: OLDER_IDENTITY_VERSION },
+    { age: "newer", foundVersion: NEWER_IDENTITY_VERSION },
+    { age: "malformed", foundVersion: "not-a-version" },
+  ])(
+    "keeps the name its certificate is bound to, given no other ($age)",
+    async ({ foundVersion }) => {
+      const idPath = path.join(dir, "unloadable.json");
+      await writeUnloadable(idPath, foundVersion, "Party A, Agency A");
+      const { stdout, stderr, thrown } = await runFingerprint({
+        "identity-file": idPath,
+        force: true,
+      });
+      expect(thrown).toBeUndefined();
+      expect(stderr).toContain("Replacing the signing identity at ");
+      const stored = await loadSigningIdentity(idPath);
+      if (stored === undefined)
+        throw new Error("the identity was not persisted");
+      expect(stored.certificate.identity).toBe("Party A, Agency A");
+      expect(stdout).toBe(
+        `${await computeCertificateFingerprint(stored.certificate)}\n`,
+      );
+    },
+  );
+
+  test("keeps the file's name over linkage_terms.identity, and warns that the two differ", async () => {
+    const idPath = path.join(dir, "unloadable.json");
+    await writeUnloadable(idPath, NEWER_IDENTITY_VERSION, "Party A");
+    const warn = vi.fn();
+    const { identity } = await resolveSigningIdentity({
+      identityPath: idPath,
+      configIdentity: "Party C",
+      force: true,
+      log: { warn, info: () => {} },
+    });
+    expect(identity.certificate.identity).toBe("Party A");
+    expect(String(warn.mock.calls[1]?.[0])).toContain(
+      'which differs from linkage_terms.identity "Party C"',
+    );
+  });
+
+  test("binds linkage_terms.identity where the file states no name", async () => {
+    const idPath = path.join(dir, "unloadable.json");
+    await writeUnloadable(idPath, NEWER_IDENTITY_VERSION, undefined);
+    const { identity } = await resolveSigningIdentity({
+      identityPath: idPath,
+      configIdentity: "Party C",
+      force: true,
+      log: noopLog,
+    });
+    expect(identity.certificate.identity).toBe("Party C");
+  });
+
+  test.each([
+    {
+      name: "a newer-format file stating no name",
+      version: NEWER_IDENTITY_VERSION,
+      label: undefined,
+      why: "a newer version of Alcove wrote it",
+    },
+    {
+      name: "an older-format file stating no name",
+      version: OLDER_IDENTITY_VERSION,
+      label: undefined,
+      why: "an older version of Alcove wrote it",
+    },
+    {
+      name: "a newer-format file whose name linkage terms cannot state",
+      version: NEWER_IDENTITY_VERSION,
+      label: "Party\u0007A",
+      why: "a newer version of Alcove wrote it",
+    },
+  ])(
+    "refuses $name with no other name, before saying or writing anything",
+    async ({ version, label, why }) => {
+      const idPath = path.join(dir, "unloadable.json");
+      await writeUnloadable(idPath, version, label);
+      const before = fs.readFileSync(idPath);
+      const warn = vi.fn();
+      const info = vi.fn();
+      const refusal =
+        `Cannot replace the signing identity at ${idPath}: ${why}, and its ` +
+        "name cannot be read. Nothing was changed. Run again with --force " +
+        '--identity "Name, Organization, contact".';
+      await expect(
+        resolveSigningIdentity({
+          identityPath: idPath,
+          force: true,
+          log: { warn, info },
+        }),
+      ).rejects.toThrow(new UsageError(refusal));
+      expect(warn).not.toHaveBeenCalled();
+      expect(info).not.toHaveBeenCalled();
+      const { stdout, stderr, thrown } = await runFingerprint({
+        "identity-file": idPath,
+        force: true,
+      });
+      expect((thrown as Error).message).toBe("exit:64");
+      expect(stdout).toBe("");
+      expect(occurrences(stderr, refusal)).toBe(1);
+      expect(stderr).not.toContain("Replacing");
+      expect(fs.readFileSync(idPath).equals(before)).toBe(true);
+    },
+  );
+
+  test("without --force, the file is refused as before, with no word of replacing it", async () => {
+    const idPath = path.join(dir, "unloadable.json");
+    await writeUnloadable(idPath, NEWER_IDENTITY_VERSION, undefined);
+    const { stderr, thrown } = await runFingerprint({
+      "identity-file": idPath,
+    });
+    expect((thrown as Error).message).toBe("exit:64");
+    expect(stderr).toContain(
+      `signing identity at ${idPath} was written by a newer version of ` +
+        `Alcove: its format is ${NEWER_IDENTITY_VERSION}, and this version ` +
+        `reads ${READ_VERSIONS_TEXT}. Run the newer version of Alcove that ` +
+        "wrote it.\n",
+    );
+    expect(stderr).not.toContain("Cannot replace");
+    expect(stderr).not.toContain("Replacing");
+  });
+});
 
 test("--identity-file creates the identity exactly where it was named", async () => {
   const idPath = path.join(dir, "named", "alcove-signing-identity.json");

@@ -70,7 +70,9 @@ import {
 import type { UnreachableFailure } from "../outboundAccess";
 import { assertIdentityMatchesAgreedTerms } from "../signingIdentityDivergence";
 import {
+  FORCE_MAKES_A_NEW_KEY,
   IdentityFormatVersionError,
+  readableBoundLabel,
   signingIdentityRefusalReason,
 } from "../signingIdentityFile";
 import { settleWithinCeiling } from "../util/ceiling";
@@ -314,13 +316,21 @@ const IDENTITY_SETTING = "signing.identity_file";
 /**
  * The command that makes a new signing identity for `configFile`. Replacing
  * one (`replacing`) takes `--force` and the terms' identity as `--identity`,
- * since a re-key otherwise keeps the label the old identity is bound to.
+ * since a re-key otherwise keeps the label the old identity is bound to. With
+ * no terms identity, and no name in the file the command would keep
+ * (`keptName`), the command has no name to bind, so the remedy is to give one.
  */
 function identityCommand(
   configFile: string,
   replacing: boolean,
   termsIdentity: string | undefined,
+  keptName: () => string | undefined = () => undefined,
 ): CheckRemedy {
+  if (
+    (termsIdentity === undefined || termsIdentity.length === 0) &&
+    (!replacing || keptName() === undefined)
+  )
+    return { kind: "nameIdentity" };
   return {
     kind: "runCommand",
     command: [
@@ -388,11 +398,10 @@ async function identityLoadProblem(
     kind: "changeSetting",
     setting: IDENTITY_SETTING,
   };
-  const replace = identityCommand(
-    configFile,
-    true,
-    spec.linkageTerms?.identity,
-  );
+  const replace = (): CheckRemedy =>
+    identityCommand(configFile, true, spec.linkageTerms?.identity, () =>
+      readableBoundLabel(identityPath),
+    );
   try {
     const identity = await loadExistingCertificateModeIdentity(
       identityPath,
@@ -408,22 +417,22 @@ async function identityLoadProblem(
       return found(
         "identityNameDiffers",
         err.termsCannotStateIt
-          ? replace
+          ? replace()
           : { kind: "changeSetting", setting: "linkage_terms.identity" },
       );
     if (err instanceof IdentityFormatVersionError)
       return err.age === "newer"
         ? found("identityFormatNewer", { kind: "updateAlcove" })
-        : found("identityFormatOlder", replace);
+        : found("identityFormatOlder", replace());
     switch (signingIdentityRefusalReason(err)) {
       case "unreadable":
         return found("fileUnreadable", changeSetting);
       case "malformed":
         return found("identityMalformed", changeSetting);
       case "unmovable":
-        return found("identityFormatOlder", replace);
+        return found("identityFormatOlder", replace());
       case "unsignable":
-        return found("identityKeyUnsupported", replace);
+        return found("identityKeyUnsupported", replace());
       case undefined:
         throw err;
     }
@@ -469,7 +478,11 @@ async function identityProblem(
       return {
         found: {
           ...asFile.found,
-          remedy: identityCommand(configFile, false, undefined),
+          remedy: identityCommand(
+            configFile,
+            false,
+            spec.linkageTerms?.identity,
+          ),
         },
         abandoned: asFile.abandoned,
       };
@@ -823,9 +836,32 @@ function causeText(
   );
 }
 
-/** What each remedy tells the operator to do about a problem of `cause`. */
-function remedyText(remedy: CheckRemedy, cause: CheckProblem["cause"]): string {
+/** Whether `remedy` for a problem of `cause` replaces the signing identity. */
+function replacesIdentity(remedy: CheckRemedy, cause: CheckCauseKind): boolean {
+  return remedy.kind === "runCommand"
+    ? remedy.command[0] === "alcove" &&
+        remedy.command[1] === "identity" &&
+        remedy.command.includes("--force")
+    : remedy.kind === "nameIdentity" && cause !== "fileMissing";
+}
+
+/**
+ * What each remedy tells the operator to do about a problem of `cause` in the
+ * configuration at `configFile`.
+ */
+function remedyText(
+  remedy: CheckRemedy,
+  cause: CheckProblem["cause"],
+  configFile: string,
+): string {
   switch (remedy.kind) {
+    case "nameIdentity":
+      return (
+        "run alcove identity fingerprint --config-file " +
+        `${shownCommandArgument(configFile)}` +
+        `${cause.kind === "fileMissing" ? "" : " --force"} --identity followed ` +
+        "by your name, organization, and contact."
+      );
     case "changeSetting":
       return `set ${sanitizeForDisplay(remedy.setting)} in the config file.`;
     case "runCommand":
@@ -865,7 +901,8 @@ function remedyText(remedy: CheckRemedy, cause: CheckProblem["cause"]): string {
 /**
  * The report `alcove check` prints for the configuration at `configFile`: a
  * line naming the file and the count, then each problem as its setting and
- * cause, with the remedy on a line under it.
+ * cause, with the remedy on a line under it, and under a remedy that replaces
+ * the signing identity, what that means for partners.
  */
 export function problemsReport(
   configFile: string,
@@ -887,8 +924,10 @@ export function problemsReport(
           ? shownPath(cause.path)
           : redactAndSanitizeForDisplay(cause.url),
       )}`,
-      `    To fix, ${remedyText(remedy, cause)}`,
+      `    To fix, ${remedyText(remedy, cause, configFile)}`,
     );
+    if (replacesIdentity(remedy, cause.kind))
+      lines.push(`    ${FORCE_MAKES_A_NEW_KEY}`);
   }
   return lines.join("\n");
 }

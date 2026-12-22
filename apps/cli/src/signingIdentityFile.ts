@@ -10,6 +10,7 @@ import {
   ownCertificateFingerprints,
   parseSigningIdentity,
   READABLE_SIGNING_IDENTITY_VERSIONS,
+  reasonTermsCannotStateIdentity,
   serializeSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
   UsageError,
@@ -180,9 +181,8 @@ const READ_FORMAT_NUMBERS = READABLE_SIGNING_IDENTITY_VERSIONS.map(
 /**
  * The identity format versions this build reads, oldest first, as a refusal
  * names them.
- * @internal exported for the fingerprint command's notice
  */
-export const READ_IDENTITY_VERSIONS_TEXT = [...READ_FORMAT_NUMBERS]
+const READ_IDENTITY_VERSIONS_TEXT = [...READ_FORMAT_NUMBERS]
   .sort((a, b) => a - b)
   .map((formatNumber) => `${IDENTITY_VERSION_FAMILY}v${formatNumber}`)
   .join(" and ");
@@ -471,6 +471,43 @@ export async function loadOwnCertificateFingerprints(
   } catch (err: unknown) {
     throw malformedIdentity(identityPath, err, asWritten);
   }
+}
+
+/** What replacing an identity with `--force` means for partners. */
+export const FORCE_MAKES_A_NEW_KEY =
+  "--force makes a new key, and partners who saved the old fingerprint must " +
+  "trust the new one.";
+
+/**
+ * The name the certificate in the identity file at `identityPath` is bound to,
+ * read without loading the file as an identity, for replacing a file this
+ * version cannot load under the name it had: the string at
+ * `certificate.identity`, where every identity format Alcove has written keeps
+ * it, when linkage terms could state it. `undefined` where the file cannot be
+ * read or parsed as JSON, or states no such name. The name is not checked
+ * against the certificate's signature, since the file is this party's own.
+ */
+export function readableBoundLabel(identityPath: string): string | undefined {
+  let document: unknown;
+  try {
+    document = parseSensitiveJson(
+      fs.readFileSync(identityPath, "utf8"),
+      messageWithOperatorText`signing identity at ${operatorSuppliedText(
+        identityPath,
+      )}`,
+    );
+  } catch {
+    return undefined;
+  }
+  if (document === null || typeof document !== "object") return undefined;
+  const certificate = (document as Record<string, unknown>)["certificate"];
+  if (certificate === null || typeof certificate !== "object") return undefined;
+  const label = (certificate as Record<string, unknown>)["identity"];
+  return typeof label === "string" &&
+    label.length > 0 &&
+    reasonTermsCannotStateIdentity(label) === undefined
+    ? label
+    : undefined;
 }
 
 /**

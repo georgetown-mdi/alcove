@@ -76,6 +76,7 @@ const REMEDY_MEMBERS: {
   grantAccess: ["path"],
   updateAlcove: [],
   openOutboundAccess: ["host", "port", "protocol"],
+  nameIdentity: [],
 };
 
 describe("the CLI_EVENTS.md configuration check tables", () => {

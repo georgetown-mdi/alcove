@@ -34,7 +34,10 @@ import type { SigningIdentity } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { problemsReport } from "../../../src/commands/check";
-import { saveSigningIdentity } from "../../../src/signingIdentityFile";
+import {
+  loadSigningIdentity,
+  saveSigningIdentity,
+} from "../../../src/signingIdentityFile";
 import {
   denyDirectoryWrites,
   restoreDirectoryWrites,
@@ -600,6 +603,25 @@ const IDENTITY_CASES: Array<{
   },
 ];
 
+/** The words of `remedy` run through the real `alcove`, as pasted. */
+async function runRemedy(remedy: CheckRemedy): Promise<void> {
+  if (remedy.kind !== "runCommand") throw new Error("not a command");
+  const [program, ...words] = remedy.command;
+  expect(program).toBe("alcove");
+  const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+  const exitSpy = captureProcessExit();
+  const stdio = captureStdio();
+  try {
+    await buildCli(words).parseAsync();
+    expect(process.exitCode).toBeUndefined();
+  } finally {
+    process.exitCode = undefined;
+    stdio.restore();
+    exitSpy.mockRestore();
+    logSpy.mockRestore();
+  }
+}
+
 describe("alcove check, the signing identity", () => {
   test.each(IDENTITY_CASES)(
     "reports $name as $kind, with its remedy",
@@ -625,25 +647,6 @@ describe("alcove check, the signing identity", () => {
       const given = remedy();
       return given.kind === "runCommand" && given.command.includes("--force");
     });
-
-    /** The words of `remedy` run through the real `alcove`, as pasted. */
-    async function runRemedy(remedy: CheckRemedy): Promise<void> {
-      if (remedy.kind !== "runCommand") throw new Error("not a command");
-      const [program, ...words] = remedy.command;
-      expect(program).toBe("alcove");
-      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-      const exitSpy = captureProcessExit();
-      const stdio = captureStdio();
-      try {
-        await buildCli(words).parseAsync();
-        expect(process.exitCode).toBeUndefined();
-      } finally {
-        process.exitCode = undefined;
-        stdio.restore();
-        exitSpy.mockRestore();
-        logSpy.mockRestore();
-      }
-    }
 
     test.each(REPLACING)(
       "succeeds for $name, and the check then finds no problem",
@@ -678,6 +681,58 @@ describe("alcove check, the signing identity", () => {
       );
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
+    });
+
+    describe("under terms that name no identity", () => {
+      const { identity: _named, ...UNNAMED_TERMS } = LINKAGE_TERMS;
+
+      function writeUnnamedConfig(): void {
+        writeConfig({
+          ...certificateConfig("./identity.json"),
+          linkage_terms: UNNAMED_TERMS,
+        });
+      }
+
+      test.each(REPLACING.filter(({ kind }) => kind === "identityFormatOlder"))(
+        "gives --force alone for $name, which keeps the file's name, and succeeds as written",
+        async ({ arrange }) => {
+          const file = path.join(dir, "identity.json");
+          await arrange(file);
+          writeUnnamedConfig();
+          const found = await onlyProblem();
+          expect(found.remedy).toEqual(fingerprintCommand("--force"));
+          const lines = (await check()).stdout.split("\n");
+          expect(lines.slice(2, 4)).toEqual([
+            `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)} --force`,
+            "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
+          ]);
+          await runRemedy(found.remedy);
+          expect((await checkJson()).problems).toEqual([]);
+          const replaced = await loadSigningIdentity(file);
+          expect(replaced?.certificate.identity).toBe(LINKAGE_TERMS.identity);
+        },
+      );
+
+      test("asks for a name, in words, for a file whose name cannot be read", async () => {
+        const file = path.join(dir, "identity.json");
+        writeIdentity(file, {
+          ...identity,
+          version: `${IDENTITY_FAMILY}v0`,
+          certificate: { ...identity.certificate, identity: undefined },
+        });
+        writeUnnamedConfig();
+        expect(await onlyProblem()).toEqual({
+          setting: "signing.identity_file",
+          cause: { kind: "identityFormatOlder", path: file },
+          remedy: { kind: "nameIdentity" },
+        });
+        const lines = (await check()).stdout.split("\n");
+        expect(lines.slice(2)).toEqual([
+          `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)} --force --identity followed by your name, organization, and contact.`,
+          "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
+          "",
+        ]);
+      });
     });
   });
 
@@ -725,17 +780,36 @@ describe("alcove check, the signing identity", () => {
       expect((await checkJson()).problems).toEqual([]);
     });
 
-    test("reports a missing identity, with the command that makes one", async () => {
+    test("reports a missing identity, with the command that makes one, which runs as written", async () => {
       writeConfig(defaultLocationConfig());
       const file = path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME);
-      expect(await onlyProblem()).toEqual({
+      const found = await onlyProblem();
+      expect(found).toEqual({
         setting: "signing.identity_file",
         cause: { kind: "fileMissing", path: file },
         remedy: fingerprintCommand(),
       });
-      expect((await check()).stdout.split("\n")[2]).toBe(
+      expect((await check()).stdout.split("\n").slice(2)).toEqual([
         `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)}`,
-      );
+        "",
+      ]);
+      await runRemedy(found.remedy);
+      expect((await checkJson()).problems).toEqual([]);
+    });
+
+    test("asks for a name, in words, for a missing identity under terms that name none", async () => {
+      const { identity: _named, ...unnamedTerms } = LINKAGE_TERMS;
+      writeConfig({ ...defaultLocationConfig(), linkage_terms: unnamedTerms });
+      const file = path.join(signingFolder, SIGNING_IDENTITY_FILE_NAME);
+      expect(await onlyProblem()).toEqual({
+        setting: "signing.identity_file",
+        cause: { kind: "fileMissing", path: file },
+        remedy: { kind: "nameIdentity" },
+      });
+      expect((await check()).stdout.split("\n").slice(2)).toEqual([
+        `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
+        "",
+      ]);
     });
 
     test.skipIf(runsAsRoot)(
@@ -983,6 +1057,47 @@ describe("alcove check's report", () => {
       },
     ]);
     expect(report.split("\n")[2]).toBe(`    ${line}`);
+  });
+
+  test.each<[string, CheckProblem["cause"]["kind"], CheckRemedy, string[]]>([
+    [
+      "a name to make a missing identity with",
+      "fileMissing",
+      { kind: "nameIdentity" },
+      [
+        "    To fix, run alcove identity fingerprint --config-file alcove.yaml --identity followed by your name, organization, and contact.",
+      ],
+    ],
+    [
+      "a name to replace an identity with",
+      "identityFormatOlder",
+      { kind: "nameIdentity" },
+      [
+        "    To fix, run alcove identity fingerprint --config-file alcove.yaml --force --identity followed by your name, organization, and contact.",
+        "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
+      ],
+    ],
+    [
+      "the command that replaces an identity",
+      "identityKeyUnsupported",
+      {
+        kind: "runCommand",
+        command: ["alcove", "identity", "fingerprint", "--force"],
+      },
+      [
+        "    To fix, run alcove identity fingerprint --force",
+        "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
+      ],
+    ],
+  ])("words %s", (_name, kind, remedy, lines) => {
+    const report = problemsReport("alcove.yaml", [
+      {
+        setting: "signing.identity_file",
+        cause: { kind, path: "/w/identity.json" } as CheckProblem["cause"],
+        remedy,
+      },
+    ]);
+    expect(report.split("\n").slice(2)).toEqual(lines);
   });
 
   test("escapes a setting, a path, and a command word for the terminal", () => {

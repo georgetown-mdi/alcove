@@ -63,7 +63,7 @@ The 18 rows the owner ruled are in effect as their cells state:
 
 The rows left over from the earlier changes, applied as proposed:
 
-- Information: L1, L3, L5, L6, L8, L14, L26, L27, L29, L30, L40, L43, L45, L48, L49, L50, L53, L55, L56, L57, L68 and L70.
+- Information: L1, L3, L5, L6, L8, L14, L26, L27, L29, L30, L40, L43, L45, L48, L49, L50, L53, L55, L56, L57 and L70.
   L1, L3, L5, L6, L8 and L14 are relayed rows: the CLI logs each at info and still emits its fd-3 `warning` event, as for L10.
 - Shortened, now information: L37, L38, L46 and L47.
   L47's server variant ends "Set it/them in the written configuration's connection block before 'alcove exchange'."; its options variant ends "Set it/them under connection.options in the written configuration before 'alcove exchange'.", keeping the options block's name where the inventory's one text named the connection block.
@@ -75,6 +75,8 @@ The rows left over from the earlier changes, applied as proposed:
   L114 was ruled after the 2026-12-11 review: a run whose ICE list holds no `stun` url asks its first TURN url's host where that url runs over UDP, and gives L89's line where it does not.
 - The CLI's folder-path refusal: the remedy now reads "Run again with your own folders: <template>, or mount the shared folder at that path and run again." (plural for two folders), and "<template>." alone where a path names something other than a folder. Under `--no-run` the text is unchanged.
 - The console's display of the relayed rows that became information: L1, L3, L5, L6, L8, L10, L14 and L118 show in the information notice beside the warning frame ([The split, as applied](#the-split-as-applied)).
+
+A later owner ruling replaced L68: a `--force` run over a file it cannot load is refused up front where no name is available to bind the new key to, and otherwise warns once before it replaces the file, naming why the file did not load and that partners who saved the old fingerprint must trust the new key. That warning takes the place of L71 on that path ([CLI.md](../CLI.md#signing-identity-fingerprint)).
 
 No other row has changed.
 
@@ -254,7 +256,7 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | L65 | `fileUtils.ts:402` | "... has permissions 0644; restrict to 0600 (owner-read-only) to prevent other users from reading the ..." | Key or credential file readable by others | `chmod 600` | Other users can read the secret | terminal; for `alcove terms update`, also the console's terms update notice | keep: other users of the machine can read the secret |
 | L66 | `fileUtils.ts:182`, `:262` | "... has ACL entries granting read access to other users; restrict to owner-read-only via icacls ..." | Windows access list grants others | Restrict it | Other users can read the secret | terminal | keep: as L65 |
 | L67 | `fileUtils.ts:163`, `:206`, `:217`, `:228`, `:243` | "The access list on ... could not be checked: ...; check it by hand with `icacls ...`" (and could not be read, could not determine the current user) | The Windows access-list check could not run | Check it by hand | The file may be readable by others | terminal | keep (close call): the key file may be readable by other users |
-| L68 | `commands/fingerprint.ts:293` | "the existing signing identity at ... could not be read (...); --force regenerates it." (and the format-version variant) | `--force` over an unreadable identity | Nothing | Replaced | terminal | information: a choice just made |
+| L68 | `commands/fingerprint.ts:293` | "the existing signing identity at ... could not be read (...); --force regenerates it." (and the format-version variant) | `--force` over an unreadable identity | Nothing | Replaced | terminal | ruled later: refused up front where no name is available, else a warning (see [Applied](#applied)) |
 | L69 | `commands/fingerprint.ts:321` | "--identity is ignored: the existing identity is bound to .... Use --force to regenerate ..." | `--identity` with an existing identity | `--force` | The existing identity is kept | terminal | ruled: keep, as L54: the ignored flag would have changed the name the partner sees |
 | L70 | `commands/fingerprint.ts:374` | "another process created the signing identity concurrently; using the existing file ..." | A concurrent create | Nothing | Nothing | terminal | information |
 | L71 | `commands/fingerprint.ts:428` | "this is a NEW identity with a NEW fingerprint. Any partner who pinned the previous fingerprint refuses it until they pin this one: re-invite your partner, ..." | `alcove identity fingerprint --force` regenerated | Check the new fingerprint with each partner who pinned the old one, who trusts it on their side | Every pinning partner refuses runs | terminal | shorten, stays a warning (close call), without the capitals and naming no re-invite, since the partner's step is to trust the new fingerprint: "This is a new identity with a new fingerprint. A partner who pinned the previous one refuses it until they trust this one: their run stops and shows both fingerprints, so check this fingerprint with them." |
