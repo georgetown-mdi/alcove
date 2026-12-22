@@ -48,10 +48,10 @@ Dependabot still resolve core's own dependencies under the broker.
 
 ## The subpath
 
-`@alcove/core/untrusted-text` is a third published entry point beside `.` and
-`./testing`, holding the two chokepoints the broker calls: escaping untrusted
+`@alcove/core/untrusted-text` is a published entry point of its own, beside `.`,
+`./testing` and `./websocket-relay`, holding the two chokepoints the broker calls: escaping untrusted
 text for an operator, and parsing untrusted JSON under structural bounds. The
-mechanism has precedent in `./testing`, so it is a third entry rather than a new
+mechanism has precedent in `./testing`, so it is one more entry rather than a new
 pattern.
 
 Two properties make it worth having rather than a cosmetic rename.

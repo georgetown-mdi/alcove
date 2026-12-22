@@ -15,10 +15,7 @@ See [docs/notes/README.md](README.md)._
 
 ### Why it is a check
 
-[PRIVACY.md](../../PRIVACY.md) publishes negative claims to agency reviewers:
-the container makes no network connection beyond the SFTP server or shared directory the operator configures;
-the hosted web application loads no script, style, or font from a third-party host and requests no host beyond the supporting services it names;
-and the project runs no license check, update ping, usage analytics, or telemetry.
+[PRIVACY.md](../../PRIVACY.md) publishes negative claims to agency reviewers: what the container connects to ([Container deployment](../../PRIVACY.md#container-deployment-cli-and-local-console)), what the hosted web application does not do ([Hosted web application](../../PRIVACY.md#hosted-web-application)), and that the project runs no license check, usage analytics, or telemetry ([The project's role](../../PRIVACY.md#the-projects-role)).
 Prose cannot hold those claims true.
 A font CDN, an error-reporting SDK, an analytics snippet, or a version-check ping is one import away, and the document reviewers were handed goes quietly false.
 So the claim is encoded as a check: a URL literal naming a host either sits on the allowlist with its reason, or it fails the build.

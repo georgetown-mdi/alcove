@@ -43,13 +43,14 @@ what this workflow has ever signed, and a signature produced outside the
 official workflow cannot be made to look like one produced inside it. A stolen
 or misused project key leaves no such trace.
 
-**The migration is free exactly once.** Nothing has been signed yet -- no
-release workflow run has ever executed, and there is no GitHub Release. (A
-`v0.1.0` tag exists on the remote, but it predates this workflow and triggered
-no run.) Every cost the evaluation weighed -- partners with a pinned key,
-documentation and procedures that describe one, an installed base to migrate --
-is zero today and becomes non-zero at the first tagged release that ships a
-key-based signature. Deferring the decision is the expensive option.
+**The migration was free exactly once.** When this was decided, nothing had
+been signed: no release workflow run had ever executed, and there was no GitHub
+Release. (A `v0.1.0` tag existed on the remote, but it predated this workflow
+and triggered no run.) Every cost the evaluation weighed -- partners with a
+pinned key, documentation and procedures that describe one, an installed base
+to migrate -- was zero then and would have become non-zero at the first tagged
+release that shipped a key-based signature. Deferring the decision was the
+expensive option.
 
 ## What was weighed against it
 
@@ -179,12 +180,12 @@ procedure and its failure path are in
 
 **The GitHub Container Registry.** The image leg ran against `registry:2`, and
 the Docker Hub runs against Docker Hub. Whether ghcr.io holds the OCI referrer
-Cosign v3.1.4 writes was not run; the first real release is what establishes
-that, alongside the attestation-reference question RELEASES.md already flags in
-the same position. What that release does with the answer is
-settled: it verifies each signature it produces before building the next image,
-so a storage scheme ghcr.io does not hold fails the release rather than
-reaching a partner as an image the published command calls untrusted.
+Cosign v3.1.4 writes was not run before the first release. The first release,
+v0.9.0-beta.1, settled it: the release signs each image on ghcr.io and
+verifies the signature with the published command before building the next
+image, so a storage scheme ghcr.io did not hold would have failed the release
+rather than reaching a partner as an image the published command calls
+untrusted, and v0.9.0-beta.1 was published.
 
 **A verifier with no route to the internet.** `cosign verify` reported the
 transparency-log claim verified offline, the inclusion proof travelling with the

@@ -706,7 +706,7 @@ nor manufacture one.
 What the repetition includes is a deliberate selection, and what it leaves out is
 chosen rather than overlooked. The linkage strategy and, under single-pass, its
 disclosure note are not among the repeated facts, though that note describes a
-real disclosure the acceptor consents to. The note is 423 characters, about six
+real disclosure the acceptor consents to. When this was decided the note was 423 characters, about six
 wrapped lines on an eighty-column terminal, and adding it would roughly double
 the block in the common case -- a repetition long enough to scroll is the
 condition this exists to fix. So one limit is that an operator who reads only the
@@ -751,7 +751,7 @@ screen.
 
 The block's budget and the length of a classified fact's caveat were weighed
 against each other at the retain declaration, the one entry whose caveat is long
-enough to decide the question. That sentence is 726 characters, ten wrapped lines
+enough to decide the question. When this was decided that sentence was 726 characters, ten wrapped lines
 beneath the line it explains, so including it at both printings spends twenty
 wrapped lines on a single fact -- enough on its own to move the scroll point from
 roughly nineteen disclosed columns to seven, with the outbound-send list the
@@ -783,8 +783,8 @@ than a sentence here.
 The single-pass disclosure note lands where it does under the same rule, and
 lands differently because its two halves are not the retain entry's two halves.
 Its fact is the linkage strategy, and `linkage strategy: single-pass` states no
-disclosure on its own -- what the acceptor consents to is entirely in the 423
-characters under it. There is no one-line half to repeat: a block including the
+disclosure on its own -- what the acceptor consents to is entirely in the note
+under it. There is no one-line half to repeat: a block including the
 label alone would put a word in front of the operator that says nothing, and one
 including the note would be back to lengthening the block. So both halves stay in
 the outline, and the limit that leaves -- an operator who reads only the

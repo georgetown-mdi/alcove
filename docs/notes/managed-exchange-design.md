@@ -194,7 +194,8 @@ Browser at-rest durability is best-effort, and the design never presents the bro
 
 Because the secret is a linear resource, a managed exchange is owned by **one device**: on the scheduled path, the one machine whose installed app runtime executes the runs.
 Two devices (or two runners) that both hold the secret and both run fork it permanently.
-The first to run rotates, and the other's copy is stale at once with no way to reconcile automatically (there is no [grace window](#the-grace-window)).
+The first to run rotates, and the other's copy is stale at once with no way to reconcile automatically.
+The [previous secret](#the-grace-window) reconciles only a run cut between the two partners' stores, not a second device on one side that kept running.
 Single-device ownership is an invariant, not a recommendation.
 
 Two mechanisms uphold it: a lock within one browser profile, and migration in place of sync across devices.
@@ -289,11 +290,13 @@ What it accepts follows from what this browser can hold and run.
 
 - **Connection settings this browser cannot apply are refused.**
   The record holds a webrtc connection as the credential-free locator this app composes, so a TURN credential or a PeerJS server key is refused rather than stored.
-  An sftp connection is held whole because nothing here runs it: each setting goes back into the file Alcove runs.
+  An sftp connection is held as the file states it, so each setting goes back into the file Alcove runs.
+  A pair import that names an SFTP relay and side makes a record that runs over SFTP here, and a run signs in with this browser's own SFTP client key, never with a credential the file names ([a record that runs over SFTP](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 - **No secret is stored from the configuration.**
-  A credential is held only as an `@path` reference, since this browser stores no secret value.
+  A credential the file names is held only as an `@path` reference, which this browser does not read.
   A shared secret comes in only from the `.alcove.key` chosen beside it.
   The command line warns about and strips a secret written in `alcove.yaml`; the import refuses one, so the key file is the one route a secret takes into this browser.
+  The browser holds three secrets of its own: the shared secret, the SFTP client key it generates for a record that runs over SFTP, and, for an exchange that signs, a signing identity ([CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md)).
 - **Refusals name fields as the file spells them**, so the operator fixes the line in the file rather than looking for a control in the app.
 - **A match by terms and side lands only on the operator's word.**
   A pair holds no record id, and two separate exchanges can share terms and side, so a stored exchange found that way is offered, never assumed.
@@ -392,7 +395,8 @@ Each side proves it holds the current rotated secret, the handshake fails closed
 A run's whole claim to be the agreed partnership is that the secret has descended unbroken from the one exchanged at setup (see [Key-agreement design](../SECURITY_DESIGN.md#key-agreement-design)).
 
 That does not include a verified counterparty identity.
-The exchange authenticates possession of the secret, never who holds it, and no partner certificate or fingerprint is checked on this path.
+The exchange authenticates possession of the secret, never who holds it, and on an exchange that signs nothing no partner certificate or fingerprint is checked on this path.
+An exchange that signs checks the partner's certificate against its pin, as the record's `signingIdentity` row sets out ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs)).
 A leaked or copied secret therefore permits impersonation until the partnership rotates past it (see the [compromise response](../SECURITY_DESIGN.md#compromise-response)), and a failed handshake cannot by itself say whether the two sides drifted apart or someone is attacking the exchange.
 
 ## Moment-anchored backup surfaces

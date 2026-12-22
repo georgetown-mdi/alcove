@@ -283,7 +283,7 @@ P-384 lands before 0.9.0 final as a flag day, and 0.9.0 final and 1.0.0 wait for
 - **Why before 1.0.0.**
   From 1.0.0 a build keeps every wire version until a major release retires it, so P-256 shipped in 1.0.0 would stay negotiable, built and reviewed until 2.0.0.
   Below 1.0.0, releases have no compatibility promise and partners upgrade together ([RELEASES.md, Compatibility policy](../RELEASES.md#compatibility-policy)).
-  One prerelease, 0.9.0-beta.1, is published.
+  Two prereleases, 0.9.0-beta.1 and 0.9.0-beta.2, are published.
 - **What a mixed pair does.**
   Both parties refuse at the first key-exchange message, before any linkage data moves, each with the update message above.
   Key-exchange shares can already have moved: the initiator's first message includes them.
@@ -395,7 +395,7 @@ An `engine/` change reaches the shipped tarball only when a release holding it i
 | The CLI's musl build and its allocator | A5 measures the rebuilt engine on musl |
 | Memory with long input values. The packed design removes the per-value heap block by construction, unmeasured | A5 measures at a realistic value length |
 | Threaded native floors. The six-thread figures are totals, not floors | A5 |
-| What 0.9.0-beta.1 shows against a version-2 partner. Read from its code, not run: the update message on every surface, the older side named by the web application only | A4 runs the released image against the new build, in both hello orders and on a run with no key exchange |
+| What the published prereleases, 0.9.0-beta.1 and 0.9.0-beta.2, show against a version-2 partner. Read from the code of 0.9.0-beta.1, not run, and 0.9.0-beta.2 is unread: the update message on every surface, the older side named by the web application only | A4 runs the released image against the new build, in both hello orders and on a run with no key exchange |
 | What a build older than the version hello reports to a version-2 partner | None needed: no such build is supported ([PROTOCOL.md](../spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange)) |
 | Stage sizes, estimated from the files each stage replaces, not from a prototype | Each stage's own report |
 
