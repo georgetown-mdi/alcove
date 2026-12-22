@@ -20,7 +20,7 @@ import {
 import { OTHER_RELAY_KEY, RELAY_KEY } from "./harness.ts";
 
 // The schemas relay_table.py and coturn create (infra/relay/relay_table.py;
-// scripts/relay-exchange-keys.test.mjs holds the same turn_secret shape).
+// scripts/lib/relayFixture.mjs holds the same turn_secret shape).
 const TURN_SECRET_SCHEMA =
   "CREATE TABLE turn_secret (realm varchar(127) default '', value varchar(256), primary key (realm,value))";
 const MAPPING_SCHEMA =
