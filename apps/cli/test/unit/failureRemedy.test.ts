@@ -614,16 +614,10 @@ test("an acceptance into a kept configuration stopped by a partner that does not
       'receipt\' in the web app), or set signing.mode to "none" to run ' +
       "without a receipt.\n" +
       "The key file /k/.alcove.key was saved and the configuration " +
-      "/k/alcove.yaml kept before the run stopped. Once your partner signs " +
-      'receipts, or you set signing.mode to "none" in /k/alcove.yaml, run ' +
-      "'alcove exchange'. " +
-      "If it stops because your partner's deduplicate differs from the one " +
-      "/k/alcove.yaml records, run the 'alcove terms apply' command it " +
-      "prints, then 'alcove exchange' again. If it fails to authenticate or " +
-      "never meets your partner, ask your partner for a new invitation and " +
-      "accept it with 'alcove accept', which replaces /k/.alcove.key in " +
-      "place. If your partner's run kept nothing, they send a new " +
-      "invitation, which you take with 'alcove accept'.",
+      "/k/alcove.yaml kept before the run stopped. Ask your partner to sign " +
+      'receipts, or set signing.mode to "none" in /k/alcove.yaml. Then run ' +
+      "'alcove exchange' again. If your partner starts over, accept their " +
+      "new invitation with 'alcove accept'.",
   );
 });
 
@@ -1255,7 +1249,7 @@ test("a frozen error is marked like any other", () => {
   );
 });
 
-test("the kept-setup step names the signing clause and the partner-kept-nothing sentence only with partnerUnsigned", () => {
+test("the kept-setup step says only what applies to a partner that does not sign, and keeps the full step otherwise", () => {
   const state = {
     keyPath: "/k/.alcove.key",
     configPath: "/k/alcove.yaml",
@@ -1267,16 +1261,22 @@ test("the kept-setup step names the signing clause and the partner-kept-nothing 
   const unsigned = keyFileSavedConfigNotWrittenRemedy(state, ending, {
     partnerUnsigned: true,
   });
-  expect(plain).toContain(" Run 'alcove exchange' again. ");
-  expect(plain).not.toContain("Once your partner signs");
-  expect(plain).not.toContain("kept nothing");
-  expect(unsigned).toContain(
-    'Once your partner signs receipts, or you set signing.mode to "none" in ' +
-      "/k/alcove.yaml, run 'alcove exchange'. ",
+  expect(plain).toBe(
+    "The key file /k/.alcove.key was saved and the configuration " +
+      "/k/alcove.yaml kept before the run stopped. Run 'alcove exchange' " +
+      "again. If it stops because your partner's deduplicate differs from " +
+      "the one /k/alcove.yaml records, run the 'alcove terms apply' command " +
+      "it prints, then 'alcove exchange' again. If it fails to authenticate " +
+      "or never meets your partner, ask your partner for a new invitation " +
+      "and accept it with 'alcove accept', which replaces /k/.alcove.key in " +
+      "place.",
   );
-  expect(unsigned).toContain(
-    " If your partner's run kept nothing, they send a new invitation, which " +
-      "you take with 'alcove accept'.",
+  expect(unsigned).toBe(
+    "The key file /k/.alcove.key was saved and the configuration " +
+      "/k/alcove.yaml kept before the run stopped. Ask your partner to sign " +
+      'receipts, or set signing.mode to "none" in /k/alcove.yaml. Then run ' +
+      "'alcove exchange' again. If your partner starts over, accept their " +
+      "new invitation with 'alcove accept'.",
   );
 });
 

@@ -674,8 +674,9 @@ export type RunEnding =
  * configAppearedLateStep}, the one the refusal itself states.
  *
  * `partnerUnsigned` marks an acceptance stopped because the partner does not
- * sign: the kept branch's `alcove exchange` waits on one side's signing
- * setting, and the step adds what a partner whose run kept nothing does.
+ * sign: the kept branch then says only to have the partner sign or set
+ * signing.mode to "none", run `alcove exchange` again, and accept a new
+ * invitation if the partner starts over.
  */
 export function keyFileSavedConfigNotWrittenRemedy(
   state: KeyFileSavedConfigNotWritten,
@@ -714,22 +715,20 @@ export function keyFileSavedConfigNotWrittenRemedy(
   const happened = `${saved} and the configuration ${config} kept before the run ${stopped}.`;
   if (errorStep)
     return `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`;
-  const partnerUnsigned = options.partnerUnsigned === true;
-  const run = partnerUnsigned
-    ? "Once your partner signs receipts, or you set signing.mode to " +
-      `"none" in ${config}, run 'alcove exchange'.`
-    : "Run 'alcove exchange' again.";
-  const partnerKeptNothing = partnerUnsigned
-    ? " If your partner's run kept nothing, they send a new invitation, " +
-      "which you take with 'alcove accept'."
-    : "";
+  if (options.partnerUnsigned === true)
+    return (
+      `${happened} Ask your partner to sign receipts, or set ` +
+      `signing.mode to "none" in ${config}. Then run 'alcove exchange' ` +
+      "again. If your partner starts over, accept their new invitation " +
+      "with 'alcove accept'."
+    );
   return (
-    `${happened} ${run} If it stops because your ` +
+    `${happened} Run 'alcove exchange' again. If it stops because your ` +
     `partner's deduplicate differs from the one ${config} records, run ` +
     "the 'alcove terms apply' command it prints, then 'alcove exchange' again. " +
     "If it fails to authenticate or never meets your partner, ask your " +
     "partner for a new invitation and accept it with 'alcove accept', " +
-    `which replaces ${key} in place.${partnerKeptNothing}`
+    `which replaces ${key} in place.`
   );
 }
 
