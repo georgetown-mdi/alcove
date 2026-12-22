@@ -22,6 +22,7 @@
  */
 
 import {
+  ExchangeSpecSchema,
   FINGERPRINT_REGEX,
   HOST_KEY_FINGERPRINT_REGEX,
   InternalConsistencyError,
@@ -31,13 +32,13 @@ import {
   ROTATION_HISTORY_MAX_ENTRIES,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
-  StoredExchangeSpecSchema,
   UsageError,
   WebRTCEndpointSchema,
   assembleExchangeSpec,
   connectionFromLocator,
   declaresLaterFormatVersion,
   deriveAcceptedLinkageTerms,
+  isRelayUrlRefusalIssue,
   matchingKeyUnavailableReason,
   maxCodeUnits,
   migrateOnRead,
@@ -52,7 +53,7 @@ import { z } from "zod";
 import { APP_UPDATE_HOLDERS } from "@utils/appUpdateHolder";
 
 import { DEFAULT_RELAY_REFUSAL_CAUSES } from "../transport/defaultRelayRefusal";
-import { StoredOwnRelaySchema } from "../transport/ownRelaySetting";
+import { OwnRelaySchema } from "../transport/ownRelaySetting";
 import { applyDisclosure } from "../metadataEditing";
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";
 import { tokenMaxAgeDaysSchema } from "../tokenMaxAge";
@@ -1008,7 +1009,7 @@ export { tokenMaxAgeDaysSchema };
  * half. Guards the read path against a hand-edited or corrupted store;
  * composition never produces the block (see {@link composeManagedExchangeFile}).
  */
-const persistedExchangeFileSchema = StoredExchangeSpecSchema.refine(
+const persistedExchangeFileSchema = ExchangeSpecSchema.refine(
   (spec) => spec.authentication === undefined,
   { message: "exchangeFile must not contain an authentication block" },
 );
@@ -1202,7 +1203,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
     relayRegistrar: RelayRegistrarSchema.optional(),
     relayRegistrationPendingSince: z.iso.datetime().optional(),
     relayRegistrationPendingReason: z.literal("reinvite").optional(),
-    ownRelay: StoredOwnRelaySchema.optional(),
+    ownRelay: OwnRelaySchema.optional(),
     defaultRelayOn: z.literal(true).optional(),
     rotationHistory: rotationHistorySchema.optional(),
     previousSharedSecret: z.string().regex(SHARED_SECRET_REGEX).optional(),
@@ -1354,6 +1355,26 @@ export function safeParseManagedExchangeRecord(
  * being behind explains, never a damaged one. */
 export function storedRecordAheadOfThisBuild(raw: unknown): boolean {
   return declaresLaterFormatVersion(raw, MANAGED_EXCHANGE_MIGRATIONS);
+}
+
+/** The first relay url a read refused, from the error it threw (a stored
+ * record's {@link parseManagedExchangeRecord}, or a backup's restore): the
+ * url's kind and core's reason, which names it by position and never by its
+ * text ({@link isRelayUrlRefusalIssue}). Undefined where the read failed for
+ * any other reason. */
+export function refusedRelayUrlOf(
+  error: unknown,
+): { kind: "stun" | "turn"; reason: string } | undefined {
+  if (!(error instanceof z.ZodError)) return undefined;
+  const issue = error.issues.find((each) => isRelayUrlRefusalIssue(each));
+  if (issue === undefined) return undefined;
+  const kind = [...issue.path]
+    .reverse()
+    .find(
+      (segment): segment is "stun" | "turn" =>
+        segment === "stun" || segment === "turn",
+    );
+  return kind === undefined ? undefined : { kind, reason: issue.message };
 }
 
 /**

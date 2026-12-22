@@ -189,7 +189,9 @@ describe("the invitation kept for a resume", () => {
     expect(outcome.invitation.defaultRelayOn).toBe(true);
   });
 
-  test("an invitation stored with a stun entry joining urls with commas resumes with those urls", async () => {
+  /** Store an invitation whose own relay and token name `commaStun` as their
+   * one stun entry, as a build before the split wrote it. */
+  async function storeWithStunEntry(commaStun: string): Promise<void> {
     const ownRelay = {
       turn: ["turns:relay.example.org:443?transport=tcp"],
       stun: ["stun:a.org:3478"],
@@ -208,8 +210,6 @@ describe("the invitation kept for a resume", () => {
       deepLink: string;
       ownRelay: { stun: Array<string> };
     };
-    const commaStun = "stun:a.org:3478,b.org,https://c.org";
-    const split = ["stun:a.org:3478", "stun:b.org"];
     const body = Buffer.from(entry.encoded.slice(0, -6), "base64url")
       .toString("utf8")
       .replace("stun:a.org:3478", commaStun);
@@ -222,6 +222,11 @@ describe("the invitation kept for a resume", () => {
     entry.encoded = encoded;
     entry.ownRelay.stun = [commaStun];
     storage.setItem(STORAGE_KEY, JSON.stringify(entry));
+  }
+
+  test("an invitation stored with a stun entry joining urls with commas resumes with those urls", async () => {
+    await storeWithStunEntry("stun:a.org:3478,b.org");
+    const split = ["stun:a.org:3478", "stun:b.org"];
 
     const pending = await readPendingInvitation(new Date());
     expect(pending?.invitation.ownRelay?.stun).toEqual(split);
@@ -229,6 +234,19 @@ describe("the invitation kept for a resume", () => {
       relay: { stun: split },
     });
   });
+
+  test.each([
+    ["a url that is not valid", "stun:a.org:3478,b.org,https://c.org"],
+    ["an empty part", "stun:a.org:3478,"],
+  ])(
+    "an invitation stored with a stun entry joining %s is not offered and is removed",
+    async (_, commaStun) => {
+      await storeWithStunEntry(commaStun);
+
+      expect(await readPendingInvitation(new Date())).toBeUndefined();
+      expect(storage.getItem(STORAGE_KEY)).toBeNull();
+    },
+  );
 
   test("an invitation minted with no relay keeps none, and the switch off", async () => {
     writePendingInvitation(await mint(), context);

@@ -8,7 +8,7 @@ import {
   messageWithOperatorText,
   OperatorConfigError,
   operatorSuppliedText,
-  parseStoredExchangeSpec,
+  parseExchangeSpec,
   PLACEHOLDER_SSH_USERNAME,
   redactAndRenderOperatorSuppliedText,
   snakeizeKey,
@@ -55,7 +55,6 @@ import {
   describeConfigSchemaError,
   loadConfigKeyStore,
   readConfigDocument,
-  warnOfRelayUrlsLeftOut,
   type ConfigDocumentFailure,
 } from "./loaders";
 import { errnoClause } from "./persist";
@@ -124,8 +123,8 @@ const INJECTED_AUTH_FORMS: ReadonlySet<string> = new Set(
  * the operator see why their setting did nothing. Operator-policy fields (e.g. `token_max_age_days`) are NOT
  * touched -- they pass through to schema validation, which is the authority on
  * which policy fields are valid (and, being strict, rejects an unrecognized one).
- * Runs on the raw config before `parseStoredExchangeSpec` (which applies
- * `camelizeKeys` then Zod), so it matches both the snake_case and camelCase spelling of each
+ * Runs on the raw config before `parseExchangeSpec` (which applies `camelizeKeys`
+ * then Zod), so it matches both the snake_case and camelCase spelling of each
  * injected field.
  *
  * @internal exported for testing
@@ -359,16 +358,14 @@ function configLoadFailure(err: unknown, configFile: string): unknown {
 }
 
 /**
- * The configuration at `configFile`, read and parsed to its spec as a saved
- * file is, with `stripInjected` applied to a top-level `authentication` block
- * before the schema sees it, and the document as read, less what
- * `stripInjected` removed. Each url the parse leaves out of a comma-joined
- * relay entry is warned of.
+ * The configuration at `configFile`, read and parsed to its spec, with
+ * `stripInjected` applied to a top-level `authentication` block before the
+ * schema sees it, and the document as read, less what `stripInjected`
+ * removed.
  */
 function parseConfigSpec(
   configFile: string,
   stripInjected: (rawAuth: Record<string, unknown>) => void,
-  log: ReturnType<typeof getLogger>,
 ): { document: unknown; spec: ExchangeSpec } {
   const rawConfig = readConfigDocument(configFile, {
     whenMissing: "refuse",
@@ -378,11 +375,7 @@ function parseConfigSpec(
   if (typeof rawAuth === "object" && rawAuth !== null)
     stripInjected(rawAuth as Record<string, unknown>);
   try {
-    const spec = parseStoredExchangeSpec(rawConfig);
-    warnOfRelayUrlsLeftOut(configFile, rawConfig, (message) =>
-      log.warn(message),
-    );
-    return { document: rawConfig, spec };
+    return { document: rawConfig, spec: parseExchangeSpec(rawConfig) };
   } catch (err) {
     // Well-formed YAML that fails schema validation is still invalid caller
     // configuration (exit 64), not a transport failure.
@@ -414,19 +407,15 @@ export interface ConfigAsWritten {
 export function readConfigAsWritten(configFile: string): ConfigAsWritten {
   const injectedAuth: ConfigAsWritten["injectedAuth"] = [];
   try {
-    const { document, spec } = parseConfigSpec(
-      configFile,
-      (rawAuth) => {
-        for (const key of Object.keys(rawAuth)) {
-          if (!INJECTED_AUTH_FORMS.has(key)) continue;
-          const name = snakeizeKey(key);
-          if (!injectedAuth.some((found) => found.key === name))
-            injectedAuth.push({ key: name, value: rawAuth[key] });
-          delete rawAuth[key];
-        }
-      },
-      getLogger("exchange"),
-    );
+    const { document, spec } = parseConfigSpec(configFile, (rawAuth) => {
+      for (const key of Object.keys(rawAuth)) {
+        if (!INJECTED_AUTH_FORMS.has(key)) continue;
+        const name = snakeizeKey(key);
+        if (!injectedAuth.some((found) => found.key === name))
+          injectedAuth.push({ key: name, value: rawAuth[key] });
+        delete rawAuth[key];
+      }
+    });
     return { document, spec, injectedAuth };
   } catch (err) {
     throw configLoadFailure(err, configFile);
@@ -576,17 +565,14 @@ function readExchangeConfig(
   // Warn about and strip the runtime-injected fields from the top-level
   // `authentication` block (their values come only from the key file). Operator-
   // policy fields under the same block are left for schema validation. Runs on
-  // the raw config before parseStoredExchangeSpec applies camelizeKeys + Zod.
-  const parsedSpec = parseConfigSpec(
-    options.configFile,
-    (rawAuth) =>
-      warnAndStripInjectedAuthFields(
-        rawAuth,
-        options.configFile,
-        log,
-        keyStoreKind,
-      ),
-    log,
+  // the raw config before parseExchangeSpec applies camelizeKeys + Zod.
+  const parsedSpec = parseConfigSpec(options.configFile, (rawAuth) =>
+    warnAndStripInjectedAuthFields(
+      rawAuth,
+      options.configFile,
+      log,
+      keyStoreKind,
+    ),
   ).spec;
 
   // Resolve @-file references in the supported credential/opaque fields after

@@ -80,9 +80,7 @@ import {
   parseExchangeSpec,
   parseSensitiveJson,
   parseSensitiveYaml,
-  parseStoredExchangeSpec,
   providerTurnEntryToMint,
-  relayUrlsLeftOut,
   turnServerEntries,
 } from "@alcove/core";
 
@@ -91,6 +89,7 @@ import {
   namedFieldList,
   refusedDocumentFields,
   refusesUnallocatedServerHost,
+  relayUrlRefusalSentences,
 } from "../exchangeDocumentRefusal";
 
 import {
@@ -187,7 +186,7 @@ export class ManagedConfigurationRefusedError extends Error {
  * What a schema refusal tells the operator: which lines of their own file to
  * fix. Only field names are named ({@link refusedDocumentFields}) -- never a Zod
  * issue message, which a built-in Zod code can compose out of the offending
- * value.
+ * value, but core's relay url refusal ({@link relayUrlRefusalSentences}).
  */
 function schemaRefusal(
   error: ZodError,
@@ -212,12 +211,15 @@ function schemaRefusal(
   if (fields.length === 0)
     return new ManagedConfigurationRefusedError(unallocatedServerHostRemedy);
   return new ManagedConfigurationRefusedError(
-    "This file is not a valid Alcove configuration. " +
-      (fields.length === 1 ? "Fix this setting" : "Fix these settings") +
-      " in the file and import it again: " +
-      namedFieldList(fields) +
-      "." +
-      (awaitingServerAddress ? ` ${unallocatedServerHostRemedy}` : ""),
+    [
+      "This file is not a valid Alcove configuration. " +
+        (fields.length === 1 ? "Fix this setting" : "Fix these settings") +
+        " in the file and import it again: " +
+        namedFieldList(fields) +
+        ".",
+      ...relayUrlRefusalSentences(error),
+      ...(awaitingServerAddress ? [unallocatedServerHostRemedy] : []),
+    ].join(" "),
   );
 }
 
@@ -263,14 +265,10 @@ function connectionNotHeldRefusal(
  * so a field it refuses is a line they can fix. The backup artifact's schema
  * failures keep the {@link ZodError} they raise -- that file is written by this
  * app, and a refusal there is a version difference rather than a typo.
- *
- * `saved` reads `raw` as the saved file the operator chose, leaving out a url
- * that is not valid from a relay entry joining several with commas
- * ({@link relayUrlsLeftOut}); otherwise such an entry is refused.
  */
-function importedDocument(raw: unknown, saved = false): ExchangeSpec {
+function importedDocument(raw: unknown): ExchangeSpec {
   try {
-    return saved ? parseStoredExchangeSpec(raw) : parseExchangeSpec(raw);
+    return parseExchangeSpec(raw);
   } catch (error) {
     if (error instanceof ZodError) throw schemaRefusal(error, raw);
     throw error;
@@ -565,15 +563,10 @@ export function refuseDocumentNotHeld(
  * The record fields a command-line `alcove.yaml` supplies: parsed, and refused
  * where this app cannot hold it. Holds no secret; one is added only from a key
  * file read on its own terms ({@link readManagedCommandLineKeyFile}).
- * `relayUrlsLeftOut` names each relay url the read left out, as
- * `<setting>: <why>`, by position and never by its text.
  */
-function commandLineExchange(source: string): {
-  fields: NewManagedExchange;
-  relayUrlsLeftOut: Array<string>;
-} {
+function commandLineExchange(source: string): { fields: NewManagedExchange } {
   const raw = parseSensitiveYaml(source, "command-line exchange configuration");
-  const document = importedDocument(raw, true);
+  const document = importedDocument(raw);
   const connection = importedConnection(document, raw, "command line");
   const side = importedSide(connection);
   const tokenMaxAgeDays = importedTokenMaxAgeDays(document);
@@ -590,9 +583,6 @@ function commandLineExchange(source: string): {
       ...(relayRegistrar !== undefined ? { relayRegistrar } : {}),
       ...(ownRelay !== undefined ? { ownRelay } : {}),
     },
-    relayUrlsLeftOut: relayUrlsLeftOut(raw).map(
-      ({ setting, refusal }) => `${setting}: ${refusal}`,
-    ),
   };
 }
 
@@ -615,25 +605,7 @@ function commandLineExchange(source: string): {
 export function readManagedCommandLineConfiguration(
   source: string,
 ): ManagedExchangeRecord {
-  return readManagedCommandLineConfigurationImport(source).record;
-}
-
-/** A command-line configuration read into a record
- * ({@link readManagedCommandLineConfiguration}). */
-export interface ManagedCommandLineConfigurationRead {
-  record: ManagedExchangeRecord;
-  /** Each relay url the read left out, as `<setting>: <why>`, naming the url
-   * by position and never by its text; empty where it left out none. */
-  relayUrlsLeftOut: Array<string>;
-}
-
-/** {@link readManagedCommandLineConfiguration}, also returning the relay urls
- * it left out, so the import can name them. Throws what that function
- * throws. */
-export function readManagedCommandLineConfigurationImport(
-  source: string,
-): ManagedCommandLineConfigurationRead {
-  const { fields, relayUrlsLeftOut: leftOut } = commandLineExchange(source);
+  const { fields } = commandLineExchange(source);
   if (fields.relayRegistrar !== undefined)
     throw new ManagedConfigurationRefusedError(
       "This configuration registers its relay key at a relay registrar " +
@@ -642,10 +614,7 @@ export function readManagedCommandLineConfigurationImport(
         "the exchange here, or remove connection.relay_registrar and " +
         "connection.turn and import it again.",
     );
-  return {
-    record: buildManagedExchangeRecord(fields),
-    relayUrlsLeftOut: leftOut,
-  };
+  return buildManagedExchangeRecord(fields);
 }
 
 /** The browser signing identity the operator chose for a command-line pair
@@ -1074,24 +1043,20 @@ export interface ManagedCommandLinePairRead {
    * the migrated file names them and in schema order; empty where it holds
    * none. Never a value. */
   unreadKeyFileFields: Array<string>;
-  /** As {@link ManagedCommandLineConfigurationRead.relayUrlsLeftOut}. */
-  relayUrlsLeftOut: Array<string>;
 }
 
 /** {@link readManagedCommandLinePair}, also returning the key-file fields it
- * did not read and the relay urls it left out, so the import can name them.
- * An SFTP pair this browser can run ({@link refusePairSftpNotRun}) runs with
- * `sftp`'s relay and side ({@link pairSftpFields}). Throws what that function
- * throws, and {@link ManagedImportSftpRelayNeededError} on sftp with no
- * `sftp`. */
+ * did not read, so the import can name them. An SFTP pair this browser can
+ * run ({@link refusePairSftpNotRun}) runs with `sftp`'s relay and side
+ * ({@link pairSftpFields}). Throws what that function throws, and
+ * {@link ManagedImportSftpRelayNeededError} on sftp with no `sftp`. */
 export function readManagedCommandLinePairImport(
   configurationSource: string,
   keySource: string,
   signer?: ManagedPairSigner,
   sftp?: ManagedPairSftpAnswer,
 ): ManagedCommandLinePairRead {
-  const { fields, relayUrlsLeftOut: leftOut } =
-    commandLineExchange(configurationSource);
+  const { fields } = commandLineExchange(configurationSource);
   const channel = channelThisAppDoesNotRun(fields.exchangeFile);
   if (fields.exchangeFile.connection.channel === "sftp")
     refusePairSftpNotRun(fields.exchangeFile.connection);
@@ -1138,9 +1103,5 @@ export function readManagedCommandLinePairImport(
         : {}),
     }),
   );
-  return {
-    record,
-    unreadKeyFileFields: unreadFieldNames,
-    relayUrlsLeftOut: leftOut,
-  };
+  return { record, unreadKeyFileFields: unreadFieldNames };
 }

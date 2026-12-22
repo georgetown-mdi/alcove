@@ -1,9 +1,5 @@
 import type { LinkageTerms } from "@alcove/core";
-import {
-  parseStoredExchangeSpec,
-  snakeizeKey,
-  snakeizeKeys,
-} from "@alcove/core";
+import { parseExchangeSpec, snakeizeKey, snakeizeKeys } from "@alcove/core";
 
 import { parseSensitiveYaml } from "../sensitiveFile";
 
@@ -132,7 +128,7 @@ function termsUpdateDocument(
 
 function termsUpdateLoadError(configPath: string, serialized: string): unknown {
   try {
-    parseStoredExchangeSpec(
+    parseExchangeSpec(
       parseSensitiveYaml(serialized, configFileLabel(configPath)),
     );
     return undefined;

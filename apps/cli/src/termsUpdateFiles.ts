@@ -12,7 +12,8 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  parseStoredExchangeSpec,
+  parseExchangeSpec,
+  safeParseConnectionRelayUrls,
   UsageError,
 } from "@alcove/core";
 import type { ExchangeSpec } from "@alcove/core";
@@ -21,7 +22,6 @@ import {
   describeConfigSchemaError,
   loadConfigLinkageSource,
   readConfigDocument,
-  warnOfRelayUrlsLeftOut,
   type ConfigLinkageSource,
 } from "./config";
 import { writeFileOwnerOnly } from "./fileUtils";
@@ -59,7 +59,9 @@ const ESTABLISHED_PARTNERSHIP_REMEDY =
 /**
  * The linkage terms, metadata, and standardization of the partnership's
  * configuration at `configPath`, read as an invitation minted from it reads
- * them (`loadConfigLinkageSource`).
+ * them (`loadConfigLinkageSource`). On a `webrtc` connection the relay url
+ * lists are read too, and refused as a run refuses them; another channel's
+ * block is not read for them, as a run does not.
  *
  * @throws {UsageError} where no file is there or it does not load.
  */
@@ -73,10 +75,30 @@ export function readPartnershipTermsSource(
       configPath,
       "." + ESTABLISHED_PARTNERSHIP_REMEDY,
     );
-  warnOfRelayUrlsLeftOut(
-    configPath,
-    readConfigDocument(configPath, { whenMissing: "refuse" }),
+  const raw = readConfigDocument(configPath, { whenMissing: "refuse" });
+  const connection =
+    raw !== null && typeof raw === "object"
+      ? (raw as Record<string, unknown>)["connection"]
+      : undefined;
+  const relayUrls = safeParseConnectionRelayUrls(
+    connection !== null &&
+      typeof connection === "object" &&
+      !Array.isArray(connection) &&
+      (connection as Record<string, unknown>)["channel"] === "webrtc"
+      ? connection
+      : {},
   );
+  if (!relayUrls.success)
+    throw refusalAbout(
+      "config file ",
+      configPath,
+      ` could not be loaded: ${describeConfigSchemaError({
+        issues: relayUrls.error.issues.map((issue) => ({
+          ...issue,
+          path: ["connection", ...issue.path],
+        })),
+      })}. Fix it and run the command again.`,
+    );
   return source;
 }
 
@@ -109,9 +131,7 @@ export function readPartnershipConfig(configPath: string): ExchangeSpec {
     messageWithOperatorText`config file ${operatorSuppliedText(configPath)}`,
   );
   try {
-    const spec = parseStoredExchangeSpec(parsed);
-    warnOfRelayUrlsLeftOut(configPath, parsed);
-    return spec;
+    return parseExchangeSpec(parsed);
   } catch (err) {
     throw refusalAbout(
       "config file ",

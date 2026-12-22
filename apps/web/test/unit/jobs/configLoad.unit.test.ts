@@ -469,9 +469,33 @@ describe("a webrtc configuration", () => {
     expect(document?.linkageTerms.identity).toBe("County Health");
   });
 
-  test("opens a relay entry joining urls with commas, warning of each url it leaves out", async () => {
+  test("opens a relay entry joining urls with commas as those urls", () => {
     const connection = webrtcDocument().connection as Record<string, unknown>;
-    const response = loadDocument(
+    const { document } = loadDocument(
+      webrtcDocument({
+        connection: {
+          ...connection,
+          stun: ["stun:a.example.org:3478,b.example.org"],
+          turn: [
+            {
+              url: "turn:turn.example.org:3478,turn2.example.org",
+              username: "relay-user",
+              credential: "@/run/secrets/turn-credential",
+            },
+          ],
+          allowed_relays: ["turn.example.org", "turn2.example.org"],
+        },
+      }),
+    );
+    expect(document?.relayTurnUrls).toEqual([
+      "turn:turn.example.org:3478",
+      "turn:turn2.example.org",
+    ]);
+  });
+
+  test("refuses a relay entry joining a url that is not valid, naming the setting, the url's position, the reason and the fix, never its text", () => {
+    const connection = webrtcDocument().connection as Record<string, unknown>;
+    const message = refusal(
       webrtcDocument({
         connection: {
           ...connection,
@@ -479,27 +503,36 @@ describe("a webrtc configuration", () => {
         },
       }),
     );
-    const leftOut =
-      "connection.stun: the 2nd stun url in the 1st entry must begin with " +
-      "stun: or stuns:, for example stun:stun.example.org:3478";
-    expect(response.relayUrlsLeftOut).toEqual([leftOut]);
-    expect(JSON.stringify(response)).not.toContain("SECRETHOST");
-    const answer = await fetchMountedConfiguration(() =>
-      Promise.resolve(
-        new Response(JSON.stringify(response), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      ),
+    expect(message).toBe(
+      "The alcove.yaml in your working folder is not a valid Alcove " +
+        "configuration. Fix this setting in the file, then open it again: " +
+        "connection.stun[0]. In connection.stun[0], the 2nd stun url in the " +
+        "1st entry must begin with stun: or stuns:, for example " +
+        "stun:stun.example.org:3478.",
     );
-    const { state } = mountedConfigurationRead(answer);
-    expect(mountedConfigurationNotices(state).warnings).toContainEqual(
-      expect.stringContaining(
-        `so it leaves it out and uses the other urls of the same entry: ${leftOut}.`,
-      ),
+    expect(message).not.toContain("SECRETHOST");
+  });
+
+  test("refuses an empty part and a url past the eighth of the invitation relay, naming each", () => {
+    const connection = webrtcDocument().connection as Record<string, unknown>;
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    const message = refusal(
+      webrtcDocument({
+        connection: {
+          ...connection,
+          stun: ["stun:a.example.org,"],
+          invitation_relay: { stun: [`stun:${nine}`] },
+        },
+      }),
     );
-    expect(loadDocument(webrtcDocument())).not.toHaveProperty(
-      "relayUrlsLeftOut",
+    expect(message).toContain(
+      "In connection.stun[0], the 2nd stun url in the 1st entry is empty; " +
+        "remove the extra comma.",
+    );
+    expect(message).toContain(
+      "In connection.invitation_relay.stun[0], the 9th stun url, in the 1st " +
+        "entry, is more than the 8 the list may hold; remove a url from the " +
+        "list.",
     );
   });
 

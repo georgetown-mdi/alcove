@@ -1137,3 +1137,44 @@ describe("a webrtc acceptor's saved exchange taking an opened invitation", () =>
     );
   });
 });
+
+describe("the diagnostic read of a record whose relay url is refused", () => {
+  test("lists it as unreadable, with the url's kind, never its text", async () => {
+    const record = await createRunnable();
+    const readable = await createRunnable();
+    const stored = storedRecord(record.id) as Record<string, unknown>;
+    stored.ownRelay = {
+      turn: [],
+      stun: ["stun:a.example.org,ftp:SECRET.example.org"],
+    };
+
+    const entries = await listManagedExchangesDiagnostic();
+
+    expect(entries).toContainEqual({
+      kind: "unreadable",
+      id: record.id,
+      backedUp: false,
+      relayUrlRefusal: { kind: "stun" },
+    });
+    expect(entries).toContainEqual(
+      expect.objectContaining({
+        kind: "readable",
+        essentials: expect.objectContaining({ id: readable.id }),
+      }),
+    );
+    expect(JSON.stringify(entries)).not.toContain("SECRET");
+  });
+
+  test("names no relay url for a record unreadable for another reason", async () => {
+    const record = await createRunnable();
+    (storedRecord(record.id) as Record<string, unknown>).label = 7;
+
+    const [entry] = await listManagedExchangesDiagnostic();
+
+    expect(entry).toEqual({
+      kind: "unreadable",
+      id: record.id,
+      backedUp: false,
+    });
+  });
+});

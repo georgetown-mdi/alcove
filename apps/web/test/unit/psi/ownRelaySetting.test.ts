@@ -5,7 +5,6 @@ import { deriveRelayExchangeId, generateSharedSecret } from "@alcove/core";
 import {
   MAX_RELAY_URLS,
   OwnRelaySchema,
-  StoredOwnRelaySchema,
   ownRelayForInvitation,
   ownRelayRead,
   parseRelayUrlLines,
@@ -60,26 +59,39 @@ describe("an exchange's own relay", () => {
       stun: ["stun:a.org:3478", "stun:b.org"],
     };
     expect(OwnRelaySchema.parse(relay)).toEqual(split);
-    expect(StoredOwnRelaySchema.parse(relay)).toEqual(split);
   });
 
-  test("a stored relay leaves out a url of a joined entry that is not valid, and a new one is refused", () => {
-    const relay = { turn: [], stun: ["stun:a.org:3478,ftp:b.org"] };
-    expect(StoredOwnRelaySchema.parse(relay)).toEqual({
+  test("refuses a joined entry with a url that is not valid, naming the url by position", () => {
+    const relay = { turn: [], stun: ["stun:a.org:3478,ftp:SECRET.org"] };
+    const result = OwnRelaySchema.safeParse(relay);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      "the 2nd stun url in the 1st entry must begin with stun: or stuns:, " +
+        "for example stun:stun.example.org:3478",
+    ]);
+    expect(JSON.stringify(result.error?.issues)).not.toContain("SECRET");
+  });
+
+  test("refuses an empty part of a joined entry", () => {
+    const result = OwnRelaySchema.safeParse({
       turn: [],
-      stun: ["stun:a.org:3478"],
+      stun: ["stun:a.org,"],
     });
-    expect(OwnRelaySchema.safeParse(relay).success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      "the 2nd stun url in the 1st entry is empty; remove the extra comma",
+    ]);
   });
 
-  test("a stored relay keeps the first eight urls of an entry joining more, and a new one is refused", () => {
+  test("refuses an entry joining more urls than a list holds, naming the first past it", () => {
     const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
-    const relay = { turn: [], stun: [`stun:${nine}`] };
-    expect(StoredOwnRelaySchema.parse(relay)).toEqual({
+    const result = OwnRelaySchema.safeParse({
       turn: [],
-      stun: Array.from({ length: 8 }, (_, i) => `stun:h${i}.org`),
+      stun: [`stun:${nine}`],
     });
-    expect(OwnRelaySchema.safeParse(relay).success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      `the ${MAX_RELAY_URLS + 1}th stun url, in the 1st entry, is more than ` +
+        `the ${MAX_RELAY_URLS} the list may hold; remove a url from the list`,
+    ]);
   });
 
   test("reads as none where it is absent", () => {

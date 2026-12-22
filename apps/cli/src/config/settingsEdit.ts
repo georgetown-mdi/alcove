@@ -7,8 +7,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  getLogger,
-  parseStoredExchangeSpec,
+  parseExchangeSpec,
   snakeizeKey,
   UsageError,
 } from "@alcove/core";
@@ -24,11 +23,7 @@ import {
   type NonPortableSavedPath,
   type SavedPathProblem,
 } from "./configFilePaths";
-import {
-  describeConfigSchemaError,
-  readConfigDocument,
-  warnOfRelayUrlsLeftOut,
-} from "./loaders";
+import { describeConfigSchemaError, readConfigDocument } from "./loaders";
 import {
   configFileLabel,
   configFileRefusal,
@@ -184,7 +179,7 @@ function changedTermsBlocks(
   }
   let candidate: ExchangeSpec;
   try {
-    candidate = parseStoredExchangeSpec(merged);
+    candidate = parseExchangeSpec(merged);
   } catch {
     return given;
   }
@@ -260,9 +255,6 @@ export function persistOwnSettings(
     raw,
     "does not load",
     "Fix it in the file, then run the command again.",
-  );
-  warnOfRelayUrlsLeftOut(configPath, raw, (message) =>
-    getLogger("config").warn(message),
   );
   const edits = editsFor(loaded);
   const changedBlocks = changedTermsBlocks(raw, loaded, blocks);
@@ -346,7 +338,7 @@ function loadOrRefuse(
   remedy: string,
 ): ExchangeSpec {
   try {
-    return parseStoredExchangeSpec(raw);
+    return parseExchangeSpec(raw);
   } catch (err) {
     throw configFileRefusal(
       configPath,

@@ -20,9 +20,7 @@ import {
   ManagedConfigurationRefusedError,
   ManagedImportSigningIdentityNeededError,
   readManagedCommandLineConfiguration,
-  readManagedCommandLineConfigurationImport,
   readManagedCommandLinePair,
-  readManagedCommandLinePairImport,
 } from "@psi/managed/managedCommandLineImport";
 import {
   applyManagedExchangeLocalEdits,
@@ -1448,39 +1446,51 @@ describe("a relay entry joining urls with commas", () => {
     });
   }
 
-  test("is held as one url per entry, naming nothing left out", () => {
-    const read = readManagedCommandLineConfigurationImport(
+  test("is held as one url per entry", () => {
+    const record = readManagedCommandLineConfiguration(
       stunConfigText(["stun:a.example.org:3478,b.example.org:3479"]),
     );
 
-    expect(read.record.exchangeFile.connection).toMatchObject({
+    expect(record.exchangeFile.connection).toMatchObject({
       invitationRelay: {
         stun: ["stun:a.example.org:3478", "stun:b.example.org:3479"],
       },
     });
-    expect(read.relayUrlsLeftOut).toEqual([]);
   });
 
-  test("leaves out a url that is not valid and names it by position, never its text", () => {
+  test("is refused for a url that is not valid, naming the setting, the url's position, the reason and the fix, never its text", () => {
     const source = stunConfigText([
       "stun:a.example.org:3478,https://secret-host.example",
     ]);
-    const read = readManagedCommandLineConfigurationImport(source);
+    const message = refusal(source);
 
-    expect(read.record.exchangeFile.connection).toMatchObject({
-      invitationRelay: { stun: ["stun:a.example.org:3478"] },
-    });
-    expect(read.relayUrlsLeftOut).toHaveLength(1);
-    expect(read.relayUrlsLeftOut[0]).toMatch(
-      /^connection\.invitation_relay\.stun: the 2nd stun url in the 1st entry /,
+    expect(message).toBe(
+      "This file is not a valid Alcove configuration. Fix this setting in " +
+        "the file and import it again: connection.invitation_relay.stun[0]. " +
+        "In connection.invitation_relay.stun[0], the 2nd stun url in the 1st " +
+        "entry must begin with stun: or stuns:, for example " +
+        "stun:stun.example.org:3478.",
     );
-    expect(read.relayUrlsLeftOut[0]).not.toContain("secret-host");
-
-    const pair = readManagedCommandLinePairImport(source, keyText());
-    expect(pair.relayUrlsLeftOut).toEqual(read.relayUrlsLeftOut);
+    expect(message).not.toContain("secret-host");
+    expect(() => readManagedCommandLinePair(source, keyText())).toThrow(
+      message,
+    );
   });
 
-  test("is refused when it leaves no valid url", () => {
+  test("is refused for an empty part, and for a url past the eighth", () => {
+    expect(refusal(stunConfigText(["stun:a.example.org,"]))).toContain(
+      "In connection.invitation_relay.stun[0], the 2nd stun url in the 1st " +
+        "entry is empty; remove the extra comma.",
+    );
+    const nine = Array.from({ length: 9 }, (_, i) => `h${i}.org`).join(",");
+    expect(refusal(stunConfigText([`stun:${nine}`]))).toContain(
+      "In connection.invitation_relay.stun[0], the 9th stun url, in the 1st " +
+        "entry, is more than the 8 the list may hold; remove a url from the " +
+        "list.",
+    );
+  });
+
+  test("is refused when it names no valid url", () => {
     expect(
       refusal(stunConfigText(["https://a.example,https://b.example"])),
     ).toContain("invitation_relay.stun");

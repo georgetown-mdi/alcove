@@ -32,7 +32,7 @@ import {
   MAX_FOLDER_NAME_LENGTH,
   isBareFolderName,
   lastPathSegment,
-  safeParseStoredConnectionConfigAwaitingAddress,
+  safeParseConnectionConfigAwaitingAddress,
   sftpRelayUrlRefusal,
 } from "@alcove/core";
 import type {
@@ -433,7 +433,7 @@ function endpointFieldsComplete(block: Record<string, unknown>): boolean {
     return false;
   return (
     placeholders.length === 0 ||
-    safeParseStoredConnectionConfigAwaitingAddress(block).success
+    safeParseConnectionConfigAwaitingAddress(block).success
   );
 }
 

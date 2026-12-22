@@ -92,9 +92,8 @@ export type MountedConfigurationState =
    * read, and a signed run is withheld while `signingPaths` names any
    * ({@link unconvertedSigningWithheldReason}). `relayEnrollment` is a file
    * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}).
-   * `relayUrlsLeftOut` names the relay urls the open left out
-   * ({@link relayUrlsLeftOutNotice}). `keyFileFault` is why the `.alcove.key`
-   * beside the file would refuse its run ({@link keyFileNotice}), and `newInvitation` the operator's choice to
+   * `keyFileFault` is why the `.alcove.key` beside the file would refuse its
+   * run ({@link keyFileNotice}), and `newInvitation` the operator's choice to
    * create a new invitation from the file's settings instead
    * ({@link withNewInvitation}). `partnerFingerprint` is the file's
    * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}).
@@ -117,7 +116,6 @@ export type MountedConfigurationState =
       folderPaths?: Array<string>;
       converted?: true;
       relayEnrollment?: true;
-      relayUrlsLeftOut?: Array<string>;
       keyFileFault?: "absent" | "invalid" | "newer";
       newInvitation?: true;
       runsInPlace?: true;
@@ -1185,25 +1183,6 @@ export function inlineCredentialNotice(
   );
 }
 
-/** The notice for the relay urls the open left out of comma-joined entries,
- * each as `<setting>: <why>`, or `undefined` where it left none out. It says
- * the run cannot use each url, not that it is not valid: a url may be left out
- * only for being past the eighth an entry may hold. */
-export function relayUrlsLeftOutNotice(
-  leftOut: ReadonlyArray<string>,
-): string | undefined {
-  if (leftOut.length === 0) return undefined;
-  return (
-    `alcove.yaml lists ${leftOut.length === 1 ? "a relay url" : "relay urls"} ` +
-    `the run cannot use, so it leaves ${leftOut.length === 1 ? "it" : "them"} ` +
-    "out and uses the other urls of the same entry: " +
-    leftOut.map((each) => sanitizeForDisplay(each)).join("; ") +
-    ". Correct or remove " +
-    (leftOut.length === 1 ? "it" : "them") +
-    " in the file."
-  );
-}
-
 /** The step that fixes an opened alcove.yaml whose SFTP credential names one
  * of the console's own files, which ends the load's warning. */
 export const OPENED_SFTP_CREDENTIAL_CONSOLE_FILE_STEP =
@@ -1319,7 +1298,6 @@ export function mountedConfigurationNotices(
       consoleOwnedCredentialNotice(state.consoleOwnedCredentials ?? []),
       credentialWarningNotice(state.warnings),
       inlineCredentialNotice(state.inlineCredentials ?? []),
-      relayUrlsLeftOutNotice(state.relayUrlsLeftOut ?? []),
       state.relayEnrollment === true
         ? RELAY_ENROLLMENT_NOTICE
         : state.relayCredentialMinted === true
@@ -1424,9 +1402,6 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             : {}),
           ...(answer.relayRegistrarNamed === true
             ? { relayEnrollment: true as const }
-            : {}),
-          ...(answer.relayUrlsLeftOut !== undefined
-            ? { relayUrlsLeftOut: answer.relayUrlsLeftOut }
             : {}),
           ...(answer.keyFileFault !== undefined
             ? { keyFileFault: answer.keyFileFault }

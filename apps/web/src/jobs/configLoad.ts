@@ -54,8 +54,7 @@ import {
   getDefaultLinkageTerms,
   parseExchangeSpec,
   parseSensitiveYaml,
-  relayUrlsLeftOut,
-  safeParseStoredExchangeSpec,
+  safeParseExchangeSpec,
   selectRunRelay,
   snakeizeKey,
 } from "@alcove/core";
@@ -64,6 +63,7 @@ import {
   namedFieldList,
   refusedDocumentFields,
   refusesUnallocatedServerHost,
+  relayUrlRefusalSentences,
 } from "@psi/exchangeDocumentRefusal";
 
 import {
@@ -188,10 +188,6 @@ export interface LoadedConfigurationResponse {
   folderPathSettings?: Array<string>;
   /** The block's own settings are not sent ({@link namesRelayRegistrar}). */
   relayRegistrarNamed?: true;
-  /** Each url of a comma-joined relay entry the read left out, as
-   * `<setting>: <why>`, naming the url by position and never by its text
-   * (core's `relayUrlsLeftOut`). Absent where there are none. */
-  relayUrlsLeftOut?: Array<string>;
   /** The identity file a configuration run in place signs with, as the
    * file spells it ({@link inPlaceSigningIdentityFile}). Absent where the file
    * names none, and for any other configuration. */
@@ -554,11 +550,9 @@ function parsedYaml(source: string): unknown {
  * a setting it rejects is a line they can fix. The non-throwing parse is what
  * puts a file too deeply nested for the case conversion into the same refusal
  * as a schema violation rather than past this handler: its bound is reported at
- * the document root, which names no line to fix. It reads the file as the
- * CLI's load does, leaving out a url of a comma-joined relay entry that is not
- * valid ({@link openedConfiguration} names each). */
+ * the document root, which names no line to fix. */
 function parsedDocument(raw: unknown): ExchangeSpec {
-  const parsed = safeParseStoredExchangeSpec(raw);
+  const parsed = safeParseExchangeSpec(raw);
   if (parsed.success) return parsed.data;
   const fields = refusedDocumentFields(parsed.error, raw);
   const awaitingServerAddress = refusesUnallocatedServerHost(parsed.error);
@@ -568,17 +562,22 @@ function parsedDocument(raw: unknown): ExchangeSpec {
     "alcove invite with this configuration first, then open it again.";
   if (fields.length === 0 && awaitingServerAddress)
     throw new ConfigurationLoadRefusedError(unallocatedServerHostRemedy);
+  if (fields.length === 0)
+    throw new ConfigurationLoadRefusedError(
+      "The alcove.yaml in your working folder is not an Alcove exchange " +
+        "configuration. Check the file, then open it again.",
+    );
   throw new ConfigurationLoadRefusedError(
-    fields.length === 0
-      ? "The alcove.yaml in your working folder is not an Alcove exchange " +
-          "configuration. Check the file, then open it again."
-      : "The alcove.yaml in your working folder is not a valid Alcove " +
-          "configuration. " +
-          (fields.length === 1 ? "Fix this setting" : "Fix these settings") +
-          " in the file, then open it again: " +
-          namedFieldList(fields) +
-          "." +
-          (awaitingServerAddress ? ` ${unallocatedServerHostRemedy}` : ""),
+    [
+      "The alcove.yaml in your working folder is not a valid Alcove " +
+        "configuration. " +
+        (fields.length === 1 ? "Fix this setting" : "Fix these settings") +
+        " in the file, then open it again: " +
+        namedFieldList(fields) +
+        ".",
+      ...relayUrlRefusalSentences(parsed.error),
+      ...(awaitingServerAddress ? [unallocatedServerHostRemedy] : []),
+    ].join(" "),
   );
 }
 
@@ -948,27 +947,18 @@ export function disclosedDocument(
  *   the console can open.
  */
 export function mountedConfigurationDocument(source: string): ExchangeSpec {
-  return openedConfiguration(source).document;
+  return openedConfiguration(source);
 }
 
-/** The document {@link mountedConfigurationDocument} reads, with each url
- * the read left out of a comma-joined relay entry. */
-function openedConfiguration(source: string): {
-  document: ExchangeSpec;
-  relayUrlsLeftOut: Array<string>;
-} {
+/** The document {@link mountedConfigurationDocument} reads. */
+function openedConfiguration(source: string): ExchangeSpec {
   const raw = parsedYaml(source);
   const document = parsedDocument(raw);
   openedChannel(document);
   assertNoStatedSecret(document);
   assertRecordsSurvive(document);
   assertHeldSettingsSurvive(document);
-  return {
-    document,
-    relayUrlsLeftOut: relayUrlsLeftOut(raw).map(
-      ({ setting, refusal }) => `${setting}: ${refusal}`,
-    ),
-  };
+  return document;
 }
 
 /**
@@ -986,10 +976,7 @@ export function readMountedConfiguration(
 }
 
 /** The response body stating an opened document. */
-function responseFor({
-  document,
-  relayUrlsLeftOut: leftOut,
-}: ReturnType<typeof openedConfiguration>): LoadedConfigurationResponse {
+function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
   return {
     configured: true,
     present: true,
@@ -1001,7 +988,6 @@ function responseFor({
     ...(namesRelayRegistrar(document)
       ? { relayRegistrarNamed: true as const }
       : {}),
-    ...(leftOut.length > 0 ? { relayUrlsLeftOut: leftOut } : {}),
   };
 }
 
@@ -1053,8 +1039,7 @@ export function openMountedConfiguration(
       },
       opened: undefined,
     };
-  const opened = openedConfiguration(source);
-  const { document } = opened;
+  const document = openedConfiguration(source);
   const { channel } = document.connection;
   const keyFileFault =
     isJobChannel(channel) || runsInPlace(channel)
@@ -1070,7 +1055,7 @@ export function openMountedConfiguration(
   const credentials = credentialFieldFindings(document, dataRoot, secretsDir);
   return {
     response: {
-      ...responseFor(opened),
+      ...responseFor(document),
       warnings: credentials.inWorkingFolder,
       ...(credentials.inline.length > 0
         ? { inlineCredentials: credentials.inline }
