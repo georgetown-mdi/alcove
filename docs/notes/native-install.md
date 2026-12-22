@@ -8,7 +8,7 @@ _Status: open. This note designs a native installable Alcove, the full CLI and t
 It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
 The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
 The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
-Item 1 of [The build split](#the-build-split) is built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner. Nothing else is.
+Items 1 and 2 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner, and the Windows tree, assembled with a `node.exe` pinned by SHA-256, zipped as a workflow artifact and run once from the unzipped copy on the runner ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)). Nothing else is.
 See [docs/notes/README.md](README.md)._
 
 ## The request
@@ -133,6 +133,33 @@ Why this route:
 - Every code path runs as it runs in the image: the console's respawn of the CLI with `process.execPath`, the worker file beside the bundle, and prebuild resolution relative to the installed package.
 - Node's own `node.exe` keeps its upstream signature (advisory), so only the launcher, the MSI and possibly the addon need ours.
 - An MSI is the form winget, Intune and Group Policy deploy (advisory), which suits a shop whose IT installs software for its staff.
+
+### How the Windows tree is assembled
+
+`scripts/assemble-native-windows-tree.mjs` (item 2) reads the layout from the `Dockerfile`, so the tree follows the image when the `Dockerfile` changes:
+
+- It runs the builder stage's production install, `npm ci --omit=dev --omit=optional -w packages/core -w apps/cli` at this writing, in a scratch folder holding only the files that stage copies in before its first install. The install then links the same workspaces the image's does, and no workspace the checkout holds besides.
+- It copies every path the runtime stage copies into `/app` from a checkout holding the builds, which stands in for the builder's `/build`.
+- Each link the install leaves in `node_modules`, the workspace links among them, becomes a copy of its target's files as the image ships them.
+- The install adds `--ignore-scripts`. In the image, ssh2's install script tries to compile its optional crypto binding and fails, as `node:26-alpine` has no compiler (advisory); the Windows runner has one, so without the flag the tree would hold a binding the image does not.
+
+How `node.exe` is pinned:
+
+- The image's tag names only the major, `node:26-alpine`, and its digest pins a Linux build. The Windows runtime is pinned on its own: an exact Node 26 release and the SHA-256 of that release's `win-x64/node.exe`, both in `native/windows/node-runtime.json`.
+- The release is `26.15.1`, the one `Dockerfile.fips` pins. Which 26.x release the default image's digest holds was not read for this note, so the two can differ by patch release.
+- The hash was taken from the release's `SHASUMS256.txt` on nodejs.org and matched against a download. The script downloads `node.exe` from nodejs.org and fails on any other hash, and a unit test drives that check against a file with the right hash and one with a wrong one.
+- The version and the hash move together, by hand.
+- Only `node.exe` is downloaded, so the tree holds no copy of the Node.js license, which the release publishes in its archives rather than beside `node.exe`.
+
+`native_package.yaml` builds the CLI and console bundles on Linux, as the `Dockerfile` does, since the console's build scripts set a variable in a form npm's Windows script shell does not run. The job "Assemble the native Windows tree" then runs the production install, builds `alcove.exe`, assembles and zips the tree, unzips it into a folder whose name holds a space, runs `alcove.exe --help` and loads the engine addon with the shipped `node.exe`, and uploads the zip as the artifact `alcove-windows-x64.zip`. No CLI command loads the addon without a partner, so the job loads it directly.
+
+What the image has that the tree leaves out:
+
+- `docker-entrypoint.sh`, whose dispatch `alcove.exe` does.
+- `samba-client` and the rest of the Alpine userland ([doctor probe](#doctor-probe-without-smbclient)).
+- The image's environment settings and its writable folders `/work` and `/run/alcove`, which the console items take over ([What the native install must do itself](#what-the-native-install-must-do-itself)).
+
+The tree ships the image's `NOTICE` files unchanged, the OS-package lists among them, though they describe the images' Linux packages rather than anything in the tree.
 
 ### Set aside
 
@@ -331,7 +358,7 @@ Sizes are estimates of changed lines.
 | # | Item | Size | Depends on |
 | --- | --- | --- | --- |
 | 1 | Build the native launcher: `alcove.exe` in C, the entrypoint's dispatch and heap ceiling, built on `windows-latest`, with a test holding its heap ceiling equal to the image's. Probe: building it on the runner. Built: the source, its build script and its smoke test are in `native/windows/launcher/`, and `native_launcher.yaml` builds it with the runner's Visual Studio C compiler and runs the smoke test against the runner's own `node.exe` and stub bundles, on pull requests that change the launcher or the workflow. Ctrl+C is not driven on the runner | 300-500 | none |
-| 2 | Assemble the native Windows tree: the image's production tree with workspace links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact | 300-600 | 1 |
+| 2 | Assemble the native Windows tree: the image's production tree with workspace links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact. Built: `scripts/assemble-native-windows-tree.mjs` assembles it from the Dockerfile's layout, and the job "Assemble the native Windows tree" in `native_package.yaml` zips it, runs `alcove.exe --help` and loads the engine addon from the unzipped copy, and uploads it as the artifact `alcove-windows-x64.zip`, on pull requests that change the packaging. `node.exe` is pinned by its exact version and SHA-256 in `native/windows/node-runtime.json` ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)) | 300-600 | 1 |
 | 3 | Add the packaged-exchange job: install the zip, `alcove check`, and two-party shared-folder, SFTP and WebRTC exchanges from the installed copy, with the SFTP server and coordination server the job needs; nightly and on packaging changes | 500-900 | 2 |
 | 4 | Apply the ratified product wording, and point `doctor probe` at `doctor mount` on a native install | 150-250 | none |
 | 5 | Build the MSI: per-user default with per-machine option, PATH entry, uninstall; the job installs the MSI silently. Probe: WiX on the runner | 400-700 | 2, 3 |

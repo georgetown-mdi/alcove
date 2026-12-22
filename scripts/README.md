@@ -46,6 +46,9 @@ check off it. Beside them:
   streak, which docs/TESTING.md names;
 - `list-stress-jobs.mjs`, the job list `nightly_core_stress.yaml` runs its
   tiers from;
+- `assemble-native-windows-tree.mjs`, the assembly of the native Windows
+  install's tree from the Dockerfile's layout, the pinned `node.exe` and the
+  launcher, which `native_package.yaml` runs and zips;
 - `pack-broker-core.mjs`, the packer of the core files the signaling broker
   runs, which `broker_core_build.yaml` archives, signs, and publishes;
 - `release-line.mjs`, the newest-release-line decision `release.yaml` reads

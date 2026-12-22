@@ -1,0 +1,131 @@
+name: Native Package
+
+# Assembles the native Windows install's tree and uploads it zipped as the
+# workflow artifact alcove-windows-x64.zip: alcove.exe, the pinned node.exe and
+# the image's /app tree, in the layout docs/notes/native-install.md states.
+# scripts/assemble-native-windows-tree.mjs does the assembly, reading the
+# Dockerfile for what the tree holds.
+#
+# The CLI and console bundles are built on Linux, as the Dockerfile builds
+# them: the console's build scripts set their profile with a variable prefix
+# that cmd, npm's script shell on Windows, does not run. The production
+# install, the launcher build and the zip run on Windows, and the job then
+# unzips the archive and runs the CLI from it through the launcher.
+#
+# Not a required check, as native_launcher.yaml is not, so it runs only on
+# pull requests that change the packaging, and on manual dispatch.
+on:
+  pull_request:
+    branches: [main, staging]
+    paths:
+      - "native/windows/**"
+      - "scripts/assemble-native-windows-tree.mjs"
+      - "Dockerfile"
+      - ".github/workflows/native_package.yaml"
+  workflow_dispatch:
+
+# Cancel a superseded run when a newer commit lands on the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: the jobs only need their own checkout.
+permissions:
+  contents: read
+
+jobs:
+  bundles:
+    name: Build the CLI and console bundles
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Pins Node, installs from the lockfile, and builds @alcove/core and
+      # @alcove/cli-contract.
+      - uses: ./.github/actions/setup
+      - name: Build the CLI
+        run: npm run build -w apps/cli
+      # The Dockerfile's console build: the release version read from the
+      # apps/cli manifest and baked into the client bundle, and an empty value
+      # fails the step rather than building a bundle without it.
+      - name: Build the console
+        run: |
+          VITE_ALCOVE_VERSION="$(node -p "require('./apps/cli/package.json').version ?? ''")"
+          test -n "$VITE_ALCOVE_VERSION"
+          export VITE_ALCOVE_VERSION
+          npm run build:console -w apps/web
+          npm run build:console-server -w apps/web
+      - name: Upload the bundles
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-windows-bundles
+          path: |
+            packages/core/dist
+            packages/cli-contract/dist
+            apps/cli/dist
+            apps/web/dist/console
+            apps/web/dist/console-server
+          retention-days: 1
+          if-no-files-found: error
+
+  tree:
+    name: Assemble the native Windows tree
+    needs: bundles
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Node.js and npm that run the assembly and its production install,
+      # not the runtime the tree ships, which the script downloads.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Download the bundles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-windows-bundles
+          path: ${{ github.workspace }}
+      - name: Build alcove.exe
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File native\windows\launcher\build.ps1
+      - name: Assemble the tree
+        shell: pwsh
+        run: node scripts\assemble-native-windows-tree.mjs "$env:RUNNER_TEMP\alcove-windows-x64" native\windows\launcher\dist\alcove.exe
+      # Windows' own tar.exe, named by path: Git's GNU tar is also on the
+      # runner's PATH and writes no zip.
+      - name: Zip the tree
+        shell: pwsh
+        run: |
+          & "$env:SystemRoot\System32\tar.exe" -a -c -f "$env:RUNNER_TEMP\alcove-windows-x64.zip" -C "$env:RUNNER_TEMP\alcove-windows-x64" alcove.exe node app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # From the unzipped copy, in a folder whose name holds a space. No CLI
+      # command loads the PSI engine's addon without a partner, so the
+      # shipped node.exe loads it from the tree directly.
+      - name: Run the CLI from the unzipped tree
+        shell: pwsh
+        run: |
+          $install = Join-Path $env:RUNNER_TEMP 'Alcove unzipped'
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\alcove-windows-x64.zip" -DestinationPath $install
+          $usage = & (Join-Path $install 'alcove.exe') --help
+          if ($LASTEXITCODE -ne 0) { throw "alcove.exe --help exited with code $LASTEXITCODE." }
+          if (-not (($usage -join "`n").Contains('alcove COMMAND'))) { throw "alcove.exe --help printed no usage: $usage" }
+          $usage | Select-Object -First 2
+          $node = Join-Path $install 'node\node.exe'
+          & $node --version
+          Push-Location (Join-Path $install 'app')
+          & $node -e "require('@openmined/psi.js/psi_native_node.js')().then(() => console.log('The PSI engine addon loaded.'))"
+          if ($LASTEXITCODE -ne 0) { throw "The PSI engine addon did not load from the tree (exit code $LASTEXITCODE)." }
+          Pop-Location
+      # The name a later job installs it by. With archive false the zip is
+      # uploaded as it is, under its own file name.
+      - name: Upload the zipped tree
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/alcove-windows-x64.zip
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
