@@ -6,10 +6,11 @@ title: "Building Core and the CLI Without tsconfig.tsbuildinfo"
 
 _Status: decided and built. This note records the `RollupError` a stale
 `dist/tsconfig.tsbuildinfo` produced, the single condition that flips it, the
-alternatives measured and set aside, and the decision taken: both Rollup
-compiles of `packages/core` and `apps/cli` run non-incremental through a shared
-`tsconfig.rollup.json`. An earlier cache-side decision is recorded as
-superseded. See [docs/notes/README.md](README.md)._
+alternatives measured and set aside, and the decision taken: every compile
+`@rollup/plugin-typescript` runs for `packages/core` and `apps/cli` is
+non-incremental, through that workspace's `tsconfig.rollup.json`. An earlier
+cache-side decision is recorded as superseded. See
+[docs/notes/README.md](README.md)._
 
 ## What was measured
 
@@ -73,18 +74,22 @@ Every compile `@rollup/plugin-typescript` runs is non-incremental, so no
 build-info file is read or written. Each of `packages/core` and `apps/cli` has
 a `tsconfig.rollup.json` that extends its `tsconfig.json` with
 `composite: false`, `incremental: false`, `declaration: false` and
-`declarationMap: false`. Both compiles of a build take it:
+`declarationMap: false`. The compiles that take it:
 
-- `rollup.config.ts` itself, through the `tsconfig` option of `--configPlugin`
-  in the `build` script (and core's `dev` script);
-- the sources, through the `tsconfig` option of the `typescript()` plugin in
-  `rollup.config.ts`.
+- each workspace's sources, through the `tsconfig` option of the `typescript()`
+  plugin in `rollup.config.ts`;
+- `apps/cli`'s `rollup.config.ts`, through the `tsconfig` option of
+  `--configPlugin` in its `build` script.
+
+Node loads `packages/core/rollup.config.ts` with its own TypeScript support, so
+core's config takes no compile. Core's sources compile also sets `noCheck`: the
+build reports no type errors, and `npm run typecheck`, which CI runs, does.
 
 The failure reaches local builds as well as the CI cache: a build-info file
 with no `.rollup.cache/` beside it -- a deleted cache, or a checkout at a new
-path, since the cache's paths are absolute -- broke the config compile. A
+path, since the cache's paths are absolute -- breaks an incremental compile. A
 non-incremental compile has no build-info file to go stale. Measured against
-the real build:
+a build that compiles both the config and the sources through the plugin:
 
 - `incremental: false` alone still fails: with `composite` on, the
   config-plugin compile skips `rollup.config.ts`.

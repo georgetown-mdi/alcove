@@ -32,9 +32,9 @@
     }
   },
   "scripts": {
-    "build": "rollup -c rollup.config.ts --configPlugin \"@rollup/plugin-typescript={tsconfig:'tsconfig.rollup.json'}\"",
+    "build": "rollup -c rollup.config.ts",
     "clean": "rimraf dist",
-    "dev": "rollup -c rollup.config.ts --configPlugin \"@rollup/plugin-typescript={tsconfig:'tsconfig.rollup.json'}\" -w",
+    "dev": "rollup -c rollup.config.ts -w",
     "pretest": "npm run build",
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
