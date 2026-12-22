@@ -716,7 +716,7 @@ async function loadStoredKey(keyStore: KeyStore): Promise<KeyFile | undefined> {
 }
 
 /** Node's codes for a file too large to read into one string. */
-const OVERSIZED_READ_CODES: ReadonlySet<string> = new Set([
+export const OVERSIZED_READ_CODES: ReadonlySet<string> = new Set([
   "ERR_STRING_TOO_LONG",
   "ERR_FS_FILE_TOO_LARGE",
 ]);

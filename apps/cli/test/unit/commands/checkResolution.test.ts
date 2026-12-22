@@ -7,6 +7,7 @@ import YAML from "yaml";
 import { generateSigningIdentity } from "@alcove/core";
 
 import { configurationProblems } from "../../../src/commands/check";
+import { saveKeyFile } from "../../../src/keyFile";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 
 // A relative path into a mount that is slow to answer: resolving it stats it
@@ -38,6 +39,9 @@ let dir: string;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-check-resolve-"));
+  saveKeyFile(path.join(dir, ".alcove.key"), {
+    sharedSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM",
+  });
 });
 
 afterEach(() => {

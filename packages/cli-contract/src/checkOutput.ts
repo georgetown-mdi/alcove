@@ -11,8 +11,9 @@ export const CHECK_OUTPUT_VERSION = 1;
  * (`mountFolder`), give the user this process runs as access to a file or
  * folder (`grantAccess`), run the newer version of Alcove that wrote a file
  * (`updateAlcove`), open outbound access from this host to a host and port
- * (`openOutboundAccess`), or make the signing identity under a name the
- * operator gives (`nameIdentity`).
+ * (`openOutboundAccess`), make the signing identity under a name the
+ * operator gives (`nameIdentity`), or make a new shared secret with the
+ * partner through an invitation (`newInvitation`).
  */
 export const CHECK_REMEDY_KINDS = [
   "changeSetting",
@@ -23,6 +24,7 @@ export const CHECK_REMEDY_KINDS = [
   "updateAlcove",
   "openOutboundAccess",
   "nameIdentity",
+  "newInvitation",
 ] as const;
 
 /** One of {@link CHECK_REMEDY_KINDS}. */
@@ -37,8 +39,8 @@ export type CheckOutboundProtocol = "tcp" | "udp";
  * to run, as its words, the first `alcove`; the `setting` whose value came from
  * the partner; the `folder` to mount, as an absolute path; the `path` of the
  * file or folder to give this process access to; nothing for the newer
- * version of Alcove or for the name; or the `host`, `port` and `protocol` to
- * open outbound access to.
+ * version of Alcove, for the name, or for a new invitation; or the `host`,
+ * `port` and `protocol` to open outbound access to.
  */
 export type CheckRemedy =
   | { kind: "changeSetting"; setting: string }
@@ -53,7 +55,8 @@ export type CheckRemedy =
       port: number;
       protocol: CheckOutboundProtocol;
     }
-  | { kind: "nameIdentity" };
+  | { kind: "nameIdentity" }
+  | { kind: "newInvitation" };
 
 /**
  * Why a setting cannot be used as written, at a path: nothing is at the file
@@ -66,7 +69,10 @@ export type CheckRemedy =
  * (`identityFormatNewer`), it is an older format this version no longer reads
  * (`identityFormatOlder`), its ML-DSA-87 key cannot sign here
  * (`identityKeyUnsupported`), or its certificate is bound to a name other than
- * `linkage_terms.identity` (`identityNameDiffers`).
+ * `linkage_terms.identity` (`identityNameDiffers`). Or the key file does not
+ * hold a key this version reads (`keyMalformed`), a newer version of Alcove
+ * wrote it (`keyFormatNewer`), or its shared secret has expired
+ * (`keyExpired`).
  */
 export const CHECK_PATH_CAUSE_KINDS = [
   "fileMissing",
@@ -80,6 +86,9 @@ export const CHECK_PATH_CAUSE_KINDS = [
   "identityFormatOlder",
   "identityKeyUnsupported",
   "identityNameDiffers",
+  "keyMalformed",
+  "keyFormatNewer",
+  "keyExpired",
 ] as const;
 
 /** One of {@link CHECK_PATH_CAUSE_KINDS}. */

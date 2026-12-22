@@ -7,6 +7,7 @@ import YAML from "yaml";
 import { DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE } from "@alcove/core";
 
 import { configurationProblems } from "../../../src/commands/check";
+import { saveKeyFile } from "../../../src/keyFile";
 
 const DEFAULT_TOKEN_FILE = DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE.slice(1);
 const SETTING = "key_store.auth.service_account_token";
@@ -117,6 +118,9 @@ describe("alcove check, the Vault service account token", () => {
   });
 
   test("looks up nothing at the default path where the configuration has no key store", async () => {
+    saveKeyFile(path.join(dir, ".alcove.key"), {
+      sharedSecret: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM",
+    });
     writeConfig(undefined);
     expect((await configurationProblems(configFile)).problems).toEqual([]);
     expect(looked.paths).toEqual([]);
