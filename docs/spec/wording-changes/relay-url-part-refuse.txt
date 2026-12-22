@@ -8,7 +8,7 @@
 - A record or invitation token the browser stored, and a backup file | Left out without a warning; a list keeps its first eight urls. -> -
 - - -> A partner's invitation, `alcove invite --stun` or `--turn`, and the web app's Connection settings refuse the value as it is entered or decoded.
 - - -> The CLI refuses to load it: to run, for `alcove config set`, an offline `alcove invite`, `alcove accept` comparing an existing configuration, `alcove terms update` or `alcove terms apply`, and for `alcove check`.
-- - -> A record holding such a value cannot be read, and is listed on the read-failed recovery listing with the refusal.
+- - -> A record holding such a value cannot be read, and is listed on the read-failed recovery listing with the url's kind alone.
 - - -> No reader leaves a part out and uses the others.
 - - -> **What a refusal names.**
 - - -> The setting, the part's position, the reason and the fix, never the part's text.
@@ -20,5 +20,5 @@
 - - -> A stored invitation holding one is not offered for a resume.
 - - -> A backup file holding one is refused.
 - The record schema reads a stored STUN or TURN entry listing several urls separated by commas, in `exchangeFile` and in `ownRelay`, as those urls, and leaves out without a warning each url that is not valid and each past the eighth of a list ([A relay entry listing several urls](EXCHANGE_FILE.md#a-relay-entry-listing-several-urls)). -> The record schema reads a stored STUN or TURN entry listing several urls separated by commas, in `exchangeFile` and in `ownRelay`, as those urls, and refuses the record when one of them is not valid or a list names a url past the eighth ([A relay entry listing several urls](EXCHANGE_FILE.md#a-relay-entry-listing-several-urls)).
-- A url that is not valid is refused, or named, where a value enters: the settings input refuses it, an invitation's decode refuses it, and the import of a configuration file leaves it out and names it. -> Such a record is listed on the read-failed recovery listing as unreadable, with the url's kind and the refusal, which names the url by its position and never by its text (`refusedRelayUrlOf` in `apps/web/src/psi/managed/managedExchangeRecord.ts`).
+- A url that is not valid is refused, or named, where a value enters: the settings input refuses it, an invitation's decode refuses it, and the import of a configuration file leaves it out and names it. -> Such a record is listed on the read-failed recovery listing as unreadable, with the url's kind alone: a stored record cannot be edited, so the refusal's position and fix are not shown (`relayUrlRefusalOf` in `apps/web/src/psi/managed/managedExchangeStore.ts`).
 - - -> A backup restore holding such a url is refused the same way.

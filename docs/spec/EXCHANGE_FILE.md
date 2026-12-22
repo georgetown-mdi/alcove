@@ -167,7 +167,7 @@ Every reader refuses a value holding a part that is still not a valid url, and a
 - **What a refusal names.** The setting, the part's position, the reason and the fix, never the part's text. Core marks each such refusal (`isRelayUrlRefusalIssue`), so a reader that otherwise names only the settings it refuses also shows this one.
 - **Typed input.** A partner's invitation, `alcove invite --stun` or `--turn`, and the web app's Connection settings refuse the value as it is entered or decoded.
 - **A saved file.** The CLI refuses to load it: to run, for `alcove config set`, an offline `alcove invite`, `alcove accept` comparing an existing configuration, `alcove terms update` or `alcove terms apply`, and for `alcove check`. The console refuses to open it, and the web app refuses to import it.
-- **What the browser stored.** A record holding such a value cannot be read, and is listed on the read-failed recovery listing with the refusal. A stored invitation holding one is not offered for a resume. A backup file holding one is refused.
+- **What the browser stored.** A record holding such a value cannot be read, and is listed on the read-failed recovery listing with the url's kind alone. A stored invitation holding one is not offered for a resume. A backup file holding one is refused.
 
 ## Writing a configuration back
 
