@@ -8,8 +8,6 @@ The app-shell worker (`public/serviceWorker.js`) warms each path in its `SHELL_R
 
 The page list is the worker's own list, so the two cannot disagree. Lazily imported code is not linked: it is fetched when used.
 
-Each route's document names every asset the app-shell worker needs to run that route offline; lazily imported code is fetched when used.
-
 ## No catch-all rewrite
 
 The build writes no `_redirects` or `404.html` and fails if one is present in its output. With neither file, Cloudflare Pages answers an unmatched path with the root `index.html`, while a catch-all rewrite to a document makes Cloudflare Pages loop.
@@ -49,6 +47,6 @@ Measured on the Pages emulator (wrangler 4.147.0):
 - the `_headers` rules under `/*` reach documents, the fallback document and assets;
 - every file's default `Cache-Control` is `public, max-age=0, must-revalidate`.
 
-Not measured, so the harness follows the Pages documentation: an extensionless path served from `<path>.html` (the emulator run used `<path>/index.html`, which Pages answers with a 308 to the trailing-slash path), a `_headers` rule replacing that default `Cache-Control`, and `_headers` itself not being served. The harness refuses `_headers` syntax outside the subset it reads. Before cutover, a preview deployment repeats these checks on the real Pages edge.
+Not measured, so the harness follows the Pages documentation: an extensionless path served from `<path>.html` (the emulator run used `<path>/index.html`, which Pages answers with a 308 to the trailing-slash path), a `_headers` rule replacing that default `Cache-Control`, and `_headers` itself not being served. The harness refuses `_headers` syntax outside the subset it reads. The checks the deployed edge has answered are recorded in [DEPLOYMENT.md](../DEPLOYMENT.md#headers-caching-and-the-fallback-document): Pages adds `access-control-allow-origin: *` to every response and `_headers` does not remove it, and a missing `/assets/` file answers with the root document, status 200 and the `/assets/*` rule's `Cache-Control`. The extensionless path served from `<path>.html` is not among them.
 
 `csvWorkerProd` fails on any browser message naming a failed import of peerjs's `PeerErrorType`.

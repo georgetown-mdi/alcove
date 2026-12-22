@@ -137,9 +137,13 @@ as a value, and a secret, each naming the fields and never their values. A
 channel it does not run is not among them: such a configuration imports as a
 configuration only, and the limit is met where a run would start
 ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-configuration-only-record)).
-Because nothing runs an sftp record there, it holds every setting of an sftp
-connection unchanged, a credential among them as an `@path` reference it never
-resolves: the refusal is kept for a literal credential, which the browser would
+Because nothing runs an sftp configuration imported without its key, that record
+holds every setting of the sftp connection unchanged, a credential among them as
+an `@path` reference it never resolves. A pair import with the key keeps the
+document as read too, and the browser's run signs in with its own client key and
+never resolves the reference
+([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
+The refusal is kept for a literal credential, which the browser would
 have to store, and for a webrtc setting the browser run could not apply
 ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition)).
 It holds `role` and

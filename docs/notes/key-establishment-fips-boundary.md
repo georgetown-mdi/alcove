@@ -317,11 +317,14 @@ change for the balance to shift.
 
 ## Post-quantum horizon
 
-Of the three public-key uses in Alcove's own protocol, only the key agreement
-has a post-quantum form: key-exchange suite 4 adds ML-KEM-1024 to P-256 ECDH
-where both parties' runtimes pass its detection. The key agreement on suite 3
-(P-256 ECDH), the certificate and receipt signatures (ECDSA over P-256), and
-the private set intersection's group (P-384) are not post-quantum. This
+Of the three public-key uses in Alcove's own protocol, two have a post-quantum
+form. Key-exchange suite 4 adds ML-KEM-1024 to P-256 ECDH where both parties'
+runtimes pass its detection. A v2 dual signing identity adds an ML-DSA-87 key
+and signature beside the ECDSA ones where the signing runtime passes the
+ML-DSA-87 probes; the `-fips` image signs with ECDSA alone. The key agreement
+on suite 3 (P-256 ECDH), the signatures of a v1, an ECDSA-only v2 or a dual
+identity's ECDSA half (ECDSA over P-256), and the private set intersection's
+group (P-384) are not post-quantum. This
 section records what the publications date, a position for each use, and what
 stays open.
 
@@ -424,6 +427,15 @@ signature, are ECDSA over P-256 with SHA-256 through `crypto.subtle`
 ([receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md)). ECDSA
 is a Table 2 row, and the order's December 31, 2031 date is the signature
 deadline for systems in its categories.
+
+Format v2 signs both operations twice where the runtime passes the ML-DSA-87
+signing probe: a dual identity holds an ML-DSA-87 key beside the P-256 one, and
+each certificate and receipt carries both signatures
+([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-formats-v2-ml-dsa-87-beside-ecdsa-over-p-256)).
+A runtime that does not pass it, the `-fips` image's validated module among
+them, makes an ECDSA-only v2 identity and signs with ECDSA alone. The `-fips`
+image signs with ML-DSA-87 only when its module performs it, and never with an
+operation from outside the module.
 
 - **Candidates.** ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) are the stateless
   post-quantum signature families IR 8547 lists in Table 3 (section 4.1.1,
@@ -1053,9 +1065,10 @@ concatenated.
 - **Recorded traffic.** Survives only with the pre-shared secret kept in the
   derivation.
 - **Browser.** It must keep a static private key across runs in browser
-  storage, a long-lived secret the web application does not hold today: its
-  exchanges pass no signing identity to the receipt step
-  ([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#the-signed-receipt-step)), and its at-rest
+  storage, a long-lived secret of a kind the web application holds only when
+  signing is on: an exchange that signs holds a signing identity
+  ([CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-signing-identities)),
+  and one that signs nothing holds none. Its at-rest
   posture is the weaker one
   ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#why-the-browser-at-rest-secret-is-weaker-than-the-cli-on-disk-key)).
   A one-shot exchange has nowhere to keep it.

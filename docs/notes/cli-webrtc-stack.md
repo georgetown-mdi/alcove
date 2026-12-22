@@ -26,9 +26,12 @@ transport holds.
 ## The decision
 
 - **Library: werift, as the published package.** Version 0.24.4
-  was current when the decision was taken. Installs run with
-  `--ignore-scripts`; nothing in werift's tree needs an install script, and the
-  tree contains no native or compiled content at all. How its upgrades are held
+  was current when the decision was taken. The repository's `.npmrc` sets
+  `strict-allow-scripts=true` with `ignore-scripts=false`, so a package whose
+  install script has no `allowScripts` verdict fails the install before it runs
+  ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-install-script-policy-allowscripts)).
+  Nothing in werift's tree needs a verdict: it declares no install script, and
+  the tree contains no native or compiled content at all. How its upgrades are held
   and reviewed sit with the other reached-past-their-API stacks in
   [DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md#how-these-packages-are-versioned),
   and its internal assumptions and per-bump re-verification checklist in
