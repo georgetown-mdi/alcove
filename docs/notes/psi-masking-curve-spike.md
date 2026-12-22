@@ -168,18 +168,17 @@ Bytes an element, N = 2^17:
 ### Whether the WebAssembly method validated
 
 - **Against Alcove's figures: no.** The check set beforehand was suite 0
-  reproducing `WASM_MASKING_BYTES_PER_ELEMENT` in
-  `packages/core/src/psi/psiWasmBudget.ts`, 432, 400 and 544, within 5% at
-  2^17. It does not: 236.5, 239.5 and 347.0 are 36% to 45% below. Those
-  constants are the largest growth measured at any size up to 3,355,444
-  elements, rounded up, and Alcove's own measurements rise with N, for
-  creating a setup 272 to 339 at 2^18 and 348 to 421 at 2^20
-  ([PROTOCOL.md](../spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
-  A 2^17 run cannot reproduce them.
-- **Against Alcove's probe at the same N: yes.** Alcove's own probe,
-  `packages/core/test/stress/wasmMaskingGrowth.probe.ts`, run at 2^17 on the
-  same Mac over Alcove's vendored engine, and `curve-bench.mjs` over the
-  spike's standard module reached the same linear-memory lengths to the byte:
+  reproducing Alcove's WebAssembly growth figures of 2026-10-03 for creating a
+  setup, creating a request and answering one, 432, 400 and 544 bytes an
+  element, within 5% at 2^17. It does not: 236.5, 239.5 and 347.0 are 36% to
+  45% below. Those figures are the largest growth measured at any size up to
+  3,355,444 elements, rounded up, and Alcove's own measurements rise with N,
+  for creating a setup 272 to 339 at 2^18 and 348 to 421 at 2^20. A 2^17 run
+  cannot reproduce them.
+- **Against Alcove's probe at the same N: yes.** Alcove's own masking growth
+  probe, run at 2^17 on the same Mac over Alcove's vendored engine, and
+  `curve-bench.mjs` over the spike's standard module reached the same
+  linear-memory lengths to the byte:
   from 17,039,360 bytes to 50,987,008 for creating a setup or a request, and
   to 73,465,856 for answering one.
 - **The linear-step figure falls inside the shipped module's range.** On the
@@ -189,8 +188,7 @@ Bytes an element, N = 2^17:
   259 for a request, 347.0 in 337 to 430.5 for an answer, 324.5 in 259 to 337
   for finding the intersection.
 - **So** the per-element figures and the suite-2 ratios hold at 2^17. Figures
-  at the sizes Alcove's budget is sized for, 2^20 and above, were not
-  measured.
+  at 2^20 and above were not measured.
 
 ### Native: peak RSS
 
@@ -229,10 +227,8 @@ Each item read in Alcove's source on the branch this note landed on.
 - **Single-pass set ceiling.** `MAX_SINGLE_PASS_SET_ELEMENTS`
   (`packages/core/src/connection/frameSize.ts`), derived from the encoded
   element: 122,713,351 to 84,215,044.
-- **WebAssembly memory budget.** `WASM_MASKING_BYTES_PER_ELEMENT`
-  (`packages/core/src/psi/psiWasmBudget.ts`), measured on P-256. P-384 grew
-  1.31 to 1.36 times as much at 2^17; the constants would be measured afresh
-  by `wasmMaskingGrowth.stress.test.ts`.
+- **WebAssembly memory per element.** P-384 grew 1.31 to 1.36 times as much
+  as P-256 at 2^17.
 - **Browser set ceiling.** `BROWSER_PSI_SET_MAX_ELEMENTS`, 8,388,608
   (`frameSize.ts`), a measured ceiling its own comment says to change only
   from a fresh measurement in both roles.

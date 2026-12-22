@@ -15,10 +15,10 @@ import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Measured job walls on a hosted runner: psiRoundWalls 2 h 45 min
-// (per-test limit 241 min), wasmMaskingGrowth 14 to 21 min (31
-// min). The 270 minutes for psiRoundWalls cover one round, 2^22
-// (measured 2 h 44 min); its 2^23 round needs about 24 GiB, which
-// a hosted runner lacks, so WALLS_SIZES pins the job to 2^22.
+// (per-test limit 241 min). The 270 minutes for psiRoundWalls cover
+// one round, 2^22 (measured 2 h 44 min); its 2^23 round needs about
+// 24 GiB, which a hosted runner lacks, so WALLS_SIZES pins the job
+// to 2^22.
 // streamedMatchLarge at 2^24, identifier-revealing: job 2 h 58
 // min; building the round 33.1 min (peak RSS 11557 MiB); the
 // match 144.8 min, WASM memory peak 860 MiB, heap peak 274 MiB,
@@ -39,7 +39,6 @@ export const WEEKLY_MINUTES = {
   [WALLS_FILE]: 270,
   "test/stress/streamedMatchLarge.stress.test.ts": 290,
   "test/stress/streamedMatchLargeNative.stress.test.ts": 85,
-  "test/stress/wasmMaskingGrowth.stress.test.ts": 45,
 };
 // Each took 0.5 to 2.5 minutes as a job of its own.
 export const GROUPED = [

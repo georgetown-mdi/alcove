@@ -288,8 +288,8 @@ by stating the measured rate as a limit.
 Worth building for the browser, where it is the only parallelism available and
 where the shipped path is exactly one thread: 4 workers is the sweet spot on this
 hardware (2.7x measured, 4 x ~30 MB), and 8 workers reached 4.1x. A browser party
-at 100,000 rows and 14 keys currently faces about 28 minutes of masking
-(PROTOCOL.md's figure); 4 to 8 shards puts that in the 7-to-11-minute range with
+at 100,000 rows and 14 keys faced about 28 minutes of masking at the P-256
+suite's rates; 4 to 8 shards puts that in the 7-to-11-minute range with
 no header change and no new primitive.
 
 Lower priority for the CLI: it defaults to the native N-API backend, which is

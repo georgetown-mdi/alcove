@@ -144,7 +144,7 @@ A set at the ceiling is past one frame, so the partner sends it in two parts, ea
 A declared length over the combined bound stays a `ProtocolRefusalError`; one within it but over the ceiling is refused as this party's capacity, a `RoundCapacityError` with the fixed abort reason sent to the partner, before any allocation either way.
 
 - **The ceiling is measured in both roles.**
-  The browser's engine sizes each masking call to its memory budget and holds the setup's points in its own memory (below).
+  The browser's engine masks in chunks of at most 51,200 elements and holds the setup's points in its own memory (below).
   A same-size round completed in Chromium at 8,388,608 a side with the browser as the starter and as the joiner, on a host with 31 GB of memory; at 10,000,000 a side the joiner completed and the starter's worker ran out of JavaScript heap answering the partner's request.
   The rounds handed each set to the tab directly rather than over the data channel, so the two-part receive at the ceiling is outside what they measured.
   A same-size round at the ceiling through the application wrap was measured in both roles on that host, the joiner's round receiving the partner's setup in two parts, and a partner's set at the ceiling received through the wrap was measured in both roles in the development container ([PROTOCOL.md, What a browser tab can match](PROTOCOL.md#what-a-browser-tab-can-match)).
@@ -189,7 +189,7 @@ Frames the transport has delivered but the receive has not yet read sit in the i
 
 ### The streamed match and masking chunks: no wire change
 
-The joiner's engine matches with the streamed match, fed the setup's parts as they arrive and the response in pieces, and a PSI worker on the WebAssembly engine masks in chunks sized to a fixed engine memory budget ([PROTOCOL.md, The single-pass dataset ceiling: receiver memory and masking compute](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
+The joiner's engine matches with the streamed match, fed the setup's parts as they arrive and the response in pieces, and a PSI engine masks in chunks of at most 51,200 elements ([PROTOCOL.md, The single-pass dataset ceiling: receiver memory and masking compute](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)).
 Each is the receiving engine's own call pattern:
 
 - **No wire bound changes.**

@@ -9,7 +9,6 @@ import {
   INBOUND_FRAME_MEMORY_MULTIPLES,
   inboundFrameReadBytes,
   inboundPsiFramePeakBytes,
-  psiFrameHandlingBytes,
   WEBRTC_PART_MEMORY_MULTIPLES,
   webRtcMessageReadBytes,
   webRtcMessageSendBytes,
@@ -44,13 +43,15 @@ describe("the measured multiples of an inbound frame", () => {
   test("are the figures the spec states with their measurements", () => {
     expect(INBOUND_FRAME_MEMORY_MULTIPLES).toEqual({
       aeadOpen: 4,
-      psiDecode: 7.65,
       streamedSetup: 1,
       workerClone: 1,
       handedOverReply: 1.2,
       copiedReply: 3.9,
-      handedOverRequest: 30.1,
-      copiedRequest: 31,
+      handedOverRequest: 3,
+      copiedRequest: 3.5,
+      copiedSetup: 3.1,
+      copiedResponse: 2.2,
+      copiedCountOnlyRequest: 3.8,
     });
     expect(specMultiples()).toEqual(INBOUND_FRAME_MEMORY_MULTIPLES);
   });
@@ -113,28 +114,9 @@ describe("the measured multiples of an inbound frame", () => {
     );
   });
 
-  test("a hand-off is the worker's copy and what the engine builds", () => {
-    expect(psiFrameHandlingBytes(100, "decode")).toBe(865);
-    expect(psiFrameHandlingBytes(100, "stream")).toBe(200);
-  });
-
-  test("a frame moved to the worker is weighed without the worker's copy", () => {
-    expect(psiFrameHandlingBytes(100, "decode", true)).toBe(765);
-    expect(psiFrameHandlingBytes(100, "stream", true)).toBe(100);
-  });
-
   test("a single-pass hand-off over file-sync is the request moved and masked, or the reply, at the measured multiples", () => {
-    expect(fileSyncSinglePassHandOffBytes(100, "decode")).toBe(3_010);
+    expect(fileSyncSinglePassHandOffBytes(100, "decode")).toBe(300);
     expect(fileSyncSinglePassHandOffBytes(100, "stream")).toBe(120);
-  });
-
-  test("a single-pass request is charged its masking, above the decoding the hand-off check charges", () => {
-    expect(fileSyncSinglePassHandOffBytes(100, "decode")).toBeGreaterThan(
-      psiFrameHandlingBytes(100, "decode", true),
-    );
-    expect(webRtcSinglePassHandOffBytes(100, "decode", false)).toBeGreaterThan(
-      psiFrameHandlingBytes(100, "decode"),
-    );
   });
 
   test("a frame's peak is the larger of its read and of the frame with its hand-off", () => {
@@ -145,7 +127,7 @@ describe("the measured multiples of an inbound frame", () => {
         true,
         SINGLE_CALL_ENVELOPE_VERSION,
       ),
-    ).toBe(3_110);
+    ).toBe(400);
     expect(
       inboundPsiFramePeakBytes(
         100,
@@ -158,18 +140,21 @@ describe("the measured multiples of an inbound frame", () => {
   });
 
   // Each measured run of a reply's or a request's hand-off, read from the
-  // spec's tables: the frame, and the peak beyond it copied and handed over.
+  // spec's tables: the frame, and the peak beyond it copied and handed over,
+  // either one absent where the row states it was not measured.
   const handOffRuns = (
     frame: "Reply" | "Request" = "Reply",
   ): Array<{
     frameBytes: number;
-    copied: number;
-    handedOver: number;
+    copied?: number;
+    handedOver?: number;
   }> => {
     const text = fs.readFileSync(SPEC, "utf8");
     const pattern = new RegExp(
-      `^\\| ${frame}, ([\\d,]+) bytes [^|]+\\| ([\\d.]+) \\| ([\\d.]+) \\|$`,
+      `^\\| ${frame}, ([\\d,]+) bytes [^|]+\\| ([\\d.]+|not measured) \\| ([\\d.]+|not measured) \\|$`,
     );
+    const figure = (cell: string) =>
+      cell === "not measured" ? undefined : Number(cell);
     return text.split("\n").flatMap((line) => {
       const row = pattern.exec(line);
       return row === null
@@ -177,29 +162,45 @@ describe("the measured multiples of an inbound frame", () => {
         : [
             {
               frameBytes: Number(row[1]!.replaceAll(",", "")),
-              copied: Number(row[2]),
-              handedOver: Number(row[3]),
+              copied: figure(row[2]!),
+              handedOver: figure(row[3]!),
             },
           ];
     });
   };
 
+  // The runs that measured the frame posted one way, of at least `atLeast`.
+  const measuredRuns = (
+    frame: "Reply" | "Request",
+    way: "copied" | "handedOver",
+    atLeast: number,
+  ): Array<{ frameBytes: number; multiple: number }> => {
+    const runs = handOffRuns(frame).flatMap((run) => {
+      const multiple = run[way];
+      return multiple === undefined
+        ? []
+        : [{ frameBytes: run.frameBytes, multiple }];
+    });
+    expect(runs.length).toBeGreaterThanOrEqual(atLeast);
+    return runs;
+  };
+
   test("the handed-over reply's multiple covers every measured run", () => {
-    const runs = handOffRuns();
-    expect(runs.length).toBeGreaterThanOrEqual(2);
-    for (const { frameBytes, handedOver } of runs)
+    for (const { frameBytes, multiple } of measuredRuns(
+      "Reply",
+      "handedOver",
+      2,
+    ))
       expect(
         fileSyncSinglePassHandOffBytes(frameBytes, "stream"),
-      ).toBeGreaterThan(frameBytes * handedOver);
+      ).toBeGreaterThan(frameBytes * multiple);
   });
 
   test("a reply in one frame over WebRTC is charged at least each measured copied run", () => {
-    const runs = handOffRuns();
-    expect(runs.length).toBeGreaterThanOrEqual(2);
-    for (const { frameBytes, copied } of runs)
+    for (const { frameBytes, multiple } of measuredRuns("Reply", "copied", 2))
       expect(
         webRtcSinglePassHandOffBytes(frameBytes, "stream", false),
-      ).toBeGreaterThan(frameBytes * copied);
+      ).toBeGreaterThan(frameBytes * multiple);
   });
 
   // The masking multiples are the largest run measured, rounded up to a tenth.
@@ -207,37 +208,33 @@ describe("the measured multiples of an inbound frame", () => {
     Math.ceil(figure * 10) / 10;
 
   test("the handed-over request's multiple is the largest measured run, its masking included", () => {
-    const runs = handOffRuns("Request");
-    expect(runs.length).toBeGreaterThanOrEqual(4);
-    expect(
-      new Set(runs.map((run) => run.frameBytes)).size,
-    ).toBeGreaterThanOrEqual(3);
+    const runs = measuredRuns("Request", "handedOver", 1);
     expect(INBOUND_FRAME_MEMORY_MULTIPLES.handedOverRequest).toBe(
-      roundedUpToATenth(Math.max(...runs.map((run) => run.handedOver))),
+      roundedUpToATenth(Math.max(...runs.map((run) => run.multiple))),
     );
-    for (const { frameBytes, handedOver } of runs)
+    for (const { frameBytes, multiple } of runs)
       expect(
         fileSyncSinglePassHandOffBytes(frameBytes, "decode"),
-      ).toBeGreaterThan(frameBytes * handedOver);
+      ).toBeGreaterThan(frameBytes * multiple);
   });
 
   test("the copied request's multiple is the largest measured run, its masking included", () => {
-    const runs = handOffRuns("Request");
+    const runs = measuredRuns("Request", "copied", 3);
     expect(INBOUND_FRAME_MEMORY_MULTIPLES.copiedRequest).toBe(
-      roundedUpToATenth(Math.max(...runs.map((run) => run.copied))),
+      roundedUpToATenth(Math.max(...runs.map((run) => run.multiple))),
     );
-    for (const { frameBytes, copied } of runs)
+    for (const { frameBytes, multiple } of runs)
       for (const inParts of [false, true])
         expect(
           webRtcSinglePassHandOffBytes(frameBytes, "decode", inParts),
-        ).toBeGreaterThan(frameBytes * copied);
+        ).toBeGreaterThan(frameBytes * multiple);
   });
 
   test("over WebRTC, a request is copied and masked, and a reply in parts is the worker's copy and what the engine builds", () => {
     expect(webRtcSinglePassHandOffBytes(100, "stream", false)).toBe(390);
     expect(webRtcSinglePassHandOffBytes(100, "stream", true)).toBe(200);
-    expect(webRtcSinglePassHandOffBytes(100, "decode", false)).toBe(3_100);
-    expect(webRtcSinglePassHandOffBytes(100, "decode", true)).toBe(3_100);
+    expect(webRtcSinglePassHandOffBytes(100, "decode", false)).toBe(350);
+    expect(webRtcSinglePassHandOffBytes(100, "decode", true)).toBe(350);
   });
 
   test.each([

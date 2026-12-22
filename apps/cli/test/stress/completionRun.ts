@@ -14,7 +14,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
-  PSI_HEAP_CEILING_FLAG,
+  IMAGE_HEAP_LIMIT_MIB,
   psiRoundMemoryNeedBytes,
 } from "../../src/psiMemoryBudget";
 import {
@@ -71,8 +71,8 @@ export const MAIN_THREAD_BYTES_PER_RECORD = 754;
 
 /**
  * A file-sync party's need at `rows` records under the CLI's own round budget,
- * the main thread's peak beside it: the joiner's figure, the costlier role. A
- * WebRTC party has a measured figure of its own (webrtcCompletion.stress.test.ts).
+ * the main thread's peak beside it. A WebRTC party has a measured figure of its
+ * own (webrtcCompletion.stress.test.ts).
  */
 export function cliPartyNeedBytes(rows: number): number {
   return psiRoundMemoryNeedBytes(rows) + MAIN_THREAD_BYTES_PER_RECORD * rows;
@@ -173,7 +173,8 @@ export function runParty(options: {
     env: {
       ...process.env,
       NODE_OPTIONS:
-        `${PSI_HEAP_CEILING_FLAG} --import=${PEAK_MEMORY_REPORT} ` +
+        `--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} ` +
+        `--import=${PEAK_MEMORY_REPORT} ` +
         `--import=${LOOP_LAG_REPORT}`,
       ALCOVE_STRESS_PEAK_RSS_FILE: peakFile,
       ALCOVE_STRESS_LOOP_LAG_FILE: lagFile,

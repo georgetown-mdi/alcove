@@ -102,13 +102,13 @@ Each figure below is a fixed limit or a measured run recorded in the specificati
 
 - **The input file is at most 200 MiB.** That held 3.18 million rows of a six-column identifier file and 6.22 million rows of a two-column one in the measured runs ([The memory ceiling, and the CSV intake cap](spec/PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap)).
 - **A set the browser receives holds at most 8,388,608 values**, about one per record for each linkage key. Your partner's run refuses to send a larger set, before sending it, and names the remedies: split the input, or run the exchange with the command line app ([The receive ceiling](spec/PROTOCOL.md#the-receive-ceiling)).
-- **The largest browser round measured to completion is 8,388,608 records a side, with the browser in either role.** Each took about 95 minutes on a 6-CPU machine with 31 GB of memory in headless Chromium ([What a browser tab can match](spec/PROTOCOL.md#what-a-browser-tab-can-match)). An exchange runs one such round for each linkage key, over the records an earlier key has not matched. At 10,000,000 records a side the round completed only with the browser as the joiner.
+- **The largest browser round measured to completion is 8,388,608 records a side, with the browser in either role.** The round took about 5.7 hours with the browser as the starter and about 4 hours as the joiner, one run each, on a 6-CPU machine in headless Chrome ([What a browser tab can match](spec/PROTOCOL.md#what-a-browser-tab-can-match)). An exchange runs one such round for each linkage key, over the records an earlier key has not matched. No larger round was measured.
 
 A command line party exchanging with a browser partner is held to the browser's limits above.
 
 ### Command line app over WebRTC
 
-Two command line parties, measured to completion; the runs at 1 to 4 million records and the two-machine run used four linkage keys ([The main thread on an open channel](spec/WEBRTC_TRANSPORT.md#the-main-thread-on-an-open-channel), [The receive ceiling](spec/PROTOCOL.md#the-receive-ceiling), [A round between two hosts](spec/WEBRTC_TRANSPORT.md#a-round-between-two-hosts)):
+Two command line parties, measured to completion; the runs at 1 to 4 million records and the two-machine run used four linkage keys ([The main thread on an open channel](spec/WEBRTC_TRANSPORT.md#the-main-thread-on-an-open-channel), [The receive ceiling](spec/PROTOCOL.md#the-receive-ceiling), [A round between two hosts](spec/WEBRTC_TRANSPORT.md#a-round-between-two-hosts)). All of them used the earlier P-256 matching, and none was measured with the current P-384 matching, which takes longer:
 
 | Records a side | Where the parties ran | Whole run | Peak memory a party |
 | --- | --- | --- | --- |
@@ -121,9 +121,9 @@ Two command line parties, measured to completion; the runs at 1 to 4 million rec
 ### Command line app over SFTP or a shared folder
 
 - **A set holds at most 16,777,216 values**, the protocol's maximum ([Round set size limits](spec/FILE_SYNC_MEMORY.md#round-set-size-limits)). A single-pass exchange is held to its own limits instead ([The limits over file-sync](spec/PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)), which no run past 16,777,216 values has measured.
-- **Measured to completion at that maximum, 16,777,216 records a side**, one party on each of two machines on one local network, one reaching the folder directly and the other over SFTP: about 64 minutes (3,826,025 ms and 3,760,626 ms), with a peak memory of 29.9 GB and at least 22.5 GB a party ([Measured runs at 2^24](spec/FILE_SYNC_MEMORY.md#measured-runs-at-224)).
+- **Measured to completion at that maximum, 16,777,216 records a side**, one party on each of two machines on one local network, one reaching the folder directly and the other over SFTP: about 64 minutes (3,826,025 ms and 3,760,626 ms), with a peak memory of 29.9 GB and at least 22.5 GB a party ([Measured runs at 2^24](spec/FILE_SYNC_MEMORY.md#measured-runs-at-224)). These runs used the earlier P-256 matching. No run at this size was measured with the current P-384 matching, which takes longer.
 - **Preparing the input** at that size, from reading the file to the start of the first round, took within 27 s per million records on one 10-CPU machine ([Preparing the input at 2^24](spec/FILE_SYNC_MEMORY.md#preparing-the-input-at-224)).
-- **Memory is checked before the run contacts anyone.** The matching needs about 271 MB plus 1.2 KB a record, and a run without that much stops with exit 64 naming both figures ([Memory for a large exchange](CLI.md#memory-for-a-large-exchange)). A whole run holds more than the matching alone, as the peak memory above shows.
+- **Memory is checked before the run contacts anyone.** The matching needs about 358 MB plus 307 bytes a record, and a run without that much stops with exit 64 naming both figures ([Memory for a large exchange](CLI.md#memory-for-a-large-exchange)). A whole run holds more than the matching alone, as the peak memory above shows.
 - **Smaller sizes over SFTP or a shared folder are not measured** as whole runs. Each round waits on the partner's files, so the folder's polling interval and sync delay add to every round ([`poll_interval_ms`](EXCHANGE_REFERENCE.md#connectionoptions)).
 
 ## STUN/TURN

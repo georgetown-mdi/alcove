@@ -14,8 +14,9 @@
 // limitations under the License.
 //
 
-// The engine's batched floor on one thread (docs/notes/psi-p384-data-path.md,
-// Targets). Every benchmark reports `per_element`, the seconds an element:
+// The engine's batched floor (docs/notes/psi-p384-data-path.md, Targets), on
+// one thread and, on native, on six. Every benchmark reports `per_element`,
+// the seconds an element:
 //
 // - The mask floor is Hash + Multiply + EncodeBatched, and the re-mask floor
 //   is Decode + Multiply + EncodeBatched. Encode is the one-at-a-time encode,
@@ -23,7 +24,27 @@
 // - Mask and ReMask are the core's calls; their time above the floor is the
 //   engine's overhead the targets bound.
 //
-// Each benchmark runs over the same 256 inputs, derived from a counter.
+// Every benchmark runs over the same 256 inputs, derived from a counter.
+//
+// The six-thread runs. The primitives run as `<name>/real_time/threads:6`,
+// each thread over all 256 inputs. BM_MaskSixThreads and BM_ReMaskSixThreads
+// are one core call each, split by the engine's own max_threads.
+//
+// What `per_element` means there: Google Benchmark sums the counter, the
+// iterations and the time over the T threads, then divides the summed time by
+// counter x iterations. With 256 set by each thread that is
+//   (T x t) / (T x 256 x T x i) = t / (256 x T x i)
+// for i iterations a thread taking t: elapsed time over the elements all the
+// threads finished, not one thread's time an element, which is T times it. So
+// it compares directly with the six-thread core calls, whose elapsed time is
+// over all their elements, and perfect scaling is a sixth of the one-thread
+// figure. It rests on UseRealTime: without it the time is CPU time, and for a
+// core call only the calling thread's.
+//
+// t is the mean over the threads, while a core call ends with its slowest
+// thread, so uneven threads count as time above the floor.
+// --benchmark_min_time applies to the summed time: 1.5s gives each of six
+// threads the 0.25 seconds a one-thread run gets from 0.25s.
 
 #include <cstddef>
 #include <cstdint>
@@ -45,6 +66,12 @@ namespace {
 
 constexpr std::size_t kElements = kBatchSize;
 
+#if !defined(__EMSCRIPTEN__)
+constexpr int kThreads = 6;
+// Four batches a thread, so starting the threads is a small share of a call.
+constexpr std::size_t kThreadedRepeats = 4 * kThreads;
+#endif
+
 const Suite& P384() { return **GetSuite(SuiteId::kP384Sha384SswuRo); }
 
 // A fixed key, so the runs on both backends multiply by the same scalar.
@@ -64,9 +91,9 @@ std::vector<std::string> Values() {
   return values;
 }
 
-void SetPerElement(benchmark::State& state) {
+void SetPerElement(benchmark::State& state, std::size_t elements = kElements) {
   state.counters["per_element"] =
-      benchmark::Counter(static_cast<double>(kElements),
+      benchmark::Counter(static_cast<double>(elements),
                          benchmark::Counter::kIsIterationInvariantRate |
                              benchmark::Counter::kInvert);
 }
@@ -185,39 +212,81 @@ void BM_EncodeBatched(benchmark::State& state) {
 }
 BENCHMARK(BM_EncodeBatched);
 
-void BM_Mask(benchmark::State& state) {
+// The core's mask over the inputs `repeats` times, on `threads` threads.
+void RunMask(benchmark::State& state, std::size_t repeats,
+             std::size_t threads) {
+  const std::size_t elements = repeats * kElements;
+  if (ThreadCountFor(elements, threads) != threads) {
+    state.SkipWithError("the call does not run on the threads asked for");
+    return;
+  }
   const std::vector<std::string> values = Values();
   std::vector<uint8_t> bytes;
   std::vector<uint32_t> offsets = {0};
-  for (const std::string& value : values) {
-    bytes.insert(bytes.end(), value.begin(), value.end());
-    offsets.push_back(static_cast<uint32_t>(bytes.size()));
+  for (std::size_t r = 0; r < repeats; ++r) {
+    for (const std::string& value : values) {
+      bytes.insert(bytes.end(), value.begin(), value.end());
+      offsets.push_back(static_cast<uint32_t>(bytes.size()));
+    }
   }
-  std::vector<uint8_t> out(kElements * P384().point_bytes);
+  std::vector<uint8_t> out(elements * P384().point_bytes);
   MaskingOptions options;
-  options.max_threads = 1;
+  options.max_threads = threads;
   for (auto _ : state) {
     absl::Status status =
         MaskValues(Key(), bytes, offsets, absl::MakeSpan(out), options);
     if (!status.ok()) state.SkipWithError(status.ToString());
   }
-  SetPerElement(state);
+  SetPerElement(state, elements);
 }
-BENCHMARK(BM_Mask);
 
-void BM_ReMask(benchmark::State& state) {
-  const Points& points = Fixture();
-  std::vector<uint8_t> out(points.masked_bytes.size());
+// The core's re-mask over the points `repeats` times, on `threads` threads.
+void RunReMask(benchmark::State& state, std::size_t repeats,
+               std::size_t threads) {
+  const std::size_t elements = repeats * kElements;
+  if (ThreadCountFor(elements, threads) != threads) {
+    state.SkipWithError("the call does not run on the threads asked for");
+    return;
+  }
+  const std::vector<uint8_t>& points = Fixture().masked_bytes;
+  std::vector<uint8_t> input;
+  for (std::size_t r = 0; r < repeats; ++r) {
+    input.insert(input.end(), points.begin(), points.end());
+  }
+  std::vector<uint8_t> out(input.size());
   MaskingOptions options;
-  options.max_threads = 1;
+  options.max_threads = threads;
   for (auto _ : state) {
     absl::Status status =
-        ReMaskPoints(Key(), points.masked_bytes, absl::MakeSpan(out), options);
+        ReMaskPoints(Key(), input, absl::MakeSpan(out), options);
     if (!status.ok()) state.SkipWithError(status.ToString());
   }
-  SetPerElement(state);
+  SetPerElement(state, elements);
 }
+
+void BM_Mask(benchmark::State& state) { RunMask(state, 1, 1); }
+BENCHMARK(BM_Mask);
+
+void BM_ReMask(benchmark::State& state) { RunReMask(state, 1, 1); }
 BENCHMARK(BM_ReMask);
+
+#if !defined(__EMSCRIPTEN__)
+BENCHMARK(BM_Hash)->Threads(kThreads)->UseRealTime();
+BENCHMARK(BM_Decode)->Threads(kThreads)->UseRealTime();
+BENCHMARK(BM_Multiply)->Threads(kThreads)->UseRealTime();
+BENCHMARK(BM_Encode)->Threads(kThreads)->UseRealTime();
+BENCHMARK(BM_EncodeBatched)->Threads(kThreads)->UseRealTime();
+
+void BM_MaskSixThreads(benchmark::State& state) {
+  RunMask(state, kThreadedRepeats, kThreads);
+}
+BENCHMARK(BM_MaskSixThreads)->UseRealTime();
+
+void BM_ReMaskSixThreads(benchmark::State& state) {
+  RunReMask(state, kThreadedRepeats, kThreads);
+}
+BENCHMARK(BM_ReMaskSixThreads)->UseRealTime();
+#endif
 
 }  // namespace
 }  // namespace private_set_intersection::packed

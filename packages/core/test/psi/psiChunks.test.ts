@@ -1,20 +1,27 @@
 import { expect, test } from "vitest";
 
 import {
+  BROWSER_PSI_SET_MAX_ELEMENTS,
+  MAX_PSI_DECODE_ELEMENTS,
+} from "../../src/connection/frameSize";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import {
+  PSI_CHUNK_MAX_ELEMENTS,
   PSI_CHUNK_MIN_ELEMENTS,
   PSI_CHUNK_TARGET_COUNT,
+  WASM_PSI_MEMORY_MAX_BYTES,
   chunkRanges,
   chunkRangesOfSize,
   psiChunkCount,
   psiChunkRanges,
 } from "../../src/psi/psiChunks";
 
-// The sizing policy the engine splits an operation on. The two constants it
+// The sizing policy the engine splits an operation on. The constants it
 // derives from answer to costs outside this tree (psiChunks.ts states each),
 // so what is pinned here is the shape they have to produce: a set small enough
-// to finish quickly runs as the one call it always was, no chunk ever falls
-// under the native addon's thread floor, and no operation is split more ways
-// than the association table's per-chunk setup re-read can afford.
+// to finish quickly runs as one call, no chunk ever falls under the native
+// addon's thread floor, and none covers more elements than one progress
+// report may wait for.
 
 const coversEveryItemOnce = (
   total: number,
@@ -41,7 +48,7 @@ test("no chunk ever falls below the native addon's thread floor", () => {
     3 * PSI_CHUNK_MIN_ELEMENTS - 1,
     41_000,
     100_000,
-    3_000_000,
+    PSI_CHUNK_TARGET_COUNT * PSI_CHUNK_MAX_ELEMENTS,
   ]) {
     const ranges = psiChunkRanges(total);
     coversEveryItemOnce(total, ranges);
@@ -56,6 +63,45 @@ test("no chunk ever falls below the native addon's thread floor", () => {
 test("a set large enough to split takes the target chunk count", () => {
   expect(psiChunkRanges(100_000)).toHaveLength(PSI_CHUNK_TARGET_COUNT);
   expect(psiChunkRanges(2 * PSI_CHUNK_MIN_ELEMENTS)).toHaveLength(2);
+});
+
+test("no chunk covers more than the size cap, and a set over it takes as few chunks as the cap allows", () => {
+  const targetCovers = PSI_CHUNK_TARGET_COUNT * PSI_CHUNK_MAX_ELEMENTS;
+  for (const [total, chunks] of [
+    [targetCovers, PSI_CHUNK_TARGET_COUNT],
+    [targetCovers + 1, PSI_CHUNK_TARGET_COUNT + 1],
+    [2 ** 18, 6],
+    [BROWSER_PSI_SET_MAX_ELEMENTS, 164],
+    [MAX_PSI_DECODE_ELEMENTS, 328],
+  ] as const) {
+    const ranges = psiChunkRanges(total);
+    expect(ranges).toHaveLength(chunks);
+    coversEveryItemOnce(total, ranges);
+    for (const range of ranges) {
+      const size = range.end - range.start;
+      expect(size).toBeLessThanOrEqual(PSI_CHUNK_MAX_ELEMENTS);
+      expect(size).toBeGreaterThanOrEqual(PSI_CHUNK_MIN_ELEMENTS);
+    }
+  }
+});
+
+// Measured on the WebAssembly engine (docs/spec/PROTOCOL.md, "The
+// single-pass dataset ceiling: receiver memory and masking compute"): one call
+// creating a setup grew the memory 122.5 bytes an element, rounded up here.
+const SETUP_CALL_BYTES_PER_ELEMENT = 123;
+const ENGINE_START_BYTES = 17_000_000;
+// The sort holds each point, a 4-byte index and one bit an element.
+const SORT_BYTES_PER_ELEMENT = PSI_ELEMENT_BYTES + 4 + 1 / 8;
+
+test("a WebAssembly setup at the per-set maximum fits the engine's memory maximum", () => {
+  expect(
+    ENGINE_START_BYTES +
+      MAX_PSI_DECODE_ELEMENTS * PSI_ELEMENT_BYTES +
+      PSI_CHUNK_MAX_ELEMENTS * SETUP_CALL_BYTES_PER_ELEMENT,
+  ).toBeLessThanOrEqual(WASM_PSI_MEMORY_MAX_BYTES);
+  expect(
+    ENGINE_START_BYTES + MAX_PSI_DECODE_ELEMENTS * SORT_BYTES_PER_ELEMENT,
+  ).toBeLessThanOrEqual(WASM_PSI_MEMORY_MAX_BYTES);
 });
 
 test("a split covers every item exactly once, in sizes differing by one at most", () => {

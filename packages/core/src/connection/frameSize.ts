@@ -51,9 +51,11 @@ export const MAX_SINGLE_PASS_SET_ELEMENTS = Math.floor(
 /**
  * The most elements a browser party accepts in a partner's PSI set: the
  * largest same-size round measured to complete in a browser tab in both PSI
- * roles. Stated as its receive ceiling on the terms exchange. Raise it only
- * from a fresh measurement in both roles (docs/spec/PROTOCOL.md, What a
- * browser tab can match).
+ * roles. One round in each role at this size took 20,521 s at 6.31 GB peak
+ * renderer memory as the starter and 14,514 s at 6.57 GB as the joiner. Stated
+ * as its receive ceiling on the terms exchange. Raise it only from a fresh
+ * measurement in both roles (docs/spec/PROTOCOL.md, What a browser tab can
+ * match).
  */
 export const BROWSER_PSI_SET_MAX_ELEMENTS = 8_388_608;
 

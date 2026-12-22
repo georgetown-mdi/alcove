@@ -3,7 +3,7 @@ import { getHeapStatistics } from "node:v8";
 
 import { formatCount, getLogger, UsageError } from "@alcove/core";
 
-import { PSI_HEAP_CEILING_MIB } from "./psiMemoryBudget";
+import { IMAGE_HEAP_LIMIT_MIB } from "./psiMemoryBudget";
 
 /** Main-thread heap an input record takes, in bytes, through the first-round count. */
 export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 760;
@@ -60,11 +60,11 @@ export async function countCsvRecords(path: string): Promise<number> {
 }
 
 /**
- * The `--max-old-space-size` value, in MiB, to tell the operator: the PSI heap
- * ceiling the container images set, or more when the input needs more.
+ * The `--max-old-space-size` value, in MiB, to tell the operator: the one the
+ * container images set, or more when the input needs more.
  */
 function suggestedHeapMiB(needBytes: number): number {
-  return Math.max(PSI_HEAP_CEILING_MIB, Math.ceil(needBytes / 2 ** 20));
+  return Math.max(IMAGE_HEAP_LIMIT_MIB, Math.ceil(needBytes / 2 ** 20));
 }
 
 function gigabytes(bytes: number): string {

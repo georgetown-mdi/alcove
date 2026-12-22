@@ -4,8 +4,8 @@ title: "The P-384 PSI Data Path"
 
 # The P-384 PSI data path: measured profile, plan and decisions
 
-_Status: decided on 2026-12-11; stages F1 to F7, A1 to A4 and A6 built.
-The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); of the thirteen stages ([Build stages](#build-stages)), F1 to F7, A1 to A4 and A6 are built, and A5 is not built.
+_Status: decided on 2026-12-11; stages F1 to F7 and A1 to A6 built.
+The maintainer's seven rulings of 2026-12-11 are the decisions ([Decisions](#decisions)); all thirteen stages ([Build stages](#build-stages)) are built, and A5's measurements are in [psi-p384-engine-results.md](psi-p384-engine-results.md).
 The measurements, the plan and this record are agent-written.
 Nothing here is normative: the masking Alcove runs is specified in [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map), and each stage that changes it changes the spec.
 It follows the curve measurement in [psi-masking-curve-spike.md](psi-masking-curve-spike.md).
@@ -361,7 +361,7 @@ An `engine/` change reaches the shipped tarball only when a release holding it i
 | A2 | Make element size and set framing properties of the masking suite | Alcove | A refactor with no wire change: the 33- and 35-byte constants, the set bounds and the element scan read from one suite description. Vectors byte-identical | none |
 | A3 | Name the older side in the version-mismatch copy | Alcove | No wire change. The CLI names which side is older and, on the older side, says to pull the latest image, in place of "contact your partner" (`apps/cli/src/util/exit.ts`). The console passes on the older-side field from the CLI and shows its existing pull-image copy, in place of "Your partner refused this exchange". A newer web party is told that a CLI or console partner updates by pulling the image. The core message reads plainly on a terminal and names the side. The file-sync refusal reaches the same CLI and console copy | none |
 | A4 | Switch the masking to P-384 on the rebuilt engine | Alcove | Vendors F7's tarball; moves the engine call sites, the chunk and shard joins and the count-only path to packed buffers; version 2 and its framing, with the no-bump rule's text changed to admit it in the product principles, `docs/spec/FAN_OUT_MATCHING.md`, `docs/RELEASES.md` and `docs/spec/PROTOCOL.md`; the engine checked against A1 on both backends; the released image run against the new build in both hello orders and on a run with no key exchange, with A3's copy checked on the new side; PROTOCOL.md, COMPLIANCE.md and the changelog for the suite | F7, A1, A2, A3 |
-| A5 | Measure the rebuilt engine and size the limits again | Alcove | The targets above measured on the bench box in the quiet window; the WebAssembly memory budget, the browser set ceiling, the worker progress timeout and the worst-case memory and time figures measured again; native arm64 timed; a results note | A4 |
+| A5 | Measure the rebuilt engine and size the limits again | Alcove | The targets above measured on the bench box in the quiet window; the WebAssembly memory growth, the browser set ceiling, the worker progress timeout and the worst-case memory and time figures measured again; native arm64 timed; a [results note](psi-p384-engine-results.md) | A4 |
 | A6 | Bring the remaining documents to the P-384 figures | Alcove | The 33- and 35-byte figures and the P-256 masking text in the transport, memory and security documents; the security documents state that no outside cryptographer has reviewed the masking | A4 |
 
 - **Order.**
@@ -373,8 +373,9 @@ An `engine/` change reaches the shipped tarball only when a release holding it i
   If F3's security review stops the patch, F4 proceeds on the one-at-a-time encode, the speed targets fall back to the unbatched floor, and the stop goes to the maintainer.
 - **A4 is the largest stage**, near the bound at which a pull request is split; A2 and A3 exist to keep it there.
   If it still projects past that bound, its document changes move to A6.
-- **Between A4 and A5** the staging branch runs with memory limits sized on P-256, which remain upper bounds if the memory targets are met, and with a progress timeout sized on P-256 time.
-  No release is cut between the two.
+- **Between A4 and A5** the staging branch ran with memory limits sized on P-256, which remain upper bounds if the memory targets are met, and with a progress timeout sized on P-256 time.
+  No release was to be cut between the two.
+  A5 sized the limits again ([results note, Limits](psi-p384-engine-results.md#limits)).
 - **An outside reading.**
   If a reader for the suite's specification (the map, the tag and the wire format) is found before A4 merges, A4 waits for that reading.
 - **The module size F7 measured.**
@@ -388,13 +389,13 @@ An `engine/` change reaches the shipped tarball only when a release holding it i
 | Whether BoringSSL's P-384 multiply and hash run in constant time. Not measured. The library's statements for the calls F2's core makes are [below](#what-boringssl-states-about-constant-time); it states nothing for either call as a whole | No stage. A timing measurement, or a statement from the library, would decide it |
 | Whether the batched conversion runs in constant time on masked points. Not measured. The library states it for the batch's inversion only ([below](#what-boringssl-states-about-constant-time)) | No stage. A timing measurement, or a statement from the library, would decide it |
 | Whether the match's lookup reveals anything through its timing. Not measured. The ascending check and the binary search over the setup make a number of comparisons, each a `memcmp` that stops at the first differing byte, that depends on where each unmasked response point falls among the setup points; for a point that does not match, that position is not in the result. The difference is a few comparisons beside one curve multiplication a point | No stage. A timing measurement would decide it |
-| The batched gain inside the engine, threaded and on arm64. At one thread on x86_64 and WebAssembly it is measured: on the bench box on 2026-12-14, `masking_benchmark` (`engine/private_set_intersection/cpp/packed/BUILD`) put the engine's mask and re-mask within 0.1 percent of the batched floor on both backends, and the batched encode took 5.9 percent off the unbatched mask floor and 6.3 percent off the unbatched re-mask floor on both, as the primitive bench did | A5 measures it threaded and on arm64 |
+| The batched gain inside the engine, threaded and on arm64. At one thread on x86_64 and WebAssembly it is measured: on the bench box on 2026-12-14, `masking_benchmark` (`engine/private_set_intersection/cpp/packed/BUILD`) put the engine's mask and re-mask within 0.1 percent of the batched floor on both backends, and the batched encode took 5.9 percent off the unbatched mask floor and 6.3 percent off the unbatched re-mask floor on both, as the primitive bench did | A5, on six x86-64 threads: 1.02 and 1.03 percent above the batched floor, itself 5.81 and 6.21 percent below the unbatched one ([results](psi-p384-engine-results.md#c-benchmark-x86-64)). Not measured on arm64, where no floor was timed |
 | Whether F3's patch applies to later BoringSSL releases, which may change or remove the internal conversion | F3's upgrade step: the patch applies unchanged and the batched-against-unbatched test passes, or the upgrade stops |
-| Native P-384 timings on arm64, macOS and Windows | A5 times arm64 |
-| The streamed match's memory today, and Alcove's JavaScript protobuf cost | Not needed for the targets; A5 measures the rebuilt match |
-| The CLI's musl build and its allocator | A5 measures the rebuilt engine on musl |
-| Memory with long input values. The packed design removes the per-value heap block by construction, unmeasured | A5 measures at a realistic value length |
-| Threaded native floors. The six-thread figures are totals, not floors | A5 |
+| Native P-384 timings on arm64, macOS and Windows | A5 timed the package API on native arm64, on macOS ([results](psi-p384-engine-results.md#native-arm64-apple-m1-max)). Not measured: the floors on native arm64, other macOS timings, and Windows |
+| The streamed match's memory today, and Alcove's JavaScript protobuf cost | Not needed for the targets; A5 measured the rebuilt match at 51.5 to 54.3 bytes an element native and 56.8 WebAssembly, 8-byte values ([results](psi-p384-engine-results.md#engine-bytes-an-element-added-by-one-call)) |
+| The CLI's musl build and its allocator | A5 measured the engine's memory on arm64 musl: 47.9 to 57.7 bytes an element, 8-byte values ([results](psi-p384-engine-results.md#engine-bytes-an-element-added-by-one-call)). Time on musl was not measured |
+| Memory with long input values. The packed design removes the per-value heap block by construction | A5, 24-byte against 8-byte values: native within 3 bytes an element, WebAssembly mask and setup 16 more ([results](psi-p384-engine-results.md#engine-bytes-an-element-added-by-one-call)) |
+| Threaded native floors. The six-thread figures are totals, not floors | A5 timed them on six x86-64 threads ([results](psi-p384-engine-results.md#c-benchmark-x86-64)); not on arm64 |
 | What the published prereleases, 0.9.0-beta.1 and 0.9.0-beta.2, show against a version-2 partner. Read from the code of 0.9.0-beta.1, not run, and 0.9.0-beta.2 is unread: the update message on every surface, the older side named by the web application only | A4 runs the released image against the new build, in both hello orders and on a run with no key exchange |
 | What a build older than the version hello reports to a version-2 partner | None needed: no such build is supported ([PROTOCOL.md](../spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange)) |
 | Stage sizes, estimated from the files each stage replaces, not from a prototype | Each stage's own report |
@@ -546,7 +547,7 @@ Not taken, and not a stage of this plan; a conditional decision with a stated pa
 
 - **What it would change.** The native addon's curve library, invisible on the wire.
   Native P-384 would fall to about 2.2 to 2.6 times P-256 today at one thread, against 4.5 to 5.7 with BoringSSL batched; the 10-million-value CLI example would take an estimated 14 minutes against about 30.
-- **What triggers it.** The CLI time A5 measures on the rebuilt engine, set against that example.
+- **What triggers it.** The CLI time A5 measured on the rebuilt engine, set against that example: 29.8 minutes, derived from the bench box's rates and not run, against about 30 ([results note, CLI time](psi-p384-engine-results.md#cli-time-for-the-aws-lc-decision)).
 - **The gates before it is taken.**
   - All seven native targets build under Bazel with AWS-LC's symbol prefix.
   - Native builds draw operating-system entropy, with AWS-LC's jitter source disabled.

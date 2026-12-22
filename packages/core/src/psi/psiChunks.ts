@@ -26,17 +26,31 @@ export interface PsiChunkRange {
 export const PSI_CHUNK_MIN_ELEMENTS = 8192;
 
 /**
- * The most chunks one operation is split into. Every chunk is one engine call
- * with buffers of its own, so the overhead grows with the chunk COUNT rather
- * than the chunk size.
+ * How many chunks an operation is split into, where neither
+ * {@link PSI_CHUNK_MIN_ELEMENTS} nor {@link PSI_CHUNK_MAX_ELEMENTS} sets the
+ * count.
  */
 export const PSI_CHUNK_TARGET_COUNT = 5;
 
 /**
- * How many chunks a `total`-element operation is split into: at most
- * {@link PSI_CHUNK_TARGET_COUNT}, and never so many that a chunk would fall
- * below {@link PSI_CHUNK_MIN_ELEMENTS}. Always at least one, so an empty or
- * small set runs exactly as it did before.
+ * The largest set a chunk may cover, whatever the set's size: an operation
+ * reports its progress between chunks, and the WebAssembly engine masks this
+ * many elements in about a minute. A masking call takes its whole chunk into
+ * that engine's memory, so the cap also keeps each call under
+ * {@link WASM_PSI_MEMORY_MAX_BYTES} (docs/spec/PROTOCOL.md, "The single-pass
+ * dataset ceiling: receiver memory and masking compute").
+ */
+export const PSI_CHUNK_MAX_ELEMENTS = 51_200;
+
+/** The WebAssembly PSI engine's fixed linear-memory maximum, in bytes. */
+export const WASM_PSI_MEMORY_MAX_BYTES = 2_147_483_648;
+
+/**
+ * How many chunks a `total`-element operation is split into:
+ * {@link PSI_CHUNK_TARGET_COUNT}, or fewer where a chunk would fall below
+ * {@link PSI_CHUNK_MIN_ELEMENTS}, or more where one would pass
+ * {@link PSI_CHUNK_MAX_ELEMENTS}. Always at least one, so an empty or small
+ * set runs as a single call.
  */
 export function psiChunkCount(total: number): number {
   return Math.max(
@@ -45,6 +59,7 @@ export function psiChunkCount(total: number): number {
       PSI_CHUNK_TARGET_COUNT,
       Math.floor(total / PSI_CHUNK_MIN_ELEMENTS),
     ),
+    Math.ceil(total / PSI_CHUNK_MAX_ELEMENTS),
   );
 }
 

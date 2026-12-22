@@ -51,14 +51,10 @@ function engine(
   role: "starter" | "joiner",
   mode: PsiEngineMode,
   chunkElements: number | undefined,
-  maskingMemoryBudgetBytes?: number,
 ): InProcessPsiEngine {
   const options: InProcessPsiEngineOptions = {
     secretKey: role === "starter" ? SERVER_KEY : CLIENT_KEY,
     ...(chunkElements === undefined ? {} : { chunkElements }),
-    ...(maskingMemoryBudgetBytes === undefined
-      ? {}
-      : { maskingMemoryBudgetBytes }),
   };
   return new InProcessPsiEngine(library, role, role, mode, options);
 }
@@ -70,36 +66,25 @@ function engine(
  *
  * `chunkElements` sets the chunk size; left out, the shipped sizing policy
  * decides, which is what a run at production scale exercises.
- * `maskingMemoryBudgetBytes` sizes both parties' masking calls to that
- * engine memory.
  */
 export async function expectChunkedRoundMatchesSingleCall(params: {
   library: PackedEngine;
   serverValues: ReadonlyArray<string>;
   clientValues: ReadonlyArray<string>;
   chunkElements?: number;
-  maskingMemoryBudgetBytes?: number;
 }): Promise<Record<string, Array<number>>> {
-  const {
-    library,
-    serverValues,
-    clientValues,
-    chunkElements,
-    maskingMemoryBudgetBytes,
-  } = params;
+  const { library, serverValues, clientValues, chunkElements } = params;
   const starter = engine(
     library,
     "starter",
     "identifier-revealing",
     chunkElements,
-    maskingMemoryBudgetBytes,
   );
   const joiner = engine(
     library,
     "joiner",
     "identifier-revealing",
     chunkElements,
-    maskingMemoryBudgetBytes,
   );
   const processed: Record<string, Array<number>> = {};
   let operation = "";

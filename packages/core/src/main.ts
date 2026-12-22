@@ -136,7 +136,7 @@ export type {
   PermutedShardPrimary,
   PsiProcessedElementsReporter,
 } from "./psi/psiEngine";
-export { psiEngineOptionsForBackend } from "./psi/psiWasmBudget";
+export { PSI_CHUNK_MAX_ELEMENTS } from "./psi/psiChunks";
 export {
   ShardedPsiEngine,
   shardHelperMode,
@@ -247,7 +247,6 @@ export type { PartnerProgressReporter } from "./exchange/stillWorking";
 export {
   INBOUND_FRAME_MEMORY_MULTIPLES,
   inboundPsiFramePeakBytes,
-  psiFrameHandlingBytes,
   WEBRTC_PART_MEMORY_MULTIPLES,
   webRtcMessageReadBytes,
   webRtcMessageSendBytes,

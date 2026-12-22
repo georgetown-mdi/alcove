@@ -777,7 +777,8 @@ The round at 7,700,000 with both parties on one macOS host
 bytes (sender) and 13,268,779,008 (receiver), under both figures and not
 among the fitted points. The file-sync party's figure
 (`cliPartyNeedBytes`, `apps/cli/test/stress/completionRun.ts`: the CLI's round
-budget plus 754 bytes a record) is 8% to 24% under every fitted receiver
+budget plus 754 bytes a record), at the budget of the P-256 suite these peaks
+were measured on, `271,000,000 + 1,176 * n` bytes, is 8% to 24% under every fitted receiver
 peak, and from 4.6% over to 3.3% under the fitted sender peaks.
 
 The role is decided at the terms exchange, after the gate: with equal record
@@ -786,8 +787,9 @@ party logs against the one it was weighed at.
 
 **The CLI's own check.** The pre-contact check and the partner's-round check
 ([FILE_SYNC_MEMORY.md, Memory a PSI round needs](FILE_SYNC_MEMORY.md#memory-a-psi-round-needs))
-weigh the PSI round alone, `271,000,000 + 1,176 * n` bytes, which is 50% to
-73% of every fitted WebRTC peak. It is a lower bound by its own statement, and
+weigh the PSI round alone, `358,000,000 + 307 * n` bytes. The P-256 suite's
+round was 50% to 73% of every fitted WebRTC peak; no peak has been fitted on
+the P-384 suite. The check is a lower bound by its own statement, and
 it leaves out the main thread on every channel, so a WebRTC party it admits
 can still run out of memory on a host with less than the figures above. It
 stays a round-only figure: it also sizes the PSI worker's heap ceiling, and a

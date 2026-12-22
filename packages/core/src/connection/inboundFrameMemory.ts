@@ -15,8 +15,6 @@ export const CHUNKED_OPEN_PEAK_BYTES = 101_023_744;
 export const INBOUND_FRAME_MEMORY_MULTIPLES = {
   /** Reading a frame and decrypting it with AES-GCM in one call (envelope version 1), the frame and its plaintext included. */
   aeadOpen: 4,
-  /** Decoding a PSI request into the library's objects, beyond the frame itself. */
-  psiDecode: 7.65,
   /** A PSI setup or response the engine takes in pieces, beyond the frame itself. */
   streamedSetup: 1,
   /** The copy of a frame the PSI worker holds. */
@@ -33,22 +31,36 @@ export const INBOUND_FRAME_MEMORY_MULTIPLES = {
    */
   copiedReply: 3.9,
   /**
-   * A single-pass request handed over to the PSI worker over file-sync and
-   * masked there, beyond the frame: its decoding, the masking and the
-   * response built.
+   * A request handed over to the PSI worker and masked there, beyond the
+   * frame: the masking and the response built.
    */
-  handedOverRequest: 30.1,
+  handedOverRequest: 3,
   /**
-   * A single-pass request copied to the PSI worker and masked there, beyond
-   * the frame: the worker's copy, its decoding, the masking and the response
-   * built.
+   * A request copied to the PSI worker and masked there, beyond the frame: the
+   * worker's copy, the masking and the response built.
    */
-  copiedRequest: 31,
+  copiedRequest: 3.5,
+  /**
+   * A setup copied to the PSI worker and taken there, beyond the frame: the
+   * worker's copy and what the engine builds.
+   */
+  copiedSetup: 3.1,
+  /**
+   * A response copied to the PSI worker and matched there, beyond the frame:
+   * the worker's copy and what the match builds.
+   */
+  copiedResponse: 2.2,
+  /**
+   * A count-only request copied to the PSI worker and masked there, beyond the
+   * frame: as `copiedRequest`, with the response held in request order and
+   * permuted.
+   */
+  copiedCountOnlyRequest: 3.8,
 } as const;
 
 /**
- * What the PSI engine does with a partner frame: decode it whole (a request),
- * or take it in pieces (a setup or a response).
+ * What the PSI engine does with a single-pass frame: "decode" a request whole,
+ * or "stream" a reply, taking its setup and its response in turn.
  */
 export type InboundPsiFrameUse = "decode" | "stream";
 
@@ -67,25 +79,6 @@ export function inboundFrameReadBytes(
   return envelopeVersion === CHUNKED_ENVELOPE_VERSION
     ? frameBytes + CHUNKED_OPEN_PEAK_BYTES
     : frameBytes * INBOUND_FRAME_MEMORY_MULTIPLES.aeadOpen;
-}
-
-/**
- * The memory handing a frame already read to the PSI worker adds: the
- * worker's copy, unless the frame is `transferred` rather than copied, and
- * what the engine builds from it.
- */
-export function psiFrameHandlingBytes(
-  frameBytes: number,
-  use: InboundPsiFrameUse,
-  transferred: boolean = false,
-): number {
-  const { workerClone, psiDecode, streamedSetup } =
-    INBOUND_FRAME_MEMORY_MULTIPLES;
-  return (
-    frameBytes *
-    ((transferred ? 0 : workerClone) +
-      (use === "decode" ? psiDecode : streamedSetup))
-  );
 }
 
 /**
@@ -110,19 +103,18 @@ export function fileSyncSinglePassHandOffBytes(
  * The memory handing a single-pass request or reply read over WebRTC to the
  * PSI worker adds, beyond the frame: the request copied and masked, at the
  * measured `copiedRequest` multiple; a reply in one frame, not `inParts`, at
- * the measured `copiedReply` multiple; and a reply in parts at the worker's
- * copy and what the engine builds ({@link psiFrameHandlingBytes}).
+ * the measured `copiedReply` multiple; and a reply in parts at
+ * `workerClone + streamedSetup` times its size.
  */
 export function webRtcSinglePassHandOffBytes(
   frameBytes: number,
   use: InboundPsiFrameUse,
   inParts: boolean,
 ): number {
-  if (use === "decode")
-    return frameBytes * INBOUND_FRAME_MEMORY_MULTIPLES.copiedRequest;
-  return inParts
-    ? psiFrameHandlingBytes(frameBytes, use)
-    : frameBytes * INBOUND_FRAME_MEMORY_MULTIPLES.copiedReply;
+  const { copiedRequest, copiedReply, workerClone, streamedSetup } =
+    INBOUND_FRAME_MEMORY_MULTIPLES;
+  if (use === "decode") return frameBytes * copiedRequest;
+  return frameBytes * (inParts ? workerClone + streamedSetup : copiedReply);
 }
 
 /**

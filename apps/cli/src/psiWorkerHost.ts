@@ -6,9 +6,7 @@ import {
   INBOUND_FRAME_MEMORY_MULTIPLES,
   InProcessPsiEngine,
   WorkerPsiEngine,
-  psiFrameHandlingBytes,
   type InboundFrameMemoryCheck,
-  type InboundPsiFrameUse,
   type PsiEngine,
   type PsiEngineMode,
   type PsiFrameHandOff,
@@ -98,36 +96,26 @@ export function createPsiEngine(
 // memory the process has, before posting the frame to the worker.
 class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
   readonly #checkFrame: InboundFrameMemoryCheck;
+  readonly #mode: PsiEngineMode;
 
-  constructor(handle: PsiWorkerHandle, checkFrame: InboundFrameMemoryCheck) {
+  constructor(handle: PsiWorkerHandle, { check, mode }: PsiFrameMemoryGuard) {
     super(handle);
-    this.#checkFrame = checkFrame;
+    this.#checkFrame = check;
+    this.#mode = mode;
   }
 
+  // Weighs `frame` at `multiple` times its size, then runs `run`, which posts it.
   #checked<T>(
-    frameBytes: number,
-    needBytes: number,
+    frame: ArrayBufferView,
+    multiple: number,
     run: () => Promise<T>,
   ): Promise<T> {
     try {
-      this.#checkFrame(frameBytes, needBytes);
+      this.#checkFrame(frame.byteLength, frame.byteLength * multiple);
     } catch (error) {
       return Promise.reject(error);
     }
     return run();
-  }
-
-  #checkedFrame<T>(
-    bytes: Uint8Array,
-    use: InboundPsiFrameUse,
-    run: () => Promise<T>,
-    handOff?: PsiFrameHandOff,
-  ): Promise<T> {
-    return this.#checked(
-      bytes.byteLength,
-      psiFrameHandlingBytes(bytes.byteLength, use, handOff?.transfer === true),
-      run,
-    );
   }
 
   override processClientRequest(
@@ -136,9 +124,13 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     width?: number,
     handOff?: PsiFrameHandOff,
   ): Promise<Uint8Array> {
-    return this.#checkedFrame(
+    return this.#checked(
       requestBytes,
-      "decode",
+      handOff?.transfer === true
+        ? INBOUND_FRAME_MEMORY_MULTIPLES.handedOverRequest
+        : this.#mode === "count-only-permuted"
+          ? INBOUND_FRAME_MEMORY_MULTIPLES.copiedCountOnlyRequest
+          : INBOUND_FRAME_MEMORY_MULTIPLES.copiedRequest,
       () =>
         super.processClientRequest(
           requestBytes,
@@ -146,13 +138,14 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
           width,
           handOff,
         ),
-      handOff,
     );
   }
 
   override receiveServerSetup(setupBytes: Uint8Array): Promise<void> {
-    return this.#checkedFrame(setupBytes, "stream", () =>
-      super.receiveServerSetup(setupBytes),
+    return this.#checked(
+      setupBytes,
+      INBOUND_FRAME_MEMORY_MULTIPLES.copiedSetup,
+      () => super.receiveServerSetup(setupBytes),
     );
   }
 
@@ -160,11 +153,12 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     piece: Uint8Array,
     handOff?: PsiFrameHandOff,
   ): Promise<void> {
-    return this.#checkedFrame(
+    return this.#checked(
       piece,
-      "stream",
+      handOff?.transfer === true
+        ? INBOUND_FRAME_MEMORY_MULTIPLES.streamedSetup
+        : INBOUND_FRAME_MEMORY_MULTIPLES.copiedSetup,
       () => super.receiveServerSetupPiece(piece, handOff),
-      handOff,
     );
   }
 
@@ -172,11 +166,12 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     responseBytes: Uint8Array,
     handOff?: PsiFrameHandOff,
   ): Promise<[Array<number>, Array<number>]> {
-    return this.#checkedFrame(
+    return this.#checked(
       responseBytes,
-      "stream",
+      handOff?.transfer === true
+        ? INBOUND_FRAME_MEMORY_MULTIPLES.streamedSetup
+        : INBOUND_FRAME_MEMORY_MULTIPLES.copiedResponse,
       () => super.computeAssociationTable(responseBytes, handOff),
-      handOff,
     );
   }
 
@@ -185,15 +180,17 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     width?: number,
   ): Promise<void> {
     return this.#checked(
-      indexTable.byteLength,
-      indexTable.byteLength * INBOUND_FRAME_MEMORY_MULTIPLES.workerClone,
+      indexTable,
+      INBOUND_FRAME_MEMORY_MULTIPLES.workerClone,
       () => super.receiveIndexTable(indexTable, width),
     );
   }
 
   override matchPermutedRound(responseBytes: Uint8Array): Promise<void> {
-    return this.#checkedFrame(responseBytes, "stream", () =>
-      super.matchPermutedRound(responseBytes),
+    return this.#checked(
+      responseBytes,
+      INBOUND_FRAME_MEMORY_MULTIPLES.copiedResponse,
+      () => super.matchPermutedRound(responseBytes),
     );
   }
 }
@@ -339,25 +336,31 @@ function spawnWorkerPsiEngine(
   // at the end, so a ref'd worker handle never outlives the exchange.
   return trackWorkerPsiEngine(
     startPsiWorkerThread(entry, init, sizing.heapBytes),
-    sizing.frameMemoryCheck,
+    sizing.frameMemoryCheck && { check: sizing.frameMemoryCheck, mode },
   );
+}
+
+/** What a worker engine weighs each partner frame with, and the mode it runs in. */
+interface PsiFrameMemoryGuard {
+  check: InboundFrameMemoryCheck;
+  mode: PsiEngineMode;
 }
 
 /**
  * Wrap `worker` as a {@link WorkerPsiEngine} that
  * {@link stopPsiWorkersBeforeExit} waits for until the worker exits, and that
- * weighs each partner frame with `frameMemoryCheck` when one is given.
+ * weighs each partner frame with `frameMemory` when one is given.
  * @internal
  */
 export function trackWorkerPsiEngine(
   worker: TrackedWorkerThreadLike,
-  frameMemoryCheck?: InboundFrameMemoryCheck,
+  frameMemory?: PsiFrameMemoryGuard,
 ): WorkerPsiEngine {
   const handle = createWorkerThreadHandle(worker);
   const engine =
-    frameMemoryCheck === undefined
+    frameMemory === undefined
       ? new WorkerPsiEngine(handle)
-      : new MemoryCheckedWorkerPsiEngine(handle, frameMemoryCheck);
+      : new MemoryCheckedWorkerPsiEngine(handle, frameMemory);
   liveWorkers.set(engine, {
     exited: new Promise<void>((resolve) =>
       worker.once("exit", () => {

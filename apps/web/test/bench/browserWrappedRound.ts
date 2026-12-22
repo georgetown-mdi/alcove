@@ -52,15 +52,23 @@ import type { PsiEngineMode } from "@alcove/core";
 // connection (openPeerMessageConnection) wrapped in core's
 // EncryptedMessageConnection, so the part framing, the element scan, the
 // receive ceiling and the wrap's copies of each frame all run. The measured
-// page's engine is the web app's own worker-backed WebAssembly engine; the
-// partner is core's participant in a second Chromium, driving a Node engine on
-// the native addon where one ships. It records what browserSameSizeRound.ts
-// records for each engine operation, the same way, and for the measured page
+// page's engine is the web app's own WebAssembly engine, on as many workers as
+// the app runs in this browser: up to four for the joiner off macOS, and one
+// for the starter or on a Mac. The partner is core's participant in a second
+// Chromium, driving a Node engine on the native addon where one ships. It
+// records what browserSameSizeRound.ts records for each engine operation, the
+// same way, and for the measured page
 // through the whole round: its V8 heap and the bytes its ArrayBuffers hold
 // (DevTools' Runtime.getHeapUsage, once a second), its
 // `performance.memory.usedJSHeapSize` (sampled in the page every 100 ms),
 // and its renderer's resident set, each by phase, a phase being one engine
-// operation or the transport after one.
+// operation or the transport after one. The worker's figures are the primary
+// worker's; the renderer's resident set covers every worker.
+//
+// Each operation's `longestProgressGapMs` is the longest the page went without
+// a progress report, its start and end counted as reports. With several workers
+// the page sees their merged count, so the gap is a lower bound on one
+// worker's, which the app's progress timeout (psiShardPolicy.ts) also times.
 //
 //   node apps/web/test/bench/browserWrappedRound.ts \
 //     --role starter --elements 8388608 [--partner-elements 8388608]
@@ -72,8 +80,8 @@ import type { PsiEngineMode } from "@alcove/core";
 // value a record instead of a cascade round, its messages in parts past the
 // per-frame bound. --trace-out keeps the measured browser's output, V8's
 // collection trace and any fatal message. Above about 6 million a side, run it as
-// `node --max-old-space-size=19075` (the command-line application's heap
-// ceiling, docs/spec/FILE_SYNC_MEMORY.md), as browserSameSizeRound.ts says.
+// `node --max-old-space-size=19075` (the container images' heap
+// limit, docs/spec/FILE_SYNC_MEMORY.md), as browserSameSizeRound.ts says.
 
 const WORKER_ENTRY = fileURLToPath(
   new URL("../../src/psi/workers/psiCrypto.worker.ts", import.meta.url),
@@ -99,6 +107,9 @@ interface StepRecord {
   readonly ms: number;
   readonly peakRendererRssBytes: number;
   readonly workerWasmBytes: number;
+  /** The PSI workers alive as the operation ended. */
+  readonly workers: number;
+  readonly longestProgressGapMs: number;
 }
 
 /** The measured page's peaks in one phase of the round. */
@@ -270,6 +281,8 @@ async function main(): Promise<void> {
   let hostMemAvailableMinBytes: number | undefined;
   let loadAverageOneMinuteMax = loadavg()[0];
   const noteRss = (bytes: number): void => {
+    // No renderer to read, as for a sample in flight when the browser closes.
+    if (bytes === 0) return;
     stepPeak = Math.max(stepPeak, bytes);
     runPeak = Math.max(runPeak, bytes);
     raise(phase, "peakRendererRssBytes", bytes);
@@ -320,7 +333,11 @@ async function main(): Promise<void> {
     { name: string; window: StepWindow; startedAt: number } | undefined;
   await page.exposeFunction(
     "benchStepBoundary",
-    async (edge: "begin" | "end", operation: string): Promise<string> => {
+    async (
+      edge: "begin" | "end",
+      operation: string,
+      longestProgressGapMs = 0,
+    ): Promise<string> => {
       if (edge === "begin") {
         const seen = (timesSeen.get(operation) ?? 0) + 1;
         timesSeen.set(operation, seen);
@@ -337,6 +354,7 @@ async function main(): Promise<void> {
       const { name, window, startedAt } = openStep;
       openStep = undefined;
       const ms = performance.now() - startedAt;
+      const workers = page.workers().length;
       noteRss(await rendererRssBytes(measuredBrowserPid));
       window.toMs = await collectInWorker();
       const workerWasmBytes = psiWorker
@@ -349,7 +367,13 @@ async function main(): Promise<void> {
               ).__psiWasmMemory?.buffer.byteLength ?? 0,
           )
         : 0;
-      steps[name] = { ms, peakRendererRssBytes: stepPeak, workerWasmBytes };
+      steps[name] = {
+        ms,
+        peakRendererRssBytes: stepPeak,
+        workerWasmBytes,
+        workers,
+        longestProgressGapMs,
+      };
       console.error(name, JSON.stringify(steps[name]));
       phase = `after ${name}`;
       return phase;
@@ -392,6 +416,9 @@ async function main(): Promise<void> {
       measuredProbe().makeEngine(roundSide);
     }, side);
     psiWorker = page.workers().at(0) ?? (await page.waitForEvent("worker"));
+    const seed = await psiWorker.evaluate(() => self.name);
+    if (!seed.includes('"shard":"primary"'))
+      throw new Error("the page's first PSI worker is not the primary");
     alignedAtMs = await collectInWorker();
     pageHeapLimitBytes = await page.evaluate(
       () =>
@@ -399,6 +426,10 @@ async function main(): Promise<void> {
           .memory.jsHeapSizeLimit,
     );
     await new Promise((resolve) => setTimeout(resolve, 2 * ALIGNMENT_SPAN_MS));
+    // Marks the page's isolate in the trace, apart from the helper workers'.
+    await page.evaluate(() =>
+      (globalThis as unknown as { gc?: () => void }).gc?.(),
+    );
 
     const sharedSecret = generateSharedSecret();
     const sessionKey = Array.from(randomBytes(32));

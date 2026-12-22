@@ -7,6 +7,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./benchMeasurement": "./src/benchMeasurement.ts",
     "./loopbackTlsCert": "./src/loopbackTlsCert.ts",
     "./nativeSshd": "./src/nativeSshd.ts",
     "./preflightInventory": "./src/preflightInventory.ts",

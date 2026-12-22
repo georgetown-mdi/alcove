@@ -184,12 +184,20 @@ cc_test(
     ],
 )
 
-# The engine's batched floor, one thread: the library's primitives (hash,
-# decode, multiply, and encode one at a time and batched) beside the core's
-# mask and re-mask, per element. Its WebAssembly build is
-# //private_set_intersection/javascript/cpp:packed_benchmark_wasm. Native:
+# The engine's batched floor, on one thread and on six: the library's
+# primitives (hash, decode, multiply, and encode one at a time and batched)
+# beside the core's mask and re-mask, per element. Its WebAssembly build, one
+# thread only, is
+# //private_set_intersection/javascript/cpp:packed_benchmark_wasm. Native, the
+# one-thread runs and then the six-thread ones, whose minimum time is summed
+# over the threads:
 #   bazel run -c opt //private_set_intersection/cpp/packed:masking_benchmark -- \
+#     --benchmark_filter=-'threads:6|SixThreads' \
 #     --benchmark_repetitions=11 --benchmark_min_time=0.25s \
+#     --benchmark_report_aggregates_only=true
+#   bazel run -c opt //private_set_intersection/cpp/packed:masking_benchmark -- \
+#     --benchmark_filter='threads:6|SixThreads' \
+#     --benchmark_repetitions=11 --benchmark_min_time=1.5s \
 #     --benchmark_report_aggregates_only=true
 cc_binary(
     name = "masking_benchmark",

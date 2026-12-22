@@ -6,7 +6,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   INBOUND_FRAME_MEMORY_MULTIPLES,
   WorkerPsiEngine,
-  psiFrameHandlingBytes,
+  type InboundFrameMemoryCheck,
+  type PsiEngineMode,
   type PsiWorkerRequest,
   type PsiWorkerResponse,
 } from "@alcove/core";
@@ -298,6 +299,20 @@ describe("a signal exit while a PSI worker request is in flight", () => {
 describe("the memory check before the worker takes a partner frame", () => {
   const FRAME_BYTES = 100;
   const frame = () => new Uint8Array(FRAME_BYTES);
+  const {
+    workerClone,
+    streamedSetup,
+    handedOverRequest,
+    copiedRequest,
+    copiedSetup,
+    copiedResponse,
+    copiedCountOnlyRequest,
+  } = INBOUND_FRAME_MEMORY_MULTIPLES;
+  const checkedEngine = (
+    fake: FakeWorker,
+    check: InboundFrameMemoryCheck,
+    mode: PsiEngineMode = "identifier-revealing",
+  ) => trackWorkerPsiEngine(fake, { check, mode });
 
   // Each partner message the engine is given, the memory it is weighed at,
   // and the reply that settles the call.
@@ -306,35 +321,35 @@ describe("the memory check before the worker takes a partner frame", () => {
       "a request",
       (engine: WorkerPsiEngine) => engine.processClientRequest(frame()),
       FRAME_BYTES,
-      psiFrameHandlingBytes(FRAME_BYTES, "decode"),
+      FRAME_BYTES * copiedRequest,
       new Uint8Array(1),
     ],
     [
       "a setup",
       (engine: WorkerPsiEngine) => engine.receiveServerSetup(frame()),
       FRAME_BYTES,
-      psiFrameHandlingBytes(FRAME_BYTES, "stream"),
+      FRAME_BYTES * copiedSetup,
       undefined,
     ],
     [
       "a setup piece",
       (engine: WorkerPsiEngine) => engine.receiveServerSetupPiece(frame()),
       FRAME_BYTES,
-      psiFrameHandlingBytes(FRAME_BYTES, "stream"),
+      FRAME_BYTES * copiedSetup,
       undefined,
     ],
     [
       "a response",
       (engine: WorkerPsiEngine) => engine.computeAssociationTable(frame()),
       FRAME_BYTES,
-      psiFrameHandlingBytes(FRAME_BYTES, "stream"),
+      FRAME_BYTES * copiedResponse,
       [[], []],
     ],
     [
       "a permuted response",
       (engine: WorkerPsiEngine) => engine.matchPermutedRound(frame()),
       FRAME_BYTES,
-      psiFrameHandlingBytes(FRAME_BYTES, "stream"),
+      FRAME_BYTES * copiedResponse,
       undefined,
     ],
     [
@@ -342,7 +357,7 @@ describe("the memory check before the worker takes a partner frame", () => {
       (engine: WorkerPsiEngine) =>
         engine.receiveIndexTable(new Int32Array(FRAME_BYTES / 4)),
       FRAME_BYTES,
-      FRAME_BYTES * INBOUND_FRAME_MEMORY_MULTIPLES.workerClone,
+      FRAME_BYTES * workerClone,
       undefined,
     ],
   ] as const;
@@ -352,7 +367,7 @@ describe("the memory check before the worker takes a partner frame", () => {
     async (_what, call, frameBytes, needBytes, result) => {
       const fake = new FakeWorker();
       const weighed: Array<[number, number]> = [];
-      const engine = trackWorkerPsiEngine(fake, (frame, need) => {
+      const engine = checkedEngine(fake, (frame, need) => {
         weighed.push([frame, need]);
       });
       const pending = call(engine);
@@ -369,11 +384,38 @@ describe("the memory check before the worker takes a partner frame", () => {
     async (_what, call) => {
       const fake = new FakeWorker();
       const refusal = new Error("not enough memory");
-      const engine = trackWorkerPsiEngine(fake, () => {
+      const engine = checkedEngine(fake, () => {
         throw refusal;
       });
       await expect(call(engine)).rejects.toBe(refusal);
       expect(fake.posted).toEqual([]);
+      fake.emit("exit", 0);
+    },
+  );
+
+  test.each([
+    ["identifier-revealing", copiedRequest],
+    ["count-only-permuted", copiedCountOnlyRequest],
+  ] as const)(
+    "a copied request to an %s engine is weighed at that mode's multiple",
+    async (mode, multiple) => {
+      const fake = new FakeWorker();
+      const weighed: Array<[number, number]> = [];
+      const engine = checkedEngine(
+        fake,
+        (frame, need) => {
+          weighed.push([frame, need]);
+        },
+        mode,
+      );
+      const pending = engine.processClientRequest(frame());
+      expect(weighed).toEqual([[FRAME_BYTES, FRAME_BYTES * multiple]]);
+      fake.emit("message", {
+        id: fake.posted[0]!.id,
+        ok: true,
+        result: new Uint8Array(1),
+      });
+      await pending;
       fake.emit("exit", 0);
     },
   );
@@ -385,61 +427,42 @@ describe("the memory check before the worker takes a partner frame", () => {
         engine.processClientRequest(bytes, undefined, undefined, {
           transfer: true,
         }),
-      "decode",
+      FRAME_BYTES * handedOverRequest,
       new Uint8Array(1),
     ],
     [
       "a setup piece",
       (engine: WorkerPsiEngine, bytes: Uint8Array) =>
         engine.receiveServerSetupPiece(bytes, { transfer: true }),
-      "stream",
+      FRAME_BYTES * streamedSetup,
       undefined,
     ],
     [
       "a response",
       (engine: WorkerPsiEngine, bytes: Uint8Array) =>
         engine.computeAssociationTable(bytes, { transfer: true }),
-      "stream",
+      FRAME_BYTES * streamedSetup,
       [[], []],
     ],
   ] as const;
 
   test.each(handedOver)(
     "%s handed over is weighed without the worker's copy and posted with its buffer moved",
-    async (_what, call, use, result) => {
+    async (_what, call, needBytes, result) => {
       const fake = new FakeWorker();
       const weighed: Array<[number, number]> = [];
-      const engine = trackWorkerPsiEngine(fake, (frame, need) => {
+      const engine = checkedEngine(fake, (frame, need) => {
         weighed.push([frame, need]);
       });
       const bytes = frame();
       const pending = call(engine, bytes);
-      expect(weighed).toEqual([
-        [FRAME_BYTES, psiFrameHandlingBytes(FRAME_BYTES, use, true)],
-      ]);
-      expect(psiFrameHandlingBytes(FRAME_BYTES, use, true)).toBe(
-        psiFrameHandlingBytes(FRAME_BYTES, use) -
-          FRAME_BYTES * INBOUND_FRAME_MEMORY_MULTIPLES.workerClone,
-      );
+      expect(weighed).toEqual([[FRAME_BYTES, needBytes]]);
       expect(fake.transferLists).toEqual([[bytes.buffer]]);
       fake.emit("message", { id: fake.posted[0]!.id, ok: true, result });
       await pending;
       fake.emit("exit", 0);
     },
   );
-
-  test("the handling multiples are the measured ones", () => {
-    expect(psiFrameHandlingBytes(FRAME_BYTES, "decode")).toBe(
-      FRAME_BYTES *
-        (INBOUND_FRAME_MEMORY_MULTIPLES.workerClone +
-          INBOUND_FRAME_MEMORY_MULTIPLES.psiDecode),
-    );
-    expect(psiFrameHandlingBytes(FRAME_BYTES, "stream")).toBe(
-      FRAME_BYTES *
-        (INBOUND_FRAME_MEMORY_MULTIPLES.workerClone +
-          INBOUND_FRAME_MEMORY_MULTIPLES.streamedSetup),
-    );
-  });
 });
 
 describe("the backend the PSI worker is told to load", () => {

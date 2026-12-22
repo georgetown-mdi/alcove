@@ -31,29 +31,34 @@ import { readRuntimeEnv, type RuntimeEnvSnapshot } from "./util/runtimeEnv";
 
 /**
  * Peak process memory a PSI round holds per element of a set, in bytes: the
- * joiner's full round (a setup of `n` elements and a response of `n`), the
- * costlier of the two roles, fitted over measured runs of the CLI's own
- * worker engine.
+ * slope of the starter's setup creation, the steeper of the two roles' fits
+ * over measured runs of the CLI's own worker engine.
  */
-export const PSI_ROUND_BYTES_PER_ELEMENT = 1_176;
+export const PSI_ROUND_BYTES_PER_ELEMENT = 307;
 
 /**
  * The fixed part of a PSI round's peak process memory, in bytes: the process
- * before it reads any frame (62 MB) plus the intercept of the per-element fit
- * (209 MB).
+ * before it reads any frame (214.8 MB) plus the intercept of the joiner's full
+ * round (142.33 MB), the higher of the two roles' fits, rounded up.
  */
-export const PSI_ROUND_FIXED_BYTES = 271_000_000;
+export const PSI_ROUND_FIXED_BYTES = 358_000_000;
 
 /**
  * The peak memory a single-pass party reached per value slot of the two
  * parties, in bytes, in the runs that fill the declared width
  * (docs/spec/PROTOCOL.md, What the file-sync limits were measured at): at most
- * 9.78 GB over 10,850,000 slots, rounded up.
+ * 9.78 GB over 10,850,000 slots, on macOS, rounded up. The run
+ * {@link SINGLE_PASS_WORST_SECONDS_PER_MILLION_SLOTS} is from took 456 bytes a
+ * slot on Linux.
  */
 export const SINGLE_PASS_WORST_BYTES_PER_SLOT = 1_000;
 
-/** That run's seconds per million value slots: 135 s over 10,850,000, rounded up. */
-export const SINGLE_PASS_WORST_SECONDS_PER_MILLION_SLOTS = 13;
+/**
+ * The seconds a run filling the declared width took per million value slots
+ * of the two parties: 911.7 s over 10,540,000 on a 6-CPU x86-64 host, rounded
+ * up.
+ */
+export const SINGLE_PASS_WORST_SECONDS_PER_MILLION_SLOTS = 87;
 
 /**
  * The set size a side the heap ceiling is sized for: the protocol's per-set
@@ -71,33 +76,42 @@ export function psiRoundMemoryNeedBytes(elements: number): number {
 
 /**
  * The heap ceiling the PSI engine runs under, in bytes: what a round over
- * {@link PSI_TARGET_ELEMENTS} a side needs.
+ * {@link PSI_TARGET_ELEMENTS} a side needs. That resident-set figure bounds the
+ * worker's heap because the heap in use is part of the resident set it covers.
  */
 export const PSI_HEAP_CEILING_BYTES =
   psiRoundMemoryNeedBytes(PSI_TARGET_ELEMENTS);
 
 /**
  * {@link PSI_HEAP_CEILING_BYTES} in the MiB `--max-old-space-size` takes,
- * rounded up. The container entrypoint states the same value, which a unit
- * test holds.
+ * rounded up.
  */
 export const PSI_HEAP_CEILING_MIB = Math.ceil(PSI_HEAP_CEILING_BYTES / 2 ** 20);
 
-/** The V8 flag that sets a heap limit of {@link PSI_HEAP_CEILING_MIB}. */
-export const PSI_HEAP_CEILING_FLAG = `--max-old-space-size=${PSI_HEAP_CEILING_MIB}`;
+/**
+ * The `--max-old-space-size` value, in MiB, the container entrypoint starts
+ * node with, which a unit test holds equal. It limits the main thread's heap
+ * as well as the PSI worker's, so it is at least {@link PSI_HEAP_CEILING_MIB}
+ * and at least what reading an input of {@link PSI_TARGET_ELEMENTS} records
+ * needs.
+ */
+export const IMAGE_HEAP_LIMIT_MIB = 19_075;
 
 /**
  * The `--max-old-space-size` value, in MiB, to tell an operator whose heap
- * limit is under `needBytes`: {@link PSI_HEAP_CEILING_MIB}, or more when the
+ * limit is under `needBytes`: {@link IMAGE_HEAP_LIMIT_MIB}, or more when the
  * need is more.
  */
 export function suggestedHeapMiB(needBytes: number): number {
-  return Math.max(PSI_HEAP_CEILING_MIB, Math.ceil(needBytes / 2 ** 20));
+  return Math.max(IMAGE_HEAP_LIMIT_MIB, Math.ceil(needBytes / 2 ** 20));
 }
 
 /**
  * Peak V8 heap of the PSI worker per element of a set, in bytes, fitted over
- * measured joiner full rounds, the costlier role.
+ * measured joiner full rounds, the costlier role. Measured on the P-256 suite
+ * and kept as an upper figure: on the P-384 suite the whole process, this heap
+ * included, took at most {@link PSI_ROUND_BYTES_PER_ELEMENT} an element beyond
+ * its fixed part.
  */
 export const PSI_WORKER_HEAP_BYTES_PER_ELEMENT = 709;
 
@@ -359,16 +373,16 @@ export interface SinglePassOwnSetupCost {
 
 /**
  * {@link SinglePassOwnSetupCost} on each library: the largest figure measured,
- * rounded up, at setups of 2^20 to 2^24 elements on the native library and
- * 2^20 to 2^23 on the WebAssembly library (docs/spec/FILE_SYNC_MEMORY.md, "The
- * sender's own setup").
+ * rounded up, at setups of 2^20 and 2^22 elements on the native library and,
+ * on the P-256 suite, 2^20 to 2^23 on the WebAssembly library
+ * (docs/spec/FILE_SYNC_MEMORY.md, "The sender's own setup").
  */
 export const SINGLE_PASS_OWN_SETUP_COST: Readonly<
   Record<PsiBackend, SinglePassOwnSetupCost>
 > = {
   native: {
-    buildPeakBytesPerElement: 884,
-    maskingIncrementBytesPerElement: 401,
+    buildPeakBytesPerElement: 380,
+    maskingIncrementBytesPerElement: 147,
   },
   wasm: {
     buildPeakBytesPerElement: 865,

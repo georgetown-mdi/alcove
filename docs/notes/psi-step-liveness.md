@@ -39,14 +39,14 @@ The one-minute load average was 1.2 to 11 during the runs.
 | Native addon | 2,000,000 | 4 | 5.8 s over 400,000 | 0.0146 ms |
 | WebAssembly under Node | 100,000 | 4 | 12.1 s over 20,000 | 0.606 ms |
 
-The browser figure is the spec's: 0.58 ms an element in the longest gap, measured in Chrome for Testing in this container ([PROTOCOL.md](../spec/PROTOCOL.md), "The progress timeout").
+The browser figure was the spec's at that date: 0.58 ms an element in the longest gap, measured on the P-256 suite in Chrome for Testing in this container. The P-384 suite's is in [PROTOCOL.md](../spec/PROTOCOL.md), "The progress timeout".
 No browser is installed in this container, so it was not re-measured.
 
 What the figures decide:
 
 - **Progress reports are too sparse to be the signal.**
-  An operation reports at each fifth of its set (`PSI_CHUNK_TARGET_COUNT`).
-  At the browser's ceiling one worker masks 1,677,722 elements a chunk: about 973 s between reports at 0.58 ms, and 1,017 s at the WebAssembly figure above.
+  Under the chunk policy of that date an operation reported at each fifth of its set.
+  At the browser's ceiling one worker masked 1,677,722 elements a chunk: about 973 s between reports at 0.58 ms, and 1,017 s at the WebAssembly figure above.
   The message is therefore sent on a timer, and the progress count is not forwarded.
 - **The transports already detect a lost link.**
   The CLI's peer reports a vanished partner in about 30 s by consent freshness (measured, [WEBRTC_STACK.md](../spec/WEBRTC_STACK.md#the-behavioural-assumptions)).
@@ -126,8 +126,8 @@ Stays WebRTC and the WebSocket relay only.
 - **Each message is a file.**
   Every 30 s it would be a write, a listing, a read, and a delete on a server or a synced folder the parties may not run.
 - **Open: a browser party waiting through a browser partner's step over SFTP.**
-  At `BROWSER_PSI_SET_MAX_ELEMENTS` (8,388,608 elements) and the 0.58 ms an element in the longest gap that the spec records, one operation takes about 4,900 s, above the 1 h (3,600 s) default whole-frame budget.
-  This is arithmetic from a per-element figure, not a measured run: no browser file-sync run at the ceiling has been timed.
+  At `BROWSER_PSI_SET_MAX_ELEMENTS` (8,388,608 elements) each step of the P-384 rounds took 3,730 s to 9,813 s ([PROTOCOL.md](../spec/PROTOCOL.md#what-a-browser-tab-can-match)), above the 1 h (3,600 s) default whole-frame budget.
+  Those rounds ran over WebRTC: no browser file-sync run at the ceiling has been timed.
 ### Mixed builds
 
 No wire field and no fallback.

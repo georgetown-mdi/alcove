@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiWasmBudget";
+import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiChunks";
 
 import type { PsiEngineMode } from "../../src/psi/psiEngine";
 import type { WallsProbeResult } from "./psiRoundWalls.probe";
@@ -34,9 +34,9 @@ const MODE = (process.env.PSI_STRESS_WALLS_MODE ??
   "identifier-revealing") as PsiEngineMode;
 
 // Estimated, not measured: both workers hold their engine's linear memory,
-// which never shrinks, while the starter builds the response; 1,400 bytes an
-// element rounds up the command-line joiner's measured 1,176
-// (docs/spec/FILE_SYNC_MEMORY.md, The measured costs) for the second worker.
+// which never shrinks, while the starter builds the response. 1,400 bytes an
+// element is over twice the 307 one command-line party was measured at
+// (docs/spec/FILE_SYNC_MEMORY.md, The measured costs).
 function expectedNeedBytes(elements: number): number {
   return 1_400 * elements + GIB;
 }

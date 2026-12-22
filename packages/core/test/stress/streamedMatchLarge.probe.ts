@@ -31,7 +31,6 @@ import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
 import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine";
 import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts";
-import { psiEngineOptionsForBackend } from "../../src/psi/psiWasmBudget";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 
 import type { PsiEngineMode } from "../../src/psi/psiEngine";
@@ -263,7 +262,6 @@ async function match(
   const library = await loadMatchLibrary(backend);
   const key = new Uint8Array(readFileSync(join(directory, KEY_FILE)));
   const joiner = new InProcessPsiEngine(library, "joiner", "joiner", mode, {
-    ...psiEngineOptionsForBackend(backend),
     secretKey: key,
   });
   const engineBytes = (): number => (backend === "wasm" ? wasmBytes() : 0);
