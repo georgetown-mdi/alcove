@@ -112,11 +112,7 @@ import { resolveAuthoredSignalingServer } from "./signalingServer";
 import { runInviteChild } from "./inviteChild";
 import { runTermsUpdateChild } from "./termsUpdateChild";
 
-import {
-  JobInputNotFoundError,
-  jobInputFilePath,
-  listedJobInputFilePath,
-} from "./workInputs";
+import { JobInputNotFoundError, listedJobInputFilePath } from "./workInputs";
 import {
   createWorkdir,
   generateJobId,
@@ -2704,25 +2700,25 @@ export class JobManager {
 
   /**
    * Resolve an `inputFile` reference to the mounted path the CLI reads in place,
-   * before any filesystem work: an unset directory, or a name that resolves to no
-   * regular file, is {@link JobInputNotFoundError} -- mapped by the route to a 400.
-   * The mounted directory is the operator's own read-only data.
+   * before any filesystem work. An unset directory, or a name the input listing
+   * does not offer ({@link listedJobInputFilePath}) -- a console- or
+   * exchange-written file, a referenced credential, or no regular file -- is
+   * {@link JobInputNotFoundError}, mapped by the route to a 400.
    */
   private resolveWorkInputPath(inputFile: JobInputFileReference): string {
     if (this.jobInputDir === undefined) throw new JobInputNotFoundError();
-    return jobInputFilePath(this.jobInputDir, inputFile.name);
+    return listedJobInputFilePath(
+      this.jobInputDir,
+      inputFile.name,
+      this.referencedCredentialPaths(),
+    );
   }
 
   /** The path of the input folder's file `name` when the input listing
    * offers it ({@link listedJobInputFilePath}), else undefined. */
   private resolveListedInputPath(name: string): string | undefined {
-    if (this.jobInputDir === undefined) return undefined;
     try {
-      return listedJobInputFilePath(
-        this.jobInputDir,
-        name,
-        this.referencedCredentialPaths(),
-      );
+      return this.resolveWorkInputPath({ name });
     } catch (error) {
       if (error instanceof JobInputNotFoundError) return undefined;
       throw error;

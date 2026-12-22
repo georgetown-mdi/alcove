@@ -44,12 +44,16 @@ import {
   MountedKeyFileRefusedError,
 } from "@jobs/mountedKeyFile";
 import {
+  PREVIOUS_CONFIGURATION_FILE_NAME,
+  SIGNING_IDENTITY_FILE_NAME,
+  TERMS_PROPOSAL_FILE_NAME,
+} from "@jobContract/intentSchemas";
+import {
   SFTP_URL_DIRECTORY_REFUSAL,
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
 } from "@jobContract/jobCreateRefusal";
 import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
-import { SIGNING_IDENTITY_FILE_NAME } from "@jobContract/intentSchemas";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { failureFor } from "@exchange/useInviterExchange";
 import { runArtifactNames } from "@jobContract/runArtifactNames";
@@ -1135,6 +1139,34 @@ describe("mounted work input read in place at create", () => {
       manager.createJob(validInputFileIntent()),
     ).rejects.toBeInstanceOf(JobInputNotFoundError);
   });
+
+  test.each([TERMS_PROPOSAL_FILE_NAME, PREVIOUS_CONFIGURATION_FILE_NAME])(
+    "a console-written %s is refused as the input and starts no child",
+    async (consoleWrittenName) => {
+      const { dir, ref } = writeInputDir("console-written");
+      fs.writeFileSync(
+        path.join(dir, consoleWrittenName),
+        "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+      );
+      const spawned: Array<string> = [];
+      const spy = vi
+        .spyOn(cliDriver, "spawnExchangeJob")
+        .mockImplementation((args) => {
+          spawned.push(args.inputPath);
+          return { signal: () => true, isRunning: () => true };
+        });
+      const manager = makeManager({ jobInputDir: dir });
+
+      await expect(
+        manager.createJob(validInputFileIntent({ name: consoleWrittenName })),
+      ).rejects.toBeInstanceOf(JobInputNotFoundError);
+      expect(spawned).toEqual([]);
+
+      await manager.createJob(validInputFileIntent(ref));
+      expect(spawned).toEqual([path.join(dir, ref.name)]);
+      spy.mockRestore();
+    },
+  );
 });
 
 describe("sftp server resolution", () => {
