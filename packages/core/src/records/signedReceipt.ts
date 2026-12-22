@@ -112,6 +112,9 @@ function v1ReceiptBlock(block: unknown, role: HandshakeRole): unknown {
  * signatures would not verify over the migrated content. The v1 step moves
  * the version and drops each block's members but its certificate and
  * signature, none of which a signature covers.
+ *
+ * A step never sees the carried `partnerTerms`: readDualSignedRecord takes
+ * them off before the steps run and puts them back unchanged.
  */
 export const SIGNED_RECEIPT_MIGRATIONS: FormatMigrations<string> =
   Object.freeze({

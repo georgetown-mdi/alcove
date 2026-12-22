@@ -176,8 +176,8 @@ ENV DEVCONTAINER=true
 
 # Create the workspace and Claude config mount points owned by the node user.
 # /workspace/node_modules is pre-created and owned by node so the named volume
-# mounted there in devcontainer.json (which isolates Linux-built dependencies,
-# including the native cpu-features, from the bind-mounted host tree) is writable
+# mounted there in devcontainer.json (which isolates Linux-built dependencies
+# from the bind-mounted host tree) is writable
 # by the non-root user on first creation; /home/node/.ssh likewise, mode 0700,
 # for the lab key volume (README.md, Lab hosts over SSH).
 RUN mkdir -p /workspace/node_modules /home/node/.claude /home/node/.ssh && \

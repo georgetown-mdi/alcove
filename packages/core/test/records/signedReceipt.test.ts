@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 
 import {
+  SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   ReceiptVerificationError,
@@ -1314,6 +1315,25 @@ describe("serialize / parse dual-signed record", () => {
     const read = readDualSignedRecord(recordCarrying(termsB));
     expect(read.record.version).toBe(SIGNED_RECEIPT_V2_VERSION);
     expect(read.carriedTermsSetAside).toBe(false);
+    expect(read.record.partnerTerms).toEqual(termsB);
+  });
+
+  test("gives a migration step the document without the carried terms, and returns them unchanged", () => {
+    const given: Array<Record<string, unknown>> = [];
+    const recording = {
+      ...SIGNED_RECEIPT_MIGRATIONS,
+      steps: SIGNED_RECEIPT_MIGRATIONS.steps.map((step) => ({
+        ...step,
+        migrate: (document: Record<string, unknown>) => {
+          given.push(structuredClone(document));
+          return step.migrate(document);
+        },
+      })),
+    };
+    const read = readDualSignedRecord(recordCarrying(termsB), recording);
+    expect(given).toHaveLength(1);
+    expect(given[0]).not.toHaveProperty("partnerTerms");
+    expect(read.record.version).toBe(SIGNED_RECEIPT_V2_VERSION);
     expect(read.record.partnerTerms).toEqual(termsB);
   });
 

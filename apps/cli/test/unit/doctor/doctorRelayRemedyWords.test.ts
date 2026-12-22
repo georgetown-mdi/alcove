@@ -136,7 +136,7 @@ interface WalkCase {
   checkId: string;
   turn?: RelayCandidateAnswer;
   websocket?: WebSocketRelayAnswer;
-  fetch?: typeof globalThis.fetch;
+  fetch?: () => typeof globalThis.fetch;
 }
 
 const enrolled = () => [registrationAnswer()];
@@ -354,9 +354,12 @@ const CASES: ReadonlyArray<WalkCase> = [
   ),
   ...(
     [
-      ["refused", fakeRegistrar([jsonResponse(409, { error: "no" })]).fetch],
-      ["no connection", refusing("ECONNREFUSED")],
-      ["name not resolved", refusing("ENOTFOUND")],
+      [
+        "refused",
+        () => fakeRegistrar([jsonResponse(409, { error: "no" })]).fetch,
+      ],
+      ["no connection", () => refusing("ECONNREFUSED")],
+      ["name not resolved", () => refusing("ENOTFOUND")],
     ] as const
   ).map(([answer, fetch]): WalkCase => ({
     label: `enrollment ${answer}: ${REGISTRAR_SIDE.label}`,
@@ -405,7 +408,8 @@ async function checkOf(walkCase: WalkCase) {
     configFile,
     keyFile,
     writeStatementLine: () => undefined,
-    fetch: walkCase.fetch ?? fakeRegistrar(side.fetchAnswers?.() ?? []).fetch,
+    fetch:
+      walkCase.fetch?.() ?? fakeRegistrar(side.fetchAnswers?.() ?? []).fetch,
     gather: () => Promise.resolve(turn ?? { gathered: true, errorCodes: [] }),
     askWebSocket: () => {
       if (websocket === undefined)
@@ -422,8 +426,6 @@ async function checkOf(walkCase: WalkCase) {
 }
 
 describe("every relay answer's remedy is the step its action names", () => {
-  const seen = new Set<CheckRemedyKind>();
-
   test("the walk reaches every close code the refusal words have a case for, and one they do not", () => {
     expect(WORDED_CODES).toContain(WebSocketRelayCloseCode.proofExpired);
     for (const code of WORDED_CODES)
@@ -439,7 +441,6 @@ describe("every relay answer's remedy is the step its action names", () => {
       const { remedy, action } = check;
       if (remedy === undefined || action === undefined)
         throw new Error(`${label}: no remedy or no action`);
-      seen.add(remedy.kind);
       if (walkCase.side.partners === true)
         expect(
           action,
@@ -452,10 +453,15 @@ describe("every relay answer's remedy is the step its action names", () => {
     },
   );
 
-  test("the walk gives every remedy kind the relay check can give", () => {
+  test("the walk gives every remedy kind the relay check can give", async () => {
     const given = (Object.keys(KIND_WORDS) as CheckRemedyKind[]).filter(
       (kind) => KIND_WORDS[kind] !== null,
     );
+    const seen = new Set<CheckRemedyKind>();
+    for (const walkCase of CASES) {
+      const { remedy } = await checkOf(walkCase);
+      if (remedy !== undefined) seen.add(remedy.kind);
+    }
     expect([...seen].sort()).toEqual(given.sort());
   });
 });

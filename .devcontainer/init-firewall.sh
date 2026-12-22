@@ -5,9 +5,11 @@ IFS=$'\n\t'        # vars, and pipeline failures; stricter word splitting.
 # Egress firewall for the Alcove dev container. Default-deny outbound, with an
 # allowlist holding only what the workflow needs:
 #
-#   - registry.npmjs.org, nodejs.org -- the only two hosts a real `npm ci` trace
-#     in this image (cold cache) contacted that are not GitHub; node-gyp fetches
-#     Node headers from nodejs.org to build the ssh2 optional dep cpu-features.
+#   - registry.npmjs.org -- the only host outside GitHub that a real `npm ci`
+#     trace in this image (cold cache) contacted; package.json allowScripts
+#     refuses the cpu-features build, so node-gyp fetches nothing.
+#   - nodejs.org -- engine/MODULE.bazel.lock names it as the source of the
+#     engine build's Node toolchain.
 #   - GitHub's published IP ranges -- the trace's other two hosts (github.com and
 #     release-assets.githubusercontent.com, which resolves into 185.199.108.0/22)
 #     both fall in these, and they also cover gh, the API, and raw.
