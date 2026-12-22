@@ -12,6 +12,7 @@ import {
   deriveReceiptBinder,
   exchangeSignedReceipt,
   parseDualSignedRecord,
+  readDualSignedRecord,
   serializeDualSignedRecord,
   signReceiptBlock,
   signReceiptContent,
@@ -24,6 +25,7 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity";
+import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification";
 import { createMessagePipe } from "../../src/connection/messageConnection";
 import { PeerAbortError, ConnectionError } from "../../src/errors";
 import { MAX_NODE_COUNT } from "../../src/utils/camelizeKeys";
@@ -1251,26 +1253,74 @@ describe("serialize / parse dual-signed record", () => {
     ).toBeUndefined();
   });
 
-  test("refuses carried terms the linkage-terms schema rejects", () => {
-    // The carried document is partner-authored and read under the same bounded
-    // schema as terms off the wire, so a hostile or edited one is refused at
-    // parse rather than reaching the terms-hash re-derivation.
-    expect(() =>
-      parseDualSignedRecord({
-        version: SIGNED_RECEIPT_VERSION,
-        content: content(),
-        initiator: { certificate: identityA.certificate, signature: "AAAA" },
-        responder: { certificate: identityB.certificate, signature: "AAAA" },
-        partnerTerms: { ...termsB, linkageFields: [] },
-      }),
-    ).toThrow();
+  test("sets aside carried terms the linkage-terms schema rejects", () => {
+    // The carried document is partner-authored and outside both signatures, so
+    // a copy this build's bounded schema refuses is read as a receipt that
+    // carried none, and the read says so.
+    const raw = recordCarrying({ ...termsB, linkageFields: [] });
+    const read = readDualSignedRecord(raw);
+    expect(read.carriedTermsSetAside).toBe(true);
+    expect(read.record.partnerTerms).toBeUndefined();
+    expect(parseDualSignedRecord(raw).partnerTerms).toBeUndefined();
   });
 
-  test("refuses carried terms wider than the camelize pre-pass budget", () => {
+  test("sets aside carried terms wider than the camelize pre-pass budget", () => {
+    const read = readDualSignedRecord(
+      recordCarrying(termsWithParamWidth(MAX_NODE_COUNT + 1)),
+    );
+    expect(read.carriedTermsSetAside).toBe(true);
+    expect(read.record.partnerTerms).toBeUndefined();
+  });
+
+  test("sets aside carried terms that are not a document", () => {
+    for (const carried of [null, "terms", 7, []]) {
+      const read = readDualSignedRecord({
+        ...(recordCarrying(termsB) as object),
+        partnerTerms: carried,
+      });
+      expect(read.carriedTermsSetAside).toBe(true);
+      expect(read.record.partnerTerms).toBeUndefined();
+    }
+  });
+
+  test("reports no set-aside for readable or stripped carried terms", () => {
+    const readable = readDualSignedRecord(recordCarrying(termsB));
+    expect(readable.carriedTermsSetAside).toBe(false);
+    expect(readable.record.partnerTerms).toEqual(termsB);
+    const stripped = readDualSignedRecord({
+      ...(recordCarrying(termsB) as object),
+      partnerTerms: undefined,
+    });
+    expect(stripped.carriedTermsSetAside).toBe(false);
+    expect(stripped.record.partnerTerms).toBeUndefined();
+  });
+
+  test("still refuses a receipt whose signed content does not parse, beside unreadable carried terms", () => {
+    const unreadable = { ...termsB, linkageFields: [] };
+    const base = recordCarrying(unreadable) as DualSignedRecord;
     expect(() =>
-      parseDualSignedRecord(
-        recordCarrying(termsWithParamWidth(MAX_NODE_COUNT + 1)),
-      ),
+      readDualSignedRecord({ ...base, content: content({ binder: "!!" }) }),
+    ).toThrow();
+    expect(() =>
+      readDualSignedRecord({
+        ...base,
+        content: { ...base.content, termsHash: undefined },
+      }),
+    ).toThrow();
+    expect(() =>
+      readDualSignedRecord({
+        ...base,
+        initiator: {
+          certificate: { ...identityA.certificate, identity: "x".repeat(2000) },
+          signature: "AAAA",
+        },
+      }),
+    ).toThrow();
+    expect(() =>
+      readDualSignedRecord({
+        ...base,
+        responder: { ...base.responder, signature: "A".repeat(2000) },
+      }),
     ).toThrow();
   });
 
@@ -1293,6 +1343,99 @@ describe("serialize / parse dual-signed record", () => {
         responder: { certificate: identityB.certificate, signature: "AAAA" },
       }),
     ).toThrow();
+  });
+});
+
+describe("a receipt read with its carried terms set aside", () => {
+  const unreadable = { ...termsB, linkageFields: [] };
+
+  async function signedReceipt(): Promise<Record<string, unknown>> {
+    const shared = content();
+    const [record] = await runReceiptExchange(
+      inputsFor(signerA, fingerprintB, partnerIdentityForA, shared),
+      inputsFor(signerB, fingerprintA, partnerIdentityForB, shared),
+    );
+    return JSON.parse(serializeDualSignedRecord(record)) as Record<
+      string,
+      unknown
+    >;
+  }
+
+  const anchors = {
+    pinnedFingerprints: [fingerprintB],
+    localIdentity: { fingerprint: fingerprintA, source: "named" as const },
+  };
+
+  test("verifies both signatures as it does with the terms stripped", async () => {
+    const written = await signedReceipt();
+    const stripped = readDualSignedRecord({
+      ...written,
+      partnerTerms: undefined,
+    });
+    const setAside = readDualSignedRecord({
+      ...written,
+      partnerTerms: unreadable,
+    });
+    expect(setAside.carriedTermsSetAside).toBe(true);
+    const expected = await verifyDualSignedRecord(stripped.record, anchors);
+    const report = await verifyDualSignedRecord(setAside.record, anchors);
+    expect(report).toEqual(expected);
+    expect(report.initiator.signature).toBe("verified");
+    expect(report.responder.signature).toBe("verified");
+    expect(report.initiator.certificateBinding).toBe("verified");
+    expect(report.responder.certificateBinding).toBe("verified");
+    expect(report.termsHash).toBe("not-checked");
+    expect(report.outcome).toBe("incomplete");
+  });
+
+  test("checks the terms hash against terms the verifier supplies", async () => {
+    const written = await signedReceipt();
+    const { record } = readDualSignedRecord({
+      ...written,
+      partnerTerms: unreadable,
+    });
+    const report = await verifyDualSignedRecord(record, {
+      ...anchors,
+      expectedTermsHash: (written["content"] as ReceiptContent).termsHash,
+    });
+    expect(report.termsHash).toBe("verified");
+    const wrong = await verifyDualSignedRecord(record, {
+      ...anchors,
+      expectedTermsHash: "b3RoZXI",
+    });
+    expect(wrong.termsHash).toBe("mismatch");
+    expect(wrong.outcome).toBe("failed");
+  });
+
+  test("the carried terms lie outside both signatures", async () => {
+    const written = await signedReceipt();
+    for (const carried of [termsA, unreadable, undefined]) {
+      const { record } = readDualSignedRecord({
+        ...written,
+        partnerTerms: carried,
+      });
+      const report = await verifyDualSignedRecord(record, anchors);
+      expect(report.initiator.signature).toBe("verified");
+      expect(report.responder.signature).toBe("verified");
+    }
+  });
+
+  test("still fails a receipt whose signed content was altered", async () => {
+    const written = await signedReceipt();
+    const altered = {
+      ...written,
+      content: {
+        ...(written["content"] as ReceiptContent),
+        binder: "YWx0ZXJlZA",
+      },
+      partnerTerms: unreadable,
+    };
+    const read = readDualSignedRecord(altered);
+    expect(read.carriedTermsSetAside).toBe(true);
+    const report = await verifyDualSignedRecord(read.record, anchors);
+    expect(report.initiator.signature).toBe("failed");
+    expect(report.responder.signature).toBe("failed");
+    expect(report.outcome).toBe("failed");
   });
 });
 

@@ -443,6 +443,18 @@ describe("verdictViewModel: no re-supply", () => {
     );
   });
 
+  test("with a receipt whose carried terms were set aside, the row names the cause", async () => {
+    const { record, keys } = await fixtures();
+    const report = await verifyExchangeRecord(record, keys, {});
+    const view = verdictViewModel(report, [], false, false, true);
+    expect(view.termsHash.explanation).toBe(
+      "The partner terms carried in the signed receipt you loaded could not " +
+        "be read by this version of Alcove, so they were not used. Load the " +
+        "agreed-terms file saved beside the record, or paste both parties' " +
+        "terms to check the agreed-terms hash.",
+    );
+  });
+
   test("with a receipt whose terms were stripped, the row says so", async () => {
     // The reader supplied the only file that could hold the partner's half and it
     // holds none, so pointing them back at it would send them nowhere.
@@ -773,6 +785,42 @@ describe("parseSignedRecordDocument", () => {
     expect(parsed.kind).toBe("ok");
     if (parsed.kind === "ok")
       expect(parsed.record.content.binder).toBe(signed.content.binder);
+  });
+
+  test("carried terms this version cannot read are set aside, the receipt still read", async () => {
+    const { record } = await fixtures();
+    const { signed } = await signedFixture(record);
+    const document = {
+      ...JSON.parse(serializeDualSignedRecord(signed)),
+      partnerTerms: { ...signed.partnerTerms, linkageFields: [] },
+    };
+    const parsed = parseSignedRecordDocument(JSON.stringify(document));
+    expect(parsed.kind).toBe("ok");
+    if (parsed.kind === "ok") {
+      expect(parsed.carriedTermsSetAside).toBe(true);
+      expect(parsed.record.partnerTerms).toBeUndefined();
+      expect(parsed.record.content).toEqual(signed.content);
+    }
+    const readable = parseSignedRecordDocument(
+      serializeDualSignedRecord(signed),
+    );
+    expect(readable).toMatchObject({
+      kind: "ok",
+      carriedTermsSetAside: false,
+    });
+  });
+
+  test("a receipt whose signed content does not parse is malformed beside unreadable carried terms", async () => {
+    const { record } = await fixtures();
+    const { signed } = await signedFixture(record);
+    const document = {
+      ...JSON.parse(serializeDualSignedRecord(signed)),
+      content: { ...signed.content, binder: "not base64url!" },
+      partnerTerms: { linkageFields: [] },
+    };
+    expect(parseSignedRecordDocument(JSON.stringify(document)).kind).toBe(
+      "malformed",
+    );
   });
 
   test("the exchange record loaded here is an unrecognized version, not a shape error", async () => {
@@ -1528,6 +1576,26 @@ describe("signedVerdictViewModel: over a report built by hand", () => {
     expect(neitherSupplied.termsHash.explanation).toContain(
       "Paste both parties' terms",
     );
+  });
+
+  test("a not-checked agreed-terms hash names a set-aside carried copy as the cause", () => {
+    const report = signedReport({
+      outcome: "incomplete",
+      termsHash: "not-checked",
+    });
+    const view = signedVerdictViewModel(report, {
+      localTerms: true,
+      partnerTerms: false,
+      carriedTermsSetAside: true,
+    });
+    expect(view.termsHash.status).toBe("Not checked");
+    expect(view.termsHash.explanation).toBe(
+      "The partner terms carried in the signed receipt you loaded could not " +
+        "be read by this version of Alcove, so they were not used. Paste " +
+        "your partner's terms to check the agreed-terms hash, or load this " +
+        "exchange's record.",
+    );
+    expect(view.termsHash.explanation).not.toContain("holds no copy");
   });
 
   test("a checked agreed-terms hash states no remediation", () => {

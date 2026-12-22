@@ -171,6 +171,7 @@ interface ParsedAgreedTermsState {
 interface ParsedSignedRecordState {
   file: ChosenFile;
   record?: DualSignedRecord;
+  carriedTermsSetAside?: boolean;
   alert?: string;
 }
 
@@ -614,7 +615,11 @@ export function VerifyReceiptScreen() {
     if (!signedRecordReads.isCurrent(read)) return;
     const chosen = { name: file.name };
     if (parsed.kind === "ok")
-      setSignedRecord({ file: chosen, record: parsed.record });
+      setSignedRecord({
+        file: chosen,
+        record: parsed.record,
+        carriedTermsSetAside: parsed.carriedTermsSetAside,
+      });
     else setSignedRecord({ file: chosen, alert: parsed.message });
     invalidateVerdicts();
   }
@@ -783,6 +788,7 @@ export function VerifyReceiptScreen() {
           {
             localTerms: localTermsForRun !== undefined,
             partnerTerms: partnerTermsForRun !== undefined,
+            carriedTermsSetAside: signedRecord.carriedTermsSetAside === true,
           },
           recordReport === undefined ? terms.agreedTermsFileDifferences : [],
           partnerAnchorSource(anchors),
@@ -802,7 +808,9 @@ export function VerifyReceiptScreen() {
             recordWarnings,
             signedView !== undefined,
             signedRecord?.record !== undefined &&
-              signedRecord.record.partnerTerms === undefined,
+              signedRecord.record.partnerTerms === undefined &&
+              signedRecord.carriedTermsSetAside !== true,
+            signedRecord?.carriedTermsSetAside === true,
           ),
         );
       if (signedView !== undefined) setSignedVerdict(signedView);

@@ -1011,7 +1011,9 @@ describe("builder", () => {
 describe("reading a signed receipt", () => {
   test("reads a signed receipt back", async () => {
     const path = await writeSignedRecord(tmp());
-    expect(readSignedRecordFile(path).version).toBe(SIGNED_RECEIPT_V2_VERSION);
+    expect(readSignedRecordFile(path).record.version).toBe(
+      SIGNED_RECEIPT_V2_VERSION,
+    );
   });
 
   test("rejects an unrecognized signed-record version with a clear error", async () => {
@@ -1305,7 +1307,7 @@ describe("handler", () => {
       ...receiptContent,
       termsHash: record.termsHash,
     });
-    const signed = readSignedRecordFile(signedPath);
+    const signed = readSignedRecordFile(signedPath).record;
     const [pin, ownFingerprint] = await Promise.all([
       computeCertificateFingerprint(signed.responder.certificate),
       computeCertificateFingerprint(signed.initiator.certificate),
@@ -2505,7 +2507,7 @@ describe("handler", () => {
     // is unchanged and the line names the input that supplies the hash instead.
     const { signedPath, pin, ownFingerprint } = await exchangeArtifacts();
     const { partnerTerms: _dropped, ...stripped } =
-      readSignedRecordFile(signedPath);
+      readSignedRecordFile(signedPath).record;
     writeFileSync(signedPath, JSON.stringify(stripped, null, 2) + "\n");
     const { stdout, exits, exitCode } = await runVerify({
       record: signedPath,
@@ -2521,13 +2523,104 @@ describe("handler", () => {
     expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
   });
 
+  describe("a receipt whose carried terms this version cannot read", () => {
+    // The carried copy is outside both signatures, so a copy a later build's
+    // terms schema refuses is set aside and the signatures are verified.
+    async function receiptWithUnreadableTerms(): Promise<{
+      signedPath: string;
+      pin: string;
+      ownFingerprint: string;
+    }> {
+      const { signedPath, pin, ownFingerprint } = await exchangeArtifacts();
+      const record = readSignedRecordFile(signedPath).record;
+      writeFileSync(
+        signedPath,
+        JSON.stringify(
+          {
+            ...record,
+            partnerTerms: { ...record.partnerTerms, linkageFields: [] },
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+      return { signedPath, pin, ownFingerprint };
+    }
+
+    test("reads the receipt, setting the carried terms aside", async () => {
+      const { signedPath } = await receiptWithUnreadableTerms();
+      const read = readSignedRecordFile(signedPath);
+      expect(read.carriedTermsSetAside).toBe(true);
+      expect(read.record.partnerTerms).toBeUndefined();
+    });
+
+    test("verifies the signatures and names the cause of the unchecked terms hash", async () => {
+      const { signedPath, pin, ownFingerprint } =
+        await receiptWithUnreadableTerms();
+      const { stdout, exits, exitCode } = await runVerify({
+        record: signedPath,
+        "partner-fingerprint": [pin, ownFingerprint],
+        "config-file": writeYaml(
+          YAML.stringify({ linkage_terms: baseInputs.localTerms }),
+        ),
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain(
+        "receipt signature: verifies over this receipt's",
+      );
+      expect(stdout).toContain(
+        "agreed-terms hash: not checked (the partner terms carried in the " +
+          "signed receipt could not be read by this version of Alcove, so " +
+          "they were set aside; pass the exchange record, or --partner-terms)",
+      );
+      expect(exitCode).toBe(RECEIPT_VERIFICATION_INCOMPLETE_EXIT_CODE);
+    });
+
+    test("checks the terms hash against --partner-terms", async () => {
+      const { signedPath, pin, ownFingerprint } =
+        await receiptWithUnreadableTerms();
+      const { stdout, exits } = await runVerify({
+        record: signedPath,
+        "partner-fingerprint": [pin, ownFingerprint],
+        "config-file": writeYaml(
+          YAML.stringify({ linkage_terms: baseInputs.localTerms }),
+        ),
+        "partner-terms": writeYaml(
+          YAML.stringify({ linkage_terms: baseInputs.partnerTerms }),
+          "partner.yaml",
+        ),
+      });
+      expect(exits).toEqual([]);
+      expect(stdout).toContain(
+        "agreed-terms hash: matches the terms this exchange agreed on",
+      );
+      expect(stdout).not.toContain("could not be read by this version");
+    });
+
+    test("still refuses a receipt whose signed content does not parse", async () => {
+      const { signedPath } = await receiptWithUnreadableTerms();
+      const record = readSignedRecordFile(signedPath).record;
+      writeFileSync(
+        signedPath,
+        JSON.stringify({
+          ...record,
+          content: { ...record.content, binder: "not base64url!" },
+          partnerTerms: { linkageFields: [] },
+        }),
+      );
+      const { exits, stderr } = await runVerify({ record: signedPath });
+      expect(exits).toEqual([64]);
+      expect(stderr).toContain("is not a valid signed receipt");
+    });
+  });
+
   test("a signed receipt of another format is refused naming the remedy", async () => {
     // A format this build does not read is refused, and the refusal leaves
     // the operator somewhere to go: the run's exchange record, whose
     // agreed-terms hash a supplied terms file still checks.
     const { recordPath, signedPath } = await exchangeArtifacts();
     const other = {
-      ...readSignedRecordFile(signedPath),
+      ...readSignedRecordFile(signedPath).record,
       version: "alcove-signed-receipt/v3",
     };
     writeFileSync(signedPath, JSON.stringify(other, null, 2) + "\n");
