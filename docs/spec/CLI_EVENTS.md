@@ -637,6 +637,7 @@ Where `signing.mode` is `certificate`, the command then loads the signing identi
 It and the key file are the files the command reads, and the load is skipped where the check of `signing.identity_file` as a file already found a problem.
 
 Where the configuration sets no `key_store`, the command then checks the key file a run reads, at `--key-file` or `.alcove.key` beside the configuration, resolved as a run resolves it: first as a file, as above, then read as a run reads it before it connects.
+A stated limit: the key file is read whole and with no time limit, as a run reads it, so a large file at the path is held in memory until it is reported as `keyMalformed`, and a read that does not answer holds the command, as it holds a run.
 A file that holds no key a run reads, and a key whose shared secret has expired, which a run refuses, are problems.
 A key whose shared secret expires within the window in which a run warns, after it, that the secret expires soon is not a problem, since a run uses it.
 Where a `key_store` is set, a run does not read the key file, and it is not checked.
