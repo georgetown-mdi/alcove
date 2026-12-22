@@ -710,10 +710,10 @@ export function keyFileSavedConfigNotWrittenRemedy(
     return `${happened} If you accept a new invitation, 'alcove accept' replaces ${key} in place.`;
   if (options.partnerUnsigned === true)
     return (
-      `${happened} Your partner does not sign receipts. Ask them to sign, ` +
-      `or set signing.mode to "none" in ${config}. Then run 'alcove ` +
-      "exchange' again. If your partner starts over, accept their new " +
-      "invitation with 'alcove accept'."
+      `${happened} Ask your partner to sign receipts, or set ` +
+      `signing.mode to "none" in ${config}. Then run 'alcove exchange' ` +
+      "again. If your partner starts over, accept their new invitation " +
+      "with 'alcove accept'."
     );
   return (
     `${happened} Run 'alcove exchange' again. If it stops because your ` +

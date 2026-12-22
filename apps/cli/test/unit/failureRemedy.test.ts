@@ -610,10 +610,10 @@ test("an acceptance into a kept configuration stopped by a partner that does not
       'receipt\' in the web app), or set signing.mode to "none" to run ' +
       "without a receipt.\n" +
       "The key file /k/.alcove.key was saved and the configuration " +
-      "/k/alcove.yaml kept before the run stopped. Your partner does not " +
-      'sign receipts. Ask them to sign, or set signing.mode to "none" in ' +
-      "/k/alcove.yaml. Then run 'alcove exchange' again. If your partner " +
-      "starts over, accept their new invitation with 'alcove accept'.",
+      "/k/alcove.yaml kept before the run stopped. Ask your partner to sign " +
+      'receipts, or set signing.mode to "none" in /k/alcove.yaml. Then run ' +
+      "'alcove exchange' again. If your partner starts over, accept their " +
+      "new invitation with 'alcove accept'.",
   );
 });
 
@@ -1243,10 +1243,10 @@ test("the kept-setup step says only what applies to a partner that does not sign
   );
   expect(unsigned).toBe(
     "The key file /k/.alcove.key was saved and the configuration " +
-      "/k/alcove.yaml kept before the run stopped. Your partner does not " +
-      'sign receipts. Ask them to sign, or set signing.mode to "none" in ' +
-      "/k/alcove.yaml. Then run 'alcove exchange' again. If your partner " +
-      "starts over, accept their new invitation with 'alcove accept'.",
+      "/k/alcove.yaml kept before the run stopped. Ask your partner to sign " +
+      'receipts, or set signing.mode to "none" in /k/alcove.yaml. Then run ' +
+      "'alcove exchange' again. If your partner starts over, accept their " +
+      "new invitation with 'alcove accept'.",
   );
 });
 
