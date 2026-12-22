@@ -348,8 +348,8 @@ function isUnboundedBackground(command) {
   return bounded === 0;
 }
 
-// The harness moves a foreground call to the background at 180 s, so a wait
-// ends before that and is issued again.
+// The harness moves an Agent-tool spawn's foreground call to the background at
+// 180 s, so that spawn's wait ends before then and is issued again.
 const BOUNDED_LOOP = "timeout 170 sh -c 'until <test>; do sleep 2; done'";
 
 function blockUnboundedLoop() {

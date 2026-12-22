@@ -518,9 +518,17 @@ The cost closed is token spend, not wall-clock time.
 
 ### Waiting in the turn against ending it
 
-The harness moves a foreground command to the background at 180 s whatever `timeout` the call raised, names its output file, and lets it run past that `timeout` to its end.
-It appends `[exited with code N]` to the file and notifies the agent, at its next tool result if its turn is still open. Probed 2026-12-22 on a subagent.
-A wait call is moved at 180 s as well, so the wait in `CLAUDE.md`, Spawns and reports, is bounded at 170 s and repeated.
+The harness moves an Agent-tool spawn's foreground command to the background at 180 s whatever `timeout` the call raised, names its output file, and lets it run past that `timeout` to its end.
+It appends `[exited with code N]` to the file and notifies the agent, at its next tool result if its turn is still open.
+A `Workflow` `agent()` call's foreground command is not moved, so that agent waits in the foreground up to the 600000 ms ceiling and runs a longer chain in stages; whether it is resumed after ending its turn is unprobed.
+Both were probed 2026-12-22 on Claude Code 2.1.356 with a foreground command and `timeout` 600000:
+
+- Agent-tool spawn: `timeout 200 tail -f /dev/null` came back at 180 s as moved to the background.
+- `Workflow` `agent()` call: a 205 s command came back whole, in the foreground.
+
+The transcripts of 2026-12-21 and 12-22, on 2.1.353 and 2.1.356, agree: 432 calls moved, every one an Agent-tool spawn's, while 15 calls of `Workflow` agents and 5 of the main session ran past 185 s and came back whole.
+Re-run both probes after a harness upgrade.
+An Agent-tool spawn's wait call is moved at 180 s as well, so the wait in `CLAUDE.md`, Spawns and reports, is bounded at 170 s and repeated.
 
 Measured over one 27.8-hour orchestrating session, 2026-12-21 to 12-22, in input-token equivalents (cache read 0.1, five-minute write 1.25, one-hour write 2, output 5), not adjusted for the price of each agent's model:
 

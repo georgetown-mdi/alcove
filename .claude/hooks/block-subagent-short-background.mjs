@@ -3,7 +3,8 @@
 // not bounded past WAIT_IN_TURN_SECONDS. A subagent that backgrounds a command
 // and ends its turn sends its caller an interim notification, a caller turn
 // spent, and re-writes its own expired prompt cache when it resumes. Up to
-// about that long, waiting inside the turn costs fewer tokens.
+// about that long, waiting inside the turn costs fewer tokens. A `Workflow`
+// `agent()` call never backgrounds; no hook enforces that for a longer wrapper.
 //
 // A call is refused when all of these hold:
 //
@@ -70,11 +71,14 @@ function blockShortBackground() {
       `${WAIT_IN_TURN_SECONDS} s, and ending your turn to wait for a shorter run ` +
       "costs more tokens than waiting in it.\n" +
       "Run it in the foreground with the Bash tool's timeout raised to 600000 ms. " +
-      "If the harness moves it to the background, wait with this call, repeated until " +
-      "the last line it prints is `[exited with code N]`, where <file> is the output " +
+      "If the harness moves it to the background, as it does an Agent-tool spawn's at " +
+      "180 s, wait with this call, repeated until the last line it prints is " +
+      "`[exited with code N]`, where <file> is the output " +
       "file the harness named:\n" +
       `${WAIT_COMMAND}\n` +
-      "Background only a run expected to pass 30 minutes, as one call opening with " +
+      "In a `Workflow` agent() call, run a longer chain in foreground stages. In an " +
+      "Agent-tool spawn, background only a run expected to pass 30 minutes, as one " +
+      "call opening with " +
       `\`timeout <N>\`, N over ${WAIT_IN_TURN_SECONDS} s: ` +
       "`timeout 3600 sh -c 'npm run build && npm test'; echo exit=$?`.\n",
   );

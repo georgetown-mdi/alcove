@@ -233,7 +233,9 @@ there is the one the brief describes.
 - When the branch has no worktree, make one before dispatching: from the primary
   checkout, `git worktree add .claude/worktrees/<key> <branch>`. The brief then
   tells the implementer to run `bash .claude/scripts/worktree-init.sh` from that
-  tree before its first edit, which is what provisions it.
+  tree before its first edit, which is what provisions it. The brief says the
+  same for a tree older than the primary checkout's last `npm ci`
+  (`.claude/commands/start-issue.md`, Step 3).
 - Name the tree by ABSOLUTE PATH -- "the branch's worktree at `<TREE>`". Do not
   write "your worktree" or "this worktree": those are treated as a claim of harness
   isolation, and `require-declared-worktree-isolation.mjs` blocks a spawn that

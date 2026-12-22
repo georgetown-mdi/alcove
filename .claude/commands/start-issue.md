@@ -68,7 +68,9 @@ its local `staging` falls behind `origin/staging`. Sync it before branching:
    reinstall takes them away from an agent working there, and one that re-hoists
    a package leaves the links to it dangling. Until then step 4's tree installs
    its own, since `worktree-init.sh` falls back to `npm ci` when the mirror lags
-   its lockfile; the drift check runs again at the next sync.
+   its lockfile; the drift check runs again at the next sync. A tree
+   provisioned before that `npm ci` is provisioned again before its next use,
+   not at once, by running `worktree-init.sh` in it.
 4. Cut the per-issue branch off the synced `staging` in a worktree of its own --
    `git worktree add -b <branch> .claude/worktrees/<branch> origin/staging`, then
    `bash .claude/scripts/worktree-init.sh` from it, which provisions that tree

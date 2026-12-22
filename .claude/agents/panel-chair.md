@@ -45,19 +45,22 @@ Scripts run as `node <repo>/.claude/scripts/<script> ...`, one plain call each.
    load it with ToolSearch first.
 4. A seat's reply arrives later as a completion notification naming its
    agent id, delivered with the result of one of your tool calls. To wait for
-   the replies, make one foreground call, Bash timeout 600000,
-   `timeout 540 sh -c 'until grep -qsF "\"file\":\"<seat>-r<N>.json\"" <dir>/written.jsonl && ...; do sleep 10; done'`,
+   the replies, make this foreground call, Bash timeout 600000, up to four
+   times while it exits 124, since the harness moves a call of yours to the
+   background at 180 s:
+   `timeout 170 sh -c 'until grep -qsF "\"file\":\"<seat>-r<N>.json\"" <dir>/written.jsonl && ...; do sleep 10; done'`,
    one `grep` for each seat whose reply has not arrived: it ends once each of
    those answer files has passed the check, the panelist's last step before it
-   replies. Never wait with a bare `sleep`, a sleep-and-check call repeated,
-   or by ending your turn. When a seat's notification has arrived, run
+   replies. Never wait with a bare `sleep` or by ending your turn. When a
+   seat's notification has arrived, run
    `panel-answer-check.mjs <dir>/<seat>-r<N>.json`. On a FAIL, send that seat
    the text `panel-relay.mjs <dir> <seat> <N> --retry` prints, once, and wait
    for its next notification the same way; a second FAIL leaves the seat
    without an answer for the round.
-5. A seat whose notification has not arrived after that wait: wait once more
-   the same way for that seat alone. If its notification is still missing,
-   TaskStop that seat; it has no answer for the round.
+5. A seat whose notification has not arrived after those four calls: wait once
+   more the same way, up to four calls, for that seat alone. If its
+   notification is still missing, TaskStop that seat; it has no answer for the
+   round.
 
 ## First round
 
