@@ -10,10 +10,12 @@ import {
   ALWAYS,
   CACHE_DIR,
   REPLACED_CHECKS,
+  UNIT_TEST_GLOBS,
   addedPackageImports,
   consumersOf,
   formatPlan,
   importClosure,
+  inUnitProject,
   isPackageSpecifier,
   isShippedSource,
   parseArguments,
@@ -57,16 +59,16 @@ const TEXTS = {
     'export default { test: { setupFiles: ["./test/reporter.setup.ts"], globalSetup: ["../../scripts/lib/fresh.mjs"] } };\n',
   "apps/cli/src/main.ts": "export {};\n",
   "apps/cli/test/reporter.setup.ts": "export {};\n",
-  "apps/cli/test/exitCodes.test.ts":
-    'const table = readFileSync("../../docs/CLI.md", "utf8");\n',
+  "apps/cli/test/unit/exitCodes.test.ts":
+    'const table = readFileSync("../../../docs/CLI.md", "utf8");\n',
   "apps/web/package.json": "{}",
   "apps/web/tsconfig.json": "{}",
   "apps/web/vite.config.ts": "export default {};\n",
   "apps/web/src/page.tsx": "export {};\n",
-  "apps/web/test/page.test.ts": 'import "../src/page";\n',
-  "apps/web/test/sourceWalk.test.ts":
+  "apps/web/test/unit/page.test.ts": 'import "../../src/page";\n',
+  "apps/web/test/unit/sourceWalk.test.ts":
     'const SOURCE_ROOT = new URL("../src/", import.meta.url);\nreaddirSync(SOURCE_ROOT);\n',
-  "apps/web/test/otherWalk.test.ts":
+  "apps/web/test/unit/otherWalk.test.ts":
     'readdirSync(new URL("./fixtures/", import.meta.url));\n',
   "scripts/check-filtered.mjs": 'import { x } from "./lib/filtered.mjs";\n',
   "scripts/lib/filtered.mjs": "export const x = 1;\n",
@@ -79,14 +81,14 @@ const TEXTS = {
   ".claude/hooks/block-x.test.mjs":
     'const HOOK = new URL("./block-x.mjs", import.meta.url);\nspawnSync("node", [HOOK]);\n',
   "apps/cli/README.md": "# cli\n",
-  "apps/cli/test/readme.test.ts":
-    'readFileSync(new URL("../README.md", import.meta.url));\n',
+  "apps/cli/test/unit/readme.test.ts":
+    'readFileSync(new URL("../../README.md", import.meta.url));\n',
   "scripts/readme-index.test.mjs":
     'readFileSync(new URL("./README.md", import.meta.url));\n',
   "scripts/beside-readme.test.mjs": 'readFileSync(join(HERE, "README.md"));\n',
   "scripts/README.md": "# scripts\n",
   "scripts/lib/other-readme.test.mjs": 'readFileSync("README.md");\n',
-  "apps/web/test/readme.test.ts": 'readFileSync("../README.md");\n',
+  "apps/web/test/unit/readme.test.ts": 'readFileSync("../../README.md");\n',
   ".claude/hooks/block-y.mjs": "export {};\n",
   ".claude/hooks/registry.test.mjs":
     'const REGISTERED = ["block-x.mjs"];\nexpect(settings).toContain(REGISTERED);\n',
@@ -321,7 +323,7 @@ describe("the test files the rules add", () => {
     expect(testedProjects(result)).toEqual(["apps/cli"]);
     expect(testRun(result, "apps/cli")).toMatchObject({
       scope: "related",
-      files: ["apps/cli/test/exitCodes.test.ts"],
+      files: ["apps/cli/test/unit/exitCodes.test.ts"],
     });
     expect(plan(["docs/UNNAMED.md"]).tests.run).toEqual([]);
   });
@@ -330,7 +332,7 @@ describe("the test files the rules add", () => {
     const cli = plan(["apps/cli/README.md"]);
     expect(testedProjects(cli)).toEqual(["apps/cli"]);
     expect(testRun(cli, "apps/cli").files).toEqual([
-      "apps/cli/test/readme.test.ts",
+      "apps/cli/test/unit/readme.test.ts",
     ]);
     const scripts = plan(["scripts/README.md"]);
     expect(testedProjects(scripts)).toEqual(["scripts"]);
@@ -340,18 +342,83 @@ describe("the test files the rules add", () => {
   });
 
   it("never hand vitest a manifest or a vitest config, which it reruns everything for", () => {
-    const result = plan(["package.json", "apps/cli/src/main.ts"]);
-    expect(testRun(result, "apps/cli").files).toEqual(["apps/cli/src/main.ts"]);
+    const result = plan(["apps/cli/package.json", "apps/cli/src/main.ts"]);
+    expect(testRun(result, "apps/cli").scope).toBe("whole");
     expect(testRun(result, "scripts").files).toEqual(["apps/cli/src/main.ts"]);
+    const config = plan(["apps/web/vite.config.ts", "apps/cli/src/main.ts"]);
+    expect(testRun(config, "apps/cli").files).toEqual(["apps/cli/src/main.ts"]);
+  });
+
+  it("run the scripts project whole when the root manifest changes, which its tests read", () => {
+    const result = plan(["package.json"]);
+    expect(testRun(result, "scripts")).toMatchObject({
+      scope: "whole",
+      reasons: ["package.json changed"],
+    });
+    expect(testedProjects(result)).toEqual(["scripts"]);
+  });
+
+  it("list a test the unit project does not run as skipped, and hand vitest only the others", () => {
+    const named = plan(
+      ["docs/CLI.md"],
+      {},
+      {
+        ...TEXTS,
+        "apps/cli/test/integration/run.test.ts": 'const docs = "CLI.md";\n',
+      },
+    );
+    expect(testRun(named, "apps/cli").files).toEqual([
+      "apps/cli/test/unit/exitCodes.test.ts",
+    ]);
+    expect(
+      named.tests.skipped.find((entry) => entry.project === "apps/cli").reason,
+    ).toMatch(/1 test file\(s\) the unit project does not run.*run\.test\.ts/);
+    expect(formatPlan(named, "one path")).toMatch(
+      /tests {6}apps\/cli: 1 test file\(s\) the unit project does not run/,
+    );
+
+    const only = plan(
+      ["apps/web/test/integration/a.test.ts"],
+      {},
+      {
+        ...TEXTS,
+        "apps/web/test/integration/a.test.ts": "export {};\n",
+      },
+    );
+    expect(only.tests.run).toEqual([]);
+    expect(
+      only.tests.skipped.some((entry) => /does not run/.test(entry.reason)),
+    ).toBe(true);
+  });
+
+  it("tell a workspace's unit tests from its other projects' by the unit project's globs", () => {
+    expect(inUnitProject("apps/cli/test/unit/a.test.ts", "apps/cli")).toBe(
+      true,
+    );
+    expect(
+      inUnitProject("apps/cli/test/integration/a.test.ts", "apps/cli"),
+    ).toBe(false);
+    expect(inUnitProject("apps/web/test/a.unit.test.ts", "apps/web")).toBe(
+      true,
+    );
+    expect(inUnitProject("apps/web/test/interop/a.test.ts", "apps/web")).toBe(
+      false,
+    );
+    expect(inUnitProject("packages/core/test/a.test.ts", "packages/core")).toBe(
+      true,
+    );
+    expect(
+      inUnitProject("packages/core/test/stress/a.test.ts", "packages/core"),
+    ).toBe(false);
   });
 
   it("select the tests walking a workspace's source tree when a source file there changes", () => {
     const files = testRun(plan(["apps/web/src/page.tsx"]), "apps/web").files;
-    expect(files).toContain("apps/web/test/sourceWalk.test.ts");
-    expect(files).not.toContain("apps/web/test/otherWalk.test.ts");
+    expect(files).toContain("apps/web/test/unit/sourceWalk.test.ts");
+    expect(files).not.toContain("apps/web/test/unit/otherWalk.test.ts");
     expect(
-      testRun(plan(["apps/web/test/page.test.ts"]), "apps/web").files,
-    ).not.toContain("apps/web/test/sourceWalk.test.ts");
+      testRun(plan(["apps/web/test/unit/page.test.ts"]), "apps/web").files,
+    ).not.toContain("apps/web/test/unit/sourceWalk.test.ts");
   });
 
   it("select a script's sibling test, the tests naming it, and those naming a script importing it", () => {
@@ -393,11 +460,18 @@ describe("the test files the rules add", () => {
     );
   });
 
-  it("run every project whole when the lockfile changes", () => {
+  it("run every project whole when the lockfile changes, after rebuilding every built package", () => {
     const result = plan(["package-lock.json"]);
     expect(result.tests.run.map((run) => run.scope)).toEqual(
       Array(5).fill("whole"),
     );
+    expect(result.builds).toEqual([
+      {
+        name: "@fixture/lib",
+        command: ["npm", "run", "build", "-w", "packages/lib"],
+        reason: "package-lock.json changed",
+      },
+    ]);
   });
 
   it("skip a project whose only changed modules were deleted", () => {
@@ -577,6 +651,7 @@ describe("the arguments", () => {
     });
     expect(parseArguments(["--base=main"]).base).toBe("main");
     expect(parseArguments(["--fast"]).error).toMatch(/unknown argument/);
+    expect(parseArguments(["--base"])).toEqual({ error: "--base needs a ref" });
   });
 });
 
@@ -613,6 +688,19 @@ describe("the facts read from this repository", () => {
       real.checks.find((entry) => entry.script === "check:bundle-notices")
         .scriptFiles,
     ).toContain("scripts/lib/bundleNotices.mjs");
+  });
+
+  it("holds the unit test globs equal to each workspace's vitest config", async () => {
+    const real = await repositoryFacts(ROOT);
+    expect(
+      real.unitWorkspaces.map((workspace) => workspace.dir).sort(),
+    ).toEqual(Object.keys(UNIT_TEST_GLOBS).sort());
+    for (const workspace of real.unitWorkspaces) {
+      const config = real.read(workspace.config);
+      const globs = UNIT_TEST_GLOBS[workspace.dir];
+      for (const glob of [...globs.include, ...(globs.exclude ?? [])])
+        expect(config, `${workspace.dir}: ${glob}`).toContain(`"${glob}"`);
+    }
   });
 
   it("follows relative imports from a file to every module it reaches", () => {

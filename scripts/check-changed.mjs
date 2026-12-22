@@ -41,6 +41,41 @@ import {
   summarize,
 } from "./run-checks.mjs";
 
+/**
+ * The test files each workspace's `unit` vitest project runs, as globs from
+ * the workspace directory; a test elsewhere under the workspace belongs to
+ * another project (integration, interop, browser, stress) that CI runs. The
+ * check-changed test holds each glob equal to the workspace's vitest config.
+ */
+export const UNIT_TEST_GLOBS = {
+  "packages/core": {
+    include: ["test/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+    exclude: ["test/stress/**"],
+  },
+  "packages/cli-contract": { include: ["test/**/*.test.ts"] },
+  "packages/peerjs-broker": { include: ["test/**/*.test.ts"] },
+  "packages/websocket-relay": { include: ["test/**/*.test.ts"] },
+  "packages/sftp-relay": { include: ["test/**/*.test.ts"] },
+  "apps/cli": { include: ["test/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"] },
+  "apps/web": {
+    include: ["test/unit/**/*.{test,spec}.ts", "test/**/*.unit.{test,spec}.ts"],
+  },
+};
+
+/**
+ * Whether the `unit` project of workspace `dir` runs the test file `path`. A
+ * workspace with no entry is taken to run all its tests.
+ */
+export function inUnitProject(path, dir) {
+  const globs = UNIT_TEST_GLOBS[dir];
+  if (!globs) return true;
+  const relative = posix.relative(dir, path);
+  return (
+    globs.include.some((glob) => posix.matchesGlob(relative, glob)) &&
+    !(globs.exclude ?? []).some((glob) => posix.matchesGlob(relative, glob))
+  );
+}
+
 /** The check:all entries the test selection below replaces, with why. */
 export const REPLACED_CHECKS = {
   "test:scripts":
@@ -362,7 +397,10 @@ export function planChecks(change, facts) {
   };
   for (const pkg of facts.packages) {
     const inPackage = paths.filter(
-      (path) => under(path, pkg.dir) && hasExtension(path, GRAPH_EXTENSIONS),
+      (path) =>
+        under(path, pkg.dir) &&
+        hasExtension(path, GRAPH_EXTENSIONS) &&
+        !(TEST_FILE.test(path) && !inUnitProject(path, pkg.dir)),
     );
     if (inPackage.length === 0) continue;
     reach(pkg.dir, `${inPackage[0]} changed`);
@@ -376,15 +414,21 @@ export function planChecks(change, facts) {
   }
 
   // Builds.
-  const rebuilt = facts.builtPackages.filter((pkg) =>
-    paths.some((path) =>
-      pkg.sources.some((source) => path === source || under(path, source)),
-    ),
+  // A lockfile change rebuilds every built package: a bundle inlines the
+  // third-party packages it imports.
+  const rebuilt = facts.builtPackages.filter(
+    (pkg) =>
+      lockfile ||
+      paths.some((path) =>
+        pkg.sources.some((source) => path === source || under(path, source)),
+      ),
   );
   for (const pkg of rebuilt) {
-    const source = paths.find((path) =>
-      pkg.sources.some((entry) => path === entry || under(path, entry)),
-    );
+    const source = lockfile
+      ? LOCKFILE
+      : paths.find((path) =>
+          pkg.sources.some((entry) => path === entry || under(path, entry)),
+        );
     plan.builds.push({
       name: pkg.name,
       command: pkg.buildCommand,
@@ -546,10 +590,26 @@ export function planChecks(change, facts) {
     );
   };
 
+  // A workspace test its `unit` project does not run is listed as skipped,
+  // not handed to `vitest related --project unit`, which would drop it.
+  const outsideUnit = (path) => {
+    const owner = ownerOf(path);
+    return (
+      TEST_FILE.test(path) &&
+      owner !== null &&
+      owner !== "scripts" &&
+      !inUnitProject(path, owner)
+    );
+  };
+  const outside = new Map();
   const derived = new Map();
   const add = (test, why) => {
-    if (!derived.has(test)) derived.set(test, why);
+    if (outsideUnit(test)) {
+      if (!outside.has(test)) outside.set(test, why);
+    } else if (!derived.has(test)) derived.set(test, why);
   };
+  for (const path of existing)
+    if (outsideUnit(path)) outside.set(path, "it changed");
   const scriptModules = facts.files.filter(
     (file) => hasExtension(file, SCRIPT_EXTENSIONS) && !TEST_FILE.test(file),
   );
@@ -590,9 +650,18 @@ export function planChecks(change, facts) {
     (path) =>
       hasExtension(path, GRAPH_EXTENSIONS) &&
       !MANIFEST.test(path) &&
-      !FORCE_RERUN.test(path),
+      !FORCE_RERUN.test(path) &&
+      !outsideUnit(path),
   );
   for (const project of projects) {
+    const outsideTests = [...outside.keys()].filter(
+      (test) => ownerOf(test) === project.key,
+    );
+    if (outsideTests.length > 0)
+      plan.tests.skipped.push({
+        project: project.key,
+        reason: `${outsideTests.length} test file(s) the unit project does not run, which CI runs: ${outsideTests.join(", ")}`,
+      });
     const tests = [...derived.entries()].filter(
       ([test]) => ownerOf(test) === project.key,
     );
@@ -603,11 +672,11 @@ export function planChecks(change, facts) {
           configNames(text, project.configDirs[index], path),
         ),
     );
+    const manifest =
+      project.dir === "." ? "package.json" : `${project.dir}/package.json`;
     const whole =
       (lockfile && `${LOCKFILE} changed`) ||
-      (project.key !== "scripts" &&
-        paths.includes(`${project.dir}/package.json`) &&
-        `${project.dir}/package.json changed`) ||
+      (paths.includes(manifest) && `${manifest} changed`) ||
       (configChange && `${configChange} is its vitest config or named there`);
     const base = {
       project: project.key,
@@ -839,6 +908,7 @@ export function parseArguments(args) {
     if (arg === "--plan") planOnly = true;
     else if (arg === "--base" && index + 1 < args.length) base = args[++index];
     else if (arg.startsWith("--base=")) base = arg.slice("--base=".length);
+    else if (arg === "--base") return { error: "--base needs a ref" };
     else return { error: `unknown argument: ${arg}` };
   }
   return { base, planOnly };

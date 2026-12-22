@@ -1140,8 +1140,8 @@ Several worktrees doing it at once held the 10-CPU dev container at a one-minute
 
 ### Measurements
 
-Measured 2026-12-21 by two agents, the second re-running the first's figures, in the 10-CPU dev container with vitest 5.1.2, eslint 10.17.0, prettier 3.10.3 and tsc 6.0.3.
-Other sessions shared the machine, so each figure holds only near the load it was taken at; where the two runs disagreed, the re-run at load 2 to 5 is the one given.
+Measured 2026-12-21 in the 10-CPU dev container with vitest 5.1.2, eslint 10.17.0, prettier 3.10.3 and tsc 6.0.3.
+Other sessions shared the machine, so each figure holds only near the load it was taken at; where two runs disagreed, the one at load 2 to 5 is given.
 
 - `check:all` took 224 s wall. `test:scripts` was 178.5 s of it, and selecting the script tests for one changed script took about 8 s.
   Among the other checks, config-integrity took 38 s and bundle-notices 27 s; routetree took 5.4 s warm and each web-config load 2.3 s.
@@ -1151,7 +1151,7 @@ Other sessions shared the machine, so each figure holds only near the load it wa
   Run against the dist entries, core selects 241 of 241 cli files and 375 of 437 web files, and cli-contract 241 and 161, so a built-package change costs about a full run.
 - On changed files, prettier took about 1 s against 50 s for the tree, eslint 11 s cold against 58 s (2 s with a warm cache), and tsc 12 to 28 s cold against 55 s (16 s warm, incremental).
 - `psiEngineCountOnlyPermuted.test.ts` (38 s) dynamically imported `src/main`, so nearly every core change selected it.
-  Its export-surface test is in a file of its own; afterwards `related src/relayCheck.ts` selected 6 of 321 core files in 4.3 s.
+  Its export-surface test is in a file of its own, so `related src/relayCheck.ts` selects 6 of 321 core files in 4.3 s.
 - Over five recent commits, summing parts rather than running end to end: about 3,800 s under the old rule against about 1,050 s, most of it the two commits that changed a built package.
   About a quarter of commits change core or cli-contract source (101 of 432 in the month to 2026-12-21).
 
@@ -1171,7 +1171,10 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
 - A changed file that is not a module selects the tests naming its file name.
   A name several files share, such as `README.md`, counts only in a test naming its directory too or holding a relative path that resolves to it.
 - A change to a workspace's vitest config, a file that config names by path (a setup file, `distFreshness.mjs`), or its `package.json` runs that whole project.
-  A change to the lockfile runs every project whole.
+  A change to the root `package.json` runs the script projects whole, since about twenty script tests read it.
+  A change to the lockfile rebuilds every built package, since a bundle inlines third-party packages, and runs every project whole.
+- Only test files the workspace's `unit` project runs are selected (`UNIT_TEST_GLOBS` in `scripts/check-changed.mjs`, held equal to each vitest config by a test).
+  An integration, interop, browser or stress test the change reaches is listed under Skips, since `vitest related --project unit` would drop it.
 - `vitest related` reruns everything when handed a `package.json` or a vite or vitest config, its default force-rerun triggers (driven 2026-12-21: cli-contract ran 11 of 11 files for either and none for `tsconfig.base.json`).
   Those files never go to it; the rules above decide what they reach.
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
