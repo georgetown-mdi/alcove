@@ -1,6 +1,6 @@
 # alcove-web
 
-The browser-based Alcove app: two parties run a peer-to-peer exchange over WebRTC using ephemeral invitation links.
+The browser-based Alcove app: two parties run a one-off or recurring exchange, over WebRTC or over SFTP through an SFTP relay, from invitation links.
 
 ## Running from source
 

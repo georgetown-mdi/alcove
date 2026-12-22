@@ -74,7 +74,7 @@ docker pull docker.io/gumdi/alcove:latest
 docker run -it --rm --mount type=bind,src=WORK_PATH,dst=/work docker.io/gumdi/alcove:latest sftp://SFTP_USER@SFTP_HOST:SFTP_PORT/SFTP_PATH --server-password=@PASSWORD_FILE INPUT_FILE OUTPUT_FOLDER
 ```  
 Replacing each of the following:
-   * `WORK_PATH` - relative or absolute path to a directory on your machine that contains your input file. The container can only read and write inside this directory, and the output folder is in it. Example: `/Users/me/psi-exchange` (Mac/Linux) or `C:\Users\me\psi-exchange` (Windows).
+   * `WORK_PATH` - the absolute path to a directory on your machine that contains your input file (Docker refuses a bare relative name such as `psi-exchange`; in a Mac or Linux terminal, `"$PWD"` stands for the current directory). The container can only read and write inside this directory, and the output folder is in it. Example: `/Users/me/psi-exchange` (Mac/Linux) or `C:\Users\me\psi-exchange` (Windows).
    * `SFTP_USER`, `SFTP_HOST`, `SFTP_PORT` - standard SFTP connection information: the account username, the server address, and the port (usually `22`; if you use the default you can omit `:SFTP_PORT`).
    * `PASSWORD_FILE` - a file in `WORK_PATH` holding the SFTP account's password, so the password stays out of the command line and your shell history. Example: `passwd`.
    * `SFTP_PATH` - path from the **root** of the SFTP server to a directory that both parties can read and write; the exchange happens through files placed here. Example: `/exchanges/county-a-county-b`.
@@ -159,7 +159,7 @@ For an SFTP or WebRTC exchange, which syncs no folder with your partner, the thr
 
 Publishing to `127.0.0.1` keeps the unauthenticated console reachable only from this machine, and works the same on Linux, macOS, and Windows. For SFTP and WebRTC exchanges and the other settings, see the [console guide](https://alcoveproject.org/docs/CONSOLE).
 
-The `serve` role is the one that cannot instead be run as your own account with `--user`: it keeps container-internal state belonging to uid 1000, so what it leaves behind in the mounted directory belongs to uid 1000 as well, and `sudo` may be needed to move or delete it afterwards. See the uid 1000 guidance above, and [The user the image runs as](https://alcoveproject.org/docs/DEPLOYMENT#the-user-the-image-runs-as).
+The `serve` role also runs as your own account with `--user`, and then needs `JOB_SFTP_CREDENTIAL_DIR` set to a path that account can create, outside every folder you mounted. [The user the image runs as](https://alcoveproject.org/docs/DEPLOYMENT#the-user-the-image-runs-as) gives the console form of the command.
 
 ## More on the command line app
 
