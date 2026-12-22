@@ -149,7 +149,7 @@ The `Dockerfile` and `Dockerfile.fips` builder stages run it into `/runtime`, an
 How `node.exe` is pinned:
 
 - The image's tag names only the major, `node:26-alpine`, and its digest pins a Linux build. The Windows runtime is pinned on its own: an exact Node 26 release and the SHA-256 of that release's `win-x64` zip, both in `native/windows/node-runtime.json`.
-- The release is the one `Dockerfile.fips` pins. Which 26.x release the default image's digest holds was not read for this note, so the two can differ by patch release.
+- The release is the one `Dockerfile.fips` pins, and `scripts/native-node-runtime-pin.test.mjs` fails when the two differ. Which 26.x release the default image's digest holds was not read for this note, so the two can differ by patch release.
 - The hash was taken from the release's `SHASUMS256.txt` on nodejs.org and matched against a download. The script downloads the zip from nodejs.org and refuses any other hash before writing or extracting it, and a unit test drives that refusal with a fake download.
 - From the verified zip the script takes `node.exe` and the release's `LICENSE` into the tree's `node` folder, with Windows' own `tar.exe`.
 - The version and the hash move together, by hand.

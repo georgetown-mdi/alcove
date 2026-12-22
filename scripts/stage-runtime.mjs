@@ -168,7 +168,7 @@ function copyInstalled(from, to, context) {
     const target = realpathSync.native(from);
     if (!isWithin(installRoot, target)) {
       throw new Error(
-        `${from} links to ${target}, outside the install, which the runtime cannot include.`,
+        `${from} links to ${target}, outside the install, which the runtime cannot include. Remove the dependency on it, or move the target inside the install.`,
       );
     }
     const targetPath = relative(installRoot, target);
