@@ -328,13 +328,27 @@ The page's V8 heap peak is the collection trace's figure, as above; the page's o
 - **What the wrap adds to the renderer's resident set on the host.** The wrapped joiner's renderer peaked at 6,019 MB against 4,799 MB unwrapped, 1.2 GB higher, and the wrapped starter's at 7,379 MB against 6,495 MB, 0.9 GB higher. Part of the joiner's gap is the order of its steps, not the wrap, since the wrapped round had the partner's setup in the engine before it created the request. At the same step the joiner's renderer peaked at 5,530 MB against 4,799 MB creating the request, 0.73 GB higher, and the starter's at 7,133 MB against 6,495 MB answering, 0.64 GB higher.
 - **No heap reached its limit, and no step outran the inactivity default.** The highest worker peak in these four rounds was 3,459 MiB, 82.5% of the limit, in the unwrapped starter's answer. Every step of the four rounds ran under the default's 3,600 s; the longest through the wrap was creating the joiner's request, 2,966.2 s.
 
+**The rounds at the ceiling on the P-384 suite.** Every round above ran on the P-256 suite. Measured 2026-12-22 on an x86-64 host (Intel Core i3-14100, 6 CPUs, Linux, Node v26.8.2) in Chrome for Testing 160.0.8195.19 run headless, with `browserWrappedRound.ts` through the wrap, one round in each role, 8,388,608 values a side, identifier-revealing, 1,000 shared, the partner on the native addon. The starter ran one worker and the joiner the web app's pool of 4. Both rounds matched the known overlap. Each engine split an operation into five chunks, not at `PSI_CHUNK_MAX_ELEMENTS` ([The single-pass dataset ceiling](#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute)); no round at the ceiling was run in chunks of that size.
+
+| Browser's role | Operation | Wall time | Worker V8 heap peak | Peak renderer RSS |
+| --- | --- | --- | --- | --- |
+| Starter | Create the setup | 9,812.7 s | 480 MiB | 4,825 MB |
+| Starter | Answer the request | 9,146.0 s | 196 MiB | 5,831 MB |
+| Starter | The whole round | 20,521 s | 480 MiB | 6,305 MB, after creating the setup |
+| Joiner | Create the request, on 4 workers | 3,730.1 s | 394 MiB | 4,973 MB |
+| Joiner | The match | 9,239.2 s | 244 MiB | 6,136 MB |
+| Joiner | The whole round | 14,514 s | 394 MiB | 6,572 MB, after creating the request |
+
+- **Memory.** The engine's linear memory was 707,133,440 bytes as the starter and 555,155,456 as the joiner. The page's `usedJSHeapSize` peaked at 4,509,652,971 bytes after the starter answered, over the 4,395,630,592-byte heap limit, which does not bind the ArrayBuffers it counts (above). The host's available memory stayed at 9.2 GB or more.
+- **Steps past the inactivity default.** All four steps in the table ran past the web application's default of 3,600 s, which the bench raises; a partner waits through a step of any length by [the still-working frame](LINKAGE_MESSAGES.md#the-still-working-frame).
+
 **Not run.**
 
 - **2^23 a side in Node.** The Node case runs a size only when the host has twice the 1,400 bytes an element plus 1 GiB it estimates the round needs; at 8,388,608 that is 23.9 GiB, and the development host had 21.8 GiB free.
 - **Any size between 8,388,608 and 10,000,000 a side**, in either role.
 - **Count-only rounds.** Every round above is identifier-revealing.
 
-**The browser's ceiling.** `BROWSER_PSI_SET_MAX_ELEMENTS` (`packages/core/src/connection/frameSize.ts`) is 8,388,608 (2^23), the largest same-size round measured to complete in a browser tab in both PSI roles. A browser party can play either role, so the ceiling is the smaller of the two roles' measured sizes: 10,000,000 completed as the joiner only. A browser party states it as its receive ceiling ([The receive ceiling](#the-receive-ceiling)). It is past the 5,459,850 elements one WebRTC message holds ([The memory ceiling, and the CSV intake cap](#the-memory-ceiling-and-the-csv-intake-cap)), so a partner sends a set at the ceiling in two parts, each held to the per-frame bound, and the browser joins a request's parts, or streams a setup's into the engine, as it does any set sent in parts ([A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)). A unit test pins the figure, the bytes a set at it holds and its part count.
+**The browser's ceiling.** `BROWSER_PSI_SET_MAX_ELEMENTS` (`packages/core/src/connection/frameSize.ts`) is 8,388,608 (2^23), the largest same-size round measured to complete in a browser tab in both PSI roles. A browser party can play either role, so the ceiling is the smaller of the two roles' measured sizes: 10,000,000 completed as the joiner only, on the P-256 suite, and no size past 2^23 was run on the P-384 suite. A browser party states it as its receive ceiling ([The receive ceiling](#the-receive-ceiling)). It is past the 5,459,850 elements one WebRTC message holds ([The memory ceiling, and the CSV intake cap](#the-memory-ceiling-and-the-csv-intake-cap)), so a partner sends a set at the ceiling in two parts, each held to the per-frame bound, and the browser joins a request's parts, or streams a setup's into the engine, as it does any set sent in parts ([A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)). A unit test pins the figure, the bytes a set at it holds and its part count.
 
 What the measurement does not cover:
 
