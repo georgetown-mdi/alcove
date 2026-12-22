@@ -26,6 +26,10 @@ import {
   resolvePartnerCertificateOrAbort,
 } from "@alcove/core/testing";
 
+import {
+  FILE_URL_SOURCE,
+  markFolderSource,
+} from "../../src/connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "../../src/connection/sftpPeerIdentification";
 import { buildErrorEvent } from "../../src/eventStream";
 import {
@@ -749,6 +753,30 @@ test("a missing shared folder names the path and the errno", () => {
   );
 });
 
+test("a missing shared folder's remedy names what named the folder", () => {
+  const sourced = (cause: FailureCause, source: string): string =>
+    renderFailureForOperator(
+      markFolderSource(
+        markFailureCause(new Error(failureCauseSentence(cause)), cause),
+        source,
+      ),
+    );
+  expect(sourced(SAMPLES["folder-missing"][0], "connection.path")).toBe(
+    "The folder /data/drop does not exist (ENOENT).\n" +
+      "Create or mount the folder, or correct connection.path, then run again.",
+  );
+  expect(
+    sourced(SAMPLES["folder-missing"][1], "connection.outbound_path"),
+  ).toBe(
+    "The path /data/drop does not name a folder (ENOTDIR).\n" +
+      "Correct connection.outbound_path so it names a folder, then run again.",
+  );
+  expect(sourced(SAMPLES["folder-missing"][0], FILE_URL_SOURCE)).toBe(
+    "The folder /data/drop does not exist (ENOENT).\n" +
+      "Create or mount the folder, or correct the file:// URL, then run again.",
+  );
+});
+
 test("a relay registrar with no connection names its host and port and the outbound access it needs", () => {
   expect(rendered(SAMPLES["relay-registrar-unreachable"][0])).toBe(
     "The relay registrar at relay.example.org port 8443 could not be " +
@@ -1145,8 +1173,10 @@ test("the remedy follows the cause through a wrap", () => {
   const cause = SAMPLES["folder-missing"][0];
   const inner = markFailureCause(new Error(failureCauseSentence(cause)), cause);
   const outer = new Error("failed during synchronization", { cause: inner });
+  markFolderSource(inner, "connection.inbound_path");
   expect(renderFailureForOperator(outer).split("\n").at(-1)).toBe(
-    "Create or mount the folder, or correct its path, then run again.",
+    "Create or mount the folder, or correct connection.inbound_path, then " +
+      "run again.",
   );
 });
 

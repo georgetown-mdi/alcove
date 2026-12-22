@@ -42,6 +42,7 @@ import {
   annotationOf,
 } from "@alcove/core";
 
+import { folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
 import { raiseInactivityLimit } from "./connection/timeoutGuidance";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
@@ -86,6 +87,11 @@ export interface RemedyContext {
    * this run wrote beside its configuration, display-safe as given.
    */
   readonly termsApplyCommand?: string;
+  /**
+   * What named the shared folder the run could not use: a setting, a flag,
+   * or the URL ({@link folderSourceOf}).
+   */
+  readonly folderSource?: string;
 }
 
 const DEFAULT_CONTEXT: RemedyContext = { arrivalWait: "exchange" };
@@ -279,10 +285,10 @@ export const CLI_FAILURE_REMEDIES: {
     | undefined;
 } = {
   "partner-never-arrived": partnerNeverArrived,
-  "folder-missing": ({ code }) =>
+  "folder-missing": ({ code }, { folderSource }) =>
     code === "ENOENT"
-      ? "Create or mount the folder, or correct its path, then run again."
-      : "Correct the path so it names a folder, then run again.",
+      ? `Create or mount the folder, or correct ${folderSource ?? "its path"}, then run again.`
+      : `Correct ${folderSource ?? "the path"} so it names a folder, then run again.`,
   "relay-registrar-unreachable": (cause) => {
     switch (cause.failure) {
       case "no-connection":
@@ -481,6 +487,7 @@ export function failureRemedy(err: unknown): string | undefined {
         hostKeyTrustForRunOnly:
           annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
         termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
+        folderSource: folderSourceOf(err),
       });
 }
 

@@ -20,6 +20,7 @@ import {
   generateSigningIdentity,
   getDefaultLinkageTerms,
   getLogger,
+  normalizeFiledropPath,
   PLACEHOLDER_SSH_USERNAME,
   prepareForExchange,
   sanitizeErrorForDisplay,
@@ -455,6 +456,70 @@ test("loadConfig refuses a placeholder in any connection field, naming it", () =
     "still has a REPLACE_WITH_... placeholder as connection.server.path. " +
       "Replace it with this exchange's value",
   );
+});
+
+test("loadConfig names a shared folder by connection.path", () => {
+  fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  expect([...loadConfig(baseOptions()).folderSources]).toEqual([
+    [normalizeFiledropPath("/mnt/share/drop"), "connection.path"],
+  ]);
+});
+
+// The options a split folder pair requires.
+const RETAIN_OPTIONS = {
+  retain_files: true,
+  timestamp_in_filename: true,
+  lockless_rendezvous: true,
+};
+
+test("loadConfig names each folder of a split pair by its own setting", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalFiledropConfig,
+      connection: {
+        channel: "filedrop",
+        inbound_path: "/mnt/share/in",
+        outbound_path: "/mnt/share/out",
+        options: RETAIN_OPTIONS,
+      },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  const { connection, folderSources } = loadConfig(baseOptions());
+  if (connection.channel !== "filedrop") throw new Error("not filedrop");
+  expect(
+    folderSources.get(normalizeFiledropPath(connection.inboundPath!)),
+  ).toBe("connection.inbound_path");
+  expect(
+    folderSources.get(normalizeFiledropPath(connection.outboundPath!)),
+  ).toBe("connection.outbound_path");
+});
+
+test("loadConfig names the folder --outbound-path sets by the flag, and the folder read from by connection.path", () => {
+  fs.writeFileSync(
+    configFile,
+    YAML.stringify({
+      ...minimalFiledropConfig,
+      connection: {
+        ...minimalFiledropConfig.connection,
+        options: RETAIN_OPTIONS,
+      },
+    }),
+  );
+  saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+  const { connection, folderSources } = loadConfig({
+    ...baseOptions(),
+    outboundPath: "/mnt/share/out",
+  });
+  if (connection.channel !== "filedrop") throw new Error("not filedrop");
+  expect(
+    folderSources.get(normalizeFiledropPath(connection.inboundPath!)),
+  ).toBe("connection.path");
+  expect(
+    folderSources.get(normalizeFiledropPath(connection.outboundPath!)),
+  ).toBe("--outbound-path");
 });
 
 test("loadConfig refuses sftp_relay on a filedrop connection, naming it once", () => {

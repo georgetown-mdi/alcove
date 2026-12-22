@@ -106,6 +106,7 @@ import {
 } from "./invitationRelayEnrollment";
 import { describeExchangeOutcome, zeroMatchWarning } from "./exchangeOutcome";
 import { rotationWriteContents, type KeyFile } from "./keyFile";
+import type { FolderSources } from "./connection/folderSources";
 import type { KeyStore } from "./keyStore";
 import { keyStoreWords } from "./keyStoreWords";
 import { loadCliPsiBackend } from "./psiBackend";
@@ -264,6 +265,9 @@ export interface FileSyncRuntimeOptions {
   sweepExchangeFiles?: boolean;
   /** `--force-retain-sweep`: permit the sweep to wipe a retain-mode transcript. */
   forceRetainSweep?: boolean;
+  /** What named each shared folder of a `filedrop` run, for its folder
+   * failures to state; a folder absent here is named by its path alone. */
+  folderSources?: FolderSources;
   /** The caller printed the write-without-renaming notice before the run, so
    * only its event-stream warning is emitted here. */
   writeWithoutRenamingNoticeShown?: boolean;

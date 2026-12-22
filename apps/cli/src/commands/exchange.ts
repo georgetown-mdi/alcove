@@ -755,6 +755,7 @@ export async function runExchangeFromConfiguration(
     connection,
     authentication: loadedAuthentication,
     identityFileAsWritten,
+    folderSources,
     ...exchangeDataSpec
   } = loadConfig(options, invitedKeyFile, keyStore, {
     flagsReported: context.noticesShownBeforeRun,
@@ -1076,6 +1077,7 @@ export async function runExchangeFromConfiguration(
       fileSyncRuntime: {
         sweepExchangeFiles,
         forceRetainSweep,
+        folderSources,
         writeWithoutRenamingNoticeShown: context.noticesShownBeforeRun,
         eventStream: openedEventStream,
         ...(relayRegistrar !== undefined && {

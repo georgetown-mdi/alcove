@@ -73,6 +73,7 @@ import {
   channelFromURL,
   connectionFromURL,
 } from "../connectionFromUrl";
+import { folderSourcesFromUrl } from "../connection/folderSources";
 import {
   addCommonBootstrapOptions,
   addCsvDelimiterOption,
@@ -1020,6 +1021,12 @@ export async function handler(argv: Arguments): Promise<void> {
         fileSyncRuntime: {
           sweepExchangeFiles,
           forceRetainSweep,
+          ...(connection.channel === "filedrop" && {
+            folderSources: folderSourcesFromUrl(
+              connection,
+              options.outboundPath,
+            ),
+          }),
           eventStream: eventStreamEmitter,
           // The --save provisioning, run inside runProtocol's frame rather than
           // after it returns so that a loss is reported BEFORE the terminal event

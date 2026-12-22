@@ -1905,12 +1905,14 @@ Most 64s are caught before anything is dialed. A run that has already started re
 
 ### Exit 69 on a shared-folder path
 
-A `file://` directory that exists but cannot be read or written exits 69: a refused permission on a network mount can still be settling, so the connect retries within [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#connectionoptions) and then reports the path and the reason. Nothing is sent and nothing local is written. A permission that stays wrong reports 69 on every attempt, so the supervisor's retry cap is what stops the loop.
+A `file://` directory that exists but cannot be read or written exits 69: a refused permission on a network mount can still be settling, so the connect retries within [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#connectionoptions) and then reports the path, what named it, the reason, and the fix. Where access was refused (`EACCES`, `EPERM`), the fix is to give the account running Alcove read and write access to the folder; on a read-only mount (`EROFS`), it is to mount the folder writable; for any other reason, it is to mount the folder so the process can reach it. Nothing is sent and nothing local is written. A permission that stays wrong reports 69 on every attempt, so the supervisor's retry cap is what stops the loop.
+
+The message names what set the folder: the setting (`connection.path`, or `connection.inbound_path` or `connection.outbound_path` for a split pair), `--outbound-path`, or the `file://` URL. An `alcove invite` or `alcove accept` run that exchanges online names the folder by its path alone; an `alcove accept` run from its kept configuration names it as `alcove exchange` does.
 
 Two conditions on the path are refused on the first attempt, naming the path with the OS error code:
 
-- **Nothing at the path (`ENOENT`)** exits 66: a typo, or a share not mounted yet. Run again once the folder is in place, and alert if it stays missing.
-- **The path names something other than a folder (`ENOTDIR`)** exits 64. Correct the path.
+- **Nothing at the path (`ENOENT`)** exits 66: a typo, or a share not mounted yet. The message names the path and tells you to create or mount the folder, or correct what set it. Run again once the folder is in place, and alert if it stays missing.
+- **The path names something other than a folder (`ENOTDIR`)** exits 64. The message tells you to correct what set it.
 
 ### Exit 73: the exchange completed, a local write did not
 
