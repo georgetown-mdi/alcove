@@ -177,9 +177,7 @@ leaving. Absent that line, state it and move on.
   owner-approved consult on the choice, never a Fable fix round.
 - **A fix that adds behavior gets a test.** When a fix introduces new branching
   or a new code path (error handling, a guard, a fallback), the brief orders its
-  guarantees pinned with a test in the same pass. For a change that keeps two
-  lists in agreement across packages, that is a test of every entry, in the first
-  commit: #3350's came after its second round and found 26 disagreements.
+  guarantees pinned with a test in the same pass.
 - **A judgment-shaped product fix gets a fix review.** No later whole-branch
   round re-reviews a fix: another round exists only for the step-back
   triggers. A fix after the last review that changes `packages/` or `apps/`
@@ -198,10 +196,6 @@ leaving. Absent that line, state it and move on.
   missing sites, a repeated idiom misused), the brief orders one focused pass
   over that class across the whole branch -- a review round samples; the sweep
   completes.
-- **Every fix brief ends with a sibling sweep**: the same rule checked in the
-  changed function's other branches and in the words and docs that state it. Of
-  the 32 fix reviews dated 2026-12-21 and 2026-12-22, 24 led to another fix;
-  #3350 had fixed who the 4003 and 4004 remedies ask, but not the 1011 remedy.
 - **A second finding in one screen state gets a shape brief.** When a round
   confirms a finding in a UI state an earlier fix touched, the brief prescribes
   the state's shape rather than its next transition: which values derive at
@@ -258,11 +252,13 @@ there is the one the brief describes.
   (`.claude/agents/implementer.md`, Discipline).
 - **A small fix travels as its exact edit.** For a fix under roughly 20 lines,
   the brief contains the edit itself -- the file, the old text, the new text, and
-  the test to run -- and the spawn is a `haiku` implementer applying it. Writing
-  the edit out is the cheap path: the reading and the judgment already happened
-  here, and re-deriving them is what a full spawn would charge for. Dispatching
-  it rather than making it inline buys something else on a security surface: the
-  fresh hands keep reviewer independence intact.
+  the test to run -- and the spawn is a `haiku` implementer applying it. Its
+  sibling sweep (`.claude/agents/implementer.md`, Discipline) is yours, done
+  before you write the edits. Writing the edit out is the cheap path: the
+  reading and the judgment already happened here, and re-deriving them is what
+  a full spawn would charge for. Dispatching it rather than making it inline buys
+  something else on a security surface: the fresh hands keep reviewer
+  independence intact.
 - **A larger fix travels as a task.** Above that, the brief states the findings,
   the constraint, and the verification, and the spawn is an implementer on the
   tier `.claude/orchestration/ruleset.md`, Models and spawns, sets for that
