@@ -27,6 +27,7 @@ import { sftpRelayUrlSchema } from "./sftpRelayUrl.js";
 import {
   declaredFormatVersion,
   droppedMemberIssues,
+  EACH_ELEMENT,
   FORMAT_VERSION_TEXT,
   FormatInfoBlockSchema,
   formatVersionBelowNeededIssues,
@@ -454,10 +455,12 @@ export function parsedBodyRefusals(
  * (docs/spec/INVITATION_TOKEN.md#version-policy). An older reader takes no
  * value for the absence of the SFTP relay url or the inviter's signing
  * fingerprint, so a token naming either is written at that field's version and
- * every other token at version 1.
+ * every other token at version 1. Version 4 is the `other_id` type in the
+ * terms, which every earlier build refuses; a token stating it under an
+ * earlier version is read too.
  */
 export const INVITATION_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
-  current: 3,
+  current: 4,
   features: Object.freeze([
     Object.freeze({
       path: Object.freeze(["connectionEndpoint", "relayUrl"]),
@@ -468,6 +471,18 @@ export const INVITATION_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
       path: Object.freeze(["inviterSigningFingerprint"]),
       name: "inviterSigningFingerprint",
       version: 3,
+    }),
+    Object.freeze({
+      path: Object.freeze([
+        "linkageTerms",
+        "linkageFields",
+        EACH_ELEMENT,
+        "type",
+      ]),
+      name: "linkageTerms.linkageFields[].type: other_id",
+      version: 4,
+      value: "other_id",
+      readUnderEarlierVersions: true,
     }),
   ]),
 });

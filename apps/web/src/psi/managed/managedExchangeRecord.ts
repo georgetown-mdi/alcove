@@ -96,8 +96,9 @@ import type { ZodType } from "zod";
  * that build reports a record saved by a newer version rather than an
  * unreadable one: v9 admits an `@path` credential in an SFTP record that runs
  * here, which the served v8 reader refuses, and v10 admits the
- * `"partner-channel-not-reliable"` failure kind in `lastRun`, which the served
- * v9 reader refuses. A later shape change is a new literal under a new version, never an existing version holding speculative fields.
+ * `"partner-channel-not-reliable"` failure kind in `lastRun` and the
+ * `other_id` type in `exchangeFile`, which the served v9 reader refuses. A
+ * later shape change is a new literal under a new version, never an existing version holding speculative fields.
  * v5 and v6 are skipped, since staging builds wrote them before the record was
  * folded back.
  * `heldAppUpdate` and `defaultRelayRefusal` are the two exceptions: each holds

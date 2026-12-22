@@ -86,10 +86,11 @@ export function defaultStandardizationForRows(
  * The types whose recommended cleaning the draft holds exactly while an enabled
  * key references the field: the matchable types the default terms declare no
  * field for, {@link CONTACT_AND_LOCATION_FIELD_TYPES} plus the street address
- * types, state and county.
+ * types, state, county and other ID.
  */
 const KEY_GATED_CLEANING_TYPES: ReadonlySet<string> = new Set([
   ...CONTACT_AND_LOCATION_FIELD_TYPES,
+  "other_id",
   "street_number",
   "street_name",
   "unit",

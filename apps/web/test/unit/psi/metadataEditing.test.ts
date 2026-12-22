@@ -642,6 +642,36 @@ describe("the street name, unit and city column types", () => {
   });
 });
 
+describe("the other ID column type", () => {
+  test("is offered to match on, and to match on and send, as Other ID", () => {
+    expect(SEMANTIC_TYPES).toContain("other_id");
+    expect(disclosureChoicesForType("other_id")).toEqual([
+      "match",
+      "match-sent",
+      "payload",
+      "ignored",
+    ]);
+    expect(SEMANTIC_TYPE_LABELS.other_id).toBe("Other ID");
+  });
+
+  test("is never inferred, and a column picked as one becomes a match column that can be sent", () => {
+    const out = inferMetadataForEveryColumn(
+      ["other_id", "Other ID", "program_id", "client_number"],
+      [],
+    );
+    expect(out.some((column) => column.type === "other_id")).toBe(false);
+    const picked = setColumnTypeForMatching(out, "program_id", "other_id");
+    const column = picked.find(({ name }) => name === "program_id");
+    expect(column?.type).toBe("other_id");
+    expect(disclosureOf(column!)).toBe("match");
+    expect(isDisclosedToPartner(column!)).toBe(false);
+    const sent = setColumnDisclosure(picked, "program_id", "match-sent");
+    const sentColumn = sent.metadata.find(({ name }) => name === "program_id");
+    expect(disclosureOf(sentColumn!)).toBe("match-sent");
+    expect(isDisclosedToPartner(sentColumn!)).toBe(true);
+  });
+});
+
 describe("withIndefiniteArticle", () => {
   test("reads each type label with the article it is spoken with", () => {
     const article: Record<SemanticType, "a" | "an"> = {
@@ -651,6 +681,7 @@ describe("withIndefiniteArticle", () => {
       last_name: "a",
       date_of_birth: "a",
       identifier: "a",
+      other_id: "an",
       phone_number: "a",
       email_address: "an",
       street_number: "a",

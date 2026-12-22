@@ -28,13 +28,13 @@ const terms = getDefaultLinkageTerms("Agency A");
 
 // A later version adding the terms' `identity`, whose absence an older reader
 // takes as "Agency A".
-const IDENTITY_AT_VERSION_2: FormatVersionPolicy = {
-  current: 2,
+const IDENTITY_AT_VERSION_3: FormatVersionPolicy = {
+  current: 3,
   features: [
     {
       path: ["linkageTerms", "identity"],
       name: "linkageTerms.identity",
-      version: 2,
+      version: 3,
       oldDefault: "Agency A",
     },
   ],
@@ -198,12 +198,12 @@ describe("terms update", () => {
   test("an authenticated update on a newer format version says it needs a newer Alcove", async () => {
     const secret = generateSharedSecret();
     const encoded = await encodeTermsUpdate({ linkageTerms: terms }, secret);
-    const content = { ...body(encoded), version: "2", addedLater: true };
+    const content = { ...body(encoded), version: "3", addedLater: true };
     const err = await refusal(await authenticated(content, secret), secret);
     expect(err.check).toBe("format");
     expect(err.message).toBe(
-      "This terms update is format version 2, made by a newer version of " +
-        "Alcove than this one, which reads up to version 1. Update Alcove, " +
+      "This terms update is format version 3, made by a newer version of " +
+        "Alcove than this one, which reads up to version 2. Update Alcove, " +
         "then try the terms update again.",
     );
   });
@@ -319,7 +319,7 @@ describe("terms update", () => {
     const encoded = await encodeTermsUpdate(
       { linkageTerms: terms },
       secret,
-      IDENTITY_AT_VERSION_2,
+      IDENTITY_AT_VERSION_3,
     );
     expect(body(encoded)["version"]).toBe("1");
     const { identity: _omitted, ...withoutIdentity } = terms;
@@ -333,15 +333,15 @@ describe("terms update", () => {
     const encoded = await encodeTermsUpdate(
       { linkageTerms: { ...terms, identity: "Agency B" } },
       secret,
-      IDENTITY_AT_VERSION_2,
+      IDENTITY_AT_VERSION_3,
     );
-    expect(body(encoded)["version"]).toBe("2");
+    expect(body(encoded)["version"]).toBe("3");
     expect(
-      (await decodeTermsUpdate(encoded, secret, IDENTITY_AT_VERSION_2))
+      (await decodeTermsUpdate(encoded, secret, IDENTITY_AT_VERSION_3))
         .linkageTerms.identity,
     ).toBe("Agency B");
     const err = await refusal(encoded, secret);
-    expect(err.message).toMatch(/^This terms update is format version 2,/);
+    expect(err.message).toMatch(/^This terms update is format version 3,/);
   });
 
   test("a field the schema defaults counts toward the version only where the update states it", async () => {
@@ -380,10 +380,10 @@ describe("terms update", () => {
     const secret = generateSharedSecret();
     const encoded = await encodeTermsUpdate({ linkageTerms: terms }, secret);
     await expect(
-      decodeTermsUpdate(encoded, secret, IDENTITY_AT_VERSION_2),
+      decodeTermsUpdate(encoded, secret, IDENTITY_AT_VERSION_3),
     ).rejects.toThrow(
       "This terms update declares format version 1, but its field " +
-        '"linkageTerms.identity" needs version 2. Set version to 2, or ' +
+        '"linkageTerms.identity" needs version 3. Set version to 3, or ' +
         "remove the field.",
     );
   });
@@ -391,7 +391,7 @@ describe("terms update", () => {
   test("an unauthenticated update on a newer format version is refused by the MAC check", async () => {
     const secret = generateSharedSecret();
     const encoded = await encodeTermsUpdate({ linkageTerms: terms }, secret);
-    const content = { ...body(encoded), version: "2" };
+    const content = { ...body(encoded), version: "3" };
     const err = await refusal(
       reencode(content, toBase64Url(new Uint8Array(32))),
       secret,

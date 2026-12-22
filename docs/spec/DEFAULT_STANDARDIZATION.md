@@ -928,6 +928,49 @@ examples below use the `MM/DD/YYYY` default.
 | `"1/1/1901"` | `null` |
 | `"01/01/1985"` | `"19850101"` |
 
+### `other_id`
+
+```yaml
+steps:
+  - function: trim_whitespace
+  - function: to_upper_case
+  - function: replace_regex
+    params:
+      pattern: "[^0-9A-Z]"
+      replacement: ""
+  - function: null_if
+    params:
+      value: ""
+```
+
+Result: the ID's ASCII letters and digits, in uppercase, with every other
+character removed.
+An ID both parties hold for the same person, such as a program or member
+number, takes this type.
+Values that differ only in case, spaces, or punctuation clean to one value, so
+`ab-12 34` and `AB1234` agree.
+A value left empty, because it was blank or held only punctuation, is
+dropped.
+
+Leading zeros are kept, since an ID's width can be part of it: `0099X` and
+`99X` do not agree.
+A step for one ID's own format, such as extracting a fixed pattern or padding
+to a fixed width, is not part of the default; a party adds it in its own
+standardization, and both parties must add the same step.
+
+No column name infers this type
+([Type inference from column names](#type-inference-from-column-names)).
+
+| Input | Result |
+| ----- | ------ |
+| `"ab-12 34"` | `"AB1234"` |
+| `"  AB1234 "` | `"AB1234"` |
+| `"Ab.12/34"` | `"AB1234"` |
+| `"0099-x"` | `"0099X"` |
+| `"99X"` | `"99X"` |
+| `"---"` | `null` |
+| `""` | `null` |
+
 ### `phone_number`
 
 ```yaml
@@ -2127,6 +2170,11 @@ their words with the endings `number`, `no`, `num`, and `nbr`, such as
 The `ssn` and `phone_number` rows list each spelling with every `_` between
 its words either kept or dropped, so `SocialSecurity Number` and
 `HomePhone No` infer as well.
+
+The table has no `other_id` row, and no name infers that type.
+A party types a column `other_id` in its own `metadata`.
+A name such as `other_id` or `program_id` infers `identifier` by the `_id`
+rule below.
 
 Two rules sit outside the table, and only the second depends on the inference mode.
 Direct mode is a run on an input file with no invitation and no

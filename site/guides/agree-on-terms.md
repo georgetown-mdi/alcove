@@ -44,6 +44,8 @@ Each of you sets a use for every column in your own file. The inviter does it on
 
 Alcove fills in each column's type and use from its name. It sends nothing by default, your ID column included.
 
+To match on an ID number you and your partner both hold, such as a `member_number`, set that column's type to **Other ID** (`other_id` on the command line). Its name makes it your record identifier otherwise.
+
 <!--@include: ./_id-column.md#app-->
 On the command line, your ID column's `metadata` entry reads `role: identifier`, with `is_payload: false` to keep it or `is_payload: true` to send it.
 

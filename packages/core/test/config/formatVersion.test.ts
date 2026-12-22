@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   declaredFormatVersion,
+  EACH_ELEMENT,
   formatVersionBelowNeededIssues,
   formatVersionNeeded,
   newerFormatMemberMessage,
@@ -33,6 +34,69 @@ describe("formatVersionNeeded", () => {
 
   test("counts a field present at its old default", () => {
     expect(formatVersionNeeded({ a: false }, POLICY).version).toBe(2);
+  });
+});
+
+describe("a feature naming a value through arrays", () => {
+  const VALUE_POLICY: FormatVersionPolicy = {
+    current: 3,
+    features: [
+      {
+        path: ["rows", EACH_ELEMENT, "kind"],
+        name: "rows[].kind: new",
+        version: 3,
+        value: "new",
+      },
+      {
+        path: ["rows", EACH_ELEMENT, "flag"],
+        name: "rows[].flag",
+        version: 2,
+        oldDefault: false,
+      },
+    ],
+  };
+
+  test("counts only an element holding the value, at that element's path", () => {
+    expect(
+      formatVersionNeeded({ rows: [{ kind: "old" }] }, VALUE_POLICY),
+    ).toEqual({ version: 1 });
+    const needed = formatVersionNeeded(
+      { rows: [{ kind: "old" }, { kind: "new" }] },
+      VALUE_POLICY,
+    );
+    expect(needed.version).toBe(3);
+    expect(needed.at).toEqual(["rows", 1, "kind"]);
+  });
+
+  test("steps into arrays only, and reaches nothing where the path is absent", () => {
+    for (const document of [
+      { rows: { kind: "new" } },
+      { rows: [["new"]] },
+      { other: [{ kind: "new" }] },
+      { rows: [null, 1, "new"] },
+    ])
+      expect(formatVersionNeeded(document, VALUE_POLICY).version).toBe(1);
+  });
+
+  test("leaves out an old default in every element", () => {
+    expect(
+      withoutOldDefaults(
+        { rows: [{ flag: false }, { flag: true }, { kind: "x" }] },
+        VALUE_POLICY,
+      ),
+    ).toEqual({ rows: [{}, { flag: true }, { kind: "x" }] });
+  });
+
+  test("refuses the value under an earlier version at the element's path", () => {
+    const issues = formatVersionBelowNeededIssues(
+      "The file",
+      "v",
+      { rows: [{ kind: "new" }] },
+      1,
+      VALUE_POLICY,
+    );
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ path: ["rows", 0, "kind"] });
   });
 });
 

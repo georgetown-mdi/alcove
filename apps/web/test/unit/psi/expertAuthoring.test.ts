@@ -23,11 +23,13 @@ import {
   removeElement,
   removeKey,
   seedAdvancedInvite,
+  setDraftMetadata,
   updateElementAt,
   updateKeyAt,
   validateAdvancedInvite,
 } from "../../../src/psi/authoring/advancedInvite.js";
 import { generateInvitation } from "../../../src/psi/invitation.js";
+import { setColumnTypeForMatching } from "../../../src/psi/metadataEditing.js";
 
 import type {
   CSVRow,
@@ -649,5 +651,103 @@ describe("a key over a street name, unit and city cleans as its partner does", (
       ["WINSTON SALEM"],
     ]);
     expect(valuesOf(acceptor)).toEqual(valuesOf(inviter));
+  });
+});
+
+describe("a key over an Other ID cleans as its partner does", () => {
+  // Neither party's ID column is inferred: each operator chooses Other ID.
+  const INVITER_COLUMNS = ["first_name", "last_name", "dob", "member_number"];
+  const INVITER_ROWS: Array<CSVRow> = [
+    {
+      first_name: "Ada",
+      last_name: "Lovelace",
+      dob: "12/10/1815",
+      member_number: "ab-12 34",
+    },
+  ];
+  const ACCEPTOR_COLUMNS = ["last_name", "program_number"];
+  const ACCEPTOR_ROWS: Array<CSVRow> = [
+    { last_name: "Lovelace", program_number: "AB1234" },
+  ];
+
+  function retypedDraft(): AdvancedInviteDraft {
+    const { draft } = seedAdvancedInvite(
+      "Inviter",
+      INVITER_COLUMNS,
+      INVITER_ROWS,
+    );
+    return setDraftMetadata(
+      draft,
+      setColumnTypeForMatching(draft.metadata, "member_number", "other_id"),
+      INVITER_ROWS,
+    );
+  }
+
+  function keyedDraft(): AdvancedInviteDraft {
+    return addElement(
+      addKey({ ...retypedDraft(), keys: [] }, "last_name"),
+      0,
+      "other_id",
+    );
+  }
+
+  test("no built-in key uses it, and it has no cleaning until a key does", () => {
+    const draft = retypedDraft();
+    expect(draft.keys.length).toBeGreaterThan(0);
+    for (const { key } of draft.keys)
+      expect(key.elements.map((element) => element.field)).not.toContain(
+        "other_id",
+      );
+    expect(draft.standardization.map((t) => t.output)).not.toContain(
+      "other_id",
+    );
+  });
+
+  test("the inviter's cleaning is the pipeline the accepting party derives", () => {
+    const keyed = keyedDraft();
+    const terms = buildAdvancedTerms(keyed);
+    expect(safeParseLinkageTerms(terms).success).toBe(true);
+    const stepsFor = (standardization: Standardization) =>
+      standardization.find((t) => t.output === "other_id")?.steps;
+    const acceptorSteps = stepsFor(
+      getDefaultStandardization(
+        keyed.metadata,
+        deriveAcceptedLinkageTerms(terms, "Acceptor"),
+      ),
+    );
+    expect(acceptorSteps).toBeDefined();
+    expect(stepsFor(keyed.standardization)).toEqual(acceptorSteps);
+  });
+
+  test("IDs written differently match as the same value", () => {
+    const keyed = keyedDraft();
+    const terms = buildAdvancedTerms(keyed);
+    // program_number infers the record identifier, so the acceptor retypes it.
+    const acceptorMetadata = setColumnTypeForMatching(
+      inferMetadata(ACCEPTOR_COLUMNS, []),
+      "program_number",
+      "other_id",
+    );
+    const inviter = prepareForExchange(
+      inviterExchangeDataSpec(terms, {
+        metadata: keyed.metadata,
+        standardization: keyed.standardization,
+      }),
+      "Inviter",
+      INVITER_ROWS,
+      INVITER_COLUMNS,
+    );
+    const acceptor = prepareForExchange(
+      {
+        metadata: acceptorMetadata,
+        linkageTerms: deriveAcceptedLinkageTerms(terms, "Acceptor"),
+      },
+      "Acceptor",
+      ACCEPTOR_ROWS,
+      ACCEPTOR_COLUMNS,
+    );
+    const inviterValue = inviter.dataset.getField("other_id")?.get(0);
+    expect(inviterValue).toEqual(["AB1234"]);
+    expect(acceptor.dataset.getField("other_id")?.get(0)).toEqual(inviterValue);
   });
 });

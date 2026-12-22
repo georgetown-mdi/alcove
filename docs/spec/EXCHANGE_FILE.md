@@ -240,7 +240,7 @@ kept as written and never compared
 ([`linkage_terms.version`](../EXCHANGE_REFERENCE.md#linkage_termsversion)).
 It is optional in a hand-authored file, where its
 absence means 1, and every file Alcove writes states it. This build reads
-versions 1, 2 and 3 (`EXCHANGE_FILE_VERSION_POLICY`,
+versions 1, 2, 3 and 4 (`EXCHANGE_FILE_VERSION_POLICY`,
 `packages/core/src/config/exchangeSpec.ts`).
 
 The format's version table (`FormatVersionPolicy`,
@@ -248,12 +248,17 @@ The format's version table (`FormatVersionPolicy`,
 the first adds: its path, the version that adds it, the value an older
 reader takes its absence to mean, where it has one, and whether a file
 declaring an earlier version may hold it.
+An entry may also name a value a version adds to a field an earlier version
+has, at a path that steps into each element of an array; the entry then
+counts only where the field holds that value.
 
 | Field | Added in | Read in an earlier version |
 | --- | --- | --- |
 | `connection.sftp_relay` | 2 | yes |
 | `key_store` | 2 | yes |
 | `signing.partner_predecessor` | 3 | yes |
+| `linkage_terms.linkage_fields[].type` holding `other_id` | 4 | yes |
+| `metadata[].type` holding `other_id` | 4 | yes |
 
 Version 2 is the version a file holding either field is written at.
 `0.9.0-beta.1` refuses both fields, and its `alcove exchange` refuses a
@@ -272,6 +277,15 @@ leaves `format_version` as the file states it
 ([What a written file targets](#what-a-written-file-targets)), so this build
 reads the key under versions 1 and 2 too. An earlier build refuses that file
 by the key rather than by its version.
+
+Version 4 is the version a file whose linkage terms or metadata hold the
+`other_id` type is written at
+([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#other_id)).
+Every earlier build refuses the value, and `0.9.0-beta.2` refuses a
+version-4 file by its version, naming both versions.
+This build reads the value under an earlier version too, so an operator who
+types a column `other_id` by hand need not change the file's version.
+An earlier build refuses that file at the type rather than by its version.
 
 `parseExchangeSpec` and `safeParseExchangeSpec` check the version in two places:
 
@@ -778,7 +792,7 @@ The applying party derives its own terms from the update with `deriveAcceptedLin
 
 The encoded update is `BODY.MAC`, two base64url strings joined by `.`. Both are unpadded: the decoder refuses an update holding any `=` character as a `format` refusal, before it decodes either part:
 
-- `BODY` encodes the UTF-8 bytes of a JSON object with the keys `kind` (the string `terms-update`), `version`, `partnership`, and `linkageTerms`, and optionally the informational block `about`. `version` is a decimal string, written at the lowest version the content needs under the same rule as the exchange file ([Writing at the lowest version](#writing-at-the-lowest-version)); this build writes and reads `"1"`. A reader skips every member of `about`. Every other position is strict: any other key, at the top level or inside `linkageTerms`, is refused as made by a newer Alcove, naming the key, including the `disclosedPayloadColumns` an earlier build wrote.
+- `BODY` encodes the UTF-8 bytes of a JSON object with the keys `kind` (the string `terms-update`), `version`, `partnership`, and `linkageTerms`, and optionally the informational block `about`. `version` is a decimal string, written at the lowest version the content needs under the same rule as the exchange file ([Writing at the lowest version](#writing-at-the-lowest-version)); this build reads `"1"` and `"2"` (`TERMS_UPDATE_VERSION_POLICY`). Version `"2"` is the version an update whose terms hold the `other_id` type is written at, a value every earlier build refuses; an update stating it under `"1"` is read too. A reader skips every member of `about`. Every other position is strict: any other key, at the top level or inside `linkageTerms`, is refused as made by a newer Alcove, naming the key, including the `disclosedPayloadColumns` an earlier build wrote.
 - `MAC` encodes `HMAC-SHA-256(mac_key, BODY bytes)`, 32 bytes, computed over the exact bytes `BODY` encodes, so no canonical re-serialization is involved.
 
 The whole string is bounded by the invitation's encoded-length bound (`MAX_ENCODED_INVITATION_LENGTH`), checked before any decoding.
@@ -798,7 +812,7 @@ The partnership identifier is a one-way function of the secret both parties hold
 
 1. **Format**: the length bound, the `BODY.MAC` shape, no `=` padding, base64url, and a 32-byte MAC.
 2. **MAC**: the tag is recomputed over the body bytes and compared in constant time, before the body is validated or anything in it is returned. Where it fails, the body is read only far enough to find a `partnership` string: one that differs from the local identifier is refused as `partnership` (another partnership, or a secret replaced since), anything else as `authentication` (altered content).
-3. **Schema**: the authenticated body is validated as above; a failure is refused as `format`. A body stating `kind` `terms-update` and a decimal `version` above `"1"` is refused before the schema, naming both versions and saying the update was made by a newer Alcove; a key outside the format is refused the same way, naming the key. Both readings are gated on the MAC having verified, so an unauthenticated body is never reported that way, and the MAC is computed over the received bytes before any of them is parsed. An authenticated body whose `partnership` differs from the local identifier is refused as `partnership`.
+3. **Schema**: the authenticated body is validated as above; a failure is refused as `format`. A body stating `kind` `terms-update` and a decimal `version` above the newest this build reads is refused before the schema, naming both versions and saying the update was made by a newer Alcove; a key outside the format is refused the same way, naming the key. Both readings are gated on the MAC having verified, so an unauthenticated body is never reported that way, and the MAC is computed over the received bytes before any of them is parsed. An authenticated body whose `partnership` differs from the local identifier is refused as `partnership`.
 
 The CLI then refuses, before any display, an update whose terms name the applying party's own identity, since that is the applying party's own update.
 

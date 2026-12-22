@@ -10,14 +10,29 @@ import { z } from "zod";
 import { fittedPathSegment } from "../utils/describeDecodeError.js";
 import { unreadKeyIssues, unrecognizedKeysAsWritten } from "./unreadKeys.js";
 
-/** A field a format version after the first introduced. */
+/** A {@link FormatFeature.path} segment naming each element of an array. */
+export const EACH_ELEMENT = "[]";
+
+/**
+ * A field, or a value of a field, a format version after the first
+ * introduced.
+ */
 export interface FormatFeature {
-  /** Where the field sits in the document, as camelCase keys. */
+  /**
+   * Where the field sits in the document, as camelCase keys. An
+   * {@link EACH_ELEMENT} segment steps into every element of an array; the
+   * last segment is a key.
+   */
   readonly path: ReadonlyArray<string>;
   /** The field as the file spells it, for a message. */
   readonly name: string;
-  /** The first version that has the field. */
+  /** The first version that has the field, or the {@link value}. */
   readonly version: number;
+  /**
+   * The value the version introduced. Where set, the field counts only
+   * where it holds this value, so an older field's new value takes a version.
+   */
+  readonly value?: unknown;
   /**
    * The value an older reader takes the absent field to mean. A writer omits
    * a field holding it, so the file stays readable by that reader.
@@ -63,39 +78,79 @@ export const FormatInfoBlockSchema: z.ZodType<FormatInfoBlock> = z.record(
   z.unknown(),
 );
 
-function valueAtPath(
+function isRecord(node: unknown): node is Record<string, unknown> {
+  return typeof node === "object" && node !== null && !Array.isArray(node);
+}
+
+/** One field a {@link FormatFeature.path} reaches, where it sits. */
+interface FieldFound {
+  readonly parent: Record<string, unknown>;
+  readonly key: string;
+  readonly value: unknown;
+  /** Its concrete path, an array element's index in place of each step. */
+  readonly at: ReadonlyArray<string | number>;
+}
+
+function fieldsAtPath(
   document: unknown,
   path: ReadonlyArray<string>,
-): { present: boolean; value?: unknown } {
-  let node: unknown = document;
-  for (const segment of path) {
-    if (typeof node !== "object" || node === null || Array.isArray(node))
-      return { present: false };
-    if (!Object.hasOwn(node, segment)) return { present: false };
-    node = (node as Record<string, unknown>)[segment];
+): FieldFound[] {
+  const key = path.at(-1);
+  if (key === undefined || key === EACH_ELEMENT) return [];
+  let nodes: Array<{ node: unknown; at: Array<string | number> }> = [
+    { node: document, at: [] },
+  ];
+  for (const segment of path.slice(0, -1)) {
+    const next: typeof nodes = [];
+    for (const { node, at } of nodes) {
+      if (segment === EACH_ELEMENT) {
+        if (Array.isArray(node))
+          node.forEach((element: unknown, index) =>
+            next.push({ node: element, at: [...at, index] }),
+          );
+      } else if (isRecord(node) && Object.hasOwn(node, segment))
+        next.push({ node: node[segment], at: [...at, segment] });
+    }
+    nodes = next;
   }
-  return node === undefined
-    ? { present: false }
-    : { present: true, value: node };
+  const found: FieldFound[] = [];
+  for (const { node, at } of nodes)
+    if (isRecord(node) && Object.hasOwn(node, key) && node[key] !== undefined)
+      found.push({ parent: node, key, value: node[key], at: [...at, key] });
+  return found;
 }
 
 function sameValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+/** A version a document needs, and where above 1, the field that needs it. */
+export interface FormatVersionNeeded {
+  readonly version: number;
+  readonly feature?: FormatFeature;
+  /** Where the field sits in the document, an index for each array step. */
+  readonly at?: ReadonlyArray<string | number>;
+}
+
 /**
  * The lowest version `document` can be written at, and the field that needs
- * it where that is above 1. A field present at any value counts.
+ * it where that is above 1. A field present at any value counts, or, for a
+ * feature naming a {@link FormatFeature.value}, one holding that value.
  */
 export function formatVersionNeeded(
   document: unknown,
   policy: FormatVersionPolicy,
-): { version: number; feature?: FormatFeature } {
-  let needed: { version: number; feature?: FormatFeature } = { version: 1 };
+): FormatVersionNeeded {
+  let needed: FormatVersionNeeded = { version: 1 };
   for (const feature of policy.features) {
     if (feature.version <= needed.version) continue;
-    if (valueAtPath(document, feature.path).present)
-      needed = { version: feature.version, feature };
+    const found = fieldsAtPath(document, feature.path).find(
+      (field) =>
+        !Object.hasOwn(feature, "value") ||
+        sameValue(field.value, feature.value),
+    );
+    if (found !== undefined)
+      needed = { version: feature.version, feature, at: found.at };
   }
   return needed;
 }
@@ -111,10 +166,9 @@ export function withoutOldDefaults<T>(
   const copy = structuredClone(document);
   for (const feature of policy.features) {
     if (!Object.hasOwn(feature, "oldDefault")) continue;
-    const found = valueAtPath(copy, feature.path);
-    if (!found.present || !sameValue(found.value, feature.oldDefault)) continue;
-    const parent = valueAtPath(copy, feature.path.slice(0, -1)).value;
-    delete (parent as Record<string, unknown>)[feature.path.at(-1) as string];
+    for (const field of fieldsAtPath(copy, feature.path))
+      if (sameValue(field.value, feature.oldDefault))
+        delete field.parent[field.key];
   }
   return copy;
 }
@@ -212,7 +266,7 @@ export function formatVersionBelowNeededIssues(
   return [
     {
       code: "custom",
-      path: [...needed.feature.path],
+      path: [...(needed.at ?? needed.feature.path)],
       message: formatVersionBelowNeededMessage(
         fileName,
         versionField,
