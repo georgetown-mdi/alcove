@@ -4404,6 +4404,10 @@ describe.skipIf(runningAsRoot)(
         encoding: "utf8",
         env: {
           ...registrarEnv(host),
+          https_proxy: "http://127.0.0.1:1",
+          HTTPS_PROXY: "http://127.0.0.1:1",
+          no_proxy: "",
+          NO_PROXY: "",
           ALCOVE_RELAY_REGISTRAR_PORT: String(port),
           ALCOVE_RELAY_VERIFY_CONNECT: "127.0.0.1",
           ALCOVE_RELAY_VERIFY_WAIT: "0",
