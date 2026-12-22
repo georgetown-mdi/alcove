@@ -62,9 +62,8 @@ It shares the web application's look (components, layout, wording style), not it
 
 ### 4. The container as the runtime
 
-Each folder the console uses has a fixed path in the container, set by the `docker run` line and by the lines the setup scripts print, and each optional folder is used only where it is mounted:
+Each optional folder the console uses has a fixed path in the container, set by the `docker run` line and by the lines the setup scripts print, and is used only where it is mounted. The working folder has no fixed path: `JOB_DATA_ROOT` names where it is mounted, and the console's printed commands use `/work`.
 
-- the working folder at `/data`
 - the input folder at `/input`, read-only
 - the shared folder, or the inbound one of a pair, at `/rendezvous`
 - the outbound shared folder of a pair at `/rendezvous-out`

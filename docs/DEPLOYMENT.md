@@ -473,7 +473,7 @@ Both roles run unprivileged in both variants. Left alone they run as the image's
 
 The CLI also runs as an arbitrary uid with gid 0, as OpenShift starts a container: the image's own `/work` and home directory belong to group 0 with the owner's permissions, and no file under `/app` is writable by group 0 ([Kubernetes and OpenShift](#kubernetes-and-openshift)).
 
-A bind mount keeps its host directory's ownership inside the container, so every directory the container writes -- `/work` for the CLI, and the console's mounts at `/data`, `/input`, `/rendezvous`, and `/rendezvous-out` ([CONSOLE.md](CONSOLE.md#running-the-container)) -- has to be writable by uid 1000, and every file it reads readable by it. The container engine decides which case applies:
+A bind mount keeps its host directory's ownership inside the container, so every directory the container writes -- `/work` for the CLI, and the console's working folder (the path `JOB_DATA_ROOT` names) and its mounts at `/input`, `/rendezvous`, and `/rendezvous-out` ([CONSOLE.md](CONSOLE.md#running-the-container)) -- has to be writable by uid 1000, and every file it reads readable by it. The container engine decides which case applies:
 
 - **Docker Desktop**, on macOS, Windows, or Linux, presents a bind mount to whichever user the container runs as, so there is nothing to do.
 - **Docker Engine on Linux** passes the host directory's real ownership through. Run the container as your own account, which needs no privilege and leaves everything Alcove writes owned by you:

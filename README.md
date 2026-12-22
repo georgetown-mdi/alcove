@@ -142,14 +142,13 @@ The same Docker image serves the guided web experience from your own machine, wi
 ```sh
 docker run --rm -p 127.0.0.1:3000:3000 \
   --env JOB_DATA_ROOT=/work -v "${PWD}:/work" \
-  --env JOB_RENDEZVOUS_DIR=/shared \
   --env JOB_RENDEZVOUS_NAME=shared-folder \
-  -v "/path/to/shared-folder:/shared" \
+  -v "/path/to/shared-folder:/rendezvous" \
   docker.io/gumdi/alcove:latest serve
 ```
    On Windows, navigate to that directory in the Docker console and run:
 ```sh
-docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "${PWD}:/work" --env JOB_RENDEZVOUS_DIR=/shared --env JOB_RENDEZVOUS_NAME=shared-folder -v "C:\path\to\shared-folder:/shared" docker.io/gumdi/alcove:latest serve
+docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "${PWD}:/work" --env JOB_RENDEZVOUS_NAME=shared-folder -v "C:\path\to\shared-folder:/rendezvous" docker.io/gumdi/alcove:latest serve
 ```
 3. Visit [http://127.0.0.1:3000](http://127.0.0.1:3000) on that machine; press Ctrl-C when done.
 

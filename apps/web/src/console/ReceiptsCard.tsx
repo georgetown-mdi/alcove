@@ -16,6 +16,8 @@ import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
 import { MAX_TOKEN_MAX_AGE_DAYS, sanitizeForDisplay } from "@alcove/core";
 
+import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+
 import {
   resolveSigningFingerprint,
   upgradeSigningIdentity,
@@ -156,7 +158,7 @@ function fingerprintFailureMessage(
           "syncs the folder your signing identity would be written into. " +
           "Wait for that exchange to finish, discard it, then create your " +
           "identity. Or give the shared folder a mount of its own " +
-          "(JOB_RENDEZVOUS_DIR) so your key is never in it.",
+          `at ${CONSOLE_MOUNT_POINTS.sharedFolder} so your key is never in it.`,
       };
     case "invalid":
       return { message: outcome.message };

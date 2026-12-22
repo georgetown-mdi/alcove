@@ -310,22 +310,22 @@ function describeUnresolvedLegs(
   if (inbound.canonicalized && outbound.canonicalized) return undefined;
   const recovery =
     "Give the console read access to every folder on the way to the mount " +
-    "and restart the console.";
+    "and start the console again.";
   if (!inbound.canonicalized && !outbound.canonicalized)
     return (
-      `The real path of ${JOB_RENDEZVOUS_DIR_ENV} and ${JOB_RENDEZVOUS_OUTBOUND_DIR_ENV} ` +
-      "could not be read, so the inbound and outbound shared folders were " +
-      "compared as configured and a symlink making them one folder " +
-      `would not be caught. ${recovery}`
+      `The real paths of the inbound shared folder at ${inbound.resolved} and ` +
+      `the outbound one at ${outbound.resolved} could not be read, so the ` +
+      "inbound and outbound shared folders were compared as configured and a " +
+      `symlink making them one folder would not be caught. ${recovery}`
     );
-  const [unresolvedVar, unresolvedLeg, resolvedLeg] = inbound.canonicalized
-    ? [JOB_RENDEZVOUS_OUTBOUND_DIR_ENV, "outbound", "inbound"]
-    : [JOB_RENDEZVOUS_DIR_ENV, "inbound", "outbound"];
+  const [unresolved, unresolvedLeg, resolvedLeg] = inbound.canonicalized
+    ? [outbound, "outbound", "inbound"]
+    : [inbound, "inbound", "outbound"];
   return (
-    `The real path of ${unresolvedVar} could not be read, so the ` +
-    `${unresolvedLeg} shared folder was compared only as configured; ` +
-    `the ${resolvedLeg} leg's real path still applied, so only a symlink on ` +
-    `the ${unresolvedLeg} side would go uncaught. ${recovery}`
+    `The real path of the ${unresolvedLeg} shared folder at ` +
+    `${unresolved.resolved} could not be read, so it was compared only as ` +
+    `configured; the ${resolvedLeg} leg's real path still applied, so only a ` +
+    `symlink on the ${unresolvedLeg} side would go uncaught. ${recovery}`
   );
 }
 
@@ -352,21 +352,21 @@ function splitPairProblem(
       "or one is inside the other, so this console would read its own writes " +
       "as your partner's. Mount two separate folders, the inbound one at " +
       `${CONSOLE_MOUNT_POINTS.sharedFolder} and the outbound one at ` +
-      `${CONSOLE_MOUNT_POINTS.outboundSharedFolder}, and restart the console.`
+      `${CONSOLE_MOUNT_POINTS.outboundSharedFolder}, and start the console again.`
     );
   if (locator === undefined || outboundLocator === undefined)
     return (
       "This console cannot name both shared folders, so an invitation " +
       `created here would leave one of them out. Set ${JOB_RENDEZVOUS_NAME_ENV} ` +
       `and ${JOB_RENDEZVOUS_OUTBOUND_NAME_ENV} to the two folders' own names and ` +
-      "restart the console."
+      "start the console again."
     );
   if (pathsResolveToSameDir(locator, outboundLocator))
     return (
       "The inbound and outbound shared folders resolve to the same name, so " +
       "an invitation minted here could not tell your partner which is which. Set " +
       `${JOB_RENDEZVOUS_NAME_ENV} and ${JOB_RENDEZVOUS_OUTBOUND_NAME_ENV} to ` +
-      "distinct names and restart the console."
+      "distinct names and start the console again."
     );
   return undefined;
 }
@@ -405,7 +405,7 @@ export function rendezvousSplitFaults(
       problem:
         "This console has an outbound shared folder but no inbound one. " +
         "Mount the folder your partner writes into at " +
-        `${CONSOLE_MOUNT_POINTS.sharedFolder} and restart the console.`,
+        `${CONSOLE_MOUNT_POINTS.sharedFolder} and start the console again.`,
     };
   const inbound = resolvePathForms(dir);
   const outbound = resolvePathForms(outboundDir);
@@ -893,8 +893,8 @@ function sharedFolderExposureNotice(
         : "configuration and results";
   const exposure =
     ` holds your ${contents}, so whoever syncs it gets them. Give the shared ` +
-    `folder its own mount at ${CONSOLE_MOUNT_POINTS.sharedFolder} and restart ` +
-    "the console." +
+    `folder its own mount at ${CONSOLE_MOUNT_POINTS.sharedFolder} and start ` +
+    "the console again." +
     (nestedIn.size > 0
       ? ` It is also inside ${containerLabels(nestedIn)}.`
       : "");

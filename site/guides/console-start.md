@@ -109,7 +109,7 @@ Nothing. The start command above is enough. The console needs to reach the SFTP 
 Add the folder your sync tool shares with your partner as a second folder, with the name you both know it by. Put these options before the image name:
 
 ```text
---env JOB_RENDEZVOUS_DIR=/shared --env JOB_RENDEZVOUS_NAME=state-county -v "C:\path\to\shared-folder:/shared"
+--env JOB_RENDEZVOUS_NAME=state-county -v "C:\path\to\shared-folder:/rendezvous"
 ```
 
 On macOS or Linux, write the folder as `/path/to/shared-folder`.

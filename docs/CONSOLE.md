@@ -20,11 +20,11 @@ Pass `serve` as the first argument to run the console instead of the headless CL
 
 `serve` starts one Node process that serves the web page and the job API on the same port. It listens on `PORT`, 3000 by default, at the address `HOST` names; the image sets `HOST=0.0.0.0` so that the published port reaches it, and outside a container the server binds `127.0.0.1` unless `HOST` says otherwise. On Ctrl-C it stops a running exchange, waits for its CLI to exit, and then exits. The variables, including the shutdown timeout, are in [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#environment-variables).
 
-The console's folders have fixed paths inside the container. Mount a folder at its path and the console uses it; leave a folder unmounted and the console does without it, or falls back as the table says.
+The console's optional folders have fixed paths inside the container. Mount a folder at its path and the console uses it; leave a folder unmounted and the console does without it, or falls back as the table says. The working folder has no fixed path: `JOB_DATA_ROOT` names where you mounted it, and the commands below use `/work`.
 
 | Folder | Mount it at | When |
 | ------ | ----------- | ---- |
-| Your working folder | `/data`, with `--env JOB_DATA_ROOT=/data` | Always: setting `JOB_DATA_ROOT` turns the job API on. Holds the configuration, the secret, each run's files, and your results. |
+| Your working folder | Any path you choose, such as `/work`, named by `--env JOB_DATA_ROOT=/work` | Always: setting `JOB_DATA_ROOT` turns the job API on. Holds the configuration, the secret, each run's files, and your results. |
 | Your input folder | `/input`, read-only (`:ro`) | Optional. Without it the console lists your input out of the working folder. |
 | The shared folder, or the inbound one of a pair | `/rendezvous` | A shared-folder exchange. Without it the exchange runs over the working folder. |
 | The outbound shared folder of a pair | `/rendezvous-out` | A pair of two folders only; it needs `/rendezvous` beside it. |
@@ -35,7 +35,7 @@ A configuration you run as written names these container paths: `connection.path
 For a shared-folder exchange, mount your working folder and the shared folder separately:
 
 ```sh
-docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/data -v "/host/work:/data" --env JOB_RENDEZVOUS_NAME=agency-a-agency-b -v "/host/agency-a-agency-b:/rendezvous" docker.io/gumdi/alcove:latest serve
+docker run --rm -p 127.0.0.1:3000:3000 --env JOB_DATA_ROOT=/work -v "/host/work:/work" --env JOB_RENDEZVOUS_NAME=agency-a-agency-b -v "/host/agency-a-agency-b:/rendezvous" docker.io/gumdi/alcove:latest serve
 ```
 
 The operator drops their input CSVs into `/host/work`; `/host/agency-a-agency-b` is the folder their sync tool shares with the partner.
@@ -47,9 +47,9 @@ Inputs can have a mount of their own, which can be read-only. In a Mac or Linux 
 ```sh
 docker run --rm \
   -p 127.0.0.1:3000:3000 \
-  --env JOB_DATA_ROOT=/data \
+  --env JOB_DATA_ROOT=/work \
   --env JOB_RENDEZVOUS_NAME=agency-a-agency-b \
-  -v "/host/jobs:/data" \
+  -v "/host/jobs:/work" \
   -v "/host/input:/input:ro" \
   -v "/host/agency-a-agency-b:/rendezvous" \
   docker.io/gumdi/alcove:latest serve
@@ -60,10 +60,10 @@ A partner-shared mailbox of two folders (see [Split inbound and outbound shared 
 ```sh
 docker run --rm \
   -p 127.0.0.1:3000:3000 \
-  --env JOB_DATA_ROOT=/data \
+  --env JOB_DATA_ROOT=/work \
   --env JOB_RENDEZVOUS_NAME=agency-b-to-agency-a \
   --env JOB_RENDEZVOUS_OUTBOUND_NAME=agency-a-to-agency-b \
-  -v "/host/jobs:/data" \
+  -v "/host/jobs:/work" \
   -v "/host/input:/input:ro" \
   -v "/host/from-agency-b:/rendezvous" \
   -v "/host/to-agency-b:/rendezvous-out" \
