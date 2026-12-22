@@ -8,7 +8,7 @@ _Status: open. This note designs a native installable Alcove, the full CLI and t
 It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
 The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
 The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
-Nothing is built.
+Item 1 of [The build split](#the-build-split) is built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner. Nothing else is.
 See [docs/notes/README.md](README.md)._
 
 ## The request
@@ -96,11 +96,25 @@ What the installer does:
 
 What the launcher does, the native `docker-entrypoint.sh`:
 
-- `alcove <args>` runs `node.exe --expose-gc <install>\app\apps\cli\dist\index.js <args>` with the image's heap ceiling in `NODE_OPTIONS`, and exits with its code.
+- `alcove <args>` runs `<install>\node\node.exe --expose-gc <install>\app\apps\cli\dist\index.js <args>` with the image's heap ceiling in `NODE_OPTIONS`, and exits with its code.
 - `alcove serve` sets the console's variables (`VITE_DEPLOYMENT_PROFILE=console`, `JOB_CLI_BINARY`, `JOB_DATA_ROOT`, `JOB_SFTP_CREDENTIAL_DIR`), runs the console server, waits for it to listen, and opens the browser at its address. Its console window stays open while it runs, so the operator can see it is running and stop it.
 - It chooses the working folder and opens the folder dialog for the console's Change folder control ([The working folder](#the-working-folder)).
 - When port 3000 is in use it picks a free port (the server today refuses a port in use, `apps/web/server/console/start.ts`).
 - It keeps a per-user record under the user's own `%LOCALAPPDATA%\alcove`: the consoles it started, each with its folder and port, and the one remembered working folder.
+
+The install layout, relative to the folder holding `alcove.exe`, which the launcher finds from its own path:
+
+- `alcove.exe`, the launcher. Its folder is the one on the PATH.
+- `node\node.exe`, the pinned runtime. It sits in a folder of its own so the PATH entry does not put Alcove's `node.exe` ahead of one the user installed.
+- `app\`, the image's `/app` tree: `app\apps\cli\dist\index.js` for the CLI and `app\apps\web\dist\console-server\main.mjs` for the console server.
+
+How the built launcher (item 1, `native/windows/launcher/alcove.c`) runs Node.js:
+
+- It passes every argument on unchanged, quoting each by the rules the Microsoft C runtime splits a command line by, through the wide-character interfaces so a non-ASCII path or argument survives.
+- It prepends the heap ceiling to any `NODE_OPTIONS` the caller set, as `docker-entrypoint.sh` does. A CLI unit test holds the two ceilings equal.
+- It ignores Ctrl+C and Ctrl+Break, which reach Node.js through the shared console, and waits for Node.js to exit.
+- It puts Node.js in a job that ends it when the launcher ends, so a launcher ended from outside, by Task Scheduler for one, leaves no Node.js running.
+- When it cannot start Node.js it names the path it tried, says to reinstall Alcove, and exits 70.
 
 How the launcher uses the record, as the owner chose on 2026-12-21 ("1"):
 
@@ -316,7 +330,7 @@ Sizes are estimates of changed lines.
 
 | # | Item | Size | Depends on |
 | --- | --- | --- | --- |
-| 1 | Build the native launcher: `alcove.exe` in C, the entrypoint's dispatch and heap ceiling, built on `windows-latest`, with a test holding its heap ceiling equal to the image's. Probe: building it on the runner | 300-500 | none |
+| 1 | Build the native launcher: `alcove.exe` in C, the entrypoint's dispatch and heap ceiling, built on `windows-latest`, with a test holding its heap ceiling equal to the image's. Probe: building it on the runner. Built: the source, its build script and its smoke test are in `native/windows/launcher/`, and `native_launcher.yaml` builds it with the runner's Visual Studio C compiler and runs the smoke test against the runner's own `node.exe` and stub bundles, on pull requests that change the launcher or the workflow. Ctrl+C is not driven on the runner | 300-500 | none |
 | 2 | Assemble the native Windows tree: the image's production tree with workspace links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact | 300-600 | 1 |
 | 3 | Add the packaged-exchange job: install the zip, `alcove check`, and two-party shared-folder, SFTP and WebRTC exchanges from the installed copy, with the SFTP server and coordination server the job needs; nightly and on packaging changes | 500-900 | 2 |
 | 4 | Apply the ratified product wording, and point `doctor probe` at `doctor mount` on a native install | 150-250 | none |

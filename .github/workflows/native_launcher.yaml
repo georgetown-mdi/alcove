@@ -1,0 +1,51 @@
+name: Native Launcher
+
+# Builds alcove.exe, the native Windows install's launcher in
+# native/windows/launcher, with the Visual Studio C compiler the
+# windows-latest image has, and smoke-tests the built file: smoke.mjs lays it
+# out beside a copy of the runner's node.exe and two stub bundles, runs it,
+# and checks the argument vector, --expose-gc, the heap ceiling in
+# NODE_OPTIONS and the exit code each stub received. The design and the
+# layout are in docs/notes/native-install.md.
+#
+# Not a required check, as the nightly Windows leg in nightly_platform.yaml is
+# not, so it runs only on pull requests that change the launcher or this
+# workflow, and on manual dispatch.
+on:
+  pull_request:
+    branches: [main, staging]
+    paths:
+      - "native/windows/launcher/**"
+      - ".github/workflows/native_launcher.yaml"
+  workflow_dispatch:
+
+# Cancel a superseded run when a newer commit lands on the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: the job only needs its own checkout.
+permissions:
+  contents: read
+
+jobs:
+  launcher:
+    name: Build and smoke-test alcove.exe (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build alcove.exe
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File native\windows\launcher\build.ps1
+
+      # The runner's own Node.js stands in for the pinned runtime the install
+      # ships; the smoke copies it into the layout.
+      - name: Smoke-test alcove.exe
+        shell: pwsh
+        run: |
+          node --version
+          node native\windows\launcher\smoke.mjs native\windows\launcher\dist\alcove.exe

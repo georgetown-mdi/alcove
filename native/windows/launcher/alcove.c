@@ -1,0 +1,298 @@
+// alcove.exe, the native Windows install's launcher: the counterpart of the
+// image's docker-entrypoint.sh. `alcove serve ...` runs the console server
+// bundle and any other argument vector runs the CLI bundle with --expose-gc,
+// both under the image's heap ceiling, which goes into NODE_OPTIONS ahead of
+// any the caller has. It finds node.exe and the app tree relative to its own
+// path, in the install layout docs/notes/native-install.md states.
+
+#define WIN32_LEAN_AND_MEAN
+#include <stdlib.h>
+#include <wchar.h>
+#include <windows.h>
+
+// apps/cli/test/unit/psiMemoryBudget.test.ts holds this equal to the value
+// docker-entrypoint.sh sets.
+static const wchar_t kHeapCeilingOption[] = L"--max-old-space-size=19075";
+
+static const wchar_t kNodeRelativePath[] = L"\\node\\node.exe";
+static const wchar_t kCliRelativePath[] = L"\\app\\apps\\cli\\dist\\index.js";
+static const wchar_t kServerRelativePath[] =
+    L"\\app\\apps\\web\\dist\\console-server\\main.mjs";
+
+// EX_SOFTWARE, as packages/cli-contract/src/exitCodes.ts names it: the
+// launcher could not start Node.js, so the install is incomplete or damaged.
+enum { kLaunchFailureExitCode = 70 };
+
+// The longest command line CreateProcessW accepts, its terminator included,
+// and the longest path GetModuleFileNameW returns.
+static const size_t kMaxCommandLineLength = 32767;
+static const DWORD kMaxPathLength = 32767;
+
+typedef struct {
+  wchar_t *text;
+  size_t length;
+  size_t capacity;
+} WideBuffer;
+
+static void WriteError(const wchar_t *message) {
+  HANDLE error_handle = GetStdHandle(STD_ERROR_HANDLE);
+  if (error_handle == NULL || error_handle == INVALID_HANDLE_VALUE) return;
+  DWORD length = (DWORD)wcslen(message);
+  DWORD written = 0;
+  DWORD mode = 0;
+  if (GetConsoleMode(error_handle, &mode)) {
+    WriteConsoleW(error_handle, message, length, &written, NULL);
+    return;
+  }
+  int bytes = WideCharToMultiByte(CP_UTF8, 0, message, (int)length, NULL, 0,
+                                  NULL, NULL);
+  if (bytes <= 0) return;
+  char *utf8 = (char *)malloc((size_t)bytes);
+  if (utf8 == NULL) return;
+  WideCharToMultiByte(CP_UTF8, 0, message, (int)length, utf8, bytes, NULL,
+                      NULL);
+  WriteFile(error_handle, utf8, (DWORD)bytes, &written, NULL);
+  free(utf8);
+}
+
+static __declspec(noreturn) void Fail(const wchar_t *message) {
+  WriteError(message);
+  ExitProcess(kLaunchFailureExitCode);
+}
+
+static __declspec(noreturn) void FailOutOfMemory(void) {
+  Fail(
+      L"alcove: there is not enough memory to start. Close other programs "
+      L"and run the command again.\r\n");
+}
+
+static void Reserve(WideBuffer *buffer, size_t extra) {
+  size_t needed = buffer->length + extra + 1;
+  if (needed <= buffer->capacity) return;
+  size_t capacity = buffer->capacity == 0 ? 256 : buffer->capacity;
+  while (capacity < needed) capacity *= 2;
+  wchar_t *text =
+      (wchar_t *)realloc(buffer->text, capacity * sizeof(wchar_t));
+  if (text == NULL) FailOutOfMemory();
+  buffer->text = text;
+  buffer->capacity = capacity;
+}
+
+static void AppendRepeated(WideBuffer *buffer, wchar_t character,
+                           size_t count) {
+  Reserve(buffer, count);
+  for (size_t i = 0; i < count; ++i) {
+    buffer->text[buffer->length++] = character;
+  }
+  buffer->text[buffer->length] = L'\0';
+}
+
+static void AppendText(WideBuffer *buffer, const wchar_t *text) {
+  size_t length = wcslen(text);
+  Reserve(buffer, length);
+  wmemcpy(buffer->text + buffer->length, text, length);
+  buffer->length += length;
+  buffer->text[buffer->length] = L'\0';
+}
+
+// Appends one argument so that the Microsoft C runtime's argument splitting
+// gives it back unchanged: a run of backslashes is literal unless a double
+// quote follows it, and then each backslash is doubled and the quote escaped.
+static void AppendQuotedArgument(WideBuffer *buffer, const wchar_t *argument) {
+  if (argument[0] != L'\0' && wcspbrk(argument, L" \t\n\v\"") == NULL) {
+    AppendText(buffer, argument);
+    return;
+  }
+  AppendRepeated(buffer, L'"', 1);
+  for (const wchar_t *cursor = argument;; ++cursor) {
+    size_t backslashes = 0;
+    while (*cursor == L'\\') {
+      ++cursor;
+      ++backslashes;
+    }
+    if (*cursor == L'\0') {
+      AppendRepeated(buffer, L'\\', backslashes * 2);
+      break;
+    }
+    if (*cursor == L'"') {
+      AppendRepeated(buffer, L'\\', backslashes * 2 + 1);
+    } else {
+      AppendRepeated(buffer, L'\\', backslashes);
+    }
+    AppendRepeated(buffer, *cursor, 1);
+  }
+  AppendRepeated(buffer, L'"', 1);
+}
+
+// Writes "alcove: <what>: <the system's message for error>. <next_step>".
+static __declspec(noreturn) void FailWithSystemError(
+    const wchar_t *what, DWORD error, const wchar_t *next_step) {
+  WideBuffer message = {0};
+  AppendText(&message, L"alcove: ");
+  AppendText(&message, what);
+  wchar_t *system_message = NULL;
+  DWORD length = FormatMessageW(
+      FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
+          FORMAT_MESSAGE_IGNORE_INSERTS,
+      NULL, error, 0, (LPWSTR)&system_message, 0, NULL);
+  while (length > 0 && (system_message[length - 1] == L'\r' ||
+                        system_message[length - 1] == L'\n' ||
+                        system_message[length - 1] == L' ' ||
+                        system_message[length - 1] == L'.')) {
+    system_message[--length] = L'\0';
+  }
+  if (length > 0) {
+    AppendText(&message, L": ");
+    AppendText(&message, system_message);
+  }
+  if (system_message != NULL) LocalFree(system_message);
+  AppendText(&message, L". ");
+  AppendText(&message, next_step);
+  AppendText(&message, L"\r\n");
+  Fail(message.text);
+}
+
+// The folder holding this executable, with no trailing separator.
+static wchar_t *InstallFolder(void) {
+  DWORD capacity = MAX_PATH;
+  for (;;) {
+    wchar_t *path = (wchar_t *)malloc(capacity * sizeof(wchar_t));
+    if (path == NULL) FailOutOfMemory();
+    DWORD length = GetModuleFileNameW(NULL, path, capacity);
+    if (length == 0) {
+      FailWithSystemError(L"could not find the folder Alcove is installed in",
+                          GetLastError(), L"Reinstall Alcove.");
+    }
+    if (length < capacity) {
+      wchar_t *separator = wcsrchr(path, L'\\');
+      if (separator == NULL) {
+        FailWithSystemError(
+            L"could not find the folder Alcove is installed in",
+            ERROR_BAD_PATHNAME, L"Reinstall Alcove.");
+      }
+      *separator = L'\0';
+      return path;
+    }
+    free(path);
+    if (capacity >= kMaxPathLength) {
+      FailWithSystemError(L"could not find the folder Alcove is installed in",
+                          ERROR_FILENAME_EXCED_RANGE,
+                          L"Install Alcove in a folder with a shorter path.");
+    }
+    capacity *= 2;
+  }
+}
+
+static wchar_t *JoinPath(const wchar_t *folder, const wchar_t *relative) {
+  WideBuffer joined = {0};
+  AppendText(&joined, folder);
+  AppendText(&joined, relative);
+  return joined.text;
+}
+
+// docker-entrypoint.sh's NODE_OPTIONS="<ceiling>${NODE_OPTIONS:+ $NODE_OPTIONS}":
+// the ceiling first, so an operator's own --max-old-space-size after it wins.
+static void PrependHeapCeiling(void) {
+  WideBuffer options = {0};
+  AppendText(&options, kHeapCeilingOption);
+  DWORD needed = GetEnvironmentVariableW(L"NODE_OPTIONS", NULL, 0);
+  if (needed > 1) {
+    wchar_t *existing = (wchar_t *)malloc(needed * sizeof(wchar_t));
+    if (existing == NULL) FailOutOfMemory();
+    DWORD length = GetEnvironmentVariableW(L"NODE_OPTIONS", existing, needed);
+    if (length > 0 && length < needed) {
+      AppendText(&options, L" ");
+      AppendText(&options, existing);
+    }
+    free(existing);
+  }
+  if (!SetEnvironmentVariableW(L"NODE_OPTIONS", options.text)) {
+    FailWithSystemError(L"could not set NODE_OPTIONS for Node.js",
+                        GetLastError(), L"Run the command again.");
+  }
+  free(options.text);
+}
+
+// Ctrl+C and Ctrl+Break reach every process on the console, Node.js
+// included. The launcher ignores them and waits, so Node.js handles the
+// interrupt and the launcher exits with the code it ends with.
+static BOOL WINAPI LeaveInterruptToChild(DWORD event) {
+  return event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT;
+}
+
+// A job that ends Node.js when the launcher's last handle to it closes, so a
+// launcher ended from outside (Task Scheduler's End, for one) leaves no
+// Node.js running. Node.js puts its own children in a job of its own.
+static HANDLE CreateChildJob(void) {
+  HANDLE job = CreateJobObjectW(NULL, NULL);
+  if (job == NULL) return NULL;
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {0};
+  limits.BasicLimitInformation.LimitFlags =
+      JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
+      JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+  if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation,
+                               &limits, sizeof(limits))) {
+    CloseHandle(job);
+    return NULL;
+  }
+  return job;
+}
+
+int wmain(int argc, wchar_t **argv) {
+  wchar_t *install_folder = InstallFolder();
+  wchar_t *node_path = JoinPath(install_folder, kNodeRelativePath);
+
+  const int serves_console = argc > 1 && wcscmp(argv[1], L"serve") == 0;
+  wchar_t *bundle_path = JoinPath(
+      install_folder, serves_console ? kServerRelativePath : kCliRelativePath);
+
+  // The program name is parsed by its own rule, quotes and no escapes, and a
+  // Windows path holds no double quote.
+  WideBuffer command_line = {0};
+  AppendRepeated(&command_line, L'"', 1);
+  AppendText(&command_line, node_path);
+  AppendRepeated(&command_line, L'"', 1);
+  if (!serves_console) AppendText(&command_line, L" --expose-gc");
+  AppendRepeated(&command_line, L' ', 1);
+  AppendQuotedArgument(&command_line, bundle_path);
+  for (int i = serves_console ? 2 : 1; i < argc; ++i) {
+    AppendRepeated(&command_line, L' ', 1);
+    AppendQuotedArgument(&command_line, argv[i]);
+  }
+  if (command_line.length >= kMaxCommandLineLength) {
+    Fail(
+        L"alcove: the arguments are longer than Windows lets a command line "
+        L"be. Pass fewer or shorter arguments.\r\n");
+  }
+
+  PrependHeapCeiling();
+  SetConsoleCtrlHandler(LeaveInterruptToChild, TRUE);
+
+  // The caller's startup information, passed on whole, keeps its standard
+  // handles and any C runtime descriptors it handed down for Node.js.
+  STARTUPINFOW startup_info;
+  GetStartupInfoW(&startup_info);
+  PROCESS_INFORMATION process = {0};
+  HANDLE job = CreateChildJob();
+  if (!CreateProcessW(node_path, command_line.text, NULL, NULL, TRUE,
+                      CREATE_SUSPENDED, NULL, NULL, &startup_info, &process)) {
+    DWORD error = GetLastError();
+    WideBuffer what = {0};
+    AppendText(&what, L"could not start Node.js at ");
+    AppendText(&what, node_path);
+    FailWithSystemError(what.text, error, L"Reinstall Alcove.");
+  }
+  if (job != NULL && !AssignProcessToJobObject(job, process.hProcess)) {
+    CloseHandle(job);
+    job = NULL;
+  }
+  ResumeThread(process.hThread);
+  CloseHandle(process.hThread);
+
+  WaitForSingleObject(process.hProcess, INFINITE);
+  DWORD exit_code = (DWORD)kLaunchFailureExitCode;
+  GetExitCodeProcess(process.hProcess, &exit_code);
+  CloseHandle(process.hProcess);
+  if (job != NULL) CloseHandle(job);
+  return (int)exit_code;
+}

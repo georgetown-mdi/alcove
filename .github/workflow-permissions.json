@@ -51,6 +51,9 @@
   "native_alpine.yaml": {
     "verify": "contents: read"
   },
+  "native_launcher.yaml": {
+    "launcher": "contents: read"
+  },
   "nightly_core_stress.yaml": {
     "files": "contents: read",
     "stress": "contents: read"
