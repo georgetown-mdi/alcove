@@ -12,7 +12,8 @@ Review your partner's invitation at [psi.alcoveproject.org](https://psi.alcovepr
 
 ## Before you open the link
 
-- **Ask your partner for a web app invitation.** The web app accepts an invitation your partner created with **Live, in this browser**, or a WebRTC invitation from the console or the command line ([If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app)). Any other invitation stops with "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." Which app accepts what: [Your partner uses a different app](./index.md#your-partner-uses-a-different-app).
+- **Ask your partner for a web app invitation.** The web app accepts an invitation your partner created with **Live, in this browser** or **Over SFTP, in this browser**, or a WebRTC or SFTP invitation from the console or the command line ([If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app)). An invitation that names a shared folder or no server stops with "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." Which app accepts what: [Your partner uses a different app](./index.md#your-partner-uses-a-different-app).
+- For an SFTP invitation, have ready your username and password on your partner's server, and the `wss://` address of your organization's SFTP relay unless the invitation names one. Have the server's fingerprint too if its administrator gave you one; it starts `SHA256:`.
 - **Agree on a time.** Your partner's page must be open while you accept and run. It waits 10 minutes, and your partner can choose **Keep waiting** to listen again.
 - **Know what you agreed on.** Check each term against [Agree on terms](./agree-on-terms.md) as you go.
 
@@ -65,6 +66,12 @@ Change any other column's use only as you agreed:
 
 A use ending "sent to your partner" sends that column for matched records. If your partner receives no result, the screen says nothing is sent, whatever you choose.
 
+For an SFTP invitation, this step also shows **Connect to your partner's SFTP server**, with the server and directory fixed from the invitation:
+
+- Choose **Set the SFTP relay** and enter your relay's `wss://` address, unless the invitation names one. A relay you set replaces it.
+- Enter your **Username** and **Password**. The password is used for this run only.
+- Enter the **Server fingerprint** if you have one. Left blank, the run shows the key the server presents and asks whether to trust it, so check it against the one from the server's administrator.
+
 ### 5. Start the exchange
 
 Choose **Start the exchange**. The status panel shows **Connecting to your partner**, then **Checking settings match**, then **Matching records** with a count of keys.
@@ -73,6 +80,8 @@ Choose **Start the exchange**. The status panel shows **Connecting to your partn
 > Keep this tab open until the exchange completes: closing or reloading either tab stops it for both of you.
 
 If your partner's page is not open, the screen shows **Your partner's page did not answer**. Ask your partner to open their invitation page again, then choose **Keep waiting**. If they no longer have it, ask them for a new invitation.
+
+On SFTP, after a refused password, a declined key or a partner who did not arrive, the alert asks for your password again beside **Try again** or **Keep waiting**. The invitation stays valid until it expires.
 
 You should see: **Exchange complete** with the downloads below.
 
@@ -107,4 +116,5 @@ More detail: [How to check a record against your files later](../../docs/WEB_APP
 | --- | --- |
 | "This link looks incomplete or changed in transit." | Copy the whole link from your partner's message again and paste it under **Have an invitation? Paste it here**, or ask your partner to send it again. |
 | "This invitation has expired. Ask your partner to send a new one." | Ask your partner for a new invitation. |
-| "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." | Your partner made it for SFTP or a shared folder. Ask for a **Live, in this browser** invitation, or use another app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)). |
+| "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." | Your partner made it for a shared folder, or on the command line without naming the server. Ask for a **Live, in this browser** or **Over SFTP, in this browser** invitation, or use another app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)). |
+| A message ending "Accept it with the Alcove command-line tool instead." | The SFTP invitation uses separate inbound and outbound directories, a server that is not a plain address, or keeps the exchange files. Accept it with [Accept an invitation](./cli-accept.md), or ask your partner for another. |

@@ -51,7 +51,7 @@ Just above the question it repeats three lines: `columns you will send`, `inviti
 
 | Line | What to check |
 | --- | --- |
-| `columns you will send` | What you send for matched records. `(none) -- only matched records` sends nothing beyond the match. |
+| `columns you will send` | What you send for matched records. `(none) - only matched records` sends nothing beyond the match. |
 | `you will receive the result` | `yes` or `no`, as agreed. |
 | `the inviting party will receive the result` | `yes` or `no`, as agreed. |
 | `PSI algorithm` | `psi` for a list of matched records; `psi-c` for only a count. |

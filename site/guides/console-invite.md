@@ -104,7 +104,7 @@ Send the text, or choose **Download invitation.txt** and send that file. A link 
 | --- | --- |
 | The console | The invitation text or file, and [Accept in the console](./console-accept.md) |
 | The command line | The invitation text or file, and [Accept an invitation](./cli-accept.md). For SFTP or a shared folder, also the file from **Download instructions for your partner** (`alcove-accept-instructions-<date>.txt`) |
-| The web app (WebRTC only) | The invitation text or file, and [Accept with the web app](./web-accept.md) |
+| The web app (WebRTC, or SFTP in one directory) | The invitation text or file, and [Accept with the web app](./web-accept.md) |
 
 > [!WARNING]
 > The invitation holds a one-time secret: anyone who has it can take your partner's place. Send it only over a channel you trust. The instructions file holds no secret.

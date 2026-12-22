@@ -17,10 +17,10 @@ Review your partner's invitation, connect, and run the exchange from the console
 | Your partner uses | Ask them for |
 | --- | --- |
 | The console | Any invitation, sent as text |
-| The command line | An invitation on the WebRTC channel, made as [If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app) shows. Over their SFTP server or shared folder, invite them yourself from [Invite from the console](./console-invite.md), using an account they make for you. If you agreed on the default terms, the same command line section has their command for an SFTP invitation. |
-| The web app | An invitation made with **Live, in this browser**, sent as the link or the message |
+| The command line | An invitation made as [If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app) shows, on any channel, from an `alcove.yaml` that names the server or folder. If it does not, invite them yourself from [Invite from the console](./console-invite.md), using an account they make for you. |
+| The web app | An invitation made with **Live, in this browser** or **Over SFTP, in this browser**, sent as the link or the message |
 
-A command line invitation made without an address, such as `alcove invite --identity "State agency" input.csv`, stops with "This invitation does not include a connection endpoint this build can accept, so it cannot be run here."
+A command line invitation made while `alcove.yaml` names no server or folder, such as `alcove invite --identity "State agency" input.csv`, stops with "This invitation does not include a connection endpoint this build can accept, so it cannot be run here."
 
 **Agree on a time.** Both of you run at once. Your console waits 1 hour over SFTP or a shared folder, 10 minutes over WebRTC.
 
@@ -145,7 +145,7 @@ Your next run needs `.alcove.key`. Where to find it:
 
 | The screen says | What to do |
 | --- | --- |
-| "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." | Your partner made it on the command line without naming the server. Ask for one as **Before you start** shows, or invite them yourself. |
+| "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." | Your partner made it on the command line from an `alcove.yaml` that names no server or folder. Ask for one as **Before you start** shows, or invite them yourself. |
 | "This invitation has expired. Ask your partner to send a new one." | Ask your partner for a new invitation. |
 
 More detail: [How the console accepts a WebRTC invitation](../../docs/CONSOLE.md#accepting-a-webrtc-invitation), [How the console holds your SFTP sign-in](../../docs/CONSOLE.md#authoring-the-sftp-connection).

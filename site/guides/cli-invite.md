@@ -105,7 +105,7 @@ A name Alcove does not recognize is listed commented out at the end of `metadata
       - name: Case_Manager_Phone_Number
 ```
 
-**Keys** ([What you match on](./agree-on-terms.md#what-you-match-on)). `linkage_terms.linkage_keys` holds the Broader matching keys your file supports. To leave out the three less certain keys, delete the entries named `LN + FN + DOB`, `swap(LN, FN) + DOB` and `split(LN) + FN + DOB`, each with every line under it. The comment above `linkage_keys` that begins "To run the highest-precision rules only" names the further keys to delete.
+**Keys** ([What you match on](./agree-on-terms.md#what-you-match-on)). `linkage_terms.linkage_keys` holds the broader matching keys your file supports. To leave out the three less certain keys, delete the entries named `LN + FN + DOB`, `swap(LN, FN) + DOB` and `split(LN) + FN + DOB`, each with every line under it. The comment above `linkage_keys` that begins "To run the highest-precision rules only" names the further keys to delete.
 
 **Who receives the result** ([Who receives the result](./agree-on-terms.md#who-receives-the-result)). Set `linkage_terms.output`:
 
@@ -223,18 +223,21 @@ Your partner follows [Accept an invitation](./cli-accept.md) again, in a new fol
 
 ## If your partner uses the console or the web app
 
-The console and the web app run an invitation only if it names where the exchange happens. An invitation from step 4 names it only on the WebRTC channel.
+The console and the web app run an invitation only if it names where the exchange happens. An invitation from step 4 names it whenever `alcove.yaml` has a complete connection block, which the address in step 2 fills in for SFTP or a shared folder. A block still holding `REPLACE_WITH_...` in its server or folder fields names nothing, and the app refuses the invitation: fill it in, or have your partner invite you ([Invite from the console](./console-invite.md)).
 
 | Channel | Your partner uses the web app | Your partner uses the console |
 | --- | --- | --- |
 | WebRTC | Steps 1 to 6, WebRTC tab | Steps 1 to 6, WebRTC tab |
-| SFTP or a shared folder | Not possible: the web app runs WebRTC only | Your partner invites from the console ([Invite from the console](./console-invite.md)), and you accept with [Accept an invitation](./cli-accept.md). Or, on SFTP, if the default terms are what you agreed on, invite with the server's address on the command, below. |
+| SFTP | Steps 1 to 6, SFTP tab. The web app runs one shared directory on a server named by a plain address, through an SFTP relay | Steps 1 to 6, SFTP tab |
+| Shared folder | Not possible: the web app does not run a shared folder | Steps 1 to 6, Shared folder tab |
+
+On SFTP, if the default terms are what you agreed on, one command, below, invites your partner and runs the exchange.
 
 Send the invitation text with [Accept with the web app](./web-accept.md) or [Accept in the console](./console-accept.md). In the web app, your partner pastes it under **Have an invitation? Paste it here**.
 
-### 1. Invite a console partner with the server's address on the command
+### 1. Invite with the server's address on the command
 
-This one command prints the invitation, waits for your partner to accept, and runs the exchange. It takes its terms from your file's columns, not from `alcove.yaml`: Broader matching, both of you receive the result, a list of matched records, and each column's use as Alcove infers it from its name. No column is sent to your partner, your ID column included. Run it in a new folder holding only `input.csv` and `passwd`: it stops if `alcove.yaml` or `.alcove.key` is there.
+This one command prints the invitation, waits for your partner to accept, and runs the exchange. It takes its terms from your file's columns, not from `alcove.yaml`: broader matching, both of you receive the result, a list of matched records, and each column's use as Alcove infers it from its name. No column is sent to your partner, your ID column included. Run it in a new folder holding only `input.csv` and `passwd`: it stops if `alcove.yaml` or `.alcove.key` is there.
 
 ::: tabs platform
 
