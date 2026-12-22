@@ -5,7 +5,6 @@ import PSI from "@openmined/psi.js";
 import type { PSIParticipant } from "../../src/psi/participant";
 import {
   attributableRoundMatches,
-  candidatePositionCount,
   groupDuplicatesAndRemoveUndefineds,
   linkViaPSI,
   linkViaSinglePassPSI,
@@ -24,6 +23,7 @@ import {
   ProtocolRefusalError,
 } from "../../src/errors";
 import { classifyFailure } from "../../src/failureClass";
+import { candidatePositionCount } from "../../src/psi/roundGrouping";
 import { singlePassReplyByteCap } from "../../src/psi/singlePassSizing";
 import { MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY } from "../../src/linkageTermsPolicy";
 import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts";

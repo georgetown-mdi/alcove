@@ -162,7 +162,7 @@ function layoutSource(vector: LayoutVector): BinaryListSource {
   const { columns, lists } = vector;
   if (layout === RETURNED_ELEMENT_LAYOUT)
     return returnedElementSource(
-      columns[0].map((theirIndex) => ({ theirIndex, iteration: 0 })),
+      columns[0].map((theirIndex) => ({ theirIndex })),
     );
   if (layout === RESOLVED_TABLE_LAYOUT)
     return resolvedTableSource([columns[0], columns[1]]);

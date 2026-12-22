@@ -730,10 +730,7 @@ test("each mapped-element list round-trips, a list of positions and an empty lis
     { theirIndex: 4, iteration: 0 },
     { theirIndex: [1, 2, 3], iteration: 1 },
   ];
-  const returned = [
-    { theirIndex: 7, iteration: 0 },
-    { theirIndex: 2, iteration: 1 },
-  ];
+  const returned = [{ theirIndex: 7 }, { theirIndex: 2 }];
   const [a, b] = createMessagePipe();
   const bound = { entries: 2, entryBytes: mappedElementEntryBytes(3) };
   await sendMatchedList(a, mappedElementSource(first));
@@ -758,10 +755,7 @@ test("each mapped-element list round-trips, a list of positions and an empty lis
 
 test("one mapped-element list is not read as the other", async () => {
   const [a, b] = createMessagePipe();
-  await sendMatchedList(
-    a,
-    returnedElementSource([{ theirIndex: 0, iteration: 0 }]),
-  );
+  await sendMatchedList(a, returnedElementSource([{ theirIndex: 0 }]));
   await expect(
     receiveWordList(b, "client", "mapped-element list", { entries: 1 }, [
       MAPPED_ELEMENT_LAYOUT,

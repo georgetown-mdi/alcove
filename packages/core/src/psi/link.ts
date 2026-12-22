@@ -133,7 +133,6 @@ import { ISSUES_URL } from "../projectLinks";
 
 interface IndexIterationPair {
   theirIndex: number;
-  iteration: number;
 }
 
 // The first mapped-element pass's entry: the round a record was accepted in,
@@ -202,9 +201,6 @@ export function requireSingleCandidate(
   throw fanOutReachedMatchingRefusal();
 }
 
-/** @internal re-exported for the round-construction tests. */
-export { candidatePositionCount };
-
 // Visits each candidate value a row contributes to the round in the order
 // realization produced them. A round's set takes its rows in ascending order,
 // which is what makes the candidate lists below ROW-MAJOR: one record's
@@ -234,7 +230,22 @@ interface RoundSet {
   finish(): [Array<string>, RoundCandidates];
 }
 
-// The set removeDuplicatesAndUndefineds documents.
+/**
+ * The round's candidate list for a party that drops its within-round
+ * duplicates: each value exactly one of this party's candidate records holds,
+ * against that record.
+ *
+ * The uniqueness rule applies per value rather than per record, so a record
+ * whose other candidates are unique keeps them, and a record whose every
+ * candidate is a duplicate participates with nothing
+ * (docs/spec/FAN_OUT_MATCHING.md, Value-level round participation). Keeps each
+ * distinct value's first row, marked once a second row holds the value, and
+ * reads the survivors off in first-seen order, which is the row-major order.
+ *
+ * `permutation` maps a survivor's index back to its original row when the
+ * input is a carried-forward subset of a later round. It holds any number of
+ * distinct values ({@link DistinctValues}); tests lower `shardEntries`.
+ */
 class SingleHolderRoundSet implements RoundSet {
   private readonly distinct: DistinctValues;
   private readonly firstRow: Array<number> = [];
@@ -273,7 +284,21 @@ class SingleHolderRoundSet implements RoundSet {
   }
 }
 
-// The set groupDuplicatesAndRemoveUndefineds documents.
+/**
+ * The deduplicating counterpart of {@link SingleHolderRoundSet}: a value
+ * several of this party's records hold stays in the round, standing for the
+ * group of those records rather than being dropped as ambiguous.
+ *
+ * The set holds each distinct value once, so it stays bounded by this party's
+ * row count and no derived frame or dataset bound moves; the multiplicity is
+ * re-expanded locally when a match comes back
+ * (docs/spec/DEDUPLICATING_MATCHES.md, The per-side rules). Values appear in
+ * first-occurrence order and each group's rows ascend, which is what makes the
+ * expansion ordering reproducible on both parties. Like
+ * {@link SingleHolderRoundSet}, it holds any number of distinct values; tests
+ * lower `shardEntries`. A group's first row is held apart from the rest, so
+ * only a value several records hold allocates a list.
+ */
 class GroupedRoundSet implements RoundSet {
   private readonly distinct: DistinctValues;
   private readonly firstRowAt: Array<number> = [];
@@ -320,11 +345,10 @@ class GroupedRoundSet implements RoundSet {
 
 /**
  * Builds a round's set from `source`, this party's rows in ascending order,
- * each read through `read`: the set {@link groupDuplicatesAndRemoveUndefineds}
- * builds where `keepsDuplicates`, else the one
- * {@link removeDuplicatesAndUndefineds} builds. Yields to the event loop as
- * `pacer` says, since a round is built on an open connection, and throws what
- * `pacer` stops on.
+ * each read through `read`: the {@link GroupedRoundSet} where
+ * `keepsDuplicates`, else the {@link SingleHolderRoundSet}. Yields to the
+ * event loop as `pacer` says, since a round is built on an open connection,
+ * and throws what `pacer` stops on.
  *
  * @returns The set, and how many rows `source` held.
  * @internal exported for the round-construction tests.
@@ -348,24 +372,7 @@ export async function buildRoundSet(
   return { set: set.finish(), rowCount };
 }
 
-/**
- * The round's candidate list for a party that DROPS its within-round
- * duplicates: each value exactly one of this party's candidate records holds,
- * against that record.
- *
- * The uniqueness rule applies per VALUE rather than per record, so a record
- * whose other candidates are unique keeps them, and a record whose every
- * candidate is a duplicate participates with nothing
- * (docs/spec/FAN_OUT_MATCHING.md, Value-level round participation). Keeps each
- * distinct value's first row, marked once a second row holds the value, and
- * reads the survivors off in first-seen order, which is the row-major order.
- *
- * `permutation` maps a survivor's index back to its original row when the
- * input is a carried-forward subset of a later round. It holds any number of
- * distinct values ({@link DistinctValues}); tests lower `shardEntries`.
- *
- * @internal
- */
+/** @internal The set {@link SingleHolderRoundSet} builds, for the tests. */
 export function removeDuplicatesAndUndefineds(
   dataWithDuplicatesAndUndefineds: ReadonlyArray<KeyCandidates>,
   permutation?: Array<number>,
@@ -383,11 +390,11 @@ export function removeDuplicatesAndUndefineds(
  * How many values a round sends under this party's own within-round rule,
  * counted one row at a time: every distinct value when it keeps a value
  * several of its records hold (`keepsDuplicates`, its `deduplicate` term), the
- * set {@link groupDuplicatesAndRemoveUndefineds} builds, and otherwise only
- * the values exactly one record holds, the set
- * {@link removeDuplicatesAndUndefineds} builds. A record holding a candidate
- * set contributes each candidate, as the round's own set does. Rows are added
- * in ascending order, one call each. Tests lower `shardEntries`.
+ * set {@link GroupedRoundSet} builds, and otherwise only the values exactly
+ * one record holds, the set {@link SingleHolderRoundSet} builds. A record
+ * holding a candidate set contributes each candidate, as the round's own set
+ * does. Rows are added in ascending order, one call each. Tests lower
+ * `shardEntries`.
  *
  * @internal
  */
@@ -443,23 +450,7 @@ export class RoundSetCounter {
   }
 }
 
-/**
- * The deduplicating counterpart of {@link removeDuplicatesAndUndefineds}: a
- * value several of this party's records hold stays in the round, standing
- * for the GROUP of those records rather than being dropped as ambiguous.
- *
- * The set holds each DISTINCT value once, so it stays bounded by this
- * party's row count and no derived frame or dataset bound moves; the
- * multiplicity is re-expanded locally when a match comes back
- * (docs/spec/DEDUPLICATING_MATCHES.md, The per-side rules). Values appear in
- * first-occurrence order and each group's rows ascend, which is what makes
- * the expansion ordering reproducible on both parties. Like
- * {@link removeDuplicatesAndUndefineds}, it holds any number of distinct
- * values; tests lower `shardEntries`. A group's first row is held apart from
- * the rest, so only a value several records hold allocates a list.
- *
- * @internal exported for the round-construction tests.
- */
+/** @internal The set {@link GroupedRoundSet} builds, for the tests. */
 export function groupDuplicatesAndRemoveUndefineds(
   dataWithDuplicatesAndUndefineds: ReadonlyArray<KeyCandidates>,
   permutation?: Array<number>,
@@ -481,7 +472,7 @@ export function groupDuplicatesAndRemoveUndefineds(
 // from the two groupings; where several of the partner's records were accepted
 // with one of this party's, the lowest of their ranks stands for the group.
 function sentGrouping(
-  sent: IterationMap | MappedElementList,
+  sent: MappedElementList,
   matchedRows: ReadonlyArray<number>,
   acceptedPartnerRank: Int32Array,
 ): PartnerIndexGrouping {
@@ -1605,8 +1596,7 @@ export async function linkViaPSI(
         "a mapped-element entry expanded to several rows on a side that " +
           "keeps none of its within-dataset duplicates",
       );
-    for (const row of rows)
-      expanded.push({ theirIndex: row, iteration: e.iteration });
+    for (const row of rows) expanded.push({ theirIndex: row });
   }
   // Coverage, read over (round, position): a round whose entries are held
   // entry for entry must state every one, and in any other round every
@@ -1662,29 +1652,13 @@ export async function linkViaPSI(
   );
   const returnedRows = Array.from(returnedList.columns[0]);
 
-  // Our own list, come back with each entry's positions resolved into the
-  // partner's row space, one row per accepted pair. Its length is ours to know
-  // -- one entry per record we matched, or, where the partner expanded it, the
-  // tally we accumulated over its own list above -- and every row index it
-  // holds lands in the returned table, so it is bounded by the row count the
-  // partner declared on the terms exchange. A repeated row is admitted only
-  // where THIS party is the "many" side; the count check above then caps the
-  // list's length, which distinctness otherwise does.
-  //
-  // What survives the relaxation is injectivity MODULO the pairing this party
-  // resolved: two entries whose records were accepted against one partner
-  // record must come back holding the same row, and two whose partner records
-  // differ must come back holding different rows -- a partner record accepted
-  // in round j has left candidacy for every later round. Without it the "one"
-  // partner, not this party's own data, would decide which of our records
-  // group together (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the
-  // exchanged association maps).
-  //
-  // Where the partner keeps its duplicates too, each of our entries comes back
-  // as a run of the partner's records accepted with ours rather than one row.
-  // A candidate set then leaves those sets overlapping without coinciding, so
-  // the rule is read over the sets themselves rather than over one rank of each
-  // (`resolveRunGroupedReturn`, utils/partnerIndices.ts).
+  // Our own list, back with its positions resolved into the partner's rows. A
+  // repeated row is admitted only where this party is the "many" side, and the
+  // count check below then caps the length. The rule is injectivity modulo the
+  // pairing this party resolved, so the "one" partner cannot decide which of
+  // our records group together (docs/spec/DEDUPLICATING_MATCHES.md, Deriving
+  // one table from the exchanged association maps). Where the partner keeps its
+  // duplicates too it is read over runs (`resolveRunGroupedReturn`).
   assertPartnerIndexCount(
     participant.id,
     "the returned mapped-element list",
@@ -1955,16 +1929,11 @@ function releaseSinglePassReplyBounds(
   }
 }
 
-// The diagnosis for the send-time reply-cap safety check below, which is
-// NOT an over-ceiling condition: the ceiling gate has already passed, so
-// both parties' declared sizes are within budget and no dataset either
-// operator controls stopped the send. Reaching it means the built reply
-// outgrew the cap both parties derive from those same declared sizes -- an
-// inconsistency between this party's reply builder and that derivation --
-// so it names the two byte counts and withholds the dataset remedies, which
-// cannot move it. Raised as an InternalConsistencyError, whose
-// classification denotes the remedy: report it, rather than fix an input or
-// retry a transport. The message states that step, so its instance is marked.
+// The diagnosis for the send-time reply-cap check, which is not an
+// over-ceiling condition: the ceiling gate has already cleared both parties'
+// declared sizes, so no dataset either operator controls moves it. It is an
+// InternalConsistencyError whose message states its own next step (report it),
+// so its instance is marked (docs/spec/CLI_EVENTS.md, The internal-fault code).
 function singlePassReplyOverCapMessage(
   id: string,
   replyBytes: number,
@@ -2400,28 +2369,14 @@ export async function linkViaSinglePassPSI(
       return [[], []];
     }
 
-    // The resolved table is computed by the receiver, so this side cannot
-    // recompute it -- but every index in it addresses a row one of the two
-    // parties counted, and both counts are authenticated session state.
-    // Check the two halves against them before the table becomes this
-    // party's match set, its payload row selection, and its attested
-    // record. The local half's ascending order is checked too: it is part
-    // of the AssociationTable contract (types.ts) that the cascade
-    // produces structurally and the receiver sorts this table into.
-    //
-    // Under a one-sided deduplicating cardinality one half repeats -- the
-    // "one" side's rows, several of the MANY side's linking to each -- so
-    // the distinctness that otherwise makes the local half STRICTLY
-    // ascending and caps the table's length is relaxed on exactly that
-    // half, leaving it non-decreasing with the length pinned by the many
-    // side's row count instead (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table
-    // from the exchanged association maps). Which half that is comes from
-    // this party's own resolved label, not the table; the other half -- one
-    // entry per record the many side matched -- is the anchor. Under a
-    // both-sided one neither half is distinct and the bound is passed in.
-    // Each pair has a row of a half that keeps its distinctness, or, where
-    // neither does, the table is held to the pair-count bound below, exact
-    // past 2^53.
+    // The receiver computes the resolved table, so each half is checked
+    // against the two authenticated row counts before it becomes this party's
+    // match set. The local half ascends (AssociationTable, types.ts), and is
+    // non-decreasing where it is the "one" side's; this party's own resolved
+    // label says which half repeats, and the other anchors the length
+    // (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the
+    // exchanged association maps).
+    // BigInt keeps the pair-count bound exact past 2^53.
     const maxPairs = BigInt(numRecords) * BigInt(partnerRecordCount);
     const table = await receiveResolvedTable(
       conn,
@@ -2500,9 +2455,10 @@ export async function linkViaSinglePassPSI(
     else await conn.send(request);
     // The reply's parts queue while its setup streams into the engine. The
     // sender reads the whole request before it sends any part.
-    if (singlePassMessageInParts(conn, replyCap))
+    const replyInParts = singlePassMessageInParts(conn, replyCap);
+    if (replyInParts)
       conn.holdInboundQueueBytes?.(singlePassReplyQueueBytes(conn, replyCap));
-    reply = singlePassMessageInParts(conn, replyCap)
+    reply = replyInParts
       ? {
           inParts: true,
           ...(await participant.receiveSinglePassReplyInParts(
@@ -2642,13 +2598,9 @@ export async function linkViaSinglePassPSI(
   // the consumed id arrays) before replaying the cascade.
   relieveTransientMemory();
 
-  // Replay the cascade. This is purely local, in-memory work with no on-wire
-  // round trip per key -- the whole single-pass exchange already happened in the
-  // one setup/response above -- so it completes near-instantly and emits NO
-  // per-key stage. A "linking key N / M" line here would flash by uselessly while
-  // the operator's real wait was the up-front encryption stages; describeExchange-
-  // Stages omits the per-key stages for single-pass to match (cascade keeps them,
-  // where each key is a genuine round trip).
+  // Replay the cascade: local work with no round trip per key, so it emits no
+  // per-key stage. describeExchangeStages omits them for single-pass to match;
+  // the cascade keeps them, each key being a round trip.
   const replay = replaySinglePassCascade(
     columns.map(localKeyCells),
     senderCells,
@@ -2715,8 +2667,8 @@ export async function linkViaSinglePassPSI(
 
 // Sends message 3 only if the receiver's check of its parts, headers
 // included, against one frame's bound in all (receiveResolvedTable) would pass.
-// Otherwise it sends none and tells the partner, as the single-pass frames over
-// the file bound do (refuseSinglePassFrameOverFileBound).
+// Otherwise it sends none and tells the partner, as a single-pass frame over the
+// file-sync frame ceiling does (refuseSinglePassFrameOverCeiling).
 /** @internal exported for the single-pass wire-message tests. */
 export async function sendResolvedTable(
   conn: MessageConnection,
@@ -3376,11 +3328,7 @@ export function replaySinglePassCascade(
 ): SinglePassReplay {
   const receiverKeepsDuplicates = sides.localKeepsDuplicates;
   const senderKeepsDuplicates = sides.partnerKeepsDuplicates;
-  // A side is held to one accepted pair per round exactly when it is NOT the "one"
-  // side of a deduplicating cardinality -- which is to say, when the other side
-  // does not hold the multiplicity.
-  const senderAcceptsOnce = !receiverKeepsDuplicates;
-  const receiverAcceptsOnce = !senderKeepsDuplicates;
+  const acceptance = roundAcceptance(sides, false);
 
   const receiverOut = new Uint8Array(numReceiverRecords);
   const senderOut = new Uint8Array(numSenderRecords);
@@ -3504,7 +3452,7 @@ export function replaySinglePassCascade(
     const resolved = resolveRoundCandidatePairs(
       pairSenderRows,
       pairReceiverRows,
-      { senderAcceptsOnce, receiverAcceptsOnce },
+      acceptance,
     );
     for (let p = 0; p < resolved.acceptedSenderRanks.length; ++p) {
       const receiverRow = resolved.acceptedReceiverRanks[p];
@@ -3702,7 +3650,7 @@ export const SINGLE_PASS_REPLY_LENGTH_FIELDS_BYTES = 8;
  * Bytes of the reply's tail, the uint32 record count and an index table of
  * `indexWords` Int32 words.
  */
-export function singlePassReplyTailBytes(indexWords: number): number {
+function singlePassReplyTailBytes(indexWords: number): number {
   return 4 + 4 * indexWords;
 }
 
