@@ -114,7 +114,7 @@ How the built launcher (item 1, `native/windows/launcher/alcove.c`) runs Node.js
 - It prepends the heap ceiling to any `NODE_OPTIONS` the caller set, as `docker-entrypoint.sh` does. A CLI unit test holds the two ceilings equal.
 - It ignores Ctrl+C and Ctrl+Break, which reach Node.js through the shared console, and waits for Node.js to exit.
 - It puts Node.js in a job that ends it when the launcher ends, so a launcher ended from outside, by Task Scheduler for one, leaves no Node.js running.
-- When it cannot start Node.js it names the path it tried, says to reinstall Alcove, and exits 70.
+- When it cannot start Node.js it names the path it tried and exits 70, as for any failure to find the install folder. The remedy follows the system error: reinstall Alcove when `node.exe` is missing or not an executable, ask the computer's administrator to allow that `node.exe` when access, an application-control policy or security software refused it, and run the command again, then reinstall, for any other error. It exits 64 for arguments too long for a Windows command line and 69, with a message to run the command again, when it is out of memory or cannot set `NODE_OPTIONS`, the codes `docs/CLI.md`, Exit codes, gives to invalid input and to availability failures.
 
 How the launcher uses the record, as the owner chose on 2026-12-21 ("1"):
 

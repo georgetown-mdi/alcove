@@ -59,6 +59,8 @@ const HARD_ARGUMENTS = [
   "serve",
 ];
 
+const WINDOWS_COMMAND_LINE_LIMIT = 32767;
+
 const stubSource = (role) => `
 const report = {
   role: ${JSON.stringify(role)},
@@ -220,6 +222,33 @@ const cases = {
     strictEqual(report, null);
     ok(stderr.startsWith("alcove: could not start Node.js at "), stderr);
     ok(stderr.includes("Reinstall Alcove."), stderr);
+  },
+  "refuses a command line over the Windows limit and exits 64": () => {
+    // The launcher's own command line must fit the limit for it to start, so
+    // the argument fills it to just under, and the longer line the launcher
+    // builds for node.exe, with node.exe's and the bundle's paths in place of
+    // its own, goes over.
+    const bundlePath = join(
+      installed,
+      "app",
+      "apps",
+      "cli",
+      "dist",
+      "index.js",
+    );
+    const ownPrefix = `"${launcher}" `.length;
+    const nodePrefix = `"${nodePath}" --expose-gc "${bundlePath}" `.length;
+    const argumentLength = WINDOWS_COMMAND_LINE_LIMIT - 10 - ownPrefix;
+    ok(
+      nodePrefix + argumentLength >= WINDOWS_COMMAND_LINE_LIMIT,
+      `${nodePrefix} ${argumentLength}`,
+    );
+    const { status, stderr, report } = run(launcher, [
+      "x".repeat(argumentLength),
+    ]);
+    strictEqual(status, 64);
+    strictEqual(report, null);
+    ok(stderr.startsWith("alcove: the arguments are longer than "), stderr);
   },
   "ends Node.js when the launcher is ended": async () => {
     const child = spawn(launcher, ["check"], {

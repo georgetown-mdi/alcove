@@ -19,9 +19,19 @@ static const wchar_t kCliRelativePath[] = L"\\app\\apps\\cli\\dist\\index.js";
 static const wchar_t kServerRelativePath[] =
     L"\\app\\apps\\web\\dist\\console-server\\main.mjs";
 
-// EX_SOFTWARE, as packages/cli-contract/src/exitCodes.ts names it: the
-// launcher could not start Node.js, so the install is incomplete or damaged.
-enum { kLaunchFailureExitCode = 70 };
+// The launcher's own exit codes, as docs/CLI.md, Exit codes, defines them:
+// invalid caller input (do not retry unchanged), an availability failure
+// (retry) and an internal fault, here an install that is incomplete, damaged
+// or blocked (do not retry).
+enum {
+  kInvalidInputExitCode = 64,
+  kUnavailableExitCode = 69,
+  kInternalFaultExitCode = 70
+};
+
+#ifndef ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION
+#define ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION 4551L
+#endif
 
 // The longest command line CreateProcessW accepts, its terminator included,
 // and the longest path GetModuleFileNameW returns.
@@ -55,13 +65,14 @@ static void WriteError(const wchar_t *message) {
   free(utf8);
 }
 
-static __declspec(noreturn) void Fail(const wchar_t *message) {
+static __declspec(noreturn) void Fail(UINT exit_code, const wchar_t *message) {
   WriteError(message);
-  ExitProcess(kLaunchFailureExitCode);
+  ExitProcess(exit_code);
 }
 
 static __declspec(noreturn) void FailOutOfMemory(void) {
   Fail(
+      kUnavailableExitCode,
       L"alcove: there is not enough memory to start. Close other programs "
       L"and run the command again.\r\n");
 }
@@ -126,7 +137,8 @@ static void AppendQuotedArgument(WideBuffer *buffer, const wchar_t *argument) {
 
 // Writes "alcove: <what>: <the system's message for error>. <next_step>".
 static __declspec(noreturn) void FailWithSystemError(
-    const wchar_t *what, DWORD error, const wchar_t *next_step) {
+    UINT exit_code, const wchar_t *what, DWORD error,
+    const wchar_t *next_step) {
   WideBuffer message = {0};
   AppendText(&message, L"alcove: ");
   AppendText(&message, what);
@@ -149,7 +161,7 @@ static __declspec(noreturn) void FailWithSystemError(
   AppendText(&message, L". ");
   AppendText(&message, next_step);
   AppendText(&message, L"\r\n");
-  Fail(message.text);
+  Fail(exit_code, message.text);
 }
 
 // The folder holding this executable, with no trailing separator.
@@ -160,13 +172,15 @@ static wchar_t *InstallFolder(void) {
     if (path == NULL) FailOutOfMemory();
     DWORD length = GetModuleFileNameW(NULL, path, capacity);
     if (length == 0) {
-      FailWithSystemError(L"could not find the folder Alcove is installed in",
+      FailWithSystemError(kInternalFaultExitCode,
+                          L"could not find the folder Alcove is installed in",
                           GetLastError(), L"Reinstall Alcove.");
     }
     if (length < capacity) {
       wchar_t *separator = wcsrchr(path, L'\\');
       if (separator == NULL) {
         FailWithSystemError(
+            kInternalFaultExitCode,
             L"could not find the folder Alcove is installed in",
             ERROR_BAD_PATHNAME, L"Reinstall Alcove.");
       }
@@ -175,7 +189,8 @@ static wchar_t *InstallFolder(void) {
     }
     free(path);
     if (capacity >= kMaxPathLength) {
-      FailWithSystemError(L"could not find the folder Alcove is installed in",
+      FailWithSystemError(kInternalFaultExitCode,
+                          L"could not find the folder Alcove is installed in",
                           ERROR_FILENAME_EXCED_RANGE,
                           L"Install Alcove in a folder with a shorter path.");
     }
@@ -207,7 +222,8 @@ static void PrependHeapCeiling(void) {
     free(existing);
   }
   if (!SetEnvironmentVariableW(L"NODE_OPTIONS", options.text)) {
-    FailWithSystemError(L"could not set NODE_OPTIONS for Node.js",
+    FailWithSystemError(kUnavailableExitCode,
+                        L"could not set NODE_OPTIONS for Node.js",
                         GetLastError(), L"Run the command again.");
   }
   free(options.text);
@@ -238,6 +254,28 @@ static HANDLE CreateChildJob(void) {
   return job;
 }
 
+// What to tell the operator when CreateProcessW fails with this error: a
+// missing or damaged node.exe is fixed by reinstalling, a refusal by the
+// computer's security settings is not.
+static const wchar_t *StartFailureRemedy(DWORD error) {
+  switch (error) {
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_BAD_EXE_FORMAT:
+      return L"Reinstall Alcove.";
+    case ERROR_ACCESS_DENIED:
+    case ERROR_ACCESS_DISABLED_BY_POLICY:
+    case ERROR_VIRUS_INFECTED:
+    case ERROR_VIRUS_DELETED:
+    case ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION:
+      return L"A security policy or security software on this computer may "
+             L"be blocking Node.js. Ask the computer's administrator to "
+             L"allow the node.exe at the path above.";
+    default:
+      return L"Run the command again. If it fails again, reinstall Alcove.";
+  }
+}
+
 int wmain(int argc, wchar_t **argv) {
   wchar_t *install_folder = InstallFolder();
   wchar_t *node_path = JoinPath(install_folder, kNodeRelativePath);
@@ -261,6 +299,7 @@ int wmain(int argc, wchar_t **argv) {
   }
   if (command_line.length >= kMaxCommandLineLength) {
     Fail(
+        kInvalidInputExitCode,
         L"alcove: the arguments are longer than Windows lets a command line "
         L"be. Pass fewer or shorter arguments.\r\n");
   }
@@ -280,7 +319,8 @@ int wmain(int argc, wchar_t **argv) {
     WideBuffer what = {0};
     AppendText(&what, L"could not start Node.js at ");
     AppendText(&what, node_path);
-    FailWithSystemError(what.text, error, L"Reinstall Alcove.");
+    FailWithSystemError(kInternalFaultExitCode, what.text, error,
+                        StartFailureRemedy(error));
   }
   if (job != NULL && !AssignProcessToJobObject(job, process.hProcess)) {
     CloseHandle(job);
@@ -290,7 +330,7 @@ int wmain(int argc, wchar_t **argv) {
   CloseHandle(process.hThread);
 
   WaitForSingleObject(process.hProcess, INFINITE);
-  DWORD exit_code = (DWORD)kLaunchFailureExitCode;
+  DWORD exit_code = (DWORD)kInternalFaultExitCode;
   GetExitCodeProcess(process.hProcess, &exit_code);
   CloseHandle(process.hProcess);
   if (job != NULL) CloseHandle(job);
