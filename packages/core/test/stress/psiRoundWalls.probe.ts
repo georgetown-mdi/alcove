@@ -23,7 +23,6 @@ import {
 } from "node:worker_threads";
 
 import { InProcessPsiEngine } from "../../src/psi/psiEngine";
-import { psiEngineOptionsForBackend } from "../../src/psi/psiWasmBudget";
 
 import type { PsiEngineMode } from "../../src/psi/psiEngine";
 
@@ -112,7 +111,6 @@ async function runParty(init: PartyInit): Promise<void> {
     init.party,
     init.party,
     init.mode,
-    psiEngineOptionsForBackend("wasm"),
   );
   const port = parentPort!;
   port.on("message", (request: Request) => {

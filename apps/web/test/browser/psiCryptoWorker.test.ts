@@ -6,7 +6,6 @@ import {
   InProcessPsiEngine,
   classifyFailure,
   isPartnerProtocolRefusal,
-  psiEngineOptionsForBackend,
 } from "@alcove/core";
 import { ProtocolRefusalError } from "@alcove/core/testing";
 // @ts-ignore this is really there
@@ -293,7 +292,6 @@ describe("the PSI worker pool (real workers, real WASM)", () => {
     { timeout: 76_000 },
     async (mode) => {
       const psi = await (PSI() as Promise<PackedEngine>);
-      const options = psiEngineOptionsForBackend("wasm");
       const splits: Array<boolean> = [];
       const joiner = seededKeyPool("joiner", "client", mode, splits);
       const starter = seededKeyPool("starter", "server", mode, splits);
@@ -302,14 +300,14 @@ describe("the PSI worker pool (real workers, real WASM)", () => {
         "joiner",
         "client",
         mode,
-        { ...options, secretKey: Uint8Array.from(SEEDED_KEY) },
+        { secretKey: Uint8Array.from(SEEDED_KEY) },
       );
       const starterReference = new InProcessPsiEngine(
         psi,
         "starter",
         "server",
         mode,
-        { ...options, secretKey: Uint8Array.from(SEEDED_KEY) },
+        { secretKey: Uint8Array.from(SEEDED_KEY) },
       );
       const engines = [joiner, starter, joinerReference, starterReference];
       try {

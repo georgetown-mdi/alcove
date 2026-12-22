@@ -134,12 +134,10 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
     [PARTNER],
   // The partner's PSI setup is not in ascending order, or ends inside an
   // element.
-  "packages/core/src/psi/psiWasmBudget.ts :: setupNotStrictlyAscendingError": [
+  "packages/core/src/psi/psiEngine.ts :: setupNotStrictlyAscendingError": [
     PARTNER,
   ],
-  "packages/core/src/psi/psiWasmBudget.ts :: setupNotWholePointsError": [
-    PARTNER,
-  ],
+  "packages/core/src/psi/psiEngine.ts :: setupNotWholePointsError": [PARTNER],
   // A part of the partner's PSI set breaks the part sequence.
   "packages/core/src/psi/psiSetParts.ts :: receivePsiSetInPieces > refuse": [
     PARTNER,

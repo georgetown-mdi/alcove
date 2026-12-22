@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
-import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiWasmBudget";
+import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiChunks";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 
 import { stressMemory } from "./stressMemory";

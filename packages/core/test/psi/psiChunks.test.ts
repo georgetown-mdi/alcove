@@ -4,10 +4,12 @@ import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
 } from "../../src/connection/frameSize";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
 import {
   PSI_CHUNK_MAX_ELEMENTS,
   PSI_CHUNK_MIN_ELEMENTS,
   PSI_CHUNK_TARGET_COUNT,
+  WASM_PSI_MEMORY_MAX_BYTES,
   chunkRanges,
   chunkRangesOfSize,
   psiChunkCount,
@@ -81,6 +83,25 @@ test("no chunk covers more than the size cap, and a set over it takes as few chu
       expect(size).toBeGreaterThanOrEqual(PSI_CHUNK_MIN_ELEMENTS);
     }
   }
+});
+
+// Measured on the WebAssembly engine (docs/spec/PROTOCOL.md, "The
+// single-pass dataset ceiling: receiver memory and masking compute"): one call
+// creating a setup grew the memory 122.5 bytes an element, rounded up here.
+const SETUP_CALL_BYTES_PER_ELEMENT = 123;
+const ENGINE_START_BYTES = 17_000_000;
+// The sort holds each point, a 4-byte index and one bit an element.
+const SORT_BYTES_PER_ELEMENT = PSI_ELEMENT_BYTES + 4 + 1 / 8;
+
+test("a WebAssembly setup at the per-set maximum fits the engine's memory maximum", () => {
+  expect(
+    ENGINE_START_BYTES +
+      MAX_PSI_DECODE_ELEMENTS * PSI_ELEMENT_BYTES +
+      PSI_CHUNK_MAX_ELEMENTS * SETUP_CALL_BYTES_PER_ELEMENT,
+  ).toBeLessThanOrEqual(WASM_PSI_MEMORY_MAX_BYTES);
+  expect(
+    ENGINE_START_BYTES + MAX_PSI_DECODE_ELEMENTS * SORT_BYTES_PER_ELEMENT,
+  ).toBeLessThanOrEqual(WASM_PSI_MEMORY_MAX_BYTES);
 });
 
 test("a split covers every item exactly once, in sizes differing by one at most", () => {

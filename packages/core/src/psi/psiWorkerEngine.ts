@@ -400,7 +400,7 @@ export function servePsiWorker(
   library: PackedEngine,
   init: PsiWorkerInit,
   post: (response: PsiWorkerResponse) => void,
-  /** The engine's settings; a worker entry point passes {@link ./psiWasmBudget.psiEngineOptionsForBackend} for its backend. */
+  /** The engine's settings. */
   options: InProcessPsiEngineOptions = {},
 ): (request: PsiWorkerRequest) => void {
   return servePsiEngine(

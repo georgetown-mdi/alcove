@@ -137,7 +137,6 @@ export type {
   PsiProcessedElementsReporter,
 } from "./psi/psiEngine";
 export { PSI_CHUNK_MAX_ELEMENTS } from "./psi/psiChunks";
-export { psiEngineOptionsForBackend } from "./psi/psiWasmBudget";
 export {
   ShardedPsiEngine,
   shardHelperMode,

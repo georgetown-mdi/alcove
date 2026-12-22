@@ -26,15 +26,9 @@ import {
   HeldPermutation,
   PermutedCountReplay,
 } from "./countOnlyPermutation";
-import { chunkRangesOfSize } from "./psiChunks";
-import {
-  setupNotWholePointsError,
-  setupNotStrictlyAscendingError,
-  maskingChunkRanges,
-} from "./psiWasmBudget";
+import { chunkRangesOfSize, psiChunkRanges } from "./psiChunks";
 
 import type { PsiChunkRange } from "./psiChunks";
-import type { WasmMaskingOperation } from "./psiWasmBudget";
 import type { Config } from "../types";
 
 // The partner's setup until it completes; `bytes` counts the bytes received.
@@ -49,6 +43,27 @@ interface SetupInProgress {
 const ENGINE_SETUP_NOT_ASCENDING = /: the setup is not strictly ascending$/;
 const ENGINE_SETUP_PARTIAL_POINT =
   /^the setup ends \d+ bytes into a \d+-byte point$/;
+
+/**
+ * The protocol refusal of a partner's setup whose elements are not strictly
+ * ascending by bytes. The message holds no partner bytes.
+ */
+export function setupNotStrictlyAscendingError(
+  id: string,
+): PartnerProtocolRefusalError {
+  return new PartnerProtocolRefusalError(
+    `${id} protocol error: PSI server setup is not in strictly ascending element order`,
+  );
+}
+
+/** The protocol refusal of a partner's setup that ends inside an element. */
+export function setupNotWholePointsError(
+  id: string,
+): PartnerProtocolRefusalError {
+  return new PartnerProtocolRefusalError(
+    `${id} protocol error: PSI server setup is not a whole number of elements`,
+  );
+}
 
 /**
  * Which disclosure a {@link PsiEngine} is built for.
@@ -366,15 +381,8 @@ export interface PermutedShardPrimary {
   ): Promise<Uint8Array>;
 }
 
-/** Settings for an {@link InProcessPsiEngine}; the worker entry points pass them through {@link ./psiWorkerEngine.servePsiWorker}. */
+/** Settings for an {@link InProcessPsiEngine}. */
 export interface InProcessPsiEngineOptions {
-  /**
-   * The engine memory one masking call is sized to, in bytes: a masking
-   * operation runs over chunks that each fit (psiWasmBudget.ts). Left out,
-   * every masking operation runs at the chunk policy's sizes, as the native
-   * addon runs them.
-   */
-  readonly maskingMemoryBudgetBytes?: number;
   /**
    * The secret key to build the engine from instead of generating one: the
    * bytes {@link InProcessPsiEngine.copySecretKey} returned on the engine a
@@ -448,7 +456,6 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   // watches (see observeProcessedElements).
   private onProcessed: PsiProcessedElementsReporter | undefined;
   private readonly chunkElements: number | undefined;
-  private readonly maskingMemoryBudgetBytes: number | undefined;
 
   constructor(
     library: PackedEngine,
@@ -466,7 +473,6 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     this.id = id;
     this.mode = knownEngineMode(mode);
     this.chunkElements = options.chunkElements;
-    this.maskingMemoryBudgetBytes = options.maskingMemoryBudgetBytes;
     // The secret key for this exchange, generated fresh unless a shard
     // helper's is given, held inside the library's key object. An unresolved
     // ("either") role creates none; the role-guarded methods below then
@@ -608,14 +614,10 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   }
 
   // How one operation over `total` elements is split: the measured policy,
-  // held to the memory budget for a masking `operation`, unless a test set a
-  // chunk size of its own.
-  private rangesFor(
-    total: number,
-    operation?: WasmMaskingOperation,
-  ): PsiChunkRange[] {
+  // unless a test set a chunk size of its own.
+  private rangesFor(total: number): PsiChunkRange[] {
     return this.chunkElements === undefined
-      ? maskingChunkRanges(total, operation, this.maskingMemoryBudgetBytes)
+      ? psiChunkRanges(total)
       : chunkRangesOfSize(total, this.chunkElements);
   }
 
@@ -641,10 +643,9 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   private maskOverChunks(
     key: PackedKey,
     values: ReadonlyArray<string>,
-    operation: WasmMaskingOperation,
     take: (points: Uint8Array, range: PsiChunkRange) => void,
   ): void {
-    this.overChunks(this.rangesFor(values.length, operation), (range) => {
+    this.overChunks(this.rangesFor(values.length), (range) => {
       const encoded = values
         .slice(range.start, range.end)
         .map((value) => UTF8.encode(value));
@@ -690,12 +691,8 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   ): { setup: Uint8Array; permutation: Array<number> } {
     const lib = this.library;
     return withBytes(lib, values.length * PSI_ELEMENT_BYTES, (sorted) => {
-      this.maskOverChunks(
-        server,
-        values,
-        "createSetupMessage",
-        (points, range) =>
-          sorted.view().set(points, range.start * PSI_ELEMENT_BYTES),
+      this.maskOverChunks(server, values, (points, range) =>
+        sorted.view().set(points, range.start * PSI_ELEMENT_BYTES),
       );
       return withIndices(lib, values.length, (permutation) => {
         lib.sortPoints(PSI_ENGINE_SUITE, sorted, permutation);
@@ -775,7 +772,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   ): Uint8Array {
     const response = new Uint8Array(requestBytes.byteLength);
     const lib = this.library;
-    this.overChunks(this.rangesFor(elements, "processRequest"), (range) => {
+    this.overChunks(this.rangesFor(elements), (range) => {
       const start = range.start * PSI_ELEMENT_BYTES;
       const end = range.end * PSI_ELEMENT_BYTES;
       withCopy(lib, requestBytes.subarray(start, end), (points) =>
@@ -882,7 +879,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     values: ReadonlyArray<string>,
   ): Uint8Array {
     const request = new Uint8Array(values.length * PSI_ELEMENT_BYTES);
-    this.maskOverChunks(client, values, "createRequest", (points, range) =>
+    this.maskOverChunks(client, values, (points, range) =>
       request.set(points, range.start * PSI_ELEMENT_BYTES),
     );
     return request;

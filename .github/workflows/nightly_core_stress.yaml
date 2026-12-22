@@ -13,7 +13,7 @@ name: Core Stress Tests
 # pull_request -- so the PR gate is unaffected. Two tiers share this file:
 # nightly runs every file the `stress` project lists except the engine files
 # named in WEEKLY_MINUTES in scripts/list-stress-jobs.mjs, which run weekly:
-# each takes from 14 minutes to about three hours on a hosted runner. A stress
+# each takes from about 40 minutes to about three hours on a hosted runner. A stress
 # file added under test/stress/ joins the nightly tier without an edit. Each
 # file runs in a job of its own, except the short files named in GROUPED there,
 # which share one.

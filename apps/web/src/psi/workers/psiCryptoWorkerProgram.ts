@@ -2,7 +2,6 @@ import {
   InProcessPsiEngine,
   ShardedPsiEngine,
   WorkerPsiEngine,
-  psiEngineOptionsForBackend,
   servePsiEngine,
   shardHelperMode,
 } from "@alcove/core";
@@ -126,16 +125,9 @@ async function startPrimary(
   post: (response: PsiWorkerResponse) => void,
 ): Promise<(request: PsiWorkerRequest) => void> {
   let engine: InProcessPsiEngine;
-  let loaded: PsiBackendSelection;
   try {
-    loaded = await loadLibrary();
-    engine = new InProcessPsiEngine(
-      loaded.library,
-      seed.role,
-      seed.id,
-      seed.mode,
-      psiEngineOptionsForBackend(loaded.backend),
-    );
+    const { library } = await loadLibrary();
+    engine = new InProcessPsiEngine(library, seed.role, seed.id, seed.mode);
   } catch (error) {
     void keyPorts.then(refuseKey);
     throw error;
@@ -236,7 +228,7 @@ async function startHelper(
 ): Promise<(request: PsiWorkerRequest) => void> {
   const received = keyPorts.then(receiveKey);
   try {
-    const [{ library, backend }, { key, port }] = await Promise.all([
+    const [{ library }, { key, port }] = await Promise.all([
       loadLibrary(),
       received,
     ]);
@@ -247,7 +239,7 @@ async function startHelper(
         seed.role,
         seed.id,
         shardHelperMode(seed.mode),
-        { ...psiEngineOptionsForBackend(backend), secretKey: key },
+        { secretKey: key },
       );
     } finally {
       key.fill(0);

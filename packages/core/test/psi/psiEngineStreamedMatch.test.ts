@@ -18,6 +18,8 @@ import {
 import { classifyFailure } from "../../src/failureClass";
 import {
   InProcessPsiEngine,
+  setupNotStrictlyAscendingError,
+  setupNotWholePointsError,
   type InProcessPsiEngineOptions,
 } from "../../src/psi/psiEngine";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
@@ -198,6 +200,28 @@ const SETUP_PIECE_BYTES = [
   1000,
 ];
 const RESPONSE_PIECE_ELEMENTS = [undefined, 1, 7, 40];
+
+test.each([
+  [
+    "setupNotStrictlyAscendingError",
+    setupNotStrictlyAscendingError,
+    "joiner protocol error: PSI server setup is not in strictly ascending element order",
+  ],
+  [
+    "setupNotWholePointsError",
+    setupNotWholePointsError,
+    "joiner protocol error: PSI server setup is not a whole number of elements",
+  ],
+] as const)(
+  "%s is the partner's protocol refusal, not a library failure",
+  (_name, refusal, message) => {
+    const error = refusal("joiner");
+    expect(error).toBeInstanceOf(ProtocolRefusalError);
+    expect(error.message).toBe(message);
+    expect(classifyFailure(error)).toBe("partner-refused");
+    expect(isPsiLibraryFailure(error)).toBe(false);
+  },
+);
 
 describe.each([
   ["wasm", wasm],

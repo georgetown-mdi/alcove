@@ -35,10 +35,15 @@ export const PSI_CHUNK_TARGET_COUNT = 5;
 /**
  * The largest set a chunk may cover, whatever the set's size: an operation
  * reports its progress between chunks, and the WebAssembly engine masks this
- * many elements in about a minute (docs/spec/PROTOCOL.md, "The single-pass
+ * many elements in about a minute. A masking call takes its whole chunk into
+ * that engine's memory, so the cap also keeps each call under
+ * {@link WASM_PSI_MEMORY_MAX_BYTES} (docs/spec/PROTOCOL.md, "The single-pass
  * dataset ceiling: receiver memory and masking compute").
  */
 export const PSI_CHUNK_MAX_ELEMENTS = 51_200;
+
+/** The WebAssembly PSI engine's fixed linear-memory maximum, in bytes. */
+export const WASM_PSI_MEMORY_MAX_BYTES = 2_147_483_648;
 
 /**
  * How many chunks a `total`-element operation is split into:
