@@ -47,12 +47,18 @@ export const PSI_ROUND_FIXED_BYTES = 205_000_000;
  * The peak memory a single-pass party reached per value slot of the two
  * parties, in bytes, in the runs that fill the declared width
  * (docs/spec/PROTOCOL.md, What the file-sync limits were measured at): at most
- * 9.78 GB over 10,850,000 slots, rounded up.
+ * 9.78 GB over 10,850,000 slots, on macOS, rounded up. The run
+ * {@link SINGLE_PASS_WORST_SECONDS_PER_MILLION_SLOTS} is from took 456 bytes a
+ * slot on Linux.
  */
 export const SINGLE_PASS_WORST_BYTES_PER_SLOT = 1_000;
 
-/** That run's seconds per million value slots: 135 s over 10,850,000, rounded up. */
-export const SINGLE_PASS_WORST_SECONDS_PER_MILLION_SLOTS = 13;
+/**
+ * The seconds a run filling the declared width took per million value slots
+ * of the two parties: 911.7 s over 10,540,000 on a 6-CPU x86-64 host, rounded
+ * up.
+ */
+export const SINGLE_PASS_WORST_SECONDS_PER_MILLION_SLOTS = 87;
 
 /**
  * The set size a side the heap ceiling is sized for: the protocol's per-set

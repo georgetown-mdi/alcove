@@ -562,7 +562,7 @@ describe("the single-pass partner size at the terms exchange", () => {
     expect(lines).toEqual([
       "your partner declared 10,500,000 value slots, so it can test up to " +
         "that many values against yours; at worst this run needs about " +
-        "10.85 GB of memory and 3 minute(s), at rates measured on one machine.",
+        "10.85 GB of memory and 16 minute(s), at rates measured on one machine.",
     ]);
   });
 
