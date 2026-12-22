@@ -127,7 +127,7 @@ Traffic out costs $0.09 a GB.
 | What `diagnose.sh` shows | What it is | What to do |
 | --- | --- | --- |
 | Short bursts, about 3 bytes out for each byte in, many registrar 401s, no new keys | Web scanning | [Nothing](#1-nothing) |
-| Keys held or new keys, and bytes in about equal to bytes out | Ordinary heavy use | Do not block it. The largest measured exchange moves 3.2 GB, about $0.29. If it runs an hour, the cost line projects about $7 a day. Look again in an hour before you act |
+| Keys held or new keys, and bytes in about equal to bytes out | Ordinary heavy use | Do not block it. The largest measured exchange moves 4.5 GB, about $0.41. If it runs an hour, the cost line projects about $10 a day. Look again in an hour before you act |
 | The same shape, with new keys rising hour after hour and no matching use of the web application | Strangers using the relay | [Turn enrollment without a token off](#4-turn-enrollment-without-a-token-off). Block an address that stands out |
 | Traffic far above normal, with one address far ahead in the connection table | A flood from one address | [Block it](#2-block-an-address) |
 | The same, with many addresses | A flood from many | [Stop the relays](#5-stop-the-relays-keep-the-coordination-service). If it goes on, [stop the server](#6-stop-the-server) |
