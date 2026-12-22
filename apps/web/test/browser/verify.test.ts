@@ -498,6 +498,43 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeInTheDocument();
   });
 
+  // click() waits on disclosurePanelMoving(), which reads the inline styles
+  // Mantine's Collapse writes. If an upgrade changes them the predicate is false
+  // for good and click() degrades to a plain click with nothing failing; this
+  // fails instead, because a real toggle is never seen moving.
+  test("a disclosure panel reads as moving while it opens and as settled after", async () => {
+    await mountVerifyScreen();
+    expect(disclosurePanelMoving()).toBe(false);
+
+    // Sampled every frame from before the toggle: Mantine writes its styles in a
+    // frame after the toggle commits and clears them when the transition ends,
+    // so a single read could land on either side of the window.
+    let sawMoving = false;
+    let frame = requestAnimationFrame(function sample() {
+      if (disclosurePanelMoving()) sawMoving = true;
+      frame = requestAnimationFrame(sample);
+    });
+    onTestFinished(() => {
+      cancelAnimationFrame(frame);
+    });
+
+    await userEvent.click(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    await expect
+      .poll(() => sawMoving, {
+        message: "the opening panel was never read as moving",
+      })
+      .toBe(true);
+    await expect
+      .poll(disclosurePanelMoving, {
+        message: "the opened panel never read as settled",
+      })
+      .toBe(false);
+  });
+
   test("under Detect the result file is read by the comma it was written with", async () => {
     const { record, keys } = await buildSemicolonFixture();
     await mountVerifyScreen();
