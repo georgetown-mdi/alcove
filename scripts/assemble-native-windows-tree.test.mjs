@@ -1,4 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,6 +112,49 @@ describe("the Node.js zip hash check", () => {
     ]);
     expect(pin.zipSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(pin.version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});
+
+describe("the Node.js runtime pin's shape", () => {
+  const GOOD_HASH = "a".repeat(64);
+
+  function pinRoot(pin) {
+    const root = scratch();
+    mkdirSync(join(root, dirname(NODE_RUNTIME_PIN_PATH)), { recursive: true });
+    writeFileSync(join(root, NODE_RUNTIME_PIN_PATH), JSON.stringify(pin));
+    return root;
+  }
+
+  it("accepts a plain version and a lowercase hash", () => {
+    const pin = { version: "26.15.1", zipSha256: GOOD_HASH };
+    expect(readNodeRuntimePin(pinRoot(pin))).toEqual(pin);
+  });
+
+  it.each([
+    ["no version", { zipSha256: GOOD_HASH }],
+    ["a number as the version", { version: 26, zipSha256: GOOD_HASH }],
+    ["a version with a prefix", { version: "v26.15.1", zipSha256: GOOD_HASH }],
+    ["a two-part version", { version: "26.15", zipSha256: GOOD_HASH }],
+    [
+      "a version with a suffix",
+      { version: "26.15.1-rc", zipSha256: GOOD_HASH },
+    ],
+  ])("refuses %s", (_name, pin) => {
+    expect(() => readNodeRuntimePin(pinRoot(pin))).toThrow(
+      `${NODE_RUNTIME_PIN_PATH} has no version of the form MAJOR.MINOR.PATCH.`,
+    );
+  });
+
+  it.each([
+    ["no hash", { version: "26.15.1" }],
+    ["a short hash", { version: "26.15.1", zipSha256: "a".repeat(63) }],
+    ["a long hash", { version: "26.15.1", zipSha256: "a".repeat(65) }],
+    ["an uppercase hash", { version: "26.15.1", zipSha256: "A".repeat(64) }],
+    ["a non-hex hash", { version: "26.15.1", zipSha256: "g".repeat(64) }],
+  ])("refuses %s", (_name, pin) => {
+    expect(() => readNodeRuntimePin(pinRoot(pin))).toThrow(
+      `${NODE_RUNTIME_PIN_PATH} has no zipSha256 of 64 lowercase hex characters.`,
+    );
   });
 });
 

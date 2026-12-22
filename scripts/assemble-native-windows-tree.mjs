@@ -57,11 +57,28 @@ export const ATTRIBUTION_FILES = [
 /** The files the tree takes from the Node.js release zip, into node\. */
 export const NODE_RUNTIME_FILES = ["node.exe", "LICENSE"];
 
-/** The pinned Node.js runtime: `{ version, zipSha256 }`. */
+/** The pinned Node.js runtime: `{ version, zipSha256 }`. Throws unless the file holds a plain version and a lowercase SHA-256. */
 export function readNodeRuntimePin(repoRoot) {
-  return JSON.parse(
+  const pin = JSON.parse(
     readFileSync(join(repoRoot, NODE_RUNTIME_PIN_PATH), "utf8"),
   );
+  if (
+    typeof pin?.version !== "string" ||
+    !/^\d+\.\d+\.\d+$/.test(pin.version)
+  ) {
+    throw new Error(
+      `${NODE_RUNTIME_PIN_PATH} has no version of the form MAJOR.MINOR.PATCH. Set "version" to a Node.js release such as 26.15.1.`,
+    );
+  }
+  if (
+    typeof pin.zipSha256 !== "string" ||
+    !/^[0-9a-f]{64}$/.test(pin.zipSha256)
+  ) {
+    throw new Error(
+      `${NODE_RUNTIME_PIN_PATH} has no zipSha256 of 64 lowercase hex characters. Copy it from the release's SHASUMS256.txt on nodejs.org.`,
+    );
+  }
+  return pin;
 }
 
 /** The name of the pinned release's 64-bit Windows zip, and of the folder inside it. */

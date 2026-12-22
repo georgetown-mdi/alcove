@@ -15,7 +15,9 @@
 // A link the install leaves in node_modules is kept as written where links are
 // relative symlinks, and its target must lie inside <out-dir>. On Windows, where
 // npm links a workspace by a junction to an absolute path, each link becomes a
-// copy of its target's files instead.
+// copy of its target's files instead. A link inside a copied RUNTIME_FILES
+// folder is checked the same way where links are kept, and refused where they
+// are copied.
 //
 // Refuses an <out-dir> that already exists. Exit 0 on success, 1 on any
 // failure, which can leave <out-dir> partly written.
@@ -195,17 +197,41 @@ function copyInstalled(from, to, context) {
   copyFileSync(from, to);
 }
 
-/** Throws unless every link kept as written resolves to a path inside `outDir`. */
+/** The real path of `path`, or undefined where it does not exist or cannot be resolved. */
+function realPathOrUndefined(path) {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Throws unless every link kept as written resolves, through any link on its
+ * way, to an existing path inside `outDir`. The kernel follows an intermediate
+ * link before it applies a `..`, so the check resolves real paths.
+ */
 function checkKeptLinks(outDir, keptLinks) {
+  const realOutDir = realpathSync.native(outDir);
   for (const { link, written } of keptLinks) {
-    const target = resolve(dirname(link), written);
-    const shown = relative(outDir, link).split(sep).join("/");
-    if (!isWithin(outDir, target) || !existsSync(target)) {
+    const target = realPathOrUndefined(link);
+    if (target === undefined || !isWithin(realOutDir, target)) {
+      const shown = relative(outDir, link).split(sep).join("/");
       throw new Error(
         `${shown} links to ${written}, which the staged runtime does not hold. Add its target to RUNTIME_FILES in scripts/stage-runtime.mjs, or remove the dependency on it.`,
       );
     }
   }
+}
+
+/** Every link under `path`, found without following any. */
+function findLinks(path) {
+  const stats = lstatSync(path);
+  if (stats.isSymbolicLink()) {
+    return [{ link: path, written: readlinkSync(path) }];
+  }
+  if (!stats.isDirectory()) return [];
+  return readdirSync(path).flatMap((entry) => findLinks(join(path, entry)));
 }
 
 /**
@@ -220,9 +246,19 @@ export function stageInstalledRuntime({
   links = DEFAULT_LINK_HANDLING,
 }) {
   mkdirSync(outDir);
+  const copiedLinks = [];
   for (const path of RUNTIME_FILES) {
     copyFromCheckout(checkout, outDir, path);
+    copiedLinks.push(...findLinks(join(outDir, path)));
   }
+  if (links === "copy" && copiedLinks.length > 0) {
+    const [{ link }] = copiedLinks;
+    const shown = relative(outDir, link).split(sep).join("/");
+    throw new Error(
+      `${shown} is a link in a build folder, which a runtime staged by copying links cannot hold. Replace it with a copy of its target in the build, or remove it.`,
+    );
+  }
+  checkKeptLinks(outDir, copiedLinks);
   const keptLinks = [];
   const install = realpathSync.native(installRoot);
   copyInstalled(join(install, "node_modules"), join(outDir, "node_modules"), {

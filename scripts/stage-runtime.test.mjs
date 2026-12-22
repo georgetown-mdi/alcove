@@ -186,6 +186,53 @@ describe("stageInstalledRuntime", () => {
     });
   }
 
+  it("refuses a kept link whose target escapes through an intermediate link", () => {
+    const paths = fixture();
+    symlinkSync(
+      "@alcove/core/../../..",
+      join(paths.installRoot, "node_modules/escapes"),
+    );
+    expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
+      /node_modules\/escapes links to @alcove\/core\/\.\.\/\.\.\/\.\., which the staged runtime does not hold/,
+    );
+  });
+
+  it("refuses a kept link to a target that does not exist", () => {
+    const paths = fixture();
+    symlinkSync("missing", join(paths.installRoot, "node_modules/dangling"));
+    expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
+      /node_modules\/dangling links to missing/,
+    );
+  });
+
+  it("keeps a link inside a copied build folder whose target is staged", () => {
+    const paths = fixture();
+    symlinkSync(
+      "index.js",
+      join(paths.checkout, "packages/core/dist/alias.js"),
+    );
+    stageInstalledRuntime({ ...paths, links: "keep" });
+    expect(listTree(paths.outDir)).toContain(
+      "packages/core/dist/alias.js -> index.js",
+    );
+  });
+
+  it("refuses a link in a copied build folder that points outside the output, under keep", () => {
+    const paths = fixture();
+    symlinkSync(scratch(), join(paths.checkout, "packages/core/dist/evil"));
+    expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
+      /packages\/core\/dist\/evil links to .*, which the staged runtime does not hold/,
+    );
+  });
+
+  it("refuses a link in a copied build folder, under copy", () => {
+    const paths = fixture();
+    symlinkSync(scratch(), join(paths.checkout, "packages/core/dist/evil"));
+    expect(() => stageInstalledRuntime({ ...paths, links: "copy" })).toThrow(
+      /packages\/core\/dist\/evil is a link in a build folder/,
+    );
+  });
+
   it("names a build that is missing", () => {
     const paths = fixture();
     rmSync(join(paths.checkout, "apps/cli/dist"), { recursive: true });

@@ -91,12 +91,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Read the pinned Node.js version
+        id: node_pin
+        shell: pwsh
+        run: |
+          $version = (Get-Content native\windows\node-runtime.json | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
       # The Node.js and npm that run the assembly and its production install,
-      # not the runtime the tree ships, which the script downloads. The install
-      # runs under the root .npmrc's install-script policy, as the image's does.
+      # and whose headers node-gyp fetches for ssh2's binding: the release the
+      # tree ships, from native/windows/node-runtime.json. The install runs
+      # under the root .npmrc's install-script policy, as the image's does.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: ${{ steps.node_pin.outputs.version }}
       - name: Download the bundles
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
