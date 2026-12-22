@@ -788,9 +788,7 @@ describe("console inviter transports and sample data", () => {
       .element(notice.getByText(SHARED_FOLDER_EXPOSURE_NOTICE))
       .toBeInTheDocument();
     await expect
-      .element(
-        notice.getByText("--env JOB_RENDEZVOUS_DIR=/shared", { exact: false }),
-      )
+      .element(notice.getByText(':/rendezvous"', { exact: false }))
       .toBeInTheDocument();
     await expect
       .element(
