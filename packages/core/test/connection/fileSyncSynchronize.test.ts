@@ -244,15 +244,14 @@ test("synchronize() does not sweep a bare `-abort-<n>.json`; it stays an unexpec
   expect(files.has(barePath)).toBe(true);
 });
 
-test("synchronize() does NOT sweep a leftover abort marker in retain mode; it shows as exit-64", async () => {
+test("synchronize() in retain mode ignores a leftover abort marker, keeps it, and fails on the peer timeout", async () => {
   // In retain mode the directory is a durable audit transcript, so a leftover
-  // marker beside it must not be auto-swept (that would reintroduce the
-  // destruction the retain guard prevents). It falls through to the unexpected-
-  // protocol guard (a UsageError -> exit 64), which --force-retain-sweep clears.
+  // marker beside it is neither swept nor refused: the entry scan ignores it
+  // for the run and leaves the file, so the run waits for its peer.
   const { client, files } = makeMockClient();
   const conn = new FileSyncConnection(client, {
     pollingFrequency: 10,
-    timeToLive: new Date(Date.now() + 5_000),
+    timeToLive: new Date(Date.now() + 100),
     verbose: -1,
   });
   await conn.open({
@@ -261,16 +260,20 @@ test("synchronize() does NOT sweep a leftover abort marker in retain mode; it sh
     options: {
       peerTimeoutMs: 50,
       retainFiles: true,
+      timestampInFilename: true,
       locklessRendezvous: true,
     },
   });
-  const ownAbortName = abortNameFor(conn.id, LEFTOVER_ABORT_BODY);
-  const ownAbortPath = `/test/${ownAbortName}`;
-  files.set(ownAbortPath, LEFTOVER_ABORT_BODY);
-  client.list = async () => [{ name: ownAbortName, modifyTime: 0, size: 2 }];
+  const priorSessionId = "22222222-2222-4222-8222-222222222222";
+  const priorAbortName = abortNameFor(priorSessionId, LEFTOVER_ABORT_BODY);
+  const priorAbortPath = `/test/${priorAbortName}`;
+  files.set(priorAbortPath, LEFTOVER_ABORT_BODY);
+  client.list = async () => [{ name: priorAbortName, modifyTime: 0, size: 2 }];
 
-  await expect(conn.synchronize()).rejects.toBeInstanceOf(UsageError);
-  expect(files.has(ownAbortPath)).toBe(true);
+  const err = await conn.synchronize().catch((e: unknown) => e);
+  expect(err).not.toBeInstanceOf(UsageError);
+  expect(isPeerWaitTimeout(err)).toBe(true);
+  expect(files.has(priorAbortPath)).toBe(true);
 });
 
 for (const sweepExchangeFiles of [false, true]) {
