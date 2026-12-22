@@ -19,9 +19,9 @@ Alcove matches records on keys built from identifiers such as names, date of bir
 | **Highest precision** | Pairs a name or date of birth with an SSN, ZIP code or phone number. Published studies of similar rules suggest no more than 1 in 100 of its matches are wrong. | A wrong match is costly, and both files have an SSN, ZIP code or phone number. |
 | **Broader matching** | Highest precision, then rules that find more people, with a few more wrong matches. | Usual: you want to find as many shared people as you can. |
 
-Broader matching has 41 rules and Highest precision has 24. An invitation keeps only the rules the inviter's file can supply.
+Broader matching has 41 rules and highest precision has 24. An invitation keeps only the rules the inviter's file can supply.
 
-**Keys marked (less certain).** Three Broader matching rules use only first name, last name and date of birth. Different people share these more often the more people the two files cover, so leave these keys out when the files cover many people. A file of one age group, such as one school class, counts as covering many people.
+**Keys marked (less certain).** Three broader matching rules use only first name, last name and date of birth. Different people share these more often the more people the two files cover, so leave these keys out when the files cover many people. A file of one age group, such as one school class, counts as covering many people.
 
 A ZIP code or phone number column must be the person's own. A site's or agency's ZIP code or phone number matches unrelated people served there.
 
@@ -106,7 +106,7 @@ The defaults suit most exchanges. These notes matter only if you change a settin
 - **Linkage strategy.** Leave it at **Cascade**. With **Single-pass**, every key is matched against every record, so the receiving side observes matches on weaker keys that the cascade would have filtered out. A count-only exchange runs the same rounds under either strategy, so the choice changes nothing it discloses.
 - **Single-pass and one receiver.** With **Single-pass**, a party that receives no result can work out which of its own records matched if it sends columns, and cannot if the terms say it sends none.
 - **Duplicate matches.** **Allow several of your records to match one partner record** is off by default. Turning it on lets more of the accepting party's records match, and each match discloses that record's membership and any columns it sends.
-- **Keys that run only where a date of birth is missing.** Five Broader matching rules match a name with a phone number or email only where one record has no valid date of birth. A match through one of these keys tells whoever receives the result which of the two records had none, and your partner can work out how many of your unmatched records have no valid date of birth. A count-only exchange writes no result, and its rounds do not tell your partner how many of your records have no valid date of birth, but the software of the party that computes the count learns, for each match through one of these keys, which of the two records had none.
+- **Keys that run only where a date of birth is missing.** Five broader matching rules match a name with a phone number or email only where one record has no valid date of birth. A match through one of these keys tells whoever receives the result which of the two records had none, and your partner can work out how many of your unmatched records have no valid date of birth. A count-only exchange writes no result, and its rounds do not tell your partner how many of your records have no valid date of birth, but the software of the party that computes the count learns, for each match through one of these keys, which of the two records had none.
 
 The coordination server, the STUN server (Google's, unless your settings, the invitation, or the site's relay server, where the exchange uses it, name another; a site relay server that your Allowed relays leave out is not asked) and any relay or relay registrar of a WebRTC exchange see both parties' network addresses and connection times, never the exchange's content. A relay also sees how much traffic it carries. The SFTP server or shared folder of an invited exchange sees the exchange's data only encrypted, and sees when each file is written. None of them sees the identifiers you match on. In the web app, the site's host (Cloudflare) also sees your network address when it serves the page.
 
@@ -131,7 +131,7 @@ A run's length grows with the number of keys, since each key is one round betwee
 
 | Decision | Web app | Console | Command line |
 | --- | --- | --- | --- |
-| Built-in rules | Customize > **Matching keys**, then **Built-in rules** | **Change** beside **Matching keys**, then **Built-in rules** | `alcove init` writes the Broader matching keys into `linkage_terms.linkage_keys`; delete keys to narrow them |
+| Built-in rules | Customize > **Matching keys**, then **Built-in rules** | **Change** beside **Matching keys**, then **Built-in rules** | `alcove init` writes the broader matching keys into `linkage_terms.linkage_keys`; delete keys to narrow them |
 | Leave out a less certain key | Customize > **Matching keys**, then turn off the key's checkbox | **Change** beside **Matching keys**, then turn off the key's checkbox | Delete the key from `linkage_terms.linkage_keys` |
 | Each column's use | **How it is used**, on **Matching & sharing** or **Confirm your columns** | **How it is used**, on **Matching & sharing** or **Confirm your columns** | `metadata`: each column's `role` and `is_payload` |
 | Who receives the result | **Matching & sharing**: **Who receives the matched results** | **Matching & sharing**: **Who receives the matched results** | `linkage_terms.output`: `expects_output` (you) and `share_with_partner` (your partner) |
@@ -165,8 +165,8 @@ Copy this into an email to your partner, and agree on each line before anyone cr
 Before I create the Alcove invitation, let's agree on:
 
 1. App: which Alcove app each of us uses (web app, console, or command line).
-2. Channel: our SFTP server, a shared folder, or WebRTC (the web app runs WebRTC only).
-3. Matching: Broader matching or Highest precision, and whether to drop the "(less certain)" keys.
+2. Channel: our SFTP server, a shared folder, or WebRTC (the web app runs WebRTC or SFTP, not a shared folder).
+3. Matching: broader matching or highest precision, and whether to drop the "(less certain)" keys.
 4. Columns: which columns each of us sends for matched records, if any.
 5. Results: both of us, only me, or only you.
 6. A list of matched records, or only the count.
