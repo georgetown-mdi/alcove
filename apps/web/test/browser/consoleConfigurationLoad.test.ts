@@ -26,7 +26,6 @@ import {
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   NO_CONFIGURATION_IN_FOLDER,
   OPENED_ALLOWED_RELAYS_ONLY,
-  OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
   OPENED_SFTP_SERVER_NOTE,
@@ -601,7 +600,9 @@ describe("the load offer on the file step", () => {
       .toBeInTheDocument();
   });
 
-  test("a channel this console cannot run is named beside the control", async () => {
+  // The run uses the folders the file names, so a console with no shared
+  // folder of its own runs it.
+  test("a shared-folder file opens to run with no folder mounted here", async () => {
     stubConfigRoute({
       status: 200,
       body: {
@@ -614,18 +615,17 @@ describe("the load offer on the file step", () => {
         carriedThrough: [],
         warnings: [],
         signingPathSettings: [],
-        folderPathSettings: ["connection.path"],
+        folderPathSettings: [],
       },
     });
     app.render(createElement(InviterScreen));
     await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
     await expect
-      .element(
-        page.getByText(
-          /runs over a shared folder, and this console has none mounted/,
-        ),
-      )
+      .element(page.getByText("Configuration opened").first())
       .toBeInTheDocument();
+    await expect
+      .element(page.getByText(/this console has none mounted/))
+      .not.toBeInTheDocument();
   });
 
   test("a refusal shows the console's own text and offers no partial form", async () => {
@@ -1297,15 +1297,7 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: "Continue to review & create" })
       .click();
     await expect
-      .element(
-        page
-          .getByText(
-            channel === "sftp"
-              ? OPENED_EXCHANGE_RUNS_IN_PLACE
-              : OPENED_EXCHANGE_CONTINUES,
-          )
-          .first(),
-      )
+      .element(page.getByText(OPENED_EXCHANGE_RUNS_IN_PLACE).first())
       .toBeInTheDocument();
   }
 

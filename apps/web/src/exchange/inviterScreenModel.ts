@@ -21,7 +21,6 @@ import {
   withNewInvitation,
   withSuppliedCredentials,
   withTermsNotApplied,
-  withUnavailableTransport,
 } from "@console/mountedConfiguration";
 
 import { availableTransports, transportOffered } from "@psi/transportChooser";
@@ -294,8 +293,7 @@ export interface InviterScreenState {
  * discarding the configuration drops it.
  *
  * `transport` is the transport the file's own channel runs over, present only
- * where this console offers it -- an unoffered one is named beside the load
- * control instead ({@link withUnavailableTransport}). `metadata` and
+ * where this console offers it. `metadata` and
  * `standardization` are the document's own column roles and cleaning pipeline,
  * adopted over the inference the file's headers alone would give. */
 export interface LoadedConfigurationTerms {
@@ -970,10 +968,7 @@ function applyAction(
           : undefined;
       return {
         ...state,
-        mountedConfiguration:
-          conducted === "filedrop" && offeredTransport === undefined
-            ? withUnavailableTransport(read.state, conducted)
-            : read.state,
+        mountedConfiguration: read.state,
         connectionTuning: loaded.connectionTuning,
         exchangeFiles: loaded.exchangeFiles,
         receipts: {

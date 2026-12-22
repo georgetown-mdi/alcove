@@ -445,13 +445,6 @@ describe("the receipts card's partner line follows the opened configuration", ()
   const NONE_YET =
     "None yet. The first exchange accepts the signing certificate your " +
     "partner presents and shows you its fingerprint.";
-  const NOT_SAVED =
-    "None. This exchange accepts any signing certificate from your " +
-    "partner and shows you its fingerprint. It does not save the " +
-    "fingerprint. To accept only that certificate next time, add the " +
-    "fingerprint to alcove.yaml as signing.partner_fingerprint.";
-  const NOT_SAVED_SUMMARY =
-    "Signed receipt, retention note, partner fingerprint not saved";
   const SAVED_SUMMARY =
     "Signed receipt, retention note, partner fingerprint set at first exchange";
   const noPin = (
@@ -474,17 +467,12 @@ describe("the receipts card's partner line follows the opened configuration", ()
     expect(partnerLine(opened)).toBe(FROM_FILE);
   });
 
-  test("a new invitation from its settings states none", () => {
+  test("a run of an opened shared-folder file states the file's fingerprint", () => {
     const filedrop = loadedInto(INVITER_SCREEN_INITIAL, {
       ...noPin("filedrop"),
       signing: { mode: "certificate", partnerFingerprint: PARTNER_FINGERPRINT },
     });
     expect(partnerLine(filedrop)).toBe(FROM_FILE);
-    const invitation = inviterScreenReducer(filedrop, {
-      type: "mounted-configuration-new-invitation",
-    });
-    expect(partnerLine(invitation)).toBe(NONE_YET);
-    expect(closedSummary(invitation)).toBe(SAVED_SUMMARY);
   });
 
   test("a run of an opened sftp file holding none says the first exchange sets it", () => {
@@ -493,10 +481,10 @@ describe("the receipts card's partner line follows the opened configuration", ()
     expect(closedSummary(file)).toBe(SAVED_SUMMARY);
   });
 
-  test("a run of an opened shared-folder file holding none says it is not saved", () => {
+  test("a run of an opened shared-folder file holding none says the first exchange sets it", () => {
     const file = loadedInto(INVITER_SCREEN_INITIAL, noPin("filedrop"));
-    expect(partnerLine(file)).toBe(NOT_SAVED);
-    expect(closedSummary(file)).toBe(NOT_SAVED_SUMMARY);
+    expect(partnerLine(file)).toBe(NONE_YET);
+    expect(closedSummary(file)).toBe(SAVED_SUMMARY);
   });
 
   test("a run of an opened webrtc file holding none says the first exchange sets it", () => {
@@ -717,16 +705,15 @@ describe("a new invitation from an opened configuration's settings", () => {
     });
   }
 
-  test("keeps everything the load filled and marks the choice", () => {
+  // A shared-folder file runs in place, as every opened file does, so there is
+  // no composed run to turn into a new invitation.
+  test("leaves a file run in place as the load opened it", () => {
     const before = openedWithoutKeyFile();
     const after = inviterScreenReducer(before, {
       type: "mounted-configuration-new-invitation",
     });
-    expect(after.mountedConfiguration).toMatchObject({
-      status: "opened",
-      keyFileFault: "absent",
-      newInvitation: true,
-    });
+    expect(after.mountedConfiguration).toBe(before.mountedConfiguration);
+    expect(after.mountedConfiguration).not.toHaveProperty("newInvitation");
     expect(after.loadedConfiguration).toBe(before.loadedConfiguration);
     expect(after.exchangeFiles).toBe(before.exchangeFiles);
     expect(after.receipts).toBe(before.receipts);
@@ -781,9 +768,6 @@ describe("a webrtc configuration stating a relay opens to run in place", () => {
       runsInPlace: true,
       relayTurnUrls: ["turns:relay.example.org:443?transport=tcp"],
     });
-    expect(state.mountedConfiguration).not.toHaveProperty(
-      "transportUnavailable",
-    );
     const reason = runWithheldReason(state.mountedConfiguration);
     expect(reason).toBeUndefined();
     const status = inviterCreateStatus({
@@ -1192,11 +1176,6 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
       loadedInto(INVITER_SCREEN_INITIAL, sftpDocument()),
     );
     expect(applied.editor?.transport).toBe("sftp");
-    // SFTP is offered with no connection authored, so the load has no
-    // unavailable-transport notice to give for it.
-    expect(applied.mountedConfiguration).not.toHaveProperty(
-      "transportUnavailable",
-    );
   });
 
   test("a shared-folder document selects filedrop where the mount is there", () => {
@@ -1213,17 +1192,18 @@ describe("a loaded configuration reaches the editor once a file is read", () => 
     expect(applied.editor?.transport).toBe("filedrop");
   });
 
-  test("a channel this console cannot run selects nothing and says so", () => {
+  // The run uses the folders the file names, so the console's own mount is
+  // not needed.
+  test("a shared-folder document selects filedrop with no folder mounted, and says nothing of one", () => {
     const loaded = loadedInto(INVITER_SCREEN_INITIAL, {
       channel: "filedrop",
       linkageTerms: getDefaultLinkageTerms("County Health"),
     });
-    expect(loaded.loadedConfiguration?.transport).toBeUndefined();
-    const notices = noticesOf(loaded);
-    expect(notices.some((notice) => notice.includes("shared folder"))).toBe(
-      true,
-    );
-    expect(withFileRead(loaded).editor?.transport).toBeUndefined();
+    expect(loaded.loadedConfiguration?.transport).toBe("filedrop");
+    expect(
+      noticesOf(loaded).some((notice) => notice.includes("shared folder")),
+    ).toBe(false);
+    expect(withFileRead(loaded).editor?.transport).toBe("filedrop");
   });
 
   test("the document's column roles replace what the headers infer", () => {
@@ -2721,24 +2701,6 @@ describe("keys from an opened configuration", () => {
       state: "opened, authored, then the added key deleted",
       build: () => lastKeyDeleted(authored(opened())),
       expected: OPENED_VIEW,
-    },
-    {
-      state: "opened then taken as a new invitation",
-      build: () =>
-        inviterScreenReducer(
-          withFileRead(
-            loadedInto(
-              INVITER_SCREEN_INITIAL,
-              sftpDocument({ channel: "filedrop", server: undefined }),
-            ),
-          ),
-          { type: "mounted-configuration-new-invitation" },
-        ),
-      expected: {
-        keysFromOpenedConfiguration: false,
-        guidedControls: false,
-        useBuiltInRulesOffered: true,
-      },
     },
     {
       state: "opened then a guided reorder",

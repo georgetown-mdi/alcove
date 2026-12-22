@@ -24,13 +24,14 @@
  * - a setting inside a block the composition writes, which the export could not
  *   write back unchanged ({@link assertHeldSettingsSurvive}).
  *
- * A webrtc or sftp configuration is not composed into a job folder: the
- * browser edits its settings, `alcove config set` writes the edits into the
- * file ({@link ./settingsChild}), and a run here runs that file in place. Its
+ * No opened configuration is composed into a job folder: the browser edits
+ * its settings, `alcove config set` writes the edits into the file
+ * ({@link ./settingsChild}), and a run here runs that file in place. Its
  * `connection` is not measured, since no run here composes or replaces it. Of
  * a webrtc one, only its coordination server's address, the TURN urls its run
  * relays through ({@link relayTurnUrls}) and its allowed relays are
- * disclosed; of an sftp one, the server fields {@link disclosedServer} names.
+ * disclosed; of an sftp one, the server fields {@link disclosedServer} names;
+ * of a filedrop one, none of its folders.
  *
  * A credential file inside the working folder, or a credential written inline,
  * is a WARNING and not a refusal: the operator owns this mount and the choice
@@ -91,6 +92,7 @@ import {
   signingIdentityPath,
 } from "./signingIdentity";
 import { isPathWithin } from "./pathContainment";
+import { jobRendezvousLegs } from "./jobRendezvous";
 import { resolveWorkdirFile } from "./workdir";
 import { unreadableCredentialFields } from "./credentialReadability";
 
@@ -112,6 +114,7 @@ import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 import type { MountedKeyFileFault } from "./mountedKeyFile";
 import type { RefusedSftpServer } from "@jobContract/jobCreateRefusal";
+import type { RendezvousLeg } from "./jobRendezvous";
 
 /**
  * Upper bound, in bytes, on the configuration file this load will read, applied
@@ -726,14 +729,18 @@ export function signingPathSettings(document: ExchangeSpec): Array<string> {
 }
 
 /**
- * The shared-folder paths a filedrop document states, as the file spells them:
- * the settings a conversion replaces with the console's mounted folders. A run
- * uses the mounted folders whether or not the document is converted; the
- * hand-off of an unconverted document states these as read.
+ * The shared-folder paths a filedrop document composed into a job folder
+ * states, as the file spells them: the settings a conversion replaces with
+ * the console's mounted folders. None for a document run in place, whose run
+ * uses the folders it names.
  */
 export function folderPathSettings(document: ExchangeSpec): Array<string> {
   const { connection } = document;
-  if (connection.channel !== "filedrop") return [];
+  if (
+    connection.channel !== "filedrop" ||
+    !composesOpenedConfiguration(connection.channel)
+  )
+    return [];
   return [
     ...(connection.path !== undefined ? ["connection.path"] : []),
     ...(connection.inboundPath !== undefined
@@ -1189,13 +1196,14 @@ export function inPlaceSigningIdentityFile(
  * names where it signs in `certificate` mode, as the file spells it,
  * whether it names a `key_store`, and the credential fields its sftp server
  * states, from the bytes the CLI child reads, a link followed, with the
- * server's identity ({@link sftpServerIdentity}) where it is an sftp file.
- * Undefined for any other mount -- no file, one the console cannot open, or
- * another channel.
+ * server's identity ({@link sftpServerIdentity}) where it is an sftp file,
+ * and the shared folders it names where it is a filedrop file
+ * ({@link RunSharedFolders}). Undefined for any other mount -- no file, one
+ * the console cannot open, or another channel.
  */
 export function mountedInPlaceConfiguration(
   dataRoot: string,
-  channel: "webrtc" | "sftp",
+  channel: "webrtc" | "sftp" | "filedrop",
 ):
   | {
       source: string;
@@ -1204,6 +1212,7 @@ export function mountedInPlaceConfiguration(
       serverCredentials: Partial<Record<CredentialFileField, string>>;
       serverIdentity?: string;
       server?: RefusedSftpServer;
+      sharedFolders?: RunSharedFolders;
     }
   | undefined {
   let source: string | null;
@@ -1223,6 +1232,7 @@ export function mountedInPlaceConfiguration(
   const server = sftpServerOf(document);
   const serverIdentity =
     server === undefined ? undefined : sftpServerIdentity(server);
+  const sharedFolders = sharedFoldersOf(document);
   return {
     source,
     ...(signing?.mode === "certificate" && signing.identityFile !== undefined
@@ -1232,6 +1242,35 @@ export function mountedInPlaceConfiguration(
     serverCredentials,
     ...(serverIdentity !== undefined ? { serverIdentity } : {}),
     ...(server !== undefined ? { server } : {}),
+    ...(sharedFolders !== undefined ? { sharedFolders } : {}),
+  };
+}
+
+/**
+ * The shared folders a filedrop run reads and writes, each with the leg it
+ * is, and the two of its options the console's pre-run checks read: a file
+ * run in place states them, and the console's own mounts are any other run's.
+ */
+export interface RunSharedFolders {
+  legs: Array<[string, RendezvousLeg]>;
+  retainFiles: boolean;
+  peerId?: string;
+}
+
+/** {@link RunSharedFolders} of a filedrop document, as the file states
+ * them; undefined for any other channel. */
+function sharedFoldersOf(document: ExchangeSpec): RunSharedFolders | undefined {
+  const { connection } = document;
+  if (connection.channel !== "filedrop") return undefined;
+  const legs =
+    connection.path !== undefined
+      ? jobRendezvousLegs(connection.path, undefined)
+      : jobRendezvousLegs(connection.inboundPath, connection.outboundPath);
+  const peerId = connection.options?.peerId;
+  return {
+    legs,
+    retainFiles: connection.options?.retainFiles === true,
+    ...(peerId !== undefined ? { peerId } : {}),
   };
 }
 

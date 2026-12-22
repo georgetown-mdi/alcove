@@ -1980,9 +1980,9 @@ The cells:
 | `linkage_terms.payload.send` (`description`) | carried | carried with a notice | carried with a notice |
 | `linkage_terms.payload.receive` | authored (recorded on accept, on save, or on the first run) | carried with a notice (left out once you choose not to receive the results) | carried with a notice |
 | **[Connection](#connection)** | | | |
-| `connection.channel` | authored | authored (`filedrop`); `sftp` and `webrtc` run the file in place | carried (`webrtc`, and `sftp` imported with its key file); `filedrop`, and `sftp` imported alone, open but are refused at run |
-| `connection.path` (filedrop) | authored | carried with a notice (the run uses the mounted folder; converting replaces it) | not applicable |
-| `connection.inbound_path`, `connection.outbound_path` (filedrop) | authored | carried with a notice (the run uses the mounted folders; converting replaces them) | not applicable |
+| `connection.channel` | authored | authored; an opened file runs in place on its own channel | carried (`webrtc`, and `sftp` imported with its key file); `filedrop`, and `sftp` imported alone, open but are refused at run |
+| `connection.path` (filedrop) | authored | carried (the run uses the folder as written, which the console's container reaches only where it is mounted at that path) | not applicable |
+| `connection.inbound_path`, `connection.outbound_path` (filedrop) | authored | carried (the run uses the folders as written, which the console's container reaches only where each is mounted at that path) | not applicable |
 | `connection.server.host` (sftp) | authored | carried (shown on the review step) | carried |
 | `connection.server.port` (sftp) | authored | carried (shown on the review step) | carried |
 | `connection.server.path` (sftp) | authored | carried (shown on the review step) | carried |
@@ -2029,8 +2029,8 @@ The cells:
 | `authentication.token_max_age_days` | authored (`alcove config set`) | authored | authored |
 | **[Signing](#signing)** | | | |
 | `signing.mode` | authored (`alcove config set`) | authored | carried with a notice (a mode of `none` asks for no receipt and runs; `certificate` runs once imported with its key file and the identity you choose for it; `session-derived` is refused with the key file and does not run) |
-| `signing.identity_file` | authored (`alcove config set`, which warns where a replacement holds another identity) | carried with a notice (a shared-folder file's signed run waits for converting, which replaces it with a location you pick in the console; an `sftp` or `webrtc` file's signed run starts only where it names the console's own identity) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
-| `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set --partner-fingerprint`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run but one of an opened shared-folder file; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
+| `signing.identity_file` | authored (`alcove config set`, which warns where a replacement holds another identity) | carried with a notice (an opened file's signed run starts only where it names the console's own identity) | carried (the browser opens no file it names; imported with its key file, you load the identity yourself or choose one already in the browser; the export names the file this browser offered where the configuration named none) |
+| `signing.partner_fingerprint` | authored (recorded on accept, pinned on first contact, moved by a verified succession, or written by `alcove config set --partner-fingerprint`) | authored (recorded on accept, or pinned on first contact or moved by a verified succession by any run; shown on the receipts card, with no control) | carried (the fingerprint a run checks the partner against, once imported with its key file), and authored where none is set (pinned on first contact) or where a run meets a verified succession (moved, with the replaced one kept) |
 | `signing.partner_predecessor` | authored (written by `alcove exchange` with a pin a verified succession moves) | authored (written with a moved pin by the same runs that write `signing.partner_fingerprint`; held unchanged in the hand-off) | authored (written with a moved pin by a run of the saved exchange; kept by its imports and written back by its export) |
 | **Other top-level settings** | | | |
 | `key_store` | carried | carried with a notice | refused |
@@ -2049,7 +2049,7 @@ The cells:
 A refused cell has one of these reasons:
 
 - **The web application stores no credential and connects with this browser's own settings**, so a connection setting outside the locator the invitation named is refused on import; which settings and why: [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#the-connection-block-credential-free-by-composition).
-- **The console runs an opened `sftp` or `webrtc` file in place**, so its connection block runs as the file states it. It writes a shared-folder run's blocks from its own controls, so a setting inside such a block with no control cannot be written back and the file is refused rather than the setting dropped; which settings: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#what-it-refuses).
+- **The console runs an opened file in place**, so its connection block runs as the file states it. A setting inside another block the console writes from its own controls, with no control of its own, cannot be written back, so the file is refused rather than the setting dropped; which settings: [SERVER_JOB_API.md](spec/SERVER_JOB_API.md#what-it-refuses).
 - **It belongs in the key file.** `authentication.shared_secret` and `authentication.expires` belong in the key file beside the configuration, not in the configuration.
 
 ---

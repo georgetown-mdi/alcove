@@ -519,10 +519,8 @@ export interface JobExchangeIntentBase {
   /** Optional on the wire; the server-job driver's config requires it. */
   side?: JobExchangeSide;
   /**
-   * Whether this run was composed from the configuration opened off the mount:
-   * the run then reads the `.alcove.key` beside it, and the hand-off merges
-   * that document into its template (`buildJobHandoff` in `@jobs/handoff`).
-   * A webrtc or sftp run of it runs the mounted file itself
+   * Whether this run is of the configuration opened off the mount: it runs
+   * the mounted file itself with the `.alcove.key` beside it
    * ({@link runsInPlace}).
    */
   mountedConfigurationOpened?: boolean;
@@ -544,8 +542,9 @@ export interface JobExchangeIntentBase {
   tokenMaxAgeDays?: number;
 }
 
-/** A filedrop exchange intent: no host or credential, and the server chooses
- * the shared folder. */
+/** A filedrop exchange intent: no host or credential. The server chooses the
+ * shared folder, except for a run of the opened configuration, which runs
+ * that file in place over the folders it names ({@link runsInPlace}). */
 export interface JobFiledropExchangeIntent extends JobExchangeIntentBase {
   channel: "filedrop";
 }
@@ -783,10 +782,8 @@ export type JobCreateIntent = JobExchangeIntent | JobZeroSetupIntent;
 
 /**
  * The channels whose opened configuration's own settings the console saves
- * through `alcove config set` (`POST /api/jobs/config`). An opened sftp
- * configuration runs in place ({@link runsInPlace}); an opened filedrop one
- * is composed into the job's own folder
- * ({@link composesOpenedConfiguration}).
+ * through `alcove config set` (`POST /api/jobs/config`). An opened
+ * configuration on either runs in place ({@link runsInPlace}).
  */
 export type JobChannel = Extract<
   JobCreateIntent["channel"],
@@ -809,6 +806,7 @@ export function isJobChannel(channel: string): channel is JobChannel {
 const IN_PLACE_CHANNELS: ReadonlySet<string> = new Set([
   "webrtc",
   "sftp",
+  "filedrop",
 ] satisfies Array<JobCreateIntent["channel"]>);
 
 /**
@@ -817,7 +815,9 @@ const IN_PLACE_CHANNELS: ReadonlySet<string> = new Set([
  * runs there, after the console saves the operator's edits into that file.
  * An allowlist, as {@link isJobChannel} is.
  */
-export function runsInPlace(channel: string): channel is "webrtc" | "sftp" {
+export function runsInPlace(
+  channel: string,
+): channel is "webrtc" | "sftp" | "filedrop" {
   return IN_PLACE_CHANNELS.has(channel);
 }
 

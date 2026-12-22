@@ -105,6 +105,12 @@ function openedIntent(): JobFiledropExchangeIntent {
   return { ...intent, mountedConfigurationOpened: true };
 }
 
+/** Where a run of the opened file, which runs in place, writes its proposal:
+ * beside the working folder's `alcove.yaml`. */
+function proposalPathIn(root: string): string {
+  return path.join(root, TERMS_PROPOSAL_FILE_NAME);
+}
+
 async function settledRun(manager: JobManager, id: string): Promise<JobRecord> {
   const record = manager.getJob(id)!;
   await waitFor(() => record.terminal !== null, {
@@ -125,9 +131,7 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     const id = await manager.createJob(openedIntent());
     const record = await settledRun(manager, id);
     expect(record.termsProposal).toBe("available");
-    expect(
-      fs.existsSync(path.join(record.workdir, TERMS_PROPOSAL_FILE_NAME)),
-    ).toBe(true);
+    expect(fs.existsSync(proposalPathIn(root))).toBe(true);
 
     const before = fs.readFileSync(path.join(root, "alcove.yaml"), "utf8");
     expect(await manager.applyTermsProposal(id)).toEqual({ kind: "applied" });
@@ -229,10 +233,7 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     manager.openMountedConfiguration();
     const id = await manager.createJob(openedIntent());
     const record = await settledRun(manager, id);
-    fs.writeFileSync(
-      path.join(record.workdir, TERMS_PROPOSAL_FILE_NAME),
-      "a second update\n",
-    );
+    fs.writeFileSync(proposalPathIn(root), "a second update\n");
     const before = fs.readFileSync(path.join(root, "alcove.yaml"), "utf8");
     expect(await manager.applyTermsProposal(id)).toEqual({
       kind: "proposal-changed",
@@ -250,8 +251,8 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     const manager = managerFor(root, { STUB_APPLY_STDIN_FILE: answerFile });
     manager.openMountedConfiguration();
     const id = await manager.createJob(openedIntent());
-    const record = await settledRun(manager, id);
-    fs.rmSync(path.join(record.workdir, TERMS_PROPOSAL_FILE_NAME));
+    await settledRun(manager, id);
+    fs.rmSync(proposalPathIn(root));
     const before = fs.readFileSync(path.join(root, "alcove.yaml"), "utf8");
     expect(await manager.applyTermsProposal(id)).toEqual({
       kind: "proposal-changed",
@@ -267,8 +268,8 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     const manager = managerFor(root);
     manager.openMountedConfiguration();
     const id = await manager.createJob(openedIntent());
-    const record = await settledRun(manager, id);
-    const proposalPath = path.join(record.workdir, TERMS_PROPOSAL_FILE_NAME);
+    await settledRun(manager, id);
+    const proposalPath = proposalPathIn(root);
     const elsewhere = path.join(scratchDir("elsewhere"), "proposal");
     fs.copyFileSync(proposalPath, elsewhere);
     fs.rmSync(proposalPath);
@@ -287,32 +288,10 @@ describe("applying the terms proposal a run of the opened configuration stopped 
     const manager = managerFor(root);
     manager.openMountedConfiguration();
     const id = await manager.createJob(openedIntent());
-    const record = await settledRun(manager, id);
-    const proposalPath = path.join(record.workdir, TERMS_PROPOSAL_FILE_NAME);
+    await settledRun(manager, id);
+    const proposalPath = proposalPathIn(root);
     fs.writeFileSync(proposalPath, fs.readFileSync(proposalPath));
     expect(await manager.applyTermsProposal(id)).toEqual({ kind: "applied" });
-  });
-
-  test("refuses where the run's terms are not the mounted configuration's, running nothing", async () => {
-    const root = mountedRoot();
-    const answerFile = path.join(scratchDir("answer"), "stdin");
-    const manager = managerFor(root, { STUB_APPLY_STDIN_FILE: answerFile });
-    manager.openMountedConfiguration();
-    const intent = openedIntent();
-    const id = await manager.createJob({
-      ...intent,
-      linkageTerms: { ...intent.linkageTerms, date: "2026-07-12" },
-    });
-    const record = await settledRun(manager, id);
-    const before = fs.readFileSync(path.join(root, "alcove.yaml"), "utf8");
-    expect(await manager.applyTermsProposal(id)).toEqual({
-      kind: "run-terms-differ",
-    });
-    expect(fs.existsSync(answerFile)).toBe(false);
-    expect(fs.readFileSync(path.join(root, "alcove.yaml"), "utf8")).toBe(
-      before,
-    );
-    expect(record.termsProposal).toBe("available");
   });
 
   test.each([

@@ -16,7 +16,6 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
   getDefaultLinkageTerms,
-  parseExchangeSpec,
   parseSensitiveJson,
   parseSensitiveYaml,
   recordFileStamp,
@@ -182,8 +181,7 @@ function mountedSharedSecret(mount: string): string {
  * the document states, through the manager's own open and the console's own
  * mapping. The linkage terms, metadata, and standardization are the file's,
  * unedited, and the intent reports the configuration as opened and states no
- * secret, which has the run use the key file beside it and its hand-off merge
- * the opened document.
+ * secret, which has the run use the file and the key file beside it in place.
  */
 function intentFromOpen(manager: JobManager): JobFiledropExchangeIntent {
   const response = manager.openMountedConfiguration();
@@ -220,9 +218,9 @@ function mountedDocumentOf(mount: string) {
  * The partnership the console's mount holds: the partner's `alcove invite`,
  * accepted on the command line into the mount -- an alcove.yaml, the key file
  * beside it, and the operator's own input -- with each connection block filled
- * in, as an offline invitation asks. The mounted block names a folder other
- * than the one the console runs over, so a run that read it would not meet
- * the partner.
+ * in, as an offline invitation asks. Both name the shared folder; the console
+ * mounts none of its own, so its run meets the partner only through the
+ * folder the file names.
  */
 async function establishPartnership(): Promise<void> {
   const invite = await startCli({
@@ -252,20 +250,19 @@ async function establishPartnership(): Promise<void> {
   expectCliSucceeded(accept, "accept");
   fillInFileDropConnection({
     configPath: workspace.mountedConfig,
-    dropDir: "/not-the-folder-the-console-runs-over",
+    dropDir: workspace.dropDir,
     pollIntervalMs: POLL_INTERVAL_MS,
     peerTimeoutMs: PEER_TIMEOUT_MS,
   });
 }
 
 /** A console job manager over the workspace's mount, as the console image
- * builds one. */
+ * builds one, with no shared folder of its own. */
 function consoleManager(): JobManager {
   const manager = new JobManager({
     dataRoot: workspace.mount,
     binaryPath: cliEntry,
     jobInputDir: workspace.mount,
-    jobRendezvousDir: workspace.dropDir,
   });
   managers.push(manager);
   return manager;
@@ -277,10 +274,12 @@ describe("a configuration Alcove wrote, opened in the console and run", () => {
     const manager = consoleManager();
 
     const secretBeforeRun = mountedSharedSecret(workspace.mount);
-    const id = await manager.createJob({
-      ...intentFromOpen(manager),
-      tokenMaxAgeDays: 30,
-    });
+    // Start saves the steps' changes into the file first, as the seat does.
+    const intent = intentFromOpen(manager);
+    expect(
+      await manager.saveOpenedConfigurationSettings({ tokenMaxAgeDays: 30 }),
+    ).toEqual({ kind: "saved" });
+    const id = await manager.createJob({ ...intent, tokenMaxAgeDays: 30 });
     const createdAt = Date.now();
     const partner = startCli({
       args: ["exchange", "input.csv", "out/"],
@@ -310,7 +309,7 @@ describe("a configuration Alcove wrote, opened in the console and run", () => {
     ).toBe(true);
     expect(existsSync(path.join(record.workdir, ".alcove.key"))).toBe(false);
 
-    // The max-age policy the console composed is the one the CLI stamped the
+    // The max-age policy the save wrote is the one the CLI stamped the
     // rotated secret with, as a command-line run under the same policy does.
     const { expires } = parseSensitiveJson(
       readFileSync(path.join(workspace.mount, ".alcove.key"), "utf8"),
@@ -324,19 +323,12 @@ describe("a configuration Alcove wrote, opened in the console and run", () => {
       Date.now() + thirtyDaysMs,
     );
 
-    // The hand-off the same run composed is the configuration the operator
-    // takes to cron: the terms the file stated, and the rendezvous folder as a
-    // placeholder rather than the console's own mount.
-    const handoff = manager.getJobHandoff(id);
-    if (handoff?.template.kind !== "config")
-      throw new Error("the run composed no configuration template");
-    const exported = parseExchangeSpec(
-      parseSensitiveYaml(handoff.template.yaml, "exported configuration"),
+    // The run used the file as written, so the hand-off is the working folder
+    // itself, whose file still names the shared folder it ran over.
+    expect(manager.getJobHandoff(id)?.template.kind).toBe("workingFolder");
+    expect(readFileSync(workspace.mountedConfig, "utf8")).toContain(
+      workspace.dropDir,
     );
-    expect(exported.linkageTerms).toEqual(
-      mountedDocumentOf(workspace.mount).linkageTerms,
-    );
-    expect(handoff.template.yaml).not.toContain(workspace.dropDir);
   });
 });
 
@@ -369,8 +361,14 @@ describe("the artifacts one console run leaves in its folder", () => {
       exportCertificate: false,
     });
 
+    const intent = intentFromOpen(manager);
+    expect(
+      await manager.saveOpenedConfigurationSettings({
+        signingMode: "certificate",
+      }),
+    ).toEqual({ kind: "saved" });
     const { record, partner } = await runAgainstPartner(manager, {
-      ...intentFromOpen(manager),
+      ...intent,
       signing: { mode: "certificate" },
     });
     expectRunSucceeded(record);
@@ -547,14 +545,10 @@ function expectRunSucceeded(record: JobRecord): void {
 /**
  * An exchange on the agreed terms, then the partner's change, then the
  * console's next run of the opened configuration: the run the partner's
- * change stops. `editIntent` stands for what the operator changed on the
- * console's pages before starting that run.
+ * change stops.
  */
 async function runRefusedOnPartnerChange(
   manager: JobManager,
-  editIntent: (
-    intent: JobFiledropExchangeIntent,
-  ) => JobFiledropExchangeIntent = (intent) => intent,
 ): Promise<JobRecord> {
   const agreed = await runAgainstPartner(manager, intentFromOpen(manager));
   expectRunSucceeded(agreed.record);
@@ -564,7 +558,7 @@ async function runRefusedOnPartnerChange(
   partnerStartsSendingCounty();
   const { record, partner } = await runAgainstPartner(
     manager,
-    editIntent(intentFromOpen(manager)),
+    intentFromOpen(manager),
   );
   // The partner is refused by this side, which it reports as a partner
   // refusal rather than asking anything.
@@ -594,9 +588,13 @@ function expectTermsChangeRefusal(record: JobRecord): void {
     removed: [],
   });
   expect(record.termsProposal).toBe("available");
-  expect(existsSync(path.join(record.workdir, TERMS_PROPOSAL_FILE_NAME))).toBe(
-    true,
-  );
+  expect(existsSync(proposalPath())).toBe(true);
+}
+
+/** Where a run of the opened file, which runs in place, writes its terms
+ * proposal: beside the mounted `alcove.yaml`. */
+function proposalPath(): string {
+  return path.join(workspace.mount, TERMS_PROPOSAL_FILE_NAME);
 }
 
 /**
@@ -675,34 +673,23 @@ describe("a partner's terms change, met by a console run of the opened configura
       expect(row.county).toBe(COUNTY_BY_CONSOLE_ROW[row.your_row]);
   });
 
-  test("a declined apply or a run whose terms were edited leaves alcove.yaml unchanged", async () => {
+  test("a declined apply leaves alcove.yaml unchanged", async () => {
     await establishPartnership();
     const manager = consoleManager();
-    const refused = await runRefusedOnPartnerChange(manager, (intent) => ({
-      ...intent,
-      linkageTerms: { ...intent.linkageTerms, date: "2026-07-12" },
-    }));
+    const refused = await runRefusedOnPartnerChange(manager);
     expectTermsChangeRefusal(refused);
     const beforeApply = readFileSync(workspace.mountedConfig, "utf8");
 
-    // The run's terms are not the file's, so the change the seat showed is
-    // not the one the file would take on: nothing runs.
-    expect(await applyThroughConsoleRoute(manager, refused.id)).toBe(
-      "run-terms-differ",
-    );
-    expect(readFileSync(workspace.mountedConfig, "utf8")).toBe(beforeApply);
-    expect(refused.termsProposal).toBe("available");
-
-    // The same proposal applied on the command line without
-    // --consent-to-terms and nothing to answer the question: refused, and
-    // the configuration is not changed.
+    // The proposal applied on the command line without --consent-to-terms
+    // and nothing to answer the question: refused, and the configuration is
+    // not changed.
     const refusedApply = await startCli({
       args: [
         "terms",
         "apply",
         `--config-file=${workspace.mountedConfig}`,
         `--key-file=${path.join(workspace.mount, ".alcove.key")}`,
-        `@${path.join(refused.workdir, TERMS_PROPOSAL_FILE_NAME)}`,
+        `@${proposalPath()}`,
       ],
       cwd: workspace.mount,
       timeoutMs: CLI_DEADLINE_MS,

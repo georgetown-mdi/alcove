@@ -1576,9 +1576,13 @@ describe("availableTransports matrix", () => {
           }
   });
 
-  test("an open shared-folder configuration with no folder mounted offers no card", () => {
+  test("an open shared-folder configuration with no folder mounted offers its own card, run over the folders it names", () => {
     const available = availableTransports(true, true, false, false, "filedrop");
-    expect(available.options.every((option) => option.disabled)).toBe(true);
+    expect(
+      available.options
+        .filter((option) => !option.disabled)
+        .map((option) => option.transport),
+    ).toEqual(["filedrop"]);
     expect(available.defaultTransport).toBe("filedrop");
   });
 
@@ -1675,7 +1679,10 @@ describe("transport chooser copy by deployment", () => {
       {},
       "filedrop",
     );
-    expect(filedrop.filedropDescription).toContain("Runs the exchange here");
+    expect(filedrop.filedropDescription).toContain(
+      "Runs the alcove.yaml you opened here",
+    );
+    expect(filedrop.filedropDescription).toContain("connection.path");
     expect(filedrop.sftpDescription).toContain(
       "your alcove.yaml runs over a shared folder",
     );
@@ -1694,7 +1701,9 @@ describe("transport chooser copy by deployment", () => {
     expect(
       transportChooserCopy(true, true, false, false, {}, "filedrop")
         .capabilityNote,
-    ).toBe("No exchange runs in this browser tab.");
+    ).toBe(
+      "This console runs shared-folder exchanges here; no exchange runs in this browser tab.",
+    );
   });
 
   test("a console build without a rendezvous mount names JOB_RENDEZVOUS_DIR", () => {

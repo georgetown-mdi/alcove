@@ -205,7 +205,7 @@ describe("what the load discloses", () => {
     });
   });
 
-  test("the signing paths a filedrop file states are named, never sent", () => {
+  test("a filedrop file, run in place, names no path to convert and sends none", () => {
     const response = loadDocument({
       connection: { channel: "filedrop", path: "/srv/partner-drop" },
       linkage_terms: snakeizeKeys(terms()),
@@ -214,9 +214,10 @@ describe("what the load discloses", () => {
         identity_file: "/home/operator/.alcove/identity.json",
       },
     });
-    expect(response.signingPathSettings).toEqual(["signing.identity_file"]);
-    expect(response.folderPathSettings).toEqual(["connection.path"]);
+    expect(response.signingPathSettings).toEqual([]);
+    expect(response.folderPathSettings).toEqual([]);
     expect(JSON.stringify(response)).not.toContain("/home/operator");
+    expect(JSON.stringify(response)).not.toContain("/srv/partner-drop");
   });
 
   test("an sftp file, run in place, names no signing path to convert", () => {
@@ -392,7 +393,7 @@ describe("a mounted file the load cannot open", () => {
 });
 
 describe("the shared-folder paths a filedrop file states", () => {
-  test("are named for the conversion, never sent", () => {
+  test("are offered for no conversion, and never sent", () => {
     const response = loadDocument({
       connection: {
         channel: "filedrop",
@@ -406,10 +407,7 @@ describe("the shared-folder paths a filedrop file states", () => {
       },
       linkage_terms: snakeizeKeys(terms()),
     });
-    expect(response.folderPathSettings).toEqual([
-      "connection.inbound_path",
-      "connection.outbound_path",
-    ]);
+    expect(response.folderPathSettings).toEqual([]);
     expect(JSON.stringify(response)).not.toContain("/srv/partner");
   });
 });

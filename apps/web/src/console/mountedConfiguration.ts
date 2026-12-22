@@ -26,7 +26,6 @@ import type {
   ReceiptsPartnerFingerprint,
   ReceiptsSigningMode,
 } from "@psi/receiptsModel";
-import type { JobChannel } from "@jobContract/intentSchemas";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { RefusedSftpServer } from "@jobContract/jobCreateRefusal";
 import type { WebRTCEndpoint } from "@alcove/core";
@@ -49,15 +48,10 @@ import type { WebRTCEndpoint } from "@alcove/core";
  * exactly as the file did (docs/spec/EXCHANGE_FILE.md, "The record that must
  * survive"). Having no control, each one is named in the carry-through notice.
  *
- * A webrtc or sftp configuration runs in place: the run saves the steps into
- * its file and runs that file with the key file beside it, as `alcove
- * exchange` does in the working folder, with the connection the file names.
+ * An opened configuration runs in place: the run saves the steps into its
+ * file and runs that file with the key file beside it, as `alcove exchange`
+ * does in the working folder, with the connection the file names.
  */
-
-/** A conducted channel this console can be left with nothing to run over: a
- * shared folder needs its own mount, while SFTP is always offered, since
- * the operator authors its connection in the console. */
-type UnofferedChannel = Extract<JobChannel, "filedrop">;
 
 /** What the load control shows. */
 export type MountedConfigurationState =
@@ -71,12 +65,10 @@ export type MountedConfigurationState =
   | { status: "unavailable" }
   /** The configuration is open, and these are the notices beside it.
    * `channel` is the channel the file states, the only one the review step
-   * offers while it is open. `transportUnavailable` is that channel where this
-   * console has nothing to run it over, so the transport stays where the
-   * review step had it; `notApplied` names the settings the operator's own input file could
+   * offers while it is open. `notApplied` names the settings the operator's own input file could
    * not supply and `notCovered` the settings whose own column set does not
    * reach every column that file has, both settled once the held terms reach
-   * it. `runsInPlace` is a webrtc or sftp file the console runs in place
+   * it. `runsInPlace` is a file the console runs in place
    * ({@link OPENED_EXCHANGE_RUNS_IN_PLACE}), `sftpServer` the SFTP server an
    * sftp one names, `signalingServer` the
    * coordination server address a webrtc one names, `relayTurnUrls` the TURN urls
@@ -125,7 +117,6 @@ export type MountedConfigurationState =
       allowedRelays?: Array<string>;
       relayCredentialMinted?: true;
       inPlaceSigningIdentity?: InPlaceSigningIdentity;
-      transportUnavailable?: UnofferedChannel;
       notApplied?: Array<string>;
       notCovered?: Array<string>;
       partnerFingerprint?: string;
@@ -303,9 +294,9 @@ export const OPENED_SIGNALING_SERVER_UNREADABLE = {
     "configuration again.",
 };
 
-/** What Start says when a run of an opened sftp file finds no settings it can
- * save into the file first, which the run waits for. */
-export const OPENED_SFTP_SETTINGS_UNREADY = {
+/** What Start says when a run of an opened sftp or filedrop file finds no
+ * settings it can save into the file first, which the run waits for. */
+export const OPENED_SETTINGS_UNREADY = {
   title: "The console did not run your alcove.yaml",
   message:
     "The console could not save these steps' settings into your " +
@@ -417,8 +408,8 @@ export function openedPartnerFingerprint(
 
 /** Whether a run of this exchange saves a partner fingerprint it accepts at
  * first contact in the working folder's `alcove.yaml`. It does not for a run of
- * an opened filedrop file, which the console composes into the run's own
- * folder; every other run is of the working folder's own file. */
+ * an opened file the console does not run in place; every other run is of the
+ * working folder's own file. */
 export function savesFirstContactFingerprint(
   state: MountedConfigurationState,
 ): boolean {
@@ -1061,18 +1052,6 @@ const RECORDS_WITH_NO_CONTROL: ReadonlyArray<
   [keyof LoadedAuthoringState["records"], string]
 > = [["expectedPartnerDeduplicate", "expected_partner_deduplicate"]];
 
-/** What the operator is told about a configuration whose channel this console
- * has nothing to run it over: the review step keeps the transport it already
- * had, and the notice names what would make the file's own channel runnable
- * here. */
-const TRANSPORT_UNAVAILABLE_NOTICE: Record<UnofferedChannel, string> = {
-  filedrop:
-    "This configuration runs over a shared folder, and this console has " +
-    "none mounted. Mount one and set JOB_RENDEZVOUS_DIR to run it here. To " +
-    `exchange over another channel, choose ${CLOSE_CONFIGURATION_LABEL} ` +
-    "and set up a new exchange.",
-};
-
 /** A list of setting names as a sentence fragment, in the file's own spelling. */
 function nameList(fields: ReadonlyArray<string>): string {
   return fields.join(", ");
@@ -1271,9 +1250,9 @@ export function mountedConfigurationOfferable(
 
 /** What an opened configuration puts beside the control, in two groups. */
 export interface MountedConfigurationNotices {
-  /** What the operator acts on: a channel this console has nothing to run
-   * over, a credential naming a file the console wrote, one kept in the
-   * working folder or written in alcove.yaml, and the relay enrollment step. */
+  /** What the operator acts on: a credential naming a file the console
+   * wrote, one kept in the working folder or written in alcove.yaml, a relay
+   * url the open left out, and the relay enrollment step. */
   warnings: Array<string>;
   /** What the steps below keep or hold back from the file: settings with no
    * control, settings the input cannot supply, and columns the file omits. */
@@ -1292,9 +1271,6 @@ export function mountedConfigurationNotices(
     notices.filter((notice): notice is string => notice !== undefined);
   return {
     warnings: present([
-      state.transportUnavailable === undefined
-        ? undefined
-        : TRANSPORT_UNAVAILABLE_NOTICE[state.transportUnavailable],
       consoleOwnedCredentialNotice(state.consoleOwnedCredentials ?? []),
       credentialWarningNotice(state.warnings),
       inlineCredentialNotice(state.inlineCredentials ?? []),
@@ -1310,18 +1286,6 @@ export function mountedConfigurationNotices(
       columnsNotCoveredNotice(state.notCovered ?? []),
     ]),
   };
-}
-
-/** The opened state with the channel this console cannot run named on it, so
- * the notice stands beside the control that opened the configuration. Any other
- * state is returned unchanged: a load that does not proceed selects no
- * transport and so withholds none. */
-export function withUnavailableTransport(
-  state: MountedConfigurationState,
-  channel: UnofferedChannel,
-): MountedConfigurationState {
-  if (state.status !== "opened") return state;
-  return { ...state, transportUnavailable: channel };
 }
 
 /** The opened state with the settings the operator's input file could not

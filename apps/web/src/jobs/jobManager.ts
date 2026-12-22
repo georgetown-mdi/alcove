@@ -252,6 +252,7 @@ import type {
 import type {
   LoadedConfigurationResponse,
   OpenedMountedConfiguration,
+  RunSharedFolders,
 } from "./configLoad";
 import type { RelayCheckOffer, RelayCheckResult } from "./relayCheck";
 import type { AcceptedConnection } from "./intentConfig";
@@ -1187,16 +1188,19 @@ export type PartnerCertificateTrustResult = {
  * `deleted` flag makes the surface 404 immediately on DELETE while the slot stays
  * occupied until the child's exit is observed (see {@link JobManager.maybeFreeSlot}).
  *
- * `channel` is the occupying run's transport, held in both phases because a
- * filedrop run makes the rendezvous mount an exchange's own working folder for
- * its duration, which bears on what else may be written there
- * ({@link JobManager.resolveSigningFingerprint}).
+ * `channel` is the occupying run's transport, and `sharedFolders` the folders
+ * a filedrop run syncs, held in both phases because a filedrop run makes those
+ * folders an exchange's own working folders for its duration, which bears on
+ * what else may be written there ({@link JobManager.resolveSigningFingerprint}).
  */
 type ExchangeSlot = {
   channel: JobCreateIntent["channel"];
   /** Whether the run's configuration is the working folder's `alcove.yaml`
    * ({@link JobRecord.runsInWorkingFolder}). */
   runsInWorkingFolder: boolean;
+  /** The shared folders a filedrop run reads and writes ({@link RunSharedFolders});
+   * empty on any other channel. */
+  sharedFolders: ReadonlyArray<string>;
 } & (
   | { phase: "starting"; id: string }
   | { phase: "active"; record: JobRecord; deleted: boolean }
@@ -1504,13 +1508,14 @@ export class JobManager {
       {};
     let inPlaceServerIdentity: string | undefined;
     let inPlaceServer: RefusedSftpServer | undefined;
-    // A run of an opened webrtc or sftp configuration runs the working
-    // folder's own files in place, over the server the file names, so it
-    // reads neither the console's server or connection nor a pair of the
-    // console's: it is refused unless that file is still one it runs.
+    let inPlaceSharedFolders: RunSharedFolders | undefined;
+    // A run of an opened configuration runs the working folder's own files in
+    // place, over the server or shared folders the file names, so it reads
+    // neither the console's server, connection or shared folders nor a pair
+    // of the console's: it is refused unless that file is still one it runs.
     if (
       intent.mode !== "zeroSetup" &&
-      (intent.channel === "webrtc" || intent.channel === "sftp") &&
+      runsInPlace(intent.channel) &&
       intent.mountedConfigurationOpened === true
     ) {
       const mounted = mountedInPlaceConfiguration(
@@ -1525,6 +1530,7 @@ export class JobManager {
       inPlaceServerCredentials = mounted.serverCredentials;
       inPlaceServerIdentity = mounted.serverIdentity;
       inPlaceServer = mounted.server;
+      inPlaceSharedFolders = mounted.sharedFolders;
     } else if (isAcceptanceIntent(intent)) {
       // `alcove accept` writes the acceptance's pair, or takes the invitation
       // into the files already in the working folder; a retry, or an
@@ -1599,7 +1605,9 @@ export class JobManager {
       runCredentials = serverEntry;
       credentialPasted = this.authoredMaterializedCredentialPath !== undefined;
     }
-    if (intent.channel === "filedrop") {
+    // A filedrop run in place uses the folders its file names, as written,
+    // whatever this console mounted; the CLI refuses a folder it cannot use.
+    if (intent.channel === "filedrop" && inPlace === undefined) {
       if (
         this.jobRendezvousDir === undefined ||
         this.jobRendezvousProblem !== undefined
@@ -1667,13 +1675,27 @@ export class JobManager {
       !namesSigningIdentity(inPlaceIdentityFile, identityPath, this.dataRoot)
     )
       throw new MountedSigningIdentityMismatchError();
+    // The folders this run syncs: a file run in place names its own.
+    const sharedFolders: RunSharedFolders | undefined =
+      intent.channel !== "filedrop"
+        ? undefined
+        : inPlace !== undefined
+          ? inPlaceSharedFolders
+          : {
+              legs: this.rendezvousLegs(),
+              retainFiles: intent.options?.retainFiles === true,
+              ...(intent.options?.peerId !== undefined
+                ? { peerId: intent.options.peerId }
+                : {}),
+            };
+    const sharedFolderPaths = (sharedFolders?.legs ?? []).map(([dir]) => dir);
     // Refused rather than warned: the run would copy this party's long-lived
     // private key to the partner, and no wording recovers a disclosed key.
     // After the busy check, so a create posted to recover a lost attachment on
     // an occupied console meets the rejection that re-attaches it.
     if (
       intent.channel === "filedrop" &&
-      this.runWouldPublishSigningIdentity(identityPath)
+      this.runWouldPublishSigningIdentity(identityPath, sharedFolderPaths)
     )
       throw new JobSigningIdentityExposedError();
     // A run over a minted pair is not checked: the mint checked the credential
@@ -1698,6 +1720,7 @@ export class JobManager {
         inPlace !== undefined ||
         pairToRunOver !== undefined ||
         isAcceptanceIntent(intent),
+      sharedFolders: sharedFolderPaths,
     };
 
     let workdir: string | null = null;
@@ -1767,6 +1790,7 @@ export class JobManager {
         namesKeyStore,
         opened,
         workingFolderPair,
+        sharedFolders,
       );
       if (workingFolderPair !== undefined) {
         this.holdPair(workingFolderPair);
@@ -1845,10 +1869,12 @@ export class JobManager {
 
   /**
    * Whether a filedrop run would publish this party's signing identity: an
-   * identity file is at one of the paths below, and a rendezvous leg IS or HOLDS
-   * the directory it sits in ({@link signingIdentityDirectory}) -- the layout in
-   * which a key there is a key the partner reads. A leg mounted INSIDE that
-   * directory and a leg beside it both hold nothing of it.
+   * identity file is at one of the paths below, and one of the run's shared
+   * folders (`sharedFolders`: the console's mounts, or the folders a file run
+   * in place names) IS or HOLDS the directory it sits in
+   * ({@link signingIdentityDirectory}) -- the layout in which a key there is a
+   * key the partner reads. A folder INSIDE that directory and a folder beside
+   * it both hold nothing of it.
    *
    * Two paths are read, not one: the identity this run loads (`identityPath`),
    * and the console's default in the data root, which a run that configured a
@@ -1870,32 +1896,22 @@ export class JobManager {
    * chain -- counts as no hold: a refusal is owed a positive finding, and the
    * console says what it cannot see beside the signing control instead.
    */
-  private runWouldPublishSigningIdentity(identityPath: string): boolean {
+  private runWouldPublishSigningIdentity(
+    identityPath: string,
+    sharedFolders: ReadonlyArray<string>,
+  ): boolean {
     return [identityPath, signingIdentityPath(this.dataRoot)].some(
       (candidate) =>
         signingIdentityExists(candidate) &&
-        this.rendezvousHoldsIdentityDirectory(candidate),
+        sharedFoldersHoldIdentityDirectory(sharedFolders, candidate),
     );
-  }
-
-  /**
-   * Whether a rendezvous leg IS or HOLDS the directory the given signing identity
-   * sits in, positively established. An unestablished hold is false: a refusal is
-   * owed a positive finding.
-   */
-  private rendezvousHoldsIdentityDirectory(identityPath: string): boolean {
-    const verdict = rendezvousHoldsDirectory(
-      this.rendezvousLegs().map(([dir]) => dir),
-      signingIdentityDirectory(identityPath),
-    );
-    return verdict.holds && !verdict.uncertain;
   }
 
   /**
    * Whether creating the identity now would write the private key into a folder
    * a live filedrop exchange is syncing to the partner: the slot holds a filedrop
-   * run, no identity file is there yet, and a leg holds the directory one would
-   * be created in.
+   * run, no identity file is there yet, and one of that run's shared folders
+   * holds the directory one would be created in.
    *
    * Asked of the path the create would land at, which is the console's default
    * in the data root: a configured location is read and never created
@@ -1913,7 +1929,7 @@ export class JobManager {
     return (
       this.slot?.channel === "filedrop" &&
       !signingIdentityExists(identityPath) &&
-      this.rendezvousHoldsIdentityDirectory(identityPath)
+      sharedFoldersHoldIdentityDirectory(this.slot.sharedFolders, identityPath)
     );
   }
 
@@ -3355,15 +3371,16 @@ export class JobManager {
     namesKeyStore: boolean,
     opened: OpenedMountedConfiguration | undefined,
     workingFolderPair: WorkingFolderPair | undefined,
+    sharedFolders: RunSharedFolders | undefined,
   ): Promise<string> {
     // Exchange composes a config document into the workdir, and a key file
     // beside it unless the run uses the one beside the opened configuration;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
-    // own artifacts. A webrtc run, a run of an opened sftp file, an
-    // acceptance, and an inviter's run over its minted pair write neither
-    // there: each runs on the working folder's pair, the console's or the one
-    // the operator opened.
+    // own artifacts. A webrtc run, a run of an opened file, an acceptance,
+    // and an inviter's run over its minted pair write neither there: each
+    // runs on the working folder's pair, the console's or the one the
+    // operator opened.
     const runsFileInPlace =
       intent.mode !== "zeroSetup" &&
       intent.mountedConfigurationOpened === true &&
@@ -3433,7 +3450,10 @@ export class JobManager {
     const handoff = composedFromIntent(() =>
       buildJobHandoff(intent, serverEntry, {
         credentialPasted: credential.pasted,
-        filedropSplit: this.jobRendezvousOutboundDir !== undefined,
+        filedropSplit:
+          runsFileInPlace && sharedFolders !== undefined
+            ? sharedFolders.legs.some(([, leg]) => leg === "inbound")
+            : this.jobRendezvousOutboundDir !== undefined,
         ...(runsInWorkingFolder
           ? {
               workingFolder: {
@@ -3493,6 +3513,7 @@ export class JobManager {
       deleted: false,
       channel: intent.channel,
       runsInWorkingFolder,
+      sharedFolders: (sharedFolders?.legs ?? []).map(([dir]) => dir),
     };
 
     // One value for the preflight's recovery copy and for what the child is told
@@ -3509,11 +3530,12 @@ export class JobManager {
         ),
       );
 
-    // Each leg preflights independently and names itself, so a split console's
-    // two mounts raise their own notices rather than one set the operator cannot
-    // attribute to a folder.
-    if (intent.channel === "filedrop" && this.jobRendezvousDir !== undefined)
-      for (const [dir, leg] of this.rendezvousLegs())
+    // Each leg preflights independently and names itself, so a split pair's
+    // two folders raise their own notices rather than one set the operator
+    // cannot attribute to a folder. A file run in place is checked over the
+    // folders and options it names.
+    if (sharedFolders !== undefined)
+      for (const [dir, leg] of sharedFolders.legs)
         for (const message of rendezvousStartupWarnings(
           dir,
           leg,
@@ -3521,8 +3543,8 @@ export class JobManager {
           this.dataRoot,
           workdir,
           sweepExchangeFiles,
-          intent.options?.retainFiles === true,
-          intent.options?.peerId,
+          sharedFolders.retainFiles,
+          sharedFolders.peerId,
         ))
           this.appendEvent(
             record,
@@ -4996,6 +5018,22 @@ function rawChainLinks(error: Error): Array<string> {
     link = (link as { cause?: unknown }).cause;
   }
   return links;
+}
+
+/**
+ * Whether one of `sharedFolders` IS or HOLDS the directory the given signing
+ * identity sits in, positively established. An unestablished hold is false: a
+ * refusal is owed a positive finding.
+ */
+function sharedFoldersHoldIdentityDirectory(
+  sharedFolders: ReadonlyArray<string>,
+  identityPath: string,
+): boolean {
+  const verdict = rendezvousHoldsDirectory(
+    sharedFolders,
+    signingIdentityDirectory(identityPath),
+  );
+  return verdict.holds && !verdict.uncertain;
 }
 
 /**

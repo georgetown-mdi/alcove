@@ -34,6 +34,7 @@ import {
 import { browserSigningProblem } from "@psi/browserSigning";
 import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
+import { runsInPlace } from "@jobContract/intentSchemas";
 
 import {
   CONFIGURATION_TERMS_NOT_SAVED,
@@ -411,7 +412,7 @@ export function ReviewCreateSection({
     openedChannel,
   );
   const openedRunsInPlace =
-    openedChannel === "webrtc" || openedChannel === "sftp";
+    openedChannel !== undefined && runsInPlace(openedChannel);
   // An opened configuration makes no invitation, whether this step runs it or
   // withholds the run, so the step offers no invitation duration.
   const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
@@ -473,6 +474,10 @@ export function ReviewCreateSection({
     openedChannel === "sftp" && transport === "sftp" && !sftpDisabled
       ? openedSftpServer
       : undefined;
+  // A run of an opened filedrop configuration uses the folders its file
+  // names, not the ones mounted on this console.
+  const runsOpenedSharedFolders =
+    openedChannel === "filedrop" && transport === "filedrop";
   const coordinationServerUnset =
     transport !== "webrtc" || webrtcDisabled
       ? undefined
@@ -555,15 +560,18 @@ export function ReviewCreateSection({
   // required: hold the create here, where both are known, rather than minting a
   // partner-facing accept kit for a rendezvous the run would then refuse. Read
   // only where this console conducts the run, since the file-handling choices
-  // reach no other transport's run.
-  const splitDirectoryProblem = !fileSyncRun
-    ? undefined
-    : transport === "sftp"
-      ? splitDirectoryRetainProblem(
-          shownSftpServer ?? sftpConnection,
-          exchangeFiles.retainFiles,
-        )
-      : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
+  // reach no other transport's run. An opened filedrop file's own folder pair
+  // is the file's, which `alcove config set` refuses to leave without retain
+  // mode.
+  const splitDirectoryProblem =
+    !fileSyncRun || runsOpenedSharedFolders
+      ? undefined
+      : transport === "sftp"
+        ? splitDirectoryRetainProblem(
+            shownSftpServer ?? sftpConnection,
+            exchangeFiles.retainFiles,
+          )
+        : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
   // A create that begins a live run cannot succeed with no network: this browser
   // listens for the partner from the mint onward, and a console server-job run
   // dials from the console. A save-a-file create connects to nothing -- it
@@ -805,12 +813,14 @@ export function ReviewCreateSection({
               label={filedropLabel}
               description={filedropDescription}
             />
-            {transport === "filedrop" && consoleRun && (
-              <SharedFolderExposureNotice
-                rendezvous={rendezvous}
-                mintsInvitation
-              />
-            )}
+            {transport === "filedrop" &&
+              consoleRun &&
+              !runsOpenedSharedFolders && (
+                <SharedFolderExposureNotice
+                  rendezvous={rendezvous}
+                  mintsInvitation
+                />
+              )}
           </div>
           {webrtcOffered && (
             <div

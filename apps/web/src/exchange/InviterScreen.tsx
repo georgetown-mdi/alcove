@@ -164,7 +164,7 @@ import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 import {
   CONFIGURATION_SAVE_BUSY,
   CONFIGURATION_SAVE_UNAVAILABLE,
-  OPENED_SFTP_SETTINGS_UNREADY,
+  OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
   configurationRewritten,
@@ -749,8 +749,8 @@ export function InviterScreen() {
   // The hand-back the steps hold now, where the opened configuration is a
   // webrtc one, which the console saves before it runs it in place, or saves
   // back where its run is withheld: what a save sends, and what a written
-  // save is compared against to say whether it still holds. An sftp one is
-  // saved through its own settings instead.
+  // save is compared against to say whether it still holds. An sftp or
+  // filedrop one is saved through its own settings instead.
   const saveBackOffered = runWithheldReason(mountedConfiguration) !== undefined;
   const openedRunsInPlace = opensInPlace(mountedConfiguration);
   const handsBackInPlace =
@@ -1203,12 +1203,10 @@ export function InviterScreen() {
     await readMountedConfiguration();
   }
   // An opened sftp or filedrop configuration's own Save writes the steps' own
-  // settings into the file. Starting a run of an sftp one, which runs the
-  // file in place, saves them first, terms included where they changed; a
-  // filedrop one runs from a copy in the job's folder, so starting it saves
-  // nothing, and its changed terms are written only by the edited-terms
-  // warning's action. A save waits for terms the review step can build, which
-  // the two choices narrowed to the terms are read against.
+  // settings into the file. Starting a run of one, which runs the file in
+  // place, saves them first, terms included where they changed. A save waits
+  // for terms the review step can build, which the two choices narrowed to
+  // the terms are read against.
   const settingsTerms =
     editor === undefined ? undefined : reviewValidation(editor).terms;
   const stepsOwnChoices =
@@ -2169,12 +2167,13 @@ export function InviterScreen() {
       }
       if (saved.unchanged !== true) await rereadMountedConfiguration();
     } else if (
-      transport === "sftp" &&
+      (transport === "sftp" || transport === "filedrop") &&
       continuesOpenedExchange &&
       openedRunsInPlace
     ) {
-      // An sftp one runs its file in place too, over the server the file
-      // names, so its own settings are saved into it first the same way.
+      // An sftp or filedrop one runs its file in place too, over the server
+      // or shared folders the file names, so its own settings are saved into
+      // it first the same way.
       dispatch({ type: "mint-started" });
       const written = await writeOwnSettings({ savesTerms: true });
       if (written === undefined || written.save.status !== "saved") {
@@ -2182,7 +2181,7 @@ export function InviterScreen() {
           dispatch({
             type: "mint-failed",
             alert: {
-              ...OPENED_SFTP_SETTINGS_UNREADY,
+              ...OPENED_SETTINGS_UNREADY,
               reopensConfiguration: true,
             },
           });
@@ -3327,7 +3326,7 @@ export function InviterScreen() {
               runsInWorkingFolder={
                 continuesOpenedExchange &&
                 openedRunsInPlace &&
-                (transport === "webrtc" || transport === "sftp")
+                transport !== "browser"
               }
               relayCheckOffered={
                 chosenRunMode === "server-job" &&

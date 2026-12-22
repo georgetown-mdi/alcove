@@ -158,11 +158,9 @@ async function establishPartnership(): Promise<void> {
   });
 }
 
-/** The console's run of the configuration it opened, converted to the
- * console's own paths so the hand-off states placeholders. */
-function convertedIntentFromOpen(
-  manager: JobManager,
-): JobFiledropExchangeIntent {
+/** The console's run of the configuration it opened, which runs that file in
+ * place over the shared folder it names. */
+function intentFromOpen(manager: JobManager): JobFiledropExchangeIntent {
   const response = manager.openMountedConfiguration();
   if (response.document === undefined)
     throw new Error("the mount holds no configuration to open");
@@ -174,7 +172,6 @@ function convertedIntentFromOpen(
     linkageTerms: loaded.linkageTerms,
     inputFile: { name: CONSOLE_INPUT_NAME },
     mountedConfigurationOpened: true,
-    mountedConfigurationConverted: true,
     ...(loaded.metadata !== undefined ? { metadata: loaded.metadata } : {}),
     ...(loaded.standardization !== undefined
       ? { standardization: loaded.standardization }
@@ -214,10 +211,9 @@ describe("the console's recurring-run hand-off, run as given", () => {
       dataRoot: workspace.mount,
       binaryPath: cliEntry,
       jobInputDir: workspace.mount,
-      jobRendezvousDir: workspace.dropDir,
     });
     managers.push(manager);
-    const id = await manager.createJob(convertedIntentFromOpen(manager));
+    const id = await manager.createJob(intentFromOpen(manager));
     const partnerFirst = startCli({
       args: ["exchange", "input.csv", "out/"],
       cwd: workspace.partnerDir,
@@ -227,20 +223,20 @@ describe("the console's recurring-run hand-off, run as given", () => {
     expectCliSucceeded(await partnerFirst, "exchange");
 
     const handoff = manager.getJobHandoff(id);
-    if (handoff?.template.kind !== "config")
-      throw new Error("the run composed no configuration template");
+    if (handoff?.template.kind !== "workingFolder")
+      throw new Error(
+        "the run of the opened file handed off no working folder",
+      );
     expect(handoff.bindPaths).toEqual([
       { path: HANDOFF_SHARED_DIRECTORY_PLACEHOLDER, readOnly: false },
     ]);
 
-    // The operator's part: save alcove.yaml with the shared folder set, copy
-    // the key file the run rotated, and put the input in the folder.
-    writeFileSync(
+    // The operator's part: copy the working folder's alcove.yaml, which names
+    // the shared folder as written, and the key file the run rotated, and put
+    // the input in the folder.
+    copyFileSync(
+      path.join(workspace.mount, "alcove.yaml"),
       path.join(workspace.scheduleDir, "alcove.yaml"),
-      handoff.template.yaml.replaceAll(
-        HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
-        workspace.dropDir,
-      ),
     );
     copyFileSync(
       path.join(workspace.mount, ".alcove.key"),

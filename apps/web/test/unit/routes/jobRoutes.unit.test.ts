@@ -3090,6 +3090,13 @@ describe("POST /api/jobs and the key file beside the opened configuration", () =
     async (_label, keyFile, reason) => {
       const root = enableJobApi();
       fs.mkdirSync(root, { recursive: true });
+      fs.writeFileSync(
+        path.join(root, JOB_FILE_NAMES.config),
+        stringifyYaml({
+          connection: { channel: "filedrop", path: "/srv/exchange" },
+          linkage_terms: snakeizeKeys(getDefaultLinkageTerms("County Health")),
+        }),
+      );
       if (keyFile !== undefined)
         fs.writeFileSync(path.join(root, ".alcove.key"), keyFile);
       const response = (await handlersOf(CreateRoute).POST({

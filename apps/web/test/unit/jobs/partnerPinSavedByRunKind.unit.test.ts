@@ -43,8 +43,7 @@ import type { JobRecord } from "@jobs/jobManager";
 // the working folder's alcove.yaml, measured per run kind: the stub CLI writes
 // the adopted value into the configuration it was started with, as the real
 // CLI does, and the test reads the working folder's file and the notice the
-// console relays. A run over the working folder's own configuration saves it;
-// a run composed into its own folder does not.
+// console relays. A run over the working folder's own configuration saves it.
 
 const ADOPTED_FINGERPRINT = "E".repeat(42) + "A";
 
@@ -271,19 +270,13 @@ const RUN_KINDS: Array<RunKind> = [
   },
   {
     kind: "a run of an opened shared-folder alcove.yaml",
-    saved: false,
+    saved: true,
     async run() {
       const dataRoot = mountedFolder({
         channel: "filedrop",
-        path: "/srv/exchange",
+        path: scratchDir("shared-folder"),
       });
-      const manager = managerOver(
-        dataRoot,
-        {},
-        {
-          jobRendezvousDir: scratchDir("rendezvous"),
-        },
-      );
+      const manager = managerOver(dataRoot, {});
       manager.openMountedConfiguration();
       const record = await finished(manager, openedIntent(validIntent()));
       return { dataRoot, record };
