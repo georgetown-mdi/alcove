@@ -98,10 +98,12 @@ export function createPsiEngine(
 // memory the process has, before posting the frame to the worker.
 class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
   readonly #checkFrame: InboundFrameMemoryCheck;
+  readonly #mode: PsiEngineMode;
 
-  constructor(handle: PsiWorkerHandle, checkFrame: InboundFrameMemoryCheck) {
+  constructor(handle: PsiWorkerHandle, { check, mode }: PsiFrameMemoryGuard) {
     super(handle);
-    this.#checkFrame = checkFrame;
+    this.#checkFrame = check;
+    this.#mode = mode;
   }
 
   #checked<T>(
@@ -125,7 +127,12 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
   ): Promise<T> {
     return this.#checked(
       bytes.byteLength,
-      psiFrameHandlingBytes(bytes.byteLength, use, handOff?.transfer === true),
+      psiFrameHandlingBytes(
+        bytes.byteLength,
+        use,
+        handOff?.transfer === true,
+        this.#mode,
+      ),
       run,
     );
   }
@@ -151,7 +158,7 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
   }
 
   override receiveServerSetup(setupBytes: Uint8Array): Promise<void> {
-    return this.#checkedFrame(setupBytes, "stream", () =>
+    return this.#checkedFrame(setupBytes, "setup", () =>
       super.receiveServerSetup(setupBytes),
     );
   }
@@ -162,7 +169,7 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
   ): Promise<void> {
     return this.#checkedFrame(
       piece,
-      "stream",
+      "setup",
       () => super.receiveServerSetupPiece(piece, handOff),
       handOff,
     );
@@ -174,7 +181,7 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
   ): Promise<[Array<number>, Array<number>]> {
     return this.#checkedFrame(
       responseBytes,
-      "stream",
+      "response",
       () => super.computeAssociationTable(responseBytes, handOff),
       handOff,
     );
@@ -192,7 +199,7 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
   }
 
   override matchPermutedRound(responseBytes: Uint8Array): Promise<void> {
-    return this.#checkedFrame(responseBytes, "stream", () =>
+    return this.#checkedFrame(responseBytes, "response", () =>
       super.matchPermutedRound(responseBytes),
     );
   }
@@ -339,25 +346,31 @@ function spawnWorkerPsiEngine(
   // at the end, so a ref'd worker handle never outlives the exchange.
   return trackWorkerPsiEngine(
     startPsiWorkerThread(entry, init, sizing.heapBytes),
-    sizing.frameMemoryCheck,
+    sizing.frameMemoryCheck && { check: sizing.frameMemoryCheck, mode },
   );
+}
+
+/** What a worker engine weighs each partner frame with, and the mode it runs in. */
+interface PsiFrameMemoryGuard {
+  check: InboundFrameMemoryCheck;
+  mode: PsiEngineMode;
 }
 
 /**
  * Wrap `worker` as a {@link WorkerPsiEngine} that
  * {@link stopPsiWorkersBeforeExit} waits for until the worker exits, and that
- * weighs each partner frame with `frameMemoryCheck` when one is given.
+ * weighs each partner frame with `frameMemory` when one is given.
  * @internal
  */
 export function trackWorkerPsiEngine(
   worker: TrackedWorkerThreadLike,
-  frameMemoryCheck?: InboundFrameMemoryCheck,
+  frameMemory?: PsiFrameMemoryGuard,
 ): WorkerPsiEngine {
   const handle = createWorkerThreadHandle(worker);
   const engine =
-    frameMemoryCheck === undefined
+    frameMemory === undefined
       ? new WorkerPsiEngine(handle)
-      : new MemoryCheckedWorkerPsiEngine(handle, frameMemoryCheck);
+      : new MemoryCheckedWorkerPsiEngine(handle, frameMemory);
   liveWorkers.set(engine, {
     exited: new Promise<void>((resolve) =>
       worker.once("exit", () => {

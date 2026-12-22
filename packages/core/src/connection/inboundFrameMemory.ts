@@ -3,6 +3,7 @@
 // "Memory an inbound frame takes".
 
 import { CHUNKED_ENVELOPE_VERSION } from "./chunkedAead";
+import type { PsiEngineMode } from "../psi/psiEngine";
 
 /**
  * The most memory opening a version-2 frame was measured to take above the
@@ -40,13 +41,30 @@ export const INBOUND_FRAME_MEMORY_MULTIPLES = {
    * worker's copy, the masking and the response built.
    */
   copiedRequest: 3.5,
+  /**
+   * A setup copied to the PSI worker and taken there, beyond the frame: the
+   * worker's copy and what the engine builds.
+   */
+  copiedSetup: 3.1,
+  /**
+   * A response copied to the PSI worker and matched there, beyond the frame:
+   * the worker's copy and what the match builds.
+   */
+  copiedResponse: 2.2,
+  /**
+   * A count-only request copied to the PSI worker and masked there, beyond the
+   * frame: as `copiedRequest`, with the response held in request order and
+   * permuted.
+   */
+  copiedCountOnlyRequest: 5.1,
 } as const;
 
 /**
- * What the PSI engine does with a partner frame: decode it whole (a request),
- * or take it in pieces (a setup or a response).
+ * What the PSI engine does with a partner frame: "decode" a request whole,
+ * take a "setup" or a "response" by its own call, or "stream" a single-pass
+ * reply, which holds both.
  */
-export type InboundPsiFrameUse = "decode" | "stream";
+export type InboundPsiFrameUse = "decode" | "stream" | "setup" | "response";
 
 /**
  * The memory reading one frame of `frameBytes` takes: the frame and, on an
@@ -68,18 +86,28 @@ export function inboundFrameReadBytes(
 /**
  * The memory handing a frame already read to the PSI worker adds: the
  * worker's copy, unless the frame is `transferred` rather than copied, and
- * what the engine builds from it.
+ * what an engine in `mode` builds from it.
  */
 export function psiFrameHandlingBytes(
   frameBytes: number,
   use: InboundPsiFrameUse,
   transferred: boolean = false,
+  mode: PsiEngineMode = "identifier-revealing",
 ): number {
-  const { workerClone, streamedSetup, handedOverRequest, copiedRequest } =
-    INBOUND_FRAME_MEMORY_MULTIPLES;
-  if (use === "decode")
-    return frameBytes * (transferred ? handedOverRequest : copiedRequest);
-  return frameBytes * ((transferred ? 0 : workerClone) + streamedSetup);
+  const multiples = INBOUND_FRAME_MEMORY_MULTIPLES;
+  if (use === "decode") {
+    if (transferred) return frameBytes * multiples.handedOverRequest;
+    return (
+      frameBytes *
+      (mode === "count-only-permuted"
+        ? multiples.copiedCountOnlyRequest
+        : multiples.copiedRequest)
+    );
+  }
+  if (transferred) return frameBytes * multiples.streamedSetup;
+  if (use === "setup") return frameBytes * multiples.copiedSetup;
+  if (use === "response") return frameBytes * multiples.copiedResponse;
+  return frameBytes * (multiples.workerClone + multiples.streamedSetup);
 }
 
 /**

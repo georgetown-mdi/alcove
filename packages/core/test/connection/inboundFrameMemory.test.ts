@@ -50,6 +50,10 @@ describe("the measured multiples of an inbound frame", () => {
       copiedReply: 3.9,
       handedOverRequest: 3,
       copiedRequest: 3.5,
+      copiedSetup: 3.1,
+      copiedResponse: 2.2,
+      // Held to the spec's row below, not restated here.
+      copiedCountOnlyRequest: expect.any(Number),
     });
     expect(specMultiples()).toEqual(INBOUND_FRAME_MEMORY_MULTIPLES);
   });
@@ -112,14 +116,33 @@ describe("the measured multiples of an inbound frame", () => {
     );
   });
 
-  test("a hand-off is a request copied and masked, or the worker's copy and what the engine builds", () => {
+  test("a copied request, setup or response is weighed at its own multiple", () => {
     expect(psiFrameHandlingBytes(100, "decode")).toBe(350);
+    expect(psiFrameHandlingBytes(100, "setup")).toBe(
+      100 * INBOUND_FRAME_MEMORY_MULTIPLES.copiedSetup,
+    );
+    expect(psiFrameHandlingBytes(100, "response")).toBe(
+      100 * INBOUND_FRAME_MEMORY_MULTIPLES.copiedResponse,
+    );
     expect(psiFrameHandlingBytes(100, "stream")).toBe(200);
+  });
+
+  test("a count-only engine's copied request has a multiple of its own", () => {
+    const { copiedRequest, copiedCountOnlyRequest } =
+      INBOUND_FRAME_MEMORY_MULTIPLES;
+    expect(
+      psiFrameHandlingBytes(100, "decode", false, "count-only-permuted"),
+    ).toBe(100 * copiedCountOnlyRequest);
+    expect(copiedCountOnlyRequest).toBeGreaterThan(copiedRequest);
   });
 
   test("a frame moved to the worker is weighed without the worker's copy", () => {
     expect(psiFrameHandlingBytes(100, "decode", true)).toBe(300);
-    expect(psiFrameHandlingBytes(100, "stream", true)).toBe(100);
+    expect(
+      psiFrameHandlingBytes(100, "decode", true, "count-only-permuted"),
+    ).toBe(300);
+    for (const use of ["setup", "response", "stream"] as const)
+      expect(psiFrameHandlingBytes(100, use, true)).toBe(100);
   });
 
   test("a single-pass hand-off over file-sync is the request moved and masked, or the reply, at the measured multiples", () => {
