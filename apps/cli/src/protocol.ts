@@ -1,5 +1,4 @@
 import { getFips } from "node:crypto";
-import path from "node:path";
 
 import {
   EncryptedMessageConnection,
@@ -150,6 +149,7 @@ import {
 } from "./util/exit";
 import { noteSignalOwnsExit } from "./util/exitGate";
 import { runBeforeEachLogLine } from "./util/logging";
+import { pathForSystem } from "./util/realPath";
 import { logRuntimeEnv } from "./util/runtimeEnv";
 import {
   emitTo,
@@ -2739,7 +2739,7 @@ export async function runProtocol(
           !run.tokenRotated || build.keyStore === undefined
             ? undefined
             : build.keyStore.kind === "file"
-              ? path.resolve(build.keyStore.location)
+              ? pathForSystem(build.keyStore.location)
               : build.keyStore.location,
       }),
     );

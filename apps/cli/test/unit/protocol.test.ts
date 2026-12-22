@@ -3685,7 +3685,8 @@ test("a run with no key exchange states no suite and leaves it off the result ev
 
 test("a completed run ends with one outcome line naming the count, the paths and the rotation", async () => {
   const keyFileA = path.join(tmpDir, "a.key");
-  const keyFileB = path.join(tmpDir, "b.key");
+  fs.mkdirSync(path.join(tmpDir, "sub"));
+  const keyFileB = [tmpDir, "sub", "..", "b.key"].join(path.sep);
   saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
   saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
   vi.mocked(runExchange).mockImplementation(runExchangeWithAudit as never);
@@ -3770,7 +3771,9 @@ test("a completed run ends with one outcome line naming the count, the paths and
     describeExchangeOutcome({
       result: { kind: "stdout", matchedRows: 2 },
       record: { kind: "disabled" },
-      rotatedKeyFilePath: keyFileB,
+      // Off Windows a `..` stays for the system to resolve.
+      rotatedKeyFilePath:
+        process.platform === "win32" ? path.resolve(keyFileB) : keyFileB,
     }),
   ]);
   expect(mockState.warnings).toEqual([]);
