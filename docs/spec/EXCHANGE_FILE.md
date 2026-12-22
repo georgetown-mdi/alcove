@@ -285,7 +285,10 @@ Every earlier build refuses the value, and `0.9.0-beta.2` refuses a
 version-4 file by its version, naming both versions.
 This build reads the value under an earlier version too, so an operator who
 types a column `other_id` by hand need not change the file's version.
-An earlier build refuses that file at the type rather than by its version.
+`alcove terms apply` also keeps the file's version when it writes a partner's
+terms in place, so terms it applies that hold `other_id` can leave the file
+below version 4.
+An earlier build refuses either file at the type rather than by its version.
 
 `parseExchangeSpec` and `safeParseExchangeSpec` check the version in two places:
 

@@ -37,7 +37,10 @@
 - - -> Version 4 is the version a file whose linkage terms or metadata hold the `other_id` type is written at ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#other_id)).
 - - -> Every earlier build refuses the value, and `0.9.0-beta.2` refuses a version-4 file by its version, naming both versions.
 - - -> This build reads the value under an earlier version too, so an operator who types a column `other_id` by hand need not change the file's version.
-- - -> An earlier build refuses that file at the type rather than by its version.
+- - -> An earlier build refuses either file at the type rather than by its version.
+- - -> `alcove terms apply` also keeps the file's version when it writes a partner's terms in place, so terms it applies that hold `other_id` can leave the file below version 4.
+- - -> Review and consent show an `other_id` field as Other ID, without its name, and list the fields of one type once.
+- - -> Two `other_id` fields in a partner's terms therefore show as one, and each binds to the accepting party's first `other_id` column unless that party's own standardization binds it to another.
 - - -> Version `"2"` is the version an update whose terms hold the `other_id` type is written at, a value every earlier build refuses; an update stating it under `"1"` is read too.
 - - -> 4 | the value `other_id` of `linkageTerms.linkageFields[].type` ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#other_id)) | none, so a token whose terms hold it is always written at version 4
 - - -> A decoder that reads up to version 3 refuses a token whose terms hold `other_id` by its version, telling its operator to update Alcove.
