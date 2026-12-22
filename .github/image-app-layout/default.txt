@@ -1,0 +1,33 @@
+f NOTICE
+f NOTICE-os-packages-default.tsv
+f NOTICE-os-packages-fips.tsv
+f NOTICE-os-packages.md
+d apps
+d apps/cli
+d apps/cli/dist
+f apps/cli/dist/index.js
+f apps/cli/dist/psiWorker.worker.js
+f apps/cli/package.json
+d apps/web
+d apps/web/dist
+d apps/web/dist/console
+d apps/web/dist/console-server
+f docker-entrypoint.sh
+d node_modules
+l node_modules/.bin/canonicalize -> ../canonicalize/bin/canonicalize.js
+l node_modules/.bin/multicast-dns -> ../multicast-dns/cli.js
+l node_modules/.bin/node-gyp-build -> ../node-gyp-build/bin.js
+l node_modules/.bin/node-gyp-build-optional -> ../node-gyp-build/optional.js
+l node_modules/.bin/node-gyp-build-test -> ../node-gyp-build/build-test.js
+l node_modules/.bin/uuid -> ../uuid/dist-node/bin/uuid
+l node_modules/.bin/yaml -> ../yaml/bin.mjs
+l node_modules/@alcove/cli-contract -> ../../packages/cli-contract
+l node_modules/@alcove/core -> ../../packages/core
+l node_modules/alcove -> ../apps/cli
+d packages
+d packages/cli-contract
+d packages/cli-contract/dist
+f packages/cli-contract/package.json
+d packages/core
+d packages/core/dist
+f packages/core/package.json

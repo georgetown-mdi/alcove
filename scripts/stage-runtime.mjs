@@ -1,0 +1,273 @@
+#!/usr/bin/env node
+// The CLI and console runtime, defined once for every platform that ships it:
+// the builder stages of Dockerfile and Dockerfile.fips run this into the folder
+// their runtime stage copies to /app, and assemble-native-windows-tree.mjs runs
+// it on a Windows runner into the native tree's app folder.
+//
+//   node scripts/stage-runtime.mjs <checkout> <out-dir>
+//
+// <checkout> holds the builds RUNTIME_FILES names. The production install runs
+// in a scratch folder holding only INSTALL_INPUTS, copied from <checkout>, so
+// it links the workspaces the runtime ships and no other, under the root
+// .npmrc's install-script policy. Its node_modules and RUNTIME_FILES land in
+// <out-dir> at the paths they have in <checkout>.
+//
+// A link the install leaves in node_modules is kept as written where links are
+// relative symlinks, and its target must lie inside <out-dir>. On Windows, where
+// npm links a workspace by a junction to an absolute path, each link becomes a
+// copy of its target's files instead.
+//
+// Refuses an <out-dir> that already exists. Exit 0 on success, 1 on any
+// failure, which can leave <out-dir> partly written.
+
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/**
+ * The paths the production install reads, relative to the checkout: what the
+ * builder stages copy into /build before their first `npm ci`, which
+ * dockerfile-freeze.test.mjs holds equal to this list. The workspace manifests
+ * present decide which workspace links npm writes.
+ */
+export const INSTALL_INPUTS = [
+  ".npmrc",
+  "package.json",
+  "package-lock.json",
+  "packages/core/package.json",
+  "packages/peerjs-broker/package.json",
+  "packages/cli-contract/package.json",
+  "apps/cli/package.json",
+  "apps/web/package.json",
+  "lib",
+];
+
+/**
+ * The production install's npm arguments, run into an empty folder. Without
+ * --omit=optional npm keeps a package the lockfile flags `devOptional`, and
+ * optional peer edges make apps/web's vite one; the only optional edges inside
+ * this scope are ssh2's `cpu-features` and `nan`. The measurements:
+ * docs/spec/CONTAINER_IMAGES.md, The Docker image's dependency freeze.
+ */
+export const PRODUCTION_INSTALL = [
+  "ci",
+  "--omit=dev",
+  "--omit=optional",
+  "-w",
+  "packages/core",
+  "-w",
+  "apps/cli",
+];
+
+/**
+ * The built files the runtime runs beside the install's node_modules, relative
+ * to the checkout. The workspace manifests are the targets of the links
+ * node_modules/@alcove/core, node_modules/@alcove/cli-contract and
+ * node_modules/alcove. The PSI worker sits beside the CLI entry, where
+ * psiWorkerHost.ts resolves it; without it the engine runs in-process. The
+ * console server bundles every dependency it runs, so apps/web needs no
+ * install, and serves the client from the folder beside its own.
+ */
+export const RUNTIME_FILES = [
+  "packages/core/package.json",
+  "packages/core/dist",
+  "packages/cli-contract/package.json",
+  "packages/cli-contract/dist",
+  "apps/cli/package.json",
+  "apps/cli/dist/index.js",
+  "apps/cli/dist/psiWorker.worker.js",
+  "apps/web/dist/console",
+  "apps/web/dist/console-server",
+];
+
+/** How a link under node_modules reaches the output: kept as written, or replaced by a copy of its target. */
+export const DEFAULT_LINK_HANDLING =
+  process.platform === "win32" ? "copy" : "keep";
+
+function isWithin(root, path) {
+  const fromRoot = relative(root, path);
+  return (
+    fromRoot !== ".." &&
+    !fromRoot.startsWith(`..${sep}`) &&
+    !isAbsolute(fromRoot)
+  );
+}
+
+function copyFromCheckout(checkout, outDir, path) {
+  const from = join(checkout, path);
+  if (!existsSync(from)) {
+    throw new Error(
+      `${path} is missing from ${checkout}. Build it first, or check out the file.`,
+    );
+  }
+  const to = join(outDir, path);
+  mkdirSync(dirname(to), { recursive: true });
+  cpSync(from, to, {
+    recursive: true,
+    errorOnExist: true,
+    force: false,
+    verbatimSymlinks: true,
+  });
+}
+
+/** Copies INSTALL_INPUTS from `checkout` into `installRoot`. */
+export function stageInstallInputs({ checkout, installRoot }) {
+  for (const path of INSTALL_INPUTS) {
+    copyFromCheckout(checkout, installRoot, path);
+  }
+}
+
+/** Runs the production install in `installRoot`, which holds INSTALL_INPUTS. */
+export function installProductionTree(installRoot) {
+  const command = ["npm", ...PRODUCTION_INSTALL].join(" ");
+  console.log(`> ${command}`);
+  // A shell, because on Windows npm is npm.cmd, which Node runs only through one.
+  const result = spawnSync(command, {
+    cwd: installRoot,
+    shell: true,
+    stdio: "inherit",
+  });
+  if (result.status !== 0) {
+    throw new Error(
+      `${command} failed (exit ${result.status ?? result.signal}). Its output is above.`,
+    );
+  }
+}
+
+/**
+ * Copies `from` to `to`. Under "keep", a link is recreated as written and
+ * recorded in `keptLinks`; under "copy", it becomes a copy of its target: a
+ * target under `installRoot`'s node_modules from there, and a workspace from
+ * its copy in `outDir`, which must already be staged.
+ */
+function copyInstalled(from, to, context) {
+  const { installRoot, outDir, links, keptLinks } = context;
+  const stats = lstatSync(from);
+  if (stats.isSymbolicLink()) {
+    if (links === "keep") {
+      const written = readlinkSync(from);
+      mkdirSync(dirname(to), { recursive: true });
+      symlinkSync(written, to);
+      keptLinks.push({ link: to, written });
+      return;
+    }
+    const target = realpathSync.native(from);
+    if (!isWithin(installRoot, target)) {
+      throw new Error(
+        `${from} links to ${target}, outside the install, which the runtime cannot include.`,
+      );
+    }
+    const targetPath = relative(installRoot, target);
+    if (isWithin(join(installRoot, "node_modules"), target)) {
+      copyInstalled(target, to, context);
+      return;
+    }
+    const staged = join(outDir, targetPath);
+    if (!existsSync(staged)) {
+      throw new Error(
+        `${from} links to ${targetPath}, which RUNTIME_FILES does not stage. Add it to RUNTIME_FILES in scripts/stage-runtime.mjs, or remove the dependency on it.`,
+      );
+    }
+    copyInstalled(staged, to, context);
+    return;
+  }
+  if (stats.isDirectory()) {
+    mkdirSync(to, { recursive: true });
+    for (const entry of readdirSync(from)) {
+      copyInstalled(join(from, entry), join(to, entry), context);
+    }
+    return;
+  }
+  copyFileSync(from, to);
+}
+
+/** Throws unless every link kept as written resolves to a path inside `outDir`. */
+function checkKeptLinks(outDir, keptLinks) {
+  for (const { link, written } of keptLinks) {
+    const target = resolve(dirname(link), written);
+    const shown = relative(outDir, link).split(sep).join("/");
+    if (!isWithin(outDir, target) || !existsSync(target)) {
+      throw new Error(
+        `${shown} links to ${written}, which the staged runtime does not hold. Add its target to RUNTIME_FILES in scripts/stage-runtime.mjs, or remove the dependency on it.`,
+      );
+    }
+  }
+}
+
+/**
+ * Lays out the runtime in `outDir`, a new folder: RUNTIME_FILES from
+ * `checkout`, then node_modules from `installRoot`, which holds the production
+ * install, with its links handled as `links` says.
+ */
+export function stageInstalledRuntime({
+  checkout,
+  installRoot,
+  outDir,
+  links = DEFAULT_LINK_HANDLING,
+}) {
+  mkdirSync(outDir);
+  for (const path of RUNTIME_FILES) {
+    copyFromCheckout(checkout, outDir, path);
+  }
+  const keptLinks = [];
+  const install = realpathSync.native(installRoot);
+  copyInstalled(join(install, "node_modules"), join(outDir, "node_modules"), {
+    installRoot: install,
+    outDir,
+    links,
+    keptLinks,
+  });
+  checkKeptLinks(outDir, keptLinks);
+}
+
+/** Installs the production tree from `checkout` in a scratch folder and stages the runtime in `outDir`, a new folder. */
+export function stageRuntime({ checkout, outDir, links }) {
+  if (existsSync(outDir)) {
+    throw new Error(
+      `${outDir} already exists. Name a folder that does not exist.`,
+    );
+  }
+  // The native call expands a Windows 8.3 short name, which a runner's TEMP
+  // path can hold, so the install root and its links' targets compare.
+  const installRoot = realpathSync.native(
+    mkdtempSync(join(tmpdir(), "alcove-runtime-install-")),
+  );
+  try {
+    stageInstallInputs({ checkout, installRoot });
+    installProductionTree(installRoot);
+    stageInstalledRuntime({ checkout, installRoot, outDir, links });
+  } finally {
+    rmSync(installRoot, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [checkout, outDir] = process.argv.slice(2);
+  if (checkout === undefined || outDir === undefined) {
+    console.error("Usage: node scripts/stage-runtime.mjs <checkout> <out-dir>");
+    process.exit(1);
+  }
+  try {
+    stageRuntime({ checkout: resolve(checkout), outDir: resolve(outDir) });
+    console.log(`staged the runtime in ${outDir}`);
+  } catch (error) {
+    console.error(
+      `stage-runtime: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exit(1);
+  }
+}

@@ -8,7 +8,7 @@ _Status: open. This note designs a native installable Alcove, the full CLI and t
 It chooses a packaging route, names the platforms, lists what the container does that a native install must do itself, and splits the build into items.
 The owner asked for the install and ruled its open decisions on 2026-12-21, the code-signing route excepted, which stays open under [The code-signing route](#the-code-signing-route).
 The resolutions those rulings do not cover, and the build split, are agent-written and are proposals until the owner ratifies them.
-Items 1 and 2 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner, and the Windows tree, assembled with a `node.exe` pinned by SHA-256, zipped as a workflow artifact and run once from the unzipped copy on the runner ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)). Nothing else is.
+Items 1 and 2 of [The build split](#the-build-split) are built: the launcher's dispatch and heap ceiling, built and smoke-tested on the Windows runner, and the Windows tree, staged by the script that stages the image's `/app` and assembled with a `node.exe` from a release zip pinned by SHA-256, zipped as a workflow artifact and run once from the unzipped copy on the runner ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)). Nothing else is.
 See [docs/notes/README.md](README.md)._
 
 ## The request
@@ -35,9 +35,9 @@ Nothing in the tree is specific to Alpine Linux.
 | What the image does | Where | Native equivalent |
 | --- | --- | --- |
 | Runs Node 26 (`node:26-alpine`, pinned by digest) | `Dockerfile` | A pinned official Node 26 runtime for the platform (`node.exe` on Windows) |
-| Installs the production tree with `npm ci --omit=dev --omit=optional -w packages/core -w apps/cli` | `Dockerfile` | The same tree. It is JavaScript plus the PSI engine tarball, which holds every platform's prebuild |
-| Ships the CLI bundle and the PSI worker file beside it | `Dockerfile`; `apps/cli/src/psiWorkerHost.ts` | The same files |
-| Ships the console's client build and its server bundle, which serves the client from the folder beside it | `Dockerfile`; `apps/web/server/console/main.ts` | The same files |
+| Installs the production tree from the committed lockfile, dev and optional dependencies left out | `scripts/stage-runtime.mjs`, run by the `Dockerfile` | The same tree. It is JavaScript plus the PSI engine tarball, which holds every platform's prebuild |
+| Ships the CLI bundle and the PSI worker file beside it | `scripts/stage-runtime.mjs`; `apps/cli/src/psiWorkerHost.ts` | The same files |
+| Ships the console's client build and its server bundle, which serves the client from the folder beside it | `scripts/stage-runtime.mjs`; `apps/web/server/console/main.ts` | The same files |
 | Dispatches in `docker-entrypoint.sh`: `serve` runs the console server, any other argument vector runs the CLI with `--expose-gc`, both under a heap ceiling set through `NODE_OPTIONS` | `docker-entrypoint.sh` | A launcher doing the same dispatch |
 | Sets `VITE_DEPLOYMENT_PROFILE=console`, `HOST=0.0.0.0`, `JOB_CLI_BINARY` and `ALCOVE_SIGNING_DIR=/run/signing` | `Dockerfile` | The launcher sets the first and third; `HOST` stays unset, so the server binds `127.0.0.1` (`apps/web/server/console/start.ts`); `ALCOVE_SIGNING_DIR` stays unset ([The signing identity's location](#the-signing-identitys-location)) |
 | Installs `samba-client` for `alcove doctor probe` | `Dockerfile`; `apps/cli/src/doctor/probe.ts` | None ([doctor probe](#doctor-probe-without-smbclient)) |
@@ -136,22 +136,25 @@ Why this route:
 
 ### How the Windows tree is assembled
 
-`scripts/assemble-native-windows-tree.mjs` (item 2) reads the layout from the `Dockerfile`, so the tree follows the image when the `Dockerfile` changes:
+The runtime is defined once, in `scripts/stage-runtime.mjs`, and each platform runs that definition on its own OS. The script holds the production install's inputs and arguments and the list of built files the runtime runs, as data. Given a checkout holding the builds and an output folder:
 
-- It runs the builder stage's production install, `npm ci --omit=dev --omit=optional -w packages/core -w apps/cli` at this writing, in a scratch folder holding only the files that stage copies in before its first install. The install then links the same workspaces the image's does, and no workspace the checkout holds besides.
-- It copies every path the runtime stage copies into `/app` from a checkout holding the builds, which stands in for the builder's `/build`.
-- Each link the install leaves in `node_modules`, the workspace links among them, becomes a copy of its target's files as the image ships them.
-- The install adds `--ignore-scripts`. In the image, ssh2's install script tries to compile its optional crypto binding and fails, as `node:26-alpine` has no compiler (advisory); the Windows runner has one, so without the flag the tree would hold a binding the image does not.
+- It runs the production install in a scratch folder holding only the install's inputs, so the install links the workspaces the runtime ships and no other, under the root `.npmrc`'s install-script policy.
+- It copies the built files and the install's `node_modules` into the output folder, at the paths they have in the checkout.
+- It keeps each link in `node_modules` as written where links are relative symlinks. On Windows, where npm links a workspace by a junction to an absolute path, each link becomes a copy of its target's files instead. A link whose target the runtime does not hold fails the run.
+
+The `Dockerfile` and `Dockerfile.fips` builder stages run it into `/runtime`, and their runtime stages copy that folder to `/app`. `scripts/dockerfile-freeze.test.mjs` holds the builder's install inputs equal to the script's, and `image_smoke.yaml` compares each built image's `/app` with the layout committed under `.github/image-app-layout/`.
+
+`scripts/assemble-native-windows-tree.mjs` (item 2) runs it on the Windows runner into the tree's `app` folder, adds the `NOTICE` files the images copy beside `/app`, and adds `node.exe` and `alcove.exe`. Whether ssh2's allowed install script builds its optional crypto binding there, where the Alpine image has no compiler to build it (advisory), is not predicted here: the job's smoke step prints whether it did, and runs the CLI from the tree whichever it is.
 
 How `node.exe` is pinned:
 
-- The image's tag names only the major, `node:26-alpine`, and its digest pins a Linux build. The Windows runtime is pinned on its own: an exact Node 26 release and the SHA-256 of that release's `win-x64/node.exe`, both in `native/windows/node-runtime.json`.
-- The release is `26.15.1`, the one `Dockerfile.fips` pins. Which 26.x release the default image's digest holds was not read for this note, so the two can differ by patch release.
-- The hash was taken from the release's `SHASUMS256.txt` on nodejs.org and matched against a download. The script downloads `node.exe` from nodejs.org and fails on any other hash, and a unit test drives that check against a file with the right hash and one with a wrong one.
+- The image's tag names only the major, `node:26-alpine`, and its digest pins a Linux build. The Windows runtime is pinned on its own: an exact Node 26 release and the SHA-256 of that release's `win-x64` zip, both in `native/windows/node-runtime.json`.
+- The release is the one `Dockerfile.fips` pins. Which 26.x release the default image's digest holds was not read for this note, so the two can differ by patch release.
+- The hash was taken from the release's `SHASUMS256.txt` on nodejs.org and matched against a download. The script downloads the zip from nodejs.org and refuses any other hash before writing or extracting it, and a unit test drives that refusal with a fake download.
+- From the verified zip the script takes `node.exe` and the release's `LICENSE` into the tree's `node` folder, with Windows' own `tar.exe`.
 - The version and the hash move together, by hand.
-- Only `node.exe` is downloaded, so the tree holds no copy of the Node.js license, which the release publishes in its archives rather than beside `node.exe`.
 
-`native_package.yaml` builds the CLI and console bundles on Linux, as the `Dockerfile` does, since the console's build scripts set a variable in a form npm's Windows script shell does not run. The job "Assemble the native Windows tree" then runs the production install, builds `alcove.exe`, assembles and zips the tree, unzips it into a folder whose name holds a space, runs `alcove.exe --help` and loads the engine addon with the shipped `node.exe`, and uploads the zip as the artifact `alcove-windows-x64.zip`. No CLI command loads the addon without a partner, so the job loads it directly.
+`native_package.yaml` builds the CLI and console bundles on Linux, as the `Dockerfile` does, since the console's build scripts set a variable in a form npm's Windows script shell does not run. The job "Assemble the native Windows tree" then builds `alcove.exe`, assembles and zips the tree, unzips it into a folder whose name holds a space, runs `alcove.exe --help` and loads the engine addon with the shipped `node.exe`, and uploads the zip as the artifact `alcove-windows-x64.zip`. No CLI command loads the addon without a partner, so the job loads it directly.
 
 What the image has that the tree leaves out:
 
@@ -358,7 +361,7 @@ Sizes are estimates of changed lines.
 | # | Item | Size | Depends on |
 | --- | --- | --- | --- |
 | 1 | Build the native launcher: `alcove.exe` in C, the entrypoint's dispatch and heap ceiling, built on `windows-latest`, with a test holding its heap ceiling equal to the image's. Probe: building it on the runner. Built: the source, its build script and its smoke test are in `native/windows/launcher/`, and `native_launcher.yaml` builds it with the runner's Visual Studio C compiler and runs the smoke test against the runner's own `node.exe` and stub bundles, on pull requests that change the launcher or the workflow. Ctrl+C is not driven on the runner | 300-500 | none |
-| 2 | Assemble the native Windows tree: the image's production tree with workspace links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact. Built: `scripts/assemble-native-windows-tree.mjs` assembles it from the Dockerfile's layout, and the job "Assemble the native Windows tree" in `native_package.yaml` zips it, runs `alcove.exe --help` and loads the engine addon from the unzipped copy, and uploads it as the artifact `alcove-windows-x64.zip`, on pull requests that change the packaging. `node.exe` is pinned by its exact version and SHA-256 in `native/windows/node-runtime.json` ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)) | 300-600 | 1 |
+| 2 | Assemble the native Windows tree: the image's production tree with workspace links copied, the pinned `node.exe` by SHA-256, the launcher, as a zip workflow artifact. Built: `scripts/assemble-native-windows-tree.mjs` assembles it around the runtime `scripts/stage-runtime.mjs` stages, the script the image's builder stages run, and the job "Assemble the native Windows tree" in `native_package.yaml` zips it, runs `alcove.exe --help` and loads the engine addon from the unzipped copy, and uploads it as the artifact `alcove-windows-x64.zip`, on pull requests that change the packaging or what the staging reads. `node.exe` and its license come from the release zip pinned by its exact version and SHA-256 in `native/windows/node-runtime.json` ([How the Windows tree is assembled](#how-the-windows-tree-is-assembled)) | 300-600 | 1 |
 | 3 | Add the packaged-exchange job: install the zip, `alcove check`, and two-party shared-folder, SFTP and WebRTC exchanges from the installed copy, with the SFTP server and coordination server the job needs; nightly and on packaging changes | 500-900 | 2 |
 | 4 | Apply the ratified product wording, and point `doctor probe` at `doctor mount` on a native install | 150-250 | none |
 | 5 | Build the MSI: per-user default with per-machine option, PATH entry, uninstall; the job installs the MSI silently. Probe: WiX on the runner | 400-700 | 2, 3 |

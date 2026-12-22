@@ -2,9 +2,10 @@ name: Native Package
 
 # Assembles the native Windows install's tree and uploads it zipped as the
 # workflow artifact alcove-windows-x64.zip: alcove.exe, the pinned node.exe and
-# the image's /app tree, in the layout docs/notes/native-install.md states.
-# scripts/assemble-native-windows-tree.mjs does the assembly, reading the
-# Dockerfile for what the tree holds.
+# the runtime the image runs at /app, in the layout docs/notes/native-install.md
+# states. scripts/assemble-native-windows-tree.mjs does the assembly, staging
+# the runtime with scripts/stage-runtime.mjs, the script the image's builder
+# stage runs.
 #
 # The CLI and console bundles are built on Linux, as the Dockerfile builds
 # them: the console's build scripts set their profile with a variable prefix
@@ -13,14 +14,25 @@ name: Native Package
 # unzips the archive and runs the CLI from it through the launcher.
 #
 # Not a required check, as native_launcher.yaml is not, so it runs only on
-# pull requests that change the packaging, and on manual dispatch.
+# pull requests that change the packaging or what the staging reads, and on
+# manual dispatch.
 on:
   pull_request:
     branches: [main, staging]
     paths:
       - "native/windows/**"
       - "scripts/assemble-native-windows-tree.mjs"
-      - "Dockerfile"
+      - "scripts/stage-runtime.mjs"
+      # The production install's inputs, scripts/stage-runtime.mjs INSTALL_INPUTS.
+      - ".npmrc"
+      - "package.json"
+      - "package-lock.json"
+      - "lib/**"
+      - "packages/core/package.json"
+      - "packages/peerjs-broker/package.json"
+      - "packages/cli-contract/package.json"
+      - "apps/cli/package.json"
+      - "apps/web/package.json"
       - ".github/workflows/native_package.yaml"
   workflow_dispatch:
 
@@ -80,7 +92,8 @@ jobs:
         with:
           persist-credentials: false
       # The Node.js and npm that run the assembly and its production install,
-      # not the runtime the tree ships, which the script downloads.
+      # not the runtime the tree ships, which the script downloads. The install
+      # runs under the root .npmrc's install-script policy, as the image's does.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
@@ -116,6 +129,9 @@ jobs:
           $usage | Select-Object -First 2
           $node = Join-Path $install 'node\node.exe'
           & $node --version
+          if (-not (Test-Path -LiteralPath (Join-Path $install 'node\LICENSE'))) { throw "The tree has no node\LICENSE." }
+          $binding = Join-Path $install 'app\node_modules\ssh2\lib\protocol\crypto\build\Release\sshcrypto.node'
+          Write-Output "ssh2's crypto binding built on the runner: $(Test-Path -LiteralPath $binding)"
           Push-Location (Join-Path $install 'app')
           & $node -e "require('@openmined/psi.js/psi_native_node.js')().then(() => console.log('The PSI engine addon loaded.'))"
           if ($LASTEXITCODE -ne 0) { throw "The PSI engine addon did not load from the tree (exit code $LASTEXITCODE)." }

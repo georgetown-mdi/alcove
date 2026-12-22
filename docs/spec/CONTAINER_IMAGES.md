@@ -28,9 +28,11 @@ Alpine mirror while the image is built. The Dockerfile's builder stage installs 
 `npm ci` against the committed `package-lock.json` -- which installs exactly the
 locked tree, verifying each registry package against the lockfile's integrity
 hash, and fails the build if a manifest and the lockfile disagree -- then, after
-building, empties `node_modules` and re-installs it as
-`rm -rf node_modules && npm ci --omit=dev --omit=optional -w packages/core -w apps/cli`,
-and the runtime stage copies that `node_modules` unchanged. Every runtime
+building, runs `scripts/stage-runtime.mjs`, which installs
+`npm ci --omit=dev --omit=optional -w packages/core -w apps/cli` into an empty
+folder holding only the files the builder copies in before its first install
+and stages that `node_modules` beside the builds the runtime runs. The runtime
+stage copies the staged folder to `/app` unchanged. Every runtime
 dependency and transitive in the image is therefore the exact version in the committed
 lockfile: a rebuild without a lockfile change cannot re-resolve a caret range,
 and the image ships the same tree CI tested. The release SBOM covers a wider
@@ -58,9 +60,10 @@ The structural invariants are enforced by `scripts/dockerfile-freeze.test.mjs`
 (run by `npm run test:scripts`, a CI static check), over both `Dockerfile` and
 the FIPS variant's `Dockerfile.fips` alike. Every install is `npm ci`, the
 lockfile and the root `.npmrc` are copied into the builder before the first
-install, the builder's last npm command empties `node_modules` and passes both
-`--omit=dev` and `--omit=optional`, and the runtime stage runs no npm
-at all. Every stage builds from the reviewed base digest or from another stage of
+install, the builder's last step is the staging script, whose production
+install passes both `--omit=dev` and `--omit=optional` and reads exactly the
+files the builder copies in before its first install, and the runtime stage
+runs no npm at all. Every stage builds from the reviewed base digest or from another stage of
 the same file, each file's OS-package installs are exactly the reviewed set, and
 the copied layout keeps the workspace links and the PSI worker entry where the
 CLI resolves them.
@@ -93,8 +96,8 @@ the resolution rather than for a built image's own tree:
 | the same command into an emptied tree                                         | 123                | 146M     |
 | the same command into an emptied tree, plus `--omit=optional`                 | 101                | 98M      |
 
-The tree is emptied explicitly because `npm ci` empties `node_modules` only when
-it is unscoped. A marker directory placed in the tree survives
+The production install runs in an empty folder because `npm ci` empties
+`node_modules` only when it is unscoped. A marker directory placed in the tree survives
 `npm ci --omit=dev -w packages/core -w apps/cli` and does not survive the same
 command with the `-w` flags dropped: scoped, npm reifies in place and removes
 only what the scope reaches, leaving the build's own dependencies -- `eslint`
@@ -601,11 +604,12 @@ one is reached: every `crypto.subtle` AES-GCM call supplies an external IV
 
 ## The runtime posture measured on each built image
 
-Four properties are settled by running the image `image_smoke.yaml` just
+Five properties are settled by running the image `image_smoke.yaml` just
 built, not by reading the Dockerfile that produced it: which trees the
 container can write, which files have a setuid or setgid bit, where every
-symlink under `/app` resolves, and which packages `/app/node_modules` carries.
-All four are outcomes rather than instructions -- each is decided by base-image
+symlink under `/app` resolves, which packages `/app/node_modules` carries, and
+which files and links `/app` holds.
+All five are outcomes rather than instructions -- each is decided by base-image
 state, by the file modes and targets an OS package arrives with, or by what a
 lockfile resolves, as much as by anything this repository writes -- so a static
 reading of the build cannot reach any of them, however tightly
@@ -696,7 +700,7 @@ would be a second freeze, drifting against the one
 `scripts/dockerfile-freeze.test.mjs` already holds, and reading the flags off
 the Dockerfile would move the expectation with any regression in the
 instruction it is meant to catch. The command is therefore written out in the
-step, and the freeze test is what holds the Dockerfile to the same one.
+step, and the freeze test is what holds `scripts/stage-runtime.mjs` to the same one.
 
 The lister walks directories rather than reading npm's own
 `.package-lock.json`, which records what npm installed and not what the tree
@@ -727,9 +731,27 @@ Two things stay outside it. The `apps/web` console builds the runtime stage
 copies, `dist/console` and `dist/console-server`, bundle their own dependencies,
 which are vite's output rather than an npm install and are not walked. And where a package sits in the tree is not
 compared, only which packages are there; the layout is the lockfile's, and the
-copied layout is the freeze test's.
+copied layout is the freeze test's and the layout comparison's below.
 
 Run on both images, as the measurements above are.
+
+### The /app layout
+
+Each built image's `/app` is compared with a layout committed for that image,
+`.github/image-app-layout/default.txt` or `fips.txt`. The step copies `/app`
+out of the image, lists it with `scripts/list-app-layout.mjs`, and fails on any
+line that differs, printing the diff.
+
+The listing has every file and folder outside `node_modules`, and every link
+inside it with its target as written. It lists each build folder the runtime
+copies whole -- `packages/core/dist`, `packages/cli-contract/dist`,
+`apps/web/dist/console`, and `apps/web/dist/console-server` -- without the files
+in it, since their names change with the source. Which packages `node_modules`
+holds is the scope measurement's, above, and is not listed.
+
+A change to what `scripts/stage-runtime.mjs` stages, or to what the runtime
+stage copies beside it, therefore fails the step until the committed layout
+changes with it in the same diff. Run on both images.
 
 ### The setuid and setgid inventory
 

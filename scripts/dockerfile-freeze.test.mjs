@@ -4,6 +4,12 @@ import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import {
+  INSTALL_INPUTS,
+  PRODUCTION_INSTALL,
+  RUNTIME_FILES,
+} from "./stage-runtime.mjs";
+
 // Structural invariants of the Dockerfiles that keep each shipped image's
 // dependency tree frozen to the committed package-lock.json, and keep the
 // runtime layout the CLI's resolution depends on. Each test names the runtime
@@ -200,9 +206,17 @@ function analyze(file) {
       const sources = paths.slice(0, -1);
       const rawDest = paths[paths.length - 1];
       // A directory destination (trailing "/" or ".") receives the source's
-      // basename; a file destination is the path itself.
-      const dests =
-        rawDest.endsWith("/") || rawDest === "."
+      // basename; a file destination is the path itself. The staged runtime
+      // folder is copied by its contents, which scripts/stage-runtime.mjs names.
+      const stagedRuntime =
+        flags.includes("--from=builder") &&
+        sources.length === 1 &&
+        sources[0] === STAGED_RUNTIME_FOLDER;
+      const dests = stagedRuntime
+        ? ["node_modules", ...RUNTIME_FILES].map((path) =>
+            posix.resolve(cwd, rawDest, path),
+          )
+        : rawDest.endsWith("/") || rawDest === "."
           ? sources.map((s) => posix.resolve(cwd, rawDest, posix.basename(s)))
           : [posix.resolve(cwd, rawDest)];
       runtimeCopies.push({ flags, sources, dests });
@@ -306,11 +320,15 @@ function analyze(file) {
 // reach and docs/spec/THIRD_PARTY_CODE.md records as a limit.
 const EXPECTED_NPMRC_COPY = "COPY .npmrc package.json package-lock.json ./";
 
-// The builder's production install, frozen whole: its workspace scope decides
-// which packages ship as much as its flags do. image_smoke.yaml measures the
-// shipped tree against a resolution it runs with this same command.
-const PRODUCTION_INSTALL =
-  "rm -rf node_modules && npm ci --omit=dev --omit=optional -w packages/core -w apps/cli";
+// The builder's last step, which stages the runtime into the folder the
+// runtime stage copies to /app, and the production install that step runs,
+// frozen whole: its workspace scope decides which packages ship as much as its
+// flags do. image_smoke.yaml measures the shipped tree against a resolution it
+// runs with this same command.
+const STAGED_RUNTIME_FOLDER = "/runtime";
+const STAGING_RUN = `--mount=type=cache,target=/root/.npm node scripts/stage-runtime.mjs /build ${STAGED_RUNTIME_FOLDER}`;
+const EXPECTED_PRODUCTION_INSTALL =
+  "npm ci --omit=dev --omit=optional -w packages/core -w apps/cli";
 const SMOKE_SCOPE_STEP =
   "- name: Measure the image's production node_modules scope";
 
@@ -504,22 +522,52 @@ for (const {
       expect(firstCi).toBeGreaterThan(npmrcCopy);
     });
 
-    it("empties the tree and omits both dev and optional on the builder's last npm command", () => {
-      // A static parse reads the instruction, never the tree the build
-      // resolves, so this holds the shape of the command and claims nothing
-      // about which packages ship. Each of the three parts is what a measured
-      // install turned on: `npm ci` empties node_modules only when it is
-      // unscoped, and drops a package flagged `dev` while keeping one flagged
-      // `devOptional`, so a -w scoped `npm ci --omit=dev` with no wipe displays as
-      // a production install while shipping most of the build tree.
-      // docs/spec/CONTAINER_IMAGES.md holds the measurement and what remains
-      // unasserted here.
-      const npmRuns = image.builderRuns.filter((run) => /\bnpm\b/.test(run));
-      expect(npmRuns.length).toBeGreaterThan(0);
-      const last = normalize(npmRuns[npmRuns.length - 1]);
-      expect(last).toBe(
-        `--mount=type=cache,target=/root/.npm ${PRODUCTION_INSTALL}`,
+    it("stages the runtime as the builder's last step, with a production install omitting both dev and optional", () => {
+      // A static parse reads the instruction and the script's data, never the
+      // tree the build resolves, so this holds the shape of the command and
+      // claims nothing about which packages ship. Each part is what a measured
+      // install turned on: `npm ci` drops a package flagged `dev` while keeping
+      // one flagged `devOptional`, and a -w scoped install over the build's
+      // tree keeps that tree, which is why the script installs into an empty
+      // folder. docs/spec/CONTAINER_IMAGES.md holds the measurement and what
+      // remains unasserted here.
+      expect(normalize(image.builderRuns[image.builderRuns.length - 1])).toBe(
+        STAGING_RUN,
       );
+      expect(`npm ${PRODUCTION_INSTALL.join(" ")}`).toBe(
+        EXPECTED_PRODUCTION_INSTALL,
+      );
+      expect(
+        image.builder
+          .filter(({ inst }) => inst === "COPY")
+          .map(({ rest }) => normalize(rest)),
+      ).toContain("scripts/stage-runtime.mjs scripts/");
+    });
+
+    it("copies into the builder before its first npm ci exactly what the staged install reads, at the same paths", () => {
+      // The staging script installs from these paths of /build alone, so a
+      // workspace manifest the builder gains and the script does not name would
+      // change which workspace links the two installs write.
+      const firstCi = image.builder.findIndex(
+        ({ inst, rest }) => inst === "RUN" && /\bnpm ci\b/.test(rest),
+      );
+      const copied = image.builder
+        .slice(0, firstCi)
+        .filter(({ inst }) => inst === "COPY")
+        .flatMap(({ rest }) => {
+          const paths = normalize(rest).split(" ");
+          const dest = paths.pop();
+          return paths.map((source) => ({
+            source,
+            landsAt: dest.endsWith("/")
+              ? posix.join(dest, posix.basename(source))
+              : dest,
+          }));
+        });
+      expect(copied.map(({ source }) => source)).toEqual(INSTALL_INPUTS);
+      for (const { source, landsAt } of copied) {
+        expect(landsAt, source).toBe(source);
+      }
     });
 
     it("runs the production install the image smoke measures the shipped tree against", () => {
@@ -533,9 +581,7 @@ for (const {
       const smokeInstall = workflow
         .slice(step)
         .find((line) => /^\s*npm ci\b/.test(line));
-      expect(`rm -rf node_modules && ${normalize(smokeInstall ?? "")}`).toBe(
-        PRODUCTION_INSTALL,
-      );
+      expect(normalize(smokeInstall ?? "")).toBe(EXPECTED_PRODUCTION_INSTALL);
     });
 
     it("runs no npm in the runtime stage, so the copied tree is what ships", () => {
@@ -563,13 +609,14 @@ for (const {
       expect(image.osInstalls).toEqual(osInstalls);
     });
 
-    it("copies the builder's node_modules into the runtime stage", () => {
-      const copy = image.runtimeCopies.find(({ sources }) =>
-        sources.includes("/build/node_modules"),
+    it("copies the runtime the builder staged into /app, node_modules with it", () => {
+      const copies = image.runtimeCopies.filter(({ flags }) =>
+        flags.some((flag) => flag.startsWith("--from=")),
       );
-      expect(copy).toBeDefined();
-      expect(copy.flags).toContain("--from=builder");
-      expect(copy.dests).toEqual(["/app/node_modules"]);
+      expect(copies).toHaveLength(1);
+      expect(copies[0].flags).toEqual(["--from=builder"]);
+      expect(copies[0].sources).toEqual([STAGED_RUNTIME_FOLDER]);
+      expect(copies[0].dests).toContain("/app/node_modules");
     });
 
     it("copies every workspace link target so the node_modules links resolve", () => {
