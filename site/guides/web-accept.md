@@ -1,6 +1,6 @@
 ---
 reader: An analyst who was sent an invitation to an exchange in the web app
-needs: The invitation link from your partner; a CSV file with a header row, up to 200 MB; a time when your partner's page is open
+needs: The invitation link from your partner; a CSV file with a header row, up to 200 MB; a time to run it that you and your partner agree on
 before: "[Agree on terms](./agree-on-terms.md)"
 partner: "[Invite with the web app](./web-invite.md)"
 next: "[Run it on a schedule](./web-schedule.md)"
@@ -14,7 +14,7 @@ Review your partner's invitation at [psi.alcoveproject.org](https://psi.alcovepr
 
 - **Ask your partner for a web app invitation.** The web app accepts an invitation your partner created with **Live, in this browser** or **Over SFTP, in this browser**, or a WebRTC or SFTP invitation from the console or the command line ([If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app)). An invitation that names a shared folder or no server stops with "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." Which app accepts what: [Your partner uses a different app](./index.md#your-partner-uses-a-different-app).
 - For an SFTP invitation, have ready your username and password on your partner's server, and the `wss://` address of your organization's SFTP relay unless the invitation names one. Have the server's fingerprint too if its administrator gave you one; it starts `SHA256:`.
-- **Agree on a time.** Your partner's page must be open while you accept and run. It waits 10 minutes, and your partner can choose **Keep waiting** to listen again.
+- **Agree on a time.** Your partner must be ready while you accept and run. Over WebRTC their page waits 10 minutes, and they can choose **Keep waiting** to listen again. Over SFTP your run waits up to 1 hour, or until the invitation expires if that is sooner.
 - **Know what you agreed on.** Check each term against [Agree on terms](./agree-on-terms.md) as you go.
 
 To practice first with sample data, follow [Practice with sample data](./web-invite.md#practice-with-sample-data): you play both parties.
@@ -79,9 +79,9 @@ Choose **Start the exchange**. The status panel shows **Connecting to your partn
 > [!WARNING]
 > Keep this tab open until the exchange completes: closing or reloading either tab stops it for both of you.
 
-If your partner's page is not open, the screen shows **Your partner's page did not answer**. Ask your partner to open their invitation page again, then choose **Keep waiting**. If they no longer have it, ask them for a new invitation.
+Over WebRTC, if your partner's page is not open, the screen shows **Your partner's page did not answer**. Ask your partner to open their invitation page again, then choose **Keep waiting**. If they no longer have it, ask them for a new invitation.
 
-On SFTP, after a refused password, a declined key or a partner who did not arrive, the alert asks for your password again beside **Try again** or **Keep waiting**. The invitation stays valid until it expires.
+On SFTP, after a declined key or a dropped connection, the alert asks for your password again beside **Try again**. After a refused password or a changed server key, the alert's **Change the SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
 
 You should see: **Exchange complete** with the downloads below.
 

@@ -21,7 +21,7 @@ Guides are under `site/guides/`.
 | Practice with sample data before the real run | Web (web) | WebRTC | `web-invite.md`, Practice with sample data | unaudited | The audit day's smoke runs it as a precondition, not as a trial. |
 | Invite a partner over SFTP from the browser | Web (CLI) | SFTP | `web-invite.md`, Review & create | unaudited | |
 | Accept an SFTP invitation in the browser | Web (CLI or web) | SFTP | `web-accept.md` | unaudited | One shared directory on a plain host address; `apps/web/src/psi/acceptInvitation.ts` refuses the rest, naming the command line. |
-| Invite a partner who uses the web app | CLI (web) | WebRTC, SFTP | `cli-other.md`, A partner in the browser; `cli-invite.md`, If your partner uses the console or the web app | unaudited | Refused only for a connection block that still holds a placeholder. |
+| Invite a partner who uses the web app | CLI (web) | WebRTC, SFTP | `cli-other.md`, A partner in the browser; `cli-invite.md`, If your partner uses the console or the web app | unaudited | The web app refuses a connection block that still holds a placeholder, and on SFTP separate inbound and outbound directories, a server that is not a plain address, and an invitation that keeps the exchange files on the server. |
 | Accept a web app invitation | CLI (web) | WebRTC | `cli-accept.md` | unaudited | |
 | Invite or accept, and run the first exchange | CLI (CLI) | SFTP, synced folder, WebRTC | `cli-install.md`, `cli-invite.md`, `cli-accept.md` | unaudited | |
 | Run one exchange with no invitation | CLI (CLI) | SFTP, synced folder | `cli-other.md`, Try one exchange with no setup | unaudited | |

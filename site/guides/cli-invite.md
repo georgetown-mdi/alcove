@@ -228,7 +228,7 @@ The console and the web app run an invitation only if it names where the exchang
 | Channel | Your partner uses the web app | Your partner uses the console |
 | --- | --- | --- |
 | WebRTC | Steps 1 to 6, WebRTC tab | Steps 1 to 6, WebRTC tab |
-| SFTP | Steps 1 to 6, SFTP tab. The web app runs one shared directory on a server named by a plain address, through an SFTP relay | Steps 1 to 6, SFTP tab |
+| SFTP | Steps 1 to 6, SFTP tab. The web app runs one shared directory on a server named by a plain address, through an SFTP relay, and refuses an invitation that keeps the exchange files on the server | Steps 1 to 6, SFTP tab |
 | Shared folder | Not possible: the web app does not run a shared folder | Steps 1 to 6, Shared folder tab |
 
 On SFTP, if the default terms are what you agreed on, one command, below, invites your partner and runs the exchange.
