@@ -723,7 +723,7 @@ test("rejects a key file that is a mount point of its own", () => {
     `166 148 0:47 /secrets/key ${entry} rw,relatime - virtiofs virtiofs2 rw\n`;
   withMountInfo(mountinfo, () => {
     expect(() => preflightKeyFilePath(keyFilePath, log)).toThrow(
-      /is a mount point of its own.*Mount the directory that holds the key file/,
+      /is a mount point of its own.*Mount the folder .* instead of the key file alone, and name the key file inside it with --key-file, before running/,
     );
     expect(() => preflightKeyFilePath(keyFilePath, log)).toThrow(
       REMEDY_AND_CONSEQUENCE,

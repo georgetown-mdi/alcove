@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -344,5 +345,164 @@ describe("alcove check, the key file", () => {
         remedy: { kind: "newInvitation" },
       },
     ]);
+  });
+
+  describe("where the run saves the rotated key", () => {
+    /** Serve `mountinfo` as /proc/self/mountinfo. */
+    function serveMountInfo(mountinfo: string): void {
+      const read = fs.readFileSync;
+      vi.spyOn(fs, "readFileSync").mockImplementation(((
+        file: fs.PathOrFileDescriptor,
+        ...rest: unknown[]
+      ) =>
+        file === "/proc/self/mountinfo"
+          ? mountinfo
+          : (read as (...a: unknown[]) => unknown)(
+              file,
+              ...rest,
+            )) as typeof fs.readFileSync);
+    }
+
+    /** Refuse write access to `folder` with `code`, as the system does. */
+    function refuseWrites(folder: string, code: string): void {
+      const access = fsp.access;
+      vi.spyOn(fsp, "access").mockImplementation(((
+        target: string,
+        mode?: number,
+      ) =>
+        target === folder && mode === fs.constants.W_OK
+          ? Promise.reject(Object.assign(new Error(code), { code }))
+          : access(target, mode)) as typeof fsp.access);
+    }
+
+    test("reports a key file that is a mount point of its own, with the run's remedy", async () => {
+      writeConfig();
+      saveKeyFile(keyFile, { sharedSecret: SECRET });
+      const entry = path.join(fs.realpathSync(dir), ".alcove.key");
+      serveMountInfo(
+        "165 148 0:47 /secrets /run/secrets rw,relatime - virtiofs virtiofs2 rw\n" +
+          `166 148 0:47 /secrets/key ${entry} rw,relatime - virtiofs virtiofs2 rw\n`,
+      );
+      expect(await problems()).toEqual([
+        {
+          setting: "key_store",
+          cause: { kind: "keyFileMounted", path: keyFile },
+          remedy: { kind: "mountFolder", folder: dir },
+        },
+      ]);
+      expect(await reportLines()).toEqual([
+        `  key_store: The key file ${keyFile} is a mount point of its own, ` +
+          "and saving the rotated key renames a new file over it, which a " +
+          "mount point refuses.",
+        `    To fix, mount the folder ${dir} instead of the key file alone, ` +
+          "and name the key file inside it with --key-file.",
+      ]);
+    });
+
+    test("reports a key file that is a mount point in an unwritable folder as the mount point alone", async () => {
+      writeConfig();
+      saveKeyFile(keyFile, { sharedSecret: SECRET });
+      const entry = path.join(fs.realpathSync(dir), ".alcove.key");
+      serveMountInfo(
+        `166 148 0:47 /secrets/key ${entry} rw,relatime - virtiofs virtiofs2 rw\n`,
+      );
+      refuseWrites(dir, "EROFS");
+      expect(await problems()).toEqual([
+        {
+          setting: "key_store",
+          cause: { kind: "keyFileMounted", path: keyFile },
+          remedy: { kind: "mountFolder", folder: dir },
+        },
+      ]);
+    });
+
+    test("does not report a key file inside a mounted folder", async () => {
+      writeConfig();
+      saveKeyFile(keyFile, { sharedSecret: SECRET });
+      serveMountInfo(
+        `165 148 0:47 /secrets ${fs.realpathSync(dir)} rw,relatime - virtiofs virtiofs2 rw\n`,
+      );
+      expect(await problems()).toEqual([]);
+    });
+
+    test("reports a key folder this process cannot write in, with a grant-access remedy", async () => {
+      writeConfig();
+      saveKeyFile(keyFile, { sharedSecret: SECRET });
+      refuseWrites(dir, "EACCES");
+      expect(await problems()).toEqual([
+        {
+          setting: "key_store",
+          cause: { kind: "folderUnreachable", path: dir },
+          remedy: { kind: "grantAccess", path: dir },
+        },
+      ]);
+      expect(await reportLines()).toEqual([
+        `  key_store: This process could not read and write in the folder ${dir}.`,
+        `    To fix, give the user this process runs as permission to read and write in ${dir}; in a container, that is the user the container runs as.`,
+      ]);
+    });
+
+    test("reports a key folder the system refuses writes in for another reason, with a mount remedy", async () => {
+      writeConfig();
+      saveKeyFile(keyFile, { sharedSecret: SECRET });
+      refuseWrites(dir, "EROFS");
+      expect(await problems()).toEqual([
+        {
+          setting: "key_store",
+          cause: { kind: "folderUnreachable", path: dir },
+          remedy: { kind: "mountFolder", folder: dir },
+        },
+      ]);
+      expect(await reportLines()).toEqual([
+        `  key_store: This process could not read and write in the folder ${dir}.`,
+        `    To fix, mount the folder ${dir} that holds the key file at that ` +
+          "path, writable (for example without :ro): the run saves the " +
+          "rotated key there, and this process could not write in it.",
+      ]);
+    });
+
+    test.skipIf(runsAsRoot || process.platform === "win32")(
+      "reports a key folder whose permissions refuse writes, and writes nothing",
+      async () => {
+        writeConfig();
+        saveKeyFile(keyFile, { sharedSecret: SECRET });
+        const folder = path.join(dir, "keys");
+        const key = path.join(folder, "the.key");
+        fs.mkdirSync(folder);
+        saveKeyFile(key, { sharedSecret: SECRET });
+        fs.chmodSync(folder, 0o500);
+        try {
+          expect(await problems("--key-file", key)).toEqual([
+            {
+              setting: "key_store",
+              cause: { kind: "folderUnreachable", path: folder },
+              remedy: { kind: "grantAccess", path: folder },
+            },
+          ]);
+          expect(fs.readdirSync(folder)).toEqual(["the.key"]);
+        } finally {
+          fs.chmodSync(folder, 0o700);
+        }
+      },
+    );
+
+    test("reports only a missing key file, not the folder that would hold it, which cannot be written in", async () => {
+      writeConfig();
+      refuseWrites(dir, "EACCES");
+      expect(await problems()).toEqual([
+        {
+          setting: "key_store",
+          cause: { kind: "fileMissing", path: keyFile },
+          remedy: { kind: "newInvitation" },
+        },
+      ]);
+    });
+
+    test("finds no problem where the key file is in a writable folder that is no mount point", async () => {
+      writeConfig();
+      saveKeyFile(keyFile, { sharedSecret: SECRET });
+      serveMountInfo("165 148 0:47 / / rw,relatime - overlay overlay rw\n");
+      expect(await problems()).toEqual([]);
+    });
   });
 });

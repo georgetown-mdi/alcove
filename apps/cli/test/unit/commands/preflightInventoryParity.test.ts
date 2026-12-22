@@ -105,7 +105,7 @@ const CLI_ANCHORS: Record<PreflightId, CliAnchor> = {
   keyFilePath: {
     kind: "export",
     module: "keyFilePreflight",
-    names: ["preflightKeyFilePath"],
+    names: ["keyFileIsMountPoint", "preflightKeyFilePath"],
   },
   hostKeyTrust: {
     kind: "export",

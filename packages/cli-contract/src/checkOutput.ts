@@ -71,8 +71,8 @@ export type CheckRemedy =
  * (`identityKeyUnsupported`), or its certificate is bound to a name other than
  * `linkage_terms.identity` (`identityNameDiffers`). Or the key file does not
  * hold a key this version reads (`keyMalformed`), a newer version of Alcove
- * wrote it (`keyFormatNewer`), or its shared secret has expired
- * (`keyExpired`).
+ * wrote it (`keyFormatNewer`), its shared secret has expired
+ * (`keyExpired`), or it is a mount point of its own (`keyFileMounted`).
  */
 export const CHECK_PATH_CAUSE_KINDS = [
   "fileMissing",
@@ -89,6 +89,7 @@ export const CHECK_PATH_CAUSE_KINDS = [
   "keyMalformed",
   "keyFormatNewer",
   "keyExpired",
+  "keyFileMounted",
 ] as const;
 
 /** One of {@link CHECK_PATH_CAUSE_KINDS}. */

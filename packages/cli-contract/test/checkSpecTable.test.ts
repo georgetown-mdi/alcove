@@ -59,6 +59,7 @@ const CAUSE_MEMBERS: {
   keyMalformed: "path",
   keyFormatNewer: "path",
   keyExpired: "path",
+  keyFileMounted: "path",
   relayNotReached: "url",
   relayNoAddress: "url",
   relayRefused: "url",
