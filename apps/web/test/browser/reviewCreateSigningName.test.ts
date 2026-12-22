@@ -131,7 +131,7 @@ describe("ReviewCreateSection: the name this console signs under", () => {
     render("Agency A ", signedWith("Agency A"));
 
     await expect.element(createButton()).toBeEnabled();
-    expect(app.container.textContent).toContain("Ready to create.");
+    expect(app.container.textContent).toContain("Ready to run.");
   });
 
   test("a bound name the terms cannot restate holds the create", async () => {
@@ -163,6 +163,6 @@ describe("ReviewCreateSection: the name this console signs under", () => {
     render("Age\u0301ncia A", signedWith("Ag\u00e9ncia A"));
 
     await expect.element(createButton()).toBeEnabled();
-    expect(app.container.textContent).toContain("Ready to create.");
+    expect(app.container.textContent).toContain("Ready to run.");
   });
 });
