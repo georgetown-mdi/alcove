@@ -6,12 +6,16 @@
 // origin/staging against the working tree plus untracked files. A workflow
 // filtered by `on.pull_request.paths` instead of the path-scope action is not read.
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  DEFAULT_BASE,
+  MissingBaseError,
+  changedPaths,
+  matchPaths,
+} from "./lib/changedPaths.mjs";
 import { BUILT_PACKAGES } from "./lib/distFreshness.mjs";
 import {
   PATH_SCOPE_ACTION,
@@ -28,9 +32,6 @@ export const GATE_WORKFLOW = `${WORKFLOW_DIR}/static_checks.yaml`;
 
 /** The job in a path-scoped workflow whose matrix legs are the local suites. */
 export const SUITE_JOB = "suite";
-
-/** The base a diff is taken from when no range is given. */
-export const DEFAULT_BASE = "origin/staging";
 
 /**
  * Matrix-conditioned suite-job steps that only prepare a CI runner, by workflow
@@ -58,55 +59,10 @@ const MATRIX_TRUE = /^matrix\.([\w-]+) == 'true'$/;
 const MATRIX_VALUE = /^\$\{\{\s*matrix\.([\w-]+)\s*\}\}$/;
 const MATRIX_COMMAND = "${{ matrix.command }}";
 const SHARD_ARGUMENT = / -- --shard=\d+\/\d+$/;
-const EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775a204c9d8ab391";
 
 /** Absolute path of the repository this file sits in. */
 export function repositoryRoot() {
   return resolve(fileURLToPath(new URL("..", import.meta.url)));
-}
-
-const git = (root, args, options = {}) =>
-  execFileSync("git", args, {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    ...options,
-  });
-
-const nulSeparated = (text) => text.split("\0").filter((name) => name !== "");
-
-/** The default-mode base ref is missing; the message says how to fix it. */
-export class MissingBaseError extends Error {}
-
-/**
- * The paths a diff touches. With a `range`, exactly `git diff --name-only
- * <range>`; without one, the merge base with {@link DEFAULT_BASE} against the
- * working tree, plus untracked files. Renames are not detected, so a moved
- * file lists its old and new path.
- */
-export function changedPaths(root, range) {
-  if (range !== undefined) {
-    return nulSeparated(
-      git(root, ["diff", "--name-only", "--no-renames", "-z", range, "--"]),
-    );
-  }
-  let base;
-  try {
-    base = git(root, ["merge-base", DEFAULT_BASE, "HEAD"], {
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
-  } catch {
-    throw new MissingBaseError(
-      `Cannot find ${DEFAULT_BASE} to diff against. Run \`git fetch origin\`, or pass an explicit range such as ${DEFAULT_BASE}...HEAD.`,
-    );
-  }
-  const tracked = nulSeparated(
-    git(root, ["diff", "--name-only", "--no-renames", "-z", base, "--"]),
-  );
-  const untracked = nulSeparated(
-    git(root, ["ls-files", "--others", "--exclude-standard", "-z"]),
-  );
-  return [...new Set([...tracked, ...untracked])].sort();
 }
 
 /**
@@ -117,28 +73,6 @@ export function scopePathspecs(globs) {
   return globs.map((glob) =>
     glob.startsWith("!") ? `:(exclude,glob)${glob.slice(1)}` : `:(glob)${glob}`,
   );
-}
-
-/**
- * The subset of `paths` git matches against `pathspecs`. The names go into a
- * throwaway index so that git, not a reimplementation of its globbing, decides
- * each match, deleted and never-committed paths included.
- */
-export function matchPaths(root, paths, pathspecs) {
-  if (paths.length === 0 || pathspecs.length === 0) return [];
-  const dir = mkdtempSync(join(tmpdir(), "required-suites-"));
-  try {
-    const env = { ...process.env, GIT_INDEX_FILE: join(dir, "index") };
-    git(root, ["update-index", "--index-info"], {
-      env,
-      input: paths.map((path) => `100644 ${EMPTY_BLOB}\t${path}\n`).join(""),
-    });
-    return nulSeparated(
-      git(root, ["ls-files", "-z", "--", ...pathspecs], { env }),
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 }
 
 const mentionsMatrix = (condition) =>

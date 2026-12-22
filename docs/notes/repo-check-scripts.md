@@ -1072,7 +1072,8 @@ Reading each block through the shared lexer is what makes the rule exact.
 `static_checks.yaml`'s `repo-guards` job is where a repository-wide obligation is gated:
 it has no path filter, and the merge-gating workflows beside it are each scoped to one concern (code scanning, dependency review, the Alpine native build).
 So the set only grows.
-The job is a single step invoking the runner, which is also the command a contributor runs before pushing rather than meeting a check when CI fails.
+The job is a single step invoking the runner.
+Before a push, `npm run check:changed` runs the checks on the same list that the diff reaches ([Local check selection](#local-check-selection)), so a contributor meets a failing check before CI does.
 
 ### Why two groups, and past a failure
 
@@ -1125,3 +1126,80 @@ and one whose cost is measured in minutes does not belong on the unfiltered merg
 
 A `usesBuild` check's run clears the hosted build output first, so no check reads a build from before the run started.
 The test classifying every `check:*` script means a new check cannot be added without being classified.
+
+## Local check selection
+
+[`scripts/check-changed.mjs`](../../scripts/check-changed.mjs)
+
+### Why it exists
+
+The pre-push rule had every agent run typecheck, lint, format, the touched workspaces' unit suites (all of `npm run test` after a `packages/` change) and `npm run check:all` before each push.
+That was about 13 minutes of CPU even for a docs-only change, and CI runs all of it again on the pull request.
+Several worktrees doing it at once held the 10-CPU dev container at a one-minute load of 15 to 25.
+`npm run check:changed` runs only what the diff against `origin/staging` reaches, derived by the tools wherever it can be, and CI stays the full gate.
+
+### Measurements
+
+Measured 2026-12-21 in the 10-CPU dev container with vitest 5.1.2, eslint 10.17.0, prettier 3.10.3 and tsc 6.0.3.
+Other sessions shared the machine, so each figure holds only near the load it was taken at; where two runs disagreed, the one at load 2 to 5 is given.
+
+- `check:all` took 224 s wall. `test:scripts` was 178.5 s of it, and selecting the script tests for one changed script took about 8 s.
+  Among the other checks, config-integrity took 38 s and bundle-notices 27 s; routetree took 5.4 s warm and each web-config load 2.3 s.
+- Within an app, `vitest related` selected 59 of 241 cli test files (25 s against 79 s for the suite) and 154 of 437 web files (40 s against 218 s).
+  A one-file web selection still took 28 s, the cost of loading the web config.
+- The apps import core and cli-contract from their built `dist/`, so a core source change selects no app test.
+  Run against the dist entries, core selects 241 of 241 cli files and 375 of 437 web files, and cli-contract 241 and 161, so a built-package change costs about a full run.
+- On changed files, prettier took about 1 s against 50 s for the tree, eslint 11 s cold against 58 s (2 s with a warm cache), and tsc 12 to 28 s cold against 55 s (16 s warm, incremental).
+- `psiEngineCountOnlyPermuted.test.ts` (38 s) dynamically imported `src/main`, so nearly every core change selected it.
+  Its export-surface test is in a file of its own, so `related src/relayCheck.ts` selects 6 of 321 core files in 4.3 s.
+- Over five recent commits, summing parts rather than running end to end: about 3,800 s under the old rule against about 1,050 s, most of it the two commits that changed a built package.
+  About a quarter of commits change core or cli-contract source (101 of 432 in the month to 2026-12-21).
+
+### The selection
+
+Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.mjs`.
+
+- A changed source of a built package (`BUILT_PACKAGES` in `scripts/lib/distFreshness.mjs`) rebuilds it.
+  Every workspace consuming it, by its `package.json` dependencies and through other workspace packages, runs `vitest related` with its dist entries.
+  A consumer of an unbuilt workspace package runs `related` on that package's changed sources.
+  A change to a package's own tests reaches no consumer.
+- A workspace with a changed module runs `related` on the changed files.
+  The script projects of `test:scripts` run `related` from the root whenever a module outside the workspaces' tests changed, since a script test may import anything.
+- A test that lists a directory and names a `src` root (`wcagSourceChecks`, `managedExchangeLockHolders`, `unattendedRuntimeBoundaries`) runs whenever its workspace has a changed source file.
+- A changed `x.mjs` selects `x.test.mjs` and the tests naming `x.mjs`, then does the same for each script importing it, one level, found by its relative import.
+  Hook tests spawn their hook rather than import it, so the import graph never reaches them.
+- A changed file that is not a module selects the tests naming its file name.
+  A name several files share, such as `README.md`, counts only in a test naming its directory too or holding a relative path that resolves to it.
+- A change to a workspace's vitest config, a file that config names by path (a setup file, `distFreshness.mjs`), or its `package.json` runs that whole project.
+  A change to the root `package.json` runs the script projects whole, since about twenty script tests read it.
+  A change to the lockfile rebuilds every built package, since a bundle inlines third-party packages, and runs every project whole.
+- Only test files the workspace's `unit` project runs are selected, by the `include` and `exclude` globs of the `unit` project in the workspace's vitest config, which is loaded on each run.
+  An integration, interop, browser or stress test that a rule above selects, or that changed itself, is listed under Skips, since `vitest related --project unit` would drop it.
+  One that only imports a changed module is not listed.
+- `vitest related` reruns everything when handed a `package.json` or a vite or vitest config, its default force-rerun triggers (driven 2026-12-21: cli-contract ran 11 of 11 files for either and none for `tsconfig.base.json`).
+  Those files never go to it; the rules above decide what they reach.
+- Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
+  tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
+- A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that, of what a config among it imports, or of the scripts its own script imports.
+  Each such script exports the list of what it reads.
+  bundle-notices builds its bundles from the config list it exports, but config-integrity's list is derived separately from the tsconfig `extends` chain and the vitest configs it loads, so a read outside a list is a miss, as listed below.
+  config-integrity (`configIntegrityInputs`) reads each guarded tsconfig and the tsconfigs it extends, and each vitest config a guarded run loads, from the tables it checks; a source file added to or deleted from a guarded `src` tree reaches it too, since it lists those trees.
+  bundle-notices (`bundleNoticesInputs`) reads the config of each bundle it builds, the lockfile, the root and workspace manifests, and `NOTICE`.
+  What a bundle inlines is known only from the bundler's module graph, which only the check's own in-memory builds produce, so a new package import in workspace source stands for it.
+  `test:scripts` is replaced by the script-project selection above.
+
+### What selection misses, and what catches it
+
+CI runs every check and every suite on the draft pull request, so each of these costs one red CI run and a fix pass, never a merge:
+
+- A test reading a file through a computed path (`../vectors/${name}`, `join(here, "README.md")` for a shared name), or naming it in a form other than its file name.
+- A test walking a tree other than a `src` root.
+- A test in one workspace importing a module of another workspace that it does not declare as a dependency.
+- A type change that flips a type-aware lint rule on an unchanged file.
+- A spawned script two imports away from the changed module.
+- A check reading a file outside the list it exports: a module a config reaches by a computed path, a bundle that starts inlining a package when a change makes a module already importing it reachable, or a config-integrity project that loses its last test file.
+
+### What is kept by hand
+
+The file kinds `check-changed.mjs` treats as tool configs, and which checks export their inputs.
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the tsc projects, the built packages and their dist entries, the scripts each check runs, and what the two skippable checks read.

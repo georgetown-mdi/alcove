@@ -1,0 +1,1006 @@
+#!/usr/bin/env node
+// `npm run check:changed [-- [--base <ref>] [--plan]]`: the local pre-push
+// run, over what a diff reaches. The diff is the merge base of <ref> (default
+// origin/staging) and HEAD against the working tree, plus untracked files. In
+// order it rebuilds a changed built package, formats, lints and typechecks the
+// changed files and the tsc projects owning them (each with a cache under
+// node_modules/.cache/check-changed), runs the check:all checks the diff
+// reaches, and runs `vitest related` in each workspace the diff reaches and in
+// the root script projects, with the test files the selection rules add.
+// It prints what it selected and what it skipped, each with its reason, runs
+// past a failure, and exits 1 if anything failed, 2 on a usage error or a
+// missing base. `--plan` prints the selection and runs nothing. CI runs every
+// check and suite on the pull request whatever this selects; the rules, the
+// measurements and what selection misses: docs/notes/repo-check-scripts.md,
+// Local check selection.
+
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { builtinModules } from "node:module";
+import { availableParallelism } from "node:os";
+import { posix, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { bundleNoticesInputs } from "./check-bundle-notices.mjs";
+import { configIntegrityInputs } from "./check-config-integrity.mjs";
+import {
+  DEFAULT_BASE,
+  MissingBaseError,
+  changedPaths,
+  globPathspec,
+  matchPaths,
+  mergeBase,
+  untrackedPaths,
+} from "./lib/changedPaths.mjs";
+import { BUILT_PACKAGES, distEntries } from "./lib/distFreshness.mjs";
+import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
+import {
+  CHECKS,
+  poolSize,
+  repositoryRoot,
+  rootScripts,
+  runAll,
+  runCheck,
+  summarize,
+} from "./run-checks.mjs";
+
+/**
+ * Whether the `unit` project of the workspace at `dir`, whose vitest config
+ * gives it the `include` and `exclude` globs `unit`, runs the test file
+ * `path`; a test it does not run belongs to another project (integration,
+ * interop, browser, stress) that CI runs. With no globs, as when the config
+ * does not load, every test there counts as a unit test.
+ */
+export function inUnitProject(path, dir, unit) {
+  if (!unit) return true;
+  const relative = posix.relative(dir, path);
+  return (
+    unit.include.some((glob) => posix.matchesGlob(relative, glob)) &&
+    !unit.exclude.some((glob) => posix.matchesGlob(relative, glob))
+  );
+}
+
+/**
+ * The checks that say what they read, by script, each to the function in its
+ * own script returning `inputs` (paths and globs; a path's relative imports
+ * count too), `addedOrDeletedInputs` and `newPackageImports`.
+ */
+export const CHECK_INPUTS = {
+  "check:config-integrity": configIntegrityInputs,
+  "check:bundle-notices": bundleNoticesInputs,
+};
+
+/** The check:all entries the test selection below replaces, with why. */
+export const REPLACED_CHECKS = {
+  "test:scripts":
+    "the script projects' tests run below, selected like the workspaces'",
+};
+
+/** The reason given for a check that declares no inputs. */
+export const ALWAYS = "declares no inputs, so always runs";
+
+/** Where the format, lint and typecheck caches live. */
+export const CACHE_DIR = "node_modules/.cache/check-changed";
+
+const LOCKFILE = "package-lock.json";
+const MODULE_EXTENSIONS = [
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+];
+const SCRIPT_EXTENSIONS = [".mjs", ".js", ".cjs"];
+// Files a vitest module graph can hold besides modules.
+const GRAPH_EXTENSIONS = [...MODULE_EXTENSIONS, ".json", ".css"];
+const TYPECHECKED_EXTENSIONS = [...MODULE_EXTENSIONS, ".json"];
+const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
+const TSCONFIG = /(^|\/)tsconfig[^/]*\.json$/;
+const MANIFEST = /(^|\/)package\.json$/;
+const PRETTIER_INPUT =
+  /(^|\/)(\.prettierrc[^/]*|prettier\.config\.[^/]+|\.prettierignore|\.gitignore|\.editorconfig)$/;
+const ESLINT_CONFIG = /^eslint\.config\.[cm]?js$/;
+const VITEST_CONFIG = /(^|\/)vitest\.config\.[cm]?[jt]s$/;
+const FORCE_RERUN = /(^|\/)(?:vitest|vite)\.config\.[^/]+$/;
+// A test that lists a directory and names a `src` root: it reads every
+// source file, so any source change can reach it.
+const DIRECTORY_LISTING = /\b(?:readdirSync|readdir|opendirSync|globSync)\s*\(/;
+const SOURCE_ROOT = /(?:["'`]|\/)src\/?["'`]/;
+// A type-only import or export is erased before anything loads it.
+const RELATIVE_IMPORT =
+  /(?<!\b(?:import|export)\s+type\b[^;]*)(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}\/[^"']+)["']/g;
+const IMPORT_SPECIFIER =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s*|\brequire\s*\(\s*)["']([^"']+)["']/g;
+const TOKEN = /[\w.-]+/g;
+const RELATIVE_PATH = /["'`]((?:\.{1,2}\/)+[^"'`\s]+)["'`]/g;
+
+const extension = (path) => posix.extname(path);
+const hasExtension = (path, list) => list.includes(extension(path));
+const under = (path, dir) => dir === "." || path.startsWith(`${dir}/`);
+
+/**
+ * Whether `specifier` names a package a bundle could inline: not relative,
+ * absolute, a Node builtin, a workspace package, or a bundler-virtual id.
+ */
+export function isPackageSpecifier(specifier) {
+  if (/^(?:\.|\/|#|~|node:|virtual:|@alcove\/)/.test(specifier)) return false;
+  if (/[?!]/.test(specifier)) return false;
+  return !builtinModules.includes(specifier.split("/")[0]);
+}
+
+/**
+ * The package imports `diff`, a `git diff` with no context lines, adds to the
+ * files `inScope` admits, each `{path, specifier}`.
+ */
+export function addedPackageImports(diff, inScope) {
+  const found = [];
+  let path = null;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+++ ")) {
+      path = line.startsWith("+++ b/") ? line.slice(6) : null;
+      continue;
+    }
+    if (path === null || !inScope(path) || !line.startsWith("+")) continue;
+    for (const [, specifier] of line.slice(1).matchAll(IMPORT_SPECIFIER)) {
+      if (isPackageSpecifier(specifier)) found.push({ path, specifier });
+    }
+  }
+  return found;
+}
+
+const isTestPath = (path) =>
+  TEST_FILE.test(path) || /(?:^|\/)(?:test|tests|__tests__)\//.test(path);
+
+/** Whether `path` is workspace source a shipped bundle can inline. */
+export const isShippedSource = (path) =>
+  /^(?:apps|packages)\/[^/]+\//.test(path) &&
+  hasExtension(path, MODULE_EXTENSIONS) &&
+  !isTestPath(path);
+
+/** The relative specifiers `text` imports, resolved against `from`. */
+export function relativeImports(from, text) {
+  return [...text.matchAll(RELATIVE_IMPORT)].map(([, specifier]) =>
+    posix.normalize(posix.join(posix.dirname(from), specifier)),
+  );
+}
+
+/** `start` and every file it reaches through relative imports. */
+export function importClosure(start, read, exists) {
+  const seen = new Set();
+  const visit = (path) => {
+    if (seen.has(path) || !exists(path)) return;
+    seen.add(path);
+    for (const next of relativeImports(path, read(path))) visit(next);
+  };
+  visit(start);
+  return [...seen].sort();
+}
+
+// The tokens of a text a file name can be read out of, trailing dots dropped
+// so a name ending a sentence still counts.
+function nameTokens(text) {
+  return new Set(
+    [...text.matchAll(TOKEN)].map(([token]) => token.replace(/\.+$/, "")),
+  );
+}
+
+/**
+ * The facts the selection reads, derived from the repository: its files, the
+ * workspaces and what each consumes, the unit and script test projects, the
+ * tsc projects `npm run typecheck` runs, the built packages, the eslint
+ * configs and the checks with the scripts each runs.
+ */
+export async function repositoryFacts(root = repositoryRoot()) {
+  const git = (args) =>
+    execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+    })
+      .split("\0")
+      .filter((name) => name !== "");
+  const deleted = new Set(git(["ls-files", "--deleted", "-z"]));
+  const files = [
+    ...new Set([...git(["ls-files", "-z"]), ...untrackedPaths(root)]),
+  ]
+    .filter((path) => !deleted.has(path))
+    .sort();
+  const fileSet = new Set(files);
+  const cache = new Map();
+  const read = (path) => {
+    if (!cache.has(path)) {
+      let text = "";
+      try {
+        text = readFileSync(resolve(root, path), "utf8");
+      } catch {
+        // A path the diff names that is gone has no text.
+      }
+      cache.set(path, text);
+    }
+    return cache.get(path);
+  };
+  const exists = (path) => fileSet.has(path);
+  const scripts = rootScripts(root);
+  const { workspaces } = JSON.parse(read("package.json"));
+
+  const packages = matchPaths(
+    root,
+    files,
+    workspaces.map((glob) => globPathspec(`${glob}/package.json`)),
+  )
+    .sort()
+    .map((path) => {
+      const json = JSON.parse(read(path));
+      return {
+        name: json.name,
+        dir: posix.dirname(path),
+        depends: Object.keys({
+          ...json.dependencies,
+          ...json.devDependencies,
+          ...json.peerDependencies,
+        }),
+      };
+    });
+  const unitDirs = [...scripts.test.matchAll(/-w (\S+)/g)].map(
+    ([, dir]) => dir,
+  );
+  const configOf = (dir) =>
+    ["vitest.config", "vite.config"]
+      .flatMap((stem) =>
+        [".ts", ".mts", ".js", ".mjs"].map((ext) => `${dir}/${stem}${ext}`),
+      )
+      .find(exists);
+
+  const rootConfig = await loadVitestConfig(root, "vitest.config.mts");
+  const scriptDirs = rootConfig.test.projects.filter(
+    (entry) => !entry.includes("*"),
+  );
+  const unitWorkspaces = [];
+  for (const dir of unitDirs) {
+    const config = configOf(dir);
+    let unit;
+    try {
+      if (config)
+        unit = projectGlobs(await loadVitestConfig(root, config), "unit");
+    } catch {
+      // Left without globs; the project's own run reports the load failure.
+    }
+    unitWorkspaces.push({ dir, config, unit });
+  }
+
+  const typecheck = scripts.typecheck.split("&&").map((part) => {
+    const command = part.trim().split(/\s+/);
+    const tsconfig = command[command.indexOf("-p") + 1];
+    return { name: tsconfig, dir: posix.dirname(tsconfig), command };
+  });
+
+  const builtPackages = BUILT_PACKAGES.map((pkg) => {
+    const dir = posix.relative(
+      root.split("\\").join("/"),
+      pkg.dir.split("\\").join("/").replace(/\/$/, ""),
+    );
+    return {
+      name: pkg.name,
+      dir,
+      sources: pkg.sources.map((source) => `${dir}/${source}`),
+      buildCommand: pkg.buildCommand.split(" "),
+      distEntries: distEntries(pkg.dir).map((entry) => `${dir}/${entry}`),
+    };
+  });
+
+  const scriptFileOf = (script) =>
+    /\bnode\b.*?\s(scripts\/\S+\.mjs)/.exec(scripts[script] ?? "")?.[1];
+  const checks = [];
+  for (const check of CHECKS) {
+    const script = scriptFileOf(check.script);
+    let declared = {};
+    try {
+      declared = (await CHECK_INPUTS[check.script]?.(root)) ?? {};
+    } catch {
+      // A check whose inputs cannot be read, as when a config it loads is
+      // broken, declares none and so runs.
+    }
+    checks.push({
+      ...check,
+      ...declared,
+      ...(declared.inputs && {
+        inputs: [
+          ...new Set(
+            declared.inputs.flatMap((input) => [
+              input,
+              ...importClosure(input, read, exists),
+            ]),
+          ),
+        ],
+      }),
+      scriptFiles: script ? importClosure(script, read, exists) : [],
+    });
+  }
+
+  return {
+    root,
+    files,
+    read,
+    packages,
+    unitWorkspaces,
+    scriptProjects: {
+      dirs: scriptDirs,
+      names: [...scripts["test:scripts"].matchAll(/--project (\S+)/g)].map(
+        ([, name]) => name,
+      ),
+      config: "vitest.config.mts",
+    },
+    typecheck,
+    builtPackages,
+    eslintConfigs: files
+      .filter((path) => ESLINT_CONFIG.test(path))
+      .flatMap((path) => importClosure(path, read, exists)),
+    checks,
+  };
+}
+
+/**
+ * The workspaces consuming each workspace package, directly or through
+ * another, by directory.
+ */
+export function consumersOf(packages) {
+  const byName = new Map(packages.map((pkg) => [pkg.name, pkg.dir]));
+  const direct = new Map(packages.map((pkg) => [pkg.dir, new Set()]));
+  for (const pkg of packages) {
+    for (const name of pkg.depends) {
+      if (byName.has(name)) direct.get(byName.get(name)).add(pkg.dir);
+    }
+  }
+  const closure = new Map();
+  for (const pkg of packages) {
+    const seen = new Set();
+    const queue = [...direct.get(pkg.dir)];
+    while (queue.length > 0) {
+      const next = queue.shift();
+      if (seen.has(next) || next === pkg.dir) continue;
+      seen.add(next);
+      queue.push(...direct.get(next));
+    }
+    closure.set(pkg.dir, seen);
+  }
+  return closure;
+}
+
+// Whether `configText` names `path` as a string relative to `configDir`.
+function configNames(configText, configDir, path) {
+  let relativePath = posix.relative(configDir, path);
+  if (!relativePath.startsWith("..")) relativePath = `./${relativePath}`;
+  const forms = [relativePath, relativePath.replace(/^\.\//, "")];
+  return forms.some((form) =>
+    ["'", '"', "`"].some((quote) =>
+      configText.includes(`${quote}${form}${quote}`),
+    ),
+  );
+}
+
+/**
+ * What a change reaches, as a plan: `builds`, `format`, `lint`, `typecheck`,
+ * `checks` and `tests`, each with what it selected and skipped and why.
+ * `change` holds the changed `paths`, the `addedOrDeleted` among them, and the
+ * package imports the diff adds (`packageImports`, from
+ * {@link addedPackageImports}); `facts` is {@link repositoryFacts}' shape.
+ */
+export function planChecks(change, facts) {
+  const { paths } = change;
+  const fileSet = new Set(facts.files);
+  const existing = paths.filter((path) => fileSet.has(path));
+  const plan = {
+    paths,
+    builds: [],
+    format: null,
+    lint: null,
+    typecheck: { run: [], skipped: [] },
+    checks: { run: [], skipped: [] },
+    tests: { run: [], skipped: [] },
+  };
+  if (paths.length === 0) return plan;
+
+  const lockfile = paths.includes(LOCKFILE);
+  const manifests = paths.filter((path) => MANIFEST.test(path));
+  const dependencyChange = lockfile ? LOCKFILE : manifests[0];
+
+  // Workspace packages with a changed module, and who consumes each. A
+  // deleted module counts: what imported it has to change too. A consumer
+  // sees a built package only through its build, and no package's tests.
+  const consumers = consumersOf(facts.packages);
+  const unitOf = new Map(
+    facts.unitWorkspaces.map((workspace) => [workspace.dir, workspace.unit]),
+  );
+  const builtSource = (path) =>
+    facts.builtPackages.some((pkg) =>
+      pkg.sources.some((source) => path === source || under(path, source)),
+    );
+  const reachedBy = new Map();
+  const reach = (dir, why) => {
+    if (!reachedBy.has(dir)) reachedBy.set(dir, []);
+    if (!reachedBy.get(dir).includes(why)) reachedBy.get(dir).push(why);
+  };
+  for (const pkg of facts.packages) {
+    const inPackage = paths.filter(
+      (path) =>
+        under(path, pkg.dir) &&
+        hasExtension(path, GRAPH_EXTENSIONS) &&
+        !(
+          TEST_FILE.test(path) &&
+          !inUnitProject(path, pkg.dir, unitOf.get(pkg.dir))
+        ),
+    );
+    if (inPackage.length === 0) continue;
+    reach(pkg.dir, `${inPackage[0]} changed`);
+    const built = facts.builtPackages.some((entry) => entry.dir === pkg.dir);
+    const exposed = inPackage.find((path) =>
+      built ? builtSource(path) : !isTestPath(path),
+    );
+    if (!exposed) continue;
+    for (const dir of consumers.get(pkg.dir))
+      reach(dir, `it consumes ${pkg.name}, where ${exposed} changed`);
+  }
+
+  // Builds.
+  // A lockfile change rebuilds every built package: a bundle inlines the
+  // third-party packages it imports.
+  const rebuilt = facts.builtPackages.filter(
+    (pkg) =>
+      lockfile ||
+      paths.some((path) =>
+        pkg.sources.some((source) => path === source || under(path, source)),
+      ),
+  );
+  for (const pkg of rebuilt) {
+    const source = lockfile
+      ? LOCKFILE
+      : paths.find((path) =>
+          pkg.sources.some((entry) => path === entry || under(path, entry)),
+        );
+    plan.builds.push({
+      name: pkg.name,
+      command: pkg.buildCommand,
+      reason: `${source} changed`,
+    });
+  }
+  const distArgs = rebuilt.flatMap((pkg) => pkg.distEntries);
+
+  // Format and lint.
+  const wholeTree = (trigger) =>
+    trigger ? { scope: "all", files: [], reason: `${trigger} changed` } : null;
+  const fileScope = (tool) =>
+    existing.length > 0
+      ? {
+          scope: "files",
+          files: existing,
+          reason: `the ${existing.length} changed file(s), those ${tool} is configured to read`,
+        }
+      : { scope: "none", files: [], reason: "no changed file exists" };
+  plan.format =
+    wholeTree(
+      paths.find((path) => PRETTIER_INPUT.test(path)) ?? dependencyChange,
+    ) ?? fileScope("prettier");
+  plan.lint =
+    wholeTree(
+      paths.find(
+        (path) => facts.eslintConfigs.includes(path) || TSCONFIG.test(path),
+      ) ?? dependencyChange,
+    ) ?? fileScope("eslint");
+
+  // Typecheck.
+  const everyProject =
+    paths.find((path) => TSCONFIG.test(path)) ?? dependencyChange;
+  for (const project of facts.typecheck) {
+    const owned = paths.find(
+      (path) =>
+        under(path, project.dir) && hasExtension(path, TYPECHECKED_EXTENSIONS),
+    );
+    const consumed = (reachedBy.get(project.dir) ?? []).find((why) =>
+      why.startsWith("it consumes"),
+    );
+    const reason = everyProject
+      ? `${everyProject} changed`
+      : owned
+        ? `${owned} changed`
+        : consumed;
+    if (reason) plan.typecheck.run.push({ ...project, reason });
+    else
+      plan.typecheck.skipped.push({
+        name: project.name,
+        reason: `no changed source under ${project.dir} or a package it consumes`,
+      });
+  }
+
+  // Checks.
+  const added = change.addedOrDeleted ?? [];
+  for (const check of facts.checks) {
+    if (REPLACED_CHECKS[check.script]) {
+      plan.checks.skipped.push({
+        script: check.script,
+        reason: REPLACED_CHECKS[check.script],
+      });
+      continue;
+    }
+    const filtered =
+      check.inputs || check.addedOrDeletedInputs || check.newPackageImports;
+    if (!filtered) {
+      plan.checks.run.push({ check, reason: ALWAYS });
+      continue;
+    }
+    const inputs = [...(check.inputs ?? []), ...check.scriptFiles];
+    const hit = matchPaths(facts.root, paths, inputs.map(globPathspec))[0];
+    const structural = matchPaths(
+      facts.root,
+      added,
+      (check.addedOrDeletedInputs ?? []).map(globPathspec),
+    )[0];
+    const imported = check.newPackageImports
+      ? (change.packageImports ?? [])[0]
+      : undefined;
+    const reason = hit
+      ? `${hit} is one of its inputs`
+      : structural
+        ? `${structural} was added or deleted`
+        : imported
+          ? `${imported.path} adds an import of ${imported.specifier}`
+          : null;
+    if (reason) plan.checks.run.push({ check, reason });
+    else
+      plan.checks.skipped.push({
+        script: check.script,
+        reason: `none of its inputs changed (${inputs.join(", ")}${check.addedOrDeletedInputs ? `; added or deleted: ${check.addedOrDeletedInputs.join(", ")}` : ""}${check.newPackageImports ? "; a new package import in workspace source" : ""})`,
+      });
+  }
+
+  // Tests: the projects and the test files each rule adds.
+  const projects = [
+    ...facts.unitWorkspaces.map((workspace) => ({
+      key: workspace.dir,
+      dir: workspace.dir,
+      configTexts: workspace.config ? [facts.read(workspace.config)] : [],
+      configDirs: [workspace.dir],
+      configFiles: workspace.config ? [workspace.config] : [],
+    })),
+    {
+      key: "scripts",
+      dir: ".",
+      scriptProjects: facts.scriptProjects.names,
+      configTexts: [facts.read(facts.scriptProjects.config)],
+      configDirs: ["."],
+      configFiles: [
+        facts.scriptProjects.config,
+        ...facts.files.filter(
+          (path) =>
+            VITEST_CONFIG.test(path) &&
+            facts.scriptProjects.dirs.includes(posix.dirname(path)),
+        ),
+      ],
+    },
+  ];
+  const ownerOf = (path) => {
+    const workspace = facts.unitWorkspaces.find((entry) =>
+      under(path, entry.dir),
+    );
+    if (workspace) return workspace.dir;
+    return facts.scriptProjects.dirs.some((dir) => under(path, dir))
+      ? "scripts"
+      : null;
+  };
+  const testFiles = facts.files.filter(
+    (path) => TEST_FILE.test(path) && ownerOf(path) !== null,
+  );
+  const tokenCache = new Map();
+  const tokensOf = (path) => {
+    if (!tokenCache.has(path))
+      tokenCache.set(path, nameTokens(facts.read(path)));
+    return tokenCache.get(path);
+  };
+  const basenameCounts = new Map();
+  for (const file of facts.files) {
+    const name = posix.basename(file);
+    basenameCounts.set(name, (basenameCounts.get(name) ?? 0) + 1);
+  }
+  // A name several files share (README.md) counts only in a test naming its
+  // directory too, or one holding a relative path that resolves to it.
+  const naming = (path) => {
+    const name = posix.basename(path);
+    const shared = (basenameCounts.get(name) ?? 0) > 1;
+    const qualified = `${posix.basename(posix.dirname(path))}/${name}`;
+    const pointsAt = (test) =>
+      [...facts.read(test).matchAll(RELATIVE_PATH)].some(
+        ([, relativePath]) =>
+          posix.join(posix.dirname(test), relativePath) === path,
+      );
+    return testFiles.filter(
+      (test) =>
+        tokensOf(test).has(name) &&
+        (!shared || facts.read(test).includes(qualified) || pointsAt(test)),
+    );
+  };
+
+  // A workspace test its `unit` project does not run is listed as skipped,
+  // not handed to `vitest related --project unit`, which would drop it.
+  const outsideUnit = (path) => {
+    const owner = ownerOf(path);
+    return (
+      TEST_FILE.test(path) &&
+      owner !== null &&
+      owner !== "scripts" &&
+      !inUnitProject(path, owner, unitOf.get(owner))
+    );
+  };
+  const outside = new Map();
+  const derived = new Map();
+  const add = (test, why) => {
+    if (outsideUnit(test)) {
+      if (!outside.has(test)) outside.set(test, why);
+    } else if (!derived.has(test)) derived.set(test, why);
+  };
+  for (const path of existing)
+    if (outsideUnit(path)) outside.set(path, "it changed");
+  const scriptModules = facts.files.filter(
+    (file) => hasExtension(file, SCRIPT_EXTENSIONS) && !TEST_FILE.test(file),
+  );
+  for (const path of paths) {
+    if (path === LOCKFILE || MANIFEST.test(path)) continue;
+    if (TEST_FILE.test(path)) continue;
+    if (!hasExtension(path, MODULE_EXTENSIONS)) {
+      for (const test of naming(path)) add(test, `it names ${path}`);
+      continue;
+    }
+    if (!hasExtension(path, SCRIPT_EXTENSIONS)) continue;
+    const scriptsToName = [path];
+    for (const importer of scriptModules) {
+      if (relativeImports(importer, facts.read(importer)).includes(path))
+        scriptsToName.push(importer);
+    }
+    for (const script of scriptsToName) {
+      const via = script === path ? "" : `, which imports ${path}`;
+      const sibling = script.replace(/(\.[cm]?js)$/, ".test$1");
+      if (fileSet.has(sibling)) add(sibling, `it tests ${script}${via}`);
+      for (const test of naming(script)) add(test, `it names ${script}${via}`);
+    }
+  }
+  for (const workspace of facts.unitWorkspaces) {
+    const source = existing.find((path) => under(path, `${workspace.dir}/src`));
+    if (!source) continue;
+    for (const test of testFiles) {
+      if (ownerOf(test) !== workspace.dir) continue;
+      const text = facts.read(test);
+      if (DIRECTORY_LISTING.test(text) && SOURCE_ROOT.test(text))
+        add(test, `it reads every file under ${workspace.dir}/src`);
+    }
+  }
+
+  // vitest's default force-rerun triggers would turn `related` into a whole
+  // run; the rules above decide what those files reach.
+  const graphFiles = existing.filter(
+    (path) =>
+      hasExtension(path, GRAPH_EXTENSIONS) &&
+      !MANIFEST.test(path) &&
+      !FORCE_RERUN.test(path) &&
+      !outsideUnit(path),
+  );
+  for (const project of projects) {
+    const outsideTests = [...outside.keys()].filter(
+      (test) => ownerOf(test) === project.key,
+    );
+    if (outsideTests.length > 0)
+      plan.tests.skipped.push({
+        project: project.key,
+        reason: `${outsideTests.length} test file(s) the unit project does not run, which CI runs: ${outsideTests.join(", ")}`,
+      });
+    const tests = [...derived.entries()].filter(
+      ([test]) => ownerOf(test) === project.key,
+    );
+    const configChange = paths.find(
+      (path) =>
+        project.configFiles.includes(path) ||
+        project.configTexts.some((text, index) =>
+          configNames(text, project.configDirs[index], path),
+        ),
+    );
+    const manifest =
+      project.dir === "." ? "package.json" : `${project.dir}/package.json`;
+    const whole =
+      (lockfile && `${LOCKFILE} changed`) ||
+      (paths.includes(manifest) && `${manifest} changed`) ||
+      (configChange && `${configChange} is its vitest config or named there`);
+    const base = {
+      project: project.key,
+      cwd: project.dir,
+      scriptProjects: project.scriptProjects,
+    };
+    if (whole) {
+      plan.tests.run.push({
+        ...base,
+        scope: "whole",
+        files: [],
+        reasons: [whole],
+      });
+      continue;
+    }
+    const reasons = [];
+    if (project.key === "scripts") {
+      const traced = graphFiles.filter(
+        (path) => !(ownerOf(path) !== "scripts" && isTestPath(path)),
+      );
+      if (traced.length > 0)
+        reasons.push(
+          `${traced.length} changed module(s) outside the workspaces' tests to trace`,
+        );
+    } else {
+      reasons.push(...(reachedBy.get(project.dir) ?? []));
+    }
+    for (const [test, why] of tests) reasons.push(`${test}: ${why}`);
+    const files = [
+      ...new Set([...graphFiles, ...distArgs, ...tests.map(([test]) => test)]),
+    ];
+    if (reasons.length === 0 || files.length === 0) {
+      if (reasons.length > 0 || outsideTests.length === 0)
+        plan.tests.skipped.push({
+          project: project.key,
+          reason:
+            reasons.length > 0
+              ? "only deleted modules changed, which no test can import; the typecheck reaches what imported them"
+              : project.key === "scripts"
+                ? "no changed module to trace and no script test the rules add"
+                : `no changed module under ${project.dir} or a package it consumes, and no test there the rules add`,
+        });
+      continue;
+    }
+    plan.tests.run.push({ ...base, scope: "related", files, reasons });
+  }
+  return plan;
+}
+
+/** The plan as the lines printed before anything runs. */
+export function formatPlan(plan, source) {
+  const lines = [`check:changed: ${source}.`];
+  if (plan.paths.length === 0) {
+    lines.push("Nothing changed, so nothing runs.");
+    return lines.join("\n");
+  }
+  const run = [];
+  const skipped = [];
+  for (const build of plan.builds)
+    run.push(`build      ${build.name}: ${build.reason}`);
+  if (plan.builds.length === 0)
+    skipped.push("build      no built package's source changed");
+  for (const [tool, step] of [
+    ["format", plan.format],
+    ["lint", plan.lint],
+  ]) {
+    const label = tool.padEnd(10);
+    if (step.scope === "all")
+      run.push(`${label} the whole tree: ${step.reason}`);
+    else if (step.scope === "files") run.push(`${label} ${step.reason}`);
+    else skipped.push(`${label} ${step.reason}`);
+  }
+  for (const project of plan.typecheck.run)
+    run.push(`typecheck  ${project.name}: ${project.reason}`);
+  for (const project of plan.typecheck.skipped)
+    skipped.push(`typecheck  ${project.name}: ${project.reason}`);
+  const always = plan.checks.run.filter(({ reason }) => reason === ALWAYS);
+  if (always.length > 0)
+    run.push(
+      `check      ${always.length} checks declaring no inputs, which always run: ${always.map(({ check }) => check.script).join(", ")}`,
+    );
+  for (const { check, reason } of plan.checks.run)
+    if (reason !== ALWAYS) run.push(`check      ${check.script}: ${reason}`);
+  for (const { script, reason } of plan.checks.skipped)
+    skipped.push(`check      ${script}: ${reason}`);
+  for (const tests of plan.tests.run) {
+    const what =
+      tests.scope === "whole"
+        ? "the whole unit project"
+        : `vitest related over ${tests.files.length} file(s)`;
+    run.push(`tests      ${tests.project}: ${what}, because`);
+    for (const reason of tests.reasons) run.push(`             ${reason}`);
+  }
+  for (const tests of plan.tests.skipped)
+    skipped.push(`tests      ${tests.project}: ${tests.reason}`);
+  lines.push("", "Runs:", ...run.map((line) => `  ${line}`));
+  lines.push("", "Skips:", ...skipped.map((line) => `  ${line}`));
+  lines.push(
+    "",
+    "CI runs every check and suite on the pull request whatever is skipped here.",
+  );
+  return lines.join("\n");
+}
+
+const slug = (path) => path.replace(/[^\w.-]+/g, "-");
+
+/** The plan as commands, each `{script, command, cwd}`, in run order. */
+export function planCommands(plan, root) {
+  const steps = [];
+  const at = (path) => resolve(root, path);
+  for (const build of plan.builds)
+    steps.push({ script: `build ${build.name}`, command: build.command });
+  if (plan.format.scope !== "none") {
+    steps.push({
+      script: "format",
+      command: [
+        "npx",
+        "prettier",
+        "--write",
+        "--list-different",
+        "--ignore-unknown",
+        "--cache",
+        "--cache-location",
+        `${CACHE_DIR}/prettier`,
+        ...(plan.format.scope === "all" ? ["."] : plan.format.files),
+      ],
+    });
+  }
+  if (plan.lint.scope !== "none") {
+    steps.push({
+      script: "lint",
+      command: [
+        "npx",
+        "eslint",
+        "--no-warn-ignored",
+        "--cache",
+        "--cache-location",
+        `${CACHE_DIR}/eslint/`,
+        ...(plan.lint.scope === "all" ? ["."] : plan.lint.files),
+      ],
+    });
+  }
+  for (const project of plan.typecheck.run) {
+    steps.push({
+      script: `typecheck ${project.name}`,
+      command: [
+        "npx",
+        ...project.command,
+        "--incremental",
+        "--tsBuildInfoFile",
+        `${CACHE_DIR}/tsc/${slug(project.name)}.tsbuildinfo`,
+      ],
+    });
+  }
+  steps.push({ checks: plan.checks.run.map(({ check }) => check) });
+  for (const tests of plan.tests.run) {
+    const projectFlags = (tests.scriptProjects ?? ["unit"]).flatMap((name) => [
+      "--project",
+      name,
+    ]);
+    steps.push({
+      script: `tests ${tests.project}`,
+      cwd: at(tests.cwd),
+      command:
+        tests.scope === "whole"
+          ? ["npx", "vitest", "run", ...projectFlags]
+          : [
+              "npx",
+              "vitest",
+              "related",
+              "--run",
+              "--passWithNoTests",
+              ...projectFlags,
+              ...tests.files.map(at),
+            ],
+    });
+  }
+  return steps;
+}
+
+/**
+ * The change `--base` names: the changed paths, the added or deleted ones, and
+ * the package imports the diff adds to workspace source.
+ */
+export function readChange(root, base) {
+  const paths = changedPaths(root, undefined, { base });
+  const addedOrDeleted = changedPaths(root, undefined, {
+    base,
+    diffFilter: "AD",
+  });
+  const sources = paths.filter(isShippedSource);
+  let diff = "";
+  if (sources.length > 0) {
+    diff = execFileSync(
+      "git",
+      ["diff", "-U0", "--no-renames", mergeBase(root, base), "--", ...sources],
+      { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+    );
+    const untracked = new Set(untrackedPaths(root));
+    for (const path of sources.filter((source) => untracked.has(source))) {
+      const text = readFileSync(resolve(root, path), "utf8");
+      diff += `\n+++ b/${path}\n${text
+        .split("\n")
+        .map((line) => `+${line}`)
+        .join("\n")}\n`;
+    }
+  }
+  return {
+    paths,
+    addedOrDeleted,
+    packageImports: addedPackageImports(diff, isShippedSource),
+  };
+}
+
+const USAGE = `Usage: npm run check:changed [-- [--base <ref>] [--plan]]
+
+Formats, lints and typechecks what changed since the merge base of <ref>
+(default ${DEFAULT_BASE}) and HEAD, uncommitted and untracked work included,
+then runs the repo checks and the unit tests the change reaches.
+
+  --base <ref>  diff against the merge base with <ref>
+  --plan        print what would run and why, and run nothing`;
+
+/** Parses the arguments; returns `{base, planOnly}` or `{error}`. */
+export function parseArguments(args) {
+  let base = DEFAULT_BASE;
+  let planOnly = false;
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg === "--plan") planOnly = true;
+    else if (arg === "--base" && index + 1 < args.length) base = args[++index];
+    else if (arg.startsWith("--base=")) base = arg.slice("--base=".length);
+    else if (arg === "--base") return { error: "--base needs a ref" };
+    else return { error: `unknown argument: ${arg}` };
+  }
+  return { base, planOnly };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+  const parsed = parseArguments(args);
+  if (parsed.error) {
+    console.error(`${parsed.error}\n\n${USAGE}`);
+    process.exit(2);
+  }
+  const root = repositoryRoot();
+  let change;
+  try {
+    change = readChange(root, parsed.base);
+  } catch (error) {
+    if (!(error instanceof MissingBaseError)) throw error;
+    console.error(
+      error.message.replace(
+        / or pass an explicit range.*/,
+        " or pass --base <ref>.",
+      ),
+    );
+    process.exit(2);
+  }
+  const plan = planChecks(change, await repositoryFacts(root));
+  console.log(
+    formatPlan(
+      plan,
+      `${change.paths.length} path(s) changed since the merge base with ${parsed.base}, uncommitted and untracked included`,
+    ),
+  );
+  if (parsed.planOnly || change.paths.length === 0) process.exit(0);
+
+  const startedAt = Date.now();
+  const results = [];
+  for (const step of planCommands(plan, root)) {
+    if (step.checks) {
+      if (step.checks.length === 0) continue;
+      results.push(
+        ...(await runAll(root, console.log, step.checks, runCheck, poolSize(), {
+          signals: process,
+        })),
+      );
+      continue;
+    }
+    console.log(`\n[check:changed] ${step.script}: ${step.command.join(" ")}`);
+    results.push(await runCheck(step, step.cwd ?? root));
+  }
+  const summary = summarize(
+    results,
+    availableParallelism(),
+    (Date.now() - startedAt) / 1000,
+  );
+  const failed = results.some((result) => !result.ok);
+  (failed ? console.error : console.log)(`\n${summary}`);
+  if (failed) process.exit(1);
+}

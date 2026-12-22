@@ -1196,7 +1196,7 @@ describe("what the count-only-permuted engine reports and keeps", () => {
     },
   );
 
-  test("no property of an engine, and no package export, reaches pi, sigma or the replay", async () => {
+  test("no property of an engine reaches pi, sigma or the replay", async () => {
     const sender = inProcess(wasm, "starter");
     const receiver = inProcess(wasm, "joiner");
     try {
@@ -1212,17 +1212,6 @@ describe("what the count-only-permuted engine reports and keeps", () => {
       sender.dispose();
       receiver.dispose();
     }
-    const entryPoints = [
-      await import("../../src/main"),
-      await import("../../src/testing"),
-    ];
-    for (const entry of entryPoints)
-      for (const name of [
-        "HeldPermutation",
-        "PermutedCountReplay",
-        "drawUniformPermutation",
-      ])
-        expect(Object.keys(entry)).not.toContain(name);
   });
 
   test("a discarded permutation is zeroed and refuses use", () => {

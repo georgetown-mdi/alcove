@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -15,6 +16,7 @@ import {
   GUARDED_TSCONFIGS,
   GUARDED_VITEST_CONFIGS,
   checkConfigIntegrity,
+  configIntegrityInputs,
   listProjects,
   resolveTsconfig,
   sourceFilesUnder,
@@ -400,6 +402,30 @@ describe("the guarded tables", () => {
     );
     expect(rootGuard?.projects).toEqual(
       expect.arrayContaining(["harness", "claude-scripts", "hooks", "scripts"]),
+    );
+  });
+});
+
+describe("configIntegrityInputs", () => {
+  it("names each guarded tsconfig and what it extends, each vitest config a guarded run loads, and the source trees", async () => {
+    const { inputs, addedOrDeletedInputs } =
+      await configIntegrityInputs(repoRoot);
+    expect(inputs).toEqual(
+      expect.arrayContaining([
+        ...GUARDED_TSCONFIGS.map((guard) => guard.tsconfig),
+        "tsconfig.base.json",
+        "vitest.config.mts",
+        "packages/core/vitest.config.ts",
+        "apps/web/vite.config.ts",
+        ".claude/hooks/vitest.config.mjs",
+        "scripts/vitest.config.mjs",
+      ]),
+    );
+    expect(inputs).not.toContain("apps/cli/vitest.stryker.config.mts");
+    for (const path of inputs)
+      expect(existsSync(resolve(repoRoot, path)), path).toBe(true);
+    expect(addedOrDeletedInputs).toEqual(
+      GUARDED_TSCONFIGS.map((guard) => `${guard.sourceDirectory}/**`),
     );
   });
 });

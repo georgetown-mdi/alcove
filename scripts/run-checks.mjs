@@ -374,6 +374,12 @@ export const CHECKS = [
  */
 export const OUT_OF_CHECK_ALL = [
   {
+    script: "check:changed",
+    expiresOn: "2027-06-30",
+    reason:
+      "The local pre-push run over what a diff reaches, which runs the checks on this list that the diff reaches itself; CI runs the whole list.",
+  },
+  {
     script: "check:pr-checklist",
     expiresOn: "2027-06-30",
     reason:
