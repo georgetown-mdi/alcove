@@ -1679,10 +1679,9 @@ describe("transport chooser copy by deployment", () => {
       {},
       "filedrop",
     );
-    expect(filedrop.filedropDescription).toContain(
-      "Runs the alcove.yaml you opened here",
+    expect(filedrop.filedropDescription).toBe(
+      "The exchange uses the shared folders named in the alcove.yaml you opened, as written. Your input file is read on this console, not uploaded from your browser.",
     );
-    expect(filedrop.filedropDescription).toContain("connection.path");
     expect(filedrop.sftpDescription).toContain(
       "your alcove.yaml runs over a shared folder",
     );

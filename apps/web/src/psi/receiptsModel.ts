@@ -999,8 +999,8 @@ interface ReceiptsAdvisory {
  * block: every one is a legitimate run the command line accepts too.
  * Grouped by severity; the order here is the order within a group.
  *
- * `rendezvous` is the console's own rendezvous report, deciding the one advisory
- * about the DEPLOYMENT rather than the draft. A report that positively says the
+ * `consoleRendezvous` is the console's own rendezvous report, deciding the one
+ * advisory about the DEPLOYMENT rather than the draft. A report that positively says the
  * rendezvous has a mount of its own -- the recommended layout, where the key is
  * not in a folder anyone syncs -- raises neither: a warning on the layout with no
  * hazard live is what leaves an operator unable to tell the two states apart. A
@@ -1015,14 +1015,22 @@ interface ReceiptsAdvisory {
  * default path is raised as a warning of its own on the same layouts the
  * shared-mount warnings cover ({@link IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}).
  *
+ * `sharedFoldersFromFile` marks a run of an opened configuration over the
+ * shared folders its own file names, which the console's report does not
+ * describe and the browser is not shown: the run raises no shared-mount
+ * warning, the start refusing a key in those folders, and a picked location
+ * is advised as on a layout the report leaves unread.
+ *
  * A draft the run itself would refuse belongs in {@link receiptsProblems},
  * not here.
  */
 export function receiptsAdvisories(
   draft: ReceiptsDraft,
-  rendezvous: JobRendezvousConfig | undefined,
+  consoleRendezvous: JobRendezvousConfig | undefined,
+  sharedFoldersFromFile = false,
 ): Array<ReceiptsAdvisory> {
   if (draft.mode !== "certificate") return [];
+  const rendezvous = sharedFoldersFromFile ? undefined : consoleRendezvous;
   const separatelyMounted =
     rendezvous?.configured === true && rendezvous.sharesDataRoot === false;
   // A picked location takes the key this run loads out of the mounted working
@@ -1057,7 +1065,7 @@ export function receiptsAdvisories(
     rendezvous.sharesDataRoot === true &&
     rendezvous.sharesDataRootUncertain === false;
   return [
-    ...(separatelyMounted
+    ...(separatelyMounted || sharedFoldersFromFile
       ? []
       : [
           {
@@ -1109,7 +1117,9 @@ function receiptsRecordSummary(
   const signed = fields.signing !== undefined;
   const noted = fields.retentionDisposition !== undefined;
   const firstContact =
-    signed && !partnerKnown ? ", partner fingerprint set at first exchange" : "";
+    signed && !partnerKnown
+      ? ", partner fingerprint set at first exchange"
+      : "";
   if (signed && noted) return `Signed receipt, retention note${firstContact}`;
   if (signed) return `Signed receipt${firstContact}`;
   if (noted) return "Retention note";

@@ -910,6 +910,7 @@ export function ReviewCreateSection({
             draft={receipts}
             identity={termsIdentity}
             rendezvous={rendezvous}
+            sharedFoldersFromFile={runsOpenedSharedFolders}
             maxAgeOffered={connectionSettingsEditable}
             inPlaceSigningIdentity={inPlaceSigningIdentity}
             partnerFingerprint={partnerFingerprint}

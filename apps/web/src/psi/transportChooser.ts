@@ -385,7 +385,7 @@ export function transportChooserCopy(
       ? "Over a shared folder, run here"
       : "Over a shared folder, run by the command-line tool",
     filedropDescription: openedFiledropRunsHere
-      ? "Runs the alcove.yaml you opened here, reading and writing the shared folder it names in connection.path, or the two it names in connection.inbound_path and connection.outbound_path. Your file is read on this console, not uploaded from your browser."
+      ? "The exchange uses the shared folders named in the alcove.yaml you opened, as written. Your input file is read on this console, not uploaded from your browser."
       : (openedChannelDisables("filedrop") ??
         (filedropRunsHere
           ? rendezvousShape.split === true

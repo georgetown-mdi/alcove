@@ -248,6 +248,7 @@ export function ReceiptsCard({
   draft,
   identity,
   rendezvous,
+  sharedFoldersFromFile = false,
   maxAgeOffered = true,
   inPlaceSigningIdentity,
   partnerFingerprint,
@@ -266,6 +267,9 @@ export function ReceiptsCard({
    * console build). It decides whether the identity-location advisory applies to
    * this deployment: see {@link receiptsAdvisories}. */
   rendezvous: JobRendezvousConfig | undefined;
+  /** Whether the run uses the shared folders an opened configuration names
+   * rather than the console's, so `rendezvous` does not describe them. */
+  sharedFoldersFromFile?: boolean;
   /** Whether the card offers the shared secret's maximum age: only where this
    * console runs the exchange, since only its run composes the setting. An
    * opened configuration the console saves back rather than runs keeps the one
@@ -320,7 +324,11 @@ export function ReceiptsCard({
   const clipboardAvailable =
     typeof navigator !== "undefined" && Boolean(navigator.clipboard);
   const problems = receiptsProblems(draft, identity);
-  const advisories = receiptsAdvisories(draft, rendezvous);
+  const advisories = receiptsAdvisories(
+    draft,
+    rendezvous,
+    sharedFoldersFromFile,
+  );
   const warnings = advisories.filter(
     (advisory) => advisory.severity === "warning",
   );

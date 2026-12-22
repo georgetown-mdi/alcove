@@ -12,6 +12,7 @@ import "@mantine/core/styles.css";
 import {
   IDENTITY_DEFAULT_LOCATION_LABEL,
   IDENTITY_LABEL_REQUIRED_REASON,
+  IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
   RECEIPTS_DEFAULT,
   RECEIPT_LOCATION_NOTICE,
   RETENTION_NOTE_NOTICE,
@@ -205,17 +206,20 @@ function ReceiptsHarness({
   inPlaceSigningIdentity,
   initialDraft = RECEIPTS_DEFAULT,
   partnerFingerprint,
+  sharedFoldersFromFile = false,
 }: {
   identity: string;
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
   initialDraft?: ReceiptsDraft;
   partnerFingerprint?: ReceiptsPartnerFingerprint;
+  sharedFoldersFromFile?: boolean;
 }): ReactElement {
   const [draft, setDraft] = useState<ReceiptsDraft>(initialDraft);
   return createElement(ReceiptsCard, {
     draft,
     identity,
     rendezvous: SINGLE_MOUNT_RENDEZVOUS,
+    sharedFoldersFromFile,
     inPlaceSigningIdentity,
     ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
     onChange: (next: ReceiptsDraft) => {
@@ -790,6 +794,37 @@ describe("ReceiptsCard: the notices on where files are kept", () => {
     await expect
       .element(page.getByText(RECEIPT_LOCATION_NOTICE))
       .toBeInTheDocument();
+  });
+});
+
+describe("ReceiptsCard: the shared-mount warning", () => {
+  test("is raised for a run over the console's own shared folder", async () => {
+    stubSigningApi();
+    await renderCard();
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+  });
+
+  test("is withheld for a run over the shared folders an opened file names", async () => {
+    stubSigningApi();
+    app.render(
+      createElement(ReceiptsHarness, {
+        identity: IDENTITY,
+        sharedFoldersFromFile: true,
+      }),
+    );
+    await openDisclosure(RECEIPTS_CARD);
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByText(RECEIPT_LOCATION_NOTICE))
+      .toBeInTheDocument();
+    expect(
+      page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY).query(),
+    ).toBeNull();
   });
 });
 

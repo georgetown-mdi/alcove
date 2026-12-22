@@ -1657,6 +1657,42 @@ describe("the receipts card's model", () => {
     ]);
   });
 
+  test("a run over the shared folders an opened file names raises no shared-mount warning", () => {
+    // The console's report describes its own mounts, not the folders the file
+    // names, which the browser is not shown; the start refuses a key in them.
+    const pinned = draft({
+      mode: "certificate",
+      ownFingerprint: OWN_FINGERPRINT,
+    });
+    for (const rendezvous of [
+      SHARED_RENDEZVOUS,
+      UNCERTAIN_SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      undefined,
+    ]) {
+      expect(receiptsAdvisories(pinned, rendezvous, true)).toEqual([
+        { message: IDENTITY_AT_REST_NOTICE, severity: "info" },
+        { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
+      ]);
+    }
+    expect(
+      receiptsAdvisories(pinned, SHARED_RENDEZVOUS).map(
+        (advisory) => advisory.message,
+      ),
+    ).toContain(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY);
+  });
+
+  test("a picked location on a run over an opened file's shared folders is advised as on an unread layout", () => {
+    const located = draft({
+      mode: "certificate",
+      ownFingerprint: OWN_FINGERPRINT,
+      identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+    });
+    expect(receiptsAdvisories(located, SEPARATE_RENDEZVOUS, true)).toEqual(
+      receiptsAdvisories(located, undefined),
+    );
+  });
+
   test("the shared-mount advisory names the collision at the choice point", () => {
     // The operator meets what a synced folder holding the key would cost them
     // where they choose to sign, not only in the deployment guide, and it names
