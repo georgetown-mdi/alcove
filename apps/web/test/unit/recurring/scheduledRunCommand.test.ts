@@ -562,11 +562,6 @@ describe("a hand-off whose argv is not an alcove command line", () => {
           keyFileBesideConfiguration: false,
           credentialPasted: false,
           usedSigningIdentity: false,
-          pathsAsRead: {
-            credential: false,
-            sharedDirectory: false,
-            signing: false,
-          },
           bindPaths: [],
           template: { kind: "command", argv },
         }),

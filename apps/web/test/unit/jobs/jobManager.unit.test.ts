@@ -2795,41 +2795,18 @@ describe("the mounted configuration as the hand-off's merge base", () => {
   test.each([
     ["changed after the open", true],
     ["never opened here", false],
-  ])(
-    "a file %s runs as it stands, with no notice of the open",
-    async (_label, openFirst) => {
-      const { manager, root } = managerOverMountedConfiguration();
-      if (openFirst) manager.openMountedConfiguration();
-      const configPath = path.join(root, "alcove.yaml");
-      fs.writeFileSync(
-        configPath,
-        fs
-          .readFileSync(configPath, "utf8")
-          .replace("/srv/exchange", "/srv/changed"),
-      );
-      const id = await manager.createJob(openedIntent());
-      expect(manager.getJobHandoff(id)!.template.kind).toBe("workingFolder");
-      expect(
-        manager
-          .getJob(id)!
-          .events.some(
-            (entry) => entry.event.source === "relayOpenedConfigurationChanged",
-          ),
-      ).toBe(false);
-    },
-  );
-
-  test("an unchanged file raises no notice", async () => {
-    const { manager } = managerOverMountedConfiguration();
-    manager.openMountedConfiguration();
+  ])("a file %s runs as it stands", async (_label, openFirst) => {
+    const { manager, root } = managerOverMountedConfiguration();
+    if (openFirst) manager.openMountedConfiguration();
+    const configPath = path.join(root, "alcove.yaml");
+    fs.writeFileSync(
+      configPath,
+      fs
+        .readFileSync(configPath, "utf8")
+        .replace("/srv/exchange", "/srv/changed"),
+    );
     const id = await manager.createJob(openedIntent());
-    expect(
-      manager
-        .getJob(id)!
-        .events.some(
-          (entry) => entry.event.source === "relayOpenedConfigurationChanged",
-        ),
-    ).toBe(false);
+    expect(manager.getJobHandoff(id)!.template.kind).toBe("workingFolder");
   });
 });
 
@@ -2874,42 +2851,24 @@ describe("an opened configuration's own signing paths", () => {
     return manager;
   }
 
-  function signedOpenedIntent(converted: boolean): JobFiledropExchangeIntent {
-    return {
-      ...openedIntent(),
-      signing: { mode: "certificate" },
-      ...(converted ? { mountedConfigurationConverted: true } : {}),
-    };
+  function signedOpenedIntent(): JobFiledropExchangeIntent {
+    return { ...openedIntent(), signing: { mode: "certificate" } };
   }
 
-  // The run is of the file in place, which signs with the identity it names,
-  // so no conversion stands in for the console's.
-  test.each([
-    ["unconverted", false],
-    ["sent as converted", true],
-  ])(
-    "a signed run of it %s is refused before anything is written",
-    async (_label, converted) => {
-      const manager = managerOverSignedConfiguration("certificate");
-      const refusal = await manager
-        .createJob(signedOpenedIntent(converted))
-        .catch((error: unknown) => error);
-      expect(refusal).toBeInstanceOf(MountedSigningIdentityMismatchError);
-      expect(manager.occupiedSlotId()).toBeNull();
-    },
-  );
+  // The run is of the file in place, which signs with the identity it names.
+  test("a signed run of it is refused before anything is written", async () => {
+    const manager = managerOverSignedConfiguration("certificate");
+    const refusal = await manager
+      .createJob(signedOpenedIntent())
+      .catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(MountedSigningIdentityMismatchError);
+    expect(manager.occupiedSlotId()).toBeNull();
+  });
 
   test("an unsigned run of it runs in place, its hand-off the working folder", async () => {
     const manager = managerOverSignedConfiguration("none");
     const id = await manager.createJob(openedIntent());
     expect(manager.getJobHandoff(id)!.template.kind).toBe("workingFolder");
-  });
-
-  test("the load names no path for a conversion to replace", () => {
-    const manager = managerOverSignedConfiguration("certificate");
-    const response = manager.openMountedConfiguration();
-    expect(response.signingPathSettings).toEqual([]);
-    expect(response.folderPathSettings).toEqual([]);
   });
 });
 

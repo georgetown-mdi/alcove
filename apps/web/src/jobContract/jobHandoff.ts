@@ -3,8 +3,8 @@ import type { HandoffBindPath } from "./handoffBindPaths";
 /**
  * The recurring-run hand-off: a portable, secret-free template for running a
  * console exchange as a scheduled `alcove` command. Machine-independent
- * settings are filled in; machine-specific paths are placeholders, or an
- * unconverted opened configuration's own paths. It never contains a secret or
+ * settings are filled in; machine-specific paths are placeholders. It never
+ * contains a secret or
  * a container-internal path (`@jobs/handoff`). Contract:
  * docs/spec/SERVER_JOB_API.md, "The recurring-run hand-off".
  */
@@ -34,8 +34,6 @@ export interface JobHandoff {
    * to run without, as the file spells them. Absent when there are none.
    */
   signingSettingsToSet?: Array<HandoffSigningSetting>;
-  /** Which paths the template states as the opened configuration read them. */
-  pathsAsRead: HandoffPathsAsRead;
   /**
    * The absolute paths outside the exchange folder the template names, which
    * the published image reads only when each is mounted at the same path.
@@ -68,19 +66,6 @@ export interface HandoffLauncher {
   rendezvousOutboundDir?: string;
   networkShare: boolean;
   volumeName?: string;
-}
-
-/**
- * Per path kind, whether the template states the opened configuration's own
- * value rather than a placeholder.
- */
-export interface HandoffPathsAsRead {
-  /** False on filedrop, and when any credential field is a placeholder. */
-  credential: boolean;
-  /** The shared folder, or both folders of a split pair. False on sftp. */
-  sharedDirectory: boolean;
-  /** The `signing` block's identity file. */
-  signing: boolean;
 }
 
 /** A setting a `certificate`-mode signing block requires, as the file spells it. */

@@ -39,7 +39,6 @@ import {
   isAcceptanceIntent,
   isJobChannel,
   runsInPlace,
-  withOpenedPartnerPin,
 } from "@jobContract/intentSchemas";
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -143,7 +142,6 @@ import {
   mountedInPlaceConfiguration,
   openMountedConfiguration,
   runsInPlaceHere,
-  signingPathSettings,
 } from "./configLoad";
 import {
   buildSynthesizedWarningEvent,
@@ -238,7 +236,6 @@ import type {
 import type {
   ExchangeRecordOutcome,
   ExchangeSpec,
-  KeyStoreConfig,
   PartnerOriginText,
 } from "@alcove/core";
 import type {
@@ -339,20 +336,6 @@ export class OpenedConfigurationNotRunnableError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.createJob} when a run of the opened
- * configuration, composed into the job's own folder, names another channel
- * than the opened file: the run would use the key file of the exchange that
- * file set up over its own channel. The route maps it to a 400 naming the
- * refusal.
- */
-export class OpenedConfigurationChannelError extends Error {
-  constructor() {
-    super("the run names another channel than the opened configuration");
-    this.name = "OpenedConfigurationChannelError";
-  }
-}
-
-/**
  * Thrown by {@link JobManager.createJob} for a run in place of an opened sftp
  * configuration whose file names another server than the one a held
  * credential was supplied for. `server` is the server the file names now. The
@@ -432,8 +415,8 @@ const INVITATION_REFUSED_MESSAGE = "alcove invite created no invitation";
 
 /**
  * Thrown by {@link JobManager.createJob} and {@link JobManager.mintInvitation}
- * while a save of the opened configuration runs: the run would compose from
- * the configuration the save is changing, and a mint would replace the file.
+ * while a save of the opened configuration runs: the run would read the
+ * configuration the save is changing, and a mint would replace the file.
  * The routes map it to a 409.
  */
 export class ConfigurationSaveBusyError extends Error {
@@ -848,24 +831,6 @@ export class JobSftpCredentialConsoleOwnedError extends Error {
 }
 
 /**
- * Thrown by {@link JobManager.createJob} for a signed run of the opened
- * configuration the operator did not convert, where that configuration states
- * a signing path of its own. The console signs only with its own identity and
- * writes the receipt only where it serves it, so running would replace the
- * operator's paths without their say. The browser withholds this run and
- * offers the conversion; this is the server's own check on it. The route maps
- * it to a 400 naming the refusal.
- */
-export class MountedSigningPathsUnconvertedError extends Error {
-  constructor() {
-    super(
-      "the opened configuration states signing paths of its own and was not converted to the console's",
-    );
-    this.name = "MountedSigningPathsUnconvertedError";
-  }
-}
-
-/**
  * Thrown by {@link JobManager.createJob} for a signed run in place whose file
  * signs with an identity file other than the one the intent's identity
  * location resolves to: that run signs as its file states, and the console
@@ -1135,14 +1100,12 @@ export interface JobRecord {
   /**
    * For a run of the opened configuration, what applying the terms proposal
    * it may end on is checked against: the key file beside the configuration,
-   * and the bytes the open read, undefined where the console held no open --
-   * or, for a run in place, the bytes the file held when the run started.
-   * Null on every other run, whose configuration is composed per run and so
-   * has nothing on the mount to apply a proposal to.
+   * and the bytes the file held when the run started. Null on every other
+   * run, which has no opened file to apply a proposal to.
    */
   termsProposalBasis: {
     keyPath: string;
-    openedSource: string | undefined;
+    openedSource: string;
   } | null;
   /**
    * Where the run's terms proposal stands: `available` once its terminal
@@ -1432,8 +1395,8 @@ export class JobManager {
   private shuttingDown = false;
   /**
    * The configuration the operator last opened off the mount, as that open
-   * read it: what a run of the opened configuration composes its hand-off
-   * from, rather than a read of the mount at run start. Replaced by each open,
+   * read it: what a save of the opened configuration starts from, rather than
+   * a read of the mount at save time. Replaced by each open,
    * cleared by an open that finds no file or refuses one, and held in memory
    * only, so a restart forgets it.
    */
@@ -1624,43 +1587,15 @@ export class JobManager {
         throw new JobRendezvousRetainRequiredError();
     }
 
-    // Captured before any await, so an open landing while the run writes its
-    // documents affects only a later run. A run in place is of the file as
-    // it stands, which its terms proposal is applied to.
-    const runsOpenedConfiguration =
-      intent.mode !== "zeroSetup" && intent.mountedConfigurationOpened === true;
-    const opened = runsOpenedConfiguration
-      ? (inPlace ?? this.openedConfiguration)
-      : undefined;
-    const openedKeyStore = opened?.document?.keyStore;
     // A run of the opened configuration continues the exchange under the key
     // file beside it, or the key_store it names. Checked after the busy check,
     // so a create posted to recover a lost attachment meets the rejection that
     // re-attaches it, and before the slot is claimed, so a refusal leaves the
     // console free.
-    const namesKeyStore =
+    const mountedKeyPath =
       inPlace !== undefined
-        ? inPlaceNamesKeyStore
-        : openedKeyStore !== undefined;
-    const mountedKeyPath = runsOpenedConfiguration
-      ? mountedRunKeyFilePath(this.dataRoot, namesKeyStore)
-      : undefined;
-    // The open keeps no document of a file the console runs in place, so an
-    // opened webrtc file is refused here as another channel too.
-    if (
-      inPlace === undefined &&
-      opened !== undefined &&
-      opened.document?.connection.channel !== intent.channel
-    )
-      throw new OpenedConfigurationChannelError();
-    if (
-      intent.mode !== "zeroSetup" &&
-      intent.mountedConfigurationConverted !== true &&
-      intent.signing?.mode === "certificate" &&
-      opened?.document !== undefined &&
-      signingPathSettings(opened.document).length > 0
-    )
-      throw new MountedSigningPathsUnconvertedError();
+        ? mountedRunKeyFilePath(this.dataRoot, inPlaceNamesKeyStore)
+        : undefined;
     // Resolved after the busy check for the reason the refusal below states,
     // and before the slot is claimed, so a location naming no path in the
     // secrets mount leaves the console free rather than mid-create.
@@ -1775,7 +1710,7 @@ export class JobManager {
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
       const started = await this.startJobInWorkdir(
-        withOpenedPartnerPin(intent, opened?.document?.signing),
+        intent,
         id,
         created.workdir,
         serverEntry,
@@ -1787,8 +1722,8 @@ export class JobManager {
         mountedInputPath,
         identityPath,
         mountedKeyPath,
-        namesKeyStore,
-        opened,
+        inPlaceNamesKeyStore,
+        inPlace?.source,
         workingFolderPair,
         sharedFolders,
       );
@@ -3369,12 +3304,11 @@ export class JobManager {
     identityPath: string,
     mountedKeyPath: string | undefined,
     namesKeyStore: boolean,
-    opened: OpenedMountedConfiguration | undefined,
+    openedSource: string | undefined,
     workingFolderPair: WorkingFolderPair | undefined,
     sharedFolders: RunSharedFolders | undefined,
   ): Promise<string> {
-    // Exchange composes a config document into the workdir, and a key file
-    // beside it unless the run uses the one beside the opened configuration;
+    // Exchange composes a config document and a key file into the workdir;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
     // own artifacts. A webrtc run, a run of an opened file, an acceptance,
@@ -3400,8 +3334,6 @@ export class JobManager {
         workdir,
         serverEntry,
         identityPath,
-        mountedKeyPath,
-        opened?.document?.keyStore,
       );
 
     const inputPath = await this.writeJobInput(
@@ -3413,17 +3345,6 @@ export class JobManager {
       intent.diagnosticRun === true
         ? workdirArtifactPath(workdir, JOB_FILE_NAMES.log)
         : null;
-    // The hand-off's merge base is the document the operator opened, as the
-    // open read it, so a run authored here from scratch takes no held setting
-    // from a configuration sitting in the mount that nobody read, and a file
-    // changed since the open is reported rather than exported.
-    const runsOpenedConfiguration =
-      intent.mode !== "zeroSetup" && intent.mountedConfigurationOpened === true;
-    const mountedDocument = opened?.document;
-    const openedConfigurationNotice =
-      runsOpenedConfiguration && !runsInWorkingFolder
-        ? openedConfigurationWarning(this.dataRoot, opened)
-        : undefined;
     // A pair the CLI took into kept files runs that file's settings, which
     // the review's need not match, so its hand-off is built from the file.
     const keptDocument =
@@ -3464,17 +3385,7 @@ export class JobManager {
               },
             }
           : {}),
-        keyFileBesideConfiguration:
-          mountedKeyPath !== undefined || workingFolderPair !== undefined,
         keyStoreNamed: namesKeyStore,
-        ...(mountedDocument !== undefined
-          ? {
-              mountedDocument,
-              mountedDocumentConverted:
-                intent.mode !== "zeroSetup" &&
-                intent.mountedConfigurationConverted === true,
-            }
-          : {}),
       }),
     );
 
@@ -3500,8 +3411,8 @@ export class JobManager {
       cancelTimers: [],
       handoff,
       termsProposalBasis:
-        mountedKeyPath !== undefined
-          ? { keyPath: mountedKeyPath, openedSource: opened?.source }
+        mountedKeyPath !== undefined && openedSource !== undefined
+          ? { keyPath: mountedKeyPath, openedSource }
           : null,
       termsProposal: "none",
       termsProposalDigest: null,
@@ -3520,15 +3431,6 @@ export class JobManager {
     // to do, so the notice cannot send the operator to a control this very launch
     // already has.
     const sweepExchangeFiles = intent.sweepExchangeFiles === true;
-
-    if (openedConfigurationNotice !== undefined)
-      this.appendEvent(
-        record,
-        buildSynthesizedWarningEvent(
-          "relayOpenedConfigurationChanged",
-          openedConfigurationNotice,
-        ),
-      );
 
     // Each leg preflights independently and names itself, so a split pair's
     // two folders raise their own notices rather than one set the operator
@@ -3588,19 +3490,13 @@ export class JobManager {
    * Compose and write the exchange mode's config and key files into the workdir,
    * returning their paths. The connection block is drawn only from the server-side
    * resources ({@link composeDocumentByChannel}); the key file holds the shared
-   * secret. Given `mountedKeyPath`, no key file is written: the run reads the one
-   * beside the opened configuration, and the CLI writes its rotated secret back
-   * there. Given the opened configuration's `keyStore`, the composed document
-   * names it too, and the CLI reads and writes the key there instead. Not
-   * reached on the zero-setup path, which writes neither.
+   * secret. Not reached on the zero-setup path, which writes neither.
    */
   private async writeExchangeDocuments(
     intent: WorkdirComposedExchangeIntent,
     workdir: string,
     serverEntry: JobSftpServerEntry | undefined,
     identityPath: string,
-    mountedKeyPath: string | undefined,
-    keyStore: KeyStoreConfig | undefined,
   ): Promise<ExchangeFilePaths> {
     const configDocument = composedFromIntent(() =>
       composeDocumentByChannel(
@@ -3609,7 +3505,6 @@ export class JobManager {
         this.jobRendezvousOutboundDir,
         serverEntry,
         identityPath,
-        keyStore,
       ),
     );
     const configPath = await writeJobFile(
@@ -3617,13 +3512,11 @@ export class JobManager {
       JOB_FILE_NAMES.config,
       configDocument,
     );
-    const keyPath =
-      mountedKeyPath ??
-      (await writeJobFile(
-        workdir,
-        JOB_FILE_NAMES.key,
-        composeKeyFileDocument(intent),
-      ));
+    const keyPath = await writeJobFile(
+      workdir,
+      JOB_FILE_NAMES.key,
+      composeKeyFileDocument(intent),
+    );
     return { configPath, keyPath };
   }
 
@@ -3916,8 +3809,8 @@ export class JobManager {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     const holder = this.workingFolderFilesHolder();
     if (holder === "configSave") return { kind: "busy" };
-    // A run in the slot composes from the opened configuration, and one run
-    // in place reads the file itself, so neither may see it change mid-run.
+    // A run in the slot may read the file, so none may see it change
+    // mid-run.
     const running = this.activeSlotRecord();
     if (
       this.slot?.phase === "starting" ||
@@ -4334,9 +4227,7 @@ export class JobManager {
       statesWrittenTermsProposal(event)
     ) {
       record.termsProposal = "available";
-      record.termsProposalDigest = termsProposalDigest(
-        this.termsProposalWorkdir(record),
-      );
+      record.termsProposalDigest = termsProposalDigest(this.dataRoot);
     }
     if (
       event.type === "error" &&
@@ -4371,8 +4262,7 @@ export class JobManager {
    * from, so the change the operator was shown is not the one the file would
    * take on; `proposal-changed` where the proposal file is no longer the
    * bytes it held when the run's terminal event stated the change, or cannot
-   * be read; `run-terms-differ` where the run's own configuration states
-   * other linkage terms than that file, for the same reason.
+   * be read.
    */
   async applyTermsProposal(id: string): Promise<
     | TermsProposalApplyResult
@@ -4395,15 +4285,11 @@ export class JobManager {
       record.terminal === null
     )
       return { kind: "busy" };
-    if (
-      basis.openedSource === undefined ||
-      !mountedConfigurationUnchanged(this.dataRoot, basis.openedSource)
-    )
+    if (!mountedConfigurationUnchanged(this.dataRoot, basis.openedSource))
       return { kind: "configuration-changed" };
-    const workdir = this.termsProposalWorkdir(record);
     if (
       record.termsProposalDigest === null ||
-      termsProposalDigest(workdir) !== record.termsProposalDigest
+      termsProposalDigest(this.dataRoot) !== record.termsProposalDigest
     )
       return { kind: "proposal-changed" };
     // Marked applied inside the claim, so a request arriving after the release
@@ -4412,7 +4298,6 @@ export class JobManager {
       const result = await runTermsProposalApply({
         binaryPath: this.binaryPath,
         dataRoot: this.dataRoot,
-        workdir,
         keyPath: basis.keyPath,
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
         stop,
@@ -4493,12 +4378,6 @@ export class JobManager {
       });
       return result.kind === "set" ? recordTrusted() : { kind: result.kind };
     });
-  }
-
-  /** The directory the run's configuration and proposal file are in: the data
-   * root for a run in place, the job's workdir otherwise. */
-  private termsProposalWorkdir(record: JobRecord): string {
-    return record.runsInWorkingFolder ? this.dataRoot : record.workdir;
   }
 
   /**
@@ -5037,32 +4916,6 @@ function sharedFoldersHoldIdentityDirectory(
 }
 
 /**
- * The warning a run of the opened configuration raises when what it composes
- * from is not what the working folder holds now, or undefined when the two
- * agree. The run and its hand-off state the configuration as it was opened;
- * the notice names the file and says how to run what it holds instead.
- */
-function openedConfigurationWarning(
-  dataRoot: string,
-  opened: OpenedMountedConfiguration | undefined,
-): string | undefined {
-  if (opened === undefined)
-    return (
-      "The console has no record of the alcove.yaml you opened, so the " +
-      "recurring-run configuration for this run holds only the settings " +
-      "shown on these pages. To include the file's other settings, open the " +
-      "configuration again and start a new run."
-    );
-  if (mountedConfigurationUnchanged(dataRoot, opened.source)) return undefined;
-  return (
-    "The alcove.yaml in your working folder changed after you opened it. " +
-    "This run and its recurring-run configuration use the settings as you " +
-    "opened them, not the changed file. To use the changed file, open the " +
-    "configuration again and start a new run."
-  );
-}
-
-/**
  * Whether `named` is the authored server: the same host, the same port once
  * an omitted one is read as the authored scheme's default, and the same path
  * once it ends in `/`, as the authored one does. A run also names the relay
@@ -5451,8 +5304,7 @@ function acceptedConnectionArgv(connection: AcceptedConnection): Array<string> {
  * rendezvous in the operator-configured rendezvous mount; sftp rendezvous at
  * the operator-authored connection. Each arm requires the resource `createJob`
  * already resolved, so a missing one here is a caller bug reported as a hard
- * error, not a silent fallback. A `keyStore` the opened configuration names
- * is written as it was read.
+ * error, not a silent fallback.
  */
 function composeDocumentByChannel(
   intent: WorkdirComposedExchangeIntent,
@@ -5460,17 +5312,11 @@ function composeDocumentByChannel(
   outboundRendezvousDir: string | undefined,
   serverEntry: JobSftpServerEntry | undefined,
   identityFile: string,
-  keyStore: KeyStoreConfig | undefined,
 ): string {
   if (intent.channel === "sftp") {
     if (serverEntry === undefined)
       throw new Error("sftp job reached compose without a resolved server");
-    return composeSftpConfigDocument(
-      intent,
-      serverEntry,
-      identityFile,
-      keyStore,
-    );
+    return composeSftpConfigDocument(intent, serverEntry, identityFile);
   }
   if (rendezvousDir === undefined)
     throw new Error("filedrop job reached compose without a shared folder");
@@ -5479,6 +5325,5 @@ function composeDocumentByChannel(
     rendezvousDir,
     outboundRendezvousDir,
     identityFile,
-    keyStore,
   );
 }

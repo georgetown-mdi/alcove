@@ -205,7 +205,7 @@ describe("what the load discloses", () => {
     });
   });
 
-  test("a filedrop file, run in place, names no path to convert and sends none", () => {
+  test("a filedrop file, run in place, sends none of its paths", () => {
     const response = loadDocument({
       connection: { channel: "filedrop", path: "/srv/partner-drop" },
       linkage_terms: snakeizeKeys(terms()),
@@ -214,13 +214,11 @@ describe("what the load discloses", () => {
         identity_file: "/home/operator/.alcove/identity.json",
       },
     });
-    expect(response.signingPathSettings).toEqual([]);
-    expect(response.folderPathSettings).toEqual([]);
     expect(JSON.stringify(response)).not.toContain("/home/operator");
     expect(JSON.stringify(response)).not.toContain("/srv/partner-drop");
   });
 
-  test("an sftp file, run in place, names no signing path to convert", () => {
+  test("an sftp file, run in place, sends no signing path", () => {
     const response = loadDocument(
       savedSftpDocument({
         signing: {
@@ -229,13 +227,7 @@ describe("what the load discloses", () => {
         },
       }),
     );
-    expect(response.signingPathSettings).toEqual([]);
     expect(JSON.stringify(response)).not.toContain("/home/operator");
-  });
-
-  test("a file stating no signing path names none", () => {
-    const response = loadDocument(savedSftpDocument());
-    expect(response.signingPathSettings).toEqual([]);
   });
 
   test("no credential value and no @ reference appears anywhere in the body", () => {
@@ -407,7 +399,6 @@ describe("the shared-folder paths a filedrop file states", () => {
       },
       linkage_terms: snakeizeKeys(terms()),
     });
-    expect(response.folderPathSettings).toEqual([]);
     expect(JSON.stringify(response)).not.toContain("/srv/partner");
   });
 });

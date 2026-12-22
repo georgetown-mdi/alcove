@@ -16,7 +16,7 @@ import { defineJobRoute } from "../../jobRoute";
  * an invitation mint runs, or the run's child has not exited; `503` once the
  * console is shutting down. A completed attempt is `200 { "status" }`:
  * `applied`, `refused`, `timeout`, `error`, `configuration-changed`,
- * `proposal-changed`, or `run-terms-differ`.
+ * or `proposal-changed`.
  */
 export const route = defineJobRoute({
   path: "/api/jobs/$jobId/apply-terms",

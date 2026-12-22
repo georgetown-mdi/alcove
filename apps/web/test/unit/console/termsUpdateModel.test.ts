@@ -30,10 +30,7 @@ import {
   termsUpdateWarningNotice,
 } from "@console/termsUpdateModel";
 
-import {
-  runWithheldReason,
-  withNewInvitation,
-} from "@console/mountedConfiguration";
+import { runWithheldReason } from "@console/mountedConfiguration";
 
 import type {
   HeldTermsPreview,
@@ -82,12 +79,6 @@ describe("the offer", () => {
       expect(
         termsUpdateOffered({ ...OPENED, keyFileFault }, { termsEdited: false }),
       ).toBe(false);
-  });
-
-  test("is withheld for a new invitation from the file's settings", () => {
-    expect(
-      termsUpdateOffered(withNewInvitation(OPENED), { termsEdited: false }),
-    ).toBe(false);
   });
 
   test("is withheld where no configuration is open", () => {

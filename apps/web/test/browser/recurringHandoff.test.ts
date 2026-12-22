@@ -34,7 +34,6 @@ const COMMAND_HANDOFF = {
   keyFileBesideConfiguration: false,
   credentialPasted: false,
   usedSigningIdentity: false,
-  pathsAsRead: { credential: false, sharedDirectory: false, signing: false },
   bindPaths: [],
   template: {
     kind: "command",
@@ -59,7 +58,6 @@ const SPACED_COMMAND_HANDOFF = {
   keyFileBesideConfiguration: false,
   credentialPasted: false,
   usedSigningIdentity: false,
-  pathsAsRead: { credential: false, sharedDirectory: false, signing: false },
   bindPaths: [{ path: "/path/to/your/shared-directory", readOnly: false }],
   template: {
     kind: "command",
@@ -82,7 +80,6 @@ const CONFIG_HANDOFF = {
   keyFileBesideConfiguration: false,
   credentialPasted: false,
   usedSigningIdentity: false,
-  pathsAsRead: { credential: false, sharedDirectory: false, signing: false },
   bindPaths: [],
   template: {
     kind: "config",
@@ -258,11 +255,6 @@ describe("RecurringHandoff panel", () => {
       keyFileBesideConfiguration: true,
       credentialPasted: false,
       usedSigningIdentity: true,
-      pathsAsRead: {
-        credential: false,
-        sharedDirectory: false,
-        signing: false,
-      },
       bindPaths: [
         { path: "/path/to/your/signing-identity.json", readOnly: true },
       ],

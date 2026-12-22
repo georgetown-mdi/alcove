@@ -205,13 +205,11 @@ function ReceiptsHarness({
   inPlaceSigningIdentity,
   initialDraft = RECEIPTS_DEFAULT,
   partnerFingerprint,
-  savesFirstContact,
 }: {
   identity: string;
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
   initialDraft?: ReceiptsDraft;
   partnerFingerprint?: ReceiptsPartnerFingerprint;
-  savesFirstContact?: boolean;
 }): ReactElement {
   const [draft, setDraft] = useState<ReceiptsDraft>(initialDraft);
   return createElement(ReceiptsCard, {
@@ -220,7 +218,6 @@ function ReceiptsHarness({
     rendezvous: SINGLE_MOUNT_RENDEZVOUS,
     inPlaceSigningIdentity,
     ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
-    ...(savesFirstContact !== undefined ? { savesFirstContact } : {}),
     onChange: (next: ReceiptsDraft) => {
       latestDraft = next;
       setDraft(next);
@@ -274,7 +271,6 @@ async function renderCard(
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown,
   initialDraft?: ReceiptsDraft,
   partnerFingerprint?: ReceiptsPartnerFingerprint,
-  savesFirstContact?: boolean,
 ): Promise<void> {
   app.render(
     createElement(ReceiptsHarness, {
@@ -282,7 +278,6 @@ async function renderCard(
       inPlaceSigningIdentity,
       ...(initialDraft !== undefined ? { initialDraft } : {}),
       ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
-      ...(savesFirstContact !== undefined ? { savesFirstContact } : {}),
     }),
   );
   // The card starts collapsed on both screens, so the test opens it the way an
@@ -748,29 +743,6 @@ describe("ReceiptsCard: your partner's fingerprint", () => {
     await closedSummary(
       "Signed receipt, partner fingerprint set at first exchange",
     );
-  });
-
-  test("with none and a run that does not save one, says it is not saved and how to keep it", async () => {
-    stubSigningApi();
-    await renderCard(
-      IDENTITY,
-      undefined,
-      { ...RECEIPTS_DEFAULT, mode: "certificate" },
-      undefined,
-      false,
-    );
-
-    await expect
-      .element(
-        page.getByText(
-          "None. This exchange accepts any signing certificate from your " +
-            "partner and shows you its fingerprint. It does not save the " +
-            "fingerprint. To accept only that certificate next time, add " +
-            "the fingerprint to alcove.yaml as signing.partner_fingerprint.",
-        ),
-      )
-      .toBeInTheDocument();
-    await closedSummary("Signed receipt, partner fingerprint not saved");
   });
 
   test("with signing off, shows no partner line, even for a fingerprint the file keeps", async () => {

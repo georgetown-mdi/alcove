@@ -13,8 +13,6 @@ import {
  *   opened, so nothing was applied.
  * - `proposal-changed`: the partner's proposed terms changed after the run
  *   showed them, so nothing was applied.
- * - `run-terms-differ`: the run's linkage terms were not the mounted
- *   `alcove.yaml`'s, so nothing was applied.
  * - `busy`: an apply is running, or the run has not finished closing.
  * - `unavailable`: the console holds no proposal for this run to apply.
  * - `error`: anything else, a request that did not complete included.
@@ -24,7 +22,6 @@ export type TermsProposalApplyOutcome =
   | "refused"
   | "configuration-changed"
   | "proposal-changed"
-  | "run-terms-differ"
   | "busy"
   | "unavailable"
   | "error";
@@ -34,7 +31,6 @@ const ANSWERED_STATUSES: ReadonlySet<string> = new Set([
   "refused",
   "configuration-changed",
   "proposal-changed",
-  "run-terms-differ",
 ]);
 
 /**

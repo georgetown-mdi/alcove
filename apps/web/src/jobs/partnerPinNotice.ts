@@ -58,8 +58,8 @@ export function recordedPartnerFingerprint(
  * fingerprint. Where the run's configuration is the
  * `alcove.yaml` in the working folder (`savedToWorkingFolder`), the pin is
  * saved there and the next exchange from that folder checks it. Otherwise the
- * run was of an opened configuration, composed into the run's own folder, and
- * the notice says the next run accepts any certificate again unless the
+ * run's configuration was composed into the run's own folder, and the notice
+ * says the next run accepts any certificate again unless the
  * operator adds the value to that file by hand, the one place the pin is set.
  *
  * Names no path: the configuration the value went into is inside the

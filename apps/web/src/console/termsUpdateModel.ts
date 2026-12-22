@@ -165,8 +165,7 @@ export const TERMS_UPDATE_NOT_MADE_TEXT = {
 /**
  * Whether the review step offers to make a terms update: a configuration is
  * open, its key file is usable, and the steps hold its terms unchanged, so
- * the update states what the file does. A new invitation from its settings
- * makes no update, since the partner takes the invitation's terms.
+ * the update states what the file does.
  */
 export function termsUpdateOffered(
   state: MountedConfigurationState,
@@ -174,7 +173,6 @@ export function termsUpdateOffered(
 ): boolean {
   return (
     state.status === "opened" &&
-    state.newInvitation !== true &&
     state.keyFileFault === undefined &&
     !termsEdited
   );

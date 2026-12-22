@@ -63,7 +63,6 @@ import { createAppMount } from "./renderApp";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { LinkageField, LinkageStrategy } from "@alcove/core";
-import type { MountedConfigurationState } from "@console/mountedConfiguration";
 
 // A minimal file with a date_of_birth column, so the seeded default keys
 // include one built from it (the element the dead-key transform below targets).
@@ -393,14 +392,6 @@ describe("KeysTab: expert import/export over a rows-withheld console shape", () 
 });
 
 describe("KeysTab: the built-in rule choice and the less certain mark", () => {
-  /** A configuration open on the console, whose run continues its exchange. */
-  const OPENED_MOUNTED_CONFIGURATION: MountedConfigurationState = {
-    status: "opened",
-    channel: "sftp",
-    carriedThrough: [],
-    warnings: [],
-  };
-
   /** The tab over a live session, applying each floor choice through the
    * session model the inviter screen applies it through. */
   function Harness({
@@ -432,7 +423,6 @@ describe("KeysTab: the built-in rule choice and the less certain mark", () => {
           ? keysFromOpenedConfiguration
           : derivedKeysFromOpenedConfiguration({
               editor,
-              mountedConfiguration: OPENED_MOUNTED_CONFIGURATION,
               openedConfigurationKeys,
             }),
       onKeyEnabled: (index, enabled) =>

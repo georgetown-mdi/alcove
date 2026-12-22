@@ -319,8 +319,6 @@ describe("opening and saving a shared-folder file", () => {
       ),
     );
     const response = manager.openMountedConfiguration();
-    expect(response.folderPathSettings).toEqual([]);
-    expect(response.signingPathSettings).toEqual([]);
     expect(JSON.stringify(response)).not.toContain(folder);
     // Shown so the operator sees why a signed run is withheld, as for SFTP.
     expect(response.inPlaceSigningIdentity).toEqual({

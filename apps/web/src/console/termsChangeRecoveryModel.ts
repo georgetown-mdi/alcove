@@ -78,16 +78,6 @@ export function termsApplyOutcomeMessage(
           "them, so nothing was applied. Start over and run the exchange " +
           "again to see the change.",
       };
-    case "run-terms-differ":
-      return {
-        message:
-          "This run used terms you changed in the console, not the ones in " +
-          "the alcove.yaml in your working folder, so nothing was applied. " +
-          "Apply the change from the command line with the command below " +
-          "for your system, or start over to open the configuration again " +
-          "and run it.",
-        command: termsApplyCommand(proposal),
-      };
     case "refused":
       return {
         message:

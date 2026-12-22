@@ -49,8 +49,6 @@ export type MountedConfigurationAnswer =
       unreadableCredentials?: Array<string>;
       /** The fields among those the console holds a credential for. */
       suppliedCredentials?: Array<string>;
-      signingPathSettings?: Array<string>;
-      folderPathSettings?: Array<string>;
       relayRegistrarNamed?: true;
       /** The `.alcove.key` beside the configuration would refuse its run: none
        * is there, the file is not a key file, or a newer Alcove wrote it. */
@@ -193,8 +191,6 @@ export async function fetchMountedConfiguration(
       body.suppliedCredentials === undefined
         ? undefined
         : namesOf(body.suppliedCredentials);
-    const signingPathSettings = namesOf(body.signingPathSettings);
-    const folderPathSettings = namesOf(body.folderPathSettings);
     const { relayRegistrarNamed, keyFileFault } = body;
     const inPlaceSigningIdentity =
       body.inPlaceSigningIdentity === undefined
@@ -209,8 +205,6 @@ export async function fetchMountedConfiguration(
       consoleOwnedCredentials === null ||
       unreadableCredentials === null ||
       suppliedCredentials === null ||
-      signingPathSettings === null ||
-      folderPathSettings === null ||
       (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
       (keyFileFault !== undefined &&
         keyFileFault !== "absent" &&
@@ -229,8 +223,6 @@ export async function fetchMountedConfiguration(
         : {}),
       ...(unreadableCredentials !== undefined ? { unreadableCredentials } : {}),
       ...(suppliedCredentials !== undefined ? { suppliedCredentials } : {}),
-      signingPathSettings,
-      folderPathSettings,
       ...(relayRegistrarNamed === true
         ? { relayRegistrarNamed: true as const }
         : {}),

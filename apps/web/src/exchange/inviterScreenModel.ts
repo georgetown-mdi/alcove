@@ -16,9 +16,6 @@ import {
   MOUNTED_CONFIGURATION_UNREAD,
   mountedConfigurationRead,
   opensInPlace,
-  runsOpenedConfiguration,
-  withConversion,
-  withNewInvitation,
   withSuppliedCredentials,
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
@@ -528,12 +525,6 @@ export type InviterScreenAction =
       notApplied?: ReadonlyArray<string>;
       notCovered?: ReadonlyArray<string>;
     }
-  /** The operator converted the open configuration to the console's own
-   * paths. */
-  | { type: "mounted-configuration-converted" }
-  /** The operator chose to make a new invitation from the open
-   * configuration's settings rather than continue its exchange. */
-  | { type: "mounted-configuration-new-invitation" }
   /** The operator closed the open configuration: it stops being an input, so
    * every card and draft it seeded returns to its own authoring default along
    * with the terms, the records, the connection form and the notices, and the
@@ -583,23 +574,13 @@ export function openedTermsSaved(
  * there, authored keys or the guided list a Reset to defaults seeds alike.
  *
  * While the configuration is read again, or after a read that failed, the
- * last configuration's keys still count. False once the configuration is
- * taken as a new invitation's settings, whose run replaces the keys the
- * partner holds.
+ * last configuration's keys still count.
  */
 export function keysFromOpenedConfiguration(
-  state: Pick<
-    InviterScreenState,
-    "editor" | "mountedConfiguration" | "openedConfigurationKeys"
-  >,
+  state: Pick<InviterScreenState, "editor" | "openedConfigurationKeys">,
 ): boolean {
-  const { editor, mountedConfiguration, openedConfigurationKeys } = state;
+  const { editor, openedConfigurationKeys } = state;
   if (editor === undefined || openedConfigurationKeys === undefined)
-    return false;
-  if (
-    mountedConfiguration.status === "opened" &&
-    !runsOpenedConfiguration(mountedConfiguration)
-  )
     return false;
   return canonicalLinkageKeysAndFields(editor) === openedConfigurationKeys;
 }
@@ -1061,21 +1042,6 @@ function applyAction(
           state.mountedConfiguration,
           action.supplied,
         ),
-      };
-    case "mounted-configuration-converted":
-      // A sealed draft is an invitation already minted, whose run's hand-off
-      // was composed at its start: a conversion now would reach nothing.
-      if (state.editor?.sealed === true) return state;
-      return {
-        ...state,
-        mountedConfiguration: withConversion(state.mountedConfiguration),
-      };
-    case "mounted-configuration-new-invitation":
-      // A sealed draft has already decided what its run sends.
-      if (state.editor?.sealed === true) return state;
-      return {
-        ...state,
-        mountedConfiguration: withNewInvitation(state.mountedConfiguration),
       };
     case "loaded-configuration-discarded":
       // A sealed draft is an invitation already minted over the records the

@@ -231,14 +231,8 @@ const EXCHANGE_INTENT_ROUTES: Record<
   mountedConfigurationOpened: {
     carries: "nothing",
     because:
-      "it selects whether the template is written over the mounted document; " +
-      "what that document holds graduates as the held keys themselves",
-  },
-  mountedConfigurationConverted: {
-    carries: "nothing",
-    because:
-      "it selects whether the template states the console's placeholders or " +
-      "the paths the mounted document read; the paths graduate as themselves",
+      "it selects a run of the working folder's own files, whose hand-off " +
+      "is those files as they stand",
   },
   options: { carries: "tuningOptions" },
   eventStream: {

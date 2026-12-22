@@ -48,8 +48,6 @@ import {
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
-  MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
-  OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
@@ -727,18 +725,6 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "channel. Start over: the console opens the configuration again and " +
       "shows what it holds.",
   }),
-  // A run of the opened configuration over another channel than the file's:
-  // the channel chosen on the review step is what has to change.
-  [OPENED_CONFIGURATION_CHANNEL_REFUSAL]: () => ({
-    category: "config",
-    title: "This run uses another channel than your alcove.yaml",
-    message:
-      "The console did not start this exchange. Your alcove.yaml connects " +
-      "over another channel than this run. Choose Start over, then under " +
-      "How will this exchange run, choose the channel your alcove.yaml names " +
-      "and start again. If this console cannot run that channel, choose " +
-      "Close this configuration to set up a new exchange.",
-  }),
   // A run of an opened SFTP configuration whose file names another server than
   // the credential held for it: the credential was not used, and opening the
   // file again asks for the one the new server needs.
@@ -758,8 +744,7 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "your alcove.yaml set up, under the .alcove.key beside it, and " +
       "there is none in your working folder. Put this exchange's " +
       ".alcove.key back beside alcove.yaml, then start the run again. If " +
-      "you no longer have it, start over, open the configuration again, and " +
-      "choose Create an invitation from these settings.",
+      "you no longer have it, start again with alcove invite.",
   }),
   [MOUNTED_KEY_FILE_INVALID_REFUSAL]: () => ({
     category: "config",
@@ -769,27 +754,12 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "alcove.yaml in your working folder is not a key file Alcove can " +
       "read. Check that it is a regular file with read permission, holding " +
       "the key Alcove wrote for this exchange, then start the run again. " +
-      "If you no longer have that key, start over, " +
-      `${moveOutOfWorkingFolderStep([JOB_FILE_NAMES.key])}, open the ` +
-      "configuration again, and choose Create an invitation from these " +
-      "settings.",
+      "If you no longer have that key, start again with alcove invite.",
   }),
   [MOUNTED_KEY_FILE_NEWER_REFUSAL]: () => ({
     category: "config",
     title: NEWER_KEY_FILE_TITLE,
     message: NEWER_KEY_FILE_REMEDY,
-  }),
-  [MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL]: () => ({
-    category: "config",
-    title: "This configuration names its own signing paths",
-    message:
-      "The console did not start this exchange. Your alcove.yaml names " +
-      "its own signing identity, and the console signs only with its own. " +
-      "Convert the configuration on the first step to sign " +
-      "with the console's identity, or turn the signed receipt off to run " +
-      "this exchange unsigned, then start the run again. With the signed " +
-      "receipt off, the configuration the console gives you to run on a " +
-      "schedule keeps your file's signing settings as they are.",
   }),
   [MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL]: () => ({
     category: "config",
@@ -1685,7 +1655,6 @@ export function inviterServerJobConfig({
   receipts,
   loadedEnforcementRecords,
   mountedConfigurationOpened,
-  mountedConfigurationConverted,
 }: {
   minted: Pick<
     GeneratedInvitation,
@@ -1706,9 +1675,6 @@ export function inviterServerJobConfig({
    * then merges nothing from the mount. True sends no secret: the run uses
    * the key file beside the opened configuration. */
   mountedConfigurationOpened?: boolean;
-  /** Whether the operator converted the opened configuration to the console's
-   * own folders and signing identity, forwarded unchanged. */
-  mountedConfigurationConverted?: boolean;
 } & ServerJobRunChoices): ServerJobExchangeDriverConfig {
   return {
     transport,
@@ -1734,9 +1700,6 @@ export function inviterServerJobConfig({
     ...(receipts !== undefined ? { receipts } : {}),
     ...(mountedConfigurationOpened !== undefined
       ? { mountedConfigurationOpened }
-      : {}),
-    ...(mountedConfigurationConverted !== undefined
-      ? { mountedConfigurationConverted }
       : {}),
     ...loadedEnforcementRecords,
   };
@@ -1782,7 +1745,6 @@ export function consoleInvitationRequest({
     inputCsv: _inputCsv,
     expectedPartnerDeduplicate: _expectedPartnerDeduplicate,
     mountedConfigurationOpened: _mountedConfigurationOpened,
-    mountedConfigurationConverted: _mountedConfigurationConverted,
     ...settings
   } = intent;
   const minted = {
@@ -1828,7 +1790,6 @@ export function useInviterExchange({
   signer,
   loadedEnforcementRecords,
   mountedConfigurationOpened,
-  mountedConfigurationConverted,
   hostedSftp,
 }: {
   invitation: InviterRunBasis | undefined;
@@ -1875,10 +1836,6 @@ export function useInviterExchange({
    * than whatever sits in the mount; unused on the browser path, which has no
    * mount and composes no configuration. */
   mountedConfigurationOpened?: boolean;
-  /** Whether the operator converted the opened configuration to the console's
-   * own folders and signing identity, forwarded to the intent; unused on the
-   * browser path for the same reason. */
-  mountedConfigurationConverted?: boolean;
   /** A hosted SFTP run's connection; unused on every other run. */
   hostedSftp?: HostedSftpRun;
 }): {
@@ -2231,7 +2188,6 @@ export function useInviterExchange({
           receipts,
           loadedEnforcementRecords,
           mountedConfigurationOpened,
-          mountedConfigurationConverted,
         }),
         // Persist the created job's id so a reload or hard tab close can re-attach
         // to the console's run, and track it for the deliberate-discard paths.

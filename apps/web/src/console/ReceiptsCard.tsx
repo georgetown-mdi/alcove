@@ -251,7 +251,6 @@ export function ReceiptsCard({
   maxAgeOffered = true,
   inPlaceSigningIdentity,
   partnerFingerprint,
-  savesFirstContact = true,
   onChange,
 }: {
   draft: ReceiptsDraft;
@@ -281,9 +280,6 @@ export function ReceiptsCard({
    * from its source: the accepted invitation, or the opened configuration
    * while the run is of that file. Absent is a first contact. */
   partnerFingerprint?: ReceiptsPartnerFingerprint;
-  /** Whether the run saves a fingerprint it accepts at first contact, which
-   * the card states where it holds none. */
-  savesFirstContact?: boolean;
   onChange: (draft: ReceiptsDraft) => void;
 }) {
   const requestProblemId = useId();
@@ -333,7 +329,6 @@ export function ReceiptsCard({
   const partnerStatement = partnerFingerprintStatement(
     draft,
     partnerFingerprint,
-    savesFirstContact,
   );
   const cadenceNote = maxAgeCadenceNote(draft);
   const divergent = signingIdentityDivergence(draft, identity) !== undefined;
@@ -425,7 +420,7 @@ export function ReceiptsCard({
   return (
     <DisclosureSection
       label="Receipts and record keeping"
-      summary={receiptsSummary(draft, partnerFingerprint, savesFirstContact)}
+      summary={receiptsSummary(draft, partnerFingerprint)}
       open={open}
       onToggle={setOpen}
       headingOrder={2}

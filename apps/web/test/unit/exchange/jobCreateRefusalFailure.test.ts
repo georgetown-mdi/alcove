@@ -20,10 +20,6 @@ const TOKEN_CATEGORIES: Record<
   "mounted-key-file-absent": { inviter: "config", acceptor: "config" },
   "mounted-key-file-invalid": { inviter: "config", acceptor: "config" },
   "mounted-key-file-newer": { inviter: "config", acceptor: "config" },
-  "mounted-signing-paths-unconverted": {
-    inviter: "config",
-    acceptor: "config",
-  },
   "mounted-signing-identity-mismatch": {
     inviter: "config",
     acceptor: "config",
@@ -32,7 +28,6 @@ const TOKEN_CATEGORIES: Record<
     inviter: "config",
     acceptor: "config",
   },
-  "opened-configuration-channel": { inviter: "config", acceptor: "config" },
   "sftp-credential-console-file": { inviter: "config", acceptor: "config" },
   "working-folder-configuration-present": {
     inviter: "config",

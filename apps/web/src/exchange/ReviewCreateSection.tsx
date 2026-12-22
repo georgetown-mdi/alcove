@@ -38,7 +38,6 @@ import { runsInPlace } from "@jobContract/intentSchemas";
 
 import {
   CONFIGURATION_TERMS_NOT_SAVED,
-  CONVERT_CONFIGURATION_LABEL,
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
@@ -183,7 +182,6 @@ export function ReviewCreateSection({
   receipts,
   inPlaceSigningIdentity,
   partnerFingerprint,
-  savesFirstContact,
   onReceipts,
   browserSigning,
   browserSigningFixed = false,
@@ -204,7 +202,6 @@ export function ReviewCreateSection({
   termsNotSaved = false,
   configurationSaveHeld = false,
   onReopenConfiguration,
-  conversion,
   allowedRelays,
   connectionSettings,
   keptConfiguration,
@@ -297,9 +294,6 @@ export function ReviewCreateSection({
   /** The partner fingerprint the run holds from the opened configuration,
    * which the receipts card shows. */
   partnerFingerprint?: ReceiptsPartnerFingerprint;
-  /** Whether the run saves a fingerprint it accepts at first contact, which
-   * the receipts card states. */
-  savesFirstContact?: boolean;
   onReceipts: (draft: ReceiptsDraft) => void;
   /** Whether a browser run signs a receipt, and with which identity: the
    * hosted build's signed-receipt card, on the browser transport. */
@@ -357,10 +351,6 @@ export function ReviewCreateSection({
   /** Open the configuration again, offered beside a save refused over a file
    * that changed since it was opened. */
   onReopenConfiguration?: () => void;
-  /** The conversion of the opened configuration to the console's own paths,
-   * offered here where it is what releases the withheld run: the statement of
-   * what it replaces (`conversionStatement`), and the action. */
-  conversion?: { statement: string; onConvert: () => void };
   /** The hosted browser exchange's Allowed relays, shown in the browser
    * transport card: the text the field shows, its error, and whether it is
    * fixed on the list the press of Create took. A line the field refuses
@@ -923,7 +913,6 @@ export function ReviewCreateSection({
             maxAgeOffered={connectionSettingsEditable}
             inPlaceSigningIdentity={inPlaceSigningIdentity}
             partnerFingerprint={partnerFingerprint}
-            savesFirstContact={savesFirstContact}
             onChange={onReceipts}
           />
         </>
@@ -1044,14 +1033,6 @@ export function ReviewCreateSection({
                 {REOPEN_CONFIGURATION_LABEL}
               </Button>
             )}
-        </div>
-      )}
-      {conversion !== undefined && (
-        <div className={styles.workFoot}>
-          <p className={styles.small}>{conversion.statement}</p>
-          <Button variant="default" onClick={conversion.onConvert}>
-            {CONVERT_CONFIGURATION_LABEL}
-          </Button>
         </div>
       )}
       <EditedTermsNotice

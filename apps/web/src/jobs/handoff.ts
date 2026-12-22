@@ -1,13 +1,7 @@
-import {
-  parseExchangeSpec,
-  serializeExchangeDocument,
-  snakeizeKey,
-} from "@alcove/core";
+import { parseExchangeSpec, serializeExchangeDocument } from "@alcove/core";
 
 import {
-  CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
-  FILEDROP_FOLDER_FIELDS,
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
   HANDOFF_PASSPHRASE_PATH_PLACEHOLDER,
   composedCredentialFields,
@@ -26,11 +20,6 @@ import {
 
 import { isAcceptanceIntent } from "@jobContract/intentSchemas";
 
-import {
-  COMPOSED_BLOCKS,
-  RUN_COMPOSED_HAND_BACK_HELD_BLOCK,
-} from "./configLoad";
-
 import { zeroSetupOptionsArgv, zeroSetupSftpArgv } from "./intentArgv";
 
 import {
@@ -38,7 +27,6 @@ import {
   composeSftpConfigSpec,
 } from "./intentConfig";
 
-import type { ExchangeSpec, SigningConfig } from "@alcove/core";
 import type {
   JobAcceptanceIntent,
   JobCreateIntent,
@@ -46,18 +34,14 @@ import type {
   JobWebrtcExchangeIntent,
   JobZeroSetupIntent,
 } from "@jobContract/intentSchemas";
+import type { ExchangeSpec } from "@alcove/core";
 
 import type {
-  CredentialFileField,
-  FiledropConnection,
-  FiledropFolderField,
-} from "@jobContract/connectionPathFields";
-import type {
-  HandoffPathsAsRead,
   HandoffSigningSetting,
   JobHandoff,
   JobHandoffTemplate,
 } from "@jobContract/jobHandoff";
+import type { CredentialFileField } from "@jobContract/connectionPathFields";
 import type { HandoffBindPath } from "@jobContract/handoffBindPaths";
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 
@@ -216,7 +200,6 @@ function workingFolderHandoff(
     keyFileBesideConfiguration: !namesKeyStore,
     credentialPasted: intent.channel === "sftp" && credentialPasted,
     usedSigningIdentity,
-    pathsAsRead: NO_PATHS_AS_READ,
     bindPaths: uniqueAbsoluteBindPaths([
       ...connectionPaths,
       ...(usedSigningIdentity
@@ -232,7 +215,7 @@ function workingFolderHandoff(
 
 /**
  * The exchange mode's portable template: the `alcove.yaml` text of
- * `handoffSpec` ({@link exchangeHandoffSpec}), beside the command that runs
+ * `handoffSpec` ({@link composedHandoffSpec}), beside the command that runs
  * it. The command ends on the same input/output positionals as the zero-setup
  * command, and names no config or key file: the panel has both copied into the
  * folder the command runs in.
@@ -240,59 +223,11 @@ function workingFolderHandoff(
 function buildExchangeHandoffTemplate(
   intent: JobExchangeIntent,
   handoffSpec: ExchangeSpec,
-  mountedDocument: ExchangeSpec | undefined,
 ): JobHandoffTemplate {
   return {
     kind: "config",
-    yaml: handoffConfigDocument(handoffSpec, mountedDocument),
+    yaml: handoffConfigDocument(handoffSpec),
     argv: ["alcove", "exchange", ...handoffRunArgs(intent)],
-  };
-}
-
-/**
- * The exchange mode's composed blocks as the template states them, through the
- * SAME compose functions the live run used, so linkage terms, metadata,
- * standardization, and connection fields are byte-for-byte what ran, with
- * only the container paths substituted first (a placeholder-credential
- * server entry on sftp, a placeholder rendezvous path on filedrop, and
- * {@link HANDOFF_SIGNING_IDENTITY_PLACEHOLDER} as the signing path on both).
- * Recomposing, rather than reading and munging the on-disk file, keeps the
- * container path out by construction. An unconverted opened document's own
- * paths are then put back ({@link withPathsAsRead}); the held settings outside
- * these blocks are merged in by {@link handoffConfigDocument}.
- */
-function exchangeHandoffSpec(
-  intent: TemplatedExchangeIntent,
-  serverEntry: JobSftpServerEntry | undefined,
-  filedropSplit: boolean,
-  mountedDocument: ExchangeSpec | undefined,
-  mountedDocumentConverted: boolean,
-): ExchangeSpec {
-  const composed = composedHandoffSpec(intent, serverEntry, filedropSplit);
-  return withPartnerPredecessorHeld(
-    mountedDocument === undefined || mountedDocumentConverted
-      ? composed
-      : withPathsAsRead(composed, mountedDocument, intent),
-    mountedDocument,
-  );
-}
-
-/**
- * `handoffSpec` with the opened document's `signing.partner_predecessor`
- * beside whatever signing block the run composed: no console control edits
- * it, so it is held unchanged (docs/spec/EXCHANGE_FILE.md, "The three
- * outcomes").
- */
-function withPartnerPredecessorHeld(
-  handoffSpec: ExchangeSpec,
-  mountedDocument: ExchangeSpec | undefined,
-): ExchangeSpec {
-  const partnerPredecessor = mountedDocument?.signing?.partnerPredecessor;
-  if (partnerPredecessor === undefined || handoffSpec.signing === undefined)
-    return handoffSpec;
-  return {
-    ...handoffSpec,
-    signing: { ...handoffSpec.signing, partnerPredecessor },
   };
 }
 
@@ -315,146 +250,15 @@ function unsetCertificateSigningSettings(
 }
 
 /**
- * Which paths `handoffSpec` states as the opened configuration read them. A
- * path is as read when it is stated and is not the placeholder for its field:
- * the placeholders are the only other value the composition writes there, and
- * a file that itself names a placeholder still needs setting.
+ * The exchange mode's composed blocks as the template states them, through the
+ * SAME compose functions the live run used, so linkage terms, metadata,
+ * standardization, and connection fields are byte-for-byte what ran, with
+ * only the container paths substituted first (a placeholder-credential
+ * server entry on sftp, a placeholder rendezvous path on filedrop, and
+ * {@link HANDOFF_SIGNING_IDENTITY_PLACEHOLDER} as the signing path on both).
+ * Recomposing, rather than reading and munging the on-disk file, keeps the
+ * container path out by construction.
  */
-function pathsAsReadIn(handoffSpec: ExchangeSpec): HandoffPathsAsRead {
-  const { connection, signing } = handoffSpec;
-  const credentialPaths =
-    connection.channel === "sftp"
-      ? CREDENTIAL_FILE_FIELDS.map((field) => connection.server[field]).filter(
-          (value) => value !== undefined,
-        )
-      : [];
-  const folderPaths =
-    connection.channel === "filedrop"
-      ? FILEDROP_FOLDER_FIELDS.map((field) => connection[field]).filter(
-          (value) => value !== undefined,
-        )
-      : [];
-  return {
-    credential: statedAndNoneIn(credentialPaths, [
-      HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
-      HANDOFF_PASSPHRASE_PATH_PLACEHOLDER,
-    ]),
-    sharedDirectory: statedAndNoneIn(folderPaths, [
-      HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
-      HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
-      HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
-    ]),
-    signing:
-      signing?.identityFile !== undefined &&
-      signing.identityFile !== HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-  };
-}
-
-/** Whether `values` is non-empty and holds none of `placeholders`. */
-function statedAndNoneIn(
-  values: ReadonlyArray<string>,
-  placeholders: ReadonlyArray<string>,
-): boolean {
-  return (
-    values.length > 0 && values.every((value) => !placeholders.includes(value))
-  );
-}
-
-/** The paths a zero-setup template states: placeholders only. */
-const NO_PATHS_AS_READ: HandoffPathsAsRead = {
-  credential: false,
-  sharedDirectory: false,
-  signing: false,
-};
-
-/**
- * The composition with the paths an unconverted opened document read put back:
- * the shared folder or folder pair, where the run kept the document's filedrop
- * channel, each sftp credential `@path` ({@link withCredentialPathsAsRead}),
- * and the document's signing block exactly as read for a run that
- * signs nothing. The run's receipt mode is the run's choice; the hand-off is
- * the operator's file, so a path and a mode of theirs stay theirs until they
- * convert it. A signed run reaches here only for a document stating no signing
- * path (the create refuses the rest), and gets the block
- * {@link handBackSigning} writes for it.
- */
-function withPathsAsRead(
-  composed: ExchangeSpec,
-  mountedDocument: ExchangeSpec,
-  intent: JobExchangeIntent,
-): ExchangeSpec {
-  const { signing: _composedSigning, ...rest } = composed;
-  const signing =
-    intent.signing?.mode === "certificate"
-      ? handBackSigning(mountedDocument.signing)
-      : mountedDocument.signing;
-  const read = mountedDocument.connection;
-  const connection =
-    composed.connection.channel === "filedrop" && read.channel === "filedrop"
-      ? { ...withoutFolderPaths(composed.connection), ...folderPathsOf(read) }
-      : composed.connection.channel === "sftp" && read.channel === "sftp"
-        ? {
-            ...composed.connection,
-            server: withCredentialPathsAsRead(
-              composed.connection.server,
-              read.server,
-            ),
-          }
-        : composed.connection;
-  return {
-    ...rest,
-    connection,
-    ...(signing !== undefined ? { signing } : {}),
-  };
-}
-
-/** An sftp server, as core's spec types it. */
-type SftpServer = Extract<
-  ExchangeSpec["connection"],
-  { channel: "sftp" }
->["server"];
-
-/**
- * The composed server with each credential field it states set to the
- * `@path` the read server states for that field. A field the read server
- * leaves out, or states as an inline value, keeps its placeholder: an inline
- * value is the credential itself, which no template holds, and carrying only
- * fields the composition states keeps the sign-in method the run used.
- */
-function withCredentialPathsAsRead(
-  composed: SftpServer,
-  read: SftpServer,
-): SftpServer {
-  const server = { ...composed };
-  for (const field of CREDENTIAL_FILE_FIELDS) {
-    const readPath = credentialFileReference(read[field]);
-    if (server[field] !== undefined && readPath !== undefined)
-      server[field] = `@${readPath}`;
-  }
-  return server;
-}
-
-/** A filedrop connection with neither folder form, for a read one to fill. */
-function withoutFolderPaths(
-  connection: FiledropConnection,
-): FiledropConnection {
-  const { path, inboundPath, outboundPath, ...rest } = connection;
-  return rest;
-}
-
-/** The folder form a filedrop connection states, whichever of the two. */
-function folderPathsOf(
-  connection: FiledropConnection,
-): Pick<FiledropConnection, FiledropFolderField> {
-  const paths: Pick<FiledropConnection, FiledropFolderField> = {};
-  for (const field of FILEDROP_FOLDER_FIELDS) {
-    const value = connection[field];
-    if (value !== undefined) paths[field] = value;
-  }
-  return paths;
-}
-
-/** The composition the template states, over the placeholder paths above. */
 function composedHandoffSpec(
   intent: TemplatedExchangeIntent,
   serverEntry: JobSftpServerEntry | undefined,
@@ -491,101 +295,15 @@ function composedHandoffSpec(
  * line is the file Alcove itself would write for the same settings, guidance
  * comments included.
  *
- * A run composed from a configuration the operator opened off the mount merges
- * the mounted document's top-level keys OUTSIDE {@link COMPOSED_BLOCKS} (the
- * settings the console has no editor for, held unchanged) with the composed
- * document (every block the composition emits, whole -- the connection, the
- * linkage terms, the signing paths, each already placeholdered above or, for
- * a document the operator did not convert, put back as read). A block
- * in {@link COMPOSED_BLOCKS} the composition did not write for this run -- an
- * operator who converted a mounted `signing` block and turned signing off in
- * the console -- is therefore absent from the export rather than surviving
- * from the mount: the composition's absence is itself the operator's edit. So no
- * container path and no credential value from the opened file reaches the
- * template, and no held setting outlives a run that replaced it. What survives is the
- * settings the console has no control for and never composes, which the load
- * names for the operator ({@link ./configLoad}).
+ * The composition is re-validated before it is written, and the parse fixes
+ * the key order: the schema's, which is the order Alcove writes a
+ * configuration it loaded. Core's serializer strips
+ * `authentication.shared_secret` and `expires` from whatever it is handed.
  *
- * The two agree because the load refuses a document whose held setting sits
- * inside a block a composition writes: a key-by-key merge is what such a
- * setting would need, and the name the load reports as kept is therefore a
- * setting this merge keeps.
- *
- * The merged document is re-validated before it is written, so a pair of
- * settings that only conflicts once combined is refused here rather than at the
- * operator's first scheduled run. The parse is also what fixes the key order:
- * the schema's, which is the order Alcove writes a configuration it loaded.
- *
- * The shared secret cannot reach the file: the load refuses a document stating
- * one, and core's serializer strips `authentication.shared_secret` and
- * `expires` from whatever it is handed.
- *
- * @throws {ZodError} if the merged document fails exchange-file validation.
+ * @throws {ZodError} if the composition fails exchange-file validation.
  */
-function handoffConfigDocument(
-  composed: ExchangeSpec,
-  mountedDocument: ExchangeSpec | undefined,
-): string {
-  const merged =
-    mountedDocument === undefined
-      ? composed
-      : { ...heldTopLevelKeys(mountedDocument), ...composed };
-  return serializeExchangeDocument(parseExchangeSpec(merged));
-}
-
-/**
- * The opened document as a run's hand-off merges its composition over it: the
- * document less {@link RUN_COMPOSED_HAND_BACK_HELD_BLOCK}, which a run composes
- * from the console's own control and a hand-back holds. A run whose operator
- * turned the max-age policy off therefore hands off no `authentication` block,
- * rather than the one the file stated.
- */
-function runHandoffMergeBase(document: ExchangeSpec): ExchangeSpec {
-  const { [RUN_COMPOSED_HAND_BACK_HELD_BLOCK]: _composedByTheRun, ...merged } =
-    document;
-  return merged;
-}
-
-/**
- * The mounted document's top-level keys OUTSIDE {@link COMPOSED_BLOCKS}: the
- * held settings the export carries unchanged. A key inside that set is left
- * out here even when the composition did not end up writing it for this run
- * (e.g. `signing` with signing off), since the composition's absence of the
- * block is the operator's edit, not something to carry from the mount.
- *
- * {@link COMPOSED_BLOCKS} names blocks the FILE spells (snake_case, e.g.
- * `linkage_terms`); the mounted document's own keys are the parsed spec's
- * camelCase, so each is snakeized before the membership check.
- */
-function heldTopLevelKeys(
-  mountedDocument: ExchangeSpec,
-): Partial<ExchangeSpec> {
-  return Object.fromEntries(
-    Object.entries(mountedDocument).filter(
-      ([key]) => !COMPOSED_BLOCKS.has(snakeizeKey(key)),
-    ),
-  );
-}
-
-/**
- * The `signing` block a signed run's hand-off writes over an unconverted
- * opened document: `certificate`, keeping the file's identity path, which is
- * the operator's own, and where the file names none, or only the placeholder,
- * naming the placeholder identity, and keeping the file's partner pin, since
- * no browser request states one.
- */
-function handBackSigning(mounted: SigningConfig | undefined): SigningConfig {
-  const mountedIdentityFile =
-    mounted?.identityFile === HANDOFF_SIGNING_IDENTITY_PLACEHOLDER
-      ? undefined
-      : mounted?.identityFile;
-  return {
-    mode: "certificate",
-    identityFile: mountedIdentityFile ?? HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
-    ...(mounted?.partnerFingerprint !== undefined
-      ? { partnerFingerprint: mounted.partnerFingerprint }
-      : {}),
-  };
+function handoffConfigDocument(composed: ExchangeSpec): string {
+  return serializeExchangeDocument(parseExchangeSpec(composed));
 }
 
 /**
@@ -679,42 +397,21 @@ interface JobHandoffRunFacts {
    */
   filedropSplit: boolean;
   /**
-   * Whether the run used the key file beside the opened configuration rather
-   * than one the console wrote into the run's own folder. Absent is false; a
-   * webrtc run always uses the working folder's.
-   */
-  keyFileBesideConfiguration?: boolean;
-  /**
    * Whether the run's configuration names a `key_store`, which holds the key
    * in place of any key file, so there is none to copy. Absent is false.
    */
   keyStoreNamed?: boolean;
   /**
    * Present where the run's configuration is the working folder's
-   * `alcove.yaml`, as every webrtc run's and an inviter's run over its minted
-   * pair's are: the credential fields its server block states, and the file
-   * as parsed where the CLI ran over one already there, whose settings the
-   * run uses rather than the intent's.
+   * `alcove.yaml`, as every webrtc run's, an opened file's run's, and an
+   * inviter's run over its minted pair's are: the credential fields its
+   * server block states, and the file as parsed where the CLI ran over one
+   * already there, whose settings the run uses rather than the intent's.
    */
   workingFolder?: {
     credentials: Partial<Record<CredentialFileField, string>>;
     document?: ExchangeSpec;
   };
-  /**
-   * The configuration the operator opened off the mounted working folder, as
-   * the open read it. The settings of it a run composed here does not emit are
-   * written into the exchange mode's template unchanged (see
-   * {@link handoffConfigDocument}), less the block a run composes and a
-   * hand-back holds ({@link runHandoffMergeBase}). A zero-setup run composes
-   * no configuration at all and reads it nowhere.
-   */
-  mountedDocument?: ExchangeSpec;
-  /**
-   * Whether the operator converted {@link mountedDocument} to the console's own
-   * resources, so the template states the console's placeholders rather than
-   * the paths the document read ({@link withPathsAsRead}). Absent is false.
-   */
-  mountedDocumentConverted?: boolean;
 }
 
 /**
@@ -731,11 +428,8 @@ export function buildJobHandoff(
   {
     credentialPasted,
     filedropSplit,
-    keyFileBesideConfiguration = false,
     keyStoreNamed = false,
     workingFolder,
-    mountedDocument,
-    mountedDocumentConverted = false,
   }: JobHandoffRunFacts,
 ): JobHandoff {
   const split = intent.channel === "filedrop" && filedropSplit;
@@ -748,7 +442,6 @@ export function buildJobHandoff(
       keyFileBesideConfiguration: false,
       credentialPasted: credentialPastedOnSftp,
       usedSigningIdentity: false,
-      pathsAsRead: NO_PATHS_AS_READ,
       ...buildZeroSetupHandoffTemplate(intent, serverEntry, split),
     };
   if (intent.channel === "webrtc" || workingFolder !== undefined)
@@ -763,28 +456,17 @@ export function buildJobHandoff(
     throw new Error(
       "an acceptance's hand-off is of the working folder's files",
     );
-  const mergeBase =
-    mountedDocument === undefined
-      ? undefined
-      : runHandoffMergeBase(mountedDocument);
-  const handoffSpec = exchangeHandoffSpec(
-    intent,
-    serverEntry,
-    split,
-    mergeBase,
-    mountedDocumentConverted,
-  );
+  const handoffSpec = composedHandoffSpec(intent, serverEntry, split);
   const signingSettingsToSet = unsetCertificateSigningSettings(handoffSpec);
   return {
     mode: "exchange",
     channel: intent.channel,
-    usedKeyFile: !keyStoreNamed,
-    keyFileBesideConfiguration: keyFileBesideConfiguration && !keyStoreNamed,
+    usedKeyFile: true,
+    keyFileBesideConfiguration: false,
     credentialPasted: credentialPastedOnSftp,
     usedSigningIdentity: intent.signing?.mode === "certificate",
     ...(signingSettingsToSet.length > 0 ? { signingSettingsToSet } : {}),
-    pathsAsRead: pathsAsReadIn(handoffSpec),
     bindPaths: bindPathsIn(handoffSpec),
-    template: buildExchangeHandoffTemplate(intent, handoffSpec, mergeBase),
+    template: buildExchangeHandoffTemplate(intent, handoffSpec),
   };
 }

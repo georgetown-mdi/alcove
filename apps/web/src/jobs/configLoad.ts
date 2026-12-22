@@ -20,9 +20,7 @@
  *   belong in the key file rather than the document: a run of the opened
  *   configuration uses the `.alcove.key` beside it ({@link ./mountedKeyFile});
  * - one of the records whose absence turns an enforcement off that a run
- *   composed here could not state back ({@link assertRecordsSurvive});
- * - a setting inside a block the composition writes, which the export could not
- *   write back unchanged ({@link assertHeldSettingsSurvive}).
+ *   composed here could not state back ({@link assertRecordsSurvive}).
  *
  * No opened configuration is composed into a job folder: the browser edits
  * its settings, `alcove config set` writes the edits into the file
@@ -39,11 +37,10 @@
  * ({@link credentialFieldFindings}).
  *
  * Nothing the console cannot edit is dropped. {@link carriedThroughFields}
- * measures which of the document's settings a run composed here does not write,
- * by composing probes and diffing key paths against them rather than restating a
- * list, and the response names them so the operator knows which settings this
- * surface holds without an editor -- the settings the export writes back from
- * the document it opened, the last refusal above holding the list to those.
+ * measures which of the document's settings no form here edits, by composing
+ * probes and diffing key paths against them rather than restating a list, and
+ * the response names them so the operator knows which settings this surface
+ * holds without an editor.
  */
 
 import fs from "node:fs";
@@ -74,7 +71,6 @@ import {
 } from "@jobContract/connectionPathFields";
 import {
   JOB_FILE_NAMES,
-  composesOpenedConfiguration,
   isJobChannel,
   runsInPlace,
 } from "@jobContract/intentSchemas";
@@ -183,12 +179,6 @@ export interface LoadedConfigurationResponse {
   /** The credential fields the operator supplied for the next run in place of
    * the file's unreadable ones. Absent where there are none. */
   suppliedCredentials?: Array<string>;
-  /** The signing paths the file states, as it spells them
-   * ({@link signingPathSettings}). Absent where no file was opened. */
-  signingPathSettings?: Array<string>;
-  /** The shared-folder paths the file states, as it spells them
-   * ({@link folderPathSettings}). Absent where no file was opened. */
-  folderPathSettings?: Array<string>;
   /** The block's own settings are not sent ({@link namesRelayRegistrar}). */
   relayRegistrarNamed?: true;
   /** The identity file a configuration run in place signs with, as the
@@ -258,10 +248,7 @@ function probeIntentFields(): JobExchangeIntentBase & {
   };
 }
 
-/** The path a certificate-mode composition names. Server-chosen for every run,
- * so a loaded document's own is not held: a run uses the console's, and
- * the hand-off states the document's own unless the operator converted it
- * ({@link signingPathSettings}). */
+/** The path a certificate-mode composition names, for the probe alone. */
 const PROBE_IDENTITY_FILE = "/probe/identity.json";
 
 /**
@@ -389,9 +376,7 @@ function documentKeyPaths(value: unknown, parent = ""): Array<string> {
  * The settings this console's compositions write at all, over every channel and
  * rendezvous form it composes. Measured once off the composers themselves, so a
  * field they stop emitting shows up as held rather than in a restated list that
- * would go on claiming it. A setting here is written at the composition's own
- * value, which in a run for the rendezvous folder and the signing path is
- * the console's own resource rather than anything the document stated.
+ * would go on claiming it.
  */
 const COMPOSED_FIELD_PATHS: ReadonlySet<string> = new Set([
   ...sftpProbeSpecs().flatMap((spec) => documentKeyPaths(spec)),
@@ -400,97 +385,32 @@ const COMPOSED_FIELD_PATHS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The block a run composes from its own control but a hand-back into a
- * configuration on a channel the console does not conduct has no control for:
- * that save leaves it as the file states it (`handBackSettings` in
- * {@link ./jobManager}). It is therefore left out of
- * {@link COMPOSED_BLOCKS}, and a run's hand-off drops it from its merge base
- * instead (`runHandoffMergeBase` in {@link ./handoff}), so the run's
- * composition decides it there, absent included.
+ * The block the console's own settings save writes for an sftp or filedrop
+ * file but a webrtc hand-back has no control for: that save leaves it as the
+ * file states it (`handBackSettings` in {@link ./jobManager}).
  */
-export const RUN_COMPOSED_HAND_BACK_HELD_BLOCK =
+const HAND_BACK_HELD_BLOCK =
   "authentication" as const satisfies keyof ExchangeSpec;
 
 /**
- * The top-level blocks a composition here writes, from the same measure, less
- * {@link RUN_COMPOSED_HAND_BACK_HELD_BLOCK}. Exported for the hand-off's own
- * merge ({@link ./handoff}): the export holds a mounted top-level key only
- * outside this set, since a key inside it is the composition's alone, present
- * or absent as the run composed it -- a setting INSIDE one of these cannot be
- * held, the composition's block replaces it, key for key.
+ * The document's settings no form here edits, named as the file spells them
+ * and sorted: the settings the console keeps unchanged in the file. The
+ * `connection` block is left out whole, since every opened file runs in
+ * place with its own. On a channel whose own settings the save does not
+ * write ({@link isJobChannel}), {@link HAND_BACK_HELD_BLOCK} is held too.
  */
-export const COMPOSED_BLOCKS: ReadonlySet<string> = new Set(
-  [...COMPOSED_FIELD_PATHS]
-    .map((field) => field.split(".")[0])
-    .filter((block) => block !== RUN_COMPOSED_HAND_BACK_HELD_BLOCK),
-);
-
-/**
- * The document's settings no composition here writes. A `connection` the
- * console does not compose a run over is left out whole: a file run in place
- * keeps its own, as does one on a channel the console does not conduct. On a
- * channel whose own settings the save does not write ({@link isJobChannel}),
- * {@link RUN_COMPOSED_HAND_BACK_HELD_BLOCK} is held rather than composed, since
- * only a run composes it.
- */
-function unadoptedFields(document: ExchangeSpec): Array<string> {
-  const { channel } = document.connection;
-  const composedConnection = composesOpenedConfiguration(channel);
-  const ownSettingsSaved = isJobChannel(channel);
+export function carriedThroughFields(document: ExchangeSpec): Array<string> {
+  const ownSettingsSaved = isJobChannel(document.connection.channel);
   return documentKeyPaths(document)
     .filter((field) => {
       const block = field.split(".")[0];
-      if (!composedConnection && block === "connection") return false;
+      if (block === "connection") return false;
       const composed =
         COMPOSED_FIELD_PATHS.has(field) &&
-        (ownSettingsSaved || block !== RUN_COMPOSED_HAND_BACK_HELD_BLOCK);
+        (ownSettingsSaved || block !== HAND_BACK_HELD_BLOCK);
       return !composed;
     })
     .sort();
-}
-
-/** Whether a setting sits inside a block the composition writes whole. */
-function insideComposedBlock(field: string): boolean {
-  return field.includes(".") && COMPOSED_BLOCKS.has(field.split(".")[0]);
-}
-
-/**
- * The document's settings the console's composition never writes and the export
- * keeps unchanged, named as the file spells them and sorted: the settings no
- * form here edits and no run here replaces, which the export writes back from
- * the document it opened.
- *
- * A setting inside a composed block is not among them -- the load refuses such
- * a document ({@link assertHeldSettingsSurvive}), so the name this list states
- * and the setting the export keeps are the same setting.
- */
-export function carriedThroughFields(document: ExchangeSpec): Array<string> {
-  return unadoptedFields(document).filter(
-    (field) => !insideComposedBlock(field),
-  );
-}
-
-/**
- * Refuse a load whose held setting the export could not write back: it sits
- * inside a block the composition writes, which the export writes over that
- * block whole. Naming it here is the alternative the portable-configuration
- * rule allows to holding it (docs/spec/EXCHANGE_FILE.md, "What a consumer does
- * with a setting it cannot honor"); reporting it as kept and then dropping it
- * is not.
- */
-function assertHeldSettingsSurvive(document: ExchangeSpec): void {
-  const lost = unadoptedFields(document).filter(insideComposedBlock);
-  if (lost.length === 0) return;
-  throw new ConfigurationLoadRefusedError(
-    "This configuration states " +
-      (lost.length === 1 ? "a setting" : "settings") +
-      " the console has no control for and cannot write back, because a run " +
-      "here writes the block holding " +
-      (lost.length === 1 ? "it" : "them") +
-      ": " +
-      lost.join(", ") +
-      ". Run this configuration with Alcove on the command line instead.",
-  );
 }
 
 /**
@@ -711,47 +631,6 @@ export function credentialFieldFindings(
   return findings;
 }
 
-/**
- * The signing path a document composed into a job folder states, as the file
- * spells it: the setting a conversion replaces with the console's own
- * identity file. A run of the document unconverted is withheld while it signs,
- * since the console signs only with its own identity; the hand-off states it
- * as read.
- */
-export function signingPathSettings(document: ExchangeSpec): Array<string> {
-  const { signing } = document;
-  if (
-    signing === undefined ||
-    !composesOpenedConfiguration(document.connection.channel)
-  )
-    return [];
-  return signing.identityFile !== undefined ? ["signing.identity_file"] : [];
-}
-
-/**
- * The shared-folder paths a filedrop document composed into a job folder
- * states, as the file spells them: the settings a conversion replaces with
- * the console's mounted folders. None for a document run in place, whose run
- * uses the folders it names.
- */
-export function folderPathSettings(document: ExchangeSpec): Array<string> {
-  const { connection } = document;
-  if (
-    connection.channel !== "filedrop" ||
-    !composesOpenedConfiguration(connection.channel)
-  )
-    return [];
-  return [
-    ...(connection.path !== undefined ? ["connection.path"] : []),
-    ...(connection.inboundPath !== undefined
-      ? ["connection.inbound_path"]
-      : []),
-    ...(connection.outboundPath !== undefined
-      ? ["connection.outbound_path"]
-      : []),
-  ];
-}
-
 function namesRelayRegistrar(document: ExchangeSpec): boolean {
   const { connection } = document;
   return (
@@ -964,7 +843,6 @@ function openedConfiguration(source: string): ExchangeSpec {
   openedChannel(document);
   assertNoStatedSecret(document);
   assertRecordsSurvive(document);
-  assertHeldSettingsSurvive(document);
   return document;
 }
 
@@ -990,8 +868,6 @@ function responseFor(document: ExchangeSpec): LoadedConfigurationResponse {
     document: disclosedDocument(document),
     carriedThrough: carriedThroughFields(document),
     warnings: [],
-    signingPathSettings: signingPathSettings(document),
-    folderPathSettings: folderPathSettings(document),
     ...(namesRelayRegistrar(document)
       ? { relayRegistrarNamed: true as const }
       : {}),
@@ -1011,8 +887,8 @@ export interface OpenedMountedConfiguration {
 
 /**
  * Open the configuration mounted at `<dataRoot>/alcove.yaml`: the response
- * body, and the configuration as opened, which a run of it composes from
- * rather than from a later read of the mount. An absent file is
+ * body, and the configuration as opened, which a later save or run of it is
+ * checked against. An absent file is
  * `present: false` and no error: a console whose operator has authored nothing
  * yet is the ordinary first run. A file that IS there but the load cannot open
  * -- unreadable, not a regular file, or over the size cap -- is refused ahead of
@@ -1309,32 +1185,4 @@ function documentServerCredentials(
     if (value !== undefined) credentials[field] = value;
   }
   return credentials;
-}
-
-/**
- * The mounted configuration a hand-back is written over: the document the
- * operator opened on a channel the console does not compose into a job folder,
- * read again at the moment of the write so the connection it keeps is the one
- * the file holds now.
- *
- * @throws {ConfigurationLoadRefusedError} when the mount holds no configuration,
- *   one the console cannot open, or one on a channel the console runs itself --
- *   a file changed on disk since it was opened.
- */
-export function mountedUnconductedDocument(dataRoot: string): ExchangeSpec {
-  const source = mountedConfigurationSource(dataRoot);
-  if (source === null)
-    throw new ConfigurationLoadRefusedError(
-      "Your working folder no longer holds an alcove.yaml to save these " +
-        "changes to. Put the configuration back, then open it again.",
-    );
-  const document = mountedConfigurationDocument(source);
-  const { channel } = document.connection;
-  if (isJobChannel(channel))
-    throw new ConfigurationLoadRefusedError(
-      `The alcove.yaml in your working folder has changed since you opened ` +
-        `it, and runs over ${channel} now. Close the configuration and open ` +
-        "it again.",
-    );
-  return document;
 }

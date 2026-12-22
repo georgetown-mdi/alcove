@@ -2,19 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { stringify as stringifyYaml } from "yaml";
 
-import { parseExchangeSpec, snakeizeKeys } from "@alcove/core";
+import { snakeizeKeys } from "@alcove/core";
 
-import {
-  JOB_FILE_NAMES,
-  composedSigning,
-  withOpenedPartnerPin,
-} from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
-import { buildJobHandoff } from "@jobs/handoff";
 import { isRelayedInformationSource } from "@jobContract/relayedNoticeSources";
-import { mountedConfigurationDocument } from "@jobs/configLoad";
 import { partnerCertificateMoveNotice } from "@jobs/partnerPinNotice";
 
 import {
@@ -347,63 +341,4 @@ describe("a move to a certificate whose ML-DSA-87 self-signature was not checked
       );
     },
   );
-});
-
-describe("a configuration the CLI wrote a replaced fingerprint into", () => {
-  const partnerPredecessor = { fingerprint: PREDECESSOR, replacedOn: DATE };
-  const mountedDocument = mountedConfigurationDocument(
-    stringifyYaml(
-      snakeizeKeys({
-        connection: { channel: "filedrop", path: "/srv/exchange/drop" },
-        linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
-        signing: {
-          mode: "certificate",
-          partnerFingerprint: SUCCESSOR,
-          partnerPredecessor,
-        },
-      }),
-    ),
-  );
-
-  test("a signed run of it composes the replaced fingerprint beside the pin", () => {
-    const composed = withOpenedPartnerPin(
-      validIntent({
-        linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
-        mountedConfigurationOpened: true,
-        signing: { mode: "certificate" },
-      }),
-      mountedDocument.signing,
-    );
-    expect(composedSigning(composed, "/run/signing/identity.json")).toEqual({
-      mode: "certificate",
-      identityFile: "/run/signing/identity.json",
-      partnerFingerprint: SUCCESSOR,
-      partnerPredecessor,
-    });
-  });
-
-  test.each([
-    ["as read", false],
-    ["converted to the console's paths", true],
-  ])("a signing run of an opened configuration %s", (_how, converted) => {
-    const handoff = buildJobHandoff(
-      validIntent({
-        linkageTerms: { ...validLinkageTerms(), identity: "Agency A" },
-        signing: pinnedSigning(SUCCESSOR),
-      }),
-      undefined,
-      {
-        credentialPasted: false,
-        filedropSplit: false,
-        mountedDocument,
-        mountedDocumentConverted: converted,
-      },
-    );
-    if (handoff.template.kind !== "config")
-      throw new Error("expected a configuration template");
-    expect(
-      parseExchangeSpec(parseYaml(handoff.template.yaml)).signing
-        ?.partnerPredecessor,
-    ).toEqual(partnerPredecessor);
-  });
 });

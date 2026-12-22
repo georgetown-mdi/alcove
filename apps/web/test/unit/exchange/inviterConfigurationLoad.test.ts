@@ -34,7 +34,6 @@ import {
   mountedConfigurationOfferable,
   openedPartnerFingerprint,
   runWithheldReason,
-  savesFirstContactFingerprint,
   withTermsNotApplied,
 } from "@console/mountedConfiguration";
 import {
@@ -425,7 +424,6 @@ function partnerLine(state: InviterScreenState): string | undefined {
   return partnerFingerprintStatement(
     state.receipts,
     openedPartnerFingerprint(state.mountedConfiguration),
-    savesFirstContactFingerprint(state.mountedConfiguration),
   );
 }
 
@@ -434,7 +432,6 @@ function closedSummary(state: InviterScreenState): string {
   return receiptsSummary(
     state.receipts,
     openedPartnerFingerprint(state.mountedConfiguration),
-    savesFirstContactFingerprint(state.mountedConfiguration),
   );
 }
 
@@ -636,99 +633,6 @@ describe("a load that does not proceed changes no step", () => {
       answer: { kind: "refused", error },
     });
     expect(state.mountedConfiguration).toEqual({ status: "refused", error });
-  });
-});
-
-describe("converting an opened configuration to the console's paths", () => {
-  function openedWithSigningPaths(): InviterScreenState {
-    return inviterScreenReducer(INVITER_SCREEN_INITIAL, {
-      type: "mounted-configuration-read",
-      answer: {
-        kind: "opened",
-        document: {
-          channel: "filedrop",
-          linkageTerms: getDefaultLinkageTerms("County Health"),
-        },
-        carriedThrough: [],
-        warnings: [],
-        signingPathSettings: ["signing.identity_file"],
-        folderPathSettings: ["connection.path"],
-      },
-    });
-  }
-
-  test("marks the open configuration converted", () => {
-    const state = inviterScreenReducer(openedWithSigningPaths(), {
-      type: "mounted-configuration-converted",
-    });
-    expect(state.mountedConfiguration).toMatchObject({
-      status: "opened",
-      converted: true,
-    });
-  });
-
-  test("a sealed draft is not converted", () => {
-    const sealed: InviterScreenState = {
-      ...openedWithSigningPaths(),
-      editor: { sealed: true } as never,
-    };
-    expect(
-      inviterScreenReducer(sealed, { type: "mounted-configuration-converted" }),
-    ).toBe(sealed);
-  });
-
-  test("closing the configuration forgets the conversion", () => {
-    const converted = inviterScreenReducer(openedWithSigningPaths(), {
-      type: "mounted-configuration-converted",
-    });
-    const closed = inviterScreenReducer(converted, {
-      type: "loaded-configuration-discarded",
-    });
-    expect(closed.mountedConfiguration).toEqual({ status: "unread" });
-  });
-});
-
-describe("a new invitation from an opened configuration's settings", () => {
-  function openedWithoutKeyFile(): InviterScreenState {
-    return inviterScreenReducer(INVITER_SCREEN_INITIAL, {
-      type: "mounted-configuration-read",
-      answer: {
-        kind: "opened",
-        document: {
-          channel: "filedrop",
-          linkageTerms: getDefaultLinkageTerms("County Health"),
-        },
-        carriedThrough: [],
-        warnings: [],
-        keyFileFault: "absent",
-      },
-    });
-  }
-
-  // A shared-folder file runs in place, as every opened file does, so there is
-  // no composed run to turn into a new invitation.
-  test("leaves a file run in place as the load opened it", () => {
-    const before = openedWithoutKeyFile();
-    const after = inviterScreenReducer(before, {
-      type: "mounted-configuration-new-invitation",
-    });
-    expect(after.mountedConfiguration).toBe(before.mountedConfiguration);
-    expect(after.mountedConfiguration).not.toHaveProperty("newInvitation");
-    expect(after.loadedConfiguration).toBe(before.loadedConfiguration);
-    expect(after.exchangeFiles).toBe(before.exchangeFiles);
-    expect(after.receipts).toBe(before.receipts);
-  });
-
-  test("a sealed draft keeps what its run sends", () => {
-    const sealed: InviterScreenState = {
-      ...openedWithoutKeyFile(),
-      editor: { sealed: true } as never,
-    };
-    expect(
-      inviterScreenReducer(sealed, {
-        type: "mounted-configuration-new-invitation",
-      }),
-    ).toBe(sealed);
   });
 });
 

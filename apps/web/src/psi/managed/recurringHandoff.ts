@@ -5,7 +5,6 @@ import {
 
 import type {
   HandoffLauncher,
-  HandoffPathsAsRead,
   HandoffSigningSetting,
   JobHandoff,
   JobHandoffTemplate,
@@ -59,7 +58,6 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     credentialPasted,
     usedSigningIdentity,
     signingSettingsToSet,
-    pathsAsRead,
     bindPaths,
     template,
     launcher,
@@ -73,8 +71,6 @@ export function parseHandoff(body: unknown): JobHandoff | null {
   if (typeof usedSigningIdentity !== "boolean") return null;
   const parsedSigningSettings = parseSigningSettings(signingSettingsToSet);
   if (parsedSigningSettings === null) return null;
-  const parsedPathsAsRead = parsePathsAsRead(pathsAsRead);
-  if (parsedPathsAsRead === null) return null;
   const parsedBindPaths = parseBindPaths(bindPaths);
   if (parsedBindPaths === null) return null;
   const parsedTemplate = parseTemplate(template);
@@ -91,7 +87,6 @@ export function parseHandoff(body: unknown): JobHandoff | null {
     ...(parsedSigningSettings.length > 0
       ? { signingSettingsToSet: parsedSigningSettings }
       : {}),
-    pathsAsRead: parsedPathsAsRead,
     bindPaths: parsedBindPaths,
     template: parsedTemplate,
     ...(parsedLauncher === undefined ? {} : { launcher: parsedLauncher }),
@@ -152,24 +147,6 @@ function parseBindPaths(value: unknown): Array<HandoffBindPath> | null {
   return bindPaths;
 }
 
-/** The paths-as-read record, or null unless it is an object holding exactly
- * the three booleans. */
-function parsePathsAsRead(value: unknown): HandoffPathsAsRead | null {
-  if (value === null || typeof value !== "object" || Array.isArray(value))
-    return null;
-  const { credential, sharedDirectory, signing } = value as Record<
-    string,
-    unknown
-  >;
-  if (
-    typeof credential !== "boolean" ||
-    typeof sharedDirectory !== "boolean" ||
-    typeof signing !== "boolean"
-  )
-    return null;
-  return { credential, sharedDirectory, signing };
-}
-
 /** What the panel asks the operator to set each missing signing setting to. */
 const SIGNING_SETTING_REMEDY: Record<HandoffSigningSetting, string> = {
   "linkage_terms.identity": "linkage_terms.identity to this party's name",
@@ -214,12 +191,11 @@ export function unsetSigningSettingsCaveat(
 
 /**
  * The panel's "Before you schedule it" list, in order: a signing setting
- * Alcove would refuse to run without, the machine-specific paths -- each
- * named as the opened configuration's own to confirm, or as a placeholder to
- * set -- the pasted credential, and the host-key pin.
+ * Alcove would refuse to run without, the machine-specific paths to set, the
+ * pasted credential, and the host-key pin.
  */
 export function handoffCaveats(handoff: JobHandoff): Array<string> {
-  const { channel, pathsAsRead, credentialPasted } = handoff;
+  const { channel, credentialPasted } = handoff;
   const caveats: Array<string> = [];
   if (handoff.signingSettingsToSet !== undefined)
     caveats.push(unsetSigningSettingsCaveat(handoff.signingSettingsToSet));
@@ -237,39 +213,20 @@ export function handoffCaveats(handoff: JobHandoff): Array<string> {
     );
   else if (channel === "sftp")
     caveats.push(
-      pathsAsRead.credential
-        ? "The connection details and host-key fingerprint are filled in, " +
-            "and the credential path is the one in the configuration you " +
-            "opened - check that the file is at that path on the machine " +
-            "that runs the schedule."
-        : "The connection details and host-key fingerprint are filled in, " +
-            "but the credential path is a placeholder - set it to the " +
-            "credential file on the machine that runs the schedule.",
+      "The connection details and host-key fingerprint are filled in, " +
+        "but the credential path is a placeholder - set it to the " +
+        "credential file on the machine that runs the schedule.",
     );
   else if (channel === "filedrop")
     caveats.push(
-      pathsAsRead.sharedDirectory
-        ? "The shared folder path is the one in the configuration you " +
-            "opened. Check that the shared folder is at that path on the " +
-            "machine that runs the schedule."
-        : "The shared folder path is a placeholder. Set it to the shared " +
-            "folder on the machine that runs the schedule.",
-    );
-  if (pathsAsRead.signing)
-    caveats.push(
-      "The signing identity path is the one in the configuration you " +
-        "opened - check that signing.identity_file names the right location " +
-        "on the machine that runs the schedule.",
+      "The shared folder path is a placeholder. Set it to the shared " +
+        "folder on the machine that runs the schedule.",
     );
   if (credentialPasted)
     caveats.push(
-      pathsAsRead.credential
-        ? "The SFTP credential you pasted into the console is not saved as " +
-            "a file. Save it on the scheduling machine at the credential " +
-            "path the configuration names."
-        : "The SFTP credential you pasted into the console is not saved as " +
-            "a file. Save it to a file on the scheduling machine and point " +
-            "the credential path at that file.",
+      "The SFTP credential you pasted into the console is not saved as " +
+        "a file. Save it to a file on the scheduling machine and point " +
+        "the credential path at that file.",
     );
   if (channel === "sftp")
     caveats.push(

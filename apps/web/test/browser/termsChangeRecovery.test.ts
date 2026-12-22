@@ -23,14 +23,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The console's apply endpoint, answering that the run used terms changed in
- * the console, the outcome whose copy names the command-line apply. */
-function stubApplyRunTermsDiffer(): void {
+/** The console's apply endpoint, answering that the apply did not complete,
+ * an outcome whose copy names the command-line apply. */
+function stubApplyError(): void {
   vi.stubGlobal("fetch", (input: RequestInfo | URL): Promise<Response> => {
     if (String(input) !== `/api/jobs/${JOB_ID}/apply-terms`)
       return Promise.reject(new Error(`unexpected request ${String(input)}`));
     return Promise.resolve(
-      new Response(JSON.stringify({ status: "run-terms-differ" }), {
+      new Response(JSON.stringify({ status: "error" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       }),
@@ -40,7 +40,7 @@ function stubApplyRunTermsDiffer(): void {
 
 describe("TermsChangeRecovery: applying the change from the command line", () => {
   test("names the apply as a run with a terminal, for each shell", async () => {
-    stubApplyRunTermsDiffer();
+    stubApplyError();
     app.render(
       createElement(TermsChangeRecovery, {
         termsChange: {
@@ -83,7 +83,7 @@ describe("TermsChangeRecovery: applying the change from the command line", () =>
   });
 
   test("names the proposal beside alcove.yaml for a run of the working folder's own file", async () => {
-    stubApplyRunTermsDiffer();
+    stubApplyError();
     app.render(
       createElement(TermsChangeRecovery, {
         termsChange: {
