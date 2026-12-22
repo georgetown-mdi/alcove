@@ -354,7 +354,7 @@ function cannotReplaceUnnamedError(
   return usageErrorNamingPath(
     messageWithOperatorText`Cannot replace the signing identity at ${operatorSuppliedText(
       identityPath,
-    )}: ${whyNotLoaded(err)}, and its name cannot be read. Nothing was changed. Run again with --force --identity "Name, Organization, contact".`,
+    )}: ${whyNotLoaded(err)}, and it states no name this command can use. Nothing was changed. Run again with --force --identity "Name, Organization, contact".`,
   );
 }
 
@@ -400,7 +400,7 @@ export interface ResolveSigningIdentityInput {
  * the action taken; never auto-creates at any path other than this one.
  *
  * @throws {UsageError} if no identity is available to bind a new key, before
- *   anything is said or written, or if the one available fails
+ *   a replacement is announced or a file is written, or if the one available fails
  *   {@link assertBindableIdentity}.
  * @internal exported for testing
  */

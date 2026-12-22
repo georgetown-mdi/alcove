@@ -1900,8 +1900,7 @@ test.each([
     remedy:
       "Replace it with the command below, with NAME the identity your " +
       "agreed terms name " +
-      "(linkage_terms.identity); give --config-file for a configuration that " +
-      "holds it in place of --identity. The replacement is a new identity: a " +
+      "(linkage_terms.identity). The replacement is a new identity: a " +
       "new key with a new fingerprint, which every partner who pinned the old " +
       "one refuses until they trust the new one on their side, from their " +
       "refusal of it.",
@@ -2132,8 +2131,8 @@ describe("--force over an identity file this version cannot load", () => {
       const warn = vi.fn();
       const info = vi.fn();
       const refusal =
-        `Cannot replace the signing identity at ${idPath}: ${why}, and its ` +
-        "name cannot be read. Nothing was changed. Run again with --force " +
+        `Cannot replace the signing identity at ${idPath}: ${why}, and it ` +
+        "states no name this command can use. Nothing was changed. Run again with --force " +
         '--identity "Name, Organization, contact".';
       await expect(
         resolveSigningIdentity({

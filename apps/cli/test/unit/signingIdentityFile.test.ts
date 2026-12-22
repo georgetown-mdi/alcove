@@ -121,8 +121,7 @@ test("a v1 file holding a v2 certificate is refused by both loaders", async () =
         `and this version of Alcove could not move it to version ${SIGNING_IDENTITY_V2_VERSION}: ` +
         `its certificate is not an ${SIGNING_CERTIFICATE_VERSION} certificate. ` +
         `The file was not changed. Replace it with the command below, with NAME the identity your agreed terms ` +
-        `name (linkage_terms.identity); give --config-file for a configuration that holds ` +
-        `it in place of --identity. The replacement is a new identity: a new key with a new ` +
+        `name (linkage_terms.identity). The replacement is a new identity: a new key with a new ` +
         `fingerprint, which every partner who pinned the old one refuses until they trust the ` +
         `new one on their side, from their refusal of it.`,
     );
@@ -241,8 +240,7 @@ test.each([
     commandBelow: true,
     remedy:
       "Replace it with the command below, with NAME the identity your " +
-      "agreed terms name (linkage_terms.identity); give --config-file for a configuration that " +
-      "holds it in place of --identity. The replacement is a new identity: a " +
+      "agreed terms name (linkage_terms.identity). The replacement is a new identity: a " +
       "new key with a new fingerprint, which every partner who pinned the old " +
       "one refuses until they trust the new one on their side, from their " +
       "refusal of it.",

@@ -255,7 +255,7 @@ function replaceIdentityCommand(identityPath: string): string {
 }
 
 function replaceIdentityStep(): string {
-  return "Replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity); give --config-file for a configuration that holds it in place of --identity. The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.";
+  return "Replace it with the command below, with NAME the identity your agreed terms name (linkage_terms.identity). The replacement is a new identity: a new key with a new fingerprint, which every partner who pinned the old one refuses until they trust the new one on their side, from their refusal of it.";
 }
 
 function unmovableIdentity(
