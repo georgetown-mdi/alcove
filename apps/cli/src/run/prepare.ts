@@ -864,7 +864,7 @@ export async function prepareTransport(
     }
     const client =
       connection.channel === "filedrop"
-        ? new LocalFSClient()
+        ? new LocalFSClient({ folderSources: fileSyncRuntime.folderSources })
         : new SSH2SFTPClientAdapter({
             verbosity,
             // connection_per_poll (SFTP-only) turns on the adapter's

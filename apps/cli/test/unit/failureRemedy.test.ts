@@ -26,6 +26,10 @@ import {
   resolvePartnerCertificateOrAbort,
 } from "@alcove/core/testing";
 
+import {
+  FILE_URL_SOURCE,
+  markFolderSource,
+} from "../../src/connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "../../src/connection/sftpPeerIdentification";
 import { buildErrorEvent } from "../../src/eventStream";
 import {
@@ -741,11 +745,35 @@ test("a no-show on an online invitation names --accept-timeout only", () => {
 test("a missing shared folder names the path and the errno", () => {
   expect(rendered(SAMPLES["folder-missing"][0])).toBe(
     "The folder /data/drop does not exist (ENOENT).\n" +
-      "Create or mount the folder, or correct connection.path, then run again.",
+      "Create or mount the folder, or correct its path, then run again.",
   );
   expect(rendered(SAMPLES["folder-missing"][1])).toBe(
     "The path /data/drop does not name a folder (ENOTDIR).\n" +
-      "Correct connection.path so it names a folder, then run again.",
+      "Correct the path so it names a folder, then run again.",
+  );
+});
+
+test("a missing shared folder's remedy names what named the folder", () => {
+  const sourced = (cause: FailureCause, source: string): string =>
+    renderFailureForOperator(
+      markFolderSource(
+        markFailureCause(new Error(failureCauseSentence(cause)), cause),
+        source,
+      ),
+    );
+  expect(sourced(SAMPLES["folder-missing"][0], "connection.path")).toBe(
+    "The folder /data/drop does not exist (ENOENT).\n" +
+      "Create or mount the folder, or correct connection.path, then run again.",
+  );
+  expect(
+    sourced(SAMPLES["folder-missing"][1], "connection.outbound_path"),
+  ).toBe(
+    "The path /data/drop does not name a folder (ENOTDIR).\n" +
+      "Correct connection.outbound_path so it names a folder, then run again.",
+  );
+  expect(sourced(SAMPLES["folder-missing"][0], FILE_URL_SOURCE)).toBe(
+    "The folder /data/drop does not exist (ENOENT).\n" +
+      "Create or mount the folder, or correct the file:// URL, then run again.",
   );
 });
 
@@ -1145,8 +1173,10 @@ test("the remedy follows the cause through a wrap", () => {
   const cause = SAMPLES["folder-missing"][0];
   const inner = markFailureCause(new Error(failureCauseSentence(cause)), cause);
   const outer = new Error("failed during synchronization", { cause: inner });
+  markFolderSource(inner, "connection.inbound_path");
   expect(renderFailureForOperator(outer).split("\n").at(-1)).toBe(
-    "Create or mount the folder, or correct connection.path, then run again.",
+    "Create or mount the folder, or correct connection.inbound_path, then " +
+      "run again.",
   );
 });
 

@@ -23,6 +23,10 @@ import type {
 
 import { applyConnectionOverrides, assertNoConfigPlaceholder } from "../config";
 import {
+  folderSourcesFromConfiguration,
+  type FolderSources,
+} from "../connection/folderSources";
+import {
   checkKeyFileExpiry,
   rotationInFlightNotice,
   type KeyFile,
@@ -271,6 +275,8 @@ type LoadedExchangeConfig = {
   authentication: AuthPersist;
   /** `signing.identity_file` as the file writes it, for a refusal to name. */
   identityFileAsWritten?: string;
+  /** What named each shared folder of a `filedrop` connection. */
+  folderSources: FolderSources;
 } & ExchangeDataSpec;
 
 /** How {@link loadConfig} reads a configuration past its defaults. */
@@ -553,6 +559,7 @@ interface ReadExchangeConfig {
   specAuth: ExchangeSpec["authentication"];
   exchangeDataSpec: ExchangeDataSpec;
   identityFileAsWritten: string | undefined;
+  folderSources: FolderSources;
 }
 
 function readExchangeConfig(
@@ -658,6 +665,10 @@ function readExchangeConfig(
     specAuth,
     exchangeDataSpec,
     identityFileAsWritten: parsedSpec.signing?.identityFile,
+    folderSources:
+      baseConn.channel === "filedrop"
+        ? folderSourcesFromConfiguration(baseConn, options.outboundPath)
+        : new Map(),
   };
 }
 
@@ -752,5 +763,6 @@ function withStoredKey(
     authentication: authPersist,
     ...exchangeDataSpec,
     ...(identityFileAsWritten !== undefined && { identityFileAsWritten }),
+    folderSources: read.folderSources,
   };
 }

@@ -18,6 +18,12 @@ import {
   LocalFSClient,
   MAX_BYTES_PER_IO_CALL,
 } from "../../../src/connection/localFSClient";
+import {
+  folderSourcesFromConfiguration,
+  folderSourcesFromUrl,
+  type FolderSources,
+} from "../../../src/connection/folderSources";
+import { errorStatesItsOwnNextStep } from "../../../src/eventStream";
 import { exitCodeForError, InputNotFoundError } from "../../../src/util/exit";
 import { failureRemedy } from "../../../src/failureRemedy";
 import {
@@ -115,7 +121,7 @@ test("connect refuses a directory that does not exist at once, as an input not f
   });
   expect(exitCodeForError(err)).toBe(66);
   expect(failureRemedy(err)).toBe(
-    "Create or mount the folder, or correct connection.path, then run again.",
+    "Create or mount the folder, or correct its path, then run again.",
   );
   // Refused on the first attempt: no retry delay was spent.
   expect(client.connectRetryCount).toBe(0);
@@ -133,9 +139,85 @@ test("connect refuses a path that names a file, as a configuration error", async
   );
   expect(exitCodeForError(err)).toBe(64);
   expect(failureRemedy(err)).toBe(
-    "Correct connection.path so it names a folder, then run again.",
+    "Correct the path so it names a folder, then run again.",
   );
   expect(client.connectRetryCount).toBe(0);
+});
+
+describe("a folder's failure names what named the folder", () => {
+  const remedyFor = async (
+    sources: FolderSources,
+    folder: string,
+  ): Promise<string | undefined> =>
+    failureRemedy(
+      await new LocalFSClient({ folderSources: sources })
+        .connect({ path: folder, maxReconnectAttempts: 0 })
+        .catch((e: unknown) => e),
+    );
+
+  test("connection.path", async () => {
+    const missing = path.join(dir, "missing");
+    expect(
+      await remedyFor(
+        folderSourcesFromConfiguration({ path: missing }, undefined),
+        missing,
+      ),
+    ).toBe(
+      "Create or mount the folder, or correct connection.path, then run again.",
+    );
+  });
+
+  test("each leg of a split pair", async () => {
+    const inbound = path.join(dir, "in");
+    const outbound = path.join(dir, "out");
+    const sources = folderSourcesFromConfiguration(
+      { inboundPath: inbound, outboundPath: outbound },
+      undefined,
+    );
+    expect(await remedyFor(sources, inbound)).toBe(
+      "Create or mount the folder, or correct connection.inbound_path, then " +
+        "run again.",
+    );
+    await fs.writeFile(outbound, "");
+    expect(await remedyFor(sources, outbound)).toBe(
+      "Correct connection.outbound_path so it names a folder, then run again.",
+    );
+  });
+
+  test("--outbound-path over a configured connection.path", async () => {
+    const inbound = path.join(dir, "in");
+    const outbound = path.join(dir, "out");
+    const sources = folderSourcesFromConfiguration({ path: inbound }, outbound);
+    expect(await remedyFor(sources, inbound)).toBe(
+      "Create or mount the folder, or correct connection.path, then run again.",
+    );
+    expect(await remedyFor(sources, outbound)).toBe(
+      "Create or mount the folder, or correct --outbound-path, then run again.",
+    );
+  });
+
+  test("a file:// URL, with --outbound-path beside it", async () => {
+    const missing = path.join(dir, "missing");
+    expect(
+      await remedyFor(
+        folderSourcesFromUrl({ path: missing }, undefined),
+        missing,
+      ),
+    ).toBe(
+      "Create or mount the folder, or correct the file:// URL, then run again.",
+    );
+    const outbound = path.join(dir, "out");
+    const split = folderSourcesFromUrl(
+      { inboundPath: missing, outboundPath: outbound },
+      outbound,
+    );
+    expect(await remedyFor(split, missing)).toBe(
+      "Create or mount the folder, or correct the file:// URL, then run again.",
+    );
+    expect(await remedyFor(split, outbound)).toBe(
+      "Create or mount the folder, or correct --outbound-path, then run again.",
+    );
+  });
 });
 
 test("connect refuses a path beneath a file as ENOTDIR", async () => {
@@ -1262,21 +1344,50 @@ describe("connect retry and timeout", () => {
     }
   });
 
-  test("a folder whose listing is refused names connection.path, the path and the fix, and exits 69", async () => {
+  test("a folder whose listing is refused names the path, what named it, and the access step, and exits 69", async () => {
     const spy = vi.spyOn(fs, "opendir").mockRejectedValue(
       Object.assign(new Error("EPERM: operation not permitted"), {
         code: "EPERM",
       }),
     );
     try {
+      const err: unknown = await new LocalFSClient({
+        folderSources: folderSourcesFromConfiguration(
+          { inboundPath: dir, outboundPath: path.join(dir, "out") },
+          undefined,
+        ),
+      })
+        .connect({ path: dir, maxReconnectAttempts: 0 })
+        .catch((e: unknown) => e);
+      expect((err as Error).message).toBe(
+        `Cannot read or write the folder ${dir} (from ` +
+          "connection.inbound_path): EPERM: operation not permitted. Give " +
+          "the account running Alcove read and write access to it, then run " +
+          "again.",
+      );
+      expect(errorStatesItsOwnNextStep(err)).toBe(true);
+      expect(exitCodeForError(err)).toBe(69);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("a folder that fails other than by a refused access gets the mount step, not the access step", async () => {
+    const spy = vi
+      .spyOn(fs, "opendir")
+      .mockRejectedValue(
+        Object.assign(new Error("EIO: i/o error"), { code: "EIO" }),
+      );
+    try {
       const err: unknown = await client
         .connect({ path: dir, maxReconnectAttempts: 0 })
         .catch((e: unknown) => e);
       expect((err as Error).message).toBe(
-        `Cannot read or write the folder ${dir} (connection.path): ` +
-          "EPERM: operation not permitted. Give the account running Alcove " +
-          "read and write access to it, then run again.",
+        `Cannot read or write the folder ${dir}: EIO: i/o error. Mount the ` +
+          "folder so this process can reach it (in a container, mount it at " +
+          "that path), then run again.",
       );
+      expect(errorStatesItsOwnNextStep(err)).toBe(true);
       expect(exitCodeForError(err)).toBe(69);
     } finally {
       spy.mockRestore();

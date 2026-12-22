@@ -6,6 +6,8 @@ import {
   failureCauseSentence,
   InternalConsistencyError,
   markFailureCause,
+  markStatesItsOwnNextStep,
+  normalizeFiledropPath,
   retryPromise,
   withTimeout,
   TimeoutError,
@@ -23,6 +25,8 @@ import type {
 } from "@alcove/core";
 
 import { InputNotFoundError } from "../util/exit";
+import { markFolderSource } from "./folderSources";
+import type { FolderSources } from "./folderSources";
 import { frameSizeExceededError } from "./frameSizeGuard";
 import {
   MAX_DIRECTORY_ENTRIES,
@@ -119,28 +123,42 @@ export async function assertFolderLists(dirPath: string): Promise<void> {
 /**
  * The run's folder check: fails with a `folder-missing` cause when nothing
  * usable as a folder is at `dirPath`, else with the generic access failure the
- * connect loop retries.
+ * connect loop retries. `source` is what named the folder
+ * ({@link FolderSources}), stated in the failure and recorded on it for the
+ * remedy; without it the failure names the folder by its path alone.
  */
-export async function checkFiledropDirectory(dirPath: string): Promise<void> {
+export async function checkFiledropDirectory(
+  dirPath: string,
+  source?: string,
+): Promise<void> {
+  const refused = (code: FolderMissingCode): Error => {
+    const err = folderMissingError(dirPath, code);
+    return source === undefined ? err : markFolderSource(err, source);
+  };
   try {
     await fs.access(dirPath, fs.constants.R_OK | fs.constants.W_OK);
-    if (!(await fs.stat(dirPath)).isDirectory())
-      throw folderMissingError(dirPath, "ENOTDIR");
+    if (!(await fs.stat(dirPath)).isDirectory()) throw refused("ENOTDIR");
     await assertFolderLists(dirPath);
   } catch (err: unknown) {
     if (failureCauseOf(err) !== undefined) throw err;
     const code = (err as { code?: unknown } | null)?.code;
     if (code === "ENOENT")
-      throw folderMissingError(
-        dirPath,
+      throw refused(
         (await liesBeneathNonFolder(dirPath)) ? "ENOTDIR" : "ENOENT",
       );
-    if (code === "ENOTDIR") throw folderMissingError(dirPath, code);
-    throw new Error(
-      `Cannot read or write the folder ${redactPrivateKeyMaterial(dirPath)} ` +
-        `(connection.path): ${err instanceof Error ? err.message : String(err)}. ` +
-        "Give the account running Alcove read and write access to it, then " +
-        "run again.",
+    if (code === "ENOTDIR") throw refused(code);
+    const step =
+      code === "EACCES" || code === "EPERM"
+        ? "Give the account running Alcove read and write access to it, " +
+          "then run again."
+        : "Mount the folder so this process can reach it (in a container, " +
+          "mount it at that path), then run again.";
+    throw markStatesItsOwnNextStep(
+      new Error(
+        `Cannot read or write the folder ${redactPrivateKeyMaterial(dirPath)}` +
+          `${source === undefined ? "" : ` (from ${source})`}: ` +
+          `${err instanceof Error ? err.message : String(err)}. ${step}`,
+      ),
     );
   }
 }
@@ -295,13 +313,19 @@ async function drainStream(src: NodeJS.ReadableStream): Promise<Buffer> {
 export class LocalFSClient implements FileTransportClient {
   private reconnectAttempts = 0;
   private readonly maxBytesPerIoCall: number;
+  private readonly folderSources: FolderSources;
 
   /**
    * @param options.maxBytesPerIoCall Most bytes one read or write call is
    *   offered; defaults to {@link MAX_BYTES_PER_IO_CALL}, which it may only
    *   lower. A test lowers it to drive the per-call split with small files.
+   * @param options.folderSources What named each folder `connect` opens, for
+   *   its failures to state.
    */
-  constructor(options: { maxBytesPerIoCall?: number } = {}) {
+  constructor(
+    options: { maxBytesPerIoCall?: number; folderSources?: FolderSources } = {},
+  ) {
+    this.folderSources = options.folderSources ?? new Map();
     const limit = options.maxBytesPerIoCall ?? MAX_BYTES_PER_IO_CALL;
     if (
       !(Number.isSafeInteger(limit) && limit > 0) ||
@@ -422,7 +446,10 @@ export class LocalFSClient implements FileTransportClient {
         if (attempted) this.reconnectAttempts += 1;
         attempted = true;
         return withTimeout(
-          checkFiledropDirectory(dirPath),
+          checkFiledropDirectory(
+            dirPath,
+            this.folderSources.get(normalizeFiledropPath(dirPath)),
+          ),
           connectTimeoutMs,
           `timed out opening ${dirPath} after ${connectTimeoutMs} ms (the ` +
             `limit server_connect_timeout_ms sets)`,
