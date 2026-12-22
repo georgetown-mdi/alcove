@@ -30,7 +30,6 @@ import {
   RELAY_CHECK_NO_RELAY,
   RELAY_CHECK_ROLE_REQUIRED,
   RELAY_CHECK_WEBRTC_ONLY,
-  RELAY_NOT_REACHED_REMEDY,
   relayCheckAllLeftOutMessage,
   relayCheckPlan,
   runRelayCheck,
@@ -740,7 +739,9 @@ test("the relay a run allocates on that gives none fails the check, with the run
     id: "turn_1",
     status: "fail",
     transport: "tcp",
-    action: RELAY_NOT_REACHED_REMEDY,
+    action:
+      "Ask the relay's operator to fix the relay, or arrange a direct path; " +
+      "waiting longer changes nothing.",
   });
   expect(own.summary).toBe(
     `${OWN_TURN} over TCP, the relay a run allocates on: ` +
@@ -750,7 +751,9 @@ test("the relay a run allocates on that gives none fails the check, with the run
   expect(own.meaning).toContain("alcove relay enroll");
   const lines = verdictLines(report).join("\n");
   expect(lines).toContain(`FAIL: ${OWN_TURN} over TCP`);
-  expect(lines).toContain("ACTION:  Fix the relay, or arrange a direct path;");
+  expect(lines).toContain(
+    "ACTION:  Ask the relay's operator to fix the relay, or arrange a direct",
+  );
 });
 
 test("each later url is skipped, with no request, and leaves the verdict ok", async () => {
@@ -1056,7 +1059,10 @@ test("a refused enrollment with the first url not reached fails the check on tha
     ["turn_2", "skipped"],
   ]);
   const invitation = checkFor(report, INVITATION_TURN);
-  expect(invitation.action).toBe(RELAY_NOT_REACHED_REMEDY);
+  expect(invitation.action).toBe(
+    "Ask your partner to fix the relay, or arrange a direct path; waiting " +
+      "longer changes nothing.",
+  );
   expect(invitation.meaning).toContain(
     "The likely cause is the failed enrollment above",
   );

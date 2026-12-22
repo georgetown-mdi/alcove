@@ -11,7 +11,6 @@ import {
   providerTurnEntryToMint,
   RELAY_CHECK_BOUND_MS,
   RELAY_CHECK_ENROLLMENT_ID,
-  RELAY_NOT_REACHED_REMEDY,
   RELAY_REFUSES_UNTIL_ENROLLED_AT_REGISTRAR,
   registrarNotContactedReason,
   relayCheckHeadline,
@@ -20,14 +19,15 @@ import {
   TURN_PROVIDER_NAMES,
   TURN_RELAY_CAUSE_NOT_REPORTED_MEANING,
   TURN_SERVER_NOT_REACHED_CODE,
+  turnRelayCauseNotReportedAction,
   turnUrlTransport,
   UsageError,
   WEBSOCKET_RELAY_LINE_BELOW,
   WEBSOCKET_RELAY_NOT_REACHED_ACTION,
   WEBSOCKET_RELAY_NOT_REACHED_MEANING,
-  WEBSOCKET_RELAY_UNEXPECTED_MESSAGE_WORDS,
   webSocketRelayCheckId,
   webSocketRelayRefusalWords,
+  webSocketRelayUnexpectedMessageWords,
 } from "@alcove/core";
 import type {
   ConnectionConfig,
@@ -85,7 +85,7 @@ import type {
 // Contract: docs/spec/CLI_DOCTOR.md; operator page: docs/CLI.md, Checking the
 // relay of a WebRTC exchange.
 
-export { RELAY_NOT_REACHED_REMEDY, turnUrlTransport };
+export { turnUrlTransport };
 
 /** The refusal of a configuration whose channel is not webrtc. */
 export const RELAY_CHECK_WEBRTC_ONLY =
@@ -647,7 +647,7 @@ function relayCheckRecord(
     context.enrollMissing,
   ) ?? {
     meaning: causeNotReportedMeaning(target, enrollment),
-    action: RELAY_NOT_REACHED_REMEDY,
+    action: turnRelayCauseNotReportedAction(server.source === "invitation"),
   };
   const withLineBelow = (text: string): string =>
     dialsWebSocketRelay ? `${text} ${WEBSOCKET_RELAY_LINE_BELOW}` : text;
@@ -807,7 +807,7 @@ function webSocketRelayCheckRecord(
       return withHeadline({
         id,
         status: "fail",
-        ...WEBSOCKET_RELAY_UNEXPECTED_MESSAGE_WORDS,
+        ...webSocketRelayUnexpectedMessageWords(relay.source === "invitation"),
         url,
         outcome: "unexpected_message",
         remedy,

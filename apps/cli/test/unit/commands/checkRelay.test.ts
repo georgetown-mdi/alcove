@@ -704,7 +704,6 @@ describe("alcove check --relay", () => {
 
   test.each<[WebSocketRelayAnswer, CheckProblem["cause"]["kind"]]>([
     [{ outcome: "not_admitted", closeCode: 4003 }, "relayRefused"],
-    [{ outcome: "certificate_not_verified" }, "relayCertificateNotVerified"],
     [{ outcome: "unexpected_message" }, "relayUnexpectedAnswer"],
   ])(
     "reports the invitation's WebSocket relay answering %o as %s, for the partner to correct",
@@ -723,6 +722,48 @@ describe("alcove check --relay", () => {
       ]);
     },
   );
+
+  test.each<[string, object, string]>([
+    ["an own", OWN_RELAYS, OWN_WEBSOCKET],
+    ["the invitation's", INVITATION_RELAYS, INVITATION_WEBSOCKET],
+  ])(
+    "remedies %s WebSocket relay whose certificate does not verify by trusting the network's certificate authority",
+    async (_whose, relays, url) => {
+      writeWebrtc(relays);
+      gathered.websocket.set(url, { outcome: "certificate_not_verified" });
+      expect(await relayProblems()).toEqual([
+        {
+          setting:
+            url === OWN_WEBSOCKET
+              ? "connection.websocket_relay"
+              : "connection.invitation_relay.websocket",
+          cause: { kind: "relayCertificateNotVerified", url },
+          remedy: { kind: "trustCertificateAuthority" },
+        },
+      ]);
+      expect((await check("--relay")).stdout.split("\n")).toContain(
+        "    To fix, if this network intercepts TLS, add its certificate " +
+          "authority to this machine's trust store, or name a file holding " +
+          "it in NODE_EXTRA_CA_CERTS, then run the check again.",
+      );
+    },
+  );
+
+  test("asks the relay's operator about an own TURN relay that gave no address and named no cause", async () => {
+    writeWebrtc({ turn: [{ url: OWN_TURN }] });
+    gathered.answers.set(OWN_TURN, { gathered: false, errorCodes: [] });
+    expect(await relayProblems()).toEqual([
+      {
+        setting: "connection.turn[0]",
+        cause: { kind: "relayNoAddress", url: OWN_TURN },
+        remedy: { kind: "askRelayOperator" },
+      },
+    ]);
+    expect((await check("--relay")).stdout.split("\n")).toContain(
+      "    To fix, ask the relay's operator to fix the relay, then run the " +
+        "check again.",
+    );
+  });
 
   test.each([
     [INVITATION_WEBSOCKET, 443],

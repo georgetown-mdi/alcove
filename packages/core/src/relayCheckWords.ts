@@ -14,12 +14,25 @@ export interface RelayCheckWords {
   partnerStep?: PartnerCommandStep;
 }
 
+const RELAY_NOT_REACHED_STEPS =
+  "the relay, or arrange a direct path; waiting longer changes nothing.";
+
 /**
  * What to do when no relay candidate was gathered from a configured relay,
  * as docs/CLI.md, When a WebRTC exchange does not connect, states it.
  */
-export const RELAY_NOT_REACHED_REMEDY =
-  "Fix the relay, or arrange a direct path; waiting longer changes nothing.";
+export const RELAY_NOT_REACHED_REMEDY = `Fix ${RELAY_NOT_REACHED_STEPS}`;
+
+/**
+ * What to do about a TURN relay that gave no relay address and whose cause
+ * is not reported: its operator is asked to fix it, the partner where the
+ * invitation named it, or a direct path is arranged.
+ */
+export function turnRelayCauseNotReportedAction(
+  fromInvitation: boolean,
+): string {
+  return `Ask ${fromInvitation ? "your partner" : "the relay's operator"} to fix ${RELAY_NOT_REACHED_STEPS}`;
+}
 
 /**
  * What a TURN relay that gave no relay candidate means where the gathering
@@ -124,16 +137,29 @@ export const WEBSOCKET_RELAY_NOT_REACHED_ACTION =
   "Check that this host can reach the relay and that the url names its " +
   `address and path, ${WEBSOCKET_RELAY_RETRY}`;
 
+/**
+ * What to do about a url that may not name an Alcove WebSocket relay: check
+ * it, or ask the partner whose invitation names it.
+ */
+function checkUrlNamesWebSocketRelayAction(fromInvitation: boolean): string {
+  return fromInvitation
+    ? "Ask your partner whether the url their invitation names is an " +
+        `Alcove WebSocket relay, ${WEBSOCKET_RELAY_RETRY}`
+    : `Check that the url names an Alcove WebSocket relay, ${WEBSOCKET_RELAY_RETRY}`;
+}
+
 /** A WebSocket relay that answered the proof with a message it does not send. */
-export const WEBSOCKET_RELAY_UNEXPECTED_MESSAGE_WORDS: RelayCheckWords = {
-  meaning:
-    "the relay answered the proof with a message an Alcove WebSocket " +
-    "relay does not send at that point, so the url may not name an " +
-    "Alcove WebSocket relay.",
-  action:
-    "Check that the url names an Alcove WebSocket relay, " +
-    WEBSOCKET_RELAY_RETRY,
-};
+export function webSocketRelayUnexpectedMessageWords(
+  fromInvitation: boolean,
+): RelayCheckWords {
+  return {
+    meaning:
+      "the relay answered the proof with a message an Alcove WebSocket " +
+      "relay does not send at that point, so the url may not name an " +
+      "Alcove WebSocket relay.",
+    action: checkUrlNamesWebSocketRelayAction(fromInvitation),
+  };
+}
 
 /** What a WebSocket relay's refusal of the proof is read against. */
 export interface WebSocketRelayRefusalContext {
@@ -279,9 +305,7 @@ export function webSocketRelayRefusalWords(
         meaning:
           "the relay refused a message this side sent before it admitted " +
           "the proof, so it may not be an Alcove WebSocket relay.",
-        action:
-          "Check that the url names an Alcove WebSocket relay, " +
-          WEBSOCKET_RELAY_RETRY,
+        action: checkUrlNamesWebSocketRelayAction(context.fromInvitation),
       };
   }
 }

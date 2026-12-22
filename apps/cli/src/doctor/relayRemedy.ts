@@ -169,7 +169,8 @@ export interface TurnRelayAsked {
  * credential derived from the shared secret is remedied by enrolling the
  * exchange there ({@link relayEnrollRemedy}), unless a run enrolls on its
  * url's account at the invitation's registrar, which the partner is asked
- * about.
+ * about. A relay that gave no address and no cause is remedied by asking its
+ * operator, or the partner where the invitation named it.
  */
 export function turnRelayRemedy(
   asked: TurnRelayAsked,
@@ -191,7 +192,9 @@ export function turnRelayRemedy(
         ? { kind: "askPartner", setting }
         : relayEnrollRemedy(context);
     case "causeNotReported":
-      return settingRemedy(setting, fromInvitation);
+      return fromInvitation
+        ? { kind: "askPartner", setting }
+        : { kind: "askRelayOperator" };
   }
 }
 
@@ -205,7 +208,9 @@ export function turnRelayRemedy(
  * registrar or dials it under the exchange id the invitation names, either
  * is the partner's to ask about, as at the invitation's own relay: the key
  * is held on the partner's account, or at a registrar where an enrollment
- * without a token cannot replace it. Every other refusal takes the step
+ * without a token cannot replace it. A certificate that does not verify is
+ * remedied by trusting the certificate authority of the network that
+ * intercepts TLS, at either relay. Every other refusal takes the step
  * `webSocketRelayRefusalWords` names for its close code.
  */
 export function webSocketRelayRemedy(
@@ -253,6 +258,7 @@ export function webSocketRelayRemedy(
           return settingRemedy(setting, fromInvitation);
       }
     case "certificate_not_verified":
+      return { kind: "trustCertificateAuthority" };
     case "unexpected_message":
       return settingRemedy(setting, fromInvitation);
   }

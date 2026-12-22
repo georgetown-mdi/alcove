@@ -997,8 +997,15 @@ function remedyText(
       );
     case "askRelayOperator":
       return (
-        "ask the relay's operator to check its key table, then run the " +
-        "check again."
+        (cause.kind === "relayNoAddress"
+          ? "ask the relay's operator to fix the relay, "
+          : "ask the relay's operator to check its key table, ") +
+        "then run the check again."
+      );
+    case "trustCertificateAuthority":
+      return (
+        `if this network intercepts TLS, ${TRUST_THE_NETWORK_CA}, then run ` +
+        "the check again."
       );
   }
 }

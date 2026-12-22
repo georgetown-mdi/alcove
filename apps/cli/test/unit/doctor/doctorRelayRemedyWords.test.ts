@@ -104,6 +104,7 @@ const KIND_WORDS: Readonly<
   runAgainLater: () => ["Run this check again"],
   checkNetworkPath: () => ["network path"],
   askRelayOperator: () => ["the relay's operator"],
+  trustCertificateAuthority: () => ["trust store"],
   mountFolder: null,
   grantAccess: null,
   updateAlcove: null,
@@ -355,37 +356,6 @@ const CASES: ReadonlyArray<WalkCase> = [
   })),
 ];
 
-/**
- * The answers whose action names a step their remedy does not, each with
- * the words the action has instead. A case here that comes to agree fails,
- * so the entry goes with the fix.
- */
-const KNOWN_DISAGREEMENTS: ReadonlyMap<string, string> = new Map([
-  ...TURN_SIDES.map((side): [string, string] => [
-    `TURN cause not reported: ${side.label}`,
-    "fix the relay, or arrange a direct path",
-  ]),
-  ...WEBSOCKET_SIDES.map((side): [string, string] => [
-    `WebSocket certificate not verified: ${side.label}`,
-    "otherwise ask the relay's operator whether its certificate is current",
-  ]),
-  ...[
-    ...CLOSE_CODES.filter(wordedByDefault).map((code) => `close code ${code}`),
-    "unexpected message",
-  ].map((answer): [string, string] => [
-    `WebSocket ${answer}: invitation's relay`,
-    "check that the url names an Alcove WebSocket relay",
-  ]),
-  ...CLOSE_CODES.filter(wordedByDefault).map((code): [string, string] => [
-    `WebSocket close code ${code}: invitation's relay, enrolled at its registrar`,
-    "check that the url names an Alcove WebSocket relay",
-  ]),
-  [
-    "WebSocket unexpected message: invitation's relay, enrolled at its registrar",
-    "check that the url names an Alcove WebSocket relay",
-  ],
-]);
-
 let dir: string;
 let configFile: string;
 let keyFile: string;
@@ -459,21 +429,12 @@ describe("every relay answer's remedy is the step its action names", () => {
       if (remedy === undefined || action === undefined)
         throw new Error(`${label}: no remedy or no action`);
       seen.add(remedy.kind);
-      const known = KNOWN_DISAGREEMENTS.get(label);
       expect(
         agrees(remedy, action),
         `${label}: remedy ${JSON.stringify(remedy)} for action: ${action}`,
-      ).toBe(known === undefined);
-      if (known !== undefined)
-        expect(action.toLowerCase()).toContain(known.toLowerCase());
+      ).toBe(true);
     },
   );
-
-  test("every known disagreement is a case of the walk", () => {
-    const labels = new Set(CASES.map((walkCase) => walkCase.label));
-    for (const label of KNOWN_DISAGREEMENTS.keys())
-      expect(labels, label).toContain(label);
-  });
 
   test("the walk gives every remedy kind the relay check can give", () => {
     const given = (Object.keys(KIND_WORDS) as CheckRemedyKind[]).filter(

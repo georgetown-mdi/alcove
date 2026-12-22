@@ -12,10 +12,7 @@ import {
   checkRelay,
   handler as relayHandler,
 } from "../../../src/commands/relayCheck";
-import {
-  RELAY_NOT_REACHED_REMEDY,
-  TURN_SERVER_NOT_REACHED_CODE,
-} from "../../../src/doctor/relay";
+import { TURN_SERVER_NOT_REACHED_CODE } from "../../../src/doctor/relay";
 import type { RelayCandidateGathering } from "../../../src/doctor/relay";
 import { verdictLines, verdictOf } from "../../../src/doctor/verdict";
 import type { DoctorCheckRecord } from "../../../src/doctor/verdict";
@@ -662,7 +659,9 @@ test.each([
     await expect(turnCheck(errorCodes)).resolves.toMatchObject({
       status: "fail",
       meaning: `${CAUSE_NOT_REPORTED} ${OWN_RELAY_ENROLL}`,
-      action: RELAY_NOT_REACHED_REMEDY,
+      action:
+        "Ask the relay's operator to fix the relay, or arrange a direct path; " +
+        "waiting longer changes nothing.",
     });
   },
 );

@@ -86,6 +86,7 @@ const REMEDY_MEMBERS: {
   runAgainLater: [],
   checkNetworkPath: [],
   askRelayOperator: [],
+  trustCertificateAuthority: [],
 };
 
 describe("the CLI_EVENTS.md configuration check tables", () => {

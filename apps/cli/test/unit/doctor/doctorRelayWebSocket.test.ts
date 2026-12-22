@@ -23,7 +23,6 @@ import { webSocketRelayDialFor } from "../../../src/connection/webrtc/websocketR
 import type { WebSocketRelayDial } from "../../../src/connection/webrtc/websocketRelayConnection";
 import {
   RELAY_CHECK_ROLE_REQUIRED,
-  RELAY_NOT_REACHED_REMEDY,
   relayCheckAllLeftOutMessage,
 } from "../../../src/doctor/relay";
 import type { RelayCandidateGathering } from "../../../src/doctor/relay";
@@ -1127,6 +1126,33 @@ test("a relay that received no proof in time points at the network path", async 
   );
 });
 
+test.each<[string, WebSocketRelayAnswer]>([
+  [
+    "a close code with no case of its own",
+    { outcome: "not_admitted", closeCode: 4001 },
+  ],
+  [
+    "a message the run's relay client does not take",
+    { outcome: "unexpected_message" },
+  ],
+])(
+  "an invitation's WebSocket relay answering %s asks the partner whether the url is an Alcove WebSocket relay",
+  async (_label, answer) => {
+    writeConfig(
+      webrtcConnection({
+        invitation_relay: { websocket: INVITATION_WEBSOCKET },
+      }),
+    );
+
+    const { report } = await check({ [INVITATION_WEBSOCKET]: answer });
+
+    expect(only(report, "websocket_1").action).toBe(
+      "Ask your partner whether the url their invitation names is an Alcove " +
+        "WebSocket relay, then run this check again.",
+    );
+  },
+);
+
 test("a relay that sends a message the run's relay client does not take is that relay's outcome, beside a TURN check that passed", async () => {
   writeConfig(
     webrtcConnection({
@@ -1195,7 +1221,8 @@ test("a TURN relay not reached beside a WebSocket relay says the WebSocket relay
   );
 
   expect(only(report, "turn_1").action).toBe(
-    `${RELAY_NOT_REACHED_REMEDY} ${WEBSOCKET_RELAY_LINE_BELOW}`,
+    "Ask the relay's operator to fix the relay, or arrange a direct path; " +
+      `waiting longer changes nothing. ${WEBSOCKET_RELAY_LINE_BELOW}`,
   );
   expect(WEBSOCKET_RELAY_LINE_BELOW).toBe(
     "Each WebSocket relay line below shows whether the exchange can still " +
