@@ -650,10 +650,11 @@ A file that holds no key a run reads, and a key whose shared secret has expired,
 A key whose shared secret expires within the window in which a run warns, after it, that the secret expires soon is not a problem, since a run uses it.
 Where a `key_store` is set, a run does not read the key file, and it is not checked.
 
-With `--relay`, and only then, the command then asks the relays a `webrtc` run uses, as `alcove relay check` asks them ([CLI_DOCTOR.md](CLI_DOCTOR.md#the-relay-check)): it reads the key file or key store as a run reads it, signing in to Vault for a key store, names on stderr, before it contacts them, the provider it asks for a TURN credential, the relays, and the registrar, enrolls at the invitation's registrar where a run enrolls there, and asks the TURN relay a run allocates on and each WebSocket relay it dials.
+With `--relay`, and only then, the command then asks the relays a `webrtc` run uses, as `alcove relay check` asks them ([CLI_DOCTOR.md](CLI_DOCTOR.md#the-relay-check)): it reads the key file or key store as a run reads it, signing in to Vault for a key store after a line on stderr naming Vault, names on stderr, before it contacts them, the provider it asks for a TURN credential, the relays, and the registrar, enrolls at the invitation's registrar where a run enrolls there, and asks the TURN relay a run allocates on and each WebSocket relay it dials.
 A failed enrollment there is a problem of its own, at `connection.invitation_relay.registrar`, reported before the relays.
 Where the key file has a problem, no relay is asked and nothing is contacted.
-A connection that is not `webrtc` uses no relay, and nothing is contacted.
+A connection that is not `webrtc` uses no relay: nothing is contacted, and a line on stderr says so.
+A WebRTC configuration `alcove relay check` refuses is refused here too, exit 64, before it signs in to Vault.
 Without `--relay` the command contacts no host.
 The command writes no file; with `--relay`, the registrar records the enrollment, as it records a run's.
 

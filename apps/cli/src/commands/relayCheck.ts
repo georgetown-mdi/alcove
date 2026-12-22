@@ -93,6 +93,11 @@ export async function checkRelay(
   );
 }
 
+/** The line naming Vault before a check signs in to read `location`. */
+function vaultSignInStatement(location: string): string {
+  return `Signing in to read the shared secret from ${location}.`;
+}
+
 /** What {@link prepareRelayCheck} leaves for the relays to be asked. */
 export interface PreparedRelayCheck {
   plan: RelayCheckPlan;
@@ -114,10 +119,16 @@ export async function prepareRelayCheck(
     await loadConfigOpeningKeyStore(
       { configFile: options.configFile, keyFile: options.keyFile },
       { unread: settingsUnreadByRelayCommands() },
+      (connection, keyStore) => {
+        relayCheckConnection(connection);
+        if (keyStore.kind === "vault")
+          options.writeStatementLine(vaultSignInStatement(keyStore.location));
+      },
     );
-  // Every refusal the configuration alone decides comes before the mint, the
-  // first request; a minted url never takes the run's derived credential and
-  // the mint leaves the WebSocket relays as they are.
+  // The refusals the configuration alone decides came before the key store
+  // opened, so this call returns the connection; each comes before the mint,
+  // the first request. A minted url never takes the run's derived credential
+  // and the mint leaves the WebSocket relays as they are.
   const configured = relayCheckConnection(loaded);
   const role = configured.role;
   const websocketDials =

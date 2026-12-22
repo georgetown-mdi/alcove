@@ -11,13 +11,14 @@ import {
   type CheckProblem,
   type CheckRemedy,
 } from "@alcove/cli-contract";
-import { redactAndSanitizeForDisplay } from "@alcove/core";
+import { redactAndSanitizeForDisplay, serializeKeyFile } from "@alcove/core";
 
 import { buildCli } from "../../../src/cliParser";
 import { configurationProblems } from "../../../src/commands/check";
 import type { RelayCandidateAnswer } from "../../../src/connection/webrtc/weriftPeer";
 import type { WebSocketRelayAnswer } from "../../../src/doctor/websocketRelay";
 import { saveKeyFile } from "../../../src/keyFile";
+import { fakeVault } from "../../fakeVault";
 import { captureProcessExit } from "../../exitCapture";
 import { captureStdio } from "../../loggingTestSupport";
 
@@ -268,6 +269,92 @@ describe("alcove check --relay", () => {
     expect(await relayProblems()).toEqual([]);
     expect(gatherRelayCandidate).not.toHaveBeenCalled();
     expect(askWebSocketRelay).not.toHaveBeenCalled();
+  });
+
+  test("notes on stderr that a connection that is not webrtc has no relay to check", async () => {
+    fs.mkdirSync(path.join(dir, "shared"));
+    fs.writeFileSync(
+      configFile,
+      YAML.stringify({
+        connection: { channel: "filedrop", path: path.join(dir, "shared") },
+        linkage_terms: LINKAGE_TERMS,
+      }),
+    );
+    const { exit, exitCode, stdout, stderr } = await check("--relay", "--json");
+    expect(exit).toBe("");
+    expect(exitCode).toBeUndefined();
+    expect(JSON.parse(stdout) as CheckOutput).toEqual({
+      version: 1,
+      problems: [],
+    });
+    expect(stderr).toContain(
+      "The channel is filedrop, which uses no relay, so --relay has nothing to check.",
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("prints no such note for a webrtc connection", async () => {
+    writeWebrtc(OWN_RELAYS);
+    const { stderr } = await check("--relay", "--json");
+    expect(stderr).not.toContain("has no relay to check");
+  });
+
+  describe("with a key_store", () => {
+    function writeKeyStoreConfig(
+      connection: object,
+    ): ReturnType<typeof fakeVault> {
+      const tokenFile = path.join(dir, "sa-token");
+      fs.writeFileSync(tokenFile, "eyJfake-service-account-token\n");
+      fs.writeFileSync(
+        configFile,
+        YAML.stringify({
+          connection: {
+            channel: "webrtc",
+            server: { host: "peers.example.org" },
+            role: "inviter",
+            ...connection,
+          },
+          linkage_terms: LINKAGE_TERMS,
+          key_store: {
+            backend: "vault",
+            address: "https://vault.example.org:8200",
+            path: "alcove/agency-b",
+            auth: {
+              method: "kubernetes",
+              role: "alcove-agency-b",
+              service_account_token: `@${tokenFile}`,
+            },
+          },
+        }),
+      );
+      const vault = fakeVault();
+      vault.seed(serializeKeyFile({ sharedSecret: SECRET }));
+      fetchSpy.mockImplementation(vault.fetch);
+      return vault;
+    }
+
+    test("refuses a webrtc configuration with no relay before signing in to Vault", async () => {
+      const vault = writeKeyStoreConfig({});
+      const { exit, stdout, stderr } = await check("--relay", "--json");
+      expect(exit).toBe("exit:64");
+      expect(stdout).toBe("");
+      expect(stderr).toContain("this configuration lists no relay");
+      expect(stderr).not.toContain("Signing in to read the shared secret");
+      expect(vault.requests).toEqual([]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    test("names Vault on stderr where it signs in", async () => {
+      const vault = writeKeyStoreConfig(OWN_RELAYS);
+      const { exit, exitCode, stderr } = await check("--relay", "--json");
+      expect(exit).toBe("");
+      expect(exitCode).toBeUndefined();
+      expect(stderr).toContain(
+        "Signing in to read the shared secret from the Vault secret " +
+          "secret/alcove/agency-b at https://vault.example.org:8200.",
+      );
+      expect(vault.requests).not.toEqual([]);
+    });
   });
 
   test("reports a relay that does not answer, naming the setting and the relay", async () => {
