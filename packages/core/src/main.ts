@@ -1298,6 +1298,7 @@ export type {
 export {
   INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
+  ownRelayEnrollAction,
   partnerEnrollRelayKeyWords,
   partnerStepSentence,
   RELAY_NOT_REACHED_REMEDY,

@@ -29,6 +29,8 @@ import {
   relayCheckPlan,
   runRelayCheck,
 } from "../doctor/relay";
+import { relayEnrollMissing } from "../doctor/relayRemedy";
+import type { RelayEnrollMissing } from "../doctor/relayRemedy";
 import type { WebSocketRelayAsking } from "../doctor/websocketRelay";
 import type { DoctorReport } from "../doctor/verdict";
 import {
@@ -83,9 +85,10 @@ export interface RelayCheckOptions {
 export async function checkRelay(
   options: RelayCheckOptions,
 ): Promise<DoctorReport> {
-  const { plan, enrollment } = await prepareRelayCheck(options);
+  const { plan, enrollment, enrollMissing } = await prepareRelayCheck(options);
   return runRelayCheck(plan, options.gather ?? gatherRelayCandidate, {
     files: { configFile: options.configFile, keyFile: options.keyFile },
+    enrollMissing,
     ...(options.boundMs !== undefined && { boundMs: options.boundMs }),
     ...(enrollment !== undefined && { enrollment }),
     ...(options.askWebSocket !== undefined && {
@@ -104,6 +107,8 @@ export interface PreparedRelayCheck {
   plan: RelayCheckPlan;
   /** The enrollment made at the registrar, where a run enrolls there. */
   enrollment?: RelayCheckEnrollment;
+  /** What `alcove relay enroll` lacks to enroll the configuration. */
+  enrollMissing: RelayEnrollMissing | undefined;
 }
 
 /**
@@ -161,9 +166,11 @@ export async function prepareRelayCheck(
     relayHostStatement(plan, connection),
   ))
     options.writeStatementLine(line);
-  if (plan.registrar?.contacted !== true) return { plan };
+  const enrollMissing = relayEnrollMissing(loaded);
+  if (plan.registrar?.contacted !== true) return { plan, enrollMissing };
   return {
     plan,
+    enrollMissing,
     enrollment: await enrollBeforeRelayCheck(
       plan.registrar.url,
       authentication.sharedSecret,

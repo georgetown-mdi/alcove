@@ -884,7 +884,7 @@ test("a gather that rejects ends the check with its error and aborts its signal"
       signals.push(signal);
       return Promise.reject(new Error("gather failed"));
     },
-    { files: CHECK_FILES, boundMs: 60_000 },
+    { files: CHECK_FILES, enrollMissing: undefined, boundMs: 60_000 },
   );
 
   await expect(checked).rejects.toThrow("gather failed");
@@ -902,6 +902,7 @@ test("an enrollment given where the run would not enroll is refused as a fault",
   await expect(
     runRelayCheck(plan, scriptedGathering({}, requests), {
       files: CHECK_FILES,
+      enrollMissing: undefined,
       boundMs: 60_000,
       enrollment: {
         registrar: REGISTRAR,

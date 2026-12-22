@@ -672,18 +672,43 @@ test("a relay that refuses the proof as not enrolled fails the check with the co
   expect(overallOf(report)).toBe("fix_and_retry");
 });
 
-test("an own relay that refuses the proof as not enrolled points at alcove relay enroll", async () => {
-  writeConfig(webrtcConnection({ websocket_relay: OWN_WEBSOCKET }));
+/**
+ * What `alcove relay enroll` needs to enroll a configuration: its
+ * `relay_registrar` and a `turn` entry whose credential a run mints.
+ */
+const ENROLLS_AT_OWN_REGISTRAR = {
+  turn: [{ url: OWN_TURN }],
+  relay_registrar: {
+    url: "https://own-registrar.example.org",
+    exchange_id: "exchange-1",
+  },
+};
 
-  const { report } = await check({
-    [OWN_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 },
-  });
+const TURN_GATHERED: RelayCandidateGathering = () =>
+  Promise.resolve({ gathered: true, errorCodes: [] });
+
+function websocketRemedy(report: DoctorReport, id: string) {
+  return verdictOf(report).checks.find((entry) => entry.id === id)?.remedy;
+}
+
+test("an own relay that refuses the proof as not enrolled points at alcove relay enroll", async () => {
+  writeConfig(
+    webrtcConnection({
+      ...ENROLLS_AT_OWN_REGISTRAR,
+      websocket_relay: OWN_WEBSOCKET,
+    }),
+  );
+
+  const { report } = await check(
+    { [OWN_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 } },
+    { gather: TURN_GATHERED },
+  );
 
   expect(only(report, "websocket_1").action).toBe(
     "Enroll this exchange's relay key at the relay's registrar with alcove " +
       "relay enroll, then run this check again.",
   );
-  expect(verdictOf(report).checks[0]?.remedy).toEqual({
+  expect(websocketRemedy(report, "websocket_1")).toEqual({
     kind: "runCommand",
     command: [
       "alcove",
@@ -698,16 +723,23 @@ test("an own relay that refuses the proof as not enrolled points at alcove relay
 });
 
 test("a relay holding another key points at replacing it", async () => {
-  writeConfig(webrtcConnection({ websocket_relay: OWN_WEBSOCKET }));
-
-  const { report } = await check({
-    [OWN_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4004 },
-  });
-
-  expect(only(report, "websocket_1").action).toContain(
-    "alcove relay enroll --replace-relay-key",
+  writeConfig(
+    webrtcConnection({
+      ...ENROLLS_AT_OWN_REGISTRAR,
+      websocket_relay: OWN_WEBSOCKET,
+    }),
   );
-  expect(verdictOf(report).checks[0]?.remedy).toEqual({
+
+  const { report } = await check(
+    { [OWN_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4004 } },
+    { gather: TURN_GATHERED },
+  );
+
+  expect(only(report, "websocket_1").action).toBe(
+    "Register the current key with alcove relay enroll " +
+      "--replace-relay-key, then run this check again.",
+  );
+  expect(websocketRemedy(report, "websocket_1")).toEqual({
     kind: "runCommand",
     command: [
       "alcove",
@@ -743,6 +775,135 @@ test("the invitation's relay holding another key asks the partner to replace it,
     kind: "askPartner",
     setting: "connection.invitation_relay.websocket",
   });
+});
+
+describe("an own relay alcove relay enroll refuses the configuration of", () => {
+  const setting = "connection.relay_registrar";
+
+  test.each<[string, Record<string, unknown>, string]>([
+    [
+      "no relay_registrar and no minted turn entry",
+      {},
+      "connection.relay_registrar and a connection.turn entry that sets no " +
+        "username or credential",
+    ],
+    [
+      "a minted turn entry and no relay_registrar",
+      { turn: ENROLLS_AT_OWN_REGISTRAR.turn },
+      "connection.relay_registrar",
+    ],
+  ])(
+    "with %s names what to add in place of the command, in the action and the --json remedy",
+    async (_label, extra, needs) => {
+      writeConfig(
+        webrtcConnection({ ...extra, websocket_relay: OWN_WEBSOCKET }),
+      );
+      const gathered = { gather: TURN_GATHERED };
+
+      const enroll = await check(
+        { [OWN_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 } },
+        gathered,
+      );
+      expect(only(enroll.report, "websocket_1").action).toBe(
+        `Add ${needs} to the configuration, which alcove relay enroll needs ` +
+          "to enroll this exchange's relay key at the relay's registrar, " +
+          "then enroll it with alcove relay enroll and run this check again.",
+      );
+      expect(websocketRemedy(enroll.report, "websocket_1")).toEqual({
+        kind: "changeSetting",
+        setting,
+      });
+
+      const replace = await check(
+        { [OWN_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4004 } },
+        gathered,
+      );
+      expect(only(replace.report, "websocket_1").action).toBe(
+        `Add ${needs} to the configuration, which alcove relay enroll needs ` +
+          "to register the current key at the relay's registrar, then " +
+          "register it with alcove relay enroll --replace-relay-key and run " +
+          "this check again.",
+      );
+      expect(websocketRemedy(replace.report, "websocket_1")).toEqual({
+        kind: "changeSetting",
+        setting,
+      });
+    },
+  );
+});
+
+describe("a 4004 at a relay with the invitation's url", () => {
+  const ASK_PARTNER_TO_REPLACE =
+    "Ask your partner to replace the key their relay holds for this " +
+    "exchange with the current one, at their relay's registrar with their " +
+    "relay-owner token, which this side does not hold: they run 'alcove " +
+    "relay enroll --replace-relay-key', or 'alcove enroll-relay " +
+    "--replace-relay-key' on Alcove 0.9.0-beta.1. Then run this check again.";
+  const ASK_REGISTRAR_OPERATOR =
+    "Ask your partner to have the operator of the relay registrar their " +
+    "invitation names replace the key it holds for this exchange with the " +
+    "current one, then run this check again. An enrollment without a " +
+    "token, the one either of you makes there, cannot replace a key the " +
+    "registrar already holds.";
+
+  test("as an own entry dialed under the exchange id the invitation names asks the partner to replace it, whatever alcove relay enroll would enroll", async () => {
+    writeConfig(
+      webrtcConnection({
+        ...ENROLLS_AT_OWN_REGISTRAR,
+        websocket_relay: INVITATION_WEBSOCKET,
+        invitation_relay: {
+          websocket: INVITATION_WEBSOCKET,
+          websocket_exchange_id: "named-exchange",
+        },
+      }),
+    );
+
+    const { report } = await check(
+      { [INVITATION_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4004 } },
+      { gather: TURN_GATHERED },
+    );
+
+    expect(only(report, "websocket_1").action).toBe(ASK_PARTNER_TO_REPLACE);
+    expect(websocketRemedy(report, "websocket_1")).toEqual({
+      kind: "askPartner",
+      setting: "connection.websocket_relay",
+    });
+  });
+
+  test.each<[string, Record<string, unknown>, string]>([
+    [
+      "an own entry",
+      { websocket_relay: INVITATION_WEBSOCKET },
+      "connection.websocket_relay",
+    ],
+    ["the invitation's own", {}, "connection.invitation_relay.websocket"],
+  ])(
+    "as %s a run enrolls at the invitation's registrar for asks the partner about that registrar's operator, who alone can replace it",
+    async (_label, extra, setting) => {
+      writeConfig(
+        webrtcConnection({
+          ...extra,
+          invitation_relay: {
+            websocket: INVITATION_WEBSOCKET,
+            registrar: REGISTRAR,
+          },
+        }),
+      );
+
+      const { report } = await check(
+        {
+          [INVITATION_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4004 },
+        },
+        { fetch: fakeRegistrar([]).fetch },
+      );
+
+      expect(only(report, "websocket_1").action).toBe(ASK_REGISTRAR_OPERATOR);
+      expect(websocketRemedy(report, "websocket_1")).toEqual({
+        kind: "askPartner",
+        setting,
+      });
+    },
+  );
 });
 
 test("an own relay naming the invitation's url is decided by the url, as the run's enrollment is: the failed enrollment is its likely cause, and the partner's registrar the action", async () => {
@@ -858,6 +1019,7 @@ test("an own relay naming the invitation's url under the exchange id the invitat
 test("an own relay beside the invitation's, under an exchange id the invitation names, still points at alcove relay enroll", async () => {
   writeConfig(
     webrtcConnection({
+      ...ENROLLS_AT_OWN_REGISTRAR,
       websocket_relay: OWN_WEBSOCKET,
       invitation_relay: {
         websocket: INVITATION_WEBSOCKET,
@@ -867,10 +1029,13 @@ test("an own relay beside the invitation's, under an exchange id the invitation 
     }),
   );
 
-  const { report } = await check({
-    [OWN_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 },
-    [INVITATION_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 },
-  });
+  const { report } = await check(
+    {
+      [OWN_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 },
+      [INVITATION_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 },
+    },
+    { gather: TURN_GATHERED },
+  );
 
   expect(only(report, "websocket_1").action).toBe(
     "Enroll this exchange's relay key at the relay's registrar with alcove " +

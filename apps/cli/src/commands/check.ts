@@ -77,7 +77,10 @@ import {
   webSocketRelayRemedy,
   webSocketRelaySetting,
 } from "../doctor/relayRemedy";
-import type { RelayCheckFiles } from "../doctor/relayRemedy";
+import type {
+  RelayCheckFiles,
+  RelayRemedyContext,
+} from "../doctor/relayRemedy";
 import { outboundAccessStep, TRUST_THE_NETWORK_CA } from "../outboundAccess";
 import { assertIdentityMatchesAgreedTerms } from "../signingIdentityDivergence";
 import {
@@ -709,12 +712,13 @@ async function relayProblems(
   asking: RelayAsking,
 ): Promise<CheckProblem[]> {
   if (spec.connection.channel !== "webrtc") return [];
-  const { plan, enrollment } = await prepareRelayCheck({
+  const { plan, enrollment, enrollMissing } = await prepareRelayCheck({
     ...files,
     writeStatementLine: asking.writeStatementLine,
     ...(asking.fetch !== undefined && { fetch: asking.fetch }),
     ...(asking.now !== undefined && { now: asking.now }),
   });
+  const context: RelayRemedyContext = { files, enrollMissing };
   const answers = await askRelays(
     plan,
     asking.gather ?? gatherRelayCandidate,
@@ -736,7 +740,7 @@ async function relayProblems(
     problems.push({
       setting: contacted.setting,
       cause: { kind: TURN_CAUSES[turnCause], url: contacted.server.url },
-      remedy: turnRelayRemedy(contacted, turnCause, files),
+      remedy: turnRelayRemedy(contacted, turnCause, context),
     });
   plan.websocket.forEach((relay, index) => {
     const answer = answers.websocket[index];
@@ -744,7 +748,7 @@ async function relayProblems(
     problems.push({
       setting: webSocketRelaySetting(relay),
       cause: { kind: WEBSOCKET_CAUSES[answer.outcome], url: relay.url },
-      remedy: webSocketRelayRemedy(relay, answer, files),
+      remedy: webSocketRelayRemedy(relay, answer, context),
     });
   });
   return problems;

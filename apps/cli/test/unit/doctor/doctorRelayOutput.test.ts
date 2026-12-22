@@ -220,7 +220,14 @@ test.each([
   ],
   [
     "turnReachedWebSocketNotAdmitted",
-    { turn: [{ url: OWN_TURN }], websocket_relay: OWN_WEBSOCKET },
+    {
+      turn: [{ url: OWN_TURN }],
+      websocket_relay: OWN_WEBSOCKET,
+      relay_registrar: {
+        url: "https://own-registrar.example.org",
+        exchange_id: "exchange-1",
+      },
+    },
     [OWN_TURN],
     { [OWN_WEBSOCKET]: { outcome: "not_admitted", closeCode: 4003 } },
   ],

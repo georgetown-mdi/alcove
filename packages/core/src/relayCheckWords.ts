@@ -47,6 +47,36 @@ export const OWN_RELAY_REFUSES_UNTIL_ENROLLED =
   "there with alcove relay enroll.";
 
 /**
+ * What to do about a relay of one's own that holds no key for the exchange:
+ * enroll it with `alcove relay enroll`, or, where that command refuses the
+ * configuration, first add `enrollNeeds`, what it lacks.
+ */
+export function ownRelayEnrollAction(enrollNeeds: string | undefined): string {
+  return enrollNeeds === undefined
+    ? "Enroll this exchange's relay key at the relay's registrar with " +
+        "alcove relay enroll, then run this check again."
+    : `Add ${enrollNeeds} to the configuration, which alcove relay enroll ` +
+        "needs to enroll this exchange's relay key at the relay's " +
+        "registrar, then enroll it with alcove relay enroll and run this " +
+        "check again.";
+}
+
+/**
+ * What to do about a relay of one's own that holds another key for the
+ * exchange: replace it with `alcove relay enroll --replace-relay-key`, or,
+ * where that command refuses the configuration, first add `enrollNeeds`.
+ */
+function ownRelayReplaceKeyAction(enrollNeeds: string | undefined): string {
+  return enrollNeeds === undefined
+    ? "Register the current key with alcove relay enroll " +
+        "--replace-relay-key, then run this check again."
+    : `Add ${enrollNeeds} to the configuration, which alcove relay enroll ` +
+        "needs to register the current key at the relay's registrar, then " +
+        "register it with alcove relay enroll --replace-relay-key and run " +
+        "this check again.";
+}
+
+/**
  * The step that asks the partner to enroll the exchange at their relay's
  * registrar, naming the command in this version's words and in 0.9.0-beta.1's,
  * since the partner may run either. `then` is the step after it.
@@ -120,6 +150,11 @@ export interface WebSocketRelayRefusalContext {
   enrollmentFailed: boolean;
   /** A 4005 came after a proof made again on the relay's own clock. */
   proofRemadeOnRelayClock?: boolean;
+  /**
+   * What `alcove relay enroll` lacks to enroll this side's configuration, as
+   * an action names it; absent where it enrolls.
+   */
+  enrollNeeds?: string;
 }
 
 /**
@@ -151,19 +186,24 @@ export function webSocketRelayRefusalWords(
         };
       if (context.partnersUnderInvitationExchangeId)
         return partnerEnrollRelayKeyWords(meaning, "run this check again.");
-      return {
-        meaning,
-        action:
-          "Enroll this exchange's relay key at the relay's registrar " +
-          `with alcove relay enroll, ${WEBSOCKET_RELAY_RETRY}`,
-      };
+      return { meaning, action: ownRelayEnrollAction(context.enrollNeeds) };
     }
     case 4004: {
       const meaning =
         "the relay holds a key for this exchange other than the one this " +
         "side's shared secret derives, so it refuses the proof a run " +
         "presents.";
-      if (context.fromInvitation) {
+      if (context.enrollsAtInvitationRegistrar)
+        return {
+          meaning,
+          action:
+            "Ask your partner to have the operator of the relay registrar " +
+            "their invitation names replace the key it holds for this " +
+            "exchange with the current one, then run this check again. An " +
+            "enrollment without a token, the one either of you makes " +
+            "there, cannot replace a key the registrar already holds.",
+        };
+      if (context.fromInvitation || context.partnersUnderInvitationExchangeId) {
         const partnerStep: PartnerCommandStep = {
           ask:
             "Ask your partner to replace the key their relay holds for this " +
@@ -182,12 +222,7 @@ export function webSocketRelayRefusalWords(
           partnerStep,
         };
       }
-      return {
-        meaning,
-        action:
-          "Register the current key with alcove relay enroll " +
-          `--replace-relay-key, ${WEBSOCKET_RELAY_RETRY}`,
-      };
+      return { meaning, action: ownRelayReplaceKeyAction(context.enrollNeeds) };
     }
     case 4005:
       return context.proofRemadeOnRelayClock === true

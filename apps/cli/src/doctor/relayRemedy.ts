@@ -5,7 +5,9 @@
 // check.
 
 import type { CheckRemedy } from "@alcove/cli-contract";
+import { hasMintedTurnEntry, InternalConsistencyError } from "@alcove/core";
 import type {
+  ConnectionConfig,
   RelayCheckWebSocketRelay,
   RunTurnServer,
   TurnProviderEntry,
@@ -16,6 +18,7 @@ import {
   turnRelayOutboundAccess,
   unreachedUrlOutboundAccess,
 } from "../outboundAccess";
+import { relayRegistrarForRun } from "../relayRegistrar";
 import type { RelayCheckEnrollment, TurnAnswerCause } from "./relay";
 import type { WebSocketRelayAnswer } from "./websocketRelay";
 
@@ -23,6 +26,52 @@ import type { WebSocketRelayAnswer } from "./websocketRelay";
 export interface RelayCheckFiles {
   configFile: string;
   keyFile: string;
+}
+
+/** What `alcove relay enroll` lacks to enroll a configuration. */
+export interface RelayEnrollMissing {
+  /** The setting a `changeSetting` remedy names. */
+  setting: string;
+  /** What to add, as an action names it. */
+  words: string;
+}
+
+const MINTED_TURN_ENTRY =
+  "a connection.turn entry that sets no username or credential";
+
+/**
+ * What `alcove relay enroll` lacks to enroll `connection`, which it refuses
+ * where {@link relayRegistrarForRun} names no registrar: the
+ * `connection.relay_registrar`, with a `connection.turn` entry whose
+ * credential is minted where that is missing too. `undefined` where the
+ * command enrolls.
+ *
+ * @throws {InternalConsistencyError} for a `relay_registrar` with no such
+ *   entry, which the configuration's load refuses.
+ */
+export function relayEnrollMissing(
+  connection: ConnectionConfig,
+): RelayEnrollMissing | undefined {
+  if (relayRegistrarForRun(connection) !== undefined) return undefined;
+  const webrtc = connection.channel === "webrtc" ? connection : undefined;
+  if (webrtc?.relayRegistrar !== undefined)
+    throw new InternalConsistencyError(
+      "relayEnrollMissing: a relay_registrar with no turn entry whose " +
+        "credential a run mints passed the configuration's load",
+    );
+  return {
+    setting: "connection.relay_registrar",
+    words: hasMintedTurnEntry(webrtc?.turn)
+      ? "connection.relay_registrar"
+      : `connection.relay_registrar and ${MINTED_TURN_ENTRY}`,
+  };
+}
+
+/** What a relay's remedy is decided from beyond the relay and its answer. */
+export interface RelayRemedyContext {
+  files: RelayCheckFiles;
+  /** {@link relayEnrollMissing} of the configuration the check read. */
+  enrollMissing: RelayEnrollMissing | undefined;
 }
 
 const { notEnrolled: NOT_ENROLLED, proofRefused: PROOF_REFUSED } =
@@ -40,13 +89,17 @@ export function webSocketRelaySetting(
 }
 
 /**
- * `alcove relay enroll` over `files`, with `--replace-relay-key` where the
- * relay holds another key for the exchange.
+ * `alcove relay enroll` over the context's files, with `--replace-relay-key`
+ * where the relay holds another key for the exchange; where the command
+ * refuses the configuration, changing the setting it lacks instead.
  */
-function relayEnrollCommand(
-  files: RelayCheckFiles,
+function relayEnrollRemedy(
+  context: RelayRemedyContext,
   replaceRelayKey = false,
 ): CheckRemedy {
+  const { files, enrollMissing } = context;
+  if (enrollMissing !== undefined)
+    return { kind: "changeSetting", setting: enrollMissing.setting };
   return {
     kind: "runCommand",
     command: [
@@ -107,13 +160,14 @@ export interface TurnRelayAsked {
  * opening outbound access to it: its answer does not tell a host name that
  * did not resolve from no answer. A relay of one's own that refused the
  * credential derived from the shared secret is remedied by enrolling the
- * exchange there, unless a run enrolls on its url's account at the
- * invitation's registrar, which the partner is asked about.
+ * exchange there ({@link relayEnrollRemedy}), unless a run enrolls on its
+ * url's account at the invitation's registrar, which the partner is asked
+ * about.
  */
 export function turnRelayRemedy(
   asked: TurnRelayAsked,
   cause: Exclude<TurnAnswerCause, "gathered">,
-  files: RelayCheckFiles,
+  context: RelayRemedyContext,
 ): CheckRemedy {
   const { server, mintedBy, setting, enrollsAtInvitationRegistrar } = asked;
   const fromInvitation = server.source === "invitation";
@@ -128,7 +182,7 @@ export function turnRelayRemedy(
         return settingRemedy(setting, fromInvitation);
       return fromInvitation || enrollsAtInvitationRegistrar
         ? { kind: "askPartner", setting }
-        : relayEnrollCommand(files);
+        : relayEnrollRemedy(context);
     case "causeNotReported":
       return settingRemedy(setting, fromInvitation);
   }
@@ -139,10 +193,12 @@ export function turnRelayRemedy(
  * admission. A relay this host made no connection to is remedied by opening
  * outbound access to it. A relay of one's own that holds no key for the
  * exchange is remedied by enrolling it there, and one that holds another key
- * by replacing that key. Where its url is the invitation's WebSocket relay's
- * and a run enrolls at the invitation's registrar or dials it under the
- * exchange id the invitation names, a relay holding no key is the partner's
- * to ask about, as the invitation's own relay is.
+ * by replacing that key ({@link relayEnrollRemedy}). Where its url is the
+ * invitation's WebSocket relay's and a run enrolls at the invitation's
+ * registrar or dials it under the exchange id the invitation names, either
+ * is the partner's to ask about, as at the invitation's own relay: the key
+ * is held on the partner's account, or at a registrar where an enrollment
+ * without a token cannot replace it.
  */
 export function webSocketRelayRemedy(
   relay: Pick<
@@ -153,7 +209,7 @@ export function webSocketRelayRemedy(
     | "partnersUnderInvitationExchangeId"
   >,
   answer: Exclude<WebSocketRelayAnswer, { outcome: "admitted" }>,
-  files: RelayCheckFiles,
+  context: RelayRemedyContext,
 ): CheckRemedy {
   const setting = webSocketRelaySetting(relay);
   const fromInvitation = relay.source === "invitation";
@@ -163,16 +219,16 @@ export function webSocketRelayRemedy(
         unreachedUrlOutboundAccess(relay.url, answer.failure) ??
         settingRemedy(setting, fromInvitation)
       );
-    case "not_admitted":
-      if (answer.closeCode === NOT_ENROLLED)
-        return fromInvitation ||
-          relay.enrollsAtInvitationRegistrar ||
-          relay.partnersUnderInvitationExchangeId
-          ? { kind: "askPartner", setting }
-          : relayEnrollCommand(files);
-      if (!fromInvitation && answer.closeCode === PROOF_REFUSED)
-        return relayEnrollCommand(files, true);
-      return settingRemedy(setting, fromInvitation);
+    case "not_admitted": {
+      const { closeCode } = answer;
+      if (closeCode !== NOT_ENROLLED && closeCode !== PROOF_REFUSED)
+        return settingRemedy(setting, fromInvitation);
+      return fromInvitation ||
+        relay.enrollsAtInvitationRegistrar ||
+        relay.partnersUnderInvitationExchangeId
+        ? { kind: "askPartner", setting }
+        : relayEnrollRemedy(context, closeCode === PROOF_REFUSED);
+    }
     case "certificate_not_verified":
     case "unexpected_message":
       return settingRemedy(setting, fromInvitation);

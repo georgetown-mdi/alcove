@@ -226,11 +226,17 @@ function ownNotReachedAction(port: number): string {
   return (
     "Give this host outbound access to own-relay.example.org on TCP port " +
     `${port}: have that port opened in this network's firewall or proxy, or ` +
-    "run from a network that allows it, then run this check again. If this " +
-    "host already has that access, check that the url names the relay's " +
-    "address and port."
+    "run from a network that allows it. If this host already has that " +
+    "access, check that the url names the relay's address and port, then " +
+    "run this check again."
   );
 }
+
+/** The registrar `alcove relay enroll` enrolls at, where it enrolls. */
+const OWN_REGISTRAR = {
+  url: "https://own-registrar.example.org",
+  exchange_id: "exchange-1",
+};
 
 const NOT_REACHED_ACTION = ownNotReachedAction(3478);
 
@@ -279,7 +285,10 @@ describe("a refused credential, error code 401", () => {
   });
 
   test("at a relay of one's own, enroll the relay key there", async () => {
-    writeConnection({ turn: [{ url: OWN_TURN }] });
+    writeConnection({
+      turn: [{ url: OWN_TURN }],
+      relay_registrar: OWN_REGISTRAR,
+    });
 
     await expect(turnCheck([UNAUTHORIZED_CODE])).resolves.toMatchObject({
       status: "fail",
@@ -298,6 +307,24 @@ describe("a refused credential, error code 401", () => {
           "--key-file",
           keyFile,
         ],
+      },
+    });
+  });
+
+  test("at a relay of one's own with no relay_registrar, which alcove relay enroll refuses, names that setting in the action and the --json remedy", async () => {
+    writeConnection({ turn: [{ url: OWN_TURN }] });
+
+    await expect(turnCheck([UNAUTHORIZED_CODE])).resolves.toMatchObject({
+      status: "fail",
+      meaning: `${REFUSED_DERIVED} ${OWN_RELAY_ENROLL}`,
+      action:
+        "Add connection.relay_registrar to the configuration, which alcove " +
+        "relay enroll needs to enroll this exchange's relay key at the " +
+        "relay's registrar, then enroll it with alcove relay enroll and run " +
+        "this check again.",
+      remedy: {
+        kind: "changeSetting",
+        setting: "connection.relay_registrar",
       },
     });
   });
@@ -452,7 +479,10 @@ describe("a refused credential, error code 441", () => {
   });
 
   test("at a relay of one's own, gives the words a 401 gets", async () => {
-    writeConnection({ turn: [{ url: OWN_TURN }] });
+    writeConnection({
+      turn: [{ url: OWN_TURN }],
+      relay_registrar: OWN_REGISTRAR,
+    });
 
     await expect(turnCheck([WRONG_CREDENTIALS_CODE])).resolves.toMatchObject({
       status: "fail",
@@ -649,6 +679,7 @@ describe("an enrollment a run makes for the invitation's WebSocket relay alone",
   beforeEach(() => {
     writeConnection({
       turn: [{ url: OWN_TURN }],
+      relay_registrar: OWN_REGISTRAR,
       invitation_relay: {
         websocket: "wss://relay.example.org/relay",
         registrar: REGISTRAR,

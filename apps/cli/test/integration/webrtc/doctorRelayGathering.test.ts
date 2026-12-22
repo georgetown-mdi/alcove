@@ -231,6 +231,7 @@ test("a relay that answers each allocate request with a 401 is reported as refus
 
   const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
     files: FILES,
+    enrollMissing: undefined,
     boundMs: 10_000,
   });
 
@@ -257,6 +258,7 @@ test("a relay that never answers is reported not reached when the bound expires,
 
   const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
     files: FILES,
+    enrollMissing: undefined,
     boundMs: 2_000,
   });
 
@@ -287,6 +289,7 @@ test("a TCP port nothing listens on is reported not reached, by its error code",
 
   const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
     files: FILES,
+    enrollMissing: undefined,
     boundMs: 10_000,
   });
 
@@ -319,6 +322,7 @@ test("a UDP port no socket is bound to is reported not reached once werift gives
 
   const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
     files: FILES,
+    enrollMissing: undefined,
     boundMs: 20_000,
   });
 
@@ -357,6 +361,7 @@ test.skipIf(loopbackTlsCert === null)(
 
     const report = await runRelayCheck(ownPlan(url), gatherRelayCandidate, {
       files: FILES,
+      enrollMissing: undefined,
       boundMs: 10_000,
     });
 
@@ -428,7 +433,7 @@ test("a configuration listing two relays sends requests to the first alone, and 
   const report = await runRelayCheck(
     ownPlan(firstUrl, secondUrl),
     gatherRelayCandidate,
-    { files: FILES, boundMs: 10_000 },
+    { files: FILES, enrollMissing: undefined, boundMs: 10_000 },
   );
 
   expect(first.allocateRequests()).toBeGreaterThanOrEqual(1);
