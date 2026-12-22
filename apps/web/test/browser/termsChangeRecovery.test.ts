@@ -63,9 +63,12 @@ describe("TermsChangeRecovery: applying the change from the command line", () =>
 
     await expect
       .element(
-        page.getByText("Apply the change from the command line with", {
-          exact: false,
-        }),
+        page.getByText(
+          "apply it from the command line with the command below",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     const blocks = expectWorkingFolderCommandPerShell(
@@ -107,9 +110,12 @@ describe("TermsChangeRecovery: applying the change from the command line", () =>
 
     await expect
       .element(
-        page.getByText("Apply the change from the command line with", {
-          exact: false,
-        }),
+        page.getByText(
+          "apply it from the command line with the command below",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     expectWorkingFolderCommandPerShell(
