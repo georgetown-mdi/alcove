@@ -375,6 +375,10 @@ export function openedPartnerFingerprint(
 /** The review step's start action for a run of the opened configuration. */
 export const START_OPENED_EXCHANGE_LABEL = "Start the exchange";
 
+/** The label of the console's one Run action: `alcove invite`, then
+ * `alcove exchange`, over the working folder's `alcove.yaml` as written. */
+export const CONSOLE_RUN_LABEL = "Run it";
+
 /** The label of the control that closes an open configuration. */
 export const CLOSE_CONFIGURATION_LABEL = "Close this configuration";
 

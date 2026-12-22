@@ -217,7 +217,6 @@ import type {
   InviterRunBasis,
 } from "@psi/invitation";
 import type {
-  JobCommandLineSftpServer,
   JobExchangeOptions,
   JobInvitationRequest,
 } from "@jobContract/intentSchemas";
@@ -1720,7 +1719,6 @@ export function consoleInvitationRequest({
   prepared,
   inputSource,
   transport,
-  commandLineServer,
   ...choices
 }: {
   prepared: ConsoleInvitationMintRequest;
@@ -1728,9 +1726,6 @@ export function consoleInvitationRequest({
   /** The run's channel; a webrtc one names the server this page showed, for
    * the console to refuse the mint unless it is the one it holds. */
   transport: ServerJobExchangeTransport;
-  /** For an sftp invitation the operator runs from the command line, the
-   * server it names. */
-  commandLineServer?: JobCommandLineSftpServer;
 } & ServerJobRunChoices): JobInvitationRequest {
   if (inputSource.kind !== "workFile")
     throw new Error("a console invitation reads a mounted input file");
@@ -1750,20 +1745,12 @@ export function consoleInvitationRequest({
     mountedConfigurationOpened: _mountedConfigurationOpened,
     ...settings
   } = intent;
-  const minted = {
-    side: "inviter" as const,
+  return {
+    ...settings,
+    side: "inviter",
     inputFile: { name: inputSource.name },
     lifetimeSeconds: prepared.lifetimeSeconds,
   };
-  if (settings.channel === "sftp")
-    return {
-      ...settings,
-      ...minted,
-      ...(commandLineServer !== undefined ? { commandLineServer } : {}),
-    };
-  if (commandLineServer !== undefined)
-    throw new Error("a command-line run's server is an sftp one");
-  return { ...settings, ...minted };
 }
 
 /**
@@ -1786,7 +1773,6 @@ export function useInviterExchange({
   channel,
   csvDelimiter,
   inputSource,
-  sftpConfigured,
   options,
   runDiagnostics,
   receipts,
@@ -1812,10 +1798,6 @@ export function useInviterExchange({
    * on the browser path, which re-parses the retained rows off the minted invitation
    * and never reads this. */
   inputSource: JobInputSource | undefined;
-  /** Whether the console has an authored SFTP connection -- the selector's third
-   * input, threaded from the owner's fetch so this hook and the owner route
-   * identically. */
-  sftpConfigured: boolean;
   /** The review step's file-handling choices for a server-job run. Undefined when
    * the operator changed nothing; unused on the browser path, which conducts the
    * exchange over WebRTC and has no shared directory to tune. */
@@ -2209,7 +2191,6 @@ export function useInviterExchange({
     const runMode = selectExchangeDriver(
       channel,
       isConsoleBuild() ? "console" : "hosted",
-      sftpConfigured,
     ).kind;
 
     // Raise a failure's alert and freeze the run: the terminal path for every
@@ -2330,7 +2311,6 @@ export function useInviterExchange({
     const runMode = selectExchangeDriver(
       channel,
       isConsoleBuild() ? "console" : "hosted",
-      sftpConfigured,
     ).kind;
     const failedJobId = currentJobIdRef.current;
     // A server-job retry must DELETE the failed (already-terminal) job before

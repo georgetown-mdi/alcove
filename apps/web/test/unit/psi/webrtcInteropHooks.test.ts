@@ -270,7 +270,6 @@ describe("the handshake role each one-shot web flow takes", () => {
         inviterName: "Interop Fixture Party",
         channel: "browser",
         inputSource: undefined,
-        sftpConfigured: false,
       }),
     );
 

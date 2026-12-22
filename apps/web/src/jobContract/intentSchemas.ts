@@ -630,27 +630,10 @@ type InvitationRequestOf<TIntent extends JobExchangeIntentBase> = Omit<
   lifetimeSeconds: number;
 };
 
-/**
- * The SFTP server an invitation for the operator's own command-line run
- * names: where it is, never how to sign in. The console writes it into the
- * working folder's `alcove.yaml` with no username or credential, which the
- * operator adds before running it.
- */
-export interface JobCommandLineSftpServer {
-  host: string;
-  /** Absent for the login directory. */
-  path?: string;
-}
-
-/**
- * The body of `POST /api/jobs/invitation` for an sftp inviter. The console
- * composes the connection it holds, or, given `commandLineServer`, that
- * server, which the operator runs from the command line rather than here.
- */
+/** The body of `POST /api/jobs/invitation` for an sftp inviter: the console
+ * composes the connection it holds. */
 export type JobSftpInvitationRequest =
-  InvitationRequestOf<JobSftpExchangeIntent> & {
-    commandLineServer?: JobCommandLineSftpServer;
-  };
+  InvitationRequestOf<JobSftpExchangeIntent>;
 
 /** The body of `POST /api/jobs/invitation` for a filedrop inviter: the
  * console composes its mounted shared folder. */
@@ -1270,26 +1253,10 @@ const invitationRequestFields = {
   lifetimeSeconds: z.number().int().min(1).max(MAX_INVITATION_LIFETIME_SECONDS),
 };
 
-/** A command-line run's server: bounded text with no control character,
- * which the console writes as YAML values and never as an argument. */
-const commandLineServerText = z
-  .string()
-  .min(1)
-  .check(maxCodeUnits(MAX_TEXT_LENGTH))
-  .refine((text) => !IDENTITY_CONTROL_CHAR_PATTERN.test(text), {
-    message: "must not contain control characters",
-  });
-
-const jobCommandLineSftpServerSchema: z.ZodType<JobCommandLineSftpServer> =
-  z.strictObject({
-    host: commandLineServerText,
-    path: commandLineServerText.optional(),
-  });
-
 /**
  * Zod schema for a {@link JobInvitationRequest}: each channel's arm with no
  * secret source and no inline input, an inviter's, and a lifetime within
- * core's bound; the sftp arm may name a command-line run's server.
+ * core's bound.
  */
 export const jobInvitationRequestSchema: z.ZodType<JobInvitationRequest> = z
   .discriminatedUnion("channel", [
@@ -1299,10 +1266,7 @@ export const jobInvitationRequestSchema: z.ZodType<JobInvitationRequest> = z
       .strict(),
     jobSftpExchangeIntentSchema
       .omit(INVITATION_REQUEST_OMITTED)
-      .extend({
-        ...invitationRequestFields,
-        commandLineServer: jobCommandLineSftpServerSchema.optional(),
-      })
+      .extend(invitationRequestFields)
       .strict(),
     jobFiledropExchangeIntentSchema
       .omit(INVITATION_REQUEST_OMITTED)

@@ -39,15 +39,13 @@ export function sftpConnectionAvailability(
 }
 
 /**
- * Map a chosen `channel`, the build's `profile`, the console's sftp connection
- * availability, and the operator's explicit save-a-file choice to how the
- * exchange runs. A filedrop channel runs server-side on the console. An sftp
- * channel on a console runs server-side when a connection is configured
- * (`sftpConfigured`) -- and, when none is authored yet, STILL resolves to a
- * server-job (it runs here once the operator authors one), unless the operator
- * chose to save a file for their own command-line tool instead
- * (`sftpSaveFilePreferred`). A hosted build runs sftp in this tab unless the
- * operator chose to save a file. Browser always runs live.
+ * Map a chosen `channel`, the build's `profile`, and the operator's explicit
+ * save-a-file choice to how the exchange runs. A filedrop channel runs
+ * server-side on the console. An sftp channel on a console runs server-side
+ * whether or not a connection is configured: it runs here once the operator
+ * authors one. A hosted build runs sftp in this tab unless the operator chose to save a
+ * file for their own command-line tool (`sftpSaveFilePreferred`). Browser
+ * always runs live.
  *
  * The `channel` switch is exhaustive over {@link Transport} with no default: a
  * new channel makes this fail to compile rather than silently falling through
@@ -57,7 +55,6 @@ export function sftpConnectionAvailability(
 export function selectExchangeDriver(
   channel: Transport,
   profile: DeploymentProfile,
-  sftpConfigured: boolean,
   sftpSaveFilePreferred = false,
 ): ExchangeDriverSelection {
   switch (channel) {
@@ -67,16 +64,11 @@ export function selectExchangeDriver(
       return profile === "console"
         ? { kind: "server-job" }
         : { kind: "save-file" };
-    case "sftp": {
-      if (profile !== "console")
-        return sftpSaveFilePreferred
-          ? { kind: "save-file" }
-          : { kind: "browser" };
-      if (sftpConfigured) return { kind: "server-job" };
+    case "sftp":
+      if (profile === "console") return { kind: "server-job" };
       return sftpSaveFilePreferred
         ? { kind: "save-file" }
-        : { kind: "server-job" };
-    }
+        : { kind: "browser" };
     // Offered on the console alone; a hosted build's WebRTC exchange is the
     // `browser` transport.
     case "webrtc":

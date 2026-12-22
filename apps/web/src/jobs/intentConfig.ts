@@ -20,7 +20,6 @@ import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
 
 import type {
   JobAcceptanceIntent,
-  JobCommandLineSftpServer,
   JobExchangeIntent,
   JobExchangeOptions,
   JobFiledropExchangeIntent,
@@ -222,32 +221,6 @@ export type AcceptedConnection =
       rendezvousPath: string;
       outboundRendezvousPath?: string;
     };
-
-/**
- * The spec an sftp invitation for the operator's own command-line run is
- * minted over: `server` names only where the server is, so the connection
- * has no username or credential until the operator adds them. Every other
- * block is composed as {@link composeSftpConfigSpec} composes it.
- */
-export function composeCommandLineSftpConfigSpec(
-  intent: JobSftpExchangeIntent,
-  server: JobCommandLineSftpServer,
-  identityFile?: string,
-): ExchangeSpec {
-  const options = intentOptionsToFileSyncOptions(intent.options);
-  return assembledConfigSpec(
-    intent,
-    {
-      channel: "sftp",
-      server: {
-        host: server.host,
-        ...(server.path !== undefined ? { path: server.path } : {}),
-      },
-      ...(options !== undefined ? { options } : {}),
-    },
-    identityFile,
-  );
-}
 
 /** The spec `connection` and the intent's own blocks compose, validated
  * through core's {@link ExchangeSpecSchema}. */

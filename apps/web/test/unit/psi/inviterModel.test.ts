@@ -999,6 +999,27 @@ describe("the create gate and the two sentences that state it", () => {
     expect(status.announcement).toBe("Ready to create the invitation.");
   });
 
+  test("the console's Run speaks of running, in both places", () => {
+    const ready = inviterCreateStatus(clearGates, "run");
+    expect(ready.statusLine).toBe("Ready to run.");
+    expect(ready.announcement).toBe("Ready to run the exchange.");
+    expect(
+      inviterCreateStatus({ ...clearGates, receiptsBlocked: true }, "run")
+        .announcement,
+    ).toBe(
+      "Resolve the receipts-and-record-keeping settings above before you can run it.",
+    );
+    expect(
+      inviterCreateStatus({ ...clearGates, problemCount: 2 }, "run")
+        .announcement,
+    ).toBe("2 problems above must be resolved before you can run it.");
+    for (const { gates, announcement } of cases)
+      if (announcement.endsWith(" before you can create."))
+        expect(inviterCreateStatus(gates, "run").announcement).toBe(
+          announcement.replace(/create\.$/, "run it."),
+        );
+  });
+
   test("several outstanding problems are counted, one is not", () => {
     const many = inviterCreateStatus({ ...clearGates, problemCount: 3 });
     expect(many.statusLine).toBe("Resolve the 3 problems above to continue.");
@@ -1444,17 +1465,29 @@ describe("availableTransports matrix", () => {
     ).toContain("Runs the alcove.yaml you opened here");
   });
 
-  test("the explicit save-a-file preference flips the sftp card", () => {
-    const byTransport = new Map(
-      availableTransports(true, false, false, true).options.map((option) => [
-        option.transport,
-        option,
-      ]),
-    );
-    expect(byTransport.get("sftp")).toMatchObject({
-      runMode: "save-file",
-      authoringRequired: false,
-    });
+  test("no fork control on the console profile: no card saves a file for the command-line tool, whatever the save-a-file preference holds", () => {
+    for (const sftpConfigured of [false, true])
+      for (const rendezvous of [false, true]) {
+        const available = availableTransports(
+          true,
+          sftpConfigured,
+          rendezvous,
+          true,
+        );
+        for (const option of available.options)
+          expect(option.runMode).not.toBe("save-file");
+        expect(
+          available.options.find((option) => option.transport === "sftp"),
+        ).toMatchObject({
+          runMode: "server-job",
+          authoringRequired: !sftpConfigured,
+        });
+      }
+    expect(
+      availableTransports(false, false, false, true).options.find(
+        (option) => option.transport === "sftp",
+      )?.runMode,
+    ).toBe("save-file");
   });
 
   test("models every transport its build offers, so no reader falls back", () => {
@@ -1768,8 +1801,15 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.sftpDescription).toContain("read on this console");
   });
 
-  test("the explicit save-a-file choice returns SFTP to the CLI copy", () => {
+  test("a save-a-file choice leaves the console's SFTP card run here", () => {
     const copy = transportChooserCopy(true, false, false, true);
+    expect(copy.sftpLabel).toBe("Over SFTP, run here");
+    expect(copy.sftpDescription).not.toContain("Saves an exchange file");
+    expect(copy.capabilityNote).not.toContain("command-line tool");
+  });
+
+  test("the hosted save-a-file choice returns SFTP to the CLI copy", () => {
+    const copy = transportChooserCopy(false, false, false, true);
     expect(copy.sftpLabel).toBe(
       "Over SFTP, run by the Alcove command-line tool",
     );

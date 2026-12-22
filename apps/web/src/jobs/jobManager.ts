@@ -74,6 +74,7 @@ import {
   removeUnchangedWorkingFolderExchangeFiles,
   removeWorkingFolderExchangeFiles,
   workingFolderConfigurationText,
+  workingFolderConnection,
   workingFolderExchangeFileDigests,
   workingFolderExchangeFilePaths,
   workingFolderExchangeFilesLeft,
@@ -82,6 +83,7 @@ import {
   workingFolderKeySecret,
   workingFolderLocklessRendezvous,
   workingFolderNamesKeyStore,
+  workingFolderRetainFiles,
   workingFolderServerCredentials,
 } from "./workingFolderExchangeFiles";
 import {
@@ -90,7 +92,6 @@ import {
   runAcceptChild,
 } from "./acceptChild";
 import {
-  composeCommandLineSftpConfigSpec,
   composeConfigDocument,
   composeFiledropConfigSpec,
   composeKeyFileDocument,
@@ -1566,21 +1567,14 @@ export class JobManager {
     }
     // A filedrop run in place uses the folders its file names, as written,
     // whatever this console mounted; the CLI refuses a folder it cannot use.
+    // Refused here, before the slot is claimed, so the operator meets a 400
+    // the console can explain rather than a compose failure after a workdir
+    // exists. A run over a kept alcove.yaml takes retain mode from that
+    // file, as alcove exchange does.
+    const overKeptFiles = pairToRunOver?.overKeptFiles === true;
     if (intent.channel === "filedrop" && inPlace === undefined) {
-      if (
-        this.jobRendezvousDir === undefined ||
-        this.jobRendezvousProblem !== undefined
-      )
-        throw new JobRendezvousUnavailableError();
-      // Every filedrop exchange on a split-provisioned console has the
-      // inbound/outbound pair, which core refuses without retain mode. Refused
-      // here, before the slot is claimed, so the operator meets a 400 the console
-      // can explain rather than a compose failure after a workdir exists.
-      if (
-        this.jobRendezvousOutboundDir !== undefined &&
-        intent.options?.retainFiles !== true
-      )
-        throw new JobRendezvousRetainRequiredError();
+      if (overKeptFiles) this.sharedFolderMounted();
+      else this.sharedFolderForRun(intent.options?.retainFiles === true);
     }
 
     // A run of the opened configuration continues the exchange under the key
@@ -1614,7 +1608,9 @@ export class JobManager {
           ? inPlaceSharedFolders
           : {
               legs: this.rendezvousLegs(),
-              retainFiles: intent.options?.retainFiles === true,
+              retainFiles: overKeptFiles
+                ? workingFolderRetainFiles(this.dataRoot)
+                : intent.options?.retainFiles === true,
               ...(intent.options?.peerId !== undefined
                 ? { peerId: intent.options.peerId }
                 : {}),
@@ -2354,20 +2350,18 @@ export class JobManager {
       location: request.signing?.identityLocation,
     });
     const pastedCredentialPath =
-      request.channel === "sftp" && request.commandLineServer === undefined
+      request.channel === "sftp"
         ? this.authoredMaterializedCredentialPath
         : undefined;
     const inputPath = this.resolveWorkInputPath(request.inputFile);
-    const folderNames =
-      request.channel === "filedrop" ? this.invitationFolderNames() : undefined;
     const { lifetimeSeconds } = request;
     this.pendingPairCredentialPath = pastedCredentialPath;
     try {
       return await this.mintOverConfiguration(
         () => this.mintedConfiguration(request, identityPath),
+        request.channel,
         inputPath,
         lifetimeSeconds,
-        folderNames,
         pastedCredentialPath,
       );
     } finally {
@@ -2378,15 +2372,17 @@ export class JobManager {
 
   /** Write the `alcove.yaml` `compose` gives where none is there and run
    * `alcove invite` over the working folder's, removing what the mint wrote
-   * where no invitation results. Over a kept `alcove.yaml` nothing is
-   * composed, so the request's connection and settings are not checked. A
-   * file already there is never removed. */
+   * where no invitation results. `composedChannel` is the channel `compose`
+   * writes. Over a kept `alcove.yaml` nothing is composed, so the request's
+   * channel, connection and settings are not checked: the channel is the
+   * file's, read inside the flight, and a kept shared-folder file is refused
+   * where no shared folder is mounted. A file already there is never
+   * removed. */
   private mintOverConfiguration(
     compose: () => string,
+    composedChannel: JobInvitationRequest["channel"],
     inputPath: string,
     lifetimeSeconds: number,
-    folderNames:
-      { folderName?: string; outboundFolderName?: string } | undefined,
     pastedCredentialPath: string | undefined,
   ): Promise<MintedConsoleInvitation> {
     return this.runSingleFlight("invite", async (stop) => {
@@ -2396,6 +2392,14 @@ export class JobManager {
         createWorkingFolderConfiguration(this.dataRoot, compose());
       if (!configWritten && !kept.includes(JOB_FILE_NAMES.config))
         kept.push(JOB_FILE_NAMES.config);
+      const channel = configWritten
+        ? composedChannel
+        : workingFolderConnection(this.dataRoot)?.channel;
+      // createJob refuses a kept shared-folder file's run where this console
+      // has no usable shared folder, so its invitation is refused too.
+      if (!configWritten && channel === "filedrop") this.sharedFolderMounted();
+      const folderNames =
+        channel === "filedrop" ? this.invitationFolderNames() : undefined;
       try {
         const { token } = await this.runInviteOverConfiguration(
           inputPath,
@@ -2449,8 +2453,7 @@ export class JobManager {
    * The `alcove.yaml` a mint writes, composed from the request as the run's
    * own configuration is: a webrtc one dials the coordination server the
    * console holds and the page showed; an sftp one names the connection the
-   * console holds, or the command-line run's server; a filedrop one names
-   * the console's mounted shared folder.
+   * console holds; a filedrop one names the console's mounted shared folder.
    */
   private mintedConfiguration(
     request: JobInvitationRequest,
@@ -2473,18 +2476,7 @@ export class JobManager {
       );
     }
     if (request.channel === "sftp") {
-      const { commandLineServer, ...settings } = request;
-      const intent = { mode: "exchange" as const, ...settings };
-      if (commandLineServer !== undefined)
-        return composedFromIntent(() =>
-          serializeExchangeDocument(
-            composeCommandLineSftpConfigSpec(
-              intent,
-              commandLineServer,
-              identityPath,
-            ),
-          ),
-        );
+      const intent = { mode: "exchange" as const, ...request };
       const serverEntry = this.authoredSftpServer;
       if (serverEntry === undefined) throw new SftpUnavailableError();
       // Every run of the invitation uses the credential this alcove.yaml
@@ -2504,14 +2496,9 @@ export class JobManager {
         ),
       );
     }
-    const rendezvousDir = this.jobRendezvousDir;
-    if (rendezvousDir === undefined || this.jobRendezvousProblem !== undefined)
-      throw new JobRendezvousUnavailableError();
-    if (
-      this.jobRendezvousOutboundDir !== undefined &&
-      request.options?.retainFiles !== true
-    )
-      throw new JobRendezvousRetainRequiredError();
+    const rendezvousDir = this.sharedFolderForRun(
+      request.options?.retainFiles === true,
+    );
     const intent = { mode: "exchange" as const, ...request };
     return composedFromIntent(() =>
       serializeExchangeDocument(
@@ -2523,6 +2510,36 @@ export class JobManager {
         ),
       ),
     );
+  }
+
+  /**
+   * The shared folder a filedrop run over the console's mount reads and
+   * writes, the inbound one on a split-provisioned console.
+   *
+   * @throws {JobRendezvousUnavailableError} where none is mounted or the
+   *   mounts are unusable.
+   * @throws {JobRendezvousRetainRequiredError} on a split-provisioned console
+   *   for a run without retain mode, which core refuses.
+   */
+  private sharedFolderForRun(retainFiles: boolean): string {
+    const dir = this.sharedFolderMounted();
+    if (this.jobRendezvousOutboundDir !== undefined && !retainFiles)
+      throw new JobRendezvousRetainRequiredError();
+    return dir;
+  }
+
+  /**
+   * The console's mounted shared folder, the inbound one on a
+   * split-provisioned console.
+   *
+   * @throws {JobRendezvousUnavailableError} where none is mounted or the
+   *   mounts are unusable.
+   */
+  private sharedFolderMounted(): string {
+    const dir = this.jobRendezvousDir;
+    if (dir === undefined || this.jobRendezvousProblem !== undefined)
+      throw new JobRendezvousUnavailableError();
+    return dir;
   }
 
   /** The console's names for its shared folders that are single folder

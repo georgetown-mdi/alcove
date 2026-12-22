@@ -337,21 +337,6 @@ describe("a console SFTP invitation", () => {
       path: "/exchange",
     });
   });
-
-  test("for a command-line run names the server and directory it was given", async () => {
-    const { manager, consoleFolder, inputDir, request } =
-      await consoleMinting();
-    const minted = await manager.mintInvitation({
-      ...onChannel(request({ lifetimeSeconds: LIFETIME_SECONDS }), "sftp"),
-      commandLineServer: { host: "sftp.example.org", path: "/drop" },
-    });
-    await expectCommandLineParity({ minted, consoleFolder, inputDir });
-    expect((await decodeInvitation(minted.token)).connectionEndpoint).toEqual({
-      channel: "sftp",
-      host: "sftp.example.org",
-      path: "/drop",
-    });
-  });
 });
 
 describe("a console shared-folder invitation", () => {

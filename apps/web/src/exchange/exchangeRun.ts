@@ -370,14 +370,22 @@ const TIMELINE_LABELS = [
   "Done",
 ] as const;
 
+/** The step a console run's timeline ends on. */
+export const SCHEDULE_STEP_LABEL = "Schedule it";
+
 /**
  * The top bar's protocol timeline, derived from the run's stage: Share while the
  * exchange waits for the partner, Check settings during the protocol
  * handshake, Match records through the per-key rounds, everything done at
  * completion. "Partner accepts" is a moment rather than a duration, so it is
  * never current -- it flips to done the instant a protocol stage begins.
+ * A run the console conducts (`schedules`) ends on Schedule it, current once
+ * the run is done: the scheduled job that runs the folder unattended.
  */
-export function timelineSteps(run: ExchangeRun): Array<TimelineStep> {
+export function timelineSteps(
+  run: ExchangeRun,
+  schedules = false,
+): Array<TimelineStep> {
   const current =
     run.stageId === DONE_STAGE_ID
       ? TIMELINE_LABELS.length
@@ -386,7 +394,10 @@ export function timelineSteps(run: ExchangeRun): Array<TimelineStep> {
         : run.stageId === CONFIRMING_PROTOCOL_STAGE_ID
           ? 2
           : 3;
-  return TIMELINE_LABELS.map((label, index) => ({
+  const labels: ReadonlyArray<string> = schedules
+    ? [...TIMELINE_LABELS, SCHEDULE_STEP_LABEL]
+    : TIMELINE_LABELS;
+  return labels.map((label, index) => ({
     label,
     state: index < current ? "done" : index === current ? "current" : "pending",
   }));

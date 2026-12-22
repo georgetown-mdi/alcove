@@ -11,15 +11,7 @@ import "@mantine/core/styles.css";
 
 import { decodeInvitation } from "@alcove/core";
 
-import {
-  EMPTY_SAVE_FIELDS,
-  WORKING_FOLDER_CREDENTIAL_COPY,
-  WORKING_FOLDER_KEPT_RUN_COPY,
-  WORKING_FOLDER_RUN_COPY,
-  WORKING_FOLDER_SIGNING_IDENTITY_COPY,
-} from "@exchange/saveExchangeModel";
 import { InviterScreen } from "@exchange/InviterScreen";
-import { SaveExchangeSection } from "@exchange/SaveExchangeSection";
 import { SftpCredentialWarnings } from "@console/SftpCredentialWarnings";
 import { UNREADABLE_HOST_PASTE } from "@console/sftpConnectionForm";
 import styles from "@styles/app.module.css";
@@ -27,8 +19,6 @@ import styles from "@styles/app.module.css";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
-
-import type { GeneratedInvitation } from "@psi/invitation";
 
 // The console SFTP connection-authoring flow: the operator drives PUT /api/jobs/sftp
 // from a file-reference credential (a secrets-mount locator or a typed @path). This
@@ -470,7 +460,7 @@ describe("console SFTP connection authoring", () => {
       )
       .toBeInTheDocument();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeDisabled();
   });
 
@@ -551,7 +541,7 @@ describe("console SFTP connection authoring", () => {
       .toBeInTheDocument();
 
     // Create now mints an invitation whose endpoint is the authored locator.
-    await page.getByRole("button", { name: "Create the invitation" }).click();
+    await page.getByRole("button", { name: "Run it", exact: true }).click();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Your invitation is ready");
@@ -1297,113 +1287,28 @@ describe("console SFTP connection authoring", () => {
     ).toBeNull();
   });
 
-  test("the command-line alternative has the console write the files into the working folder", async () => {
-    const { captured } = stubJobApi();
-    const downloads = vi.spyOn(URL, "createObjectURL");
+  test("the SFTP card offers no run in the operator's own command-line tool, and the one action runs it here", async () => {
+    stubJobApi();
     app.render(createElement(InviterScreen));
     await reachReviewCreate();
-    await page
-      .getByRole("button", {
-        name: "Run it in my own command-line tool instead",
-      })
-      .click();
     await expect
-      .element(page.getByText("run over SFTP in your own Alcove command-line"))
+      .element(
+        page.getByText("No SFTP connection set up for this exchange yet"),
+      )
       .toBeInTheDocument();
-    // Create now routes to the save-exchange-file surface, not a live run.
+    expect(
+      page
+        .getByRole("button", {
+          name: "Run it in my own command-line tool instead",
+        })
+        .query(),
+    ).toBeNull();
+    expect(
+      page.getByRole("button", { name: "Create the invitation" }).query(),
+    ).toBeNull();
     await expect
-      .element(page.getByRole("button", { name: "Create the invitation" }))
-      .toBeEnabled();
-    await page.getByRole("button", { name: "Create the invitation" }).click();
-    await expect
-      .element(page.getByRole("heading", { level: 1 }))
-      .toMatchTextContent("Create your exchange files");
-
-    await userEvent.fill(
-      page.getByLabelText("SFTP server host"),
-      "sftp.example.org",
-    );
-    await userEvent.fill(page.getByLabelText("Remote directory"), "/drop");
-    await page.getByRole("button", { name: "Create exchange files" }).click();
-    await expect
-      .element(page.getByText("In your working folder", { exact: true }))
+      .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeInTheDocument();
-    await expect
-      .element(page.getByText("alcove exchange clients.csv"))
-      .toBeInTheDocument();
-    expect(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY).query()).toBe(
-      null,
-    );
-
-    const minted = captured.filter(
-      (request) =>
-        request.url === "/api/jobs/invitation" && request.method === "POST",
-    );
-    expect(minted).toHaveLength(1);
-    const body = JSON.parse(minted[0].body ?? "{}") as Record<string, unknown>;
-    expect(body).toMatchObject({
-      channel: "sftp",
-      inputFile: { name: "clients.csv" },
-      commandLineServer: { host: "sftp.example.org", path: "/drop" },
-    });
-    expect(body).not.toHaveProperty("sharedSecret");
-    expect(downloads).not.toHaveBeenCalled();
-  });
-});
-
-describe("the command-line run's files in the working folder", () => {
-  function renderSaved(signs: boolean, kept = false): void {
-    app.render(
-      createElement(SaveExchangeSection, {
-        transport: "sftp",
-        fields: EMPTY_SAVE_FIELDS,
-        saved: {
-          invitation: {
-            encoded: "ENCODED_TOKEN",
-            expires: "2026-12-31T00:00:00.000Z",
-          } as unknown as GeneratedInvitation,
-          fileName: "alcove.yaml and .alcove.key",
-          workingFolderInput: "clients.csv",
-          mintedOverKeptConfiguration: kept,
-        },
-        saving: false,
-        alert: undefined,
-        workingFolder: true,
-        signs,
-        onFields: () => undefined,
-        onSave: () => undefined,
-        onBack: () => undefined,
-      }),
-    );
-  }
-
-  test("tell a run that signs to set its signing identity's path", async () => {
-    renderSaved(true);
-    await expect
-      .element(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY))
-      .toBeInTheDocument();
-  });
-
-  test("over a kept alcove.yaml, ask for no credentials and state no signing identity", async () => {
-    renderSaved(true, true);
-    await expect
-      .element(page.getByText(WORKING_FOLDER_KEPT_RUN_COPY))
-      .toBeInTheDocument();
-    expect(page.getByText(WORKING_FOLDER_RUN_COPY).query()).toBe(null);
-    expect(page.getByText(WORKING_FOLDER_CREDENTIAL_COPY).query()).toBe(null);
-    expect(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY).query()).toBe(
-      null,
-    );
-  });
-
-  test("say nothing of a signing identity for a run that does not sign", async () => {
-    renderSaved(false);
-    await expect
-      .element(page.getByText("alcove exchange clients.csv"))
-      .toBeInTheDocument();
-    expect(page.getByText(WORKING_FOLDER_SIGNING_IDENTITY_COPY).query()).toBe(
-      null,
-    );
   });
 });
 

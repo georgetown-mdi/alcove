@@ -28,7 +28,7 @@ A command line invitation made while `alcove.yaml` names no server or folder, su
 
 **For a shared folder,** start the console with the shared folder added ([Your working folder](./console-start.md#your-working-folder)).
 
-**To practice first.** The accept screens offer no sample file. On the start page, choose **See how it works with example data**: it writes `alcove-sample-inviter.csv` and `alcove-sample-partner.csv` into your working folder and opens the invite screen. Nothing is created until you choose **Create the invitation**.
+**To practice first.** The accept screens offer no sample file. On the start page, choose **See how it works with example data**: it writes `alcove-sample-inviter.csv` and `alcove-sample-partner.csv` into your working folder and opens the invite screen. Nothing is created until you choose **Run it**.
 Go back to `http://127.0.0.1:3000` and accept your partner's practice invitation with `alcove-sample-partner.csv`. Your partner invites from `alcove-sample-inviter.csv`; if they are not on the console, send it to them.
 For the real run, your partner sends a new invitation: see [Then go live](./console-start.md#then-go-live).
 

@@ -1,4 +1,4 @@
-import { Alert, List, Text } from "@mantine/core";
+import { Alert, Button, List, Text } from "@mantine/core";
 
 import { IconInfoCircle } from "@tabler/icons-react";
 
@@ -49,12 +49,15 @@ function SettingList({
  * The settings of the `alcove.yaml` kept in the console's working folder,
  * read-only, under the one line saying the invitation uses them
  * ({@link KEPT_CONFIGURATION_SETTINGS_LINE}), shown in place of the
- * controls the file overrides.
+ * controls the file overrides. `termsOnly` lists the terms alone, for the
+ * step whose controls would edit them.
  */
 export function KeptConfigurationSettings({
   view,
+  termsOnly = false,
 }: {
   view: KeptConfigurationView;
+  termsOnly?: boolean;
 }) {
   const groups =
     view.kind === "shown" ? keptSettingGroups(view.settings) : undefined;
@@ -68,8 +71,13 @@ export function KeptConfigurationSettings({
       <Text size="sm">{KEPT_CONFIGURATION_SETTINGS_LINE}</Text>
       {groups !== undefined && (
         <>
-          <SettingList heading="Connection" rows={groups.connection} />
-          <SettingList heading="Settings" rows={groups.settings} />
+          {!termsOnly && (
+            <SettingList heading="Connection" rows={groups.connection} />
+          )}
+          <SettingList heading="Terms" rows={groups.terms} />
+          {!termsOnly && (
+            <SettingList heading="Settings" rows={groups.settings} />
+          )}
         </>
       )}
       {view.kind === "refused" && (
@@ -78,5 +86,28 @@ export function KeptConfigurationSettings({
         </Text>
       )}
     </Alert>
+  );
+}
+
+/**
+ * Step 2 over a kept `alcove.yaml`: the file's terms, read-only, in place of
+ * the controls that would edit terms the invitation does not use.
+ */
+export function KeptConfigurationTermsStep({
+  view,
+  onContinue,
+}: {
+  view: KeptConfigurationView;
+  onContinue: () => void;
+}) {
+  return (
+    <>
+      <p className={styles.eyebrow}>Step 2 of 3</p>
+      <h1 tabIndex={-1}>Matching &amp; sharing</h1>
+      <KeptConfigurationSettings view={view} termsOnly />
+      <div className={styles.workFoot}>
+        <Button onClick={onContinue}>Continue to review &amp; create</Button>
+      </div>
+    </>
   );
 }

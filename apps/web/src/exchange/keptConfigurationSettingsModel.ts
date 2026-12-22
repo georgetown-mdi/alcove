@@ -16,6 +16,7 @@ import type {
   ConfigSettingValue,
   ConfigShowSetting,
 } from "@alcove/cli-contract";
+import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
 import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
@@ -120,22 +121,19 @@ export interface KeptSettingRow {
   problems: ReadonlyArray<string>;
 }
 
-/** The settings the page lists: the connection's, and the rest. The terms
- * are not listed, save one with a problem: the line names them, and the
- * share step states the invitation's. */
+/** The settings the page lists: the connection's, the terms', and the
+ * rest. */
 export interface KeptSettingGroups {
   connection: ReadonlyArray<KeptSettingRow>;
+  terms: ReadonlyArray<KeptSettingRow>;
   settings: ReadonlyArray<KeptSettingRow>;
 }
 
-/** The terms' blocks, and the file's format version, which the page does
- * not list. */
-const UNLISTED_BLOCKS = [
-  "linkage_terms",
-  "metadata",
-  "standardization",
-  "format_version",
-];
+/** The blocks that state the terms the invitation is made with. */
+const TERMS_BLOCKS = ["linkage_terms", "metadata", "standardization"];
+
+/** The file's format version, which the page does not list. */
+const UNLISTED_BLOCKS = ["format_version"];
 
 function blockOf(key: string): string {
   return key.split(/[.[]/, 1)[0] ?? key;
@@ -176,6 +174,7 @@ export function keptSettingGroups(
   settings: ReadonlyArray<ConfigShowSetting>,
 ): KeptSettingGroups {
   const connection: Array<KeptSettingRow> = [];
+  const terms: Array<KeptSettingRow> = [];
   const rest: Array<KeptSettingRow> = [];
   for (const setting of settings) {
     const block = blockOf(setting.key);
@@ -192,9 +191,62 @@ export function keptSettingGroups(
       value: keptSettingValue(setting),
       problems,
     };
-    (block === "connection" ? connection : rest).push(row);
+    (block === "connection"
+      ? connection
+      : TERMS_BLOCKS.includes(block)
+        ? terms
+        : rest
+    ).push(row);
   }
-  return { connection, settings: rest };
+  return { connection, terms, settings: rest };
+}
+
+/**
+ * The kept `alcove.yaml` whose terms the inviter's steps show read-only, in
+ * place of every control that would edit terms the mint does not use:
+ * before the page's mint (`sealed` false) of an invitation (not a run that
+ * continues an opened configuration). Undefined where the steps' own terms
+ * apply.
+ */
+export function keptTermsBeforeMint({
+  kept,
+  sealed,
+  continuesOpenedExchange,
+}: {
+  kept: KeptConfigurationView | undefined;
+  sealed: boolean;
+  continuesOpenedExchange: boolean;
+}): KeptConfigurationView | undefined {
+  return sealed || continuesOpenedExchange ? undefined : kept;
+}
+
+/** Why Run is withheld over a kept file on a shared folder, where this
+ * console has none mounted. */
+export const KEPT_SHARED_FOLDER_UNMOUNTED =
+  "Your alcove.yaml runs over a shared folder, and none is mounted on this " +
+  "console. Start the console again with the shared folder mounted at " +
+  "/rendezvous, then run it.";
+
+/** Why Run is held over a kept file on a shared folder while the console's
+ * report of its mount has not arrived. */
+export const KEPT_SHARED_FOLDER_LOADING = "Checking the shared folder.";
+
+/**
+ * Why the console cannot run the kept file `kept`, or undefined where it
+ * can: a file on a shared folder where `rendezvous`, the console's own report
+ * of its mount, has none it runs over, or has not arrived (`undefined`). A
+ * run there is refused by the console's job manager, and so is the
+ * invitation. Retain mode is the file's own, so a split mount holds nothing
+ * here.
+ */
+export function keptRunWithheld(
+  kept: KeptConfigurationView | undefined,
+  rendezvous: JobRendezvousConfig | undefined,
+): string | undefined {
+  if (keptConfigurationTransport(kept) !== "filedrop") return undefined;
+  if (rendezvous === undefined) return KEPT_SHARED_FOLDER_LOADING;
+  if (rendezvous.configured) return undefined;
+  return rendezvous.problem ?? KEPT_SHARED_FOLDER_UNMOUNTED;
 }
 
 /** What the page says where the CLI could not read the kept file. */
@@ -215,7 +267,8 @@ export function keptConfigurationRefusal(
  * place, and holds nothing back on them: neither an SFTP connection still to
  * be set up (`connectionIncomplete`), nor a coordination server not yet set
  * (`coordinationServerHeld`), nor a transport card it does not show that is
- * disabled (`transportUnavailable`).
+ * disabled (`transportUnavailable`). It holds Run only where the console
+ * cannot run the file ({@link keptRunWithheld}).
  */
 export function reviewCreateKeptControls({
   keptConfiguration: kept,
@@ -223,12 +276,14 @@ export function reviewCreateKeptControls({
   connectionIncomplete,
   coordinationServerHeld,
   transportUnavailable,
+  rendezvous,
 }: {
   keptConfiguration: KeptConfigurationView | undefined;
   makesInvitation: boolean;
   connectionIncomplete: boolean;
   coordinationServerHeld: string | undefined;
   transportUnavailable: string | undefined;
+  rendezvous: JobRendezvousConfig | undefined;
 }): {
   kept: KeptConfigurationView | undefined;
   controls: boolean;
@@ -249,6 +304,6 @@ export function reviewCreateKeptControls({
     controls: false,
     connectionIncomplete: false,
     coordinationServerHeld: undefined,
-    transportUnavailable: undefined,
+    transportUnavailable: keptRunWithheld(kept, rendezvous),
   };
 }

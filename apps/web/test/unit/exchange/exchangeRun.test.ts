@@ -10,6 +10,7 @@ import { minimalPreparedExchange } from "@alcove/core/testing";
 import {
   BEFORE_START_STAGE_ID,
   DONE_STAGE_ID,
+  SCHEDULE_STEP_LABEL,
   WAITING_STAGE_ID,
   acceptorTimelineSteps,
   awaitingPartner,
@@ -150,6 +151,26 @@ describe("the timeline advances on stage events", () => {
     expect(done.finishedAt).toEqual(at(47));
     expect(progressPercent(done)).toBe(100);
     expect(currentStageLabel(done)).toBe("Done");
+  });
+
+  test("a run the console conducts ends on Schedule it, current once the run is done", () => {
+    const scheduled = (run: ExchangeRun) =>
+      timelineSteps(run, true).map((step) => `${step.label}:${step.state}`);
+    expect(scheduled(runToWaiting()).at(-1)).toBe(
+      `${SCHEDULE_STEP_LABEL}:pending`,
+    );
+    const done = runWithCompletion(
+      runWithStage(runToWaiting(), CONFIRMING_PROTOCOL_STAGE_ID, at(39)),
+      at(47),
+    );
+    expect(scheduled(done)).toEqual([
+      "Share:done",
+      "Partner accepts:done",
+      "Check settings:done",
+      "Match records:done",
+      "Done:done",
+      `${SCHEDULE_STEP_LABEL}:current`,
+    ]);
   });
 
   test("the done stage id arriving as a stage event does not finish the run", () => {

@@ -40,7 +40,7 @@ export interface ShareStepStatements {
 /**
  * The minted invitation the screen states, and whether its mint ran over a
  * kept `alcove.yaml`: the share flow's where it minted, otherwise the save
- * flow's, each with its own flag.
+ * flow's, which is the hosted build's and never runs over one.
  */
 export function committedMint({
   shareInvitation,
@@ -61,7 +61,7 @@ export function committedMint({
     };
   return {
     invitation: saved?.invitation,
-    mintedOverKeptConfiguration: saved?.mintedOverKeptConfiguration === true,
+    mintedOverKeptConfiguration: false,
   };
 }
 

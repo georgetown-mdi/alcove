@@ -399,6 +399,20 @@ export function workingFolderConnection(
 
 /**
  * Whether the `connection.options` block of the working folder's
+ * `alcove.yaml` turns retain mode on, under either spelling of its key, read
+ * once without following a link. False where no YAML mapping is there to
+ * read.
+ */
+export function workingFolderRetainFiles(dataRoot: string): boolean {
+  const options = workingFolderConnection(dataRoot)?.options;
+  return (
+    isMapping(options) &&
+    (options.retain_files === true || options.retainFiles === true)
+  );
+}
+
+/**
+ * Whether the `connection.options` block of the working folder's
  * `alcove.yaml` turns the lockless rendezvous on, under either spelling of
  * its key, read once without following a link: no invitation states the
  * setting. Undefined where no YAML mapping is there to read.

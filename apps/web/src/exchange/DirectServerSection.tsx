@@ -163,9 +163,7 @@ export function DirectServerSection({
       {transport === "sftp" ? (
         <SftpConnectionCard
           connection={sftpConnection}
-          saveFilePreferred={false}
           retainFiles={exchangeFiles.retainFiles}
-          offerSaveFile={false}
           probeCeremony="direct"
           directExchange
           onAuthored={onAuthorConnection}

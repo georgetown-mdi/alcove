@@ -38,6 +38,7 @@ import { runsInPlace } from "@jobContract/intentSchemas";
 
 import {
   CONFIGURATION_TERMS_NOT_SAVED,
+  CONSOLE_RUN_LABEL,
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
@@ -248,8 +249,8 @@ export function ReviewCreateSection({
   /** The connection form a configuration opened from the mounted folder seeds,
    * forwarded to the SFTP card for the case where no connection is authored yet. */
   loadedSftpForm?: SftpConnectionFormValues;
-  /** Whether the operator chose to run SFTP through their own
-   * command-line tool (save-a-file) instead of authoring a connection here. */
+  /** Whether the operator chose, on the hosted build, to run SFTP through
+   * their own command-line tool (save-a-file) instead of in this tab. */
   sftpSaveFilePreferred: boolean;
   /** Why the configuration opened from the mounted folder withholds the run,
    * undefined where nothing withholds it (`runWithheldReason`). */
@@ -316,9 +317,9 @@ export function ReviewCreateSection({
   onAuthorConnection: (connection: SftpConnectionProjection) => void;
   /** The operator cleared the authored connection. */
   onClearConnection: () => void;
-  /** The operator chose the save-a-file alternative for SFTP. */
+  /** The operator chose the hosted build's save-a-file alternative for SFTP. */
   onUseCliForSftp: () => void;
-  /** The operator undid the save-a-file choice to author a connection here. */
+  /** The operator undid that choice to run SFTP in this tab. */
   onRunHereForSftp: () => void;
   /** The hosted build's SFTP run in this tab, shown in the SFTP card: the
    * connection fields, the password, and this browser's SFTP relay. Absent
@@ -387,6 +388,8 @@ export function ReviewCreateSection({
   keptConfiguration?: KeptConfigurationView;
 }) {
   const consoleBuild = isConsoleBuild();
+  // The console's one action, Run it, creates the invitation and runs it.
+  const consoleRunsIt = consoleBuild && !continuesOpenedExchange;
   const online = useOnlineStatus();
   // Derived from the draft here rather than passed in: the signing name is a
   // function of the terms this step is restating.
@@ -513,6 +516,7 @@ export function ReviewCreateSection({
     connectionIncomplete: connectionAuthoringIncomplete,
     coordinationServerHeld: coordinationServerUnset,
     transportUnavailable: transportCardDisabled,
+    rendezvous,
   });
   // The console conducts the run there, so its settings cards are offered
   // there and nowhere else: a browser exchange has no shared directory, and a
@@ -588,23 +592,26 @@ export function ReviewCreateSection({
     transport === "browser" &&
     connectionSettings !== undefined &&
     Object.keys(connectionSettings.errors).length > 0;
-  const createStatus = inviterCreateStatus({
-    runWithheld,
-    transportUnavailable,
-    offlineBlocked,
-    connectionIncomplete,
-    hostedSftpHeld,
-    coordinationServerHeld,
-    connectionSettingsBlocked,
-    allowedRelaysBlocked,
-    splitDirectoryProblem,
-    exchangeFilesBlocked,
-    connectionTuningBlocked,
-    runDiagnosticsBlocked,
-    receiptsBlocked,
-    signingIdentityDivergence: identityDivergence,
-    problemCount: problems.length,
-  });
+  const createStatus = inviterCreateStatus(
+    {
+      runWithheld,
+      transportUnavailable,
+      offlineBlocked,
+      connectionIncomplete,
+      hostedSftpHeld,
+      coordinationServerHeld,
+      connectionSettingsBlocked,
+      allowedRelaysBlocked,
+      splitDirectoryProblem,
+      exchangeFilesBlocked,
+      connectionTuningBlocked,
+      runDiagnosticsBlocked,
+      receiptsBlocked,
+      signingIdentityDivergence: identityDivergence,
+      problemCount: problems.length,
+    },
+    consoleBuild ? "run" : "create",
+  );
   // A mint already under way is the one hold with nothing to say: the button
   // holds it as its own loading state.
   const canCreate = createStatus.ready && !minting;
@@ -743,13 +750,10 @@ export function ReviewCreateSection({
                 <SftpConnectionCard
                   connection={sftpConnection ?? null}
                   loadedForm={loadedSftpForm}
-                  saveFilePreferred={sftpSaveFilePreferred}
                   retainFiles={exchangeFiles.retainFiles}
                   probeCeremony="exchange"
                   onAuthored={onAuthorConnection}
                   onCleared={onClearConnection}
-                  onUseCli={onUseCliForSftp}
-                  onRunHere={onRunHereForSftp}
                 />
               )}
             {transport === "sftp" &&
@@ -938,74 +942,83 @@ export function ReviewCreateSection({
           onChoice={(choice) => onBrowserSigning?.(choice)}
         />
       )}
-      <h2>Exchange proposal</h2>
-      <p className={`${styles.small} ${styles.sub}`}>
-        Check every term before you create the invitation. After you create it,
-        you cannot change its terms.
-      </p>
-      <div className={styles.tableScroll}>
-        <table className={`${styles.dataTable} ${styles.answers}`}>
-          <caption className={styles.visuallyHidden}>
-            {continuesOpenedExchange
-              ? "Check your answers before starting the exchange"
-              : makesInvitation
-                ? "Check your answers before creating the invitation"
-                : "Check your answers before saving your changes"}
-          </caption>
-          <tbody>
-            {answersRows(
-              editor,
-              csv,
-              transport,
-              transportRunMode(available, transport),
-              { makesInvitation, statesTransport: controls },
-            ).map((row) => (
-              <tr key={row.label}>
-                <th scope="row">{row.label}</th>
-                <td className={row.mono === true ? styles.mono : undefined}>
-                  {row.value}
-                  {row.notes?.map((note, index) => (
-                    <div
-                      key={index}
-                      className={`${styles.small} ${styles.sub}`}
-                    >
-                      {note.keyNames !== undefined && (
-                        <ul>
-                          {note.keyNames.map((name, nameIndex) => (
-                            <li key={nameIndex}>{name}</li>
-                          ))}
-                        </ul>
-                      )}
-                      <p>{note.statement}</p>
-                    </div>
-                  ))}
-                </td>
-                <td className={styles.answersChange}>
-                  {row.changeTarget !== undefined ? (
-                    <button
-                      type="button"
-                      className={styles.stepLink}
-                      onClick={() =>
-                        onNavigate(row.changeTarget as SpineTarget)
-                      }
-                    >
-                      Change
-                      <span className={styles.visuallyHidden}>
-                        {" "}
-                        {row.label.toLowerCase()}
-                      </span>
-                    </button>
-                  ) : row.setAbove === true ? (
-                    <span className={styles.setAbove}>
-                      Set above on this step
-                    </span>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* Over a kept alcove.yaml the file's terms are listed above, and the
+          steps' terms, which this table restates, are not the invitation's. */}
+      {kept === undefined && (
+        <>
+          <h2>Exchange proposal</h2>
+          <p className={`${styles.small} ${styles.sub}`}>
+            {consoleRunsIt
+              ? "Check every term before you run it. Once it runs, you cannot change its terms."
+              : "Check every term before you create the invitation. After you create it, you cannot change its terms."}
+          </p>
+          <div className={styles.tableScroll}>
+            <table className={`${styles.dataTable} ${styles.answers}`}>
+              <caption className={styles.visuallyHidden}>
+                {continuesOpenedExchange
+                  ? "Check your answers before starting the exchange"
+                  : makesInvitation
+                    ? consoleRunsIt
+                      ? "Check your answers before running the exchange"
+                      : "Check your answers before creating the invitation"
+                    : "Check your answers before saving your changes"}
+              </caption>
+              <tbody>
+                {answersRows(
+                  editor,
+                  csv,
+                  transport,
+                  transportRunMode(available, transport),
+                  { makesInvitation, statesTransport: controls },
+                ).map((row) => (
+                  <tr key={row.label}>
+                    <th scope="row">{row.label}</th>
+                    <td className={row.mono === true ? styles.mono : undefined}>
+                      {row.value}
+                      {row.notes?.map((note, index) => (
+                        <div
+                          key={index}
+                          className={`${styles.small} ${styles.sub}`}
+                        >
+                          {note.keyNames !== undefined && (
+                            <ul>
+                              {note.keyNames.map((name, nameIndex) => (
+                                <li key={nameIndex}>{name}</li>
+                              ))}
+                            </ul>
+                          )}
+                          <p>{note.statement}</p>
+                        </div>
+                      ))}
+                    </td>
+                    <td className={styles.answersChange}>
+                      {row.changeTarget !== undefined ? (
+                        <button
+                          type="button"
+                          className={styles.stepLink}
+                          onClick={() =>
+                            onNavigate(row.changeTarget as SpineTarget)
+                          }
+                        >
+                          Change
+                          <span className={styles.visuallyHidden}>
+                            {" "}
+                            {row.label.toLowerCase()}
+                          </span>
+                        </button>
+                      ) : row.setAbove === true ? (
+                        <span className={styles.setAbove}>
+                          Set above on this step
+                        </span>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
       <VisuallyHidden>
         <p role="status" aria-live="polite" aria-atomic="true">
           {readiness}
@@ -1066,7 +1079,9 @@ export function ReviewCreateSection({
         <Button disabled={!canCreate} loading={minting} onClick={onCreate}>
           {continuesOpenedExchange
             ? START_OPENED_EXCHANGE_LABEL
-            : "Create the invitation"}
+            : consoleRunsIt
+              ? CONSOLE_RUN_LABEL
+              : "Create the invitation"}
         </Button>
         <ResetToDefaultsButton
           variant="default"

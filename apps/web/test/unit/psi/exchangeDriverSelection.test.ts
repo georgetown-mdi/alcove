@@ -16,17 +16,17 @@ const CHANNELS: ReadonlyArray<Transport> = [
   "filedrop",
   "webrtc",
 ];
-const SFTP_CONFIGURED: ReadonlyArray<boolean> = [false, true];
+const SAVE_FILE_PREFERRED: ReadonlyArray<boolean> = [false, true];
 
-// Every (channel x profile x sftp-configured) cell, asserting the fixed
-// scope-decision table (with no save-a-file preference):
-//   browser  (any profile, any sftp)         -> browser
-//   filedrop + console (any sftp)            -> server-job
-//   filedrop + hosted  (any sftp)            -> save-file
-//   sftp     + console + server configured   -> server-job
-//   sftp     + console + none configured     -> server-job (runs here once authored)
-//   sftp     + hosted  (any sftp)            -> browser
-//   webrtc   + console (any sftp)            -> server-job
+// Every (channel x profile x save-a-file preference) cell, asserting the fixed
+// scope-decision table:
+//   browser  (any profile)                   -> browser
+//   filedrop + console                       -> server-job
+//   filedrop + hosted                        -> save-file
+//   sftp     + console (any preference)      -> server-job
+//   sftp     + hosted  + no preference       -> browser
+//   sftp     + hosted  + preference          -> save-file
+//   webrtc   + console                       -> server-job
 //   webrtc   + hosted  (never offered)       -> browser
 const EXPECTED: Record<
   Transport,
@@ -44,7 +44,7 @@ const EXPECTED: Record<
     console: { false: "server-job", true: "server-job" },
   },
   sftp: {
-    hosted: { false: "browser", true: "browser" },
+    hosted: { false: "browser", true: "save-file" },
     console: { false: "server-job", true: "server-job" },
   },
   webrtc: {
@@ -56,10 +56,10 @@ const EXPECTED: Record<
 describe("selectExchangeDriver", () => {
   for (const channel of CHANNELS) {
     for (const profile of PROFILES) {
-      for (const configured of SFTP_CONFIGURED) {
-        const expected = EXPECTED[channel][profile][`${configured}`];
-        test(`${channel} on a ${profile} build (sftp ${configured ? "configured" : "absent"}) selects ${expected}`, () => {
-          expect(selectExchangeDriver(channel, profile, configured).kind).toBe(
+      for (const preferred of SAVE_FILE_PREFERRED) {
+        const expected = EXPECTED[channel][profile][`${preferred}`];
+        test(`${channel} on a ${profile} build (save-a-file ${preferred ? "preferred" : "not preferred"}) selects ${expected}`, () => {
+          expect(selectExchangeDriver(channel, profile, preferred).kind).toBe(
             expected,
           );
         });
@@ -67,32 +67,12 @@ describe("selectExchangeDriver", () => {
     }
   }
 
-  test("the save-a-file preference flips unconfigured console sftp", () => {
-    // Only when the operator explicitly chooses to save a file for their own
-    // command-line tool does an unconfigured console sftp route to save-file.
-    expect(selectExchangeDriver("sftp", "console", false, true).kind).toBe(
-      "save-file",
-    );
-    // A configured connection ignores the preference -- it runs here.
-    expect(selectExchangeDriver("sftp", "console", true, true).kind).toBe(
-      "server-job",
-    );
-  });
-
-  test("sftp on a hosted build saves a file only when the operator prefers it", () => {
-    for (const configured of SFTP_CONFIGURED)
-      for (const preferred of [false, true])
+  test("the console offers no save-a-file mode for any channel", () => {
+    for (const channel of CHANNELS)
+      for (const preferred of SAVE_FILE_PREFERRED)
         expect(
-          selectExchangeDriver("sftp", "hosted", configured, preferred).kind,
-        ).toBe(preferred ? "save-file" : "browser");
-  });
-
-  test("the sftp-configured flag never changes a non-sftp routing", () => {
-    for (const channel of ["browser", "filedrop", "webrtc"] as const)
-      for (const profile of PROFILES)
-        expect(selectExchangeDriver(channel, profile, true).kind).toBe(
-          selectExchangeDriver(channel, profile, false).kind,
-        );
+          selectExchangeDriver(channel, "console", preferred).kind,
+        ).not.toBe("save-file");
   });
 });
 

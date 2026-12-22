@@ -347,7 +347,7 @@ async function runByKeyboard(api: ConsoleJobApi): Promise<void> {
   await reachReviewByKeyboard();
   await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
   await expectStepAccessible(app.container);
-  await activate(control("button", "Create the invitation"));
+  await activate(control("button", "Run it"));
 
   await expectHeadingFocused("Your invitation is ready");
   await vi.waitFor(() => expect(api.createdJobStreaming()).toBe(true));
@@ -526,24 +526,6 @@ test("console invite: the SFTP connection form, its field error and a refused sa
     .toBeInTheDocument();
   await expectStepAccessible(app.container);
 
-  await activate(
-    control("button", "Run it in my own command-line tool instead"),
-  );
-  await expect
-    .element(page.getByText(/in your own Alcove command-line tool/))
-    .toBeInTheDocument();
-  await expectStepAccessible(app.container);
-  await activate(
-    control("button", "Set up a connection to run it here instead"),
-  );
-  await expect
-    .element(page.getByLabelText("SFTP server address"))
-    .toHaveFocus();
-  await activate(control("button", "Cancel"));
-  await expect
-    .element(page.getByText("No SFTP connection set up for this exchange yet"))
-    .toBeInTheDocument();
-
   await activate(control("button", "Add connection"));
   await expect
     .element(page.getByLabelText("SFTP server address"))
@@ -711,7 +693,7 @@ async function failWebrtcRunByKeyboard(
   await expect
     .element(page.getByText("wss://signal.example.org:8443/api/"))
     .toBeInTheDocument();
-  await activate(control("button", "Create the invitation"));
+  await activate(control("button", "Run it"));
   await expectHeadingFocused("Your invitation is ready");
   await vi.waitFor(() => expect(api.createdJobStreaming()).toBe(true));
   api.emitEvent({ v: 1, type: "stage", id: "confirming protocol" });

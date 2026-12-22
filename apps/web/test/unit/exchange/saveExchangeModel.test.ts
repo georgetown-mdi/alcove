@@ -11,7 +11,6 @@ import {
   saveCapabilityCopy,
   saveExchangeError,
   saveLeadCopy,
-  workingFolderRunCommand,
 } from "@exchange/saveExchangeModel";
 import {
   PRE_RUN_TRUST_FOOTER,
@@ -163,20 +162,6 @@ describe("the run command names the minted config file", () => {
     expect(runCommand(exchangeFileName(new Date(2026, 11, 25)))).toBe(
       "alcove exchange your-data.csv --config-file " +
         'alcove-exchange-2026-12-25.yaml --invitation "@invitation.txt"',
-    );
-  });
-});
-
-describe("the working folder's run command names the input file", () => {
-  test("by its name", () => {
-    expect(workingFolderRunCommand("clients.csv")).toBe(
-      "alcove exchange clients.csv",
-    );
-  });
-
-  test("as a path when the name starts with a dash, so it is not read as a flag", () => {
-    expect(workingFolderRunCommand("-clients.csv")).toBe(
-      "alcove exchange ./-clients.csv",
     );
   });
 });

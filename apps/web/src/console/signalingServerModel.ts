@@ -23,6 +23,7 @@ import { ownRelayInvitationLocator } from "@jobContract/signalingServer";
 import { refusedSignalingEndpointField } from "@psi/transport/signalingAddress";
 
 import {
+  CONSOLE_RUN_LABEL,
   ENROLL_RELAY_TOKEN_STEP,
   RELAY_OWNER_ENROLLMENT_NOTICE,
 } from "./mountedConfiguration";
@@ -62,7 +63,7 @@ export const SIGNALING_SERVER_CHANGED_ALERT = {
   message:
     "The coordination server or relay set on this console changed since " +
     "this page showed it, so no invitation was created. Check them above, " +
-    "then create the invitation again.",
+    `then choose ${CONSOLE_RUN_LABEL} again.`,
 };
 
 /** Whether `a` and `b` are the same server, reached the same way, found
@@ -291,7 +292,7 @@ export function ownRelayEnrollmentNotice(
       : `${RELAY_OWNER_ENROLLMENT_NOTICE} Or set your relay's registrar here ` +
           "so that you can enroll the exchange and each run registers its new key.";
   return (
-    `${accepts} When you create the invitation, the console writes ` +
+    `${accepts} When you choose ${CONSOLE_RUN_LABEL}, the console writes ` +
     "alcove.yaml and .alcove.key into your working folder. Before your " +
     "partner connects, run alcove relay enroll in that folder to enroll the " +
     `exchange at your relay's registrar. ${ENROLL_RELAY_TOKEN_STEP} Each run ` +
