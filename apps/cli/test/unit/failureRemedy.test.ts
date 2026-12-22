@@ -60,7 +60,7 @@ import {
   renderFailureForOperator,
   withCommandsToCopy,
 } from "../../src/util/exit";
-import { PSI_HEAP_CEILING_MIB } from "../../src/psiMemoryBudget";
+import { IMAGE_HEAP_LIMIT_MIB } from "../../src/psiMemoryBudget";
 
 const MEMORY_SHORTFALLS = [
   {
@@ -118,7 +118,7 @@ const MEMORY_SHORTFALLS = [
     distinctValues: 2_000_000,
     needBytes: 390_000_000,
     heapLimitBytes: 268_435_456,
-    suggestedHeapMiB: PSI_HEAP_CEILING_MIB,
+    suggestedHeapMiB: IMAGE_HEAP_LIMIT_MIB,
   },
   {
     kind: "memory-shortfall",
@@ -1505,7 +1505,7 @@ test("a memory shortfall states the step for each check, with whose input to spl
       `exchange for each. ${OVERRIDE_PARTWAY}`,
     "Set NODE_OPTIONS=--max-old-space-size=28611 in the environment and run " +
       `the exchange again, ${OR_OVERRIDE}`,
-    `Set NODE_OPTIONS=--max-old-space-size=${PSI_HEAP_CEILING_MIB} in the ` +
+    `Set NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
       `environment and run the exchange again, ${OR_OVERRIDE}`,
     `Run the exchange on a host with more memory, ${OR_OVERRIDE}`,
   ]);

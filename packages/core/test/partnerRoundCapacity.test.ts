@@ -801,9 +801,6 @@ describe("single-pass over file-sync, at the terms exchange", () => {
     }
 
     test("a request whose masking fits proceeds to the engine", async () => {
-      expect(needBytes).toBeGreaterThan(
-        requestBytes * (1 + INBOUND_FRAME_MEMORY_MULTIPLES.psiDecode),
-      );
       const { local, calls } = await sendAgainst(needBytes);
       expect(local.status).toBe("fulfilled");
       expect(calls).toContain("processClientRequest");

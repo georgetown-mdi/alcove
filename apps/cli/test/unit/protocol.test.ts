@@ -6545,7 +6545,7 @@ test("preflightRun on a signed --no-record run emits the warning ahead of its ow
   expect(String(lines[3].message)).toContain("expired");
 });
 
-// A container limit of 1 GB, against which a million records -- about 1.45 GB
+// A container limit of 1 GB, against which four million records -- about 1.43 GB
 // at the measured per-element cost -- are short.
 const SHORT_MEMORY = {
   engineHeapLimitBytes: 20e9,
@@ -6554,7 +6554,7 @@ const SHORT_MEMORY = {
   hostBytes: 32e9,
   containerLimitBytes: 1e9,
 };
-const SHORT_MEMORY_RECORDS = 1_000_000;
+const SHORT_MEMORY_RECORDS = 4_000_000;
 
 test("preflightRun refuses a run short of memory before any file is written", async () => {
   mockState.memoryReadings = SHORT_MEMORY;
@@ -6581,7 +6581,7 @@ test("preflightRun refuses a run short of memory before any file is written", as
       check: "own-round",
     });
     expect(renderFailureForOperator(refusal)).toMatch(
-      /needs about 1\.45 GB of memory .* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/s,
+      /needs about 1\.43 GB of memory .* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/s,
     );
   } finally {
     vi.mocked(fs.fstatSync).mockRestore();
@@ -6623,7 +6623,7 @@ test("--allow-memory-shortfall turns the refusal into a warning on both channels
   const warning = mockState.warnings.find((m) =>
     m.startsWith("running with --allow-memory-shortfall: "),
   );
-  expect(warning).toMatch(/needs about 1\.45 GB .* has 1\.00 GB/);
+  expect(warning).toMatch(/needs about 1\.43 GB .* has 1\.00 GB/);
   expect(mockState.infos.filter((m) => m.startsWith("memory: "))).toHaveLength(
     1,
   );
@@ -6730,13 +6730,13 @@ test("the partner's round is held to this process's memory once the terms are ex
   expect(refused).toHaveLength(1);
   expect(refused[0]).toBeInstanceOf(RoundCapacityError);
   expect(renderFailureForOperator(refused[0])).toMatch(
-    /^Your partner's set for one linkage key can hold up to 1,000,000 values, .* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/s,
+    /^Your partner's set for one linkage key can hold up to 4,000,000 values, .* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/s,
   );
   expect(
     mockState.warnings.filter((m) =>
       m.startsWith(
         "running with --allow-memory-shortfall: your partner's set for one " +
-          "linkage key can hold up to 1,000,000 values",
+          "linkage key can hold up to 4,000,000 values",
       ),
     ),
   ).toHaveLength(1);

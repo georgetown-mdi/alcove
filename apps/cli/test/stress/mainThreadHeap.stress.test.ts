@@ -11,7 +11,7 @@ import {
   MAIN_THREAD_HEAP_BYTES_PER_RECORD,
   mainThreadHeapNeedBytes,
 } from "../../src/inputHeapCheck";
-import { PSI_HEAP_CEILING_MIB } from "../../src/psiMemoryBudget";
+import { IMAGE_HEAP_LIMIT_MIB } from "../../src/psiMemoryBudget";
 
 import type { MainThreadHeapProbeResult } from "./mainThreadHeap.probe";
 import { stressMemory } from "./stressMemory";
@@ -69,7 +69,7 @@ test(
         `${result.peakRssBytes} bytes`,
     );
 
-    expect(result.heapLimitBytes).toBeLessThan(PSI_HEAP_CEILING_MIB * 2 ** 20);
+    expect(result.heapLimitBytes).toBeLessThan(IMAGE_HEAP_LIMIT_MIB * 2 ** 20);
     expect(result.rows).toBe(
       Math.floor(result.heapLimitBytes / MAIN_THREAD_HEAP_BYTES_PER_RECORD),
     );

@@ -31,18 +31,17 @@ import { readRuntimeEnv, type RuntimeEnvSnapshot } from "./util/runtimeEnv";
 
 /**
  * Peak process memory a PSI round holds per element of a set, in bytes: the
- * joiner's full round (a setup of `n` elements and a response of `n`), the
- * costlier of the two roles, fitted over measured runs of the CLI's own
- * worker engine.
+ * slope of the starter's setup creation, the steeper of the two roles' fits
+ * over measured runs of the CLI's own worker engine.
  */
-export const PSI_ROUND_BYTES_PER_ELEMENT = 1_176;
+export const PSI_ROUND_BYTES_PER_ELEMENT = 307;
 
 /**
  * The fixed part of a PSI round's peak process memory, in bytes: the process
- * before it reads any frame (62 MB) plus the intercept of the per-element fit
- * (209 MB).
+ * before it reads any frame (62 MB) plus the intercept of the joiner's full
+ * round (143 MB), the higher of the two roles' fits.
  */
-export const PSI_ROUND_FIXED_BYTES = 271_000_000;
+export const PSI_ROUND_FIXED_BYTES = 205_000_000;
 
 /**
  * The peak memory a single-pass party reached per value slot of the two
@@ -78,21 +77,29 @@ export const PSI_HEAP_CEILING_BYTES =
 
 /**
  * {@link PSI_HEAP_CEILING_BYTES} in the MiB `--max-old-space-size` takes,
- * rounded up. The container entrypoint states the same value, which a unit
- * test holds.
+ * rounded up.
  */
 export const PSI_HEAP_CEILING_MIB = Math.ceil(PSI_HEAP_CEILING_BYTES / 2 ** 20);
+
+/**
+ * The `--max-old-space-size` value, in MiB, the container entrypoint starts
+ * node with, which a unit test holds equal. It limits the main thread's heap
+ * as well as the PSI worker's, so it is at least {@link PSI_HEAP_CEILING_MIB}
+ * and at least what reading an input of {@link PSI_TARGET_ELEMENTS} records
+ * needs.
+ */
+export const IMAGE_HEAP_LIMIT_MIB = 19_075;
 
 /** The V8 flag that sets a heap limit of {@link PSI_HEAP_CEILING_MIB}. */
 export const PSI_HEAP_CEILING_FLAG = `--max-old-space-size=${PSI_HEAP_CEILING_MIB}`;
 
 /**
  * The `--max-old-space-size` value, in MiB, to tell an operator whose heap
- * limit is under `needBytes`: {@link PSI_HEAP_CEILING_MIB}, or more when the
+ * limit is under `needBytes`: {@link IMAGE_HEAP_LIMIT_MIB}, or more when the
  * need is more.
  */
 export function suggestedHeapMiB(needBytes: number): number {
-  return Math.max(PSI_HEAP_CEILING_MIB, Math.ceil(needBytes / 2 ** 20));
+  return Math.max(IMAGE_HEAP_LIMIT_MIB, Math.ceil(needBytes / 2 ** 20));
 }
 
 /**
@@ -359,16 +366,16 @@ export interface SinglePassOwnSetupCost {
 
 /**
  * {@link SinglePassOwnSetupCost} on each library: the largest figure measured,
- * rounded up, at setups of 2^20 to 2^24 elements on the native library and
- * 2^20 to 2^23 on the WebAssembly library (docs/spec/FILE_SYNC_MEMORY.md, "The
- * sender's own setup").
+ * rounded up, at setups of 2^20 and 2^22 elements on the native library and,
+ * on the P-256 suite, 2^20 to 2^23 on the WebAssembly library
+ * (docs/spec/FILE_SYNC_MEMORY.md, "The sender's own setup").
  */
 export const SINGLE_PASS_OWN_SETUP_COST: Readonly<
   Record<PsiBackend, SinglePassOwnSetupCost>
 > = {
   native: {
-    buildPeakBytesPerElement: 884,
-    maskingIncrementBytesPerElement: 401,
+    buildPeakBytesPerElement: 380,
+    maskingIncrementBytesPerElement: 147,
   },
   wasm: {
     buildPeakBytesPerElement: 865,

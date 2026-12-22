@@ -417,9 +417,8 @@ describe("the memory check before the worker takes a partner frame", () => {
       expect(weighed).toEqual([
         [FRAME_BYTES, psiFrameHandlingBytes(FRAME_BYTES, use, true)],
       ]);
-      expect(psiFrameHandlingBytes(FRAME_BYTES, use, true)).toBe(
-        psiFrameHandlingBytes(FRAME_BYTES, use) -
-          FRAME_BYTES * INBOUND_FRAME_MEMORY_MULTIPLES.workerClone,
+      expect(psiFrameHandlingBytes(FRAME_BYTES, use, true)).toBeLessThan(
+        psiFrameHandlingBytes(FRAME_BYTES, use),
       );
       expect(fake.transferLists).toEqual([[bytes.buffer]]);
       fake.emit("message", { id: fake.posted[0]!.id, ok: true, result });
@@ -430,9 +429,7 @@ describe("the memory check before the worker takes a partner frame", () => {
 
   test("the handling multiples are the measured ones", () => {
     expect(psiFrameHandlingBytes(FRAME_BYTES, "decode")).toBe(
-      FRAME_BYTES *
-        (INBOUND_FRAME_MEMORY_MULTIPLES.workerClone +
-          INBOUND_FRAME_MEMORY_MULTIPLES.psiDecode),
+      FRAME_BYTES * INBOUND_FRAME_MEMORY_MULTIPLES.copiedRequest,
     );
     expect(psiFrameHandlingBytes(FRAME_BYTES, "stream")).toBe(
       FRAME_BYTES *

@@ -15,7 +15,7 @@ import {
   mainThreadHeapNeedBytes,
 } from "../../src/inputHeapCheck";
 import { loadInputRows } from "../../src/onlineBootstrap";
-import { PSI_HEAP_CEILING_MIB } from "../../src/psiMemoryBudget";
+import { IMAGE_HEAP_LIMIT_MIB } from "../../src/psiMemoryBudget";
 import { openInputSource } from "../../src/util/dataIo";
 
 // The main thread's heap limit as the check reads it, when a test sets one.
@@ -192,16 +192,16 @@ describe("the main thread's heap check", () => {
         `preparing them needs about ` +
         `${((7_000_000 * MAIN_THREAD_HEAP_BYTES_PER_RECORD) / 1e9).toFixed(2)} GB ` +
         `of heap, more than this process's limit of 4.40 GB. Set ` +
-        `NODE_OPTIONS=--max-old-space-size=${PSI_HEAP_CEILING_MIB} in the ` +
+        `NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
         `environment and run the command again, or pass ` +
         `--allow-memory-shortfall to run anyway; the run may then run out of ` +
         `heap while it reads the input and end with exit 134.`,
     );
   });
 
-  it("suggests more than the ceiling for an input that needs more", () => {
+  it("suggests more than the images' limit for an input that needs more", () => {
     const records = Math.ceil(
-      (PSI_HEAP_CEILING_MIB * 2 ** 20 * 2) / MAIN_THREAD_HEAP_BYTES_PER_RECORD,
+      (IMAGE_HEAP_LIMIT_MIB * 2 ** 20 * 2) / MAIN_THREAD_HEAP_BYTES_PER_RECORD,
     );
     const needMiB = Math.ceil(mainThreadHeapNeedBytes(records) / 2 ** 20);
     expect(
@@ -221,9 +221,9 @@ describe("the main thread's heap check", () => {
     ).toBeLessThanOrEqual(6_500_000);
   });
 
-  it("admits every input of the per-set maximum under the PSI heap ceiling", () => {
+  it("admits every input of the per-set maximum under the images' heap limit", () => {
     expect(mainThreadHeapNeedBytes(2 ** 24)).toBeLessThanOrEqual(
-      PSI_HEAP_CEILING_MIB * 2 ** 20,
+      IMAGE_HEAP_LIMIT_MIB * 2 ** 20,
     );
   });
 });

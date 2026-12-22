@@ -63,9 +63,9 @@ const SHARED = Math.floor(ROWS / 2);
 
 type PartyName = "starter" | "joiner";
 
-// The starter's round from the measured costs (docs/spec/FILE_SYNC_MEMORY.md, The
-// measured costs): 983 bytes an element over a 62 MB baseline and an 80 MB
-// intercept. The joiner's is the CLI's own budget, the costlier role.
+// The starter's round as measured on the P-256 suite: 983 bytes an element over
+// a 62 MB baseline and an 80 MB intercept. The joiner's is the CLI's own budget
+// (docs/spec/FILE_SYNC_MEMORY.md, The budget).
 const STARTER_BYTES_PER_ELEMENT = 983;
 const STARTER_FIXED_BYTES = 142_000_000;
 // The starter's measured peak a record: docs/spec/FILE_SYNC_MEMORY.md, Measured runs at 2^24.

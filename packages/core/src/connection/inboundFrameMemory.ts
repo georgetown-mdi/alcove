@@ -15,8 +15,6 @@ export const CHUNKED_OPEN_PEAK_BYTES = 101_023_744;
 export const INBOUND_FRAME_MEMORY_MULTIPLES = {
   /** Reading a frame and decrypting it with AES-GCM in one call (envelope version 1), the frame and its plaintext included. */
   aeadOpen: 4,
-  /** Decoding a PSI request into the library's objects, beyond the frame itself. */
-  psiDecode: 7.65,
   /** A PSI setup or response the engine takes in pieces, beyond the frame itself. */
   streamedSetup: 1,
   /** The copy of a frame the PSI worker holds. */
@@ -33,17 +31,15 @@ export const INBOUND_FRAME_MEMORY_MULTIPLES = {
    */
   copiedReply: 3.9,
   /**
-   * A single-pass request handed over to the PSI worker over file-sync and
-   * masked there, beyond the frame: its decoding, the masking and the
-   * response built.
+   * A request handed over to the PSI worker and masked there, beyond the
+   * frame: the masking and the response built.
    */
-  handedOverRequest: 30.1,
+  handedOverRequest: 3,
   /**
-   * A single-pass request copied to the PSI worker and masked there, beyond
-   * the frame: the worker's copy, its decoding, the masking and the response
-   * built.
+   * A request copied to the PSI worker and masked there, beyond the frame: the
+   * worker's copy, the masking and the response built.
    */
-  copiedRequest: 31,
+  copiedRequest: 3.5,
 } as const;
 
 /**
@@ -79,13 +75,11 @@ export function psiFrameHandlingBytes(
   use: InboundPsiFrameUse,
   transferred: boolean = false,
 ): number {
-  const { workerClone, psiDecode, streamedSetup } =
+  const { workerClone, streamedSetup, handedOverRequest, copiedRequest } =
     INBOUND_FRAME_MEMORY_MULTIPLES;
-  return (
-    frameBytes *
-    ((transferred ? 0 : workerClone) +
-      (use === "decode" ? psiDecode : streamedSetup))
-  );
+  if (use === "decode")
+    return frameBytes * (transferred ? handedOverRequest : copiedRequest);
+  return frameBytes * ((transferred ? 0 : workerClone) + streamedSetup);
 }
 
 /**

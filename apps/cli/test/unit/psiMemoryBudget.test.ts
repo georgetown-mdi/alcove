@@ -22,6 +22,7 @@ import {
   checkSinglePassOwnValuesHeap,
   checkSinglePassPartnerMemory,
   checkPsiMemoryBudget,
+  IMAGE_HEAP_LIMIT_MIB,
   inboundFrameMemoryCheck,
   PSI_HEAP_CEILING_BYTES,
   PSI_HEAP_CEILING_MIB,
@@ -37,7 +38,6 @@ import {
   SINGLE_PASS_MAIN_HEAP_BYTES_PER_VALUE,
   SINGLE_PASS_MAIN_HEAP_FIXED_BYTES,
   SINGLE_PASS_OWN_SETUP_COST,
-  singlePassInboundPeakBytes,
   singlePassMainHeapNeedBytes,
   singlePassOwnSetupBytes,
   type MemoryReadings,
@@ -97,10 +97,10 @@ parentPort.postMessage(getHeapStatistics().heap_size_limit);
 describe("the budget", () => {
   it("derives the ceiling from the measured cost at the 2^24 target", () => {
     expect(PSI_TARGET_ELEMENTS).toBe(16_777_216);
-    expect(PSI_ROUND_BYTES_PER_ELEMENT).toBe(1_176);
-    expect(PSI_ROUND_FIXED_BYTES).toBe(271_000_000);
-    expect(PSI_HEAP_CEILING_BYTES).toBe(20_001_006_016);
-    expect(PSI_HEAP_CEILING_MIB).toBe(19_075);
+    expect(PSI_ROUND_BYTES_PER_ELEMENT).toBe(307);
+    expect(PSI_ROUND_FIXED_BYTES).toBe(205_000_000);
+    expect(PSI_HEAP_CEILING_BYTES).toBe(5_355_605_312);
+    expect(PSI_HEAP_CEILING_MIB).toBe(5_108);
     expect(PSI_HEAP_CEILING_MIB * 2 ** 20).toBeGreaterThanOrEqual(
       PSI_HEAP_CEILING_BYTES,
     );
@@ -114,8 +114,8 @@ describe("the budget", () => {
   });
 
   it("needs the fixed part plus the per-element cost", () => {
-    expect(psiRoundMemoryNeedBytes(0)).toBe(271_000_000);
-    expect(psiRoundMemoryNeedBytes(1_000)).toBe(272_176_000);
+    expect(psiRoundMemoryNeedBytes(0)).toBe(205_000_000);
+    expect(psiRoundMemoryNeedBytes(1_000)).toBe(205_307_000);
   });
 
   it("takes the least of the heap limit, host memory and container limit", () => {
@@ -226,7 +226,7 @@ describe("the check", () => {
     expect(debugs).toEqual([
       "memory: the PSI engine runs on this process's main thread under a " +
         "heap limit of 4.40 GB; a round over this run's 1,000 records needs " +
-        "about 0.27 GB, and this process has 0.51 GB (host memory 2.00 GB, " +
+        "about 0.21 GB, and this process has 0.51 GB (host memory 2.00 GB, " +
         "container memory limit 0.51 GB)",
     ]);
   });
@@ -247,9 +247,9 @@ describe("the check", () => {
     );
     expect(statement).toBe(
       "memory: the PSI engine runs in a worker thread under a heap limit of " +
-        "20.00 GB, and this process's main thread, which reads the input, " +
+        "5.36 GB, and this process's main thread, which reads the input, " +
         "under 20.10 GB; a round over this run's 1,000 records needs about " +
-        "0.27 GB, and this process has 20.00 GB (host memory 64.00 GB, no " +
+        "0.21 GB, and this process has 5.36 GB (host memory 64.00 GB, no " +
         "container memory limit)",
     );
   });
@@ -262,11 +262,11 @@ describe("the check", () => {
   });
 
   it("refuses a run short of memory, naming both figures and the override", () => {
-    const { outcome, infos, warnings } = run(1_000_000, false);
+    const { outcome, infos, warnings } = run(2_000_000, false);
     expect(outcome).toBeInstanceOf(UsageError);
     expect(shown(outcome)).toBe(
-      "This run needs about 1.45 GB of memory for a PSI round over its " +
-        "1,000,000 records, and this process has 0.51 GB (its container's " +
+      "This run needs about 0.82 GB of memory for a PSI round over its " +
+        "2,000,000 records, and this process has 0.51 GB (its container's " +
         "memory limit), so nothing was sent.\nGive the run more memory - a larger host, or a " +
         "larger docker run --memory - or split the input into smaller files " +
         "and run one exchange for each. Pass --allow-memory-shortfall to run " +
@@ -278,12 +278,12 @@ describe("the check", () => {
   });
 
   it("warns instead under the override, and still states the figures", () => {
-    const { outcome, infos, warnings } = run(1_000_000, true);
+    const { outcome, infos, warnings } = run(2_000_000, true);
     expect(outcome).not.toBeInstanceOf(Error);
     expect(infos).toHaveLength(1);
     expect(warnings).toEqual([
-      "running with --allow-memory-shortfall: this run needs about 1.45 GB " +
-        "of memory for a PSI round over its 1,000,000 records, and this " +
+      "running with --allow-memory-shortfall: this run needs about 0.82 GB " +
+        "of memory for a PSI round over its 2,000,000 records, and this " +
         "process has 0.51 GB (its container's memory limit). The exchange " +
         "may run out of memory partway through, which fails it for both " +
         "parties.",
@@ -323,12 +323,12 @@ describe("the partner's round", () => {
   });
 
   it("refuses a partner round short of memory as this party's capacity, naming both figures and the remedies", () => {
-    const { outcome, warnings } = run(1_000_000, false);
+    const { outcome, warnings } = run(2_000_000, false);
     expect(outcome).toBeInstanceOf(RoundCapacityError);
     expect(outcome).toBeInstanceOf(UsageError);
     expect(shown(outcome)).toBe(
-      "Your partner's set for one linkage key can hold up to 1,000,000 " +
-        "values, a PSI round over that many needs about 1.45 GB of memory, " +
+      "Your partner's set for one linkage key can hold up to 2,000,000 " +
+        "values, a PSI round over that many needs about 0.82 GB of memory, " +
         "and this process has 0.51 GB (its container's memory limit), so the " +
         "exchange stopped before any linkage key was sent and told your " +
         "partner.\nRun the exchange on a host with more memory, or with a " +
@@ -363,12 +363,12 @@ describe("the partner's round", () => {
   });
 
   it("warns instead under the override", () => {
-    const { outcome, warnings } = run(1_000_000, true);
+    const { outcome, warnings } = run(2_000_000, true);
     expect(outcome).not.toBeInstanceOf(Error);
     expect(warnings).toEqual([
       "running with --allow-memory-shortfall: your partner's set for one " +
-        "linkage key can hold up to 1,000,000 values, a PSI round over that " +
-        "many needs about 1.45 GB of memory, and this process has 0.51 GB " +
+        "linkage key can hold up to 2,000,000 values, a PSI round over that " +
+        "many needs about 0.82 GB of memory, and this process has 0.51 GB " +
         "(its container's memory limit). The exchange may run out of memory " +
         "partway through, which fails it for both parties.",
     ]);
@@ -393,11 +393,12 @@ describe("the limit reaches the thread that runs the engine", () => {
     expect(limit).toBeGreaterThanOrEqual(PSI_HEAP_CEILING_BYTES);
   });
 
-  it("states the ceiling in the image entrypoint", () => {
-    expect(statedHeapCeilings(ENTRYPOINT)).toEqual([PSI_HEAP_CEILING_MIB]);
+  it("states the images' heap limit, at least the ceiling, in the image entrypoint", () => {
+    expect(statedHeapCeilings(ENTRYPOINT)).toEqual([IMAGE_HEAP_LIMIT_MIB]);
+    expect(IMAGE_HEAP_LIMIT_MIB).toBeGreaterThanOrEqual(PSI_HEAP_CEILING_MIB);
   });
 
-  it("states the image's ceiling in the native Windows launcher", () => {
+  it("states the images' heap limit in the native Windows launcher", () => {
     const image = statedHeapCeilings(ENTRYPOINT);
     expect(image).toHaveLength(1);
     expect(statedHeapCeilings(NATIVE_LAUNCHER)).toEqual(image);
@@ -463,8 +464,12 @@ worker.once("message", (limit) => {
     "reaches the main thread and the worker in the image",
     () => {
       const limits = runEntrypoint(undefined);
-      expect(limits.main).toBeGreaterThanOrEqual(PSI_HEAP_CEILING_BYTES);
-      expect(limits.worker).toBeGreaterThanOrEqual(PSI_HEAP_CEILING_BYTES);
+      expect(limits.main).toBeGreaterThanOrEqual(
+        IMAGE_HEAP_LIMIT_MIB * 2 ** 20,
+      );
+      expect(limits.worker).toBeGreaterThanOrEqual(
+        IMAGE_HEAP_LIMIT_MIB * 2 ** 20,
+      );
     },
   );
 
@@ -478,19 +483,21 @@ worker.once("message", (limit) => {
   );
 
   // The console server passes its NODE_OPTIONS on to each CLI process it
-  // starts, so the ceiling reaches a console-started exchange through it.
+  // starts, so the limit reaches a console-started exchange through it.
   it.skipIf(process.platform === "win32")(
     "reaches the console server, ahead of the container's own NODE_OPTIONS",
     () => {
       const started = runEntrypoint(undefined, "serve");
       expect(started.nodeOptions).toBe(
-        `--max-old-space-size=${PSI_HEAP_CEILING_MIB}`,
+        `--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB}`,
       );
-      expect(started.main).toBeGreaterThanOrEqual(PSI_HEAP_CEILING_BYTES);
+      expect(started.main).toBeGreaterThanOrEqual(
+        IMAGE_HEAP_LIMIT_MIB * 2 ** 20,
+      );
       expect(
         runEntrypoint("--max-old-space-size=30000", "serve").nodeOptions,
       ).toBe(
-        `--max-old-space-size=${PSI_HEAP_CEILING_MIB} --max-old-space-size=30000`,
+        `--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} --max-old-space-size=30000`,
       );
     },
   );
@@ -568,8 +575,8 @@ describe("the single-pass partner size at the terms exchange", () => {
   });
 
   // A reply read with its decryption under each envelope version, a reply
-  // read without it and handed to the worker, and a request the worker
-  // decodes and masks, with what this party's own setup of 350,000 value slots
+  // read without it and handed to the worker, and a request the worker masks,
+  // with what this party's own setup of 350,000 value slots
   // adds to the masking. Version 1 opens a frame in one call, at four times its
   // size; version 2 one chunk at a time, at its size and the 101,023,744 bytes
   // the chunked open peaked at, as the file-sync read gate charges it. At 40 MB
@@ -632,7 +639,7 @@ describe("the single-pass partner size at the terms exchange", () => {
       "decode",
       true,
       SINGLE_CALL_ENVELOPE,
-      3_110_000_000 + ownSetupCharges("native").maskingIncrement,
+      400_000_000 + ownSetupCharges("native").maskingIncrement,
     ],
     [
       "a 100 MB encrypted request under envelope version 2",
@@ -640,7 +647,7 @@ describe("the single-pass partner size at the terms exchange", () => {
       "decode",
       true,
       CHUNKED_ENVELOPE,
-      3_110_000_000 + ownSetupCharges("native").maskingIncrement,
+      400_000_000 + ownSetupCharges("native").maskingIncrement,
     ],
   ] as const)(
     "weighs %s the counts allow at the measured multiples",
@@ -783,8 +790,8 @@ describe("the single-pass partner size at the terms exchange", () => {
   });
 
   describe("where this party sends, the partner's request with its masking", () => {
-    // The request a partner of 4,000,000 values a side sends, read under
-    // envelope version 2 and handed over to the worker.
+    // A partner's request read under envelope version 2 and handed over to
+    // the worker.
     const REQUEST_BYTES = 140_000_002;
     const request = {
       inboundFrameBytes: REQUEST_BYTES,
@@ -796,9 +803,7 @@ describe("the single-pass partner size at the terms exchange", () => {
       REQUEST_BYTES +
       REQUEST_BYTES * INBOUND_FRAME_MEMORY_MULTIPLES.handedOverRequest;
     const masked = maskedWithoutOwnSetup + ownIncrement;
-    // The request and its decoding alone, which the masking is above.
-    const decodedOnly =
-      REQUEST_BYTES * (1 + INBOUND_FRAME_MEMORY_MULTIPLES.psiDecode);
+    const heldTwice = 2 * REQUEST_BYTES;
 
     it("proceeds when the masking and what this party's own setup adds fit what is available", () => {
       const { shortfall } = run(request, masked);
@@ -806,7 +811,7 @@ describe("the single-pass partner size at the terms exchange", () => {
     });
 
     it("charges a large request at the request charge plus the setup's masking increment", () => {
-      expect(ownIncrement).toBe(140_350_000);
+      expect(ownIncrement).toBe(51_450_000);
       expect(ownSetupCharges("native").buildPeak).toBeLessThan(masked);
       expect(() => run(request, maskedWithoutOwnSetup)).toThrow(
         RoundCapacityError,
@@ -814,15 +819,20 @@ describe("the single-pass partner size at the terms exchange", () => {
       expect(() => run(request, masked - 1)).toThrow(RoundCapacityError);
     });
 
-    // A partner of 10,000 values a side sends a request of 350,002 bytes,
-    // whose read under envelope version 2 is the larger charge: the frame and
-    // the 101,023,744 bytes the chunked open peaked at.
-    const smallRequest = { ...request, inboundFrameBytes: 350_002 };
-    const smallRequestCharge = 350_002 + 101_023_744;
+    // A small request on an unencrypted connection, whose masking is the
+    // larger charge.
+    const smallRequest = {
+      ...request,
+      inboundFrameBytes: 350_002,
+      encrypted: false,
+      envelopeVersion: undefined,
+    };
+    const smallRequestCharge =
+      350_002 * (1 + INBOUND_FRAME_MEMORY_MULTIPLES.handedOverRequest);
 
     it("charges a small partner set at the setup's build peak", () => {
       const buildPeak = ownSetupCharges("native").buildPeak;
-      expect(buildPeak).toBe(309_400_000);
+      expect(buildPeak).toBe(133_000_000);
       expect(() => run(smallRequest, buildPeak)).not.toThrow();
       expect(() => run(smallRequest, buildPeak - 1)).toThrow(
         RoundCapacityError,
@@ -830,10 +840,10 @@ describe("the single-pass partner size at the terms exchange", () => {
     });
 
     it("names the masking of this party's own values where the build peak is the larger charge", () => {
-      expect(shownThrown(() => run(smallRequest, 200_000_000))).toContain(
+      expect(shownThrown(() => run(smallRequest, 100_000_000))).toContain(
         "Your partner declared 150,000 records, and masking your own values " +
-          "to answer your partner's request could take up to 0.31 GB of " +
-          "memory, but this machine has 0.20 GB available now, so the " +
+          "to answer your partner's request could take up to 0.13 GB of " +
+          "memory, but this machine has 0.10 GB available now, so the " +
           "exchange stopped before any value was masked and told your " +
           "partner.\nRun the exchange on a host with more memory, or split " +
           "your input into smaller files and run one exchange for each.",
@@ -863,10 +873,12 @@ describe("the single-pass partner size at the terms exchange", () => {
     );
 
     // The WebAssembly single runs, and the earlier batch's 2^22 run whose
-    // creation peak sets the build figure, each beside this request: the
-    // setup's elements, then its creation's peak and the masking's high-water
-    // mark beyond the run's baseline, in bytes (docs/spec/FILE_SYNC_MEMORY.md, "The
-    // sender's own setup").
+    // creation peak sets the build figure, on the P-256 suite: the setup's
+    // elements, then its creation's peak and the masking's high-water mark
+    // beyond the run's baseline, in bytes, the masking beside a setup of 1,000
+    // values having peaked at `maskedAlone` (docs/spec/FILE_SYNC_MEMORY.md,
+    // "The sender's own setup").
+    const maskedAlone = 4_104_970_240;
     it.each([
       [2 ** 20, 874_536_960, 4_088_532_992],
       [2 ** 21, 1_639_325_696, 4_163_276_800],
@@ -886,10 +898,9 @@ describe("the single-pass partner size at the terms exchange", () => {
         };
         const ownSetup = singlePassOwnSetupBytes(size, "wasm");
         expect(ownSetup.buildPeakBytes).toBeGreaterThanOrEqual(buildPeak);
-        expect(
-          singlePassInboundPeakBytes(size, true, CHUNKED_ENVELOPE) +
-            ownSetup.maskingIncrementBytes,
-        ).toBeGreaterThanOrEqual(maskingPeak);
+        expect(ownSetup.maskingIncrementBytes).toBeGreaterThanOrEqual(
+          maskingPeak - maskedAlone,
+        );
         const check = (availableBytes: number) =>
           checkSinglePassPartnerMemory({
             size,
@@ -901,9 +912,7 @@ describe("the single-pass partner size at the terms exchange", () => {
             log: { info: () => {} },
             onShortfallWarning: () => {},
           });
-        expect(() => check(Math.max(buildPeak, maskingPeak) - 1)).toThrow(
-          RoundCapacityError,
-        );
+        expect(() => check(buildPeak - 1)).toThrow(RoundCapacityError);
       },
     );
 
@@ -917,11 +926,11 @@ describe("the single-pass partner size at the terms exchange", () => {
     });
 
     it("refuses a request whose masking is over what is available, naming both shares, the total and the override", () => {
-      expect(shownThrown(() => run(request, decodedOnly))).toBe(
+      expect(shownThrown(() => run(request, heldTwice))).toBe(
         "Your partner declared 150,000 records, and reading and masking what " +
-          "they send could take up to 4.35 GB of memory, plus 0.14 GB for " +
-          "your own masked values, 4.49 GB in all, but this machine has " +
-          "1.21 GB available now, so the exchange stopped before any value " +
+          "they send could take up to 0.56 GB of memory, plus 0.05 GB for " +
+          "your own masked values, 0.61 GB in all, but this machine has " +
+          "0.28 GB available now, so the exchange stopped before any value " +
           "was masked and told your partner.\nRun the exchange on a host with " +
           "more memory, or split your input, or ask your partner to split " +
           "theirs, into smaller files and run one exchange for each. Pass " +
@@ -932,7 +941,7 @@ describe("the single-pass partner size at the terms exchange", () => {
 
     it("names this party's own share only where it has one", () => {
       const ownShare =
-        /plus 0\.14 GB for your own masked values, 4\.49 GB in all/;
+        /plus 0\.05 GB for your own masked values, 0\.61 GB in all/;
       expect(() => run(request, maskedWithoutOwnSetup)).toThrow(ownShare);
       const reply = { ...request, inboundFrameUse: "stream" as const };
       expect(shownThrown(() => run(reply, 1))).toMatch(
@@ -942,12 +951,12 @@ describe("the single-pass partner size at the terms exchange", () => {
     });
 
     it("warns instead under --allow-memory-shortfall", () => {
-      const { shortfall } = run(request, decodedOnly, true);
+      const { shortfall } = run(request, heldTwice, true);
       expect(shortfall).toEqual([
         "running with --allow-memory-shortfall: your partner declared " +
           "150,000 records, and reading and masking what they send could " +
-          "take up to 4.35 GB of memory, plus 0.14 GB for your own masked " +
-          "values, 4.49 GB in all, but this machine has 1.21 GB available " +
+          "take up to 0.56 GB of memory, plus 0.05 GB for your own masked " +
+          "values, 0.61 GB in all, but this machine has 0.28 GB available " +
           "now. The exchange may run out of memory partway through, which " +
           "fails it for both parties.",
       ]);
@@ -957,7 +966,7 @@ describe("the single-pass partner size at the terms exchange", () => {
       const overWebRtc = {
         ...request,
         webRtc: {
-          partBytes: PART,
+          partBytes: 1_000_000,
           outboundFrameBytes: 1_000,
           inboundInParts: true,
         },
@@ -989,8 +998,8 @@ describe("the partner's round in a cascade or count-only exchange", () => {
         onShortfallWarning: () => undefined,
       }).needBytes,
     ).toBe(PSI_ROUND_FIXED_BYTES + 4_000_000 * PSI_ROUND_BYTES_PER_ELEMENT);
-    expect(PSI_ROUND_BYTES_PER_ELEMENT).toBe(1_176);
-    expect(PSI_ROUND_FIXED_BYTES).toBe(271_000_000);
+    expect(PSI_ROUND_BYTES_PER_ELEMENT).toBe(307);
+    expect(PSI_ROUND_FIXED_BYTES).toBe(205_000_000);
   });
 });
 
@@ -1139,14 +1148,14 @@ describe("the main thread's heap, from this party's distinct values", () => {
       "Matching your 2,000,000 distinct values needs about 0.39 GB of heap, " +
         "more than this process's limit of 0.30 GB, so the exchange stopped " +
         "and told your partner.\nSet NODE_OPTIONS=--max-old-space-size=" +
-        `${PSI_HEAP_CEILING_MIB} in the environment and run the exchange ` +
+        `${IMAGE_HEAP_LIMIT_MIB} in the environment and run the exchange ` +
         "again, or pass --allow-memory-shortfall to run anyway; the exchange " +
         "may then run out of memory, which fails it for both parties.",
     );
     expect(statesItsOwnNextStep(refusal)).toBe(true);
   });
 
-  it("states the heap figure its remedy names as a fact of the cause, never under the ceiling", () => {
+  it("states the heap figure its remedy names as a fact of the cause, never under the images' limit", () => {
     const causeOf = (distinctValues: number, heapLimitBytes: number) => {
       try {
         checkSinglePassOwnValuesHeap({
@@ -1162,7 +1171,7 @@ describe("the main thread's heap, from this party's distinct values", () => {
     };
     expect(causeOf(2_000_000, 300_000_000)).toMatchObject({
       check: "own-values-heap",
-      suggestedHeapMiB: PSI_HEAP_CEILING_MIB,
+      suggestedHeapMiB: IMAGE_HEAP_LIMIT_MIB,
     });
     const huge = 1_000_000_000;
     expect(causeOf(huge, 300_000_000)).toMatchObject({
