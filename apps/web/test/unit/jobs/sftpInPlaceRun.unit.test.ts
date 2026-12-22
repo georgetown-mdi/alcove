@@ -517,25 +517,6 @@ describe("a signed save of an opened sftp file", () => {
       ),
     ).toBe(false);
   });
-
-  test("over a filedrop file gives no identity", async () => {
-    const record = path.join(scratchDir("config-set"), "record.json");
-    const { manager } = opened(
-      { STUB_CONFIG_SET_RECORD_FILE: record },
-      stringifyYaml({
-        connection: { channel: "filedrop", path: "/srv/exchange" },
-        linkage_terms: snakeizeKeys(getDefaultLinkageTerms("County Health")),
-      }),
-    );
-    await manager.saveOpenedConfigurationSettings({
-      signingMode: "certificate",
-    });
-    expect(
-      configSetArgv(record).some((token) =>
-        token.startsWith("--identity-file"),
-      ),
-    ).toBe(false);
-  });
 });
 
 describe("a pair the console created, opened again", () => {

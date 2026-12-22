@@ -87,17 +87,6 @@ describe("a credential the run of an opened sftp file cannot read", () => {
     expect(unsuppliedCredentialWithheldReason(state)).toBeUndefined();
   });
 
-  test("a configuration the console composes asks for nothing", () => {
-    const { state } = mountedConfigurationRead(
-      answer(
-        { channel: "filedrop", server: undefined },
-        { unreadableCredentials: [PASSWORD] },
-      ),
-    );
-    expect(credentialsToSupply(state)).toEqual([]);
-    expect(openedUnreadableCredentials(state)).toBeUndefined();
-  });
-
   test("the prompt names the setting and says the file is not changed", () => {
     const prompt = unreadableCredentialPrompt(PASSWORD);
     expect(prompt).toContain(PASSWORD);

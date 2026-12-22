@@ -24,9 +24,7 @@ import type {
 import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
-  ReceiptsSigningMode,
 } from "@psi/receiptsModel";
-import type { JobChannel } from "@jobContract/intentSchemas";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { RefusedSftpServer } from "@jobContract/jobCreateRefusal";
 import type { WebRTCEndpoint } from "@alcove/core";
@@ -49,15 +47,10 @@ import type { WebRTCEndpoint } from "@alcove/core";
  * exactly as the file did (docs/spec/EXCHANGE_FILE.md, "The record that must
  * survive"). Having no control, each one is named in the carry-through notice.
  *
- * A webrtc or sftp configuration runs in place: the run saves the steps into
- * its file and runs that file with the key file beside it, as `alcove
- * exchange` does in the working folder, with the connection the file names.
+ * An opened configuration runs in place: the run saves the steps into its
+ * file and runs that file with the key file beside it, as `alcove exchange`
+ * does in the working folder, with the connection the file names.
  */
-
-/** A conducted channel this console can be left with nothing to run over: a
- * shared folder needs its own mount, while SFTP is always offered, since
- * the operator authors its connection in the console. */
-type UnofferedChannel = Extract<JobChannel, "filedrop">;
 
 /** What the load control shows. */
 export type MountedConfigurationState =
@@ -71,12 +64,10 @@ export type MountedConfigurationState =
   | { status: "unavailable" }
   /** The configuration is open, and these are the notices beside it.
    * `channel` is the channel the file states, the only one the review step
-   * offers while it is open. `transportUnavailable` is that channel where this
-   * console has nothing to run it over, so the transport stays where the
-   * review step had it; `notApplied` names the settings the operator's own input file could
+   * offers while it is open. `notApplied` names the settings the operator's own input file could
    * not supply and `notCovered` the settings whose own column set does not
    * reach every column that file has, both settled once the held terms reach
-   * it. `runsInPlace` is a webrtc or sftp file the console runs in place
+   * it. `runsInPlace` is a file the console runs in place
    * ({@link OPENED_EXCHANGE_RUNS_IN_PLACE}), `sftpServer` the SFTP server an
    * sftp one names, `signalingServer` the
    * coordination server address a webrtc one names, `relayTurnUrls` the TURN urls
@@ -85,17 +76,12 @@ export type MountedConfigurationState =
    * edit, `relayCredentialMinted` that the run mints a credential for its own
    * `turn` entries ({@link RELAY_OWNER_ENROLLMENT_NOTICE}), and
    * `inPlaceSigningIdentity` the identity file it signs with, where it names
-   * one ({@link inPlaceSigningIdentityShown}).
-   * `signingPaths` and `folderPaths` are the paths the file states that a
-   * conversion replaces with the console's own, and `converted` is the
-   * operator's choice to convert: until then the hand-off states those paths as
-   * read, and a signed run is withheld while `signingPaths` names any
-   * ({@link unconvertedSigningWithheldReason}). `relayEnrollment` is a file
+   * one ({@link inPlaceSigningIdentityShown}). `relayEnrollment` is a file
    * naming `connection.relay_registrar` ({@link RELAY_ENROLLMENT_NOTICE}).
    * `keyFileFault` is why the `.alcove.key` beside the file would refuse its
-   * run ({@link keyFileNotice}), and `newInvitation` the operator's choice to
-   * create a new invitation from the file's settings instead
-   * ({@link withNewInvitation}). `partnerFingerprint` is the file's
+   * run ({@link keyFileNotice}). `sharedFolderHoldsWorkingFolder` is a
+   * filedrop file one of whose shared folders is or holds the working folder
+   * ({@link openedSharedFolderHoldsWorkingFolder}). `partnerFingerprint` is the file's
    * `signing.partner_fingerprint` ({@link openedPartnerFingerprint}).
    * `warnings`, `inlineCredentials` and `consoleOwnedCredentials` are the
    * credential fields {@link credentialWarningNotice},
@@ -112,12 +98,9 @@ export type MountedConfigurationState =
       consoleOwnedCredentials?: Array<string>;
       unreadableCredentials?: Array<string>;
       suppliedCredentials?: Array<string>;
-      signingPaths?: Array<string>;
-      folderPaths?: Array<string>;
-      converted?: true;
       relayEnrollment?: true;
       keyFileFault?: "absent" | "invalid" | "newer";
-      newInvitation?: true;
+      sharedFolderHoldsWorkingFolder?: true;
       runsInPlace?: true;
       sftpServer?: DisclosedSftpServer;
       signalingServer?: string;
@@ -125,7 +108,6 @@ export type MountedConfigurationState =
       allowedRelays?: Array<string>;
       relayCredentialMinted?: true;
       inPlaceSigningIdentity?: InPlaceSigningIdentity;
-      transportUnavailable?: UnofferedChannel;
       notApplied?: Array<string>;
       notCovered?: Array<string>;
       partnerFingerprint?: string;
@@ -231,6 +213,19 @@ export function openedSignalingServer(
     : undefined;
 }
 
+/** Whether a shared folder an opened filedrop configuration run in place
+ * names is or holds the working folder, as the console judged it on the
+ * open; false for any other state. */
+export function openedSharedFolderHoldsWorkingFolder(
+  state: MountedConfigurationState,
+): boolean {
+  return (
+    state.status === "opened" &&
+    state.runsInPlace === true &&
+    state.sharedFolderHoldsWorkingFolder === true
+  );
+}
+
 /** The SFTP server an opened sftp configuration run in place names, or
  * undefined for any other state. */
 export function openedSftpServer(
@@ -303,20 +298,15 @@ export const OPENED_SIGNALING_SERVER_UNREADABLE = {
     "configuration again.",
 };
 
-/** What Start says when a run of an opened sftp file finds no settings it can
- * save into the file first, which the run waits for. */
-export const OPENED_SFTP_SETTINGS_UNREADY = {
+/** What Start says when a run of an opened sftp or filedrop file finds no
+ * settings it can save into the file first, which the run waits for. */
+export const OPENED_SETTINGS_UNREADY = {
   title: "The console did not run your alcove.yaml",
   message:
     "The console could not save these steps' settings into your " +
     "alcove.yaml, which it does before each run. Open the configuration " +
     "again, then start the run.",
 };
-
-/** The label of the control that turns an opened configuration whose key
- * file is missing into a new invitation built from its settings. */
-export const CREATE_INVITATION_FROM_SETTINGS_LABEL =
-  "Create an invitation from these settings";
 
 /** The title of the notice of a `.alcove.key` a newer Alcove wrote. */
 export const NEWER_KEY_FILE_TITLE =
@@ -328,30 +318,22 @@ export const NEWER_KEY_FILE_REMEDY =
 
 /**
  * What the operator is told on opening a configuration whose `.alcove.key`
- * would refuse its run, or undefined where the key file is usable or a new
- * invitation was already chosen ({@link withNewInvitation}). Offers the two ways
- * on: put the key file back, or make a new invitation from the settings. A file
- * a newer Alcove wrote is told only to update Alcove.
+ * would refuse its run, or undefined where the key file is usable. Offers the
+ * ways on: put the key file back, run the configuration where the key file is,
+ * or start again with `alcove invite`. A file a newer Alcove wrote is told
+ * only to update Alcove.
  */
 export function keyFileNotice(
   state: MountedConfigurationState,
 ): { title: string; message: string } | undefined {
-  if (
-    state.status !== "opened" ||
-    state.keyFileFault === undefined ||
-    state.newInvitation === true
-  )
+  if (state.status !== "opened" || state.keyFileFault === undefined)
     return undefined;
   if (state.keyFileFault === "newer")
     return { title: NEWER_KEY_FILE_TITLE, message: NEWER_KEY_FILE_REMEDY };
   const choice =
-    state.runsInPlace === true
-      ? "or, if the key file is somewhere else, run the configuration with " +
-        "Alcove on the command line there. If the key file is lost, start " +
-        "again with alcove invite."
-      : `or choose ${CREATE_INVITATION_FROM_SETTINGS_LABEL}: the steps below ` +
-        "keep this configuration's terms and connection, and your partner " +
-        "accepts the new invitation to start a new exchange with you.";
+    "or, if the key file is somewhere else, run the configuration with " +
+    "Alcove on the command line there. If the key file is lost, start " +
+    "again with alcove invite.";
   if (state.keyFileFault === "absent")
     return {
       title: "Your folder has no .alcove.key for this configuration",
@@ -372,61 +354,22 @@ export function keyFileNotice(
   };
 }
 
-/** What the operator is told once they chose a new invitation from the opened
- * configuration's settings. */
-export const NEW_INVITATION_FROM_SETTINGS =
-  "This exchange creates a new invitation from your configuration's terms " +
-  "and connection. Send it to your partner: they accept it to start a new " +
-  "exchange with you.";
-
-/** The opened configuration taken as the settings of a new invitation rather
- * than an exchange to continue. Any other state, and a configuration the
- * console does not compose into a job folder, is returned unchanged: a new
- * webrtc invitation writes its own alcove.yaml, which the folder holds. */
-export function withNewInvitation(
-  state: MountedConfigurationState,
-): MountedConfigurationState {
-  if (state.status !== "opened" || state.runsInPlace === true) return state;
-  return { ...state, newInvitation: true };
-}
-
 /** Whether a run of this exchange continues the exchange the opened
- * configuration set up, under the key file beside it, rather than making a new
- * invitation. */
+ * configuration set up, under the key file beside it. */
 export function runsOpenedConfiguration(
   state: MountedConfigurationState,
 ): boolean {
-  return state.status === "opened" && state.newInvitation !== true;
+  return state.status === "opened";
 }
 
 /** The partner fingerprint a run of this exchange holds from the opened
- * configuration: the file's `signing.partner_fingerprint`, only while the run
- * is of that file. A new invitation from its settings holds none until the
- * partner's first exchange. */
+ * configuration: the file's `signing.partner_fingerprint`. */
 export function openedPartnerFingerprint(
   state: MountedConfigurationState,
 ): ReceiptsPartnerFingerprint | undefined {
-  if (
-    !runsOpenedConfiguration(state) ||
-    state.status !== "opened" ||
-    state.partnerFingerprint === undefined
-  )
+  if (state.status !== "opened" || state.partnerFingerprint === undefined)
     return undefined;
   return { fingerprint: state.partnerFingerprint, source: "configuration" };
-}
-
-/** Whether a run of this exchange saves a partner fingerprint it accepts at
- * first contact in the working folder's `alcove.yaml`. It does not for a run of
- * an opened filedrop file, which the console composes into the run's own
- * folder; every other run is of the working folder's own file. */
-export function savesFirstContactFingerprint(
-  state: MountedConfigurationState,
-): boolean {
-  return !(
-    runsOpenedConfiguration(state) &&
-    state.status === "opened" &&
-    state.runsInPlace !== true
-  );
 }
 
 /** The review step's start action for a run of the opened configuration. */
@@ -607,8 +550,7 @@ export interface EditedTermsWarning {
  * is usable, as the review step's own update is.
  *
  * Undefined where no edit reaches the partner that way: nothing is open, the
- * terms are unchanged, or the run makes a new invitation, which states the
- * edited terms itself.
+ * terms are unchanged, or the run does not continue the opened exchange.
  */
 export function editedTermsWarning(
   state: MountedConfigurationState,
@@ -624,175 +566,14 @@ export function editedTermsWarning(
     "You changed the matching terms of the configuration you opened, and " +
       "your partner still holds its terms as they were.",
   ];
-  if (state.runsInPlace === true)
-    lines.push(
-      "Starting the exchange saves these terms to alcove.yaml, and your " +
-        "partner refuses the run until they apply them. To keep the terms " +
-        "your partner holds, undo the change before you start.",
-    );
-  else
-    lines.push(
-      "This run is refused wherever the two differ. To run the terms your " +
-        "partner holds, undo the change, or close the configuration and open " +
-        "it again.",
-    );
+  lines.push(
+    "Starting the exchange saves these terms to alcove.yaml, and your " +
+      "partner refuses the run until they apply them. To keep the terms " +
+      "your partner holds, undo the change before you start.",
+  );
   if (savesAndMakesUpdate)
     lines.push(`To change them, ${SAVE_AND_MAKE_TERMS_UPDATE_STEP}`);
   return { message: lines.join(" "), savesAndMakesUpdate };
-}
-
-/** The label of the control that converts an opened configuration to the
- * console's own paths. */
-export const CONVERT_CONFIGURATION_LABEL = "Use the console's paths";
-
-/** The paths a conversion of the open configuration replaces, as the file
- * spells them: none for a state that is not an open configuration. */
-function pathsConversionReplaces(
-  state: MountedConfigurationState,
-): Array<string> {
-  if (state.status !== "opened") return [];
-  return [...(state.signingPaths ?? []), ...(state.folderPaths ?? [])];
-}
-
-/** Whether the conversion is offered: an open configuration the console
- * conducts, stating a path the conversion replaces, not converted yet, and no
- * invitation minted from it. */
-export function conversionOffered(
-  state: MountedConfigurationState,
-  sealed: boolean,
-): boolean {
-  return (
-    !sealed &&
-    state.status === "opened" &&
-    state.newInvitation !== true &&
-    state.converted !== true &&
-    pathsConversionReplaces(state).length > 0
-  );
-}
-
-/**
- * What the operator is told before converting, naming every setting the
- * conversion replaces as the file spells them, or undefined where none is
- * offered. A run uses the working folder either way; converting releases a
- * signed run and changes what the hand-off states.
- */
-export function conversionStatement(
-  state: MountedConfigurationState,
-): string | undefined {
-  if (
-    state.status !== "opened" ||
-    state.newInvitation === true ||
-    state.converted === true
-  )
-    return undefined;
-  const replaced = pathsConversionReplaces(state);
-  if (replaced.length === 0) return undefined;
-  const signs = (state.signingPaths ?? []).length > 0;
-  const folders = (state.folderPaths ?? []).length > 0;
-  const placeholders = nameList(replaced);
-  const sentences = [
-    replaced.length === 1
-      ? `Your alcove.yaml sets its own path in ${nameList(replaced)}.`
-      : `Your alcove.yaml sets its own paths in ${nameList(replaced)}.`,
-  ];
-  if (signs)
-    sentences.push(
-      "A run with a signed receipt waits until you convert, and then uses " +
-        "the console's own signing identity.",
-      "With the signed receipt off, this exchange runs unsigned, and the " +
-        "configuration for scheduled runs keeps your file's signing settings.",
-    );
-  if (folders) sentences.push("The run here uses your folder either way.");
-  sentences.push(
-    signs
-      ? "Converting also changes the configuration for scheduled runs."
-      : "Converting changes only the configuration for scheduled runs.",
-  );
-  sentences.push(
-    `That configuration then states a placeholder for ${placeholders}, ` +
-      "to set on the machine you schedule from.",
-  );
-  return sentences.join(" ");
-}
-
-/** What the operator is told once the open configuration is converted. */
-export function convertedStatement(
-  state: MountedConfigurationState,
-): string | undefined {
-  if (
-    state.status !== "opened" ||
-    state.newInvitation === true ||
-    state.converted !== true
-  )
-    return undefined;
-  const replaced = nameList(pathsConversionReplaces(state));
-  const signs = (state.signingPaths ?? []).length > 0;
-  const sentences = [
-    "Converted.",
-    signs
-      ? "The configuration for scheduled runs states the console's own " +
-        `paths in place of ${replaced}, and a run with a signed receipt ` +
-        "uses the console's signing identity."
-      : "The configuration for scheduled runs states the console's own " +
-        `paths in place of ${replaced}.`,
-  ];
-  if (signs)
-    sentences.push(
-      "With the signed receipt off, that configuration states no signing " +
-        "settings at all.",
-    );
-  sentences.push(
-    "To keep your file's own paths, close this configuration and open it " +
-      "again.",
-  );
-  return sentences.join(" ");
-}
-
-/** The open configuration converted to the console's own paths. Any other
- * state is returned unchanged. */
-export function withConversion(
-  state: MountedConfigurationState,
-): MountedConfigurationState {
-  if (state.status !== "opened" || pathsConversionReplaces(state).length === 0)
-    return state;
-  return { ...state, converted: true };
-}
-
-/**
- * Why a signed run of the open configuration is withheld, or undefined where it
- * is not: the operator chose a signed receipt, and the file names signing paths
- * of its own they have not converted. The console signs only with its own
- * identity, so the run waits for the conversion rather than replacing the
- * file's paths without a word.
- */
-export function unconvertedSigningWithheldReason(
-  state: MountedConfigurationState,
-  receiptsMode: ReceiptsSigningMode,
-): string | undefined {
-  if (
-    receiptsMode !== "certificate" ||
-    state.status !== "opened" ||
-    state.newInvitation === true ||
-    state.converted === true
-  )
-    return undefined;
-  const signingPaths = state.signingPaths ?? [];
-  if (signingPaths.length === 0) return undefined;
-  const paths = nameList(signingPaths);
-  return [
-    signingPaths.length === 1
-      ? `This configuration sets its own signing path in ${paths}, and the ` +
-        "console signs only with its own signing identity."
-      : `This configuration sets its own signing paths in ${paths}, and the ` +
-        "console signs only with its own signing identity.",
-    `Choose ${CONVERT_CONFIGURATION_LABEL} to sign with the console's ` +
-      "identity. The configuration for scheduled runs then states the " +
-      "console's paths in place of yours.",
-    "Or turn the signed receipt off. This exchange then runs unsigned, and " +
-      "the configuration for scheduled runs keeps your file's signing " +
-      "settings.",
-    "Or run the file with Alcove on the command line.",
-  ].join(" ");
 }
 
 /**
@@ -1061,18 +842,6 @@ const RECORDS_WITH_NO_CONTROL: ReadonlyArray<
   [keyof LoadedAuthoringState["records"], string]
 > = [["expectedPartnerDeduplicate", "expected_partner_deduplicate"]];
 
-/** What the operator is told about a configuration whose channel this console
- * has nothing to run it over: the review step keeps the transport it already
- * had, and the notice names what would make the file's own channel runnable
- * here. */
-const TRANSPORT_UNAVAILABLE_NOTICE: Record<UnofferedChannel, string> = {
-  filedrop:
-    "This configuration runs over a shared folder, and this console has " +
-    "none mounted. Mount one and set JOB_RENDEZVOUS_DIR to run it here. To " +
-    `exchange over another channel, choose ${CLOSE_CONFIGURATION_LABEL} ` +
-    "and set up a new exchange.",
-};
-
 /** A list of setting names as a sentence fragment, in the file's own spelling. */
 function nameList(fields: ReadonlyArray<string>): string {
   return fields.join(", ");
@@ -1271,9 +1040,9 @@ export function mountedConfigurationOfferable(
 
 /** What an opened configuration puts beside the control, in two groups. */
 export interface MountedConfigurationNotices {
-  /** What the operator acts on: a channel this console has nothing to run
-   * over, a credential naming a file the console wrote, one kept in the
-   * working folder or written in alcove.yaml, and the relay enrollment step. */
+  /** What the operator acts on: a credential naming a file the console
+   * wrote, one kept in the working folder or written in alcove.yaml, a relay
+   * url the open left out, and the relay enrollment step. */
   warnings: Array<string>;
   /** What the steps below keep or hold back from the file: settings with no
    * control, settings the input cannot supply, and columns the file omits. */
@@ -1292,9 +1061,6 @@ export function mountedConfigurationNotices(
     notices.filter((notice): notice is string => notice !== undefined);
   return {
     warnings: present([
-      state.transportUnavailable === undefined
-        ? undefined
-        : TRANSPORT_UNAVAILABLE_NOTICE[state.transportUnavailable],
       consoleOwnedCredentialNotice(state.consoleOwnedCredentials ?? []),
       credentialWarningNotice(state.warnings),
       inlineCredentialNotice(state.inlineCredentials ?? []),
@@ -1310,18 +1076,6 @@ export function mountedConfigurationNotices(
       columnsNotCoveredNotice(state.notCovered ?? []),
     ]),
   };
-}
-
-/** The opened state with the channel this console cannot run named on it, so
- * the notice stands beside the control that opened the configuration. Any other
- * state is returned unchanged: a load that does not proceed selects no
- * transport and so withholds none. */
-export function withUnavailableTransport(
-  state: MountedConfigurationState,
-  channel: UnofferedChannel,
-): MountedConfigurationState {
-  if (state.status !== "opened") return state;
-  return { ...state, transportUnavailable: channel };
 }
 
 /** The opened state with the settings the operator's input file could not
@@ -1392,14 +1146,6 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
           answer.suppliedCredentials.length > 0
             ? { suppliedCredentials: answer.suppliedCredentials }
             : {}),
-          ...(answer.signingPathSettings !== undefined &&
-          answer.signingPathSettings.length > 0
-            ? { signingPaths: answer.signingPathSettings }
-            : {}),
-          ...(answer.folderPathSettings !== undefined &&
-          answer.folderPathSettings.length > 0
-            ? { folderPaths: answer.folderPathSettings }
-            : {}),
           ...(answer.relayRegistrarNamed === true
             ? { relayEnrollment: true as const }
             : {}),
@@ -1407,6 +1153,9 @@ export function mountedConfigurationRead(answer: MountedConfigurationAnswer): {
             ? { keyFileFault: answer.keyFileFault }
             : {}),
           ...(inPlace ? { runsInPlace: true as const } : {}),
+          ...(inPlace && answer.sharedFolderHoldsWorkingFolder === true
+            ? { sharedFolderHoldsWorkingFolder: true as const }
+            : {}),
           ...(inPlace && answer.document.server !== undefined
             ? { sftpServer: answer.document.server }
             : {}),

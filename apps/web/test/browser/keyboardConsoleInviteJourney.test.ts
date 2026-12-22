@@ -165,7 +165,6 @@ const HANDOFF = {
   keyFileBesideConfiguration: false,
   credentialPasted: false,
   usedSigningIdentity: false,
-  pathsAsRead: { credential: false, sharedDirectory: false, signing: false },
   bindPaths: [],
   template: {
     kind: "config",
@@ -211,8 +210,8 @@ const TERMS_APPLY_OUTCOMES: ReadonlyArray<{
   },
   {
     outcome: "refused",
-    answer: { body: { status: "run-terms-differ" } },
-    shown: termsApplyOutcomeMessage("run-terms-differ", {
+    answer: { body: { status: "refused" } },
+    shown: termsApplyOutcomeMessage("refused", {
       jobId: CREATED_JOB_ID,
     }).message,
   },

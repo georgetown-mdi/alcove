@@ -19,6 +19,7 @@ import {
   JOB_FILE_NAMES,
   PREVIOUS_CONFIGURATION_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
+  TERMS_PROPOSAL_FILE_NAME,
 } from "@jobContract/intentSchemas";
 import { SIGNING_CERTIFICATE_FILE_NAME } from "./signingIdentity";
 import { isPathWithin } from "./pathContainment";
@@ -36,11 +37,14 @@ const CONSOLE_WRITTEN_FILES: Readonly<Record<string, string>> = {
   [SIGNING_CERTIFICATE_FILE_NAME]: "your signing certificate",
   [SIGNING_IDENTITY_FILE_NAME]:
     "your signing identity, which holds the private key that signs your receipts",
+  [TERMS_PROPOSAL_FILE_NAME]:
+    "alcove.proposed-terms, your partner's proposed terms change, which a run left beside alcove.yaml",
 };
 
 /** The names of the console's own files in the working folder: the
- * configuration, the copy of it earlier console builds kept, and the signing
- * identity and its exported certificate. */
+ * configuration, the copy of it earlier console builds kept, the signing
+ * identity and its exported certificate, and the terms proposal a refused run
+ * left beside the configuration. */
 export const CONSOLE_WRITTEN_NAMES: ReadonlySet<string> = new Set(
   Object.keys(CONSOLE_WRITTEN_FILES),
 );

@@ -101,8 +101,6 @@ export const OPENED_SFTP_CONFIGURATION = {
   },
   carriedThrough: [],
   warnings: [],
-  signingPathSettings: [],
-  folderPathSettings: [],
 };
 
 /** The id the console gives a job the browser creates. */

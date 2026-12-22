@@ -171,10 +171,10 @@ Every reader refuses a value holding a part that is still not a valid url, and a
 
 ## Writing a configuration back
 
-A tool that reads an `alcove.yaml` and writes one -- the console opening the
-configuration in its mounted folder, editing it, and handing back the file a
-scheduled command-line run loads (`apps/web/src/jobs/handoff.ts`) -- writes it
-through `serializeExchangeDocument`, the same function `saveConfig` calls. What
+A tool that writes an `alcove.yaml` from settings it holds -- the console
+handing off an exchange authored in it as the file a scheduled command-line
+run loads (`apps/web/src/jobs/handoff.ts`) -- writes it through
+`serializeExchangeDocument`, the same function `saveConfig` calls. What
 that promises, and what it does not, is bounded:
 
 - **Byte-stable: a parse result's key order and the guidance comments.** The
@@ -190,15 +190,6 @@ that promises, and what it does not, is bounded:
   properties of the file rather than of the document, and a read-and-write
   cycle states the document. The promise is a file byte-compatible with what
   Alcove writes for those settings, not with an arbitrary hand-authored file.
-- **A CLI-written file is not itself in that order.** `alcove invite` and
-  `alcove accept` hand `saveConfig` a spec they assembled rather than one the
-  schema parsed, so reading one of their files and writing it back states every
-  setting at the same value with keys reordered inside a block. Measured against
-  the built CLI in `apps/web/test/interop/consoleExportParity.test.ts`.
-- **A default a writing surface states is written.** The console's
-  connection-tuning card states a value for every setting it offers, so a run
-  composed from a file that left one unset writes it explicitly, at the value it
-  already had.
 - **An in-place edit does not go through this writer.** `alcove config set`,
   like the other commands that edit an existing `alcove.yaml` in place
   (recording a pin, applying a terms update), changes the parsed document

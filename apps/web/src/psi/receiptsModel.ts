@@ -278,23 +278,13 @@ function draftMaxAgeDays(draft: ReceiptsDraft): number | undefined {
  * fingerprint and where it comes from, or the first-contact state plainly
  * where it holds none. Shown under certificate mode only, where a partner
  * fingerprint decides anything. The value is escaped for display like every
- * value the card shows from a file or an invitation. Where the run does not
- * save a fingerprint it accepts at first contact (`savesFirstContact` false),
- * a first contact says so and names how to keep it.
+ * value the card shows from a file or an invitation.
  */
 export function partnerFingerprintStatement(
   draft: ReceiptsDraft,
   partner: ReceiptsPartnerFingerprint | undefined,
-  savesFirstContact = true,
 ): string | undefined {
   if (draft.mode !== "certificate") return undefined;
-  if (partner === undefined && !savesFirstContact)
-    return (
-      "None. This exchange accepts any signing certificate from your " +
-      "partner and shows you its fingerprint. It does not save the " +
-      "fingerprint. To accept only that certificate next time, add the " +
-      "fingerprint to alcove.yaml as signing.partner_fingerprint."
-    );
   if (partner === undefined)
     return (
       "None yet. The first exchange accepts the signing certificate your " +
@@ -1009,8 +999,8 @@ interface ReceiptsAdvisory {
  * block: every one is a legitimate run the command line accepts too.
  * Grouped by severity; the order here is the order within a group.
  *
- * `rendezvous` is the console's own rendezvous report, deciding the one advisory
- * about the DEPLOYMENT rather than the draft. A report that positively says the
+ * `consoleRendezvous` is the console's own rendezvous report, deciding the one
+ * advisory about the DEPLOYMENT rather than the draft. A report that positively says the
  * rendezvous has a mount of its own -- the recommended layout, where the key is
  * not in a folder anyone syncs -- raises neither: a warning on the layout with no
  * hazard live is what leaves an operator unable to tell the two states apart. A
@@ -1025,14 +1015,22 @@ interface ReceiptsAdvisory {
  * default path is raised as a warning of its own on the same layouts the
  * shared-mount warnings cover ({@link IDENTITY_DEFAULT_PATH_LEFTOVER_CAVEAT}).
  *
+ * `sharedFoldersFromFile` marks a run of an opened configuration over the
+ * shared folders its own file names, which the console's report does not
+ * describe and the browser is not shown: the run raises no shared-mount
+ * warning, the start refusing a key in those folders, and a picked location
+ * is advised as on a layout the report leaves unread.
+ *
  * A draft the run itself would refuse belongs in {@link receiptsProblems},
  * not here.
  */
 export function receiptsAdvisories(
   draft: ReceiptsDraft,
-  rendezvous: JobRendezvousConfig | undefined,
+  consoleRendezvous: JobRendezvousConfig | undefined,
+  sharedFoldersFromFile = false,
 ): Array<ReceiptsAdvisory> {
   if (draft.mode !== "certificate") return [];
+  const rendezvous = sharedFoldersFromFile ? undefined : consoleRendezvous;
   const separatelyMounted =
     rendezvous?.configured === true && rendezvous.sharesDataRoot === false;
   // A picked location takes the key this run loads out of the mounted working
@@ -1067,7 +1065,7 @@ export function receiptsAdvisories(
     rendezvous.sharesDataRoot === true &&
     rendezvous.sharesDataRootUncertain === false;
   return [
-    ...(separatelyMounted
+    ...(separatelyMounted || sharedFoldersFromFile
       ? []
       : [
           {
@@ -1095,7 +1093,6 @@ export function receiptsAdvisories(
 export function receiptsSummary(
   draft: ReceiptsDraft,
   partner: ReceiptsPartnerFingerprint | undefined,
-  savesFirstContact = true,
 ): string {
   const fields = receiptsIntentFields(draft);
   const days = fields.tokenMaxAgeDays;
@@ -1103,11 +1100,7 @@ export function receiptsSummary(
     days === undefined
       ? ""
       : `; shared secret expires after ${dayCount(days)} of inactivity`;
-  const record = receiptsRecordSummary(
-    fields,
-    partner !== undefined,
-    savesFirstContact,
-  );
+  const record = receiptsRecordSummary(fields, partner !== undefined);
   return `${record}${maxAge}`;
 }
 
@@ -1120,14 +1113,13 @@ function dayCount(days: number): string {
 function receiptsRecordSummary(
   fields: ReceiptsIntentFields,
   partnerKnown: boolean,
-  savesFirstContact: boolean,
 ): string {
   const signed = fields.signing !== undefined;
   const noted = fields.retentionDisposition !== undefined;
-  const unsaved = ", partner fingerprint not saved";
-  const saved = ", partner fingerprint set at first exchange";
   const firstContact =
-    signed && !partnerKnown ? (savesFirstContact ? saved : unsaved) : "";
+    signed && !partnerKnown
+      ? ", partner fingerprint set at first exchange"
+      : "";
   if (signed && noted) return `Signed receipt, retention note${firstContact}`;
   if (signed) return `Signed receipt${firstContact}`;
   if (noted) return "Retention note";

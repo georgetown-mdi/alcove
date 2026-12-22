@@ -14,8 +14,6 @@ import {
   JobSftpCredentialConsoleOwnedError,
   JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
-  MountedSigningPathsUnconvertedError,
-  OpenedConfigurationChannelError,
   OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
   SignalingServerChangedError,
@@ -118,12 +116,6 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       reason("mounted-key-file-newer"),
     ],
     [
-      "signing paths unconverted",
-      new MountedSigningPathsUnconvertedError(),
-      400,
-      reason("mounted-signing-paths-unconverted"),
-    ],
-    [
       "held credential for another server",
       new HeldCredentialServerChangedError({
         host: "sftp.elsewhere.example",
@@ -151,12 +143,6 @@ describe("POST /api/jobs maps each create error to its answer", () => {
       new OpenedConfigurationNotRunnableError(),
       400,
       reason("opened-configuration-not-runnable"),
-    ],
-    [
-      "opened configuration on another channel",
-      new OpenedConfigurationChannelError(),
-      400,
-      reason("opened-configuration-channel"),
     ],
     [
       "working folder files present",

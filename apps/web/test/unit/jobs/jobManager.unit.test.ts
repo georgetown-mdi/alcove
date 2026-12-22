@@ -27,16 +27,13 @@ import {
   JobRendezvousRetainRequiredError,
   JobRendezvousUnavailableError,
   JobSigningIdentityExposedError,
-  MountedSigningPathsUnconvertedError,
-  OpenedConfigurationChannelError,
+  MountedSigningIdentityMismatchError,
   OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
 } from "@jobs/jobManager";
 import {
   HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
   HANDOFF_OUTBOUND_DIRECTORY_PLACEHOLDER,
-  HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
-  HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
 } from "@jobs/handoff";
 import {
   JobApiRequestError,
@@ -47,12 +44,16 @@ import {
   MountedKeyFileRefusedError,
 } from "@jobs/mountedKeyFile";
 import {
+  PREVIOUS_CONFIGURATION_FILE_NAME,
+  SIGNING_IDENTITY_FILE_NAME,
+  TERMS_PROPOSAL_FILE_NAME,
+} from "@jobContract/intentSchemas";
+import {
   SFTP_URL_DIRECTORY_REFUSAL,
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
 } from "@jobContract/jobCreateRefusal";
 import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
-import { SIGNING_IDENTITY_FILE_NAME } from "@jobContract/intentSchemas";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { failureFor } from "@exchange/useInviterExchange";
 import { runArtifactNames } from "@jobContract/runArtifactNames";
@@ -77,7 +78,6 @@ import {
   validZeroSetupSftpIntent,
 } from "../../utils/jobFixtures";
 
-import type * as workdirModule from "@jobs/workdir";
 import type { BufferedEvent, JobRecord } from "@jobs/jobManager";
 import type { CliDriverHandlers, CliRunDiagnostics } from "@jobs/cliDriver";
 import type {
@@ -1139,6 +1139,34 @@ describe("mounted work input read in place at create", () => {
       manager.createJob(validInputFileIntent()),
     ).rejects.toBeInstanceOf(JobInputNotFoundError);
   });
+
+  test.each([TERMS_PROPOSAL_FILE_NAME, PREVIOUS_CONFIGURATION_FILE_NAME])(
+    "a console-written %s is refused as the input and starts no child",
+    async (consoleWrittenName) => {
+      const { dir, ref } = writeInputDir("console-written");
+      fs.writeFileSync(
+        path.join(dir, consoleWrittenName),
+        "ssn,last_name,date_of_birth\n111223333,smith,1990-01-01\n",
+      );
+      const spawned: Array<string> = [];
+      const spy = vi
+        .spyOn(cliDriver, "spawnExchangeJob")
+        .mockImplementation((args) => {
+          spawned.push(args.inputPath);
+          return { signal: () => true, isRunning: () => true };
+        });
+      const manager = makeManager({ jobInputDir: dir });
+
+      await expect(
+        manager.createJob(validInputFileIntent({ name: consoleWrittenName })),
+      ).rejects.toBeInstanceOf(JobInputNotFoundError);
+      expect(spawned).toEqual([]);
+
+      await manager.createJob(validInputFileIntent(ref));
+      expect(spawned).toEqual([path.join(dir, ref.name)]);
+      spy.mockRestore();
+    },
+  );
 });
 
 describe("sftp server resolution", () => {
@@ -2779,11 +2807,6 @@ describe("the mounted configuration as the hand-off's merge base", () => {
     return handoff.template.kind === "config" ? handoff.template.yaml : "";
   }
 
-  function handoffTemplateOf(manager: JobManager, id: string): string {
-    const handoff = manager.getJobHandoff(id)!;
-    return handoff.template.kind === "config" ? handoff.template.yaml : "";
-  }
-
   test("an exchange authored here keeps nothing from the mounted file", async () => {
     const { manager } = managerOverMountedConfiguration();
     manager.openMountedConfiguration();
@@ -2792,33 +2815,21 @@ describe("the mounted configuration as the hand-off's merge base", () => {
     );
   });
 
-  test("an exchange composed from the opened file keeps the folder it names", async () => {
+  // A run of the opened file runs it in place, so its hand-off is the working
+  // folder it ran, whatever the file held at the open.
+  test("a run of the opened file hands off the working folder it ran", async () => {
     const { manager } = managerOverMountedConfiguration();
     manager.openMountedConfiguration();
-    expect(await handoffTemplate(manager, openedIntent())).toContain(
-      "/srv/exchange",
-    );
+    const id = await manager.createJob(openedIntent());
+    expect(manager.getJobHandoff(id)!.template.kind).toBe("workingFolder");
   });
 
-  test("the hand-off states the max-age policy the run composed", async () => {
-    const { manager } = managerOverMountedConfiguration();
-    manager.openMountedConfiguration();
-    expect(
-      await handoffTemplate(manager, { ...openedIntent(), tokenMaxAgeDays: 7 }),
-    ).toContain("token_max_age_days: 7");
-  });
-
-  test("a max-age policy turned off for the run is off in its hand-off", async () => {
-    const { manager } = managerOverMountedConfiguration();
-    manager.openMountedConfiguration();
-    expect(await handoffTemplate(manager, openedIntent())).not.toContain(
-      "authentication",
-    );
-  });
-
-  test("a file changed after the open is reported, and the opened one exported", async () => {
+  test.each([
+    ["changed after the open", true],
+    ["never opened here", false],
+  ])("a file %s runs as it stands", async (_label, openFirst) => {
     const { manager, root } = managerOverMountedConfiguration();
-    manager.openMountedConfiguration();
+    if (openFirst) manager.openMountedConfiguration();
     const configPath = path.join(root, "alcove.yaml");
     fs.writeFileSync(
       configPath,
@@ -2827,69 +2838,7 @@ describe("the mounted configuration as the hand-off's merge base", () => {
         .replace("/srv/exchange", "/srv/changed"),
     );
     const id = await manager.createJob(openedIntent());
-    const handoff = manager.getJobHandoff(id)!;
-    expect(
-      handoff.template.kind === "config" ? handoff.template.yaml : "",
-    ).toContain("/srv/exchange");
-    const warnings = manager
-      .getJob(id)!
-      .events.map((entry) => entry.event)
-      .filter((event) => event.source === "relayOpenedConfigurationChanged");
-    expect(warnings).toHaveLength(1);
-    expect(String(warnings[0].message)).toContain(
-      "The alcove.yaml in your working folder changed after you opened it.",
-    );
-  });
-
-  test("an open landing while the run writes its documents leaves the run's merge base alone", async () => {
-    const { manager, root } = managerOverMountedConfiguration();
-    manager.openMountedConfiguration();
-    const configPath = path.join(root, "alcove.yaml");
-    const actual = await vi.importActual<typeof workdirModule>("@jobs/workdir");
-    vi.mocked(writeJobFile).mockImplementationOnce(async (...args) => {
-      fs.writeFileSync(
-        configPath,
-        fs
-          .readFileSync(configPath, "utf8")
-          .replace("/srv/exchange", "/srv/changed"),
-      );
-      manager.openMountedConfiguration();
-      return actual.writeJobFile(...args);
-    });
-    const id = await manager.createJob(openedIntent());
-    expect(vi.mocked(writeJobFile)).toHaveBeenCalled();
-    const yaml = handoffTemplateOf(manager, id);
-    expect(yaml).toContain("/srv/exchange");
-    expect(yaml).not.toContain("/srv/changed");
-  });
-
-  test("an unchanged file raises no notice", async () => {
-    const { manager } = managerOverMountedConfiguration();
-    manager.openMountedConfiguration();
-    const id = await manager.createJob(openedIntent());
-    expect(
-      manager
-        .getJob(id)!
-        .events.some(
-          (entry) => entry.event.source === "relayOpenedConfigurationChanged",
-        ),
-    ).toBe(false);
-  });
-
-  test("a run of a configuration never opened here says so and exports only what it composed", async () => {
-    const { manager } = managerOverMountedConfiguration();
-    const id = await manager.createJob(openedIntent());
-    const handoff = manager.getJobHandoff(id)!;
-    expect(
-      handoff.template.kind === "config" ? handoff.template.yaml : "",
-    ).not.toContain("/srv/exchange");
-    expect(
-      manager
-        .getJob(id)!
-        .events.some(
-          (entry) => entry.event.source === "relayOpenedConfigurationChanged",
-        ),
-    ).toBe(true);
+    expect(manager.getJobHandoff(id)!.template.kind).toBe("workingFolder");
   });
 });
 
@@ -2934,51 +2883,24 @@ describe("an opened configuration's own signing paths", () => {
     return manager;
   }
 
-  function signedOpenedIntent(converted: boolean): JobFiledropExchangeIntent {
-    return {
-      ...openedIntent(),
-      signing: { mode: "certificate" },
-      ...(converted ? { mountedConfigurationConverted: true } : {}),
-    };
+  function signedOpenedIntent(): JobFiledropExchangeIntent {
+    return { ...openedIntent(), signing: { mode: "certificate" } };
   }
 
-  function handoffYaml(manager: JobManager, id: string): string {
-    const handoff = manager.getJobHandoff(id)!;
-    return handoff.template.kind === "config" ? handoff.template.yaml : "";
-  }
-
-  test("a signed run of it unconverted is refused before anything is written", async () => {
+  // The run is of the file in place, which signs with the identity it names.
+  test("a signed run of it is refused before anything is written", async () => {
     const manager = managerOverSignedConfiguration("certificate");
     const refusal = await manager
-      .createJob(signedOpenedIntent(false))
+      .createJob(signedOpenedIntent())
       .catch((error: unknown) => error);
-    expect(refusal).toBeInstanceOf(MountedSigningPathsUnconvertedError);
+    expect(refusal).toBeInstanceOf(MountedSigningIdentityMismatchError);
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
-  test("a signed run of it converted runs, and its hand-off states the console's paths", async () => {
-    const manager = managerOverSignedConfiguration("certificate");
-    const id = await manager.createJob(signedOpenedIntent(true));
-    const yaml = handoffYaml(manager, id);
-    expect(yaml).toContain(HANDOFF_SIGNING_IDENTITY_PLACEHOLDER);
-    expect(yaml).toContain(HANDOFF_SHARED_DIRECTORY_PLACEHOLDER);
-    expect(yaml).not.toContain(OPERATOR_IDENTITY);
-    expect(yaml).not.toContain(OPERATOR_FOLDER);
-  });
-
-  test("an unsigned run of it unconverted has a hand-off stating every path it read", async () => {
+  test("an unsigned run of it runs in place, its hand-off the working folder", async () => {
     const manager = managerOverSignedConfiguration("none");
     const id = await manager.createJob(openedIntent());
-    const yaml = handoffYaml(manager, id);
-    expect(yaml).toContain(`identity_file: ${OPERATOR_IDENTITY}`);
-    expect(yaml).toContain(`path: ${OPERATOR_FOLDER}`);
-  });
-
-  test("the load names the paths a conversion replaces", () => {
-    const manager = managerOverSignedConfiguration("certificate");
-    const response = manager.openMountedConfiguration();
-    expect(response.signingPathSettings).toEqual(["signing.identity_file"]);
-    expect(response.folderPathSettings).toEqual(["connection.path"]);
+    expect(manager.getJobHandoff(id)!.template.kind).toBe("workingFolder");
   });
 });
 
@@ -3102,8 +3024,8 @@ describe("the key file beside the opened configuration", () => {
   });
 
   test("a signed run of an opened configuration holds the partner pin that file states", async () => {
-    // The browser sends no partner pin, so the file's own is the one the run
-    // composed into its folder checks the partner against.
+    // The browser sends no partner pin; the run loads the file itself, whose
+    // pin it checks the partner against.
     const root = tempDataRoot("opened-pin");
     roots.push(root);
     fs.mkdirSync(root, { recursive: true });
@@ -3129,15 +3051,15 @@ describe("the key file beside the opened configuration", () => {
       signing: { mode: "certificate" },
     });
     expect(spawned).toHaveLength(1);
-    const composed = fs.readFileSync(spawned[0].configPath, "utf8");
-    expect(composed).toContain(`partner_fingerprint: ${PARTNER_FINGERPRINT}`);
-    expect(manager.getJob(id)?.partnerFingerprintPinnedAtCreation).toBe(true);
+    expect(spawned[0].configPath).toBe(path.join(root, "alcove.yaml"));
+    expect(fs.readFileSync(spawned[0].configPath, "utf8")).toContain(
+      `partner_fingerprint: ${PARTNER_FINGERPRINT}`,
+    );
+    expect(manager.getJob(id)?.runsInWorkingFolder).toBe(true);
   });
 
-  // The run composes the intent's channel into its own folder and runs it
-  // under the key file of the exchange the opened file set up over its own
-  // channel, so a run over another channel would wait for a partner who is
-  // not there.
+  // A filedrop run of an opened file runs that file in place, which only a
+  // filedrop configuration permits.
   test.each([
     [
       "sftp",
@@ -3164,7 +3086,7 @@ describe("the key file beside the opened configuration", () => {
       const { manager, spawned } = capturingManager(root);
       manager.openMountedConfiguration();
       await expect(manager.createJob(openedIntent())).rejects.toThrow(
-        OpenedConfigurationChannelError,
+        OpenedConfigurationNotRunnableError,
       );
       expect(spawned).toHaveLength(0);
       expect(manager.occupiedSlotId()).toBeNull();
@@ -3229,26 +3151,6 @@ describe("the key file beside the opened configuration", () => {
       ]);
     },
   );
-
-  test("the configuration the run loads states its max-age policy", async () => {
-    // The run's CLI holds the key file beside the configuration to this
-    // policy as a command-line run does: it stamps the rotated secret's expiry
-    // from it, and a later run past that expiry is refused.
-    const root = mountWith(
-      JSON.stringify({ sharedSecret: MOUNTED_SHARED_SECRET }),
-    );
-    const { manager, spawned } = capturingManager(root);
-    manager.openMountedConfiguration();
-    await manager.createJob({ ...openedIntent(), tokenMaxAgeDays: 30 });
-    expect(spawned[0].keyPath).toBe(path.join(root, ".alcove.key"));
-    const composed = parseExchangeSpec(
-      parseSensitiveYaml(
-        fs.readFileSync(spawned[0].configPath, "utf8"),
-        "composed configuration",
-      ),
-    );
-    expect(composed.authentication).toEqual({ tokenMaxAgeDays: 30 });
-  });
 
   test("a key file stating its version, an expiry, and a rotation in flight is one the run accepts", async () => {
     // The CLI's reader takes an ISO expiry and rotation-in-flight instant, so

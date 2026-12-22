@@ -164,14 +164,13 @@ import { consoleAcquiredCsv } from "@console/consoleAcquiredCsv";
 import {
   CONFIGURATION_SAVE_BUSY,
   CONFIGURATION_SAVE_UNAVAILABLE,
-  OPENED_SFTP_SETTINGS_UNREADY,
+  OPENED_SETTINGS_UNREADY,
   OPENED_SIGNALING_SERVER_UNREADABLE,
   REOPEN_CONFIGURATION_LABEL,
   configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
   connectionSettingsHeldNotice,
-  conversionStatement,
   editedTermsWarning,
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
@@ -180,14 +179,13 @@ import {
   openedPartnerFingerprint,
   openedRelayTurnUrls,
   openedSftpServer,
+  openedSharedFolderHoldsWorkingFolder,
   openedSignalingServer,
   openedUnreadableCredentials,
   openedWebrtcEndpoint,
   opensInPlace,
   runWithheldReason,
   runsOpenedConfiguration,
-  savesFirstContactFingerprint,
-  unconvertedSigningWithheldReason,
   unsuppliedCredentialWithheldReason,
 } from "@console/mountedConfiguration";
 import {
@@ -749,8 +747,8 @@ export function InviterScreen() {
   // The hand-back the steps hold now, where the opened configuration is a
   // webrtc one, which the console saves before it runs it in place, or saves
   // back where its run is withheld: what a save sends, and what a written
-  // save is compared against to say whether it still holds. An sftp one is
-  // saved through its own settings instead.
+  // save is compared against to say whether it still holds. An sftp or
+  // filedrop one is saved through its own settings instead.
   const saveBackOffered = runWithheldReason(mountedConfiguration) !== undefined;
   const openedRunsInPlace = opensInPlace(mountedConfiguration);
   const handsBackInPlace =
@@ -829,12 +827,6 @@ export function InviterScreen() {
       return undefined;
     dispatch(savedTerms);
     return savedTerms.baseline;
-  }
-
-  // Convert the open configuration to the console's own paths: the run's
-  // signing identity and receipt and the hand-off's placeholders.
-  function convertMountedConfiguration() {
-    dispatch({ type: "mounted-configuration-converted" });
   }
 
   // Close the open configuration: it stops being an input here, so the draft
@@ -1203,12 +1195,10 @@ export function InviterScreen() {
     await readMountedConfiguration();
   }
   // An opened sftp or filedrop configuration's own Save writes the steps' own
-  // settings into the file. Starting a run of an sftp one, which runs the
-  // file in place, saves them first, terms included where they changed; a
-  // filedrop one runs from a copy in the job's folder, so starting it saves
-  // nothing, and its changed terms are written only by the edited-terms
-  // warning's action. A save waits for terms the review step can build, which
-  // the two choices narrowed to the terms are read against.
+  // settings into the file. Starting a run of one, which runs the file in
+  // place, saves them first, terms included where they changed. A save waits
+  // for terms the review step can build, which the two choices narrowed to
+  // the terms are read against.
   const settingsTerms =
     editor === undefined ? undefined : reviewValidation(editor).terms;
   const stepsOwnChoices =
@@ -1291,16 +1281,11 @@ export function InviterScreen() {
     };
   }
   const openedConfigurationKeysShown = keysFromOpenedConfiguration(screenState);
-  // A signed console run of an opened configuration naming signing paths of
-  // its own waits for the operator to convert it to the console's; one run in
-  // place whose file signs with another identity than the card's is withheld.
+  // A signed console run in place whose file signs with another identity
+  // than the card's is withheld.
   const signingWithheld =
     chosenRunMode === "server-job"
-      ? (unconvertedSigningWithheldReason(
-          mountedConfiguration,
-          receipts.mode,
-        ) ??
-        inPlaceSigningIdentityWithheldReason(mountedConfiguration, receipts))
+      ? inPlaceSigningIdentityWithheldReason(mountedConfiguration, receipts)
       : undefined;
   // The credentials an opened sftp file names that its run cannot read,
   // which the review step asks for under the server the file names.
@@ -1310,10 +1295,6 @@ export function InviterScreen() {
     chosenRunMode === "server-job"
       ? inPlaceSigningIdentityShown(mountedConfiguration, receipts)
       : undefined;
-  const signingWithheldConversion =
-    signingWithheld === undefined
-      ? undefined
-      : conversionStatement(mountedConfiguration);
 
   // The console reads the mounted file, so a server-job run holds only a REFERENCE
   // (the opaque name), never the content.
@@ -1410,10 +1391,6 @@ export function InviterScreen() {
     signer: transport === "browser" ? browserSigner(browserSigning) : undefined,
     loadedEnforcementRecords,
     mountedConfigurationOpened: runsOpenedConfiguration(mountedConfiguration),
-    mountedConfigurationConverted:
-      runsOpenedConfiguration(mountedConfiguration) &&
-      mountedConfiguration.status === "opened" &&
-      mountedConfiguration.converted === true,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(committedHostedSftp !== undefined && {
       hostedSftp: {
@@ -2169,12 +2146,13 @@ export function InviterScreen() {
       }
       if (saved.unchanged !== true) await rereadMountedConfiguration();
     } else if (
-      transport === "sftp" &&
+      (transport === "sftp" || transport === "filedrop") &&
       continuesOpenedExchange &&
       openedRunsInPlace
     ) {
-      // An sftp one runs its file in place too, over the server the file
-      // names, so its own settings are saved into it first the same way.
+      // An sftp or filedrop one runs its file in place too, over the server
+      // or shared folders the file names, so its own settings are saved into
+      // it first the same way.
       dispatch({ type: "mint-started" });
       const written = await writeOwnSettings({ savesTerms: true });
       if (written === undefined || written.save.status !== "saved") {
@@ -2182,7 +2160,7 @@ export function InviterScreen() {
           dispatch({
             type: "mint-failed",
             alert: {
-              ...OPENED_SFTP_SETTINGS_UNREADY,
+              ...OPENED_SETTINGS_UNREADY,
               reopensConfiguration: true,
             },
           });
@@ -2788,10 +2766,6 @@ export function InviterScreen() {
             disclosure={runDisclosure}
             onOpen={() => void openMountedConfiguration()}
             onClose={closeMountedConfiguration}
-            onConvert={convertMountedConfiguration}
-            onNewInvitation={() =>
-              dispatch({ type: "mounted-configuration-new-invitation" })
-            }
           />
         )}
         {section === "file" &&
@@ -2909,6 +2883,9 @@ export function InviterScreen() {
                 onSignalingServer={setSignalingServer}
                 openedChannel={configurationChannel}
                 openedSftpServer={openedSftpServer(mountedConfiguration)}
+                openedSharedFolderHoldsWorkingFolder={openedSharedFolderHoldsWorkingFolder(
+                  mountedConfiguration,
+                )}
                 openedSignalingServer={openedSignalingServer(
                   mountedConfiguration,
                 )}
@@ -3015,14 +2992,6 @@ export function InviterScreen() {
                         termsSaveAndMake.status === "saving",
                     }
                   : {})}
-                {...(signingWithheldConversion !== undefined
-                  ? {
-                      conversion: {
-                        statement: signingWithheldConversion,
-                        onConvert: convertMountedConfiguration,
-                      },
-                    }
-                  : {})}
                 rendezvous={rendezvous}
                 {...(keptConfigurationShown !== undefined
                   ? { keptConfiguration: keptConfigurationShown }
@@ -3042,9 +3011,6 @@ export function InviterScreen() {
                 receipts={receipts}
                 inPlaceSigningIdentity={inPlaceSigningIdentity}
                 partnerFingerprint={openedPartnerFingerprint(
-                  mountedConfiguration,
-                )}
-                savesFirstContact={savesFirstContactFingerprint(
                   mountedConfiguration,
                 )}
                 onReceipts={(draft) =>
@@ -3327,7 +3293,7 @@ export function InviterScreen() {
               runsInWorkingFolder={
                 continuesOpenedExchange &&
                 openedRunsInPlace &&
-                (transport === "webrtc" || transport === "sftp")
+                transport !== "browser"
               }
               relayCheckOffered={
                 chosenRunMode === "server-job" &&

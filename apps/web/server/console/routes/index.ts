@@ -13,8 +13,6 @@ import {
   JobSftpCredentialConsoleOwnedError,
   JobSigningIdentityExposedError,
   MountedSigningIdentityMismatchError,
-  MountedSigningPathsUnconvertedError,
-  OpenedConfigurationChannelError,
   OpenedConfigurationNotRunnableError,
   SftpUnavailableError,
   SignalingServerChangedError,
@@ -29,8 +27,6 @@ import {
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
-  MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
-  OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
@@ -177,11 +173,6 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   answering(MountedKeyFileRefusedError, (error) =>
     refusalAnswer(MOUNTED_KEY_FILE_REFUSALS[error.fault]),
   ),
-  // A signed run of the opened configuration whose own signing paths the
-  // operator did not convert to the console's.
-  answering(MountedSigningPathsUnconvertedError, () =>
-    refusalAnswer(MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL),
-  ),
   // A signed run in place of a file signing with another identity than the
   // console's.
   answering(MountedSigningIdentityMismatchError, () =>
@@ -189,9 +180,6 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
   ),
   answering(OpenedConfigurationNotRunnableError, () =>
     refusalAnswer(OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL),
-  ),
-  answering(OpenedConfigurationChannelError, () =>
-    refusalAnswer(OPENED_CONFIGURATION_CHANNEL_REFUSAL),
   ),
   // A filedrop run on a console with separate inbound and outbound folders
   // that does not keep every file.

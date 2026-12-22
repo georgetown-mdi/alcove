@@ -297,11 +297,6 @@ describe("a hand-off body over its cap fails the reader safely", () => {
       keyFileBesideConfiguration: false,
       credentialPasted: false,
       usedSigningIdentity: false,
-      pathsAsRead: {
-        credential: false,
-        sharedDirectory: false,
-        signing: false,
-      },
       bindPaths: [{ path: "/srv/drop", readOnly: false }],
       template: {
         kind: "config",
@@ -421,11 +416,6 @@ describe("a well-formed body under its cap reaches the client", () => {
       keyFileBesideConfiguration: false,
       credentialPasted: false,
       usedSigningIdentity: false,
-      pathsAsRead: {
-        credential: false,
-        sharedDirectory: false,
-        signing: false,
-      },
       bindPaths: [{ path: "/srv/drop", readOnly: false }],
       template: {
         kind: "config",

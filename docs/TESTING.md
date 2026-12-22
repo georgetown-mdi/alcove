@@ -562,14 +562,6 @@ It lives in `apps/web/test/interop/` because only that workspace may import
 already drives it. The suite fails, naming the build command, when `apps/cli/dist/` is absent,
 rather than skipping and reporting a pass with no tests run.
 
-Not every file in the project is an exchange. `consoleExportParity.test.ts`
-spawns the built `alcove` only to WRITE what it compares against -- a
-configuration `alcove invite` or `alcove accept` wrote, opened in the console,
-run and handed back -- and it sits here for the reason the exchanges do: the
-comparison is against the real program's own bytes, and a unit test neither
-builds the CLI nor spawns it. What the console's hand-off composes without the
-CLI stays in the unit project.
-
 One piece of the web party is the harness's rather than the app's, because the
 app has no counterpart it could use: the file-drop directory client.
 `FileSyncConnection` lives in core but its filesystem client (`LocalFSClient`)

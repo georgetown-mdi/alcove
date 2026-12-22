@@ -139,6 +139,8 @@ const CONSOLE_TRANSPORT_ORDER: ReadonlyArray<Transport> = [
  * sftp configuration runs over the server its file names, so its card needs
  * no connection authored here, and on a console it runs here whatever
  * `sftpSaveFilePreferred` holds: that choice is about an authored connection.
+ * An opened filedrop configuration runs over the folders its file names, so
+ * its card needs no shared folder mounted here.
  */
 export function availableTransports(
   consoleBuild: boolean,
@@ -155,7 +157,9 @@ export function availableTransports(
     const disabled =
       consoleBuild &&
       (transport === "browser" ||
-        (transport === "filedrop" && !rendezvousConfigured) ||
+        (transport === "filedrop" &&
+          !rendezvousConfigured &&
+          openedChannel !== "filedrop") ||
         (openedChannel !== undefined && transport !== openedChannel));
     const runMode: TransportRunMode = selectExchangeDriver(
       transport,
@@ -307,7 +311,8 @@ function openedChannelOnlyReason(openedChannel: OpenedChannel): string {
  * SFTP in this tab unless `sftpSaveFilePreferred`, and saves a shared-folder
  * exchange for the CLI.
  * On the console (`consoleBuild`) Browser is disabled as out of scope; filedrop
- * runs here when `rendezvousConfigured`; SFTP runs here reading the file on the
+ * runs here when `rendezvousConfigured` or a filedrop configuration from the
+ * folder is open; SFTP runs here reading the file on the
  * console when `sftpConfigured`, else inviting the operator to author a
  * connection unless `sftpSaveFilePreferred`; WebRTC runs here. While a
  * configuration from the folder is open, every card but its channel's states
@@ -360,7 +365,9 @@ export function transportChooserCopy(
   const sftpRunsHere = sftpOption?.runMode === "server-job";
   const sftpRunsInBrowser = sftpOption?.runMode === "browser";
   const sftpAuthoringRequired = sftpOption?.authoringRequired === true;
-  const filedropRunsHere = consoleBuild && rendezvousConfigured;
+  const openedFiledropRunsHere = consoleBuild && openedChannel === "filedrop";
+  const filedropRunsHere =
+    consoleBuild && (rendezvousConfigured || openedFiledropRunsHere);
   const otherChannelReason =
     consoleBuild && openedChannel !== undefined
       ? openedChannelOnlyReason(openedChannel)
@@ -377,20 +384,21 @@ export function transportChooserCopy(
     filedropLabel: filedropRunsHere
       ? "Over a shared folder, run here"
       : "Over a shared folder, run by the command-line tool",
-    filedropDescription:
-      openedChannelDisables("filedrop") ??
-      (filedropRunsHere
-        ? rendezvousShape.split === true
-          ? "Runs the exchange here against the two shared folders mounted on this console: it reads your partner's files out of one and writes yours into the other. That needs retain mode, so choose to keep every exchange file in the settings below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same two folders."
-          : "Runs the exchange here against the shared folder mounted on this console. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same shared folder."
-        : consoleBuild
-          ? // The console's own reason wins where it has one: an incoherent pair
-            // reports itself unconfigured, and the generic mount-a-directory
-            // message would otherwise tell an operator who already mounted two
-            // to add a third.
-            (rendezvousShape.problem ??
-            "Unavailable: mount a shared folder and set JOB_RENDEZVOUS_DIR to it to run a shared-folder exchange here.")
-          : "Saves an exchange file the command-line tool runs against a folder both parties can reach."),
+    filedropDescription: openedFiledropRunsHere
+      ? "The exchange uses the shared folders named in the alcove.yaml you opened, as written. Your input file is read on this console, not uploaded from your browser."
+      : (openedChannelDisables("filedrop") ??
+        (filedropRunsHere
+          ? rendezvousShape.split === true
+            ? "Runs the exchange here against the two shared folders mounted on this console: it reads your partner's files out of one and writes yours into the other. That needs retain mode, so choose to keep every exchange file in the settings below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same two folders."
+            : "Runs the exchange here against the shared folder mounted on this console. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation and runs their half against the same shared folder."
+          : consoleBuild
+            ? // The console's own reason wins where it has one: an incoherent pair
+              // reports itself unconfigured, and the generic mount-a-directory
+              // message would otherwise tell an operator who already mounted two
+              // to add a third.
+              (rendezvousShape.problem ??
+              "Unavailable: mount a shared folder and set JOB_RENDEZVOUS_DIR to it to run a shared-folder exchange here.")
+            : "Saves an exchange file the command-line tool runs against a folder both parties can reach.")),
     sftpLabel: sftpRunsHere
       ? "Over SFTP, run here"
       : sftpRunsInBrowser

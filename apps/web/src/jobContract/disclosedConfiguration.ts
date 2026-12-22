@@ -31,9 +31,8 @@ export interface DisclosedSftpServer {
 }
 
 /** The `signing` settings the receipts card edits. The identity file is a
- * path, so it is not in the document: the response names the setting where the
- * file states it (`signingPathSettings` in `@jobs/configLoad`), and states the
- * path only for a file run in place ({@link InPlaceSigningIdentity}). */
+ * path, so it is not in the document: the response states the path only for a
+ * file run in place ({@link InPlaceSigningIdentity}). */
 export interface DisclosedSigning {
   mode: SigningConfig["mode"];
   partnerFingerprint?: string;

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import { parseExchangeSpec, safeParseExchangeSpec } from "@alcove/core";
+import { safeParseExchangeSpec } from "@alcove/core";
 
 import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
@@ -47,7 +47,6 @@ import {
   trackScratchDirs,
   validInputFileIntent,
   validIntent,
-  validLinkageTerms,
   validSftpIntent,
   validWebrtcIntent,
   validZeroSetupIntent,
@@ -180,48 +179,13 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     ]);
   });
 
-  test("an opened configuration's own paths are bound, a relative one is not", () => {
-    const mountedDocument = parseExchangeSpec({
-      connection: { channel: "filedrop", path: "/srv/exchange/drop" },
-      linkageTerms: validLinkageTerms(),
-      signing: { mode: "session-derived", identityFile: "/srv/keys/id.json" },
-    });
-    const handoff = buildJobHandoff(validIntent(), undefined, {
-      credentialPasted: false,
-      filedropSplit: false,
-      mountedDocument,
-    });
-    expect(handoff.bindPaths).toEqual([
-      { path: "/srv/exchange/drop", readOnly: false },
-      { path: "/srv/keys/id.json", readOnly: true },
-    ]);
-    const relative = buildJobHandoff(validIntent(), undefined, {
-      credentialPasted: false,
-      filedropSplit: false,
-      mountedDocument: {
-        ...mountedDocument,
-        signing: { mode: "session-derived", identityFile: "identity.json" },
-      },
-    });
-    expect(relative.bindPaths).toEqual([
-      { path: "/srv/exchange/drop", readOnly: false },
-    ]);
-    const rootLevel = buildJobHandoff(validIntent(), undefined, {
-      credentialPasted: false,
-      filedropSplit: false,
-      mountedDocument: {
-        ...mountedDocument,
-        connection: { channel: "filedrop", path: "/" },
-        signing: { mode: "session-derived" },
-      },
-    });
-    expect(rootLevel.bindPaths).toEqual([{ path: "/", readOnly: false }]);
+  test("a root-level bind path has no docker line but keeps the installed one", () => {
     const rootSource = {
       argv: ["alcove", "exchange", "in.csv", "out.csv"],
-      bindPaths: rootLevel.bindPaths,
+      bindPaths: [{ path: "/", readOnly: false }],
       image: "ghcr.io/georgetown-mdi/alcove:1.2.3",
     };
-    expect(unmountableBindPaths(rootLevel.bindPaths)).toEqual([
+    expect(unmountableBindPaths(rootSource.bindPaths)).toEqual([
       { path: "/", reason: "root" },
     ]);
     expect(dockerRunCommand(rootSource)).toBeUndefined();
@@ -511,11 +475,6 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
     );
     expect(handoff.mode).toBe("zeroSetup");
     expect(handoff.usedKeyFile).toBe(false);
-    expect(handoff.pathsAsRead).toEqual({
-      credential: false,
-      sharedDirectory: false,
-      signing: false,
-    });
     expect(handoff.template.kind).toBe("command");
     const argv =
       handoff.template.kind === "command" ? handoff.template.argv : [];
@@ -623,14 +582,6 @@ describe("buildJobHandoff composes a portable, secret-free template", () => {
   });
 });
 
-/** The paths-as-read record of a hand-off that states every path as a
- * placeholder. */
-const NO_PATHS_AS_READ = {
-  credential: false,
-  sharedDirectory: false,
-  signing: false,
-};
-
 describe("parseHandoff and shellJoinCommand (browser reader)", () => {
   test("a well-formed config hand-off round-trips", () => {
     const parsed = parseHandoff({
@@ -640,7 +591,6 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
       keyFileBesideConfiguration: false,
       credentialPasted: false,
       usedSigningIdentity: false,
-      pathsAsRead: NO_PATHS_AS_READ,
       bindPaths: [],
       template: {
         kind: "config",
@@ -663,7 +613,6 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
       keyFileBesideConfiguration: true,
       credentialPasted: false,
       usedSigningIdentity: false,
-      pathsAsRead: NO_PATHS_AS_READ,
       bindPaths: [],
       template: {
         kind: "workingFolder",
@@ -762,7 +711,6 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
       keyFileBesideConfiguration: true,
       credentialPasted: false,
       usedSigningIdentity: false,
-      pathsAsRead: NO_PATHS_AS_READ,
       bindPaths: [],
       template: {
         kind: "config",
@@ -791,44 +739,6 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
     ).toBeNull();
   });
 
-  test("the paths held as read round-trip, and anything else is a malformed body", () => {
-    const body = {
-      mode: "exchange",
-      channel: "sftp",
-      usedKeyFile: true,
-      keyFileBesideConfiguration: false,
-      credentialPasted: false,
-      usedSigningIdentity: false,
-      bindPaths: [],
-      template: {
-        kind: "config",
-        yaml: "connection:\n  channel: sftp\n",
-        argv: ["alcove", "exchange", "input.csv", "results.csv"],
-      },
-    };
-    const asRead = { credential: true, sharedDirectory: false, signing: true };
-    expect(parseHandoff({ ...body, pathsAsRead: asRead })?.pathsAsRead).toEqual(
-      asRead,
-    );
-    // A body missing it would have the panel call the operator's own paths
-    // placeholders, or the reverse.
-    expect(parseHandoff(body)).toBeNull();
-    expect(parseHandoff({ ...body, pathsAsRead: true })).toBeNull();
-    expect(parseHandoff({ ...body, pathsAsRead: [] })).toBeNull();
-    expect(
-      parseHandoff({
-        ...body,
-        pathsAsRead: { credential: true, sharedDirectory: false },
-      }),
-    ).toBeNull();
-    expect(
-      parseHandoff({
-        ...body,
-        pathsAsRead: { ...asRead, signing: "yes" },
-      }),
-    ).toBeNull();
-  });
-
   test("the bind paths round-trip, and anything else is a malformed body", () => {
     const body = {
       mode: "zeroSetup",
@@ -837,7 +747,6 @@ describe("parseHandoff and shellJoinCommand (browser reader)", () => {
       keyFileBesideConfiguration: false,
       credentialPasted: false,
       usedSigningIdentity: false,
-      pathsAsRead: NO_PATHS_AS_READ,
       template: {
         kind: "command",
         argv: ["alcove", "file:///srv/drop", "input.csv", "results.csv"],
@@ -1148,10 +1057,9 @@ describe("GET /api/jobs/:jobId/handoff", () => {
 });
 
 describe("handoffCaveats (the panel's before-you-schedule list)", () => {
-  /** A hand-off on `channel` whose paths are held as read per `pathsAsRead`. */
+  /** A recomposed hand-off on `channel`. */
   function handoffWith(
     channel: "sftp" | "filedrop" | "webrtc",
-    pathsAsRead: Partial<typeof NO_PATHS_AS_READ>,
     credentialPasted = false,
   ): Parameters<typeof handoffCaveats>[0] {
     return {
@@ -1161,7 +1069,6 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
       keyFileBesideConfiguration: true,
       credentialPasted,
       usedSigningIdentity: false,
-      pathsAsRead: { ...NO_PATHS_AS_READ, ...pathsAsRead },
       bindPaths: [],
       template: {
         kind: "config",
@@ -1172,35 +1079,23 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
   }
 
   test("a placeholder credential path is one to set", () => {
-    const caveats = handoffCaveats(handoffWith("sftp", {}));
+    const caveats = handoffCaveats(handoffWith("sftp"));
     expect(caveats).toContain(
       "The connection details and host-key fingerprint are filled in, but " +
         "the credential path is a placeholder - set it to the credential " +
         "file on the machine that runs the schedule.",
     );
-    expect(caveats.join(" ")).not.toContain("configuration you opened");
-  });
-
-  test("a credential path held as read is the file's own to check", () => {
-    const caveats = handoffCaveats(handoffWith("sftp", { credential: true }));
-    expect(caveats).toContain(
-      "The connection details and host-key fingerprint are filled in, and " +
-        "the credential path is the one in the configuration you opened - " +
-        "check that the file is at that path on the machine that runs the " +
-        "schedule.",
-    );
-    expect(caveats.join(" ")).not.toContain("placeholder");
   });
 
   test("a webrtc hand-off reads back and names no path to set", () => {
-    const handoff = handoffWith("webrtc", {});
+    const handoff = handoffWith("webrtc");
     expect(parseHandoff(handoff)).toEqual(handoff);
     expect(handoffCaveats(handoff)).toEqual([]);
   });
 
   test("a working-folder hand-off names the console's own credential or shared folder path to set", () => {
     const inWorkingFolder = (channel: "sftp" | "filedrop") => ({
-      ...handoffWith(channel, {}),
+      ...handoffWith(channel),
       template: {
         kind: "workingFolder" as const,
         argv: ["alcove", "exchange", "input.csv", "./"],
@@ -1220,58 +1115,23 @@ describe("handoffCaveats (the panel's before-you-schedule list)", () => {
   });
 
   test("a placeholder shared directory is one to set", () => {
-    expect(handoffCaveats(handoffWith("filedrop", {}))).toEqual([
+    expect(handoffCaveats(handoffWith("filedrop"))).toEqual([
       "The shared folder path is a placeholder. Set it to the shared " +
         "folder on the machine that runs the schedule.",
     ]);
   });
 
-  test("a shared directory held as read is the file's own to check", () => {
-    expect(
-      handoffCaveats(handoffWith("filedrop", { sharedDirectory: true })),
-    ).toEqual([
-      "The shared folder path is the one in the configuration you opened. " +
-        "Check that the shared folder is at that path on the machine that " +
-        "runs the schedule.",
-    ]);
-  });
-
-  test("signing paths held as read are named to check, and none otherwise", () => {
-    expect(
-      handoffCaveats(handoffWith("filedrop", { signing: true })),
-    ).toContain(
-      "The signing identity path is the one in the configuration you " +
-        "opened - check that signing.identity_file names the right location " +
-        "on the machine that runs the schedule.",
-    );
-    expect(handoffCaveats(handoffWith("filedrop", {})).join(" ")).not.toContain(
-      "signing",
-    );
-  });
-
   test("a pasted credential is saved to a file the credential path points at", () => {
-    expect(handoffCaveats(handoffWith("sftp", {}, true))).toContain(
+    expect(handoffCaveats(handoffWith("sftp", true))).toContain(
       "The SFTP credential you pasted into the console is not saved as a " +
         "file. Save it to a file on the scheduling machine and point the " +
         "credential path at that file.",
     );
   });
 
-  test("a pasted credential beside a path held as read is saved at that path", () => {
-    const caveats = handoffCaveats(
-      handoffWith("sftp", { credential: true }, true),
-    );
-    expect(caveats).toContain(
-      "The SFTP credential you pasted into the console is not saved as a " +
-        "file. Save it on the scheduling machine at the credential path the " +
-        "configuration names.",
-    );
-    expect(caveats.join(" ")).not.toContain("point the credential path");
-  });
-
   test("the list leads with a missing signing setting and ends on the pin", () => {
     const caveats = handoffCaveats({
-      ...handoffWith("sftp", {}),
+      ...handoffWith("sftp"),
       signingSettingsToSet: ["signing.identity_file"],
     });
     expect(caveats[0]).toBe(

@@ -12,6 +12,7 @@ import "@mantine/core/styles.css";
 import {
   IDENTITY_DEFAULT_LOCATION_LABEL,
   IDENTITY_LABEL_REQUIRED_REASON,
+  IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY,
   RECEIPTS_DEFAULT,
   RECEIPT_LOCATION_NOTICE,
   RETENTION_NOTE_NOTICE,
@@ -205,22 +206,22 @@ function ReceiptsHarness({
   inPlaceSigningIdentity,
   initialDraft = RECEIPTS_DEFAULT,
   partnerFingerprint,
-  savesFirstContact,
+  sharedFoldersFromFile = false,
 }: {
   identity: string;
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown;
   initialDraft?: ReceiptsDraft;
   partnerFingerprint?: ReceiptsPartnerFingerprint;
-  savesFirstContact?: boolean;
+  sharedFoldersFromFile?: boolean;
 }): ReactElement {
   const [draft, setDraft] = useState<ReceiptsDraft>(initialDraft);
   return createElement(ReceiptsCard, {
     draft,
     identity,
     rendezvous: SINGLE_MOUNT_RENDEZVOUS,
+    sharedFoldersFromFile,
     inPlaceSigningIdentity,
     ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
-    ...(savesFirstContact !== undefined ? { savesFirstContact } : {}),
     onChange: (next: ReceiptsDraft) => {
       latestDraft = next;
       setDraft(next);
@@ -274,7 +275,6 @@ async function renderCard(
   inPlaceSigningIdentity?: InPlaceSigningIdentityShown,
   initialDraft?: ReceiptsDraft,
   partnerFingerprint?: ReceiptsPartnerFingerprint,
-  savesFirstContact?: boolean,
 ): Promise<void> {
   app.render(
     createElement(ReceiptsHarness, {
@@ -282,7 +282,6 @@ async function renderCard(
       inPlaceSigningIdentity,
       ...(initialDraft !== undefined ? { initialDraft } : {}),
       ...(partnerFingerprint !== undefined ? { partnerFingerprint } : {}),
-      ...(savesFirstContact !== undefined ? { savesFirstContact } : {}),
     }),
   );
   // The card starts collapsed on both screens, so the test opens it the way an
@@ -750,29 +749,6 @@ describe("ReceiptsCard: your partner's fingerprint", () => {
     );
   });
 
-  test("with none and a run that does not save one, says it is not saved and how to keep it", async () => {
-    stubSigningApi();
-    await renderCard(
-      IDENTITY,
-      undefined,
-      { ...RECEIPTS_DEFAULT, mode: "certificate" },
-      undefined,
-      false,
-    );
-
-    await expect
-      .element(
-        page.getByText(
-          "None. This exchange accepts any signing certificate from your " +
-            "partner and shows you its fingerprint. It does not save the " +
-            "fingerprint. To accept only that certificate next time, add " +
-            "the fingerprint to alcove.yaml as signing.partner_fingerprint.",
-        ),
-      )
-      .toBeInTheDocument();
-    await closedSummary("Signed receipt, partner fingerprint not saved");
-  });
-
   test("with signing off, shows no partner line, even for a fingerprint the file keeps", async () => {
     stubSigningApi();
     await renderCard(IDENTITY, undefined, RECEIPTS_DEFAULT, {
@@ -818,6 +794,37 @@ describe("ReceiptsCard: the notices on where files are kept", () => {
     await expect
       .element(page.getByText(RECEIPT_LOCATION_NOTICE))
       .toBeInTheDocument();
+  });
+});
+
+describe("ReceiptsCard: the shared-mount warning", () => {
+  test("is raised for a run over the console's own shared folder", async () => {
+    stubSigningApi();
+    await renderCard();
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY))
+      .toBeInTheDocument();
+  });
+
+  test("is withheld for a run over the shared folders an opened file names", async () => {
+    stubSigningApi();
+    app.render(
+      createElement(ReceiptsHarness, {
+        identity: IDENTITY,
+        sharedFoldersFromFile: true,
+      }),
+    );
+    await openDisclosure(RECEIPTS_CARD);
+    await chooseCertificateMode();
+
+    await expect
+      .element(page.getByText(RECEIPT_LOCATION_NOTICE))
+      .toBeInTheDocument();
+    expect(
+      page.getByText(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY).query(),
+    ).toBeNull();
   });
 });
 

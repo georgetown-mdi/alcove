@@ -368,9 +368,8 @@ export const jobSigningIdentityLocationSchema: z.ZodType<JobSigningIdentityLocat
 /**
  * The receipt-signing choice a request states: the mode, plus an identity
  * location admitted only under `certificate`. No partner fingerprint is
- * representable here; the server adds the one the opened configuration
- * states ({@link ComposedJobSigningChoice}). `identity_file` is not
- * representable either; the server supplies it ({@link composedSigning}).
+ * representable here. `identity_file` is not representable either; the server
+ * supplies it ({@link composedSigning}).
  * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
  */
 export interface JobSigningChoice {
@@ -379,18 +378,17 @@ export interface JobSigningChoice {
 }
 
 /**
- * The signing choice a run is composed from: the request's, plus the
- * `signing.partner_fingerprint` and `signing.partner_predecessor` of the
- * opened configuration the run is of ({@link withOpenedPartnerPin}). An absent
- * pin is a first authenticated contact.
+ * The signing choice a composition states: the request's, plus a
+ * `signing.partner_fingerprint` and `signing.partner_predecessor`, which the
+ * configuration-load probe composes to measure the settings a composition
+ * writes. An absent pin is a first authenticated contact.
  */
 export interface ComposedJobSigningChoice extends JobSigningChoice {
   partnerFingerprint?: string;
   partnerPredecessor?: PartnerPredecessor;
 }
 
-/** An intent as the server composes its run, with the signing choice
- * {@link withOpenedPartnerPin} completes. */
+/** An intent as a composition reads it ({@link ComposedJobSigningChoice}). */
 export type ComposedJobIntent<
   TIntent extends JobCreateIntent = JobCreateIntent,
 > = TIntent & { signing?: ComposedJobSigningChoice };
@@ -411,39 +409,6 @@ const jobSigningChoiceSchema: z.ZodType<JobSigningChoice> = z
       path: ["identityLocation"],
     },
   );
-
-/**
- * The intent with the partner pin and replaced fingerprint the opened
- * configuration it runs states, for a signed run composed from that file: the
- * browser sends neither, so the file's own are the ones the run holds. Any
- * other intent is returned as is.
- */
-export function withOpenedPartnerPin<TIntent extends JobCreateIntent>(
-  intent: TIntent,
-  openedSigning: SigningConfig | undefined,
-): ComposedJobIntent<TIntent> {
-  if (
-    intent.mode === "zeroSetup" ||
-    intent.mountedConfigurationOpened !== true ||
-    intent.signing?.mode !== "certificate" ||
-    openedSigning === undefined ||
-    (openedSigning.partnerFingerprint === undefined &&
-      openedSigning.partnerPredecessor === undefined)
-  )
-    return intent;
-  return {
-    ...intent,
-    signing: {
-      ...intent.signing,
-      ...(openedSigning.partnerFingerprint !== undefined
-        ? { partnerFingerprint: openedSigning.partnerFingerprint }
-        : {}),
-      ...(openedSigning.partnerPredecessor !== undefined
-        ? { partnerPredecessor: openedSigning.partnerPredecessor }
-        : {}),
-    },
-  };
-}
 
 /**
  * The `signing` block a validated intent composes: only `certificate` composes
@@ -519,20 +484,11 @@ export interface JobExchangeIntentBase {
   /** Optional on the wire; the server-job driver's config requires it. */
   side?: JobExchangeSide;
   /**
-   * Whether this run was composed from the configuration opened off the mount:
-   * the run then reads the `.alcove.key` beside it, and the hand-off merges
-   * that document into its template (`buildJobHandoff` in `@jobs/handoff`).
-   * A webrtc or sftp run of it runs the mounted file itself
+   * Whether this run is of the configuration opened off the mount: it runs
+   * the mounted file itself with the `.alcove.key` beside it
    * ({@link runsInPlace}).
    */
   mountedConfigurationOpened?: boolean;
-  /**
-   * Whether the operator converted the opened configuration to the console's
-   * own resources; read only beside `mountedConfigurationOpened`. Unconverted,
-   * the hand-off states the document's own paths, and a certificate run of a
-   * document naming a signing path is refused (`createJob` in `@jobs/jobManager`).
-   */
-  mountedConfigurationConverted?: boolean;
   options?: JobExchangeOptions;
   eventStream?: boolean;
   diagnosticRun?: boolean;
@@ -544,8 +500,9 @@ export interface JobExchangeIntentBase {
   tokenMaxAgeDays?: number;
 }
 
-/** A filedrop exchange intent: no host or credential, and the server chooses
- * the shared folder. */
+/** A filedrop exchange intent: no host or credential. The server chooses the
+ * shared folder, except for a run of the opened configuration, which runs
+ * that file in place over the folders it names ({@link runsInPlace}). */
 export interface JobFiledropExchangeIntent extends JobExchangeIntentBase {
   channel: "filedrop";
 }
@@ -599,7 +556,6 @@ interface JobAcceptanceIntentBase extends Omit<
   | "inputFile"
   | "expectedPartnerDeduplicate"
   | "mountedConfigurationOpened"
-  | "mountedConfigurationConverted"
   | "side"
 > {
   side: "acceptor";
@@ -619,7 +575,6 @@ interface JobAcceptanceIntentBase extends Omit<
   inputCsv?: undefined;
   expectedPartnerDeduplicate?: undefined;
   mountedConfigurationOpened?: undefined;
-  mountedConfigurationConverted?: undefined;
 }
 
 /** A webrtc acceptance: the coordination server and relay are the
@@ -667,7 +622,6 @@ type InvitationRequestOf<TIntent extends JobExchangeIntentBase> = Omit<
   | "inputFile"
   | "expectedPartnerDeduplicate"
   | "mountedConfigurationOpened"
-  | "mountedConfigurationConverted"
   | "side"
 > & {
   side: "inviter";
@@ -783,10 +737,8 @@ export type JobCreateIntent = JobExchangeIntent | JobZeroSetupIntent;
 
 /**
  * The channels whose opened configuration's own settings the console saves
- * through `alcove config set` (`POST /api/jobs/config`). An opened sftp
- * configuration runs in place ({@link runsInPlace}); an opened filedrop one
- * is composed into the job's own folder
- * ({@link composesOpenedConfiguration}).
+ * through `alcove config set` (`POST /api/jobs/config`). An opened
+ * configuration on either runs in place ({@link runsInPlace}).
  */
 export type JobChannel = Extract<
   JobCreateIntent["channel"],
@@ -809,6 +761,7 @@ export function isJobChannel(channel: string): channel is JobChannel {
 const IN_PLACE_CHANNELS: ReadonlySet<string> = new Set([
   "webrtc",
   "sftp",
+  "filedrop",
 ] satisfies Array<JobCreateIntent["channel"]>);
 
 /**
@@ -817,16 +770,10 @@ const IN_PLACE_CHANNELS: ReadonlySet<string> = new Set([
  * runs there, after the console saves the operator's edits into that file.
  * An allowlist, as {@link isJobChannel} is.
  */
-export function runsInPlace(channel: string): channel is "webrtc" | "sftp" {
-  return IN_PLACE_CHANNELS.has(channel);
-}
-
-/** Whether an opened configuration on `channel` is run by composing it into
- * the job's own folder: a {@link JobChannel} that does not run in place. */
-export function composesOpenedConfiguration(
+export function runsInPlace(
   channel: string,
-): channel is "filedrop" {
-  return isJobChannel(channel) && !runsInPlace(channel);
+): channel is "webrtc" | "sftp" | "filedrop" {
+  return IN_PLACE_CHANNELS.has(channel);
 }
 
 /**
@@ -1005,7 +952,6 @@ const jobExchangeIntentCommonFields = {
   csvDelimiter: jobCsvDelimiterSchema.optional(),
   side: z.enum(["inviter", "acceptor"]).optional(),
   mountedConfigurationOpened: z.boolean().optional(),
-  mountedConfigurationConverted: z.boolean().optional(),
   eventStream: z.boolean().optional(),
   signing: jobSigningChoiceSchema.optional(),
   retentionDisposition: z
@@ -1090,7 +1036,6 @@ const ACCEPTANCE_OMITTED = {
   inputCsv: true,
   expectedPartnerDeduplicate: true,
   mountedConfigurationOpened: true,
-  mountedConfigurationConverted: true,
 } as const;
 
 /** The fields an exchange-intent arm gains as an acceptance. */
@@ -1316,7 +1261,6 @@ const INVITATION_REQUEST_OMITTED = {
   inputCsv: true,
   expectedPartnerDeduplicate: true,
   mountedConfigurationOpened: true,
-  mountedConfigurationConverted: true,
 } as const;
 
 /** The fields an exchange-intent arm gains as a mint's body. */

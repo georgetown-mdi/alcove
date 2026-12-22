@@ -1525,40 +1525,6 @@ describe("the receipts card's model", () => {
     ).toBeUndefined();
   });
 
-  test("a run that does not save a first-contact fingerprint says so, on the card and closed", () => {
-    // A run of an opened sftp or shared-folder alcove.yaml, which the console
-    // composes into the run's own folder. An acceptance, an invitation created
-    // in the console and an opened webrtc file keep the default: saved.
-    const signed = draft({
-      mode: "certificate",
-      ownFingerprint: OWN_FINGERPRINT,
-    });
-    expect(partnerFingerprintStatement(signed, undefined, false)).toBe(
-      "None. This exchange accepts any signing certificate from your " +
-        "partner and shows you its fingerprint. It does not save the " +
-        "fingerprint. To accept only that certificate next time, add the " +
-        "fingerprint to alcove.yaml as signing.partner_fingerprint.",
-    );
-    expect(receiptsSummary(signed, undefined, false)).toBe(
-      "Signed receipt, partner fingerprint not saved",
-    );
-    expect(partnerFingerprintStatement(signed, undefined, true)).toBe(
-      partnerFingerprintStatement(signed, undefined),
-    );
-    expect(receiptsSummary(signed, undefined, true)).toBe(
-      "Signed receipt, partner fingerprint set at first exchange",
-    );
-    expect(partnerFingerprintStatement(signed, FROM_CONFIGURATION, false)).toBe(
-      partnerFingerprintStatement(signed, FROM_CONFIGURATION),
-    );
-    expect(receiptsSummary(signed, FROM_CONFIGURATION, false)).toBe(
-      "Signed receipt",
-    );
-    expect(
-      partnerFingerprintStatement(draft({ mode: "none" }), undefined, false),
-    ).toBeUndefined();
-  });
-
   test("an accepted invitation's fingerprint is the one the card states, and one stating none leaves none", () => {
     expect(invitationPartnerFingerprint(PARTNER_FINGERPRINT)).toEqual(
       FROM_INVITATION,
@@ -1689,6 +1655,42 @@ describe("the receipts card's model", () => {
       { message: IDENTITY_AT_REST_NOTICE, severity: "info" },
       { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
     ]);
+  });
+
+  test("a run over the shared folders an opened file names raises no shared-mount warning", () => {
+    // The console's report describes its own mounts, not the folders the file
+    // names, which the browser is not shown; the start refuses a key in them.
+    const pinned = draft({
+      mode: "certificate",
+      ownFingerprint: OWN_FINGERPRINT,
+    });
+    for (const rendezvous of [
+      SHARED_RENDEZVOUS,
+      UNCERTAIN_SHARED_RENDEZVOUS,
+      SEPARATE_RENDEZVOUS,
+      undefined,
+    ]) {
+      expect(receiptsAdvisories(pinned, rendezvous, true)).toEqual([
+        { message: IDENTITY_AT_REST_NOTICE, severity: "info" },
+        { message: RECEIPT_LOCATION_NOTICE, severity: "info" },
+      ]);
+    }
+    expect(
+      receiptsAdvisories(pinned, SHARED_RENDEZVOUS).map(
+        (advisory) => advisory.message,
+      ),
+    ).toContain(IDENTITY_SHARED_MOUNT_REFUSAL_ADVISORY);
+  });
+
+  test("a picked location on a run over an opened file's shared folders is advised as on an unread layout", () => {
+    const located = draft({
+      mode: "certificate",
+      ownFingerprint: OWN_FINGERPRINT,
+      identityLocation: { mount: "secrets", subPath: ["identity.json"] },
+    });
+    expect(receiptsAdvisories(located, SEPARATE_RENDEZVOUS, true)).toEqual(
+      receiptsAdvisories(located, undefined),
+    );
   });
 
   test("the shared-mount advisory names the collision at the choice point", () => {

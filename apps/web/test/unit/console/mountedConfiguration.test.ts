@@ -3,15 +3,12 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
-  CLOSE_CONFIGURATION_LABEL,
   CONFIGURATION_ALREADY_SAVED,
   CONFIGURATION_LOAD_SEALED,
   CONFIGURATION_READ_UNAVAILABLE,
   CONFIGURATION_SAVED,
   CONFIGURATION_SAVE_BUSY,
   CONFIGURATION_SAVE_UNAVAILABLE,
-  CONVERT_CONFIGURATION_LABEL,
-  CREATE_INVITATION_FROM_SETTINGS_LABEL,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   MOUNTED_CONFIGURATION_UNREAD,
   NO_CONFIGURATION_IN_FOLDER,
@@ -28,9 +25,6 @@ import {
   configurationSavedLine,
   connectionSettingsHeldNotice,
   consoleOwnedCredentialNotice,
-  conversionOffered,
-  conversionStatement,
-  convertedStatement,
   credentialWarningNotice,
   editedTermsWarning,
   inPlaceSigningIdentityShown,
@@ -43,18 +37,14 @@ import {
   openedChannel,
   openedRelayTurnUrls,
   openedSftpServer,
+  openedSharedFolderHoldsWorkingFolder,
   openedSignalingServer,
   openedWebrtcEndpoint,
   opensInPlace,
   runWithheldReason,
   runsOpenedConfiguration,
-  savesFirstContactFingerprint,
   termsNotAppliedNotice,
-  unconvertedSigningWithheldReason,
-  withConversion,
-  withNewInvitation,
   withTermsNotApplied,
-  withUnavailableTransport,
 } from "@console/mountedConfiguration";
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 
@@ -158,127 +148,6 @@ describe("each answer lands the control in one state", () => {
     expect(openedChannel({ status: "absent" })).toBeUndefined();
     expect(read.loaded?.channel).toBe("sftp");
     expect(read.loaded?.sftpForm?.host).toBe("sftp.partner.example");
-  });
-});
-
-describe("an opened configuration's own paths, until converted", () => {
-  /** An opened filedrop configuration stating its signing identity and its
-   * shared folder, as the load names them. */
-  function openedWithPaths(
-    signingPathSettings: Array<string> = ["signing.identity_file"],
-  ) {
-    return mountedConfigurationRead({
-      kind: "opened",
-      document: {
-        channel: "filedrop",
-        linkageTerms: getDefaultLinkageTerms("County Health"),
-      },
-      carriedThrough: [],
-      warnings: [],
-      signingPathSettings,
-      folderPathSettings: ["connection.path"],
-    }).state;
-  }
-
-  test("the read keeps the paths the load named on the state", () => {
-    const state = openedWithPaths();
-    expect(state).toMatchObject({
-      status: "opened",
-      signingPaths: ["signing.identity_file"],
-      folderPaths: ["connection.path"],
-    });
-    if (state.status !== "opened") throw new Error("expected an open state");
-    expect(state.converted).toBeUndefined();
-  });
-
-  test("a signed run of it is withheld, naming the settings and the conversion", () => {
-    const reason = unconvertedSigningWithheldReason(
-      openedWithPaths(),
-      "certificate",
-    );
-    expect(reason).toContain(
-      "sets its own signing path in signing.identity_file",
-    );
-    expect(reason).toContain(CONVERT_CONFIGURATION_LABEL);
-    expect(reason).toContain("turn the signed receipt off");
-    expect(reason).toContain(
-      "This exchange then runs unsigned, and the configuration for " +
-        "scheduled runs keeps your file's signing settings.",
-    );
-  });
-
-  test("an unsigned run of it is not withheld", () => {
-    expect(
-      unconvertedSigningWithheldReason(openedWithPaths(), "none"),
-    ).toBeUndefined();
-  });
-
-  test("a configuration naming only its folder withholds no signed run", () => {
-    expect(
-      unconvertedSigningWithheldReason(openedWithPaths([]), "certificate"),
-    ).toBeUndefined();
-  });
-
-  test("the conversion is offered with every setting it replaces stated", () => {
-    const state = openedWithPaths();
-    expect(conversionOffered(state, false)).toBe(true);
-    expect(conversionOffered(state, true)).toBe(false);
-    const statement = conversionStatement(state);
-    expect(statement).toContain(
-      "sets its own paths in signing.identity_file, connection.path.",
-    );
-    expect(statement).toContain(
-      "A run with a signed receipt waits until you convert",
-    );
-    expect(statement).toContain(
-      "With the signed receipt off, this exchange runs unsigned",
-    );
-    expect(statement).toContain("keeps your file's signing settings");
-    expect(statement).toContain("The run here uses your folder either way.");
-    expect(statement).toContain(
-      "Converting also changes the configuration for scheduled runs.",
-    );
-    expect(statement).toContain(
-      "That configuration then states a placeholder for " +
-        "signing.identity_file, connection.path, to set on the machine you " +
-        "schedule from.",
-    );
-    expect(statement).not.toContain("receipt file");
-  });
-
-  test("converting only a folder path changes only the scheduled configuration", () => {
-    const statement = conversionStatement(openedWithPaths([]));
-    expect(statement).toContain(
-      "Your alcove.yaml sets its own path in connection.path.",
-    );
-    expect(statement).toContain("The run here uses your folder either way.");
-    expect(statement).toContain(
-      "Converting changes only the configuration for scheduled runs.",
-    );
-    expect(statement).toContain(
-      "That configuration then states a placeholder for connection.path, " +
-        "to set on the machine you schedule from.",
-    );
-    expect(statement).not.toContain("signed receipt");
-    expect(statement).not.toContain("receipt file");
-  });
-
-  test("once converted, the run is released and the statement says so", () => {
-    const state = withConversion(openedWithPaths());
-    expect(unconvertedSigningWithheldReason(state, "certificate")).toBe(
-      undefined,
-    );
-    expect(conversionOffered(state, false)).toBe(false);
-    expect(conversionStatement(state)).toBeUndefined();
-    expect(convertedStatement(state)).toContain(
-      "in place of signing.identity_file, connection.path",
-    );
-  });
-
-  test("a configuration naming no path of its own has nothing to convert", () => {
-    const state = mountedConfigurationRead(opened()).state;
-    expect(conversionOffered(state, false)).toBe(false);
-    expect(withConversion(state)).toBe(state);
   });
 });
 
@@ -711,16 +580,17 @@ describe("the notices name the settings and say what happens to them", () => {
     expect(information[0]).toContain(UNCOMPOSED_SETTING);
   });
 
-  test("a channel this console cannot run says so and what to do", () => {
+  test("a shared-folder file opens to run in place with no notice of its own", () => {
     const read = mountedConfigurationRead(opened({ channel: "filedrop" }));
-    const { warnings, information } = mountedConfigurationNotices(
-      withUnavailableTransport(read.state, "filedrop"),
-    );
-    expect(information).toEqual([]);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("shared folder");
-    expect(warnings[0]).toContain("JOB_RENDEZVOUS_DIR");
-    expect(warnings[0]).toContain(`choose ${CLOSE_CONFIGURATION_LABEL}`);
+    expect(read.state).toMatchObject({
+      status: "opened",
+      channel: "filedrop",
+      runsInPlace: true,
+    });
+    expect(mountedConfigurationNotices(read.state)).toEqual({
+      warnings: [],
+      information: [],
+    });
   });
 
   test("a setting the input file cannot supply is named, not dropped", () => {
@@ -733,31 +603,28 @@ describe("the notices name the settings and say what happens to them", () => {
   });
 
   test("each group keeps its own order", () => {
-    const read = mountedConfigurationRead(
-      opened(
-        { channel: "filedrop" },
-        [UNCOMPOSED_SETTING],
-        ["connection.server.password"],
-      ),
+    const answer = opened(
+      { channel: "sftp" },
+      [UNCOMPOSED_SETTING],
+      ["connection.server.password"],
     );
+    if (answer.kind !== "opened") throw new Error("expected an opened answer");
+    const read = mountedConfigurationRead({
+      ...answer,
+      consoleOwnedCredentials: ["connection.server.private_key"],
+    });
     const { warnings, information } = mountedConfigurationNotices(
-      withUnavailableTransport(
-        withTermsNotApplied(read.state, ["metadata"]),
-        "filedrop",
-      ),
+      withTermsNotApplied(read.state, ["metadata"]),
     );
     expect(warnings).toHaveLength(2);
-    expect(warnings[0]).toContain("shared folder");
+    expect(warnings[0]).toContain("connection.server.private_key");
     expect(warnings[1]).toContain("connection.server.password");
     expect(information).toHaveLength(2);
     expect(information[0]).toContain(UNCOMPOSED_SETTING);
     expect(information[1]).toContain("metadata");
   });
 
-  test("a load that opened nothing takes neither added notice", () => {
-    expect(withUnavailableTransport({ status: "absent" }, "filedrop")).toEqual({
-      status: "absent",
-    });
+  test("a load that opened nothing takes no added notice", () => {
     expect(withTermsNotApplied({ status: "absent" }, ["metadata"])).toEqual({
       status: "absent",
     });
@@ -891,17 +758,26 @@ describe("a webrtc configuration stating no relay settings", () => {
     });
     expect(openedSftpServer(state)).toBeUndefined();
     expect(connectionSettingsHeldNotice(sftp)).toBeUndefined();
-    expect(savesFirstContactFingerprint(sftp)).toBe(true);
   });
 
-  test("a filedrop configuration does not run in place, and keeps no first-contact pin in the file", () => {
+  test("a filedrop configuration runs in place", () => {
     const filedrop = mountedConfigurationRead(
       opened({ channel: "filedrop", server: undefined }),
     ).state;
-    expect(opensInPlace(filedrop)).toBe(false);
+    expect(opensInPlace(filedrop)).toBe(true);
     expect(openedSftpServer(filedrop)).toBeUndefined();
-    expect(savesFirstContactFingerprint(filedrop)).toBe(false);
-    expect(savesFirstContactFingerprint(state)).toBe(true);
+    expect(openedSharedFolderHoldsWorkingFolder(filedrop)).toBe(false);
+  });
+
+  test("a filedrop configuration whose shared folder holds the working folder says so to the review step", () => {
+    const answer = opened({ channel: "filedrop", server: undefined });
+    if (answer.kind !== "opened") throw new Error("expected an opened answer");
+    const filedrop = mountedConfigurationRead({
+      ...answer,
+      sharedFolderHoldsWorkingFolder: true,
+    }).state;
+    expect(openedSharedFolderHoldsWorkingFolder(filedrop)).toBe(true);
+    expect(openedSharedFolderHoldsWorkingFolder(state)).toBe(false);
   });
 
   test("one stating a relay shows its coordination server and its relay", () => {
@@ -940,15 +816,13 @@ describe("a webrtc configuration stating no relay settings", () => {
     expect(openedWebrtcEndpoint(undefined)).toBeUndefined();
   });
 
-  test("names no channel notice, and no conversion", () => {
+  test("names no channel notice", () => {
     expect(mountedConfigurationNotices(state, {})).toEqual({
       warnings: [],
       information: [
         carriedThroughNotice(["authentication.token_max_age_days"]),
       ],
     });
-    expect(conversionOffered(state, false)).toBe(false);
-    expect(withNewInvitation(state)).toBe(state);
   });
 
   test("the review step says the run saves any change first, then runs it", () => {
@@ -1103,13 +977,16 @@ describe("the terms of an opened configuration changed here", () => {
     opened({ channel: "filedrop", server: undefined }),
   ).state;
 
-  test("a run of the opened configuration names the edit and the review step's update", () => {
+  test("a run of the opened configuration names the edit, that the start saves it, and the review step's update", () => {
     const warning = editedTermsWarning(conducted, {
       termsEdited: true,
       continuesOpenedExchange: true,
     });
     expect(warning?.message).toMatch(/still holds its terms as they were/);
-    expect(warning?.message).toMatch(/This run is refused/);
+    expect(warning?.message).toMatch(
+      /Starting the exchange saves these terms to alcove\.yaml/,
+    );
+    expect(warning?.message).not.toMatch(/This run is refused/);
     expect(warning?.message).toContain(
       `To change them, choose ${SAVE_AND_MAKE_TERMS_UPDATE_LABEL}, then send the update to your partner.`,
     );
@@ -1134,7 +1011,7 @@ describe("the terms of an opened configuration changed here", () => {
       { termsEdited: true, continuesOpenedExchange: true },
     );
     expect(warning?.savesAndMakesUpdate).toBe(false);
-    expect(warning?.message).toMatch(/This run is refused/);
+    expect(warning?.message).toMatch(/Starting the exchange saves these terms/);
     expect(warning?.message).not.toContain(SAVE_AND_MAKE_TERMS_UPDATE_LABEL);
   });
 
@@ -1147,7 +1024,7 @@ describe("the terms of an opened configuration changed here", () => {
     ).toBeUndefined();
   });
 
-  test("a run that makes a new invitation raises nothing", () => {
+  test("a run that does not continue the opened exchange raises nothing", () => {
     expect(
       editedTermsWarning(conducted, {
         termsEdited: true,
@@ -1173,22 +1050,12 @@ describe("an opened configuration whose key file would refuse its run", () => {
   ) {
     return mountedConfigurationRead({
       ...opened({ channel }),
-      signingPathSettings: ["signing.identity_file"],
       keyFileFault: fault,
     } as MountedConfigurationAnswer).state;
   }
 
-  test("is told on the load, with both ways on", () => {
-    for (const fault of ["absent", "invalid"] as const) {
-      const notice = keyFileNotice(openedWithoutKeyFile(fault));
-      expect(notice?.title).toContain(".alcove.key");
-      expect(notice?.message).toContain("open the configuration again");
-      expect(notice?.message).toContain(CREATE_INVITATION_FROM_SETTINGS_LABEL);
-    }
-  });
-
-  test.each(["webrtc", "sftp"] as const)(
-    "a %s one run in place withholds the run and offers no new invitation",
+  test.each(["filedrop", "webrtc", "sftp"] as const)(
+    "a %s one withholds the run and says how to go on",
     (channel) => {
       for (const fault of ["absent", "invalid"] as const) {
         const state = openedWithoutKeyFile(fault, channel);
@@ -1199,11 +1066,7 @@ describe("an opened configuration whose key file would refuse its run", () => {
             "Alcove on the command line there",
         );
         expect(notice?.message).toContain("start again with alcove invite");
-        expect(notice?.message).not.toContain(
-          CREATE_INVITATION_FROM_SETTINGS_LABEL,
-        );
         expect(runWithheldReason(state)).toContain(".alcove.key");
-        expect(withNewInvitation(state)).toBe(state);
       }
     },
   );
@@ -1222,25 +1085,6 @@ describe("an opened configuration whose key file would refuse its run", () => {
       "The .alcove.key in your folder was written by a newer version of " +
         "Alcove. Update Alcove, then open the configuration again.",
     );
-  });
-
-  test("a new invitation from its settings stops continuing the opened exchange", () => {
-    const before = openedWithoutKeyFile();
-    expect(runsOpenedConfiguration(before)).toBe(true);
-    expect(
-      unconvertedSigningWithheldReason(before, "certificate"),
-    ).toBeDefined();
-    const after = withNewInvitation(before);
-    expect(runsOpenedConfiguration(after)).toBe(false);
-    expect(keyFileNotice(after)).toBeUndefined();
-    // A new invitation's run signs with the console's own identity, so the
-    // file's signing paths hold nothing back and there is nothing to convert.
-    expect(
-      unconvertedSigningWithheldReason(after, "certificate"),
-    ).toBeUndefined();
-    expect(conversionOffered(after, false)).toBe(false);
-    expect(conversionStatement(after)).toBeUndefined();
-    expect(convertedStatement(withConversion(after))).toBeUndefined();
   });
 
   test("a usable key file names nothing", () => {

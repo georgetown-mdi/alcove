@@ -22,7 +22,6 @@ import {
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
-  MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   SFTP_SERVER_CHANGED_REFUSAL,
@@ -801,9 +800,7 @@ describe("failureFor", () => {
       expect(failure.category).toBe("config");
       expect(failure.title).toBe(title);
       expect(failure.message).toContain("beside alcove.yaml");
-      expect(failure.message).toContain(
-        "Create an invitation from these settings",
-      );
+      expect(failure.message).toContain("start again with alcove invite");
     },
   );
 
@@ -826,29 +823,6 @@ describe("failureFor", () => {
       message: "Update Alcove, then open the configuration again.",
     });
   });
-
-  test.each(["filedrop", "webrtc"] as const)(
-    "a signed %s run refused over the configuration's own signing paths offers the conversion",
-    (channel) => {
-      const failure = failureFor(
-        "config",
-        new JobApiRequestError(
-          400,
-          "POST /api/jobs failed with status 400",
-          undefined,
-          MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
-        ),
-        { inputSource: WORK_FILE, channel },
-      );
-      expect(failure.category).toBe("config");
-      expect(failure.title).toBe(
-        "This configuration names its own signing paths",
-      );
-      expect(failure.message).toContain("Convert the configuration");
-      expect(failure.message).toContain("turn the signed receipt off");
-      expect(failure.message).toContain("keeps your file's signing settings");
-    },
-  );
 
   test("a signed run in place refused over the file's own signing identity offers no conversion", () => {
     const failure = failureFor(

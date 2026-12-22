@@ -58,8 +58,6 @@ describe("a definitive answer", () => {
       document: DOCUMENT,
       carriedThrough: ["authentication.token_max_age_days"],
       warnings: ["connection.server.password"],
-      signingPathSettings: ["signing.identity_file"],
-      folderPathSettings: [],
     });
     const answer = await fetchMountedConfiguration(fetchImpl);
     expect(answer.kind).toBe("opened");
@@ -69,8 +67,6 @@ describe("a definitive answer", () => {
       "authentication.token_max_age_days",
     ]);
     expect(answer.warnings).toEqual(["connection.server.password"]);
-    expect(answer.signingPathSettings).toEqual(["signing.identity_file"]);
-    expect(answer.folderPathSettings).toEqual([]);
   });
 
   test("a key file fault the load named reaches the answer", async () => {
@@ -80,8 +76,6 @@ describe("a definitive answer", () => {
       document: DOCUMENT,
       carriedThrough: [],
       warnings: [],
-      signingPathSettings: [],
-      folderPathSettings: [],
       keyFileFault: "absent",
     });
     const answer = await fetchMountedConfiguration(fetchImpl);
@@ -96,9 +90,35 @@ describe("a definitive answer", () => {
       document: DOCUMENT,
       carriedThrough: [],
       warnings: [],
-      signingPathSettings: [],
-      folderPathSettings: [],
       keyFileFault: "missing",
+    });
+    expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
+      kind: "unavailable",
+    });
+  });
+
+  test("a shared folder the console judged to hold the working folder reaches the answer", async () => {
+    const { fetchImpl } = answering(200, {
+      configured: true,
+      present: true,
+      document: { ...DOCUMENT, channel: "filedrop", server: undefined },
+      carriedThrough: [],
+      warnings: [],
+      sharedFolderHoldsWorkingFolder: true,
+    });
+    const answer = await fetchMountedConfiguration(fetchImpl);
+    if (answer.kind !== "opened") throw new Error("expected an opened answer");
+    expect(answer.sharedFolderHoldsWorkingFolder).toBe(true);
+  });
+
+  test("a shared-folder judgment other than true is not read", async () => {
+    const { fetchImpl } = answering(200, {
+      configured: true,
+      present: true,
+      document: { ...DOCUMENT, channel: "filedrop", server: undefined },
+      carriedThrough: [],
+      warnings: [],
+      sharedFolderHoldsWorkingFolder: "/data",
     });
     expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
       kind: "unavailable",
@@ -115,8 +135,6 @@ describe("a definitive answer", () => {
       },
       carriedThrough: [],
       warnings: [],
-      signingPathSettings: [],
-      folderPathSettings: [],
     });
     const answer = await fetchMountedConfiguration(fetchImpl);
     if (answer.kind !== "opened") throw new Error("expected an opened answer");
@@ -133,8 +151,6 @@ describe("a definitive answer", () => {
       },
       carriedThrough: [],
       warnings: [],
-      signingPathSettings: [],
-      folderPathSettings: [],
       relayRegistrarNamed: true,
     });
     const answer = await fetchMountedConfiguration(fetchImpl);
@@ -153,8 +169,6 @@ describe("a definitive answer", () => {
         },
         carriedThrough: [],
         warnings: [],
-        signingPathSettings: [],
-        folderPathSettings: [],
         inPlaceSigningIdentity,
       }).fetchImpl;
     for (const identity of [
@@ -188,8 +202,6 @@ describe("a definitive answer", () => {
       document: DOCUMENT,
       carriedThrough: [],
       warnings: [],
-      signingPathSettings: [],
-      folderPathSettings: [],
       relayRegistrarNamed: "yes",
     });
     expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
@@ -248,29 +260,6 @@ describe("an answer this cannot read", () => {
         document: DOCUMENT,
         carriedThrough: [{ field: "authentication.token_max_age_days" }],
         warnings: [],
-      },
-    ],
-    [
-      "no signing path list",
-      200,
-      {
-        present: true,
-        document: DOCUMENT,
-        carriedThrough: [],
-        warnings: [],
-        folderPathSettings: [],
-      },
-    ],
-    [
-      "a folder path list holding something that is not a name",
-      200,
-      {
-        present: true,
-        document: DOCUMENT,
-        carriedThrough: [],
-        warnings: [],
-        signingPathSettings: [],
-        folderPathSettings: [{ field: "connection.path" }],
       },
     ],
     [
@@ -436,8 +425,6 @@ describe("a credential the run of the opened file cannot read", () => {
       warnings: [],
       unreadableCredentials: ["connection.server.password"],
       suppliedCredentials: [],
-      signingPathSettings: [],
-      folderPathSettings: [],
     });
     const answer = await fetchMountedConfiguration(fetchImpl);
     if (answer.kind !== "opened") throw new Error("expected an opened answer");
@@ -455,8 +442,6 @@ describe("a credential the run of the opened file cannot read", () => {
       carriedThrough: [],
       warnings: [],
       unreadableCredentials: "connection.server.password",
-      signingPathSettings: [],
-      folderPathSettings: [],
     });
     expect(await fetchMountedConfiguration(fetchImpl)).toEqual({
       kind: "unavailable",

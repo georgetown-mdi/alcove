@@ -17,17 +17,11 @@ import {
   CONFIGURATION_LOAD_SEALED,
   CONFIGURATION_OPENED,
   CONFIGURATION_READ_UNAVAILABLE,
-  CONVERT_CONFIGURATION_LABEL,
-  CREATE_INVITATION_FROM_SETTINGS_LABEL,
   EDITED_TERMS_TITLE,
-  NEW_INVITATION_FROM_SETTINGS,
   NO_CONFIGURATION_IN_FOLDER,
   OPEN_CONFIGURATION_INVITATION,
   OPEN_CONFIGURATION_LABEL,
   REOPEN_CONFIGURATION_LABEL,
-  conversionOffered,
-  conversionStatement,
-  convertedStatement,
   keyFileNotice,
   mountedConfigurationNotices,
   mountedConfigurationOfferable,
@@ -212,8 +206,6 @@ export function MountedConfigurationCard({
   disclosure,
   onOpen,
   onClose,
-  onConvert,
-  onNewInvitation,
 }: {
   state: MountedConfigurationState;
   /** Whether an invitation is already minted from the terms the steps below
@@ -228,22 +220,12 @@ export function MountedConfigurationCard({
   /** Close the open configuration, dropping everything the load put into the
    * steps below and returning the offer. */
   onClose: () => void;
-  /** Convert the open configuration to the console's own paths. Offered, with
-   * the settings it replaces stated beside it, while the configuration names
-   * paths of its own and is not converted. */
-  onConvert: () => void;
-  /** Take the open configuration's settings for a new invitation instead of
-   * continuing its exchange. Offered while its key file would refuse the
-   * run. */
-  onNewInvitation: () => void;
 }) {
   const announcement = useDeferredAnnouncement(announcementFor(state));
   const notices = mountedConfigurationNotices(state, disclosure);
   const offerable = mountedConfigurationOfferable(state, sealed);
   const withheld =
     sealed && (state.status === "unread" || state.status === "unavailable");
-  const convertible = conversionOffered(state, sealed);
-  const converted = convertedStatement(state);
   const keyFile = keyFileNotice(state);
   return (
     <Stack gap="xs">
@@ -302,15 +284,6 @@ export function MountedConfigurationCard({
               {CLOSE_CONFIGURATION_LABEL}
             </Button>
           )}
-          {convertible && (
-            <>
-              <Text size="sm">{conversionStatement(state)}</Text>
-              <Button size="xs" variant="default" onClick={onConvert}>
-                {CONVERT_CONFIGURATION_LABEL}
-              </Button>
-            </>
-          )}
-          {converted !== undefined && <Text size="sm">{converted}</Text>}
           {keyFile !== undefined && (
             <Alert
               color="warn"
@@ -319,22 +292,8 @@ export function MountedConfigurationCard({
               icon={<IconAlertTriangle aria-hidden />}
               title={keyFile.title}
             >
-              <Stack gap="xs" align="flex-start">
-                <Text size="sm">{keyFile.message}</Text>
-                {!sealed && state.runsInPlace !== true && (
-                  <Button
-                    size="xs"
-                    className={styles.wrapLabel}
-                    onClick={onNewInvitation}
-                  >
-                    {CREATE_INVITATION_FROM_SETTINGS_LABEL}
-                  </Button>
-                )}
-              </Stack>
+              <Text size="sm">{keyFile.message}</Text>
             </Alert>
-          )}
-          {state.newInvitation === true && (
-            <Text size="sm">{NEW_INVITATION_FROM_SETTINGS}</Text>
           )}
         </>
       )}

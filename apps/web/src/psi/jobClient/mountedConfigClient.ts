@@ -49,12 +49,13 @@ export type MountedConfigurationAnswer =
       unreadableCredentials?: Array<string>;
       /** The fields among those the console holds a credential for. */
       suppliedCredentials?: Array<string>;
-      signingPathSettings?: Array<string>;
-      folderPathSettings?: Array<string>;
       relayRegistrarNamed?: true;
       /** The `.alcove.key` beside the configuration would refuse its run: none
        * is there, the file is not a key file, or a newer Alcove wrote it. */
       keyFileFault?: "absent" | "invalid" | "newer";
+      /** A shared folder the filedrop configuration names is or holds the
+       * working folder. */
+      sharedFolderHoldsWorkingFolder?: true;
       /** The identity file a webrtc configuration run in place signs with. */
       inPlaceSigningIdentity?: InPlaceSigningIdentity;
     }
@@ -193,9 +194,11 @@ export async function fetchMountedConfiguration(
       body.suppliedCredentials === undefined
         ? undefined
         : namesOf(body.suppliedCredentials);
-    const signingPathSettings = namesOf(body.signingPathSettings);
-    const folderPathSettings = namesOf(body.folderPathSettings);
-    const { relayRegistrarNamed, keyFileFault } = body;
+    const {
+      relayRegistrarNamed,
+      keyFileFault,
+      sharedFolderHoldsWorkingFolder,
+    } = body;
     const inPlaceSigningIdentity =
       body.inPlaceSigningIdentity === undefined
         ? undefined
@@ -209,9 +212,9 @@ export async function fetchMountedConfiguration(
       consoleOwnedCredentials === null ||
       unreadableCredentials === null ||
       suppliedCredentials === null ||
-      signingPathSettings === null ||
-      folderPathSettings === null ||
       (relayRegistrarNamed !== undefined && relayRegistrarNamed !== true) ||
+      (sharedFolderHoldsWorkingFolder !== undefined &&
+        sharedFolderHoldsWorkingFolder !== true) ||
       (keyFileFault !== undefined &&
         keyFileFault !== "absent" &&
         keyFileFault !== "invalid" &&
@@ -229,12 +232,13 @@ export async function fetchMountedConfiguration(
         : {}),
       ...(unreadableCredentials !== undefined ? { unreadableCredentials } : {}),
       ...(suppliedCredentials !== undefined ? { suppliedCredentials } : {}),
-      signingPathSettings,
-      folderPathSettings,
       ...(relayRegistrarNamed === true
         ? { relayRegistrarNamed: true as const }
         : {}),
       ...(keyFileFault !== undefined ? { keyFileFault } : {}),
+      ...(sharedFolderHoldsWorkingFolder === true
+        ? { sharedFolderHoldsWorkingFolder: true as const }
+        : {}),
       ...(inPlaceSigningIdentity !== undefined
         ? { inPlaceSigningIdentity }
         : {}),

@@ -173,20 +173,21 @@ describe("trusting the partner certificate a console run refused", () => {
     });
     expect(fs.existsSync(recordFile)).toBe(false);
 
-    // The configuration was opened again from the written bytes, so the next
-    // run composes the presented fingerprint as its pin.
+    // The next run runs the working folder's file in place, which the trust
+    // pinned to the presented fingerprint.
     await manager.deleteJob(id);
     await waitFor(() => manager.occupiedSlotId() === null, {
       timeoutMs: 5000,
       message: "the slot was not freed",
     });
     const next = await manager.createJob(openedSignedIntent());
-    const composed = fs.readFileSync(
-      path.join(manager.getJob(next)!.workdir, "alcove.yaml"),
+    expect(manager.getJob(next)!.runsInWorkingFolder).toBe(true);
+    const runConfiguration = fs.readFileSync(
+      path.join(root, "alcove.yaml"),
       "utf8",
     );
-    expect(composed).toContain(`partner_fingerprint: ${PRESENTED}`);
-    expect(composed).not.toContain(PINNED);
+    expect(runConfiguration).toContain(`partner_fingerprint: ${PRESENTED}`);
+    expect(runConfiguration).not.toContain(PINNED);
   });
 
   test("refuses, writing nothing, once the working folder pins another fingerprint", async () => {

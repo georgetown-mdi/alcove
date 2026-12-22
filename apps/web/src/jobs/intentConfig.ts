@@ -14,7 +14,6 @@ import type {
   ExchangeFileInput,
   ExchangeSpec,
   FileSyncOptions,
-  KeyStoreConfig,
 } from "@alcove/core";
 
 import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
@@ -45,37 +44,23 @@ import type { AuthoredSignalingServer } from "./signalingServer";
  * setting the CLI reads when it writes this party's result file, adding nothing
  * to what the partner is sent. The schema refuses it beside a count-only
  * algorithm, so an intent pairing the two fails here rather than at the run.
- *
- * `keyStore` is the `key_store` block of the opened configuration a run
- * continues, written unchanged so the CLI keeps the key where that file does.
  */
 export function composeConfigDocument(
   intent: JobFiledropExchangeIntent,
   rendezvousPath: string,
   outboundRendezvousPath?: string,
   identityFile?: string,
-  keyStore?: KeyStoreConfig,
 ): string {
   return stringifyYaml(
     snakeizeKeys(
-      withKeyStore(
-        composeFiledropConfigSpec(
-          intent,
-          rendezvousPath,
-          outboundRendezvousPath,
-          identityFile,
-        ),
-        keyStore,
+      composeFiledropConfigSpec(
+        intent,
+        rendezvousPath,
+        outboundRendezvousPath,
+        identityFile,
       ),
     ),
   );
-}
-
-function withKeyStore(
-  spec: ExchangeSpec,
-  keyStore: KeyStoreConfig | undefined,
-): ExchangeSpec {
-  return keyStore === undefined ? spec : { ...spec, keyStore };
 }
 
 /**
@@ -302,22 +287,15 @@ function assembledConfigSpec(
 
 /**
  * The sftp config document: {@link composeSftpConfigSpec}'s validated spec under
- * the same snakeize + yaml discipline `mintExchangeFile` uses. `keyStore` is
- * as in {@link composeConfigDocument}.
+ * the same snakeize + yaml discipline `mintExchangeFile` uses.
  */
 export function composeSftpConfigDocument(
   intent: JobSftpExchangeIntent,
   serverEntry: JobSftpServerEntry,
   identityFile?: string,
-  keyStore?: KeyStoreConfig,
 ): string {
   return stringifyYaml(
-    snakeizeKeys(
-      withKeyStore(
-        composeSftpConfigSpec(intent, serverEntry, identityFile),
-        keyStore,
-      ),
-    ),
+    snakeizeKeys(composeSftpConfigSpec(intent, serverEntry, identityFile)),
   );
 }
 

@@ -35,12 +35,6 @@ export const MOUNTED_KEY_FILE_INVALID_REFUSAL = "mounted-key-file-invalid";
  * Alcove wrote the `.alcove.key` beside it. */
 export const MOUNTED_KEY_FILE_NEWER_REFUSAL = "mounted-key-file-newer";
 
-/** The token for a signed run of the opened configuration refused because
- * that configuration states signing paths of its own and the operator did not
- * convert it to the console's. */
-export const MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL =
-  "mounted-signing-paths-unconverted";
-
 /** The token for a signed webrtc run of the opened configuration refused
  * because the file it runs in place signs with an identity file other than
  * the console's. */
@@ -52,11 +46,6 @@ export const MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL =
  * gone, one the console cannot open, or another channel. */
 export const OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL =
   "opened-configuration-not-runnable";
-
-/** The token for a run of the opened configuration refused because it names
- * another channel than that configuration's, whose key file it would use. */
-export const OPENED_CONFIGURATION_CHANNEL_REFUSAL =
-  "opened-configuration-channel";
 
 /** The token for an sftp run refused because a credential file of the saved
  * connection is one of the console's own files. */
@@ -151,10 +140,8 @@ const JOB_CREATE_REFUSAL_REASONS = [
   MOUNTED_KEY_FILE_ABSENT_REFUSAL,
   MOUNTED_KEY_FILE_INVALID_REFUSAL,
   MOUNTED_KEY_FILE_NEWER_REFUSAL,
-  MOUNTED_SIGNING_PATHS_UNCONVERTED_REFUSAL,
   MOUNTED_SIGNING_IDENTITY_MISMATCH_REFUSAL,
   OPENED_CONFIGURATION_NOT_RUNNABLE_REFUSAL,
-  OPENED_CONFIGURATION_CHANNEL_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,

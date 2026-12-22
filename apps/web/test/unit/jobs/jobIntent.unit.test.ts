@@ -206,15 +206,10 @@ describe("jobExchangeIntentSchema validates metadata and standardization", () =>
   });
 
   test("rejects a non-boolean mountedConfigurationOpened", () => {
-    // Only a boolean decides whether the hand-off reads the mount, so a truthy
-    // string is refused at this boundary rather than merging a document the
-    // operator never opened.
+    // Only a boolean decides whether the run uses the mounted file, so a
+    // truthy string is refused at this boundary rather than running a file
+    // the operator never opened.
     const intent = { ...validIntent(), mountedConfigurationOpened: "true" };
-    expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
-  });
-
-  test("rejects a non-boolean mountedConfigurationConverted", () => {
-    const intent = { ...validIntent(), mountedConfigurationConverted: "true" };
     expect(jobExchangeIntentSchema.safeParse(intent).success).toBe(false);
   });
 

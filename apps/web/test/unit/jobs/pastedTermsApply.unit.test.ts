@@ -689,7 +689,13 @@ describe("applying a pasted terms update to the opened configuration", () => {
       message: "the run did not end",
     });
     expect(record.terminal?.outcome).toBe("succeeded");
-    expect(record.events.map(({ event }) => event.type)).toEqual(["result"]);
+    // The run reads the shared folder the file names, which this test does
+    // not create, so the pre-run check warns of it.
+    expect(
+      record.events
+        .map(({ event }) => event.type)
+        .filter((type) => type !== "warning"),
+    ).toEqual(["result"]);
   });
 
   test.each([

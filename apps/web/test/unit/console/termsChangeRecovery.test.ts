@@ -138,12 +138,6 @@ describe("applying the proposal from the run step", () => {
         respond(200, { status: "proposal-changed" }),
       ),
     ).toBe("proposal-changed");
-    expect(
-      await applyJobTermsProposal(
-        "id",
-        respond(200, { status: "run-terms-differ" }),
-      ),
-    ).toBe("run-terms-differ");
     expect(await applyJobTermsProposal("id", respond(404))).toBe("unavailable");
     expect(await applyJobTermsProposal("id", respond(409))).toBe("busy");
     expect(
@@ -161,7 +155,6 @@ describe("applying the proposal from the run step", () => {
       "busy",
       "configuration-changed",
       "proposal-changed",
-      "run-terms-differ",
       "refused",
       "unavailable",
       "error",
@@ -170,9 +163,6 @@ describe("applying the proposal from the run step", () => {
     expect(
       termsApplyOutcomeText("configuration-changed", RUN_FOLDER),
     ).toContain("nothing was applied");
-    expect(termsApplyOutcomeText("run-terms-differ", RUN_FOLDER)).toContain(
-      "open the configuration again",
-    );
   });
 
   test("says the partner's proposed terms changed, the same for either proposal location", () => {
@@ -192,11 +182,7 @@ describe("applying the proposal from the run step", () => {
 
   test("names the apply as the command over the working folder for each system, on this run's proposal", () => {
     const image = buildImageReference();
-    for (const outcome of [
-      "run-terms-differ",
-      "unavailable",
-      "error",
-    ] as const) {
+    for (const outcome of ["unavailable", "error"] as const) {
       const message = termsApplyOutcomeMessage(outcome, RUN_FOLDER);
       expect(message.message).toContain("the command below for your system");
       expect(message.command).toEqual({

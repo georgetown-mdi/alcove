@@ -34,10 +34,10 @@ import {
 import { browserSigningProblem } from "@psi/browserSigning";
 import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
+import { runsInPlace } from "@jobContract/intentSchemas";
 
 import {
   CONFIGURATION_TERMS_NOT_SAVED,
-  CONVERT_CONFIGURATION_LABEL,
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
@@ -58,6 +58,10 @@ import {
   COORDINATION_SERVER_MISSING,
 } from "@console/signalingServerModel";
 import {
+  OpenedSharedFolderExposureNotice,
+  SharedFolderExposureNotice,
+} from "@console/SharedFolderExposureNotice";
+import {
   connectionTuningCapabilitiesFor,
   connectionTuningProblems,
 } from "@console/connectionTuningModel";
@@ -72,7 +76,6 @@ import { ReceiptsCard } from "@console/ReceiptsCard";
 import { RelayCheckPanel } from "@console/RelayCheckPanel";
 import { RunDiagnosticsCard } from "@console/RunDiagnosticsCard";
 import { SftpConnectionCard } from "@console/SftpConnectionCard";
-import { SharedFolderExposureNotice } from "@console/SharedFolderExposureNotice";
 import { SignalingServerCard } from "@console/SignalingServerCard";
 import { splitRendezvousRetainProblem } from "@console/filedropRendezvousChoice";
 import styles from "@styles/app.module.css";
@@ -160,6 +163,7 @@ export function ReviewCreateSection({
   onSignalingServer,
   openedChannel,
   openedSftpServer,
+  openedSharedFolderHoldsWorkingFolder = false,
   openedSignalingServer,
   openedRelayTurnUrls = [],
   openedAllowedRelays,
@@ -182,7 +186,6 @@ export function ReviewCreateSection({
   receipts,
   inPlaceSigningIdentity,
   partnerFingerprint,
-  savesFirstContact,
   onReceipts,
   browserSigning,
   browserSigningFixed = false,
@@ -203,7 +206,6 @@ export function ReviewCreateSection({
   termsNotSaved = false,
   configurationSaveHeld = false,
   onReopenConfiguration,
-  conversion,
   allowedRelays,
   connectionSettings,
   keptConfiguration,
@@ -230,6 +232,10 @@ export function ReviewCreateSection({
    * the connection card, since its run connects there whatever the console
    * holds. */
   openedSftpServer?: DisclosedSftpServer;
+  /** Whether a shared folder an opened filedrop configuration names is or
+   * holds the working folder, as the console judged it; its run is warned
+   * of before Start. */
+  openedSharedFolderHoldsWorkingFolder?: boolean;
   /** The coordination server address that configuration names, shown in
    * place of the console's own server, which its run does not use. */
   openedSignalingServer?: string;
@@ -296,9 +302,6 @@ export function ReviewCreateSection({
   /** The partner fingerprint the run holds from the opened configuration,
    * which the receipts card shows. */
   partnerFingerprint?: ReceiptsPartnerFingerprint;
-  /** Whether the run saves a fingerprint it accepts at first contact, which
-   * the receipts card states. */
-  savesFirstContact?: boolean;
   onReceipts: (draft: ReceiptsDraft) => void;
   /** Whether a browser run signs a receipt, and with which identity: the
    * hosted build's signed-receipt card, on the browser transport. */
@@ -356,10 +359,6 @@ export function ReviewCreateSection({
   /** Open the configuration again, offered beside a save refused over a file
    * that changed since it was opened. */
   onReopenConfiguration?: () => void;
-  /** The conversion of the opened configuration to the console's own paths,
-   * offered here where it is what releases the withheld run: the statement of
-   * what it replaces (`conversionStatement`), and the action. */
-  conversion?: { statement: string; onConvert: () => void };
   /** The hosted browser exchange's Allowed relays, shown in the browser
    * transport card: the text the field shows, its error, and whether it is
    * fixed on the list the press of Create took. A line the field refuses
@@ -411,7 +410,7 @@ export function ReviewCreateSection({
     openedChannel,
   );
   const openedRunsInPlace =
-    openedChannel === "webrtc" || openedChannel === "sftp";
+    openedChannel !== undefined && runsInPlace(openedChannel);
   // An opened configuration makes no invitation, whether this step runs it or
   // withholds the run, so the step offers no invitation duration.
   const makesInvitation = !continuesOpenedExchange && runWithheld === undefined;
@@ -473,6 +472,10 @@ export function ReviewCreateSection({
     openedChannel === "sftp" && transport === "sftp" && !sftpDisabled
       ? openedSftpServer
       : undefined;
+  // A run of an opened filedrop configuration uses the folders its file
+  // names, not the ones mounted on this console.
+  const runsOpenedSharedFolders =
+    openedChannel === "filedrop" && transport === "filedrop";
   const coordinationServerUnset =
     transport !== "webrtc" || webrtcDisabled
       ? undefined
@@ -555,15 +558,18 @@ export function ReviewCreateSection({
   // required: hold the create here, where both are known, rather than minting a
   // partner-facing accept kit for a rendezvous the run would then refuse. Read
   // only where this console conducts the run, since the file-handling choices
-  // reach no other transport's run.
-  const splitDirectoryProblem = !fileSyncRun
-    ? undefined
-    : transport === "sftp"
-      ? splitDirectoryRetainProblem(
-          shownSftpServer ?? sftpConnection,
-          exchangeFiles.retainFiles,
-        )
-      : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
+  // reach no other transport's run. An opened filedrop file's own folder pair
+  // is the file's, which `alcove config set` refuses to leave without retain
+  // mode.
+  const splitDirectoryProblem =
+    !fileSyncRun || runsOpenedSharedFolders
+      ? undefined
+      : transport === "sftp"
+        ? splitDirectoryRetainProblem(
+            shownSftpServer ?? sftpConnection,
+            exchangeFiles.retainFiles,
+          )
+        : splitRendezvousRetainProblem(rendezvous, exchangeFiles.retainFiles);
   // A create that begins a live run cannot succeed with no network: this browser
   // listens for the partner from the mint onward, and a console server-job run
   // dials from the console. A save-a-file create connects to nothing -- it
@@ -805,12 +811,18 @@ export function ReviewCreateSection({
               label={filedropLabel}
               description={filedropDescription}
             />
-            {transport === "filedrop" && consoleRun && (
-              <SharedFolderExposureNotice
-                rendezvous={rendezvous}
-                mintsInvitation
-              />
-            )}
+            {transport === "filedrop" &&
+              consoleRun &&
+              (runsOpenedSharedFolders ? (
+                <OpenedSharedFolderExposureNotice
+                  holdsWorkingFolder={openedSharedFolderHoldsWorkingFolder}
+                />
+              ) : (
+                <SharedFolderExposureNotice
+                  rendezvous={rendezvous}
+                  mintsInvitation
+                />
+              ))}
           </div>
           {webrtcOffered && (
             <div
@@ -910,10 +922,10 @@ export function ReviewCreateSection({
             draft={receipts}
             identity={termsIdentity}
             rendezvous={rendezvous}
+            sharedFoldersFromFile={runsOpenedSharedFolders}
             maxAgeOffered={connectionSettingsEditable}
             inPlaceSigningIdentity={inPlaceSigningIdentity}
             partnerFingerprint={partnerFingerprint}
-            savesFirstContact={savesFirstContact}
             onChange={onReceipts}
           />
         </>
@@ -1034,14 +1046,6 @@ export function ReviewCreateSection({
                 {REOPEN_CONFIGURATION_LABEL}
               </Button>
             )}
-        </div>
-      )}
-      {conversion !== undefined && (
-        <div className={styles.workFoot}>
-          <p className={styles.small}>{conversion.statement}</p>
-          <Button variant="default" onClick={conversion.onConvert}>
-            {CONVERT_CONFIGURATION_LABEL}
-          </Button>
         </div>
       )}
       <EditedTermsNotice

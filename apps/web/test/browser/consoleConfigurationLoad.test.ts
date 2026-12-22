@@ -20,13 +20,11 @@ import {
   CLOSE_CONFIGURATION_LABEL,
   CONFIGURATION_SAVED,
   CONFIGURATION_TERMS_NOT_SAVED,
-  CONVERT_CONFIGURATION_LABEL,
   EDITED_TERMS_TITLE,
   IN_PLACE_IDENTITY_FILE_NOTICE,
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   NO_CONFIGURATION_IN_FOLDER,
   OPENED_ALLOWED_RELAYS_ONLY,
-  OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_NO_ALLOWED_RELAYS,
   OPENED_SFTP_SERVER_NOTE,
@@ -54,6 +52,7 @@ import {
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { InviterScreen } from "@exchange/InviterScreen";
+import { OPENED_SHARED_FOLDER_EXPOSURE_NOTICE } from "@console/filedropRendezvousChoice";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -162,8 +161,6 @@ function openedBody(document: unknown): unknown {
     document,
     carriedThrough: [],
     warnings: [],
-    signingPathSettings: [],
-    folderPathSettings: [],
   };
 }
 
@@ -586,8 +583,6 @@ describe("the load offer on the file step", () => {
         document: CONFIG_DOCUMENT,
         carriedThrough: ["added_setting"],
         warnings: ["connection.server.password"],
-        signingPathSettings: [],
-        folderPathSettings: [],
       },
     });
     app.render(createElement(InviterScreen));
@@ -601,7 +596,9 @@ describe("the load offer on the file step", () => {
       .toBeInTheDocument();
   });
 
-  test("a channel this console cannot run is named beside the control", async () => {
+  // The run uses the folders the file names, so a console with no shared
+  // folder of its own runs it.
+  test("a shared-folder file opens to run with no folder mounted here", async () => {
     stubConfigRoute({
       status: 200,
       body: {
@@ -613,19 +610,16 @@ describe("the load offer on the file step", () => {
         },
         carriedThrough: [],
         warnings: [],
-        signingPathSettings: [],
-        folderPathSettings: ["connection.path"],
       },
     });
     app.render(createElement(InviterScreen));
     await page.getByRole("button", { name: OPEN_CONFIGURATION_LABEL }).click();
     await expect
-      .element(
-        page.getByText(
-          /runs over a shared folder, and this console has none mounted/,
-        ),
-      )
+      .element(page.getByText("Configuration opened").first())
       .toBeInTheDocument();
+    await expect
+      .element(page.getByText(/this console has none mounted/))
+      .not.toBeInTheDocument();
   });
 
   test("a refusal shows the console's own text and offers no partial form", async () => {
@@ -1254,24 +1248,29 @@ describe("the open configuration over the files it is derived across", () => {
   });
 
   /** Open a mounted configuration on `channel`, on a console with an SFTP
-   * connection and a shared folder, and reach its review step. */
+   * connection and a shared folder, and reach its review step. `answered`
+   * adds to the open's answer. */
   async function reviewOpenedRun(
     channel: "sftp" | "filedrop",
     createRefusal?: string,
     saveRefusal?: { error: string; reason?: string },
+    answered: Record<string, unknown> = {},
   ): Promise<void> {
     stubConfigRoute(
       {
         status: 200,
-        body: openedBody(
-          channel === "sftp"
-            ? { ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }
-            : {
-                channel: "filedrop",
-                linkageTerms: CONFIG_DOCUMENT.linkageTerms,
-                metadata: STATED_COLUMNS,
-              },
-        ),
+        body: {
+          ...(openedBody(
+            channel === "sftp"
+              ? { ...CONFIG_DOCUMENT, metadata: STATED_COLUMNS }
+              : {
+                  channel: "filedrop",
+                  linkageTerms: CONFIG_DOCUMENT.linkageTerms,
+                  metadata: STATED_COLUMNS,
+                },
+          ) as Record<string, unknown>),
+          ...answered,
+        },
       },
       {
         files: [CLIENTS_FILE],
@@ -1297,15 +1296,7 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: "Continue to review & create" })
       .click();
     await expect
-      .element(
-        page
-          .getByText(
-            channel === "sftp"
-              ? OPENED_EXCHANGE_RUNS_IN_PLACE
-              : OPENED_EXCHANGE_CONTINUES,
-          )
-          .first(),
-      )
+      .element(page.getByText(OPENED_EXCHANGE_RUNS_IN_PLACE).first())
       .toBeInTheDocument();
   }
 
@@ -1356,6 +1347,37 @@ describe("the open configuration over the files it is derived across", () => {
         .toBeEnabled();
     },
   );
+
+  test("a shared-folder file whose folder holds the working folder is warned of before Start, which stays available", async () => {
+    await reviewOpenedRun("filedrop", undefined, undefined, {
+      sharedFolderHoldsWorkingFolder: true,
+    });
+    const notice = page.getByRole("note").filter({
+      hasText: "The shared folder holds your own files",
+    });
+    await expect
+      .element(notice.getByText(OPENED_SHARED_FOLDER_EXPOSURE_NOTICE))
+      .toBeInTheDocument();
+    expect(
+      notice.getByText("--env JOB_RENDEZVOUS_DIR", { exact: false }).query(),
+    ).toBeNull();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeEnabled();
+  });
+
+  test("a shared-folder file whose folder is apart from the working folder is not warned of", async () => {
+    await reviewOpenedRun("filedrop");
+    expect(
+      page.getByText(OPENED_SHARED_FOLDER_EXPOSURE_NOTICE).query(),
+    ).toBeNull();
+    expect(
+      page
+        .getByRole("note")
+        .filter({ hasText: "The shared folder holds your own files" })
+        .query(),
+    ).toBeNull();
+  });
 
   test("an sftp configuration shows the server its file names, and is saved and then run in place", async () => {
     await reviewOpenedRun("sftp");
@@ -1471,87 +1493,6 @@ describe("the open configuration over the files it is derived across", () => {
     ).toBeNull();
     expect(
       page.getByRole("button", { name: CLOSE_CONFIGURATION_LABEL }).query(),
-    ).toBeNull();
-  });
-
-  test("a run refused over another channel says to start over and choose the file's channel", async () => {
-    await startOpenedSftpRun("opened-configuration-channel");
-    await expect
-      .element(
-        page
-          .getByText("This run uses another channel than your alcove.yaml")
-          .first(),
-      )
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText(
-          /Choose Start over, then under How will this exchange run, choose the channel your alcove\.yaml names/,
-        ),
-      )
-      .toBeInTheDocument();
-    expect(mintHarness.mints).toBe(0);
-  });
-});
-
-// A signed run of a configuration naming its own signing paths waits for the
-// operator to convert it: the review step withholds the start, names the
-// settings, and offers the conversion beside it.
-describe("an opened configuration's own signing paths on the review step", () => {
-  test("withhold a signed run until converted", async () => {
-    stubConfigRoute(
-      {
-        status: 200,
-        body: {
-          ...(openedBody({
-            ...CONFIG_DOCUMENT,
-            metadata: STATED_COLUMNS,
-            signing: { mode: "certificate" },
-          }) as Record<string, unknown>),
-          signingPathSettings: ["signing.identity_file"],
-        },
-      },
-      {
-        files: [CLIENTS_FILE],
-        sftp: {
-          configured: true,
-          host: "sftp.partner.example",
-          port: 22,
-          path: "/exchange",
-        },
-      },
-    );
-    app.render(createElement(InviterScreen));
-    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
-    await openConfiguration();
-    await expect
-      .element(page.getByText(/sets its own paths? in/).first())
-      .toBeInTheDocument();
-    await commitFile();
-    await page
-      .getByRole("button", { name: "Continue to matching & sharing" })
-      .click();
-    await page
-      .getByRole("button", { name: "Continue to review & create" })
-      .click();
-    await expect
-      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
-      .toBeDisabled();
-    await expect
-      .element(
-        page
-          .getByText(/sets its own signing path in signing\.identity_file,/)
-          .first(),
-      )
-      .toBeInTheDocument();
-    await page
-      .getByRole("button", { name: CONVERT_CONFIGURATION_LABEL })
-      .click();
-    await expect
-      .element(page.getByText(/sets its own signing path in/).first())
-      .not.toBeInTheDocument();
-    expect(
-      page.getByRole("button", { name: CONVERT_CONFIGURATION_LABEL }).query(),
     ).toBeNull();
   });
 });

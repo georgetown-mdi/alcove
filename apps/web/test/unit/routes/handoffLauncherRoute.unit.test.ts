@@ -35,7 +35,6 @@ const WORKING_FOLDER_HANDOFF: JobHandoff = {
   keyFileBesideConfiguration: true,
   credentialPasted: false,
   usedSigningIdentity: false,
-  pathsAsRead: { credential: false, sharedDirectory: false, signing: false },
   bindPaths: [],
   template: {
     kind: "workingFolder",

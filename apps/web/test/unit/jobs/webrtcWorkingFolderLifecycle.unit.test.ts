@@ -1459,20 +1459,16 @@ describe("a run of the webrtc configuration the operator opened", () => {
       return { signing: { mode: "certificate", identity_file: identityFile } };
     }
 
-    test("is refused, converted or not, over a file signing with another identity than the console's", async () => {
+    test("is refused over a file signing with another identity than the console's", async () => {
       const { manager, dataRoot } = await opened(
         {},
         {},
         signedBy("/home/operator/.alcove/identity.json"),
       );
       const before = fs.readFileSync(configPathIn(dataRoot), "utf8");
-      for (const intent of [
-        signedRun,
-        { ...signedRun, mountedConfigurationConverted: true },
-      ])
-        await expect(manager.createJob(intent)).rejects.toBeInstanceOf(
-          MountedSigningIdentityMismatchError,
-        );
+      await expect(manager.createJob(signedRun)).rejects.toBeInstanceOf(
+        MountedSigningIdentityMismatchError,
+      );
       expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(before);
       expect(manager.occupiedSlotId()).toBeNull();
     });

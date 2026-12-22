@@ -102,7 +102,6 @@ const RECOVERY_HANDOFF = {
   keyFileBesideConfiguration: false,
   credentialPasted: false,
   usedSigningIdentity: false,
-  pathsAsRead: { credential: false, sharedDirectory: false, signing: false },
   bindPaths: [],
   template: {
     kind: "config",
