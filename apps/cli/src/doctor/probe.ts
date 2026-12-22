@@ -678,8 +678,8 @@ export async function runProbe(
           "share, the folder, or write access; the name and reachability " +
           "checks above stand.",
         "if this is an older Alcove image, use a current release and run this " +
-          "again. If it is a machine that is not the image, run " +
-          `\`alcove doctor mount ${uncPath(input)}\` there instead.`,
+          "again. If you installed Alcove directly on this machine, run " +
+          `\`alcove doctor mount ${uncPath(input)}\` instead.`,
         { blocksRun: true },
       ),
     );
