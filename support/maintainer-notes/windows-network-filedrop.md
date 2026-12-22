@@ -1239,7 +1239,7 @@ between their agency and a partner, and the drop is remote in every deployment
 we have, so the section was asking the wrong reader to build the wrong thing --
 its own closing line already said to hand it to IT.
 
-What replaced it is item 5 of the IT request, which asks for the same mirror in
+What replaced it is item 6 of the IT request, which asks for the same mirror in
 one sentence, and the four places that routed into the section now route there.
 The two cautions it carried went with it and are not lost: the `/PURGE`-inbound
 -only point is a property of a mirror IT now owns, and the LSA-secrets warning

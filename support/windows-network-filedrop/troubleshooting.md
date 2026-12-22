@@ -16,7 +16,7 @@ does not match what you are seeing, trust what is on your screen.
 To send the whole run to whoever is helping you, copy it straight out of the
 window: right-click the title bar, then **Edit > Select All** and **Edit >
 Copy**. In Command Prompt your password is on that screen, so drag-select from
-just below the `Password:` line instead of using Select All -- everything the
+just below the `Password:` line instead of using Select All - everything the
 checks printed comes after it.
 
 In PowerShell you can also log the next attempt to a file as it runs. The
@@ -49,7 +49,7 @@ Where the two shells need different commands, both are given: the PowerShell one
 first, the Command Prompt one after, matching
 [which version you are running](README.md#which-version-to-run). A single block
 means the command is the same in either. The Command Prompt script takes the
-same options as the PowerShell one, and accepts them in either form -- `-Server`
+same options as the PowerShell one, and accepts them in either form - `-Server`
 or `/Server`. Run either script with `-?` for the list.
 
 Commands below that name the script assume your window is in the folder you
@@ -79,7 +79,7 @@ which application-control policy (WDAC or AppLocker) imposes.
 
 In either case switch to
 [the Command Prompt version](README.md#which-version-to-run) and use its
-commands from here on, including in [Doing it by hand](#doing-it-by-hand) --
+commands from here on, including in [Doing it by hand](#doing-it-by-hand) -
 whose PowerShell commands the same policy blocks.
 
 ## Docker or Podman is not answering
@@ -107,13 +107,16 @@ mount options as one quoted argument, and a quote inside the password ends that
 argument early, so Docker creates an unnamed volume instead of the one asked
 for.
 
-Use an account whose password has neither -- it is item 1 of the
+Use an account whose password has neither - it is item 1 of the
 [IT request](#what-to-ask-your-it-department-for).
 
 ## The image download fails with a certificate error
 
 The first download of the Alcove image stops before anything about your file
-drop has been tested. Under podman the message ends:
+drop has been tested. The launcher and the setup scripts download from Docker
+Hub first, so the first error they print names Docker Hub, and a second names
+`ghcr.io`. The messages below are the `ghcr.io` ones. Under podman the message
+ends:
 
 ```text
 pinging container registry ghcr.io: Get "https://ghcr.io/v2/": tls: failed to verify certificate: x509: certificate signed by unknown authority
@@ -236,7 +239,7 @@ allowed.
 
 ## The container cannot find the server
 
-The name check fails -- `FAIL: cannot resolve 'fileserver'`.
+The name check fails - `FAIL: cannot resolve 'fileserver'`.
 
 The hidden Linux computer looks up server names on its own, and does not know
 your agency's shortcuts. A short name like `fileserver` can work perfectly in
@@ -265,7 +268,7 @@ mount it this way at all. See [Synced folders](#synced-folders).
 
 ## The container cannot reach the server
 
-The port check fails -- `FAIL: cannot reach fileserver:445` -- or the checks
+The port check fails - `FAIL: cannot reach fileserver:445` - or the checks
 report that the connection stopped responding.
 
 Remember that the file server sees the hidden Linux computer as a different
@@ -285,12 +288,12 @@ The share opens in Explorer without ever prompting you, and the checks report
 `NT_STATUS_LOGON_FAILURE` or `NT_STATUS_NOT_SUPPORTED`.
 
 Windows signs you in to this folder automatically, as yourself. There was never
-a password for it. The hidden Linux computer cannot be signed in that way -- it
+a password for it. The hidden Linux computer cannot be signed in that way - it
 can only use a username and password, and many agencies have switched that off
 entirely.
 
 **Do not work through passwords one at a time.** Each attempt is a real failed
-sign-in against the account, and a handful of them will lock it out -- adding a
+sign-in against the account, and a handful of them will lock it out - adding a
 second problem on top of the one you have.
 
 Two options, and one dead end:
@@ -298,7 +301,7 @@ Two options, and one dead end:
 - Ask IT for a **service account** with a real password that can reach the
   share. This is the cleanest fix and usually the fastest to get; it is item 1
   of the [IT request](#what-to-ask-your-it-department-for).
-- If no account can be made to work, ask for the scheduled mirror instead --
+- If no account can be made to work, ask for the scheduled mirror instead -
   item 6 of the [IT request](#what-to-ask-your-it-department-for).
 
 If a volume later fails to mount with `required key not available`, that is the
@@ -329,7 +332,7 @@ agency grant, and the script says so and carries on.
 
 `NT_STATUS_ACCESS_DENIED` on the folder inside the share, after the share itself
 opened. Access to a share does not imply access to every folder inside it. Ask
-for rights on the file-drop folder specifically -- item 2 of the
+for rights on the file-drop folder specifically - item 2 of the
 [IT request](#what-to-ask-your-it-department-for).
 
 ## The folder cannot be written to
@@ -348,7 +351,7 @@ and they mean different things:
   once the other side has read it. Without delete rights the folder fills up
   and a second exchange will not start.
 
-For the three checks above, ask for full change rights on the folder -- item 2
+For the three checks above, ask for full change rights on the folder - item 2
 of the [IT request](#what-to-ask-your-it-department-for).
 
 When the volume is what refused, the operation is not named, and there are three
@@ -367,7 +370,7 @@ things it can be:
   [IT request](#what-to-ask-your-it-department-for) again.
 
 Mount options such as `file_mode` and `dir_mode` cannot fix a share whose own
-permissions refuse you -- the three named checks, and the last cause above. They
+permissions refuse you - the three named checks, and the last cause above. They
 only change how permissions **look** inside the container; the server still
 decides what is allowed. `uid` and `gid` are the exception, and only for the
 first cause: they decide which account the mount is presented to, which is a
@@ -385,8 +388,8 @@ this order:
 - **Whether your own write goes through a group you are only a member of.** The
   container is given your user number and your main group number, and nothing
   else: the other groups your login carries do not go in with it. A folder that
-  is writable to you through one of them -- a shared agency folder, mode `0770`
-  and owned by a team group -- is writable in your own shell and refused inside
+  is writable to you through one of them - a shared agency folder, mode `0770`
+  and owned by a team group - is writable in your own shell and refused inside
   the container. Compare the folder's group in `ls -ld` with the number `id -g`
   prints, which is the only group the container gets. Point the launcher at a
   folder your own account owns, or ask for the folder to be given to you.
@@ -394,7 +397,7 @@ this order:
 Starting the container by hand is the other way to meet this. Without `--user`
 it runs as the account the image ships with, numbered 1000, which cannot write a
 folder belonging to anyone else; pass `--user "$(id -u):$(id -g)"` and it runs
-as you do -- carrying the same one group, for the same reason.
+as you do - carrying the same one group, for the same reason.
 
 **If your engine is podman, `--user` may not be the end of it.** A rootless
 podman run is described as giving the container a number of its own on the host
@@ -402,13 +405,13 @@ rather than the one it was handed, which would refuse the write with the
 folder's ownership right and both checks above clean. `--userns=keep-id`
 alongside `--user` is the thing to try, starting the container by hand as above:
 the launcher has no option that adds it. We have not run this against podman
-ourselves -- Docker on Linux is what the launcher was written for -- so trust
+ourselves - Docker on Linux is what the launcher was written for - so trust
 your screen over this paragraph, and a correction is welcome.
 
 The launcher asks this of the folders the console writes in: the working folder
 and the folder or folders shared with your partner. Your input folder is only
-read from -- your CSVs are read where they are and nothing is written back to
-them -- so one you cannot write in passes its check, and a read-only mount is
+read from - your CSVs are read where they are and nothing is written back to
+them - so one you cannot write in passes its check, and a read-only mount is
 fine there.
 
 ## The volume will not mount
@@ -429,7 +432,7 @@ cmd_Setup-AlcoveFileDrop.cmd -Dialect SMB3
 ```
 
 and if that fails, `-Dialect SMB2`. If both fail, the server is too old for
-Docker to use it at all. Ask for the scheduled mirror -- item 6 of the
+Docker to use it at all. Ask for the scheduled mirror - item 6 of the
 [IT request](#what-to-ask-your-it-department-for).
 
 ## The volume opens the wrong folder
@@ -439,7 +442,7 @@ volume.
 
 The checks reach the folder one way and the volume mounts it another. This is
 the only check that compares the two. When they disagree, the server, share or
-subfolder is wrong somewhere -- most often a DFS path.
+subfolder is wrong somewhere - most often a DFS path.
 
 [Read the real path from Windows](#reading-the-real-path-from-windows) and pass
 it with `-Server`, `-Share` and `-SubPath`.
@@ -471,7 +474,7 @@ a ticket.
 
 ## What to ask your IT department for
 
-Several of the problems above end at a ticket. This is what to put in it --
+Several of the problems above end at a ticket. This is what to put in it -
 edit the bracketed parts and paste the rest:
 
 ```text
@@ -492,27 +495,27 @@ Please could you provide:
 1. A service account that can reach that folder with a username and password
    (not Kerberos/single sign-on only), scoped to this share if possible. The
    password must not contain a comma or a double quote.
-2. Read, write, rename and delete rights on that folder specifically -- not
+2. Read, write, rename and delete rights on that folder specifically - not
    only on the share above it. The tool creates a file, renames it into place,
    and deletes it once the other side has read it.
 3. Confirmation that the folder is reachable on TCP port 445 from my
    workstation's Docker network, which is a different source address than my
    Windows session. [If you use a VPN, say so here.]
 4. The real server name and share, if the path above is a DFS namespace.
-5. Docker or podman downloads the tool from ghcr.io, which sends the download on to
-   pkg-containers.githubusercontent.com. Please allow HTTPS to both hosts from
-   the container engine on my workstation. If the proxy inspects HTTPS, please send me its
-   root certificate so that it can be set to trust it. The tool is also
-   published on Docker Hub (docker.io), which the launcher and the setup
-   script try first: allowing Docker Hub instead works for both.
-6. If none of that is possible -- the container cannot reach the server from
-   its own address, or the account can only sign in with single sign-on -- then
+5. Docker or podman downloads the tool from either of two registries, and one
+   is enough: Docker Hub (docker.io), or ghcr.io, which sends the download on
+   to pkg-containers.githubusercontent.com, so both of those hosts. Please
+   allow HTTPS to one of them from the container engine on my workstation. If
+   the proxy inspects HTTPS, please send me its root certificate so that it can
+   be set to trust it.
+6. If none of that is possible - the container cannot reach the server from
+   its own address, or the account can only sign in with single sign-on - then
    a scheduled mirror between that shared folder and a local folder on my
    workstation would work instead, and I would point the tool at the local
    copy. Deletions need to propagate in both directions.
 
 The account will be used only for this exchange. Please retire it, or reset its
-password, when I tell you the exchange is finished -- I will follow up.
+password, when I tell you the exchange is finished - I will follow up.
 ```
 
 ## Reading the real path from Windows
@@ -546,7 +549,7 @@ cmd_Setup-AlcoveFileDrop.cmd -Server fs-04.agency.gov -Share exchange$ -SubPath 
 `\\fs-04.agency.gov\exchange$\dropbox` splits into server `fs-04.agency.gov`,
 share `exchange$` (the **first** path component only), and subfolder `dropbox`
 (everything after it). In PowerShell, quote the share if it contains a `$`, as
-most administrative shares do -- unquoted, PowerShell reads it as the start of a
+most administrative shares do - unquoted, PowerShell reads it as the start of a
 variable name. Command Prompt does not treat `$` specially, so it needs no
 quotes.
 
@@ -564,8 +567,8 @@ This one is for someone comfortable at a command line: the two commands the
 script comes down to, for when it failed for a reason nothing above covers. You
 need the real server, share and subfolder from the section above.
 
-If you want the whole setup this way rather than these two commands -- every
-check the script runs, one at a time, with what each one establishes --
+If you want the whole setup this way rather than these two commands - every
+check the script runs, one at a time, with what each one establishes -
 [setting it up by hand](by-hand.md) is that, at a slower pace.
 
 **PowerShell:**
@@ -593,7 +596,7 @@ without them mounts and then refuses every write.
 The quotes are load-bearing in both, for
 different reasons. In PowerShell they must be single quotes: without them it
 expands `$/dropbox` as a variable and the path silently changes, and a `$` in
-the password does the same to the credentials -- producing a login failure that
+the password does the same to the credentials - producing a login failure that
 looks exactly like a wrong password. In Command Prompt each `--opt` is one
 argument that has to survive whatever punctuation the password holds, which is
 what the double quotes are for; `$` means nothing there. `%` is the character to
@@ -619,7 +622,7 @@ docker run --rm -v 'alcove-sync:/rz' --entrypoint sh ghcr.io/georgetown-mdi/alco
 docker run --rm -v "alcove-sync:/rz" --entrypoint sh ghcr.io/georgetown-mdi/alcove:latest -c "ls -la /rz"
 ```
 
-This route puts the password on a command line -- in PowerShell, that means your
+This route puts the password on a command line - in PowerShell, that means your
 history file, which persists across sessions. Clear it afterwards, or use the
 script. [The passwords page](passwords.md) covers everywhere else it ends up.
 
@@ -656,24 +659,60 @@ place of the old one.
 
 Some file drops are not live file servers at all: a sync client (OneDrive,
 Dropbox, Egnyte, ShareFile) keeps a local copy on each side in step. There is
-no volume to create -- point Docker at the local synced folder, which it can
-bind-mount directly:
+no volume to create. Docker bind-mounts the local synced folder directly, and
+the two of you set the exchange up with an invitation.
+
+An invitation carries a shared secret, so the sync service sees only encrypted
+messages and cannot stand in for your partner. Send it over encrypted email or
+by phone, never through the synced folder.
+
+Mount your work folder as `/work`, holding `input.csv` and receiving the
+results, and the synced folder as `/sync`. Keep the work folder outside the
+synced one. `-it` lets `accept` ask you to confirm.
 
 **PowerShell:**
 
 ```powershell
-docker run --rm `
+docker run --rm -it `
   -v 'C:\path\to\your\work:/work' `
   -v 'C:\Users\you\Egnyte\exchange:/sync' `
   ghcr.io/georgetown-mdi/alcove:latest `
-  file:///sync input.csv matches.csv --lockless-rendezvous
+  init file:///sync --identity "Agency A" input.csv
 ```
 
 **Command Prompt:**
 
 ```text
-docker run --rm -v "C:\path\to\your\work:/work" -v "C:\Users\you\Egnyte\exchange:/sync" ghcr.io/georgetown-mdi/alcove:latest file:///sync input.csv matches.csv --lockless-rendezvous
+docker run --rm -it -v "C:\path\to\your\work:/work" -v "C:\Users\you\Egnyte\exchange:/sync" ghcr.io/georgetown-mdi/alcove:latest init file:///sync --identity "Agency A" input.csv
 ```
+
+Every command below is that line with the words after the image name replaced.
+
+1. **Whoever invites** runs the `init` above, then:
+
+   ```text
+   invite --expires-in 2d
+   ```
+
+   It prints the invitation, one long line of letters and digits. Send it to
+   your partner.
+
+2. **Whoever accepts** runs, with the invitation pasted inside the quotes:
+
+   ```text
+   accept --identity "Agency B" --folder-path /sync "INVITATION" input.csv
+   ```
+
+   It shows what the exchange discloses and asks you to confirm. Read it first.
+
+3. **Both of you**, at about the same time, within the invitation's lifetime:
+
+   ```text
+   exchange --lockless-rendezvous input.csv ./results
+   ```
+
+   Your matched records are in `results` in your work folder, as
+   `alcove-results-<time>.csv`.
 
 `--lockless-rendezvous` is not optional there and **both parties** must pass it.
 A synced folder is slower and less exact than a real one: deletions take time to
@@ -681,11 +720,11 @@ reach the other side, and both sides can create the same file at the same
 moment. That breaks the way Alcove normally decides who goes first. If only one
 of you passes it, the run stops straight away and says so.
 
-If your sync client never propagates deletions -- some do not, by design or by
-policy -- both sides need `--retain-files` as well, and the folder has to be
-emptied between exchanges.
+If your sync client never propagates deletions - some do not, by design or by
+policy - both sides need `--retain-files` as well, and the folder has to be
+emptied between exchanges. The setup script cannot test a synced folder for
+this, so confirm with your partner which kind of folder you share before the
+first run.
 
-The setup script tests for this directly when it creates a volume, and tells
-you if the share needs it. If you are bind-mounting a synced folder instead,
-assume you need it, and confirm with your partner which kind of folder you are
-sharing before the first run.
+Later runs repeat step 3 from the same work folder, which holds the key file
+the exchange needs.
