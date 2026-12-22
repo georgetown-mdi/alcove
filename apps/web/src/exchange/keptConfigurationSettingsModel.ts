@@ -227,22 +227,26 @@ export const KEPT_SHARED_FOLDER_UNMOUNTED =
   "console. Start the console again with the shared folder mounted and " +
   "JOB_RENDEZVOUS_DIR set to it, then run it.";
 
+/** Why Run is held over a kept file on a shared folder while the console's
+ * report of its mount has not arrived. */
+export const KEPT_SHARED_FOLDER_LOADING = "Checking the shared folder.";
+
 /**
  * Why the console cannot run the kept file `kept`, or undefined where it
  * can: a file on a shared folder where `rendezvous`, the console's own report
- * of its mount, has none it runs over. A run there is refused by the
- * console's job manager, and so is the invitation.
+ * of its mount, has none it runs over, or has not arrived (`undefined`). A
+ * run there is refused by the console's job manager, and so is the
+ * invitation. Retain mode is the file's own, so a split mount holds nothing
+ * here.
  */
 export function keptRunWithheld(
   kept: KeptConfigurationView | undefined,
   rendezvous: JobRendezvousConfig | undefined,
 ): string | undefined {
-  if (
-    keptConfigurationTransport(kept) !== "filedrop" ||
-    rendezvous?.configured === true
-  )
-    return undefined;
-  return rendezvous?.problem ?? KEPT_SHARED_FOLDER_UNMOUNTED;
+  if (keptConfigurationTransport(kept) !== "filedrop") return undefined;
+  if (rendezvous === undefined) return KEPT_SHARED_FOLDER_LOADING;
+  if (rendezvous.configured) return undefined;
+  return rendezvous.problem ?? KEPT_SHARED_FOLDER_UNMOUNTED;
 }
 
 /** What the page says where the CLI could not read the kept file. */

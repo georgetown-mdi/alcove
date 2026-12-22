@@ -249,18 +249,17 @@ import {
   webrtcLocatorFromEndpoint,
 } from "./manageOfferModel";
 import {
-  commandLineSftpServer,
+  committedMint,
+  shareStepStatements,
+  sharesInvitationLink,
+} from "./keptConfigurationShareStep";
+import {
   endpointRequestFor,
   exchangeFileInputFor,
   exchangeFileName,
   liveRunLedgerFooter,
   saveExchangeError,
 } from "./saveExchangeModel";
-import {
-  committedMint,
-  shareStepStatements,
-  sharesInvitationLink,
-} from "./keptConfigurationShareStep";
 import {
   invitationTransport,
   keptConfiguration,
@@ -350,7 +349,6 @@ import type { AlertContent } from "@components/csvIntake";
 import type { CliTransport } from "./saveExchangeModel";
 import type { CoverageInput } from "@components/useNonEmptyRates";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
-import type { JobCommandLineSftpServer } from "@jobContract/intentSchemas";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { Transport } from "@psi/transportChooser";
@@ -366,16 +364,13 @@ import type {
   ManageOfferChoices,
   ManagedDepositInputs,
 } from "./manageOfferModel";
-import type {
-  MintedConsoleInvitation,
-  WorkingFolderExchangeFileName,
-} from "@jobContract/consoleInvitation";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
+import type { MintedConsoleInvitation } from "@jobContract/consoleInvitation";
 import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
@@ -622,10 +617,9 @@ export function InviterScreen() {
 
   // Fetch the console's authored SFTP connection once on a console build; one
   // fetch per console serves the session, and the default transport reads its
-  // presence (SFTP when authored, else the filedrop save-a-file card). The helper
-  // resolves to null on any failure or when none is authored, so Create then falls
-  // back to the save-file surface rather than arming a server-job run with no
-  // connection.
+  // presence (SFTP when authored). The helper resolves to null on any failure or
+  // when none is authored, so the SFTP card asks for a connection and Run is
+  // held until one is authored.
   useEffect(() => {
     if (!isConsoleBuild() || sftpInfo !== undefined) return;
     let cancelled = false;
@@ -929,9 +923,8 @@ export function InviterScreen() {
     chosen: editor?.transport,
     fallback: available.defaultTransport,
   });
-  // How the chosen transport runs, from the chooser's own policy (which offers a
-  // console filedrop as a save-a-file card, unlike the raw driver mapping): the
-  // create branch and the live run both read it.
+  // How the chosen transport runs, from the chooser's own policy: the create
+  // branch and the live run both read it.
   const chosenRunMode = transportRunMode(available, transport);
   // The browser exchange's Connection settings, in its transport card on the
   // hosted build: the coordination server, starting from this site's, the
@@ -1391,7 +1384,6 @@ export function InviterScreen() {
     inviterName: editor?.draft.identity ?? "",
     channel: transport,
     inputSource,
-    sftpConfigured,
     options: runOptions,
     runDiagnostics: runDiagnosticsFields,
     receipts: receiptsIntentFields(receipts),
@@ -1474,8 +1466,7 @@ export function InviterScreen() {
   const coverageProblems = cleaningCoverageProblems(editor, rates);
 
   // The operator authored an SFTP connection in-console (its credential-free
-  // projection): hold it and drop any save-a-file preference so the run mode flips
-  // to server-job. The connection lives in console memory until it is cleared;
+  // projection): hold it. The connection lives in console memory until it is cleared;
   // the browser holds only the locator. A freshly authored server is a
   // different shared folder, so any sweep confirmation is re-asked.
   function authorSftpConnection(connection: SftpConnectionProjection) {
@@ -2022,12 +2013,11 @@ export function InviterScreen() {
   // The console's mint of an invitation: the run's settings, as the run
   // states them, go to POST /api/jobs/invitation, whose alcove invite child
   // writes the key file and prints the token. A WebRTC one names the
-  // endpoint this page showed; a command-line run names its SFTP server.
+  // endpoint this page showed.
   function consoleInvitationMint(
     channel: Exclude<Transport, "browser">,
     onMinted: (minted: MintedConsoleInvitation) => void,
     endpoint?: WebRTCEndpoint,
-    commandLineServer?: JobCommandLineSftpServer,
   ): ConsoleInvitationMint {
     return async (prepared) => {
       if (inputSource === undefined)
@@ -2039,7 +2029,6 @@ export function InviterScreen() {
           transport: inviterServerJobTransport(channel, {
             ...(endpoint !== undefined ? { connectionEndpoint: endpoint } : {}),
           }),
-          ...(commandLineServer !== undefined ? { commandLineServer } : {}),
           options: runOptions,
           runDiagnostics: runDiagnosticsFields,
           receipts: receiptsIntentFields(receipts),
@@ -2061,9 +2050,17 @@ export function InviterScreen() {
     // The Create button is disabled on any open problem; this repeats the gate
     // because spineProblems covers the identifier conflict and coverageProblems
     // the silent-empty coverage, neither of which canGenerate alone captures.
-    if (spineProblems(editor).length > 0 || coverageProblems.length > 0) return;
+    // Over a kept alcove.yaml, alcove invite takes that file's terms, so the
+    // steps' hold nothing, and where they do not build the request carries
+    // the terms the columns give.
+    if (
+      keptTerms === undefined &&
+      (spineProblems(editor).length > 0 || coverageProblems.length > 0)
+    )
+      return;
     const validation = reviewValidation(editor);
-    if (!validation.canGenerate || validation.terms === undefined) return;
+    const builtTerms = validation.canGenerate ? validation.terms : undefined;
+    if (keptTerms === undefined && builtTerms === undefined) return;
     // The create gate holds a refused Allowed relays line; repeated here so no
     // invitation names relays the field does not show.
     if (allowedRelaysOffered && !allowedRelayLines.ok) return;
@@ -2075,8 +2072,8 @@ export function InviterScreen() {
     // A save-file run mode seals the terms exactly as the live path does but
     // mints NOTHING here: the code and the config YAML are minted together on
     // the save surface, from the authored locator. Seal, discard any prior
-    // saved artifacts, and route to save. A server-job run mode (sftp on the
-    // console) instead mints here and routes to the live run, exactly as the
+    // saved artifacts, and route to save. A server-job run mode (every console
+    // transport) instead mints here and routes to the live run, exactly as the
     // browser path does.
     if (chosenRunMode === "save-file") {
       dispatch({ type: "save-routed", editor });
@@ -2311,9 +2308,13 @@ export function InviterScreen() {
       const settings: InviterSettingsInput = {
         inviterName: editor.draft.identity,
         ...source,
-        linkageTerms: validation.terms,
-        metadata: editor.draft.metadata,
-        standardization: editor.draft.standardization,
+        ...(builtTerms !== undefined
+          ? {
+              linkageTerms: builtTerms,
+              metadata: editor.draft.metadata,
+              standardization: editor.draft.standardization,
+            }
+          : {}),
         includeOwnColumns: editor.draft.includeOwnColumns ?? "none",
         includeMatchingKey: editor.draft.includeMatchingKey === true,
         ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
@@ -2451,24 +2452,10 @@ export function InviterScreen() {
     if (editor === undefined || source === undefined) return;
     if (!isCliTransport(transport)) return;
     const cliTransport: CliTransport = transport;
-    // On the console, alcove invite writes the pair into the working folder
-    // for the operator's own command-line run, and nothing is downloaded.
-    // Over an alcove.yaml already there, the file names the server, so the
-    // surface offers no fields and the mint sends none.
-    const workingFolder = isConsoleBuild() && cliTransport === "sftp";
-    const overKeptConfiguration =
-      workingFolder && keptConfigurationShown !== undefined;
-    if (
-      !overKeptConfiguration &&
-      saveExchangeError(cliTransport, saveFields) !== undefined
-    )
-      return;
+    if (saveExchangeError(cliTransport, saveFields) !== undefined) return;
     const validation = reviewValidation(editor);
     if (!validation.canGenerate || validation.terms === undefined) return;
-    const workingFolderInput = workingFolder ? consoleSource?.name : undefined;
-    if (workingFolder && workingFolderInput === undefined) return;
     dispatch({ type: "save-started" });
-    let savedFilesKept: ReadonlyArray<WorkingFolderExchangeFileName> = [];
     try {
       const minted = await generateInvitation({
         inviterName: editor.draft.identity,
@@ -2483,34 +2470,7 @@ export function InviterScreen() {
         ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
         connectionEndpoint: endpointRequestFor(cliTransport, saveFields),
         allowedRelays: undefined,
-        ...(workingFolderInput !== undefined
-          ? {
-              mint: consoleInvitationMint(
-                "sftp",
-                (consoleMinted) => {
-                  savedFilesKept = consoleMinted.filesKept;
-                },
-                undefined,
-                overKeptConfiguration
-                  ? undefined
-                  : commandLineSftpServer(saveFields),
-              ),
-            }
-          : {}),
       });
-      if (workingFolderInput !== undefined) {
-        dispatch({
-          type: "exchange-file-saved",
-          saved: {
-            invitation: minted,
-            fileName: "alcove.yaml and .alcove.key",
-            workingFolderInput,
-            mintedOverKeptConfiguration:
-              mintedOverKeptConfiguration(savedFilesKept),
-          },
-        });
-        return;
-      }
       // Mint the config from the SAME invitation the code came from; a
       // ZodError here (a malformed locator the endpoint schema also rejects)
       // aborts before any download, so a code is never displayed with no file.
@@ -2522,22 +2482,13 @@ export function InviterScreen() {
       triggerBlobDownload(fileName, yaml, "application/yaml");
       dispatch({
         type: "exchange-file-saved",
-        saved: {
-          invitation: minted,
-          fileName,
-          mintedOverKeptConfiguration: false,
-        },
+        saved: { invitation: minted, fileName },
       });
     } catch (error) {
       if (error instanceof InvitationFileError) {
         dispatch({
           type: "save-failed",
           alert: invitationFileAlert(error.failure),
-        });
-      } else if (error instanceof ConsoleInvitationMintError) {
-        dispatch({
-          type: "save-failed",
-          alert: consoleInvitationMintAlert(error.refusal),
         });
       } else {
         // The tag is read after the class test here too, for the reason the
@@ -2653,10 +2604,12 @@ export function InviterScreen() {
   // The coverage problem is file-dependent (the full-CSV sweep), so it lives
   // beside the draft-validation spineProblems rather than inside it; merged here
   // so the work-column Problems block, the create gate, and its status line all
-  // see one problem list.
-  const openProblems = sealed
-    ? []
-    : [...spineProblems(editor), ...coverageProblems];
+  // see one problem list. Over a kept alcove.yaml the steps' terms are not the
+  // invitation's, so they raise none.
+  const openProblems =
+    sealed || keptTerms !== undefined
+      ? []
+      : [...spineProblems(editor), ...coverageProblems];
   const problems = openProblems.map((problem) => ({
     label: problem.message,
     key: problem.key,
@@ -3382,11 +3335,6 @@ export function InviterScreen() {
             saved={savedExchange}
             saving={saving}
             alert={saveAlert}
-            workingFolder={isConsoleBuild() && transport === "sftp"}
-            {...(keptConfigurationShown !== undefined
-              ? { keptConfiguration: keptConfigurationShown }
-              : {})}
-            signs={receipts.mode === "certificate"}
             onFields={(fields) =>
               dispatch({ type: "save-fields-changed", fields })
             }

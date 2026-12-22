@@ -193,16 +193,8 @@ describe("the share step over a kept alcove.yaml", () => {
   });
 });
 
-function savedOf(
-  invitation: GeneratedInvitation,
-  mintedOverKeptConfiguration: boolean,
-): SavedExchange {
-  return {
-    invitation,
-    fileName: "alcove.yaml and .alcove.key",
-    workingFolderInput: "clients.csv",
-    mintedOverKeptConfiguration,
-  };
+function savedOf(invitation: GeneratedInvitation): SavedExchange {
+  return { invitation, fileName: "alcove.yaml" };
 }
 
 /** The statements the screen derives for a save, as `InviterScreen` does. */
@@ -224,51 +216,6 @@ function saveStatements(
   });
 }
 
-describe("the save step over a kept alcove.yaml", () => {
-  const editor = pageEditor();
-  const kept = savedOf(
-    invitationOf(keptTerms(), {
-      channel: "webrtc",
-      host: "signal.example.org",
-      path: "/",
-    }),
-    true,
-  );
-
-  test("the ledger states the token's terms, not the page's draft", () => {
-    const statements = saveStatements(kept, "sftp");
-    expect(statements.ledgerTerms).toEqual(keptTerms());
-    const rows = ledgerFor(editor, statements);
-    expect(rowValue(rows, "Matched on")).toEqual(["1. kept_file_key"]);
-    expect(rowValue(rows, "Agreement")).toBe("DUA-KEPT-7");
-    expect(rows).not.toEqual(
-      inviterLedgerRows(editor, "sftp", "server-job", EXPIRES),
-    );
-  });
-
-  test("the statements name the token's channel, not the page's", () => {
-    expect(saveStatements(kept, "sftp").transport).toBe("webrtc");
-    const filedrop = saveStatements(
-      savedOf(
-        invitationOf(keptTerms(), { channel: "filedrop", path: "in" }),
-        true,
-      ),
-      "sftp",
-    );
-    expect(filedrop.transport).toBe("filedrop");
-  });
-
-  test("the share flow's mint, where it holds one, is what is stated", () => {
-    const committed = committedMint({
-      shareInvitation: invitationOf(keptTerms()),
-      shareMintedOverKeptConfiguration: true,
-      saved: savedOf(invitationOf(getDefaultLinkageTerms("Saved Org")), false),
-    });
-    expect(committed.mintedOverKeptConfiguration).toBe(true);
-    expect(committed.invitation?.linkageTerms).toEqual(keptTerms());
-  });
-});
-
 describe("the save step of a fresh save", () => {
   const editor = pageEditor();
 
@@ -282,7 +229,6 @@ describe("the save step of a fresh save", () => {
         host: "signal.example.org",
         path: "/",
       }),
-      false,
     );
     const statements = saveStatements(fresh, pageTransport);
     expect(statements.ledgerTerms).toBeUndefined();
@@ -294,6 +240,16 @@ describe("the save step of a fresh save", () => {
 
   test("before any save, the page's values", () => {
     expect(saveStatements(undefined, "filedrop").transport).toBe("filedrop");
+  });
+
+  test("the share flow's mint, where it holds one, is what is stated", () => {
+    const committed = committedMint({
+      shareInvitation: invitationOf(keptTerms()),
+      shareMintedOverKeptConfiguration: true,
+      saved: savedOf(invitationOf(getDefaultLinkageTerms("Saved Org"))),
+    });
+    expect(committed.mintedOverKeptConfiguration).toBe(true);
+    expect(committed.invitation?.linkageTerms).toEqual(keptTerms());
   });
 });
 

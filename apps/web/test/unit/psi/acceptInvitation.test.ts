@@ -440,12 +440,12 @@ describe("prepareAcceptedInvitation", () => {
         // Each channel maps to a Transport whose selection kind decides
         // drivability: an admitted endpoint runs live (browser or server-job), a
         // rejected one maps to the save-file kind that cannot run in the accept
-        // flow. The sftp-configured flag is false as the accept path passes it: an
-        // accepted sftp endpoint still resolves to server-job (the connection is
-        // authored before launch), so this stays in lockstep with the guard.
+        // flow. An accepted sftp endpoint on a console resolves to server-job
+        // (the connection is authored before launch), so this stays in
+        // lockstep with the guard.
         const drivenLive =
-          selectExchangeDriver(ENDPOINT_TRANSPORT[channel], profile, false)
-            .kind !== "save-file";
+          selectExchangeDriver(ENDPOINT_TRANSPORT[channel], profile).kind !==
+          "save-file";
         expect(admitted).toBe(drivenLive);
       });
     }

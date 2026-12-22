@@ -168,53 +168,24 @@ describe("consoleInvitationRequest", () => {
         lifetimeSeconds: 7200,
       });
       expect(request).not.toHaveProperty("sharedSecret");
-      expect(request).not.toHaveProperty("commandLineServer");
       expect(
         jobInvitationRequestSchema.safeParse(request).error?.issues,
       ).toBeUndefined();
     },
   );
 
-  test("states the server of an sftp run from the command line", () => {
-    const request = consoleInvitationRequest({
-      prepared: prepared(),
-      inputSource: { kind: "workFile", name: "clients.csv" },
-      transport: { channel: "sftp" },
-      commandLineServer: { host: "sftp.example.org", path: "/exchange" },
-    });
-    expect(request).toMatchObject({
-      channel: "sftp",
-      commandLineServer: { host: "sftp.example.org", path: "/exchange" },
-    });
-    expect(
-      jobInvitationRequestSchema.safeParse(request).error?.issues,
-    ).toBeUndefined();
-    expect(() =>
-      consoleInvitationRequest({
-        prepared: prepared(),
-        inputSource: { kind: "workFile", name: "clients.csv" },
-        transport: { channel: "filedrop" },
-        commandLineServer: { host: "sftp.example.org" },
-      }),
-    ).toThrow(/sftp/);
-  });
-
-  test("refuses a command-line server holding a control character or empty", () => {
+  test("refuses an sftp body naming a server of its own: the invitation names the console's connection", () => {
     const base = consoleInvitationRequest({
       prepared: prepared(),
       inputSource: { kind: "workFile", name: "clients.csv" },
       transport: { channel: "sftp" },
     });
-    for (const commandLineServer of [
-      { host: "" },
-      { host: "sftp.example.org\nusername: x" },
-      { host: "sftp.example.org", path: "" },
-      { host: "sftp.example.org", username: "x" },
-    ])
-      expect(
-        jobInvitationRequestSchema.safeParse({ ...base, commandLineServer })
-          .success,
-      ).toBe(false);
+    expect(
+      jobInvitationRequestSchema.safeParse({
+        ...base,
+        commandLineServer: { host: "sftp.example.org" },
+      }).success,
+    ).toBe(false);
   });
 });
 
@@ -375,7 +346,7 @@ describe("consoleInvitationMintAlert", () => {
         "The CLI refused to create the invitation, and nothing was left in " +
         "your working folder. The CLI last wrote on stderr: error: the terms " +
         "need an ssn column. Check the terms, the columns, and your input " +
-        "file, then create the invitation again.",
+        "file, then choose Run it again.",
     });
   });
 
@@ -390,7 +361,7 @@ describe("consoleInvitationMintAlert", () => {
     ).toBe(
       "The CLI refused to create the invitation, and nothing was left in " +
         "your working folder. It gave no reason. Check the terms, the " +
-        "columns, and your input file, then create the invitation again.",
+        "columns, and your input file, then choose Run it again.",
     );
   });
 
@@ -431,7 +402,7 @@ describe("consoleInvitationMintAlert", () => {
       "The CLI refused to create the invitation. It gave no reason. The " +
         "console could not remove alcove.yaml and .alcove.key from your " +
         "working folder. Remove them, check the terms, the columns, and your " +
-        "input file, then create the invitation again.",
+        "input file, then choose Run it again.",
     );
   });
 
@@ -499,7 +470,7 @@ describe("consoleInvitationMintAlert", () => {
       message:
         "Something went wrong while creating the invitation, and the " +
         "console could not remove alcove.yaml from your working folder. " +
-        "Remove it, then create the invitation again.",
+        "Remove it, then choose Run it again.",
     });
   });
 

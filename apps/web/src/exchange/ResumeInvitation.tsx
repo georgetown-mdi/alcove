@@ -407,7 +407,6 @@ export function ResumedInvitationRun({
     inviterName,
     channel: "browser",
     inputSource: undefined,
-    sftpConfigured: false,
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(signer !== undefined ? { signer: signer.handle } : {}),
   });

@@ -329,10 +329,22 @@ export function spineProblems(
   return problems;
 }
 
+/** What the review step's action does: the hosted build creates the
+ * invitation, and the console runs it (`CONSOLE_RUN_LABEL`). */
+export type InviterCreateAction = "create" | "run";
+
+const BEFORE_ACTION: Record<InviterCreateAction, string> = {
+  create: "before you can create.",
+  run: "before you can run it.",
+};
+
 /** The sentence a live region speaks for the problems the work column lists
  * above the step heading, read apart from that list. */
-export function problemsAboveAnnouncement(count: number): string {
-  return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved before you can create.`;
+export function problemsAboveAnnouncement(
+  count: number,
+  action: InviterCreateAction = "create",
+): string {
+  return `${count === 1 ? "A problem" : `${count} problems`} above must be resolved ${BEFORE_ACTION[action]}`;
 }
 
 /**
@@ -446,11 +458,13 @@ function heldCreate(
  * step: the open configuration's channel, whose remedies are the command line
  * and closing it on the file step; the offline one; and the signing-identity
  * divergence, whose two remedies are the name on the file step and a re-key at
- * the command line.
+ * the command line. Both sentences name the step's `action`.
  */
 export function inviterCreateStatus(
   gates: InviterCreateGates,
+  action: InviterCreateAction = "create",
 ): InviterCreateStatus {
+  const before = BEFORE_ACTION[action];
   if (gates.runWithheld !== undefined)
     return heldCreate(gates.runWithheld, gates.runWithheld);
   if (gates.transportUnavailable !== undefined)
@@ -460,7 +474,7 @@ export function inviterCreateStatus(
   if (gates.connectionIncomplete)
     return heldCreate(
       "Set up the SFTP connection above to continue.",
-      "Set up the SFTP connection above before you can create.",
+      `Set up the SFTP connection above ${before}`,
     );
   if (gates.hostedSftpHeld !== undefined)
     return heldCreate(gates.hostedSftpHeld, gates.hostedSftpHeld);
@@ -472,34 +486,34 @@ export function inviterCreateStatus(
   if (gates.connectionSettingsBlocked)
     return heldCreate(
       "Resolve the connection settings above to continue.",
-      "Resolve the connection settings above before you can create.",
+      `Resolve the connection settings above ${before}`,
     );
   if (gates.allowedRelaysBlocked)
     return heldCreate(
       "Resolve the allowed relays above to continue.",
-      "Resolve the allowed relays above before you can create.",
+      `Resolve the allowed relays above ${before}`,
     );
   if (gates.splitDirectoryProblem !== undefined)
     return heldCreate(gates.splitDirectoryProblem, gates.splitDirectoryProblem);
   if (gates.exchangeFilesBlocked)
     return heldCreate(
       "Resolve the file-handling settings above to continue.",
-      "Resolve the file-handling settings above before you can create.",
+      `Resolve the file-handling settings above ${before}`,
     );
   if (gates.connectionTuningBlocked)
     return heldCreate(
       "Resolve the connection-tuning settings above to continue.",
-      "Resolve the connection-tuning settings above before you can create.",
+      `Resolve the connection-tuning settings above ${before}`,
     );
   if (gates.runDiagnosticsBlocked)
     return heldCreate(
       "Resolve the diagnostics-and-recovery settings above to continue.",
-      "Resolve the diagnostics-and-recovery settings above before you can create.",
+      `Resolve the diagnostics-and-recovery settings above ${before}`,
     );
   if (gates.receiptsBlocked)
     return heldCreate(
       "Resolve the receipts-and-record-keeping settings above to continue.",
-      "Resolve the receipts-and-record-keeping settings above before you can create.",
+      `Resolve the receipts-and-record-keeping settings above ${before}`,
     );
   if (gates.signingIdentityDivergence !== undefined)
     return heldCreate(
@@ -509,13 +523,19 @@ export function inviterCreateStatus(
   if (gates.problemCount > 0)
     return heldCreate(
       `Resolve ${gates.problemCount === 1 ? "the problem" : `the ${gates.problemCount} problems`} above to continue.`,
-      problemsAboveAnnouncement(gates.problemCount),
+      problemsAboveAnnouncement(gates.problemCount, action),
     );
-  return {
-    ready: true,
-    statusLine: "Ready to create.",
-    announcement: "Ready to create the invitation.",
-  };
+  return action === "run"
+    ? {
+        ready: true,
+        statusLine: "Ready to run.",
+        announcement: "Ready to run the exchange.",
+      }
+    : {
+        ready: true,
+        statusLine: "Ready to create.",
+        announcement: "Ready to create the invitation.",
+      };
 }
 
 /** A disclosure stated under a check-your-answers row's value, in the words

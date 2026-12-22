@@ -90,7 +90,7 @@ To use another coordination server, type its `wss://` address under **Coordinati
 
 :::
 
-Check each line under **Exchange proposal**. After you create the invitation, you cannot change its terms. To change them, create a new invitation.
+Check each line under **Exchange proposal**. Once it runs, you cannot change its terms. To change them, create a new invitation.
 Choose **Run it**.
 
 ### 5. Send the invitation
@@ -117,7 +117,7 @@ The status panel shows **Getting ready**, **Checking settings match**, then **Ma
 
 You should see: **Exchange complete - 41 matched records**, with **Download result** below it. 41 is the count for the sample files.
 If the terms give you no result, you see **Exchange complete** and **Results withheld by the terms**, with no list and no count.
-The steps along the top end on **Schedule it**: under **Run this exchange on a schedule**, the result screen shows what you need to run this exchange on a schedule ([Move it to a schedule](./console-schedule.md)).
+Once the exchange is done, the last step along the top, **Schedule it**, is the current one. Under **Run this exchange on a schedule**, the result screen fills in this exchange's settings and the commands that run it from a scheduler. To move the exchange to a schedule, follow [Move it to a schedule](./console-schedule.md).
 
 If your partner does not start within the wait, the screen shows **Your partner did not arrive** with **Try again**. Once the invitation has expired, create a new one.
 

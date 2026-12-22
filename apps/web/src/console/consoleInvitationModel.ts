@@ -13,20 +13,19 @@ import {
 import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
 
 import {
+  CONSOLE_RUN_LABEL,
+  OPEN_CONFIGURATION_LABEL,
+} from "./mountedConfiguration";
+import {
   SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP,
   SFTP_CREDENTIAL_CONSOLE_FILE_FAULT,
   SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
 } from "./sftpConnectionForm";
-import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 import { SIGNALING_SERVER_CHANGED_ALERT } from "./signalingServerModel";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "./filedropRendezvousChoice";
 
 import type { ConsoleInvitationRefusal } from "@psi/jobClient/consoleInvitationClient";
 import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
-
-/** The label of the console's one Run action: `alcove invite`, then
- * `alcove exchange`, over the working folder's `alcove.yaml` as written. */
-export const CONSOLE_RUN_LABEL = "Run it";
 
 /** The alert the create step shows for a mint that failed past its own
  * checks, and for any answer it cannot read. */
@@ -39,6 +38,9 @@ export const INVITATION_CREATION_FAILED_ALERT = {
 /** What to do after the CLI refused, on the steps that set what it read. */
 const CHECK_SETTINGS_REMEDY =
   "check the terms, the columns, and your input file";
+
+/** The last step of each remedy: the console's one action again. */
+const RUN_AGAIN = `then choose ${CONSOLE_RUN_LABEL} again.`;
 
 /** `files` as a sentence names them: "alcove.yaml and .alcove.key". */
 function namedFiles(files: ReadonlyArray<WorkingFolderExchangeFileName>): {
@@ -198,7 +200,7 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
           message:
             "The CLI refused to create the invitation, and nothing was left " +
             `in your working folder. ${cli} ${upperFirst(CHECK_SETTINGS_REMEDY)}, ` +
-            "then create the invitation again.",
+            RUN_AGAIN,
         };
       const { names, pronoun } = namedFiles(refusal.filesLeft);
       return {
@@ -206,8 +208,7 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
         message:
           `The CLI refused to create the invitation. ${cli} The console ` +
           `could not remove ${names} from your working folder. Remove ` +
-          `${pronoun}, ${CHECK_SETTINGS_REMEDY}, then create the invitation ` +
-          "again.",
+          `${pronoun}, ${CHECK_SETTINGS_REMEDY}, ${RUN_AGAIN}`,
       };
     }
     case "busy":
@@ -217,8 +218,7 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
           "The console is running an exchange, creating another " +
           "invitation, or changing the alcove.yaml in your working folder, " +
           "so no invitation was created. Let it finish, or " +
-          "discard the exchange from the recovery panel, then create the " +
-          "invitation again.",
+          `discard the exchange from the recovery panel, ${RUN_AGAIN}`,
       };
     case "console-state":
       switch (refusal.reason) {
@@ -227,8 +227,8 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
             title: "The console could not write to your working folder",
             message:
               "The console could not write alcove.yaml into the working " +
-              "folder. Check that the folder is mounted writable, then " +
-              "create the invitation again.",
+              "folder. Check that the folder is mounted writable, " +
+              RUN_AGAIN,
           };
         case COORDINATION_SERVER_CHANGED_REFUSAL:
           return SIGNALING_SERVER_CHANGED_ALERT;
@@ -254,7 +254,7 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
         message:
           "Something went wrong while creating the invitation, and the " +
           `console could not remove ${names} from your working folder. ` +
-          `Remove ${pronoun}, then create the invitation again.`,
+          `Remove ${pronoun}, ${RUN_AGAIN}`,
       };
     }
   }

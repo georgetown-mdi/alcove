@@ -34,7 +34,6 @@ export async function mintedInvitationResponse(
       Extract<ConnectionEndpoint, { channel: "webrtc" }>,
       "channel"
     >;
-    commandLineServer?: { host: string; path?: string };
   };
   const endpoint = namedEndpoint(request, connections);
   const token = await encodeInvitation({
@@ -59,7 +58,6 @@ function namedEndpoint(
       Extract<ConnectionEndpoint, { channel: "webrtc" }>,
       "channel"
     >;
-    commandLineServer?: { host: string; path?: string };
   },
   connections: StubConsoleConnections,
 ): ConnectionEndpoint | undefined {
@@ -68,8 +66,6 @@ function namedEndpoint(
       ? { channel: "webrtc", ...request.signalingServer }
       : undefined;
   if (request.channel === "sftp") {
-    if (request.commandLineServer !== undefined)
-      return { channel: "sftp", ...request.commandLineServer };
     const sftp = connections.sftp as
       (SftpConnectionProjection & { configured?: boolean }) | undefined;
     return sftp?.configured === true

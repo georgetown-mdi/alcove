@@ -7,6 +7,7 @@ import {
 
 import {
   KEPT_CONFIGURATION_SETTINGS_LINE,
+  KEPT_SHARED_FOLDER_LOADING,
   KEPT_SHARED_FOLDER_UNMOUNTED,
   invitationTransport,
   keptConfiguration,
@@ -18,7 +19,6 @@ import {
   reviewCreateKeptControls,
 } from "@exchange/keptConfigurationSettingsModel";
 import { availableTransports, transportRunMode } from "@psi/transportChooser";
-import { saveLeadCopy, saveSurfaceShape } from "@exchange/saveExchangeModel";
 import { inviterCreateStatus } from "@psi/inviterModel";
 
 import type { ConfigShowSetting } from "@alcove/cli-contract";
@@ -415,6 +415,7 @@ describe("the console's Run over a kept alcove.yaml", () => {
     ["sftp", { configured: false }],
     ["webrtc", { configured: false }],
     ["filedrop", { configured: true }],
+    ["filedrop", { configured: true, split: true }],
   ])(
     "Run over a kept file runs the file as written, here, with none of the console's own connection set up: %s",
     (channel, rendezvous) => {
@@ -443,14 +444,14 @@ describe("the console's Run over a kept alcove.yaml", () => {
 
   test.each<[string, JobRendezvousConfig | undefined, string]>([
     ["none mounted", { configured: false }, KEPT_SHARED_FOLDER_UNMOUNTED],
-    ["no answer yet", undefined, KEPT_SHARED_FOLDER_UNMOUNTED],
+    ["no answer yet", undefined, KEPT_SHARED_FOLDER_LOADING],
     [
       "unusable mounts",
       { configured: false, problem: "Set both shared folders." },
       "Set both shared folders.",
     ],
   ])(
-    "Run withheld (no mint) for an unmounted shared-folder file, with the reason and the fix beside it: %s",
+    "Run withheld (no mint) for a shared-folder file the console cannot yet run, with the reason beside it: %s",
     (_case, rendezvous, reason) => {
       const shape = reviewCreateKeptControls({
         keptConfiguration: keptOn("filedrop"),
@@ -512,87 +513,5 @@ describe("the steps over a kept alcove.yaml", () => {
         continuesOpenedExchange: true,
       }),
     ).toBeUndefined();
-  });
-});
-
-describe("the save step", () => {
-  test("before the mint with no kept alcove.yaml offers the endpoint fields and creates the files", () => {
-    expect(
-      saveSurfaceShape({
-        transport: "sftp",
-        workingFolder: true,
-        overKeptConfiguration: false,
-        saved: false,
-      }),
-    ).toEqual({
-      heading: "Create your exchange files",
-      lead: saveLeadCopy("sftp"),
-      endpointFields: true,
-      keptSettings: false,
-      createButton: "Create exchange files",
-    });
-  });
-
-  test("before the mint over a kept alcove.yaml shows its settings in place of the fields", () => {
-    expect(
-      saveSurfaceShape({
-        transport: "sftp",
-        workingFolder: true,
-        overKeptConfiguration: true,
-        saved: false,
-      }),
-    ).toEqual({
-      heading: "Create the invitation",
-      lead: undefined,
-      endpointFields: false,
-      keptSettings: true,
-      createButton: "Create the invitation",
-    });
-  });
-
-  test("after the save with no kept alcove.yaml keeps the fields and the create button", () => {
-    const shape = saveSurfaceShape({
-      transport: "sftp",
-      workingFolder: true,
-      overKeptConfiguration: false,
-      saved: true,
-    });
-    expect(shape.endpointFields).toBe(true);
-    expect(shape.keptSettings).toBe(false);
-    expect(shape.createButton).toBe("Create exchange files");
-  });
-
-  test("after the save over a kept alcove.yaml shows its settings, with no lead copy, Create heading or button, or endpoint fields", () => {
-    const shape = saveSurfaceShape({
-      transport: "sftp",
-      workingFolder: true,
-      overKeptConfiguration: true,
-      saved: true,
-    });
-    expect(shape).toEqual({
-      heading: "Your invitation is ready",
-      lead: undefined,
-      endpointFields: false,
-      keptSettings: true,
-      createButton: undefined,
-    });
-    expect(shape.heading).not.toMatch(/create/i);
-  });
-
-  test("a download, which no console runs over a folder, is unchanged", () => {
-    expect(
-      saveSurfaceShape({
-        transport: "filedrop",
-        workingFolder: false,
-        overKeptConfiguration: true,
-        saved: false,
-      }),
-    ).toEqual({
-      heading: "Save your exchange file",
-      lead: saveLeadCopy("filedrop"),
-      endpointFields: true,
-      keptSettings: false,
-      createButton: "Save exchange file",
-    });
   });
 });

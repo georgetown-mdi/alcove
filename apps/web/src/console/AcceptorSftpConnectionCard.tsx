@@ -55,7 +55,7 @@ function formFromConnection(
  * sent. It is operator-supplied and required (the form and `PUT /api/jobs/sftp`
  * both reject a missing or malformed one), never sourced from the invitation.
  *
- * States mirror the invite card minus the save-a-file alternative: an authored
+ * States mirror the invite card: an authored
  * connection with edit and clear controls, and the authoring prompt when none is
  * set up yet. Where the authored directories cannot meet the invitation's, the
  * authored state warns too, and its one click opens the form with the

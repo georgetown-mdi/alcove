@@ -732,7 +732,7 @@ export function useAcceptorExchange({
     // The sftp-configured flag is the selector's sftp-only input; an accepted sftp
     // endpoint still resolves to server-job with it false on the console (the
     // connection is authored before launch), so it is passed constant false here.
-    const selection = selectExchangeDriver(channel, deploymentProfile(), false);
+    const selection = selectExchangeDriver(channel, deploymentProfile());
     if (selection.kind === "save-file") {
       setFailure(
         failureFor(
@@ -888,11 +888,7 @@ export function useAcceptorExchange({
       retryLaunch.invitation.endpoint.channel,
       deploymentProfile() === "console",
     );
-    const runMode = selectExchangeDriver(
-      channel,
-      deploymentProfile(),
-      false,
-    ).kind;
+    const runMode = selectExchangeDriver(channel, deploymentProfile()).kind;
     const failedJobId = currentJobIdRef.current;
     // A server-job retry DELETEs the failed (already-terminal) job before
     // recreating: reject-until-DELETE 409s the create while the prior exchange

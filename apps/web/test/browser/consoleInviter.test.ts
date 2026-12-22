@@ -137,6 +137,9 @@ interface StubOptions {
    * alcove.yaml. */
   configShow?: unknown;
   coverageStatus?: number;
+  /** When true, the coverage sweep reports every field it is asked about as
+   * producing no value in any row. */
+  silentEmptyCoverage?: boolean;
   /** When set, `POST /api/jobs` returns a busy (409) holding this id (the slot is
    * occupied), and the id's status/events routes are served so the client can
    * re-attach to it. `holdProbe` withholds the FIRST status GET (the liveness
@@ -173,6 +176,21 @@ interface StubOptions {
   /** When true every `DELETE /api/jobs/job-7` is held open until
    * `releaseDeletes()`, so a test can act while a discard is still in flight. */
   holdDeletes?: boolean;
+}
+
+/** A coverage answer in which every field of the posted standardization
+ * produces no value in either of the file's two rows. */
+function silentEmptyRates(body: BodyInit | null | undefined) {
+  const { standardization } = JSON.parse(String(body)) as {
+    standardization: Array<{ output: string; input: string }>;
+  };
+  return standardization.map(({ output, input }) => ({
+    output,
+    input,
+    total: 2,
+    produced: 0,
+    rate: 0,
+  }));
 }
 
 /** The same-origin job API, stubbed at the global fetch boundary, a WebRTC
@@ -279,7 +297,12 @@ function stubJobApi(options: StubOptions = {}): {
         return Promise.resolve(
           options.coverageStatus !== undefined
             ? new Response(null, { status: options.coverageStatus })
-            : jsonResponse({ rates: [] }),
+            : jsonResponse({
+                rates:
+                  options.silentEmptyCoverage === true
+                    ? silentEmptyRates(init?.body)
+                    : [],
+              }),
         );
       if (url === "/api/jobs/sftp")
         return Promise.resolve(
@@ -1044,7 +1067,7 @@ describe("console inviter file-handling gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the file-handling settings above before you can create.",
+          "Resolve the file-handling settings above before you can run it.",
         ),
       )
       .toBeInTheDocument();
@@ -1061,9 +1084,7 @@ describe("console inviter file-handling gate", () => {
     await expect
       .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeEnabled();
-    await expect
-      .element(page.getByText("Ready to create."))
-      .toBeInTheDocument();
+    await expect.element(page.getByText("Ready to run.")).toBeInTheDocument();
   });
 });
 
@@ -1102,7 +1123,7 @@ describe("console inviter diagnostics gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the diagnostics-and-recovery settings above before you can create.",
+          "Resolve the diagnostics-and-recovery settings above before you can run it.",
         ),
       )
       .toBeInTheDocument();
@@ -1112,9 +1133,7 @@ describe("console inviter diagnostics gate", () => {
     await expect
       .element(page.getByRole("button", { name: "Run it", exact: true }))
       .toBeEnabled();
-    await expect
-      .element(page.getByText("Ready to create."))
-      .toBeInTheDocument();
+    await expect.element(page.getByText("Ready to run.")).toBeInTheDocument();
   });
 });
 
@@ -3448,6 +3467,34 @@ describe("console inviter reads the working folder's alcove.yaml again on return
       .toBeDisabled();
     expect(api.captured.some((r) => r.url === "/api/jobs/invitation")).toBe(
       false,
+    );
+  });
+
+  test("problems on the steps a kept file replaces neither list nor hold Run, which creates the invitation over the file", async () => {
+    const api = stubJobApi({ silentEmptyCoverage: true });
+    app.render(createElement(InviterScreen));
+    await reachReviewCreate();
+    const run = page.getByRole("button", { name: "Run it", exact: true });
+    const problems = () =>
+      document.querySelector('section[aria-label="Problems"]');
+    // The coverage sweep is debounced, so its problems arrive after the step.
+    await expect.poll(problems, { timeout: 5000 }).not.toBeNull();
+    await expect.element(run).toBeDisabled();
+
+    api.setConfigShow(KEPT_FILE);
+    window.dispatchEvent(new Event("focus"));
+    await expect.element(page.getByText(KEPT_LINE)).toBeInTheDocument();
+    await expect.element(run).toBeEnabled();
+    expect(problems()).toBeNull();
+    await expect.element(page.getByText("Ready to run.")).toBeInTheDocument();
+
+    await run.click();
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some(
+          (r) => r.url === "/api/jobs/invitation" && r.method === "POST",
+        ),
+      ).toBe(true),
     );
   });
 

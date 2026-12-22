@@ -538,12 +538,8 @@ describe("the console's mounted-file commit", () => {
 });
 
 describe("the console's own rendezvous", () => {
-  test("an authored connection drops the save-a-file preference", () => {
-    const preferred = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
-      type: "sftp-save-file-preferred",
-      preferred: true,
-    });
-    const state = inviterScreenReducer(preferred, {
+  test("an authored connection is held, and asks the sweep to be confirmed again", () => {
+    const state = inviterScreenReducer(INVITER_SCREEN_INITIAL, {
       type: "sftp-connection-authored",
       connection: { host: "sftp.example.test", path: "/exchange" },
     });
@@ -551,7 +547,6 @@ describe("the console's own rendezvous", () => {
       host: "sftp.example.test",
       path: "/exchange",
     });
-    expect(state.sftpSaveFilePreferred).toBe(false);
     expect(state.runDiagnostics.sweepConfirmed).toBe(false);
   });
 

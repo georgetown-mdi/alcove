@@ -196,8 +196,9 @@ export interface InviterScreenState {
    * locator, which gates the SFTP transport and is authored into an sftp
    * invitation's endpoint. */
   sftpInfo: SftpConnectionInfo | undefined;
-  /** The operator's deliberate choice to run SFTP through their own command-line
-   * tool (save-a-file) instead of authoring a connection here. Reset on a new file. */
+  /** The hosted operator's deliberate choice to run SFTP through their own
+   * command-line tool (save-a-file) instead of in this tab. Reset on a new
+   * file. */
   sftpSaveFilePreferred: boolean;
   /** The console's rendezvous mount, fetched once on a console build. Undefined before
    * it resolves; `configured` gates the filedrop transport (offered iff a directory is
@@ -848,7 +849,6 @@ function applyAction(
       return {
         ...state,
         sftpInfo: { connection: action.connection },
-        sftpSaveFilePreferred: false,
         runDiagnostics: runDiagnosticsAfterRetarget(state.runDiagnostics),
       };
     case "sftp-connection-cleared":

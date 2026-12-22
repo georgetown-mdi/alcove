@@ -20,10 +20,6 @@ import { useOnlineStatus } from "@components/useOnlineStatus";
 import { AllowedRelaysField } from "@components/AllowedRelaysField";
 import { CREATED_INVITATION_ALLOWED_RELAYS_SCOPE } from "@psi/transport/relayRestriction";
 
-import {
-  CONSOLE_RUN_LABEL,
-  cliMessageSentence,
-} from "@console/consoleInvitationModel";
 import { LIFETIME_CHOICES, expiryLabel } from "@psi/formatting";
 import { answersRows, inviterCreateStatus } from "@psi/inviterModel";
 import {
@@ -36,11 +32,13 @@ import {
   signingIdentityDivergence,
 } from "@psi/receiptsModel";
 import { browserSigningProblem } from "@psi/browserSigning";
+import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
 import { runsInPlace } from "@jobContract/intentSchemas";
 
 import {
   CONFIGURATION_TERMS_NOT_SAVED,
+  CONSOLE_RUN_LABEL,
   OPENED_ALLOWED_RELAYS_ONLY,
   OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
@@ -390,6 +388,8 @@ export function ReviewCreateSection({
   keptConfiguration?: KeptConfigurationView;
 }) {
   const consoleBuild = isConsoleBuild();
+  // The console's one action, Run it, creates the invitation and runs it.
+  const consoleRunsIt = consoleBuild && !continuesOpenedExchange;
   const online = useOnlineStatus();
   // Derived from the draft here rather than passed in: the signing name is a
   // function of the terms this step is restating.
@@ -592,23 +592,26 @@ export function ReviewCreateSection({
     transport === "browser" &&
     connectionSettings !== undefined &&
     Object.keys(connectionSettings.errors).length > 0;
-  const createStatus = inviterCreateStatus({
-    runWithheld,
-    transportUnavailable,
-    offlineBlocked,
-    connectionIncomplete,
-    hostedSftpHeld,
-    coordinationServerHeld,
-    connectionSettingsBlocked,
-    allowedRelaysBlocked,
-    splitDirectoryProblem,
-    exchangeFilesBlocked,
-    connectionTuningBlocked,
-    runDiagnosticsBlocked,
-    receiptsBlocked,
-    signingIdentityDivergence: identityDivergence,
-    problemCount: problems.length,
-  });
+  const createStatus = inviterCreateStatus(
+    {
+      runWithheld,
+      transportUnavailable,
+      offlineBlocked,
+      connectionIncomplete,
+      hostedSftpHeld,
+      coordinationServerHeld,
+      connectionSettingsBlocked,
+      allowedRelaysBlocked,
+      splitDirectoryProblem,
+      exchangeFilesBlocked,
+      connectionTuningBlocked,
+      runDiagnosticsBlocked,
+      receiptsBlocked,
+      signingIdentityDivergence: identityDivergence,
+      problemCount: problems.length,
+    },
+    consoleBuild ? "run" : "create",
+  );
   // A mint already under way is the one hold with nothing to say: the button
   // holds it as its own loading state.
   const canCreate = createStatus.ready && !minting;
@@ -945,8 +948,9 @@ export function ReviewCreateSection({
         <>
           <h2>Exchange proposal</h2>
           <p className={`${styles.small} ${styles.sub}`}>
-            Check every term before you create the invitation. After you create
-            it, you cannot change its terms.
+            {consoleRunsIt
+              ? "Check every term before you run it. Once it runs, you cannot change its terms."
+              : "Check every term before you create the invitation. After you create it, you cannot change its terms."}
           </p>
           <div className={styles.tableScroll}>
             <table className={`${styles.dataTable} ${styles.answers}`}>
@@ -954,7 +958,9 @@ export function ReviewCreateSection({
                 {continuesOpenedExchange
                   ? "Check your answers before starting the exchange"
                   : makesInvitation
-                    ? "Check your answers before creating the invitation"
+                    ? consoleRunsIt
+                      ? "Check your answers before running the exchange"
+                      : "Check your answers before creating the invitation"
                     : "Check your answers before saving your changes"}
               </caption>
               <tbody>
@@ -1073,7 +1079,7 @@ export function ReviewCreateSection({
         <Button disabled={!canCreate} loading={minting} onClick={onCreate}>
           {continuesOpenedExchange
             ? START_OPENED_EXCHANGE_LABEL
-            : consoleBuild
+            : consoleRunsIt
               ? CONSOLE_RUN_LABEL
               : "Create the invitation"}
         </Button>

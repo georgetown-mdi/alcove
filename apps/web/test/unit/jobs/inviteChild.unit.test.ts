@@ -278,10 +278,9 @@ describe("an alcove invite that exits non-zero", () => {
       ...(await inviteStubEnv()),
       STUB_EXIT_CODE: "64",
     });
+    authorSftp(manager);
     await expect(
-      manager.mintInvitation(
-        sftpInvitationRequest({ commandLineServer: { host: "sftp.test" } }),
-      ),
+      manager.mintInvitation(sftpInvitationRequest()),
     ).rejects.toBeInstanceOf(InvitationRefusedError);
     expect(fs.readdirSync(dataRoot)).toEqual([]);
   });
@@ -342,30 +341,6 @@ describe("an sftp invitation", () => {
     expect(configIn(dataRoot)).toHaveProperty(
       "connection.server.host",
       "authored.sftp.test",
-    );
-  });
-
-  test("for a command-line run names only the server and directory", async () => {
-    const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
-    const { manager, dataRoot } = await mintingManager({
-      ...(await inviteStubEnv()),
-      STUB_ARGV_FILE: argvFile,
-    });
-    await manager.mintInvitation(
-      sftpInvitationRequest({
-        commandLineServer: { host: "sftp.test", path: "/drop" },
-      }),
-    );
-    const connection = configIn(dataRoot).connection as Record<string, unknown>;
-    expect(connection).toEqual({
-      channel: "sftp",
-      server: { host: "sftp.test", path: "/drop" },
-    });
-    expect(fs.readdirSync(dataRoot).sort()).toEqual(
-      [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].sort(),
-    );
-    expect(argvOf(argvFile).some((arg) => arg.includes("folder-name"))).toBe(
-      false,
     );
   });
 
@@ -620,6 +595,74 @@ describe("a file-drop invitation", () => {
     expect(
       fs.readFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), "utf8"),
     ).toBe(kept);
+  });
+
+  test("the shared-folder check reads the kept alcove.yaml's channel, not the request's: a shared-folder file is refused on a request for sftp", async () => {
+    const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
+    });
+    fs.writeFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      "connection:\n  channel: filedrop\n  path: /shared\n",
+    );
+    await expect(
+      manager.mintInvitation(sftpInvitationRequest()),
+    ).rejects.toBeInstanceOf(JobRendezvousUnavailableError);
+    expect(fs.existsSync(argvFile)).toBe(false);
+    expect(fs.readdirSync(dataRoot)).toEqual([JOB_FILE_NAMES.config]);
+  });
+
+  test("the shared-folder check reads the kept alcove.yaml's channel, not the request's: an sftp file mints on a request for a shared folder", async () => {
+    const argvFile = path.join(scratchDir("invite-argv"), "argv.json");
+    const { manager, dataRoot } = await mintingManager({
+      ...(await inviteStubEnv()),
+      STUB_ARGV_FILE: argvFile,
+    });
+    fs.writeFileSync(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+      "connection:\n  channel: sftp\n  server:\n    host: kept.sftp.test\n",
+    );
+    const minted = await manager.mintInvitation(filedropInvitationRequest());
+    expect(minted.filesKept).toEqual([JOB_FILE_NAMES.config]);
+    expect(folderFlags(argvFile)).toEqual([]);
+  });
+
+  test("a kept shared-folder alcove.yaml on a console with an outbound folder mints and runs on the file's retain mode, whatever the steps chose", async () => {
+    const composed = await filedropManager({}, true);
+    await composed.manager.mintInvitation(filedropInvitationRequest(RETAINED));
+    const keptText = fs.readFileSync(
+      path.join(composed.dataRoot, JOB_FILE_NAMES.config),
+      "utf8",
+    );
+    const { manager, dataRoot, argvFile } = await filedropManager(
+      { folderName: "in", outboundFolderName: "out" },
+      true,
+    );
+    fs.writeFileSync(path.join(dataRoot, JOB_FILE_NAMES.config), keptText);
+
+    const minted = await manager.mintInvitation(filedropInvitationRequest());
+    expect(minted.filesKept).toEqual([JOB_FILE_NAMES.config]);
+    expect(folderFlags(argvFile)).toEqual([
+      "--folder-name=in",
+      "--outbound-folder-name=out",
+    ]);
+
+    const id = await manager.createJob({
+      channel: "filedrop",
+      side: "inviter",
+      linkageTerms: validLinkageTerms(),
+      sharedSecret: VALID_SHARED_SECRET,
+      inputFile: { name: TEST_INVITE_INPUT_NAME },
+    });
+    await vi.waitFor(
+      () => expect(manager.getJob(id)?.terminal).not.toBeNull(),
+      { timeout: 20_000 },
+    );
+    expect(argvOf(argvFile).join(" ")).toContain(
+      path.join(dataRoot, JOB_FILE_NAMES.config),
+    );
   });
 });
 

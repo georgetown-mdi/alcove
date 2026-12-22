@@ -101,8 +101,7 @@ interface TransportOption {
   runMode: TransportRunMode;
   /** The console SFTP third state: offered to run here, but no connection is
    * authored yet, so the card reveals the authoring form. False for every other
-   * transport and once a connection is configured or the save-a-file alternative
-   * is chosen. */
+   * transport and once a connection is configured. */
   authoringRequired: boolean;
 }
 
@@ -135,8 +134,7 @@ const CONSOLE_TRANSPORT_ORDER: ReadonlyArray<Transport> = [
  * `sftpConfigured` means authored-and-complete; an unconfigured SFTP card still
  * offers to run here with `authoringRequired` set. On a hosted build
  * `sftpSaveFilePreferred` runs SFTP through the operator's own command-line
- * tool instead; a console runs every exchange it offers itself, whatever that
- * choice holds.
+ * tool instead; a console runs every exchange it offers itself.
  * `openedChannel` is the channel of a configuration open from the working
  * folder: job create refuses a run of it over any other channel, so every
  * other card is disabled and the default is that channel's card. An opened
@@ -149,10 +147,9 @@ export function availableTransports(
   consoleBuild: boolean,
   sftpConfigured: boolean,
   rendezvousConfigured: boolean,
-  sftpSaveFilePreferredChoice = false,
+  sftpSaveFilePreferred = false,
   openedChannel?: OpenedChannel,
 ): AvailableTransports {
-  const sftpSaveFilePreferred = sftpSaveFilePreferredChoice && !consoleBuild;
   const profile: DeploymentProfile = consoleBuild ? "console" : "hosted";
   const order = consoleBuild ? CONSOLE_TRANSPORT_ORDER : HOSTED_TRANSPORT_ORDER;
   const options = order.map((transport): TransportOption => {
@@ -166,14 +163,12 @@ export function availableTransports(
     const runMode: TransportRunMode = selectExchangeDriver(
       transport,
       profile,
-      sftpConfigured,
       sftpSaveFilePreferred,
     ).kind;
     const authoringRequired =
       transport === "sftp" &&
       consoleBuild &&
       !sftpConfigured &&
-      !sftpSaveFilePreferred &&
       openedChannel !== "sftp";
     return { transport, disabled, runMode, authoringRequired };
   });

@@ -5,7 +5,6 @@ import type {
   GeneratedInvitation,
 } from "@psi/invitation";
 import type { ExchangeFileConnection, ExchangeFileInput } from "@alcove/core";
-import type { JobCommandLineSftpServer } from "@jobContract/intentSchemas";
 import type { PartnerResult } from "./trustFooter";
 import type { Transport } from "@psi/transportChooser";
 
@@ -60,67 +59,6 @@ export function saveLeadCopy(transport: CliTransport): string {
     "tool. The linkage terms inside the exchange file are identical to a " +
     "browser exchange - only the transport differs."
   );
-}
-
-/**
- * What the save surface shows. Over an `alcove.yaml` kept in the working
- * folder (`overKeptConfiguration`: before the mint, the folder holds one;
- * after it, the mint ran over one), the file sets the connection and the
- * settings, so the surface offers no endpoint fields and no lead copy, and
- * shows the file's settings in their place; after such a mint it offers no
- * create button either, since nothing on it applies to the files.
- */
-export interface SaveSurfaceShape {
-  heading: string;
-  /** The lead paragraph, or undefined where none applies. */
-  lead: string | undefined;
-  /** Whether the endpoint fields are offered. */
-  endpointFields: boolean;
-  /** Whether the kept file's settings are shown. */
-  keptSettings: boolean;
-  /** The create button's label, or undefined where none is offered. */
-  createButton: string | undefined;
-}
-
-/** The {@link SaveSurfaceShape} for the surface's state. */
-export function saveSurfaceShape({
-  transport,
-  workingFolder,
-  overKeptConfiguration,
-  saved,
-}: {
-  transport: CliTransport;
-  workingFolder: boolean;
-  overKeptConfiguration: boolean;
-  saved: boolean;
-}): SaveSurfaceShape {
-  if (workingFolder && overKeptConfiguration)
-    return saved
-      ? {
-          heading: "Your invitation is ready",
-          lead: undefined,
-          endpointFields: false,
-          keptSettings: true,
-          createButton: undefined,
-        }
-      : {
-          heading: "Create the invitation",
-          lead: undefined,
-          endpointFields: false,
-          keptSettings: true,
-          createButton: "Create the invitation",
-        };
-  return {
-    heading: workingFolder
-      ? "Create your exchange files"
-      : "Save your exchange file",
-    lead: saveLeadCopy(transport),
-    endpointFields: true,
-    keptSettings: false,
-    createButton: workingFolder
-      ? "Create exchange files"
-      : "Save exchange file",
-  };
 }
 
 /** The info-alert copy about credentials: SFTP credentials are never stored in
@@ -265,19 +203,6 @@ export function endpointRequestFor(
   return { channel: "filedrop", path: fields.sharedDirectory.trim() };
 }
 
-/** The SFTP server a console invitation for a command-line run names: the
- * same host and directory {@link endpointRequestFor} reads. */
-export function commandLineSftpServer(
-  fields: SaveExchangeFields,
-): JobCommandLineSftpServer {
-  const endpoint = endpointRequestFor("sftp", fields);
-  if (endpoint.channel !== "sftp") throw new Error("an sftp endpoint");
-  return {
-    host: endpoint.host,
-    ...(endpoint.path !== undefined ? { path: endpoint.path } : {}),
-  };
-}
-
 /**
  * Assemble the exchange-file input from the minted invitation and the authored
  * locator. The connection holds the SAME host/path {@link endpointRequestFor}
@@ -315,42 +240,6 @@ export function exchangeFileInputFor(
       ? { includeMatchingKey: invitation.includeMatchingKey }
       : {}),
   };
-}
-
-/** The console's credential note: the `alcove.yaml` it writes into the
- * working folder names the server and directory and no sign-in. */
-export const WORKING_FOLDER_CREDENTIAL_COPY =
-  "The console writes the server and directory into alcove.yaml in your " +
-  "working folder, and no username or credential. You add those before " +
-  "you run it.";
-
-/** What the operator does with the console's files before running them. */
-export const WORKING_FOLDER_RUN_COPY =
-  "Add your SSH username and your key or password (an @file reference) to " +
-  "the server block of alcove.yaml. Then run this command from your " +
-  "working folder, with your input file's path in place of its name if " +
-  "the file is in another folder:";
-
-/** What the operator does before running an exchange whose `alcove.yaml` was
- * already in the working folder: the file holds its own connection and
- * settings, so there is nothing for the console to ask them to add. */
-export const WORKING_FOLDER_KEPT_RUN_COPY =
-  "Run this command from your working folder, with your input file's path " +
-  "in place of its name if the file is in another folder:";
-
-/** The note for a run that signs: the console's `alcove.yaml` names the
- * signing identity at the console's own path. */
-export const WORKING_FOLDER_SIGNING_IDENTITY_COPY =
-  "alcove.yaml gives this console's path for your signing identity. Change " +
-  "signing.identity_file to its path on the machine where you run alcove.";
-
-/** The run command for the files the console wrote into the working folder,
- * which `alcove exchange` reads by default, naming the input file: a name
- * starting with `-` is given a leading `./`, so the CLI reads it as a file
- * rather than a flag. */
-export function workingFolderRunCommand(inputName: string): string {
-  const positional = inputName.startsWith("-") ? `./${inputName}` : inputName;
-  return `alcove exchange ${positional}`;
 }
 
 /** The one copyable run command the surface offers, naming the JUST-minted

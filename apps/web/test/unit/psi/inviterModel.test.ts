@@ -999,6 +999,27 @@ describe("the create gate and the two sentences that state it", () => {
     expect(status.announcement).toBe("Ready to create the invitation.");
   });
 
+  test("the console's Run speaks of running, in both places", () => {
+    const ready = inviterCreateStatus(clearGates, "run");
+    expect(ready.statusLine).toBe("Ready to run.");
+    expect(ready.announcement).toBe("Ready to run the exchange.");
+    expect(
+      inviterCreateStatus({ ...clearGates, receiptsBlocked: true }, "run")
+        .announcement,
+    ).toBe(
+      "Resolve the receipts-and-record-keeping settings above before you can run it.",
+    );
+    expect(
+      inviterCreateStatus({ ...clearGates, problemCount: 2 }, "run")
+        .announcement,
+    ).toBe("2 problems above must be resolved before you can run it.");
+    for (const { gates, announcement } of cases)
+      if (announcement.endsWith(" before you can create."))
+        expect(inviterCreateStatus(gates, "run").announcement).toBe(
+          announcement.replace(/create\.$/, "run it."),
+        );
+  });
+
   test("several outstanding problems are counted, one is not", () => {
     const many = inviterCreateStatus({ ...clearGates, problemCount: 3 });
     expect(many.statusLine).toBe("Resolve the 3 problems above to continue.");
