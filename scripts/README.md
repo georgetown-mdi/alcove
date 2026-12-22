@@ -40,8 +40,9 @@ check off it. Beside them:
   suites, and gates a diff needs, as read from the workflows CI runs;
 - [`check-changed.mjs`](check-changed.mjs), the `npm run check:changed`
   run over what a diff reaches;
-- [`cores-in-use.mjs`](cores-in-use.mjs), the CPU cores this container is
-  using over five seconds, which an orchestrating session reads before a spawn;
+- [`cores-in-use.mjs`](cores-in-use.mjs), the CPU cores in use over five
+  seconds in this container, or on the whole machine when run outside one, which
+  an orchestrating session reads before a spawn;
 - `slowest-test-files.mjs`, the ranking of slowest test files CI writes into
   each test job's summary;
 - `scheduled-run-streak.mjs`, the tally of each scheduled workflow's red

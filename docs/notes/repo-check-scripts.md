@@ -1157,9 +1157,13 @@ Other sessions shared the machine, so each figure holds only near the load it wa
 Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.mjs`.
 
 - A changed source of a built package (`BUILT_PACKAGES` in `scripts/lib/distFreshness.mjs`) rebuilds it, unless its dist is already newer than its sources (`describeDistStaleness` there).
+  A stale dist whose sources are outside the diff, as after a rebase over a core change, is rebuilt too when a workspace the plan typechecks or tests consumes the package, since that workspace reads the dist.
   Every workspace consuming it, by its `package.json` dependencies and through other workspace packages, is typechecked against the dist's declarations, so a changed source with a stale dist always needs the rebuild.
   A change to a package's own tests reaches no consumer.
-- A unit test runs when it changed or imports a changed file directly: by relative path, by an alias of its workspace's `unit` project (`@psi/...`), or by a workspace package's name, resolved by Node.
+- A unit test runs when it changed or imports a changed file directly.
+  A specifier is resolved by TypeScript (`ts.resolveModuleName`) under the workspace's `tsconfig.json`, the root one for the script projects, so a `paths` alias (`@psi/...`), a `.js` name for a `.ts` or `.tsx` source and a workspace package's name count.
+  A relative specifier naming a tracked file is that file, whatever TypeScript would place it at.
+  An alias a vite config declares and the tsconfig does not is not resolved.
   A type-only import does not count, since the typecheck covers it.
   A test helper is a changed file like any other, so the tests importing it run.
   The tests of `test:scripts` are selected the same way.
@@ -1201,6 +1205,7 @@ Pushing before the run would start CI a few minutes sooner, but takes an extra t
 ### The cores figure
 
 Each line of the closing summary gives the average cores in use while that step ran, from the container's own CPU accounting (`scripts/cores-in-use.mjs`), so a timeout can be read against contention.
+Outside a container, or where there is no cgroup v2, the figure covers the whole machine.
 Reading it at each end of the step adds no wait.
 The load average counts the whole virtual machine: on 2026-12-22 it read 20 while the container was idle.
 

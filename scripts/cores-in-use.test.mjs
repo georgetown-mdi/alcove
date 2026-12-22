@@ -64,7 +64,7 @@ describe("the cores in use", () => {
 
   it("are printed with what they cover", () => {
     expect(describeCores(1.26, "container", 10)).toBe(
-      "1.3 of 10 cores in use by this container, over 5 s.",
+      "1.3 of 10 cores in use in this container, or on the whole machine when run outside one, over 5 s.",
     );
     expect(describeCores(4, "machine", 10)).toContain("on the whole machine");
     expect(describeCores(null, undefined, 10)).toContain("could not be read");

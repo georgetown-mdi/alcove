@@ -2,11 +2,12 @@
 // `npm run check:changed [-- [--base <ref>] [--plan]]`: the local run
 // over what a diff reaches. The diff is the merge base of <ref> (default
 // origin/staging) and HEAD against the working tree, plus untracked files. In
-// order it rebuilds a changed built package whose dist is older than its
-// sources, formats, lints and typechecks the changed files and the tsc projects owning them (each with a cache under
-// node_modules/.cache/check-changed), runs the check:all checks the diff
-// reaches, and runs the changed test files, those importing a changed file
-// directly, and those the selection rules add; a test the change reaches only
+// order it rebuilds a built package whose dist is older than its sources, when
+// those changed or a workspace the diff reaches consumes it; formats, lints and
+// typechecks the changed files and the tsc projects owning them (each with a
+// cache under node_modules/.cache/check-changed); runs the check:all checks the
+// diff reaches; and runs the changed test files, those importing a changed file
+// directly, and those the selection rules add. A test the change reaches only
 // through another module, a built package included, is left to CI.
 // It prints what it selected and what it skipped, each with its reason, runs
 // past a failure, and exits 1 if anything failed, 2 on a usage error or a
@@ -17,10 +18,12 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
-import { builtinModules, createRequire } from "node:module";
+import { builtinModules } from "node:module";
 import { availableParallelism } from "node:os";
-import { posix, resolve } from "node:path";
+import { dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import ts from "typescript";
 
 import { bundleNoticesInputs } from "./check-bundle-notices.mjs";
 import { configIntegrityInputs } from "./check-config-integrity.mjs";
@@ -34,11 +37,7 @@ import {
   untrackedPaths,
 } from "./lib/changedPaths.mjs";
 import { BUILT_PACKAGES, describeDistStaleness } from "./lib/distFreshness.mjs";
-import {
-  loadVitestConfig,
-  projectAliases,
-  projectGlobs,
-} from "./lib/vitestConfigs.mjs";
+import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
   poolSize,
@@ -179,34 +178,68 @@ export function relativeImports(from, text) {
 }
 
 /**
- * The files `text`, the content of `from`, imports directly, those `exists`
- * knows: by relative path, by one of `aliases` (each `{find, dir}`), or by the
- * name of a workspace package, which `packageFile` resolves.
+ * A function placing a specifier written in `from`, a path relative to `root`,
+ * where TypeScript resolves it under the compiler `options`: the file's path
+ * relative to `root`, or undefined. `root` holds no symlink.
  */
-export function directImports(
-  from,
-  text,
-  { exists, aliases = [], packageFile = () => undefined },
-) {
+export function moduleResolver(root, options, host = ts.sys) {
+  const base = slashed(root);
+  const cache = ts.createModuleResolutionCache(base, (name) => name, options);
+  return (specifier, from) => {
+    const { resolvedModule } = ts.resolveModuleName(
+      specifier,
+      posix.join(base, from),
+      options,
+      host,
+      cache,
+    );
+    return (
+      resolvedModule && posix.relative(base, resolvedModule.resolvedFileName)
+    );
+  };
+}
+
+// A file system host that looks each path up once: the tests' imports ask for
+// the same directories over and over.
+function lookUpOnce() {
+  const once = (look) => {
+    const seen = new Map();
+    return (path) => {
+      if (!seen.has(path)) seen.set(path, look(path));
+      return seen.get(path);
+    };
+  };
+  return {
+    ...ts.sys,
+    fileExists: once(ts.sys.fileExists),
+    directoryExists: once(ts.sys.directoryExists),
+  };
+}
+
+// The compiler options of `dir`'s tsconfig.json, merged as tsc merges them.
+function compilerOptions(root, dir) {
+  const file = resolve(root, dir, "tsconfig.json");
+  const { config = {} } = ts.readConfigFile(file, ts.sys.readFile);
+  // Only the options are read, so no `include` glob is expanded.
+  const host = { ...ts.sys, readDirectory: () => [] };
+  return ts.parseJsonConfigFileContent(config, host, dirname(file)).options;
+}
+
+/**
+ * The files `text`, the content of `from`, imports directly, those `exists`
+ * knows: the file a relative specifier names, and otherwise the one
+ * `resolveModule`, a {@link moduleResolver}, places the specifier at.
+ */
+export function directImports(from, text, { exists, resolveModule }) {
   const files = new Set();
   for (const written of loadedSpecifiers(text)) {
     const specifier = written.replace(/[?#].*$/, "");
-    const alias = aliases.find(({ find }) => specifier.startsWith(`${find}/`));
-    const target = isRelative(specifier)
-      ? fromDirectoryOf(from, specifier)
-      : alias
-        ? posix.join(alias.dir, specifier.slice(alias.find.length))
-        : packageFile(specifier);
-    if (!target) continue;
-    // A `.js` specifier names the `.ts` source it is compiled from.
-    const source = target.replace(/\.([cm]?)js(x?)$/, ".$1ts$2");
-    const file = [
-      target,
-      source,
-      ...MODULE_EXTENSIONS.map((ext) => `${target}${ext}`),
-      ...MODULE_EXTENSIONS.map((ext) => `${target}/index${ext}`),
-    ].find(exists);
-    if (file) files.add(file);
+    // The named file comes first: TypeScript places a `.mjs` specifier on the
+    // `.d.mts` beside it.
+    const named = isRelative(specifier) && fromDirectoryOf(from, specifier);
+    const file =
+      named && exists(named) ? named : resolveModule(specifier, from);
+    if (file && exists(file)) files.add(file);
   }
   return [...files];
 }
@@ -322,22 +355,13 @@ export async function repositoryFacts(root = repositoryRoot()) {
   for (const dir of unitDirs) {
     const config = configOf(dir);
     let unit;
-    let aliases = [];
     try {
-      if (config) {
-        const loaded = await loadVitestConfig(root, config);
-        unit = projectGlobs(loaded, "unit");
-        aliases = projectAliases(loaded, "unit").map(
-          ({ find, replacement }) => ({
-            find,
-            dir: posix.relative(slashed(root), slashed(replacement)),
-          }),
-        );
-      }
+      if (config)
+        unit = projectGlobs(await loadVitestConfig(root, config), "unit");
     } catch {
       // Left without globs; the project's own run reports the load failure.
     }
-    unitWorkspaces.push({ dir, config, unit, aliases });
+    unitWorkspaces.push({ dir, config, unit });
   }
 
   const typecheck = scripts.typecheck.split("&&").map((part) => {
@@ -379,29 +403,23 @@ export async function repositoryFacts(root = repositoryRoot()) {
     });
   }
 
-  const require = createRequire(resolve(root, "package.json"));
-  const packageFile = (specifier) => {
-    if (
-      !packages.some(
-        ({ name }) => specifier === name || specifier.startsWith(`${name}/`),
-      )
-    )
-      return undefined;
-    try {
-      return posix.relative(
-        slashed(realpathSync(root)),
-        slashed(require.resolve(specifier)),
+  const realRoot = realpathSync(root);
+  const resolvers = new Map();
+  const host = lookUpOnce();
+  const resolveModule = (specifier, from, dir) => {
+    if (!resolvers.has(dir))
+      resolvers.set(
+        dir,
+        moduleResolver(realRoot, compilerOptions(realRoot, dir), host),
       );
-    } catch {
-      return undefined;
-    }
+    return resolvers.get(dir)(specifier, from);
   };
 
   return {
     root,
     files,
     read,
-    packageFile,
+    resolveModule,
     packages,
     unitWorkspaces,
     scriptProjects: {
@@ -466,12 +484,13 @@ function importsOf(test, owner, facts, tracked) {
   if (!importsByFacts.has(facts)) importsByFacts.set(facts, new Map());
   const imports = importsByFacts.get(facts);
   if (!imports.has(test)) {
+    // The script projects' tests resolve under the root tsconfig.json.
+    const dir = owner === "scripts" ? "." : owner;
     imports.set(
       test,
       directImports(test, facts.read(test), {
         exists: (path) => tracked.has(path),
-        aliases: facts.unitWorkspaces.find(({ dir }) => dir === owner)?.aliases,
-        packageFile: facts.packageFile,
+        resolveModule: (specifier) => facts.resolveModule(specifier, test, dir),
       }),
     );
   }
@@ -540,33 +559,6 @@ export function planChecks(change, facts) {
     if (!exposed) continue;
     for (const dir of consumers.get(pkg.dir))
       reach(dir, `it consumes ${pkg.name}, where ${exposed} changed`);
-  }
-
-  // Builds.
-  // A lockfile change rebuilds every built package, fresh or not: a bundle
-  // inlines the third-party packages it imports, which `fresh` does not read.
-  const changedBuilt = facts.builtPackages.filter(
-    (pkg) =>
-      lockfile ||
-      paths.some((path) =>
-        pkg.sources.some((source) => path === source || under(path, source)),
-      ),
-  );
-  for (const pkg of changedBuilt) {
-    if (pkg.fresh && !lockfile) {
-      plan.freshBuilds.push(pkg.name);
-      continue;
-    }
-    const source = lockfile
-      ? LOCKFILE
-      : paths.find((path) =>
-          pkg.sources.some((entry) => path === entry || under(path, entry)),
-        );
-    plan.builds.push({
-      name: pkg.name,
-      command: pkg.buildCommand,
-      reason: `${source} changed`,
-    });
   }
 
   // Format and lint.
@@ -872,6 +864,37 @@ export function planChecks(change, facts) {
         project: project.key,
         reason: `its other ${left} unit test file(s), which neither changed nor import a changed file directly; CI runs them`,
       });
+  }
+
+  // Builds, in `builtPackages` order. A consumer the plan typechecks or tests
+  // reads the dist, so a stale one outside the diff, as after a rebase, is
+  // rebuilt too. A lockfile change rebuilds every package, fresh or not: a
+  // bundle inlines third-party packages, which `fresh` does not read.
+  const reached = new Set([
+    ...reachedBy.keys(),
+    ...plan.typecheck.run.map(({ dir }) => dir),
+    ...plan.tests.run.map(({ cwd }) => cwd),
+  ]);
+  for (const pkg of facts.builtPackages) {
+    const source = lockfile
+      ? LOCKFILE
+      : paths.find((path) =>
+          pkg.sources.some((entry) => path === entry || under(path, entry)),
+        );
+    if (source && pkg.fresh && !lockfile) {
+      plan.freshBuilds.push(pkg.name);
+      continue;
+    }
+    const stale =
+      !pkg.fresh && [...consumers.get(pkg.dir)].some((dir) => reached.has(dir));
+    if (!source && !stale) continue;
+    plan.builds.push({
+      name: pkg.name,
+      command: pkg.buildCommand,
+      reason: source
+        ? `${source} changed`
+        : "its dist is older than its sources, and a workspace reached here consumes it",
+    });
   }
   return plan;
 }

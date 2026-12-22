@@ -627,7 +627,7 @@ export function summarize(
   const total = results.reduce((sum, result) => sum + result.seconds, 0);
   const failed = results.filter((result) => !result.ok);
   lines.push(
-    `\n${results.length - failed.length} of ${results.length} checks passed in ${total.toFixed(1)}s, on ${cpuCount} CPUs; each cores figure is the average this container used while the check ran (the whole machine, where there is no cgroup v2).`,
+    `\n${results.length - failed.length} of ${results.length} checks passed in ${total.toFixed(1)}s, on ${cpuCount} CPUs; each cores figure is the average in use while the check ran, in this container, or on the whole machine when run outside one or where there is no cgroup v2.`,
   );
   if (typeof wallSeconds === "number") {
     lines.push(

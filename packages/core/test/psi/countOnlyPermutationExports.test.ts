@@ -1,8 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-// A file of its own: importing the package entry points puts nearly every core
-// module in this file's import graph, so `vitest related` selects it for almost
-// any core change, and it must stay cheap to run.
+// A file of its own, so that importing the package entry points, which loads
+// nearly every core module, stays out of the engine's own tests.
 
 describe("the count-only-permuted engine's package surface", () => {
   test("no package export reaches pi, sigma or the replay", async () => {
