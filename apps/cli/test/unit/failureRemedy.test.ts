@@ -741,11 +741,11 @@ test("a no-show on an online invitation names --accept-timeout only", () => {
 test("a missing shared folder names the path and the errno", () => {
   expect(rendered(SAMPLES["folder-missing"][0])).toBe(
     "The folder /data/drop does not exist (ENOENT).\n" +
-      "Create or mount the folder, or correct its path, then run again.",
+      "Create or mount the folder, or correct connection.path, then run again.",
   );
   expect(rendered(SAMPLES["folder-missing"][1])).toBe(
     "The path /data/drop does not name a folder (ENOTDIR).\n" +
-      "Correct the path so it names a folder, then run again.",
+      "Correct connection.path so it names a folder, then run again.",
   );
 });
 
@@ -1146,7 +1146,7 @@ test("the remedy follows the cause through a wrap", () => {
   const inner = markFailureCause(new Error(failureCauseSentence(cause)), cause);
   const outer = new Error("failed during synchronization", { cause: inner });
   expect(renderFailureForOperator(outer).split("\n").at(-1)).toBe(
-    "Create or mount the folder, or correct its path, then run again.",
+    "Create or mount the folder, or correct connection.path, then run again.",
   );
 });
 

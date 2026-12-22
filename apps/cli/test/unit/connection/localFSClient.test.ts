@@ -114,6 +114,9 @@ test("connect refuses a directory that does not exist at once, as an input not f
     code: "ENOENT",
   });
   expect(exitCodeForError(err)).toBe(66);
+  expect(failureRemedy(err)).toBe(
+    "Create or mount the folder, or correct connection.path, then run again.",
+  );
   // Refused on the first attempt: no retry delay was spent.
   expect(client.connectRetryCount).toBe(0);
 });
@@ -129,6 +132,9 @@ test("connect refuses a path that names a file, as a configuration error", async
     `The path ${file} does not name a folder (ENOTDIR).`,
   );
   expect(exitCodeForError(err)).toBe(64);
+  expect(failureRemedy(err)).toBe(
+    "Correct connection.path so it names a folder, then run again.",
+  );
   expect(client.connectRetryCount).toBe(0);
 });
 
@@ -1256,16 +1262,22 @@ describe("connect retry and timeout", () => {
     }
   });
 
-  test("a folder whose listing is refused fails with the run's read/write text", async () => {
+  test("a folder whose listing is refused names connection.path, the path and the fix, and exits 69", async () => {
     const spy = vi.spyOn(fs, "opendir").mockRejectedValue(
       Object.assign(new Error("EPERM: operation not permitted"), {
         code: "EPERM",
       }),
     );
     try {
-      await expect(
-        client.connect({ path: dir, maxReconnectAttempts: 0 }),
-      ).rejects.toThrow(`cannot read/write filedrop directory: ${dir}: EPERM`);
+      const err: unknown = await client
+        .connect({ path: dir, maxReconnectAttempts: 0 })
+        .catch((e: unknown) => e);
+      expect((err as Error).message).toBe(
+        `Cannot read or write the folder ${dir} (connection.path): ` +
+          "EPERM: operation not permitted. Give the account running Alcove " +
+          "read and write access to it, then run again.",
+      );
+      expect(exitCodeForError(err)).toBe(69);
     } finally {
       spy.mockRestore();
     }

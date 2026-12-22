@@ -137,9 +137,10 @@ export async function checkFiledropDirectory(dirPath: string): Promise<void> {
       );
     if (code === "ENOTDIR") throw folderMissingError(dirPath, code);
     throw new Error(
-      `cannot read/write filedrop directory: ` +
-        `${redactPrivateKeyMaterial(dirPath)}: ` +
-        (err instanceof Error ? err.message : String(err)),
+      `Cannot read or write the folder ${redactPrivateKeyMaterial(dirPath)} ` +
+        `(connection.path): ${err instanceof Error ? err.message : String(err)}. ` +
+        "Give the account running Alcove read and write access to it, then " +
+        "run again.",
     );
   }
 }

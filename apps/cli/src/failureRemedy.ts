@@ -281,8 +281,8 @@ export const CLI_FAILURE_REMEDIES: {
   "partner-never-arrived": partnerNeverArrived,
   "folder-missing": ({ code }) =>
     code === "ENOENT"
-      ? "Create or mount the folder, or correct its path, then run again."
-      : "Correct the path so it names a folder, then run again.",
+      ? "Create or mount the folder, or correct connection.path, then run again."
+      : "Correct connection.path so it names a folder, then run again.",
   "relay-registrar-unreachable": (cause) => {
     switch (cause.failure) {
       case "no-connection":
