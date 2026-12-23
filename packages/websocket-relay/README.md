@@ -10,7 +10,7 @@ and the design and the rulings behind it are in [docs/notes/web-websocket-transp
 
 The package ships TypeScript source with no build step of its own.
 It reads `@alcove/core/websocket-relay`, the whole of its reach into core, from that workspace's `dist/`, so build core (`npm run build -w packages/core`) before running or testing it,
-and it takes its pre-upgrade bounds from the signaling broker's `standaloneUpgradeBounds.ts`.
+and it takes its pre-upgrade bounds, forwarding, fault reports and control-frame limit from [`@alcove/websocket-service`](../websocket-service/README.md).
 
 ## Running it standalone
 

@@ -32,7 +32,8 @@ import {
 //
 // Two halves, because either alone can be satisfied while the reach is wide. The
 // first holds the broker's own source to `@alcove/core/untrusted-text`; it
-// scans every file under packages/peerjs-broker/src, so a root import added
+// scans every file under packages/peerjs-broker/src and under
+// packages/websocket-service/src, which the broker runs, so a root import added
 // there fails here rather than passing unnoticed. The second measures what that
 // subpath resolves to once BUILT: an entry that re-exports from a module which
 // imports zod narrows nothing, and only the built graph shows it.
@@ -45,6 +46,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
 const BROKER_SRC = "packages/peerjs-broker/src";
 const brokerSrc = join(repoRoot, BROKER_SRC);
+const SERVICE_SRC = "packages/websocket-service/src";
+const SERVICE_SPECIFIER = "@alcove/websocket-service/";
+const SOURCE_DIRS = [BROKER_SRC, SERVICE_SRC];
 const coreDir = join(repoRoot, "packages/core");
 const coreDist = join(coreDir, "dist");
 
@@ -237,7 +241,7 @@ describe("specifiersOf", () => {
 });
 
 describe("the broker's own source", { timeout: 60_000 }, () => {
-  const files = sourceModules(BROKER_SRC);
+  const files = SOURCE_DIRS.flatMap((dir) => sourceModules(dir));
 
   it("scans every file in the workspace", () => {
     // A walk that found nothing would pass every assertion below.
@@ -245,10 +249,10 @@ describe("the broker's own source", { timeout: 60_000 }, () => {
   });
 
   it("leaves no file of the workspace unread", () => {
-    const unread = unreadFilesUnder(BROKER_SRC);
+    const unread = SOURCE_DIRS.flatMap(unreadFilesUnder);
     expect(
       unread,
-      `${unread.length} file(s) under ${BROKER_SRC} are read by neither guard ` +
+      `${unread.length} file(s) under ${SOURCE_DIRS.join(" or ")} are read by neither guard ` +
         `below. The scan walks this workspace's TypeScript sources, so a ` +
         `source of any other extension takes its imports past both. Widen the ` +
         `walk in scripts/lib/typeScriptSources.mjs to cover the file, or add ` +
@@ -264,6 +268,7 @@ describe("the broker's own source", { timeout: 60_000 }, () => {
             !typeOnly &&
             !isRelative(text) &&
             !isBuiltin(text) &&
+            !text.startsWith(SERVICE_SPECIFIER) &&
             !BROKER_RUNTIME_PACKAGES.includes(text),
         )
         .map(({ text }) => `${path}: ${text}`),

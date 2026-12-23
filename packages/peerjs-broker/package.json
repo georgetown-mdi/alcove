@@ -12,9 +12,6 @@
     "./standaloneOptions": "./src/standaloneOptions.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./deploymentStatus": "./src/deploymentStatus.ts",
-    "./standaloneUpgradeBounds": "./src/standaloneUpgradeBounds.ts",
-    "./standaloneRunner": "./src/standaloneRunner.ts",
-    "./requestRefusal": "./src/requestRefusal.ts",
     "./*": "./src/contrib/*.ts"
   },
   "scripts": {
@@ -33,6 +30,7 @@
   ],
   "dependencies": {
     "@alcove/core": "file:../../packages/core",
+    "@alcove/websocket-service": "file:../../packages/websocket-service",
     "ws": "^8.23.3"
   },
   "devDependencies": {

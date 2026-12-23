@@ -11,11 +11,14 @@ import {
   refusePlainRequest,
   refuseUpgrade,
   requestPath,
-} from "@alcove/peerjs-broker/requestRefusal";
+} from "@alcove/websocket-service/requestRefusal";
+import { createControlFrameLimit } from "@alcove/websocket-service/controlFrames";
+import { createFaultLatch } from "@alcove/websocket-service/faultLatch";
+import {
+  pongWithinWindow,
+  sendWithinWindow,
+} from "@alcove/websocket-service/forwarding";
 
-import { createControlFrameLimit } from "./controlFrames.ts";
-import { createFaultLatch } from "./faultLatch.ts";
-import { pongWithinWindow, sendWithinWindow } from "./forwarding.ts";
 import {
   PAIRED_FRAME,
   RELAY_CLOSE_WAIT_MS,
@@ -51,7 +54,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import type { WebSocket } from "ws";
 
-import type { ControlFrameLimit } from "./controlFrames.ts";
+import type { ControlFrameLimit } from "@alcove/websocket-service/controlFrames";
 import type { RelayCounts } from "./countersFile.ts";
 import type { RelayKeyTable } from "./keyTable.ts";
 import type { RelayHello } from "./protocol.ts";

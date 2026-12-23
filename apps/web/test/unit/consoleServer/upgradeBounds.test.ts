@@ -6,7 +6,7 @@ import {
   SIGNALING_HEADERS_TIMEOUT_MS,
   SIGNALING_PREHANDSHAKE_IDLE_MS,
   SIGNALING_REQUEST_TIMEOUT_MS,
-} from "@alcove/peerjs-broker/standaloneUpgradeBounds";
+} from "@alcove/websocket-service/standaloneUpgradeBounds";
 
 import {
   createConsoleHandler,

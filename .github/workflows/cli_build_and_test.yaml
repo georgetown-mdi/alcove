@@ -157,6 +157,11 @@ jobs:
           # request and every push to staging.
           - suite: peerjs broker
             command: npm run test:unit -w packages/peerjs-broker
+          # What the broker and the two relays share
+          # (packages/websocket-service): the pre-upgrade bounds, the runner's
+          # exits and the forwarding limits.
+          - suite: websocket service
+            command: npm run test:unit -w packages/websocket-service
           # The SFTP relay (packages/sftp-relay): its options and its runner
           # as a process. Its checks against the SFTP test server are in the
           # integration suite (test/integration/sftpRelay.test.ts), so they run

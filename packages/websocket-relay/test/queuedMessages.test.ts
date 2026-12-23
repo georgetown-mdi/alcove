@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { QUEUED_MESSAGE_OVERHEAD_BYTES } from "../src/forwarding.ts";
+import { QUEUED_MESSAGE_OVERHEAD_BYTES } from "@alcove/websocket-service/forwarding";
 import {
   RELAY_QUEUED_BOUND_BYTES,
   RELAY_QUEUE_LIMIT_BYTES,

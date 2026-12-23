@@ -13,8 +13,8 @@ import {
   UNAVAILABLE_EXIT_CODE,
   USAGE_EXIT_CODE,
   writeDisplayableLine,
-} from "./standaloneRunner.ts";
-import { applyStandaloneUpgradeBounds } from "./standaloneUpgradeBounds.ts";
+} from "@alcove/websocket-service/standaloneRunner";
+import { applyStandaloneUpgradeBounds } from "@alcove/websocket-service/standaloneUpgradeBounds";
 
 import type { StandaloneOptions } from "./standaloneOptions.ts";
 

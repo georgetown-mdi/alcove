@@ -33,6 +33,8 @@ jobs:
         run: npm run test:corpus -w packages/core
       - name: Unit tests (CLI contract)
         run: npm test -w packages/cli-contract
+      - name: Unit tests (websocket-service)
+        run: npm test -w packages/websocket-service
       # After the core tests, whose pretest rebuilds core's dist: a CLI built
       # before that rebuild fails the suites' freshness check.
       - name: Build CLI

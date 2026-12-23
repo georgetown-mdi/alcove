@@ -3,9 +3,11 @@ import { once } from "node:events";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 
-import { QUEUED_MESSAGE_OVERHEAD_BYTES } from "../src/forwarding.ts";
 import {
+  QUEUED_MESSAGE_OVERHEAD_BYTES,
   READ_BYTES,
+} from "@alcove/websocket-service/forwarding";
+import {
   RELAY_MAX_MESSAGE_BYTES,
   RELAY_QUEUED_BOUND_BYTES,
 } from "../src/protocol.ts";

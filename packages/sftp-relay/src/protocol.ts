@@ -5,7 +5,7 @@ import {
   PAUSED_READ_AHEAD_BYTES,
   QUEUED_MESSAGE_OVERHEAD_BYTES,
   READ_BYTES,
-} from "@alcove/websocket-relay/forwarding";
+} from "@alcove/websocket-service/forwarding";
 
 /** The request path a browser opens its relay socket on. */
 export const SFTP_RELAY_PATH = "/sftp";

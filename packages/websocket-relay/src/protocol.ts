@@ -10,7 +10,7 @@ import {
   QUEUED_MESSAGE_OVERHEAD_BYTES,
   READ_BYTES,
   pausedReadAheadBytes,
-} from "./forwarding.ts";
+} from "@alcove/websocket-service/forwarding";
 
 import type {
   RendezvousRole,
@@ -56,8 +56,6 @@ export const RELAY_QUEUE_LIMIT_BYTES = 1280 * 1024;
 /** The frame header, in bytes, the relay writes for a message of up to
  * 65,535 bytes and at least 126. */
 const MESSAGE_HEADER_BYTES = 4;
-
-export { READ_BYTES } from "./forwarding.ts";
 
 /**
  * The read high-water mark, in bytes, of each socket the relay's HTTP server

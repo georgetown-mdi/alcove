@@ -944,8 +944,9 @@ the legs that must have them are named individually:
 acceptance leg's own `openssl`, which it creates its TLS front's certificate with.
 That leg reads `CI` and the same `ALCOVE_ALLOW_MISSING_TEST_PREREQUISITES`
 opt-out as the web gate, and so does the broker suite's certificate gate
-(`packages/peerjs-broker/test/requireLoopbackTlsCert.ts`), so an operator whose
-machine has no `openssl` sets one variable for all three.
+(`packages/peerjs-broker/test/requireLoopbackTlsCert.ts`) and the websocket-service
+suite's (`packages/websocket-service/test/requireLoopbackTlsCert.ts`), so an operator whose
+machine has no `openssl` sets one variable for all of them.
 
 ### Every skipped test is named
 

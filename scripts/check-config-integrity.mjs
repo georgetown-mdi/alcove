@@ -81,6 +81,11 @@ export const GUARDED_TSCONFIGS = [
     options: { strict: true },
   },
   {
+    tsconfig: "packages/websocket-service/tsconfig.json",
+    sourceDirectory: "packages/websocket-service/src",
+    options: { strict: true },
+  },
+  {
     tsconfig: "packages/sftp-relay/tsconfig.json",
     sourceDirectory: "packages/sftp-relay/src",
     options: { strict: true },
@@ -104,6 +109,7 @@ export const GUARDED_VITEST_CONFIGS = [
       "@alcove/cli-contract (unit)",
       "@alcove/peerjs-broker (unit)",
       "@alcove/websocket-relay (unit)",
+      "@alcove/websocket-service (unit)",
       "@alcove/sftp-relay (unit)",
       "alcove (unit)",
       "alcove-web (unit)",
@@ -120,6 +126,7 @@ export const GUARDED_VITEST_CONFIGS = [
   { directory: "packages/cli-contract", projects: ["unit"] },
   { directory: "packages/peerjs-broker", projects: ["unit"] },
   { directory: "packages/websocket-relay", projects: ["unit"] },
+  { directory: "packages/websocket-service", projects: ["unit"] },
   { directory: "packages/sftp-relay", projects: ["unit"] },
   {
     directory: "apps/cli",

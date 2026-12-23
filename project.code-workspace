@@ -6,6 +6,7 @@
     { "path": "packages/core" },
     { "path": "packages/peerjs-broker" },
     { "path": "packages/websocket-relay" },
+    { "path": "packages/websocket-service" },
     { "path": "packages/testkit" },
     { "path": "packages/cli-contract" },
   ],

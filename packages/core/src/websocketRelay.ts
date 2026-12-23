@@ -7,11 +7,12 @@
 // resolves without any package core declares, and the relay's own source
 // imports from core through this entry alone
 // (packages/websocket-relay/test/coreReach.test.ts measures the built entry and
-// holds the relay's source to it). The broker's runner code the relay runs on
-// takes the line escape from `./untrusted-text`, which reaches no package
-// either (scripts/broker-core-reach.test.mjs). A name belongs here only when
-// the relay's own source uses it, or it reads the close-code table the relay
-// and both clients share (the redial answer included).
+// holds the relay's source to it). The runner the relay runs on
+// (@alcove/websocket-service/standaloneRunner) takes the line escape from
+// `./untrusted-text`, which reaches no package either
+// (scripts/broker-core-reach.test.mjs). A name belongs here only when the
+// relay's own source uses it, or it reads the close-code table the relay and
+// both clients share (the redial answer included).
 
 export {
   WebSocketRelayCloseCode,

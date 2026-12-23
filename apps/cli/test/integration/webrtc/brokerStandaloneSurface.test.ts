@@ -31,9 +31,10 @@ import type { AddressInfo } from "node:net";
 
 /** Longest a socket owing the runner a request is given before the measurement
  * gives up on it. Well above the runner's own 10-second idle bound
- * (packages/peerjs-broker/src/standaloneUpgradeBounds.ts), so a slow machine
- * does not fail the check, and well under the test timeout, so a runner that
- * went back to holding such a socket fails here rather than hanging. */
+ * (packages/websocket-service/src/standaloneUpgradeBounds.ts), so a slow
+ * machine does not fail the check, and well under the test timeout, so a
+ * runner that went back to holding such a socket fails here rather than
+ * hanging. */
 const PRE_HANDSHAKE_HOLD_LIMIT_MS = 25_000;
 
 /** Longest the runner is given to refuse an option and exit. Far above the

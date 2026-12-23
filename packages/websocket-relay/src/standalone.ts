@@ -4,8 +4,8 @@ import {
   UNAVAILABLE_EXIT_CODE,
   USAGE_EXIT_CODE,
   writeLine,
-} from "@alcove/peerjs-broker/standaloneRunner";
-import { applyStandaloneUpgradeBounds } from "@alcove/peerjs-broker/standaloneUpgradeBounds";
+} from "@alcove/websocket-service/standaloneRunner";
+import { applyStandaloneUpgradeBounds } from "@alcove/websocket-service/standaloneUpgradeBounds";
 
 import { startRelayCountersFile } from "./countersFile.ts";
 import { openRelayKeyTable } from "./keyTable.ts";

@@ -6,7 +6,7 @@ import { duplexPair } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
-import { queuedBytes } from "@alcove/websocket-relay/forwarding";
+import { queuedBytes } from "@alcove/websocket-service/forwarding";
 
 import {
   SFTP_RELAY_BROWSER_BOUND_BYTES,

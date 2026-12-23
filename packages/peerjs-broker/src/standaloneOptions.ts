@@ -8,7 +8,10 @@ import {
   UNKNOWN_DEPLOYMENT_STATUS,
   deploymentStatusHeaders,
 } from "./deploymentStatus.ts";
-import { refusePlainRequest, requestPath } from "./requestRefusal.ts";
+import {
+  refusePlainRequest,
+  requestPath,
+} from "@alcove/websocket-service/requestRefusal";
 
 import type {
   DeploymentStatus,

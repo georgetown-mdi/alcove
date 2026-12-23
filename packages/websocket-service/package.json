@@ -1,0 +1,32 @@
+{
+  "name": "@alcove/websocket-service",
+  "version": "0.1.0",
+  "description": "What Alcove's WebSocket services share: starting, limiting, refusing and stopping an HTTP server that accepts upgrades, and forwarding bytes between two sockets under a limit",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./controlFrames": "./src/controlFrames.ts",
+    "./faultLatch": "./src/faultLatch.ts",
+    "./forwarding": "./src/forwarding.ts",
+    "./requestRefusal": "./src/requestRefusal.ts",
+    "./standaloneRunner": "./src/standaloneRunner.ts",
+    "./standaloneUpgradeBounds": "./src/standaloneUpgradeBounds.ts"
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@alcove/core": "file:../../packages/core",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@alcove/testkit": "file:../../packages/testkit",
+    "@types/ws": "^8.18.2"
+  }
+}

@@ -67,6 +67,7 @@ export const INSTALL_INPUTS = [
   "package-lock.json",
   "packages/core/package.json",
   "packages/peerjs-broker/package.json",
+  "packages/websocket-service/package.json",
   "packages/cli-contract/package.json",
   "apps/cli/package.json",
   "apps/web/package.json",
