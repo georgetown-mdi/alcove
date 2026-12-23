@@ -17,6 +17,8 @@
 //
 // WHAT IT DOES NOT COVER:
 //
+//   - An export with no tag that only its own package's modules use. Nothing
+//     looks for one, so only review stops another package importing it.
 //   - A tagged member of an exported class, interface or object.
 //   - An untagged name whose type or value holds a tagged one.
 //   - Tests, scripts, build configs and packages/testkit, which may import
