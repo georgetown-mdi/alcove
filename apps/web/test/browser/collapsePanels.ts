@@ -145,9 +145,9 @@ export async function readyDisclosures(container: HTMLElement): Promise<void> {
  * on a state nothing produced. The gap between aiming and dispatching widens
  * under CPU contention, which is where that showed up.
  *
- * A panel whose visible height is its whole content's height is one the
- * transition has finished with, under both endings Mantine gives it: the inline
- * height cleared, or pinned to a content height re-measured at the end.
+ * The wait is over once the panel's visible height is its whole content's
+ * height. A content height re-measured as the transition ends that differs is
+ * not a resting state: Mantine pins the panel to it and transitions on.
  */
 export async function openDisclosure(
   name: string | RegExp,

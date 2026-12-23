@@ -21,6 +21,7 @@ import { buildExchangeRecord, signReceiptContent } from "@alcove/core/testing";
 
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
+import { clickSettled } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { sweepContrast, textContrast } from "./contrastSweep";
 
@@ -194,7 +195,7 @@ describe(
         const fixture = await buildFixture();
         await mountVerifyScreen(scheme);
         await loadRecordAndKeys(fixture);
-        await userEvent.click(
+        await clickSettled(
           page.getByRole("button", {
             name: "Check the partner's signatures with the signed receipt",
           }),
@@ -207,7 +208,7 @@ describe(
             "application/json",
           ),
         );
-        await userEvent.click(
+        await clickSettled(
           page.getByRole("button", { name: "Verify with the signed receipt" }),
         );
         await expect

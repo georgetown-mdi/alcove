@@ -53,6 +53,7 @@ import receiptVectorsRaw from "../../../../packages/core/test/vectors/signed-rec
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
+import { clickSettled } from "./collapsePanels";
 
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
@@ -435,7 +436,7 @@ describe("the list", () => {
     const saveFrom = async () => {
       const downloads = captureDownloads();
       try {
-        await userEvent.click(page.getByRole("button", { name: saveName }));
+        await clickSettled(page.getByRole("button", { name: saveName }));
         await downloads.settled();
       } finally {
         downloads.restore();
@@ -474,9 +475,7 @@ describe("the list", () => {
       });
     }
     app.render(createElement(Card));
-    await userEvent.click(
-      page.getByRole("button", { name: /^Signed receipt/ }),
-    );
+    await clickSettled(page.getByRole("button", { name: /^Signed receipt/ }));
     await expect
       .element(
         page.getByRole("button", { name: "Load an identity from a file" }),
