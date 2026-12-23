@@ -1,10 +1,7 @@
 // The built-in linkage rule set, read out of its source declarations.
 //
 // check-zero-setup-keys.mjs holds a property of that set, and needs its fields
-// and keys as VALUES rather than as text. Reading them from the source rather
-// than from the built package is by design: a check that imported a built dist
-// would pass against a stale build -- the one failure mode a guard over source
-// content cannot afford.
+// and keys as VALUES rather than as text.
 //
 // The set's declaration is the entry point. It is followed to the declarations
 // it composes, its fields and its keys, and a failure is reported under the

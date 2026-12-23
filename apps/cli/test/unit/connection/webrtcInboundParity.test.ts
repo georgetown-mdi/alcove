@@ -37,8 +37,7 @@ import type {
 // webrtcInboundParity.test.ts) -- so the two transports' verdicts are compared
 // against one reference and therefore against each other. The assertion driving
 // the reassembler lives in this app's test tree so that the reassembler and the
-// scan it is driven against are the ones this app links from core's BUILD, not a
-// source copy.
+// scan it is driven against are the ones this app links.
 
 /** A reassembler at a fixture's limits. Only the two limits the fixture set
  * varies are set; every other bound stays at its production default, as it does

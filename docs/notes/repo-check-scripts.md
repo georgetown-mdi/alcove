@@ -550,7 +550,7 @@ and the change that should have taken the version decision ships past it.
   The digest is over parsed JSON, so reformatting does not move it, but reordering keys or renaming a hand-authored vector does,
   which fails toward taking the version decision.
 - Whether the version decision taken was right: it fails a moved pin with no bump, and cannot judge a bump that was not needed.
-- A `PROTOCOL_VERSION` that is not an integer literal, which fails rather than being guessed, since the check reads source instead of importing the built package.
+- A `PROTOCOL_VERSION` that is not an integer literal, which fails rather than being guessed, since the check reads the source text instead of importing the constant.
 
 ## WebRTC `provider_options` unread
 
@@ -1269,8 +1269,8 @@ CI runs every check and every suite on the draft pull request, so each of these 
 
 ### What is kept by hand
 
-The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, and the tsc projects other than the library packages' (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
-Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the index files core and cli-contract export, the scripts each check runs, and most of each declared list, held by the test above.
+The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, the index files that declare names of their own (`INDEXES_BY_EXPORT_NAME` in `scripts/check-changed.mjs`), and the tsc projects other than the library packages' (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the index files core and cli-contract export that only re-export, the scripts each check runs, and most of each declared list, held by the test above.
 
 ## Check caches
 

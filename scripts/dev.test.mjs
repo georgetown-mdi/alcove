@@ -193,7 +193,7 @@ describe("the signaling port the dev loop hands the dev server", () => {
 // A workspace whose one script runs a node process that records its own pid and
 // then stays up, reproducing the shape the dev loop tears down: npm, the shell
 // npm runs the script through, and the tool underneath. It never finishes, so it
-// also stands in for a core build a signal arrives in the middle of.
+// also stands in for the initial CLI build a signal arrives in the middle of.
 function leafWorkspace(script = "leaf") {
   const root = mkdtempSync(join(tmpdir(), "alcove-dev-leaf-"));
   writeFileSync(

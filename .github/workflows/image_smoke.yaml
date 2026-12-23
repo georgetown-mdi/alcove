@@ -52,6 +52,7 @@ on:
       - "scripts/lib/cliBundle.mjs"
       - "scripts/lib/serviceBundle.mjs"
       - "scripts/lib/transpileTypeScript.mjs"
+      - "tsconfig.base.json"
       - "tsconfig.library.json"
       # The FIPS leg runs both harnesses out of this directory.
       - "support/fips-probe/**"
