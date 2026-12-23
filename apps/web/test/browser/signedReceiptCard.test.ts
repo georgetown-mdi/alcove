@@ -40,6 +40,7 @@ import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
+import { clickSettled } from "./collapsePanels";
 
 import type * as SigningIdentityStore from "@psi/signingIdentityStore";
 import type { AcquiredCsv } from "@psi/inviterEditor";
@@ -202,8 +203,8 @@ const cardHeader = () => page.getByRole("button", { name: /^Signed receipt/ });
 
 /** Open the card and turn the signed receipt on. */
 async function turnSigningOn(): Promise<void> {
-  await userEvent.click(cardHeader());
-  await userEvent.click(page.getByRole("checkbox", { name: "Sign a receipt" }));
+  await clickSettled(cardHeader());
+  await clickSettled(page.getByRole("checkbox", { name: "Sign a receipt" }));
 }
 
 async function clearIdentities(): Promise<void> {
@@ -237,7 +238,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
     await expect.element(createButton()).toBeDisabled();
     expect(app.container.textContent).toContain(NO_SIGNING_IDENTITY_PROBLEM);
 
-    await userEvent.click(makeButton("Dana Okafor"));
+    await clickSettled(makeButton("Dana Okafor"));
     await expect
       .element(page.getByText('Made "Dana Okafor"'))
       .toBeInTheDocument();
@@ -250,9 +251,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
 
     const downloads = captureDownloads();
     try {
-      await userEvent.click(
-        page.getByRole("button", { name: "Save to a file" }),
-      );
+      await clickSettled(page.getByRole("button", { name: "Save to a file" }));
       await downloads.settled();
     } finally {
       downloads.restore();
@@ -265,20 +264,18 @@ describe("the signed-receipt setting on the invite's review step", () => {
       made.identity.fingerprint,
     );
 
-    await userEvent.click(cardHeader());
+    await clickSettled(cardHeader());
     await expect
       .element(cardHeader().getByText('Signed as "Dana Okafor"'))
       .toBeInTheDocument();
 
-    await userEvent.click(cardHeader());
-    await userEvent.click(
-      page.getByRole("checkbox", { name: "Sign a receipt" }),
-    );
+    await clickSettled(cardHeader());
+    await clickSettled(page.getByRole("checkbox", { name: "Sign a receipt" }));
     await expect
       .element(page.getByRole("button", { name: "Save to a file" }))
       .not.toBeInTheDocument();
     await expect.element(createButton()).toBeEnabled();
-    await userEvent.click(cardHeader());
+    await clickSettled(cardHeader());
     await expect
       .element(cardHeader().getByText("Off", { exact: true }))
       .toBeInTheDocument();
@@ -298,7 +295,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
     await expect.element(makeButton("County Health Dept")).toBeInTheDocument();
     await expect.element(createButton()).toBeEnabled();
 
-    await userEvent.click(page.getByRole("button", { name: RENAME }));
+    await clickSettled(page.getByRole("button", { name: RENAME }));
     await expect
       .element(
         page
@@ -332,7 +329,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .toBeEnabled();
     await expect.element(makeButton("County Health Dept")).toBeEnabled();
 
-    await userEvent.click(page.getByRole("button", { name: MINT }));
+    await clickSettled(page.getByRole("button", { name: MINT }));
     await expect
       .element(page.getByRole("combobox", { name: "Sign as" }))
       .toBeDisabled();
@@ -354,7 +351,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .element(signer())
       .toHaveTextContent(first.identity.fingerprint);
 
-    await userEvent.click(page.getByRole("button", { name: START_OVER }));
+    await clickSettled(page.getByRole("button", { name: START_OVER }));
     await userEvent.selectOptions(
       page.getByRole("combobox", { name: "Sign as" }),
       second.identity.fingerprint,
@@ -367,7 +364,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
   test("a file load that finishes after an invitation is minted leaves the backup file offer and the chosen identity in place", async () => {
     app.render(createElement(Harness));
     await turnSigningOn();
-    await userEvent.click(makeButton("Dana Okafor"));
+    await clickSettled(makeButton("Dana Okafor"));
     await expect
       .element(page.getByText('Made "Dana Okafor"'))
       .toBeInTheDocument();
@@ -389,7 +386,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
         "alcove-signing-identity.json",
       ),
     );
-    await userEvent.click(page.getByRole("button", { name: MINT }));
+    await clickSettled(page.getByRole("button", { name: MINT }));
     release();
     await vi.waitFor(() => expect(loading.read).toBe(1));
     await flushPendingUpdates();
@@ -415,7 +412,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
       .toBeEnabled();
 
     listing.fails = false;
-    await userEvent.click(makeButton("Dana Okafor"));
+    await clickSettled(makeButton("Dana Okafor"));
     await expect
       .element(page.getByText('Made "Dana Okafor"'))
       .toBeInTheDocument();
@@ -451,7 +448,7 @@ describe("the signed-receipt setting on the invite's review step", () => {
         await computeCertificateFingerprint(loadable.certificate),
       );
     await expect.element(createButton()).toBeEnabled();
-    await userEvent.click(cardHeader());
+    await clickSettled(cardHeader());
     await expect
       .element(cardHeader().getByText(`Signed as "${name}"`))
       .toBeInTheDocument();

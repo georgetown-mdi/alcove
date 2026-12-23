@@ -19,6 +19,7 @@ import { InviterScreen } from "@exchange/InviterScreen";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
 import { listenAsInviter } from "@psi/transport/rendezvous";
 
+import { clickSettled } from "./collapsePanels";
 import { createAppMount } from "./renderApp";
 
 import { lifecycleCalls } from "./moduleMocks";
@@ -110,14 +111,14 @@ async function openReview() {
 /** Open the signed-receipt card and sign as the stored identity with
  * `fingerprint`. */
 async function signWith(fingerprint: string) {
-  await userEvent.click(cardHeader());
-  await userEvent.click(page.getByRole("checkbox", { name: "Sign a receipt" }));
+  await clickSettled(cardHeader());
+  await clickSettled(page.getByRole("checkbox", { name: "Sign a receipt" }));
   await userEvent.selectOptions(signAs(), fingerprint);
 }
 
 /** Create the invitation from the review step and wait for its run. */
 async function create() {
-  await createButton().click();
+  await clickSettled(createButton());
   await expect
     .element(page.getByRole("heading", { level: 1 }))
     .toMatchTextContent("Your invitation is ready");
@@ -166,7 +167,7 @@ describe("InviterScreen: the signing identity of an invitation", () => {
 
     await backToReview();
     await expect.element(cardHeader()).toBeInTheDocument();
-    await userEvent.click(cardHeader());
+    await clickSettled(cardHeader());
     await expect.element(signAs()).toBeDisabled();
     await expect
       .element(page.getByRole("checkbox", { name: "Sign a receipt" }))

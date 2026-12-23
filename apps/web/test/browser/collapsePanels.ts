@@ -2,6 +2,8 @@ import { expect } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
+import type { Locator } from "vitest/browser";
+
 /**
  * Reads of a Mantine Collapse disclosure that wait for its content to commit.
  *
@@ -166,6 +168,44 @@ export async function openDisclosure(
     )
     .toBe("open");
   return panel;
+}
+
+/**
+ * Whether a disclosure panel is part-way through opening or closing. An open
+ * panel at rest has no inline height, and a closed one is not displayed;
+ * Mantine's Collapse leaves both states for the length of its height
+ * transition. Mantine writes its transition styles in a frame after the toggle
+ * commits, so the panel is compared with its toggle's `aria-expanded`, which
+ * differs from the first commit on.
+ */
+export function disclosurePanelMoving(): boolean {
+  return [...document.querySelectorAll("[aria-expanded][aria-controls]")].some(
+    (toggle) => {
+      const panelId = toggle.getAttribute("aria-controls") ?? "";
+      const collapse = document.getElementById(panelId)?.firstElementChild;
+      if (!(collapse instanceof HTMLElement)) return false;
+      return toggle.getAttribute("aria-expanded") === "true"
+        ? collapse.style.height !== "" || collapse.style.display === "none"
+        : collapse.checkVisibility();
+    },
+  );
+}
+
+/**
+ * Clicks `target` once no disclosure panel is moving. A press on a button the
+ * moving panel's edge still clips focuses it, the browser scrolls the panel to
+ * show it, and the release lands on whatever then sits under the pointer: the
+ * click goes to an ancestor and the button's handler never runs. A panel moving
+ * above the target can shift it between press and release the same way.
+ */
+export async function clickSettled(target: Locator): Promise<void> {
+  await expect
+    .poll(disclosurePanelMoving, {
+      message: "a disclosure panel was still opening or closing",
+      timeout: DEFERRED_COMMIT_TIMEOUT_MS,
+    })
+    .toBe(false);
+  await userEvent.click(target);
 }
 
 /**
