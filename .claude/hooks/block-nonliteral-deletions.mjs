@@ -48,6 +48,7 @@ import {
 } from "./lib/deletions.mjs";
 import { commandOf, eventForTools } from "./lib/event.mjs";
 import {
+  LEADING_SHELL_WORDS,
   readGitGlobalOptions,
   splitPipelines,
   splitStages,
@@ -61,21 +62,6 @@ const DELETING_COMMANDS = new Set(["rm", "rmdir", "unlink"]);
 
 // A command line with none of these holds no operand this hook could refuse.
 const CANDIDATE = /[$`]|xargs/;
-
-// Reserved words a stage can open with ahead of its command word, as in
-// `for f in a b; do rm "$f"; done`.
-const LEADING_SHELL_WORDS = new Set([
-  "do",
-  "then",
-  "else",
-  "elif",
-  "if",
-  "while",
-  "until",
-  "!",
-  "{",
-  "(",
-]);
 
 // The characters that, after a `$`, make the shell expand it: a name, a
 // positional or special parameter, `${`, and `$(`.

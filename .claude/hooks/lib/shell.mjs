@@ -62,6 +62,169 @@ export function tokenize(segment) {
   return tokenizeRaw(segment).map((token) => token.replace(/['"]/g, ""));
 }
 
+/**
+ * A heredoc opener: `<<`, an optional `-`, and a delimiter bare, escaped or
+ * quoted. A here-string (`<<<`) is not one.
+ */
+export const HEREDOC_OPENER =
+  /(?<!<)<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_]\w*))/g;
+
+/** What `peelHeredocs` leaves where a heredoc's body stood: its index. */
+export const HEREDOC_MARK = /\u0001(\d+)\u0001/g;
+
+/**
+ * The command with each heredoc's body and closing line replaced by a mark, the
+ * bodies in the order they were written, and where each one's opener stands in
+ * that skeleton. A heredoc with no closing line is left in the text, unread.
+ */
+export function peelHeredocs(command) {
+  const bodies = [];
+  const openers = [];
+  let skeleton = "";
+  let from = 0;
+  const opener = new RegExp(HEREDOC_OPENER.source, "g");
+  for (let match = opener.exec(command); match !== null;) {
+    const delimiter = match[2] ?? match[3] ?? match[4];
+    const lineEnd = command.indexOf("\n", opener.lastIndex);
+    if (lineEnd === -1) break;
+    const bodyStart = lineEnd + 1;
+    const body = [];
+    let closeAt = null;
+    let offset = bodyStart;
+    for (const line of command.slice(bodyStart).split("\n")) {
+      const bare = match[1] === "-" ? line.replace(/^\t+/, "") : line;
+      if (bare.replace(/\r$/, "") === delimiter) {
+        closeAt = offset + line.length;
+        break;
+      }
+      body.push(line);
+      offset += line.length + 1;
+    }
+    if (closeAt === null) break;
+    openers.push(skeleton.length + match.index - from);
+    skeleton += `${command.slice(from, bodyStart)}\u0001${bodies.length}\u0001`;
+    bodies.push(body.join("\n"));
+    from = closeAt;
+    opener.lastIndex = closeAt;
+    match = opener.exec(command);
+  }
+  return { skeleton: skeleton + command.slice(from), bodies, openers };
+}
+
+/**
+ * Whether the `&` at `index` puts what precedes it in the background: not one
+ * of an `&&`, a redirection (`2>&1`, `&>`, `<&3`) or a `|&` pipe. One inside
+ * arithmetic is not told apart here; `statementsOf` skips those spans.
+ */
+export function isBackgroundAmpersand(text, index) {
+  const before = text[index - 1];
+  const after = text[index + 1];
+  return (
+    text[index] === "&" &&
+    !["&", ">", "<", "|"].includes(before) &&
+    after !== "&" &&
+    after !== ">"
+  );
+}
+
+// The list or pipe operator at `index`, or "" when none stands there.
+function operatorAt(command, index) {
+  const pair = command.slice(index, index + 2);
+  if (["&&", "||", "|&"].includes(pair)) return pair;
+  if (/[;\n|]/.test(command[index])) return command[index];
+  return isBackgroundAmpersand(command, index) ? "&" : "";
+}
+
+// Where the arithmetic (`((...))`, or the same after a `$`) that opens at
+// `index` ends, or `index` when none opens there. As in bash, its two closing
+// parentheses stand together, which `((a); b)`, a group in a group, lacks.
+function arithmeticEnd(command, index) {
+  if (!command.startsWith("((", index)) return index;
+  let depth = 0;
+  let innerClosedAt = -1;
+  for (let at = index; at < command.length; at++) {
+    if (command[at] === "(") depth++;
+    else if (command[at] === ")") {
+      depth--;
+      if (depth === 1) innerClosedAt = at;
+      if (depth === 0) return innerClosedAt === at - 1 ? at + 1 : index;
+    }
+  }
+  return index;
+}
+
+/**
+ * A command's statements, split on `;`, `&&`, `||`, a pipe, a backgrounding `&`
+ * and a newline that stand outside quotes and arithmetic, so a quoted value
+ * spanning lines stays one statement. A backslash before a newline joins the
+ * lines, and a `#` that begins a word outside quotes starts a comment that runs
+ * to the end of the line. Each statement states where it stands in the command
+ * (`from` up to `to`) and the operator that ends it (`terminator`, "" at the
+ * command's end).
+ */
+export function statementsOf(command) {
+  const statements = [];
+  let current = "";
+  let open = null;
+  let from = 0;
+  const end = (at, terminator) => {
+    if (current.trim() !== "") {
+      statements.push({ text: current, from, to: at, terminator });
+    }
+    current = "";
+    from = at + terminator.length;
+  };
+  for (let index = 0; index < command.length; index++) {
+    const character = command[index];
+    const operator = open === null ? operatorAt(command, index) : "";
+    const arithmeticTo = open === null ? arithmeticEnd(command, index) : index;
+    if (arithmeticTo > index) {
+      current += command.slice(index, arithmeticTo);
+      index = arithmeticTo - 1;
+    } else if (character === "\\" && open !== "'") {
+      const escaped = command[index + 1] ?? "";
+      current += escaped === "\n" ? " " : character + escaped;
+      index++;
+    } else if (open !== null) {
+      if (character === open) open = null;
+      current += character;
+    } else if (character === '"' || character === "'") {
+      open = character;
+      current += character;
+    } else if (
+      character === "#" &&
+      (index === 0 || /[\s;|&(]/.test(command[index - 1]))
+    ) {
+      const newline = command.indexOf("\n", index);
+      index = newline === -1 ? command.length : newline - 1;
+    } else if (operator !== "") {
+      end(index, operator);
+      index += operator.length - 1;
+    } else {
+      current += character;
+    }
+  }
+  end(command.length, "");
+  return statements;
+}
+
+/**
+ * Reserved words a stage can open with ahead of its command word, as in
+ * `for f in a b; do rm "$f"; done`.
+ */
+export const LEADING_SHELL_WORDS = new Set([
+  "do",
+  "then",
+  "else",
+  "elif",
+  "if",
+  "while",
+  "until",
+  "!",
+  "{",
+  "(",
+]);
+
 // Options `cd` takes in front of its target. A lone `-` is not one of them: it
 // is a target of its own, handled below.
 const CD_OPTIONS = /^(?:--|-[A-Za-z]+)$/;
@@ -124,6 +287,9 @@ export const COMMAND_PREFIX_WORDS = new Set([
   "sudo",
   "time",
 ]);
+
+/** Flags of those words that take the next word as their value. */
+export const PREFIX_FLAGS_WITH_VALUE = new Set(["-C", "--chdir", "-u", "-n"]);
 
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
@@ -226,23 +392,37 @@ export const DURATION_UNIT_SECONDS = { "": 1, s: 1, m: 60, h: 3600, d: 86400 };
 // it (`-s KILL`, `--kill-after 5`).
 const TIMEOUT_VALUE_OPTIONS = new Set(["-s", "-k", "--signal", "--kill-after"]);
 const TIMEOUT_DURATION = /^(\d+(?:\.\d*)?|\.\d+)([smhd]?)$/;
+const VARIABLE_DURATION = /^\$(?:\w+|\{[^}]+\}[smhd]?)$/;
 
 /**
  * The seconds a `timeout` or `gtimeout` wrapper allows, given a segment's tokens
- * from that word on: its options are skipped, so a `-k` grace is not counted,
- * and its duration is read in `timeout`'s own units. Undefined when the tokens
- * do not open with the wrapper, no duration follows its options, or no command
- * follows the duration. Zero is returned as zero, for the caller to judge.
+ * from that word on, and the index of the command it wraps: its options are
+ * skipped, so a `-k` grace is not counted, and its duration is read in
+ * `timeout`'s own units. A duration that is a variable (`$T`, `${T}s`) leaves the
+ * seconds undefined. The whole is undefined when the tokens do not open with the
+ * wrapper, no duration follows its options, or no command follows the duration.
+ * Zero is returned as zero, for the caller to judge.
  */
-export function timeoutWrapperSeconds(tokens) {
+export function timeoutWrapper(tokens) {
   if (tokens[0] !== "timeout" && tokens[0] !== "gtimeout") return undefined;
   let i = 1;
   while (i < tokens.length && tokens[i].startsWith("-")) {
     i += TIMEOUT_VALUE_OPTIONS.has(tokens[i]) ? 2 : 1;
   }
-  const match = TIMEOUT_DURATION.exec(tokens[i] ?? "");
-  if (match === null || i + 1 >= tokens.length) return undefined;
-  return Number.parseFloat(match[1]) * DURATION_UNIT_SECONDS[match[2]];
+  if (i + 1 >= tokens.length) return undefined;
+  const commandIndex = i + 1;
+  if (VARIABLE_DURATION.test(tokens[i])) {
+    return { seconds: undefined, commandIndex };
+  }
+  const match = TIMEOUT_DURATION.exec(tokens[i]);
+  if (match === null) return undefined;
+  const seconds = Number.parseFloat(match[1]) * DURATION_UNIT_SECONDS[match[2]];
+  return { seconds, commandIndex };
+}
+
+/** The seconds of `timeoutWrapper` alone, undefined where either is. */
+export function timeoutWrapperSeconds(tokens) {
+  return timeoutWrapper(tokens)?.seconds;
 }
 
 /**

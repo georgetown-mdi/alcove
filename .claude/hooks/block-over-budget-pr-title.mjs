@@ -58,8 +58,12 @@ import {
 } from "../../scripts/lib/squashSubjectBudget.mjs";
 import { commandOf, eventCwd, eventForTools } from "./lib/event.mjs";
 import {
+  HEREDOC_MARK,
+  HEREDOC_OPENER,
   leadingCdDestination,
+  peelHeredocs,
   splitSegments,
+  statementsOf,
   tokenize,
   tokenizeRaw,
 } from "./lib/shell.mjs";
@@ -178,111 +182,6 @@ function block(title, prNumber) {
   process.exit(2);
 }
 
-// A heredoc opener: `<<`, an optional `-`, and a delimiter bare, escaped or
-// quoted. A here-string (`<<<`) is not one.
-const HEREDOC_OPENER =
-  /(?<!<)<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_]\w*))/g;
-
-const HEREDOC_MARK = /\u0001(\d+)\u0001/g;
-
-/**
- * The command with each heredoc's body and closing line replaced by a mark, the
- * bodies in the order they were written, and where each one's opener stands in
- * that skeleton. A heredoc with no closing line is left in the text, unread.
- */
-function peelHeredocs(command) {
-  const bodies = [];
-  const openers = [];
-  let skeleton = "";
-  let from = 0;
-  const opener = new RegExp(HEREDOC_OPENER.source, "g");
-  for (let match = opener.exec(command); match !== null;) {
-    const delimiter = match[2] ?? match[3] ?? match[4];
-    const lineEnd = command.indexOf("\n", opener.lastIndex);
-    if (lineEnd === -1) break;
-    const bodyStart = lineEnd + 1;
-    const body = [];
-    let closeAt = null;
-    let offset = bodyStart;
-    for (const line of command.slice(bodyStart).split("\n")) {
-      const bare = match[1] === "-" ? line.replace(/^\t+/, "") : line;
-      if (bare.replace(/\r$/, "") === delimiter) {
-        closeAt = offset + line.length;
-        break;
-      }
-      body.push(line);
-      offset += line.length + 1;
-    }
-    if (closeAt === null) break;
-    openers.push(skeleton.length + match.index - from);
-    skeleton += `${command.slice(from, bodyStart)}\u0001${bodies.length}\u0001`;
-    bodies.push(body.join("\n"));
-    from = closeAt;
-    opener.lastIndex = closeAt;
-    match = opener.exec(command);
-  }
-  return { skeleton: skeleton + command.slice(from), bodies, openers };
-}
-
-/**
- * A command's statements, split on `;`, `&&`, `||`, a pipe and a newline that
- * stand outside quotes, so a quoted value spanning lines stays one statement.
- * A backslash before a newline joins the lines, and a `#` that begins a word
- * outside quotes starts a comment that runs to the end of the line. Each
- * statement carries where it stands in the command (`from` up to `to`) and
- * whether a single pipe follows it.
- */
-function statementsOf(command) {
-  const statements = [];
-  let current = "";
-  let open = null;
-  let from = 0;
-  const end = (at, width) => {
-    if (current.trim() !== "") {
-      statements.push({
-        text: current,
-        from,
-        to: at,
-        piped:
-          command[at] === "|" &&
-          command[at + 1] !== "|" &&
-          command[at - 1] !== "|",
-      });
-    }
-    current = "";
-    from = at + width;
-  };
-  for (let index = 0; index < command.length; index++) {
-    const character = command[index];
-    if (character === "\\" && open !== "'") {
-      const escaped = command[index + 1] ?? "";
-      current += escaped === "\n" ? " " : character + escaped;
-      index++;
-    } else if (open !== null) {
-      if (character === open) open = null;
-      current += character;
-    } else if (character === '"' || character === "'") {
-      open = character;
-      current += character;
-    } else if (
-      character === "#" &&
-      (index === 0 || /[\s;|&(]/.test(command[index - 1]))
-    ) {
-      const newline = command.indexOf("\n", index);
-      index = newline === -1 ? command.length : newline - 1;
-    } else if (/[;\n|]/.test(character)) {
-      end(index, 1);
-    } else if (character === "&" && command[index + 1] === "&") {
-      end(index, 2);
-      index++;
-    } else {
-      current += character;
-    }
-  }
-  end(command.length, 0);
-  return statements;
-}
-
 /** The indexes of the heredocs whose opener stands inside the statement. */
 function heredocsIn(statement, openers) {
   return openers.flatMap((at, index) =>
@@ -299,7 +198,9 @@ function stdinBodyOf(statements, index, { bodies, openers }) {
   const own = heredocsIn(statements[index], openers);
   if (own.length > 0) return bodies[own.at(-1)];
   const previous = statements[index - 1];
-  if (previous === undefined || !previous.piped) return null;
+  if (previous === undefined || !/^\|&?$/.test(previous.terminator)) {
+    return null;
+  }
   const rest = tokenize(previous.text.replace(HEREDOC_OPENER, "")).slice(1);
   if (tokenize(previous.text)[0] !== "cat" || rest.some((word) => word !== "-"))
     return null;

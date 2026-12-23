@@ -131,7 +131,108 @@ describe("block-sleep-poll hook", () => {
     ]);
   });
 
-  it("allows a loop that does not sleep, or that is not an until or while loop", () => {
+  it("blocks a loop that waits without sleep, whatever timeout stands beside it", () => {
+    const decoy = "timeout 550 tail --pid=0 -f /dev/null & ";
+    for (const command of [
+      "until test -s out; do timeout 5 tail -f /dev/null; done",
+      "until test -s out; do timeout 5 tail -n 0 -F log; done",
+      "while timeout 5 tail --follow=name log; do test -s out && break; done",
+      "until test -s out; do read -t 5 < /dev/zero; done",
+      "until test -s out; do read -r -t 5 line < fifo; done",
+      "while ! read -rt5 line; do echo waiting; done",
+      "until read -t 5 line; do echo waiting; done",
+      "while read -t 5 line || ! test -s out; do echo waiting; done",
+      "while read -t 0; do echo waiting; done",
+      "until test -s out; do inotifywait -q -t 5 .; done",
+      "while inotifywait -q log; do test -s out && break; done",
+      "until test -s out; do timeout 5 cat /dev/zero > /dev/null; done",
+      "bash -c 'until test -s out; do read -t 5 < /dev/zero; done'",
+      "timeout 5 true; bash -c 'until test -s out; do read -t 5; done'",
+    ]) {
+      for (const line of [command, decoy + command]) {
+        const { status, stderr } = verdict(line);
+        expect(status, line).toBe(2);
+        expect(stderr, line).toContain("no upper bound");
+        expect(stderr, line).toContain("timeout 170 sh -c 'until");
+      }
+    }
+  });
+
+  it("allows a loop that waits without sleep once something bounds it", () => {
+    expectAllowed([
+      "timeout 600 sh -c 'until test -s out; do timeout 5 tail -f /dev/null; done'",
+      "timeout 600 bash -c 'until test -s out; do read -t 5 < /dev/zero; done'",
+      "timeout 600 sh -c 'until test -s out; do inotifywait -q -t 5 .; done'",
+      "timeout 600 sh -c 'until test -s out; do read -t 5; done' & wait",
+      "n=0; until test -s out || [ $((n+=1)) -gt 80 ]; do timeout 5 tail -f /dev/null; done",
+      "until test -s out || [ $SECONDS -gt 600 ]; do read -t 5 < /dev/zero; done",
+      "until test -s out || [ $SECONDS -gt 600 ]; do inotifywait -q -t 5 .; done",
+    ]);
+  });
+
+  it("allows a followed file outside a loop, and a loop that reads to the end of its input", () => {
+    expectAllowed([
+      "timeout 170 tail -f --pid=1 /dev/null",
+      "timeout 170 tail -f --pid=1 /dev/null; tail -5 log",
+      "timeout 550 tail --pid=0 -f /dev/null & wait",
+      "for i in 1 2 3; do timeout 5 tail -f /dev/null; done",
+      'while read -r file; do tail -n 3 "$file"; done < list',
+      "while IFS= read -r line; do :; done < list",
+      "while read -r n; do timeout 5 tail -f --pid=$n /dev/null; done < pids",
+      "until test -s out; do tail -n 5 log; done",
+      'while read -t 5 line; do echo "$line"; done < fifo',
+      "while IFS= read -r -t 0.5 line <&3; do :; done",
+    ]);
+  });
+
+  it("judges a loop inside another loop by its own bound", () => {
+    for (const command of [
+      "while read -r p; do while kill -0 $p; do :; done; done < pids",
+      "while true; do until test -s out; do :; done; done",
+      "while read -r p; do while read -r q; do until test -s $q; do :; done; done < $p; done < list",
+      "while [ $((n+=1)) -lt 5 ]; do until test -s out; do sleep 2; done; done",
+    ]) {
+      const { status, stderr } = verdict(command);
+      expect(status, command).toBe(2);
+      expect(stderr, command).toContain("no upper bound");
+    }
+    expectAllowed([
+      "while read -r p; do while read -r q; do :; done < $p; done < list",
+      "while read -r p; do until test -s $p || [ $((n+=1)) -gt 80 ]; do sleep 2; done; done < list",
+      "timeout 600 sh -c 'while read -r p; do while kill -0 $p; do sleep 2; done; done < pids'",
+    ]);
+  });
+
+  it("blocks a busy wait that only a timeout on another command bounds", () => {
+    for (const command of [
+      "until grep -q WORD FILE && ! pgrep -f PATTERN >/dev/null; do :; done; timeout 1 true",
+      "timeout 1 true; until grep -q WORD FILE; do :; done",
+      "timeout 590 tail --pid=0 -f /dev/null & until grep -q WORD FILE; do :; done",
+      "while ! grep -q WORD FILE; do true; done",
+      "while kill -0 1234\ndo\n  :\ndone",
+    ]) {
+      const { status, stderr } = verdict(command);
+      expect(status, command).toBe(2);
+      expect(stderr, command).toContain("no upper bound");
+    }
+    expectAllowed([
+      "timeout 600 sh -c 'until grep -q WORD FILE && ! pgrep -f PATTERN >/dev/null; do sleep 2; done'",
+      "timeout 600 sh -c 'until grep -q WORD FILE; do :; done'",
+      "until mkdir lock || [ $SECONDS -gt 5 ]; do :; done",
+    ]);
+  });
+
+  it("does not read a loop without sleep in a quoted string, a comment or a heredoc", () => {
+    expectAllowed([
+      "git commit -m 'Refuse until test -s out; do :; done'",
+      'git commit -m "Refuse until test -s out; do read -t 5; done"',
+      "grep -n 'while true; do :; done' docs/*.md",
+      "cat > note.md <<'EOF'\nuntil test -s out; do :; done\nEOF",
+      "true # until test -s out; do :; done",
+    ]);
+  });
+
+  it("allows a loop that does not wait, or that is not an until or while loop", () => {
     expectAllowed([
       "kill -0 1234 && echo alive",
       "pgrep -f vitest || npm test",
@@ -246,7 +347,7 @@ describe("block-sleep-poll hook", () => {
       "timeout 5 cat <<EOF\nx\nEOF",
       "timeout 5 a;\nnpm test",
       "sleep 1000; echo $?",
-      "while true; do :; done; echo $?",
+      "while true; do npm test; done; echo $?",
       "timeout 5 a; echo `npm test`",
       "cd /w; cat /dev/zero | tail -F f",
       "timeout 5 a; cat /dev/zero | grep x",

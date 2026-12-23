@@ -29,6 +29,7 @@
 
 import { commandOf, eventForTools } from "./lib/event.mjs";
 import {
+  PREFIX_FLAGS_WITH_VALUE,
   peelCommandPrefix,
   splitSegments,
   timeoutWrapperSeconds,
@@ -45,7 +46,6 @@ const WAIT_COMMAND =
   "timeout 170 sh -c 'until tail -n 1 <file> | grep -q \"^\\[exited with\"; do sleep 2; done'; tail -n 40 <file>";
 
 const QUOTED_SPAN = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
-const PREFIX_FLAGS_WITH_VALUE = new Set(["-C", "--chdir", "-u", "-n"]);
 
 // The seconds a stage's `timeout` wrapper allows, or 0 when the stage does not
 // open with one.
