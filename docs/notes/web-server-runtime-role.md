@@ -103,6 +103,4 @@ job.
 The `crossws` peer conflict that blocked the release SBOM originated entirely in
 the framework's server stack, and it went with it: the release step runs
 `npm sbom` with no workaround flag
-([RELEASES.md](../RELEASES.md#software-bill-of-materials-sbom)), and what that
-command still omits is recorded in
-[DEPENDENCY_PINS.md](../spec/DEPENDENCY_PINS.md#the-release-sboms-hoisting-residual).
+([RELEASES.md](../RELEASES.md#software-bill-of-materials-sbom)).

@@ -1,29 +1,34 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 
-// Runs the SBOM commands of docs/RELEASES.md, verbatim, and the steps of
-// release.yaml's sbom job in a fixture workspace laid out like this one, whose
-// CLI depends on a packed package that declares its licence only in the older
-// `licenses` array, as `ssh2` does. npm reads that array from an installed
+// Runs the SBOM command of docs/RELEASES.md, verbatim, and the steps of
+// release.yaml's sbom job in a fixture workspace laid out like this one. Its
+// CLI depends on two packed packages: one declares its licence only in the
+// older `licenses` array, as `ssh2` does, and one is also a development
+// dependency of the web workspace. Its console and its SFTP relay each depend
+// on one of their own. npm reads the `licenses` array from an installed
 // package.json, while the lockfile records only a `license` string, so the BOM
-// lists the licence only when it is generated from the tree `npm ci`
-// installed. The fixture's directory and root manifest are named unlike its
-// CLI, whose name and version the BOM's root component is given.
+// lists that licence only when it is generated from an installed tree. The
+// fixture's directory and root manifest are named unlike its CLI, whose name
+// and version the BOM's root component is given.
 //
 // The launchers job's steps that attach the file are run with `gh` stubbed.
 // What this cannot see: what GitHub does with the run artifact and the release
@@ -34,22 +39,34 @@ const release = () =>
   workflowDocument(resolve(here, ".."), `${WORKFLOW_DIR}/release.yaml`);
 const DOC_HEADING = "## Software Bill of Materials (SBOM)";
 const LEGACY_NAME = "legacy-licence-fixture";
+const SHARED_NAME = "shared-with-dev-fixture";
+const DEV_ONLY_NAME = "dev-only-fixture";
+const CONSOLE_NAME = "console-only-fixture";
+const RELAY_NAME = "relay-only-fixture";
 const CLI_NAME = "fixture-cli";
 const CLI_VERSION = "1.2.3-beta.4";
 
-/** The commands of the first `sh` block under the SBOM heading. */
-function documentedCommands() {
+/** The one command of the first `sh` block under the SBOM heading. */
+function documentedCommand() {
   const text = readFileSync(resolve(here, "../docs/RELEASES.md"), "utf8");
   const start = text.indexOf(`\n${DOC_HEADING}\n`);
   if (start === -1)
     throw new Error(`docs/RELEASES.md has no "${DOC_HEADING}" heading`);
   const block = /```sh\n([\s\S]*?)```/.exec(text.slice(start));
   if (!block) throw new Error(`no sh block under "${DOC_HEADING}"`);
-  return block[1]
+  const lines = block[1]
     .replaceAll("X.Y.Z", CLI_VERSION)
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("#"));
+  if (lines.length !== 1 || /[|&;<>`$()]/.test(lines[0]))
+    throw new Error(
+      `expected one command without shell syntax, got: ${lines.join(" / ")}`,
+    );
+  const [program, script, ...args] = lines[0].split(/\s+/);
+  if (program !== "node" || !script?.startsWith("scripts/") || !args[0])
+    throw new Error(`documented command runs no script: ${lines[0]}`);
+  return { script, args };
 }
 
 let root;
@@ -73,72 +90,60 @@ const npm = (args, cwd = root) => {
   return run.stdout;
 };
 
-/** Run a repository script from `scripts/` with the fixture as its cwd. */
-const node = ([script, ...args]) => {
-  if (!script.startsWith("scripts/"))
-    throw new Error(`step runs a script outside scripts/: ${script}`);
-  const run = spawnSync(
-    process.execPath,
-    [resolve(here, "..", script), ...args],
-    { cwd: root, env, encoding: "utf8" },
-  );
-  if (run.status !== 0) {
-    throw new Error(
-      `node ${script} ${args.join(" ")} exited ${run.status}:\n${run.stderr}`,
-    );
-  }
-  return run.stdout;
-};
-
-/** Run one command, which may redirect its stdout to a file with `>`. */
-const runDocumentedCommand = (line) => {
-  if (/[|&;<`$()]/.test(line))
-    throw new Error(
-      `documented command uses shell syntax this test does not run: ${line}`,
-    );
-  const [command, outFile] = line.split(/\s+>\s+/);
-  const [program, ...args] = command.split(/\s+/);
-  if (program !== "npm" && program !== "node")
-    throw new Error(`documented command runs neither npm nor node: ${line}`);
-  const stdout = program === "npm" ? npm(args) : node(args);
-  if (outFile) writeFileSync(join(root, outFile), stdout);
-  return outFile;
-};
+/** Run the repository's SBOM script with the fixture as its cwd. */
+const runScript = (args, extraEnv = {}) =>
+  spawnSync(process.execPath, [resolve(here, "release-sbom.mjs"), ...args], {
+    cwd: root,
+    env: { ...env, ...extraEnv },
+    encoding: "utf8",
+  });
 
 let documentedBom;
 
-/** The BOM the documented commands write, run once for every test. */
+/** The BOM the documented command writes, run once for every test. */
 const runDocumented = () => {
   if (documentedBom) return documentedBom;
-  let bomFile;
-  for (const line of documentedCommands())
-    bomFile = runDocumentedCommand(line) ?? bomFile;
-  if (!bomFile) throw new Error("the documented commands write no BOM file");
+  const { script, args } = documentedCommand();
+  expect(script).toBe("scripts/release-sbom.mjs");
+  const run = runScript(args);
+  if (run.status !== 0) {
+    throw new Error(`${script} exited ${run.status}:\n${run.stderr}`);
+  }
+  const [bomFile] = args;
   const text = readFileSync(join(root, bomFile), "utf8");
   documentedBom = { file: bomFile, text, bom: JSON.parse(text) };
   return documentedBom;
 };
 
+/** Every file of the fixture with its content, the npm cache aside. */
+const checkoutFiles = () =>
+  Object.fromEntries(
+    readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => !entry.isDirectory())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .filter((path) => !path.startsWith(join(root, ".npm-cache")))
+      .map((path) => [path, readFileSync(path, "base64")]),
+  );
+
 /**
- * The sbom job's install and write steps, run under bash in the fixture as a
- * runner does. `npmStub`, when given, replaces what `npm sbom` writes.
+ * The sbom job's write step, run under bash in the fixture as a runner does.
+ * `written`, when given, replaces what the SBOM script writes.
  */
-function runJob(refType, refName, npmStub) {
-  const { steps } = release().jobs.sbom;
-  const install = steps.find((step) => /^npm ci\b/.test(step.run ?? ""));
-  const write = steps.find((step) => step.id === "write");
+function runJob(refType, refName, written) {
+  const write = release().jobs.sbom.steps.find((step) => step.id === "write");
   const output = join(root, "github-output");
   writeFileSync(output, "");
   const stub =
-    npmStub === undefined ? "" : 'npm() { printf %s "$ALCOVE_BOM"; }\n';
-  const script = `${stub}${npmStub === undefined ? `${install.run}\n` : ""}${write.run}`;
-  const run = spawnSync("bash", ["-eo", "pipefail", "-c", script], {
+    written === undefined
+      ? ""
+      : 'node() { if [ "$1" = scripts/release-sbom.mjs ]; then printf %s "$ALCOVE_BOM" >"$2"; else command node "$@"; fi; }\n';
+  const run = spawnSync("bash", ["-eo", "pipefail", "-c", stub + write.run], {
     cwd: root,
     env: {
       ...env,
       ALCOVE_REF_TYPE: refType,
       ALCOVE_REF_NAME: refName,
-      ALCOVE_BOM: npmStub ?? "",
+      ALCOVE_BOM: written ?? "",
       GITHUB_OUTPUT: output,
     },
     encoding: "utf8",
@@ -172,16 +177,22 @@ beforeAll(() => {
     npm_config_fund: "false",
     npm_config_update_notifier: "false",
   };
-  put(`${LEGACY_NAME}/package.json`, {
-    name: LEGACY_NAME,
-    version: "1.0.0",
+  const pack = (name, manifest) => {
+    put(`${name}/package.json`, { name, version: "1.0.0", ...manifest });
+    put(`${name}/index.js`, "module.exports = 1;\n");
+    const tarball = npm(
+      ["pack", "--pack-destination", root],
+      join(root, name),
+    ).trim();
+    return `file:../../${tarball}`;
+  };
+  const legacy = pack(LEGACY_NAME, {
     licenses: [{ type: "MIT", url: "https://example.invalid/LICENSE" }],
   });
-  put(`${LEGACY_NAME}/index.js`, "module.exports = 1;\n");
-  const tarball = npm(
-    ["pack", "--pack-destination", root],
-    join(root, LEGACY_NAME),
-  ).trim();
+  const shared = pack(SHARED_NAME, { license: "MIT" });
+  const devOnly = pack(DEV_ONLY_NAME, { license: "MIT" });
+  const consoleOnly = pack(CONSOLE_NAME, { license: "MIT" });
+  const relay = pack(RELAY_NAME, { license: "MIT" });
   mkdirSync(join(root, "scripts"));
   copyFileSync(
     join(here, "release-sbom.mjs"),
@@ -191,23 +202,42 @@ beforeAll(() => {
     name: "fixture-root",
     version: "0.0.0",
     private: true,
-    workspaces: ["packages/core", "apps/cli", "apps/web"],
+    workspaces: [
+      "packages/core",
+      "packages/sftp-relay",
+      "apps/cli",
+      "apps/web",
+      "apps/console",
+    ],
   });
   put("packages/core/package.json", {
     name: "fixture-core",
     version: "0.0.0",
     license: "Apache-2.0",
   });
+  put("packages/sftp-relay/package.json", {
+    name: "fixture-relay",
+    version: "0.0.0",
+    license: "Apache-2.0",
+    dependencies: { [RELAY_NAME]: relay },
+  });
   put("apps/web/package.json", {
     name: "fixture-web",
     version: "0.0.0",
     license: "Apache-2.0",
+    devDependencies: { [SHARED_NAME]: shared, [DEV_ONLY_NAME]: devOnly },
+  });
+  put("apps/console/package.json", {
+    name: "fixture-console",
+    version: "0.0.0",
+    license: "Apache-2.0",
+    dependencies: { [CONSOLE_NAME]: consoleOnly },
   });
   put("apps/cli/package.json", {
     name: CLI_NAME,
     version: CLI_VERSION,
     license: "Apache-2.0",
-    dependencies: { [LEGACY_NAME]: `file:../../${tarball}` },
+    dependencies: { [LEGACY_NAME]: legacy, [SHARED_NAME]: shared },
   });
   npm(["install", "--package-lock-only"]);
 });
@@ -216,7 +246,23 @@ afterAll(() => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-describe("the documented SBOM commands", () => {
+describe("the documented SBOM command", () => {
+  it("lists a shipped package that a development dependency also uses, and no development-only one", () => {
+    const names = runDocumented().bom.components.map(({ name }) => name);
+    expect(names).toContain(SHARED_NAME);
+    expect(names).not.toContain(DEV_ONLY_NAME);
+  }, 120_000);
+
+  it("lists a package that only the console ships", () => {
+    const names = runDocumented().bom.components.map(({ name }) => name);
+    expect(names).toContain(CONSOLE_NAME);
+  }, 120_000);
+
+  it("lists a package that only the SFTP relay ships", () => {
+    const names = runDocumented().bom.components.map(({ name }) => name);
+    expect(names).toContain(RELAY_NAME);
+  }, 120_000);
+
   it("lists the licence of a package that declares it only in the legacy licenses array", () => {
     const component = legacyComponent(runDocumented().bom);
     expect(component, `${LEGACY_NAME} is missing from the BOM`).toBeDefined();
@@ -251,8 +297,79 @@ describe("the documented SBOM commands", () => {
       "the root's dependency entry does not name the new bom-ref",
     ).toHaveLength(1);
     expect(text).not.toContain("fixture-root@0.0.0");
-    expect(text).not.toContain(`"name": "${basename(root)}"`);
+    expect(text).not.toContain("release-sbom-copy-");
+    expect(text).toContain(`"url": "file:${SHARED_NAME}-1.0.0.tgz"`);
   }, 120_000);
+
+  it("leaves every file of the checkout as it was", () => {
+    const before = checkoutFiles();
+    const bomFile = join(mkdtempSync(join(tmpdir(), "release-sbom-out-")), "b");
+    const run = runScript([bomFile]);
+    expect(run.stderr).not.toContain("release-sbom:");
+    expect(run.status).toBe(0);
+    expect(existsSync(bomFile)).toBe(true);
+    rmSync(dirname(bomFile), { recursive: true });
+    expect(checkoutFiles()).toEqual(before);
+    expect(existsSync(join(root, "node_modules"))).toBe(false);
+  }, 120_000);
+
+  /** Run the script with an `npm` whose `sbom` output `rewrite` replaces. */
+  const runRewritingSbom = (rewrite) => {
+    const bin = mkdtempSync(join(tmpdir(), "release-sbom-npm-"));
+    writeFileSync(
+      join(bin, "npm"),
+      `#!${process.execPath}
+const { spawnSync } = require("node:child_process");
+const args = process.argv.slice(2);
+const run = spawnSync("npm", args, {
+  env: { ...process.env, PATH: process.env.ALCOVE_PATH },
+  encoding: "utf8",
+  stdio: ["inherit", "pipe", "inherit"],
+});
+const rewrite = ${rewrite};
+process.stdout.write(args[0] === "sbom" ? rewrite(run.stdout) : run.stdout);
+process.exitCode = run.status;
+`,
+    );
+    chmodSync(join(bin, "npm"), 0o755);
+    const bomFile = join(bin, "bom.json");
+    const run = runScript([bomFile], {
+      PATH: `${bin}${delimiter}${env.PATH}`,
+      ALCOVE_PATH: env.PATH,
+    });
+    const wrote = existsSync(bomFile);
+    rmSync(bin, { recursive: true });
+    return { status: run.status, stderr: run.stderr, wrote };
+  };
+
+  it("writes no file, and names the package, when npm sbom leaves one out", () => {
+    const { status, stderr, wrote } = runRewritingSbom(`(out) => {
+      const bom = JSON.parse(out);
+      bom.components = bom.components.filter((c) => c.name !== "${SHARED_NAME}");
+      return JSON.stringify(bom);
+    }`);
+    expect(status).toBe(1);
+    expect(stderr).toContain(
+      `npm sbom left out ${SHARED_NAME}@1.0.0, which the production install holds`,
+    );
+    expect(wrote).toBe(false);
+  }, 120_000);
+
+  it.each([
+    ["nothing", `() => ""`],
+    ["text that is not JSON", `() => "npm error"`],
+  ])(
+    "writes no file, and names the command, when npm sbom prints %s",
+    (_what, rewrite) => {
+      const { status, stderr, wrote } = runRewritingSbom(rewrite);
+      expect(status).toBe(1);
+      expect(stderr).toMatch(
+        /npm sbom .* printed no usable JSON, so no BOM was written/,
+      );
+      expect(wrote).toBe(false);
+    },
+    120_000,
+  );
 
   it("finds no licence for that package in the lockfile alone", () => {
     const bom = JSON.parse(
@@ -278,7 +395,7 @@ describe("the release workflow's sbom job", () => {
     ["a tag", "tag", `v${CLI_VERSION}`],
     ["a dry run", "branch", "topic"],
   ])(
-    "writes on %s the file the documented commands write, and reports its digest",
+    "writes on %s the file the documented command writes, and reports its digest",
     (_what, refType, refName) => {
       const documented = runDocumented();
       const { status, stderr, outputs } = runJob(refType, refName);
@@ -298,7 +415,7 @@ describe("the release workflow's sbom job", () => {
   const bom = (changes) =>
     JSON.stringify({
       bomFormat: "CycloneDX",
-      metadata: { component: { "bom-ref": "fixture-root@0.0.0" } },
+      metadata: { component: { "bom-ref": ROOT_REF } },
       components: [{ "bom-ref": "a@1.0.0" }],
       dependencies: [],
       ...changes,
@@ -314,12 +431,10 @@ describe("the release workflow's sbom job", () => {
   });
 
   it.each([
-    ["an empty file", ""],
-    ["text that is not JSON", "npm error"],
     ["no root component", bom({ metadata: {} })],
     ["another format", bom({ bomFormat: "SPDX" })],
     ["no component", bom({ components: [] })],
-  ])("fails on %s and reports no file", (_what, written) => {
+  ])("fails on a BOM with %s and reports no file", (_what, written) => {
     const { status, outputs } = runJob("tag", `v${CLI_VERSION}`, written);
     expect(status).not.toBe(0);
     expect(outputs).toEqual({});

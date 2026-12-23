@@ -37,12 +37,14 @@ dependency and transitive in the image is therefore the exact version in the com
 lockfile: a rebuild without a lockfile change cannot re-resolve a caret range,
 and the image ships the same tree CI tested. The release SBOM covers a wider
 scope than this install -- the release workflow's `sbom` job runs
-`npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console`
-over the tree `npm ci` installs from the same lockfile
+`npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay`
+over a production install of the same lockfile, made in a copy of the checkout
+whose `devDependencies` are deleted
 ([RELEASES.md](../RELEASES.md#software-bill-of-materials-sbom)) -- because the console server build this image copies
 (`apps/console/dist/console-server`) bundles `apps/console`'s runtime dependencies, and
 the console client build (`apps/console/dist/console`) `apps/web`'s, which the
-install scope above does not reach.
+install scope above does not reach. The same BOM also covers the SFTP relay's
+image, which bundles `packages/sftp-relay`'s runtime dependencies.
 
 Why this is correctness-critical rather than hygiene: `re2js` executes the
 agreed linkage transforms' regexes that standardize values before PSI key
