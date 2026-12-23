@@ -93,6 +93,14 @@ CLAUDE_JSON="$CONFIG_DIR/.claude.json" WORKSPACE="/workspace" node -e '
 git config --global --get-all safe.directory | grep -qx '*' ||
   git config --global --add safe.directory '*'
 
+# A checkout's origin push URL may be SSH, and the container holds no GitHub SSH
+# key, so git reaches such a URL over HTTPS. --global: the host shares the
+# repository's .git/config.
+for ssh_url in git@github.com: ssh://git@github.com/; do
+  git config --global --get-all url.https://github.com/.insteadOf | grep -qxF "$ssh_url" ||
+    git config --global --add url.https://github.com/.insteadOf "$ssh_url"
+done
+
 # Wire git push (over HTTPS) and the gh CLI to a GitHub token when one is present.
 # devcontainer.json loads a repo-root .env into the container via docker
 # --env-file; `gh auth setup-git` then registers gh as git's credential helper, so

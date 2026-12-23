@@ -76,15 +76,15 @@ function statedHeapCeilings(file: string): number[] {
   );
 }
 
-let scratch: string | undefined;
+const scratchDirs: string[] = [];
 afterEach(() => {
-  if (scratch !== undefined) fs.rmSync(scratch, { recursive: true });
-  scratch = undefined;
+  for (const dir of scratchDirs.splice(0)) fs.rmSync(dir, { recursive: true });
 });
 
 function scratchDir(): string {
-  scratch = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-heap-"));
-  return scratch;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-heap-"));
+  scratchDirs.push(dir);
+  return dir;
 }
 
 // A worker entry that reports its own heap limit to its parent and exits.

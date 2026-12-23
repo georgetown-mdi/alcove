@@ -105,6 +105,19 @@ describe("block-protected-push hook", () => {
     }
   });
 
+  it.each(["origin", "https://github.com/georgetown-mdi/alcove.git"])(
+    "judges a <branch>:<branch> push to %s by its destination",
+    (remote) => {
+      const push = `git -C /repo push ${remote}`;
+      expect(verdict(`${push} feature:feature`).status).toBe(0);
+      for (const branch of ["staging", "main"]) {
+        const { status, stderr } = verdict(`${push} ${branch}:${branch}`);
+        expect(status).toBe(2);
+        expect(stderr).toContain(`protected branch '${branch}'`);
+      }
+    },
+  );
+
   it("reads past prefix words and their flags", () => {
     for (const command of [
       "nohup git push origin staging",

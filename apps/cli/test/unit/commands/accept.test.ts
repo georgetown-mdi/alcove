@@ -365,12 +365,16 @@ describe("decode + validate (the gate before the prompt)", () => {
     const dir = fs.mkdtempSync(
       path.join(tmpdir(), "alcove-accept-invitation-atfile-"),
     );
-    const file = path.join(dir, "invitation.txt");
-    fs.writeFileSync(file, wrapped);
-    const viaAtFile = await decodeAndValidateInvitation(`@${file}`);
+    try {
+      const file = path.join(dir, "invitation.txt");
+      fs.writeFileSync(file, wrapped);
+      const viaAtFile = await decodeAndValidateInvitation(`@${file}`);
 
-    expect(viaArgv).toEqual(viaAtFile);
-    expect(viaArgv.sharedSecret).toBe(token.sharedSecret);
+      expect(viaArgv).toEqual(viaAtFile);
+      expect(viaArgv.sharedSecret).toBe(token.sharedSecret);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("an argv token over the raw bound is refused with the length message", async () => {

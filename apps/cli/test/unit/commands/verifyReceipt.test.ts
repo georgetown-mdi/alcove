@@ -4,12 +4,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
 
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Argv } from "yargs";
 import YAML from "yaml";
 
@@ -109,7 +110,16 @@ vi.mock("node:v8", async (importActual) => {
   };
 });
 
-const tmp = () => mkdtempSync(join(tmpdir(), "receipt verify-"));
+const tempDirectories: string[] = [];
+const tmp = () => {
+  const dir = mkdtempSync(join(tmpdir(), "receipt verify-"));
+  tempDirectories.push(dir);
+  return dir;
+};
+afterEach(() => {
+  for (const dir of tempDirectories.splice(0))
+    rmSync(dir, { recursive: true, force: true });
+});
 
 /** Rewrite the identity file at `identityPath` as one in a format older than
  * any this build reads. */

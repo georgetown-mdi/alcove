@@ -94,7 +94,8 @@ Four layers, so prompt-free operation inside is safe:
    default list names GitHub: `ssh git@github.com` works through the lane. The
    start-up check fails if the lane refuses GitHub on port 22, and warns
    without failing if GitHub's `sshd` does not answer. A push does not use it:
-   the container pushes over HTTPS ([Using it](#using-it)). Both profiles set the
+   git in the container reaches GitHub over HTTPS ([Using it](#using-it)). Both
+   profiles set the
    proxy variables globally and exempt the hosts the IP allowlist admits
    through `NO_PROXY`, so those go direct as before and only a destination
    neither lane admitted before takes the proxy
@@ -338,10 +339,13 @@ What it does not protect against:
 - Push/PR credentials (optional): to let a session push and open PRs from inside,
   copy `.env.example` to `.env` at the repository root and set `GH_TOKEN` to a
   GitHub PAT. The container loads `.env` via docker `--env-file` (`devcontainer.json`
-  `runArgs`) and `post-create.sh` runs `gh auth setup-git`, so a push to the repository's HTTPS
-  URL and `gh pr create` authenticate with no prompt. A bare `git push` does
-  not: a checkout's `.git/config` can carry an SSH `pushurl`, and a container
-  is not meant to hold a GitHub SSH key. Push by URL, as [Using it](#using-it) shows. Use a fine-grained PAT
+  `runArgs`) and `post-create.sh` runs `gh auth setup-git`, so `git push` and
+  `gh pr create` authenticate with no prompt. A checkout's `.git/config` can
+  carry an SSH `pushurl`, and a container is not meant to hold a GitHub SSH key,
+  so `post-create.sh` also has git reach `git@github.com:` and
+  `ssh://git@github.com/` URLs over HTTPS. It writes those rewrites to the
+  container's `~/.gitconfig`, not to `.git/config`, which the host shares. Use a
+  fine-grained PAT
   scoped to this repo (contents + pull-requests write); add the organization
   Projects (read and write) permission as well if the session uses the
   `.claude/scripts` board tooling, since those hit the org's GitHub Projects
@@ -408,11 +412,11 @@ npm run dev                        # web dev server on localhost:3000, with core
 
 With a `GH_TOKEN` set in `.env` (see Prerequisites) a session can push feature
 branches and open PRs from inside; pushes to `staging`/`main` are refused by the
-push hook and by GitHub branch protection. A push goes over HTTPS by URL, not
-through the checkout's `origin` push URL, which may be SSH:
+push hook and by GitHub branch protection. A push goes over HTTPS, also where
+the checkout's `origin` push URL is SSH:
 
 ```sh
-git -C <tree> push https://github.com/georgetown-mdi/alcove.git <branch>:<branch>
+git -C <tree> push origin <branch>:<branch>
 ```
 
 With no token, push/PR are unauthenticated and fail.

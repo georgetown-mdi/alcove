@@ -1024,6 +1024,7 @@ test("validateInvite: online states the disclosed columns in the token and its t
   // state exactly that empty set, so the acceptor's mirrored payload.receive
   // holds what the payload step transmits.
   const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-disc-"));
+  tmpDirs.push(dir);
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
@@ -1055,6 +1056,7 @@ test("validateInvite: online states the disclosed columns in the token and its t
 
 test("validateInvite: offline infer-from-input states the disclosed columns in the terms it saves", async () => {
   const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-disc-off-"));
+  tmpDirs.push(dir);
   const input = path.join(dir, "input.csv");
   fs.writeFileSync(
     input,
