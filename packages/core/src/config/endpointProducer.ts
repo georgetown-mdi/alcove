@@ -23,6 +23,7 @@ import type { ConnectionConfig } from "./connection.ts";
  * is the inviting app's own. Mirrors the CLI's `ProtocolConnectionConfig`
  * less filedrop; the check that the two stay in step lives where both are
  * visible (apps/cli/test/unit/protocolEndpointParity.test.ts).
+ * @internal
  */
 export type EndpointSourceConnectionConfig = Extract<
   ConnectionConfig,

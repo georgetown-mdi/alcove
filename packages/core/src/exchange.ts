@@ -432,6 +432,7 @@ export function assertMatchedPairsWellFormed(
  * figure both parties derive identically from the single exchanged table
  * (docs/spec/EXCHANGE_RECORD.md, Result size under a deduplicating
  * cardinality).
+ * @internal
  */
 export function matchedPairCount(associationTable: AssociationTable): number {
   return associationTable[0].length;
@@ -1143,6 +1144,7 @@ export function countIsPartnerReported(
   );
 }
 
+/** @internal */
 export interface RunExchangeOptions {
   /** The loaded PSI WASM/native library instance. */
   psiLibrary: PackedEngine;

@@ -1011,6 +1011,7 @@ export function canProduceMultipleValues(functionName: string): boolean {
  * function names core knows": {@link validateStandardizationAgainstTerms}
  * checks against it, and the web consent screen's plain-language glossary
  * asserts it covers every name here.
+ * @internal
  */
 export const STANDARDIZATION_FUNCTION_NAMES: readonly string[] = [
   ...Object.keys(STANDARDIZING_FUNCTIONS),
@@ -2181,6 +2182,7 @@ export class StandardizedField {
  * A collection of {@link StandardizedField}s that bridge between a raw dataset
  * and the linkage fields required by linkage keys. Each field is lazily
  * evaluated per row index and cached.
+ * @internal
  */
 export class StandardizedDataset {
   /**
@@ -2585,6 +2587,7 @@ export interface PersonColumn {
  * ({@link StandardizedField.followSharedValueScreens}): the screen of each
  * declared field of that type reading the column, or, where none reads it and
  * `metadata` gives the column that type, the type's default steps and limit.
+ * @internal
  */
 export function buildStandardizedDataset(
   standardization: Standardization | undefined,
@@ -3798,6 +3801,7 @@ function planKeyRead(
  * through this entry point reports one line per such row, where
  * {@link StandardizedKeyIterable} -- the round the exchange runs -- reports the
  * first {@link MAX_ROW_LINES_PER_KEY_ROUND} of each and summarizes the rest.
+ * @internal
  */
 export function buildKeyStrings(
   key: LinkageKey,
@@ -4246,6 +4250,7 @@ export function roundKeyIterable(
  * - Multi-value `Set<string>` -> the whole set, every candidate the record
  *   realized. Narrowing it here would match on less than the terms declare;
  *   both linkage strategies match the whole set.
+ * @internal
  */
 export class StandardizedKeyIterable {
   [index: number]: KeyCandidates;

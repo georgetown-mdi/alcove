@@ -43,6 +43,7 @@ function singleLineCeilingError(byteCeiling: number): CsvLineByteCeilingError {
  * differs from the file's own. A {@link UsageError}, so the CLI reports bad
  * input (exit 64). The message gives PapaParse's fault description and the row
  * number, never a cell value or a path.
+ * @internal
  */
 export class CsvRowParseError extends UsageError {
   constructor(message: string) {

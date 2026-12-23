@@ -39,6 +39,7 @@ export const PSI_SET_REFUSED_ABORT_REASON =
  * (`checkPartnerRoundCapacity` in exchange.ts) or at the first part of the set
  * (`receivePsiSet`). A fixed literal, as every abort reason must be (see
  * `sendAbort`).
+ * @internal
  */
 export const PARTNER_SET_OVER_CAPACITY_ABORT_REASON =
   "the partner cannot process a set as large as the one you send for a linkage key";
@@ -451,6 +452,7 @@ export async function sendAbortFrame(
  *
  * Ends the longer wait through a partner's PSI step first: the send waits on
  * the partner, and one that has gone would hold the caller's refusal that long.
+ * @internal
  */
 export async function sendAbort(
   conn: MessageConnection,

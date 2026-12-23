@@ -233,6 +233,7 @@ interface SentRequest {
   readonly elements: number;
 }
 
+/** @internal */
 export class PSIParticipant {
   id: string;
   config: Config;

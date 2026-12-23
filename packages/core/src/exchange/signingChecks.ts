@@ -70,6 +70,7 @@ export const WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT =
  * record with no signal that the receipt it asked for was never produced.
  * An {@link OperatorConfigError}: `signing` is always this party's own
  * config, never adopted from the partner.
+ * @internal
  */
 export function assertSigningModeImplemented(
   mode: SigningMode | undefined,
@@ -191,6 +192,7 @@ export function assertSignedReceiptNamesBothParties(
  * remedy above is one its holder cannot perform, and the exit is a re-key
  * under a label the terms admit followed by a re-pin at every partner. It
  * names no part of the label, for the reason that predicate gives.
+ * @internal
  */
 export function assertLocalCertificateAuthorizesAgreedIdentity(
   certificate: CertificateBody,
@@ -807,6 +809,7 @@ async function assertPartnerCertificatePinnableOrAbort(
  *
  * @returns the fingerprint the signature swap verifies against.
  * @throws {ReceiptVerificationError}
+ * @internal
  */
 export async function resolvePartnerCertificateOrAbort(
   conn: MessageConnection,

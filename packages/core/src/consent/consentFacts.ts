@@ -21,7 +21,10 @@ import type { Algorithm } from "../config/algorithm.ts";
  */
 export type ConsentFactBasis = "enforced" | "trust-contingent";
 
-/** One classified fact of the acceptance display. */
+/**
+ * One classified fact of the acceptance display.
+ * @internal
+ */
 export interface ConsentFact {
   /** Which of the two registers this fact belongs to. */
   basis: ConsentFactBasis;
@@ -706,6 +709,7 @@ export type ConsentFactId = keyof typeof CONSENT_FACTS;
  * can reach. A surface without that control derives the side false
  * ({@link deriveAcceptedLinkageTerms}), so these sentences would describe a run it
  * never conducts. The per-surface note checks read this set.
+ * @internal
  */
 export const ACCEPTOR_DEDUPLICATE_CONTROL_FACTS = [
   "partnerReadsDuplicateGrouping",
@@ -718,6 +722,7 @@ export const ACCEPTOR_DEDUPLICATE_CONTROL_FACTS = [
  * invitation or acceptance record is behind either configuration, so an
  * acceptance surface must not render them. Every id ends in `SelfAuthored`, which
  * a core test pins so a new one cannot be left out of this list.
+ * @internal
  */
 export const SELF_AUTHORED_EXCHANGE_FACTS = [
   "outboundSendSelfAuthored",

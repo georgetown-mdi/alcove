@@ -31,6 +31,7 @@ import { loneSurrogateIndex } from "./wellFormedString.ts";
  * type for reference only -- the encode functions accept `unknown` and
  * enforce the domain at runtime, which is the actual contract a
  * reimplementation must match.
+ * @internal
  */
 export type CanonicalValue =
   | string
@@ -408,6 +409,7 @@ const enc = new TextEncoder();
  *
  * @throws {CanonicalEncodingError} if `value` contains anything outside the
  *   canonical domain.
+ * @internal
  */
 export function canonicalBytes(value: unknown): Uint8Array<ArrayBuffer> {
   return enc.encode(canonicalString(value));

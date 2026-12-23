@@ -133,6 +133,7 @@ export class PayloadDisclosureDivergenceError extends ConnectionError {
  * hint-walker suppresses the generic "retry without re-inviting" advisory
  * -- this refusal is terminal against the held invitation and would
  * otherwise loop an unattended recurring exchange.
+ * @internal
  */
 export class InvitationTermDivergenceError extends ConnectionError {
   constructor(message: string) {
@@ -394,6 +395,7 @@ export class LinkageTermsUnsatisfiableError extends UsageError {
  * contains only the author's content: an acceptor's standardization is derived from
  * the adopted terms and never reaches this throw (pinned in
  * linkageSatisfiability.test.ts).
+ * @internal
  */
 export class StandardizationTermsError extends OperatorConfigError {
   constructor(message: string) {
@@ -407,6 +409,7 @@ export class StandardizationTermsError extends OperatorConfigError {
  * where the step is compiled. Deterministic in the terms, so a {@link UsageError}
  * (exit 64) rather than the retryable 69. Not an {@link OperatorConfigError}: an
  * element transform comes from the partner's invitation on the accept path.
+ * @internal
  */
 export class UnknownStandardizationFunctionError extends UsageError {
   constructor(message: string) {
@@ -532,6 +535,7 @@ export class ShardStalledError extends Error {
  * version, a partner abort, or a frame or payload this party cannot read. A retry
  * reaches the same refusal; the CLI exits 76 (docs/CLI.md, Exit codes). A plain
  * `Error`, so the web's alerts and the event category treat it as one.
+ * @internal
  */
 export class ProtocolRefusalError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -554,6 +558,7 @@ export type OlderVersionSide = "this-party" | "partner" | "unknown";
  * -- the partner's own abort, a refusal over the linkage terms -- is a plain
  * {@link ProtocolRefusalError}, as is a refusal where the fault could be either
  * party's.
+ * @internal
  */
 export class PartnerProtocolRefusalError extends ProtocolRefusalError {
   /** Set for a version mismatch only: which party runs the older version. */

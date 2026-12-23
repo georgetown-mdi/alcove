@@ -8,7 +8,7 @@
 // reaches; and runs the changed test files, those importing a changed file
 // directly, and those the selection rules add. A test the change reaches only
 // through another module is left to CI, as is another workspace's test that
-// imports the changed core or cli-contract index file, and a
+// imports a changed core file or a changed index file of cli-contract, and a
 // workspace's `corpus` project, except the files of it the diff changes.
 // It prints what it selected and what it skipped, each with its reason, runs
 // past a failure, and exits 1 if anything failed, 2 on a usage error or a

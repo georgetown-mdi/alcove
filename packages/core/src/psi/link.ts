@@ -991,6 +991,7 @@ class RoundGrouping implements RoundGroupingExchange {
  *   party's, which makes the half non-decreasing instead
  *   (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
  *   association maps).
+ * @internal
  */
 export async function linkViaPSI(
   protocol: {
@@ -2079,6 +2080,7 @@ export type SinglePassStageId =
  * @param checkOwnValues - Optional check handed the count of this party's
  *   own distinct values once they are gathered, before any is masked. A
  *   throw refuses the run.
+ * @internal
  */
 export async function linkViaSinglePassPSI(
   protocol: {
@@ -3693,6 +3695,7 @@ export function decodeSinglePassReplyTail(bytes: Uint8Array): {
  * response, and the tail, each sent as a PSI set is, in parts of at most
  * `payloadBytes` set bytes under the part header (docs/spec/LINKAGE_MESSAGES.md,
  * Single-pass messages in parts).
+ * @internal
  */
 export function* singlePassReplyParts(
   setup: Uint8Array,

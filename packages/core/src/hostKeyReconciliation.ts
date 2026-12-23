@@ -44,6 +44,7 @@ const fittedObservedValue = (value: string): string =>
  *
  * @param local   This party's observed host key, or `undefined` if none.
  * @param partner The partner's advertised observed host key, or `undefined`.
+ * @internal
  */
 export function reconcileHostKeyFingerprints(
   local: PresentedHostKey | undefined,

@@ -479,6 +479,7 @@ function columnsChange(
  * `CompatibilityMessageFragment`, so a message composed any other way does
  * not compile. `test/config/compatibilityMessage.test.ts` drives adversarial value
  * shapes through each message and asserts the clause structure holds.
+ * @internal
  */
 export function validateCompatibility(
   local: LinkageTerms,

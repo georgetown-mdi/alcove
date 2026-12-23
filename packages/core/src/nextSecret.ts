@@ -114,7 +114,10 @@ async function deriveWrappingKey(
   );
 }
 
-/** Wrap `value` with AES-KW under the key `sender`'s label derives. */
+/**
+ * Wrap `value` with AES-KW under the key `sender`'s label derives.
+ * @internal
+ */
 export async function wrapRotationValue(
   sessionKey: Uint8Array<ArrayBuffer>,
   sender: RotationValueSender,
@@ -129,6 +132,7 @@ export async function wrapRotationValue(
 /**
  * Unwrap a value `sender` wrapped, or `undefined` when it is not 40 bytes or
  * fails AES-KW's integrity check.
+ * @internal
  */
 export async function unwrapRotationValue(
   sessionKey: Uint8Array<ArrayBuffer>,
@@ -156,6 +160,7 @@ export async function unwrapRotationValue(
 /**
  * The next shared secret, base64url:
  * `HKDF(ka || N_I || N_R, "alcove-shared-secret-next-v2", 32)`.
+ * @internal
  */
 export async function deriveNextSecret(
   keyAgreementOutput: Uint8Array<ArrayBuffer>,

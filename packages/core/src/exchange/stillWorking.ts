@@ -106,7 +106,10 @@ function isPercent(value: unknown): value is number {
   );
 }
 
-/** Whether `frame` is a still-working frame ({@link parseStillWorkingFrame}). */
+/**
+ * Whether `frame` is a still-working frame ({@link parseStillWorkingFrame}).
+ * @internal
+ */
 export function isStillWorkingFrame(frame: unknown): boolean {
   return parseStillWorkingFrame(frame) !== undefined;
 }
@@ -198,6 +201,7 @@ const DROPPED = Symbol("dropped still-working frame");
  * reader waits in a receive, at most once per {@link
  * PARTNER_PROGRESS_MIN_GAP_MS}; a frame without a figure, a data frame, and
  * the end of the receive clear a figure delivered.
+ * @internal
  */
 export function stillWorkingLayer(
   conn: MessageConnection,

@@ -50,6 +50,7 @@ export const PSI_REQUEST_FRAMING_BYTES = PSI_MASKING_SUITE.requestFramingBytes;
  * Length of the BinaryPack frame a byte array of `payloadBytes` bytes packs
  * to: the payload plus the `fixraw`, `bin16`, or `bin32` header its length
  * selects.
+ * @internal
  */
 export function binaryPackByteStringLength(payloadBytes: number): number {
   if (payloadBytes <= 0x0f) return payloadBytes + 1;
@@ -63,6 +64,7 @@ export function binaryPackByteStringLength(payloadBytes: number): number {
  * chunk, each at least {@link MIN_CHUNK_RESIDENT_BYTES} and with the widest
  * envelope added, an upper bound for the receiver's charge of each whole
  * datagram.
+ * @internal
  */
 export function webrtcFrameReceiveCharge(packedFrameBytes: number): number {
   if (packedFrameBytes <= PEERJS_CHUNK_MTU) return packedFrameBytes;

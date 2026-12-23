@@ -179,6 +179,7 @@ export function keepOperatorSuppliedText<E extends Error>(
  * back to `message`, or `undefined`, so the message is escaped whole. Read by
  * shape, not identity: any well-shaped array under the registered symbol is
  * accepted, which trusts only code running in the process.
+ * @internal
  */
 export function operatorSuppliedSpans(
   link: unknown,

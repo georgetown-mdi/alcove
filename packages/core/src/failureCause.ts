@@ -804,6 +804,7 @@ export type FailureCauseOfKind<K extends FailureCauseKind> = Extract<
  * Every {@link FailureCauseKind}: the allowlist a consumer of a cause read
  * from outside this process checks the kind against
  * ({@link failureCauseFromUntrusted}).
+ * @internal
  */
 export const FAILURE_CAUSE_KINDS = [
   "partner-never-arrived",

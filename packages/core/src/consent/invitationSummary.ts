@@ -129,6 +129,7 @@ const FUZZY_COMPARISON_LABELS: Record<
  * raw `snake_case` name. A name core does not recognize has no entry and shows
  * as the bare sanitized name. Exported so the coverage test can assert its key
  * set equals {@link STANDARDIZATION_FUNCTION_NAMES} in both directions.
+ * @internal
  */
 export const TRANSFORM_FUNCTION_GLOSSARY = frozenLookupTable({
   remove_non_ascii:

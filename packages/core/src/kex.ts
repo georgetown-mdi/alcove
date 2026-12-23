@@ -1460,6 +1460,7 @@ async function negotiateOrRefuse(
  *   common in some layer, the run ends before the key exchange completes
  *   with a `PartnerProtocolRefusalError` holding `noCommonVersionMessage`
  *   (versionHello.ts).
+ * @internal
  */
 export async function runKex(
   conn: MessageConnection,

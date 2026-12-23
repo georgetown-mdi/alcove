@@ -66,6 +66,7 @@ export function withNoListedFanOutFunctions<T>(body: () => T): T {
  * {@link MAX_EFFECTIVE_KEY_COUNT} the tests pin. A record wider than its key's
  * width is dropped from that key, not refused
  * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
+ * @internal
  */
 export const FAN_OUT_CANDIDATES_PER_ELEMENT = 20;
 

@@ -144,6 +144,7 @@ export const NAME_SHAPE_PATTERN =
 /**
  * Shared refusal message for a name-class shape rejection. A fixed literal, as
  * {@link TEXT_CONTROL_CHAR_MESSAGE} is.
+ * @internal
  */
 export const NAME_SHAPE_MESSAGE =
   "a linkage terms name must not contain a control or text-direction character";

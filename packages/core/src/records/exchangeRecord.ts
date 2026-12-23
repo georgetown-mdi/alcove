@@ -178,6 +178,7 @@ function agreedTermsValue(a: LinkageTerms, b: LinkageTerms): CanonicalValue {
  * canonical order, each side's unset `payload.receive` first resolved to the
  * other's send set ({@link termsResolvingPayloadReceive}).
  * See docs/spec/EXCHANGE_RECORD.md#the-agreed-terms-hash.
+ * @internal
  */
 export async function computeTermsHash(
   localTerms: LinkageTerms,
@@ -458,6 +459,7 @@ const VerificationKeysSchema: z.ZodType<VerificationKeys> = z.object({
  * `type`, not an `interface`, so it is assignable to {@link CanonicalValue}.
  * Received rows are given as a {@link CanonicalArraySource}, which encodes as
  * the array of its rows. See docs/spec/EXCHANGE_RECORD.md#commitment-scheme.
+ * @internal
  */
 export type CommittedPayload = {
   columns: string[];
@@ -465,7 +467,9 @@ export type CommittedPayload = {
 };
 
 /** The inputs to {@link buildExchangeRecord}, gathered once the exchange has
- * disclosed. */
+ * disclosed.
+ * @internal
+ */
 export interface ExchangeRecordInputs {
   localTerms: LinkageTerms;
   partnerTerms: LinkageTerms;
@@ -617,6 +621,7 @@ function governanceFromTerms(
  * Build the {@link ExchangeRecord} and its {@link VerificationKeys}: fresh
  * nonce and salts unless `randomness` injects them, one commitment per data
  * set, and the agreed-terms hash. The keys contain only salts.
+ * @internal
  */
 export async function buildExchangeRecord(
   inputs: ExchangeRecordInputs,
@@ -763,6 +768,7 @@ type RecordCommitmentVerdicts = Partial<Record<CommitmentName, boolean>>;
  * re-supplied canonical `data`. A missing commitment, salt, or data entry is
  * a mismatch, as is a missing mandatory commitment. The agreed-terms hash is
  * not checked here.
+ * @internal
  */
 export async function verifyRecordCommitments(
   record: ExchangeRecord,

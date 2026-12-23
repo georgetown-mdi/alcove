@@ -61,6 +61,7 @@ import type {
  * and every step function is known. Returns the error messages, empty when
  * consistent. Names are interpolated raw: the in-repo caller composes them into
  * a {@link StandardizationTermsError}, escaped once at the display sink.
+ * @internal
  */
 export function validateStandardizationAgainstTerms(
   standardization: Standardization,
@@ -889,6 +890,7 @@ export const CONSENT_VERDICT_PARAM_NAMES = frozenLookupTable({
  * ({@link substringRunDropsEveryParsedDate}). A later `coalesce` with a string
  * default rescues the drop to a constant key. Value-dependent drops are left to
  * the runtime coverage sweep, so this never calls a producible pipeline dead.
+ * @internal
  */
 export function pipelineAlwaysDrops(
   steps: ReadonlyArray<TransformStep> | undefined,

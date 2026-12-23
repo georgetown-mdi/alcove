@@ -127,6 +127,7 @@ const VaultKeyStoreConfigSchema: z.ZodType<VaultKeyStoreConfig> =
  * Schema for the optional `key_store` block, embedded by
  * {@link ExchangeSpecSchema}. Strict, so a misspelled setting is refused
  * rather than leaving the key in a place the operator did not name.
+ * @internal
  */
 export const KeyStoreConfigSchema: z.ZodType<KeyStoreConfig> =
   VaultKeyStoreConfigSchema;

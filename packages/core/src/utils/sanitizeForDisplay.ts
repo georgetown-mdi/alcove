@@ -161,6 +161,7 @@ export function renderOperatorSuppliedSpanText(
  * distinguishable. A value can still spell the marker. Refuses a code point
  * outside the control class, since {@link PARTIAL_CONTROL_CHARACTER_MARKERS}
  * covers that class only.
+ * @internal
  */
 export function controlCharacterMarker(codePoint: number): string {
   if (!CONTROL_CHARACTER.test(String.fromCodePoint(codePoint)))
@@ -448,6 +449,7 @@ export function clipToRenderedCostKeepingEnd(
  * escaped and capped instead, which also excludes a fragment rendered by
  * {@link renderOperatorSuppliedText}. Prefer {@link displayText} where the copy
  * fits a tagged template.
+ * @internal
  */
 export function firstPartyNote(text: string): Displayable {
   for (const ch of text) {

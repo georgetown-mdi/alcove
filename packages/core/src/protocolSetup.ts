@@ -1109,6 +1109,7 @@ async function responderNextSecret(
  * (`rotation.inputs.negotiatedProtocolVersion`); without it, a run with no key
  * exchange, `unkeyedProtocolVersion`, the version the file-sync rendezvous
  * hellos selected, or {@link PROTOCOL_VERSION} where nothing selected one.
+ * @internal
  */
 export async function exchangeTerms(
   conn: MessageConnection,

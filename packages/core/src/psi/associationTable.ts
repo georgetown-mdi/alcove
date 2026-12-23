@@ -6,5 +6,6 @@
  * `assertMatchedPairsWellFormed` (exchange.ts) and, for a table received from
  * the partner, {@link assertPartnerIndexTable} check this. See
  * docs/spec/LINKAGE_MESSAGES.md#partner-supplied-index-tables-are-checked-against-local-state.
+ * @internal
  */
 export type AssociationTable = [Array<number>, Array<number>];

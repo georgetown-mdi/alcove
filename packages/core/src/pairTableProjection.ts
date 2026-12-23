@@ -15,6 +15,7 @@ import type { ResolvedMatching } from "./linkageTermsPolicy.ts";
  * The entitlements are here because the cardinality alone cannot tell a party
  * whether it receives a result. Extends {@link ResolvedMatching}, the triple
  * the run's outcome and its record also state.
+ * @internal
  */
 export interface ResolvedRunShape extends ResolvedMatching {
   /** This party's own raw dataset record count. */

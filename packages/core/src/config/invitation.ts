@@ -195,6 +195,7 @@ export const MAX_ENDPOINT_HOST_LENGTH = 256;
 /**
  * Upper bound on a partner-controlled endpoint `path`, anchored to POSIX
  * `PATH_MAX`. Defense in depth beside {@link MAX_ENCODED_INVITATION_LENGTH}.
+ * @internal
  */
 export const MAX_ENDPOINT_PATH_LENGTH = 4096;
 

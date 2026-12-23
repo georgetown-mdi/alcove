@@ -60,7 +60,10 @@ import {
 export type PayloadRows =
   ReadonlyArray<ReadonlyArray<string | null>> | ReceivedPayloadRows;
 
-/** The payload received from the exchange partner after PSI linkage. */
+/**
+ * The payload received from the exchange partner after PSI linkage.
+ * @internal
+ */
 export interface PartnerPayload {
   /**
    * All payload column names from the partner. Empty when partner had no data.
@@ -161,6 +164,7 @@ export type PayloadWireMessage =
  * column for nothing" opt-out, so it wins over any `isPayload: true` left on the
  * column. Returns a no-data message when the dataset has no transmittable payload
  * columns or no matched rows.
+ * @internal
  */
 export function preparePayload(
   rawRows: Array<CSVRow>,
@@ -529,6 +533,7 @@ export function assertPayloadRowsMatchPairedRows(
  * alter the on-disk record format. Received rows are committed through a
  * {@link CanonicalArraySource}, each row read as the encoding reaches it, so
  * they are not all held as strings at once.
+ * @internal
  */
 export function toCommittedPayload(
   payload: PayloadWireMessage | PartnerPayload,
