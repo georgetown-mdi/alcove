@@ -869,7 +869,7 @@ A case fails when a reader ends in any way but these: it returns the value a ref
 
 The whole-run targets (`cascade-exchange`, `single-pass-exchange`) have no reference to compare with. They replay changed frames of an honest partner, recorded from exchanges drawn from the run's seed, and hold an accepted table to the rules the spec fixes for any partner.
 
-`.github/workflows/psi_reader_fuzz.yaml` runs every target over one fixed seed, in about a minute, on a pull request that changes `engine/`, the vendored engine archive, or one of the core files the targets drive, and on no other. It is on no schedule and is not a merge gate. `scripts/psi-reader-fuzz-paths.test.mjs` holds the workflow's paths to the files the targets name in `sources`, so a target for a new reader adds its file to both. The workflow fuzzes the vendored engine, so a change under `engine/` is fuzzed when a build of it is vendored.
+`.github/workflows/psi_reader_fuzz.yaml` runs every target over one fixed seed, in about a minute, on a pull request that changes `engine/`, the vendored engine archive, one of the core files the targets drive, the fuzz test (`packages/core/test/fuzz/` and the test helpers it imports) or the workflow itself, and on no other. It is on no schedule and is not a merge gate. `scripts/psi-reader-fuzz-paths.test.mjs` holds the workflow's paths to these: a target for a new reader adds its file to `sources` and to the workflow, and a new import of a test helper adds the helper to the workflow. The workflow fuzzes the vendored engine, so a change under `engine/` is fuzzed when a build of it is vendored.
 
 For a longer run, name other seeds and a time for each target:
 

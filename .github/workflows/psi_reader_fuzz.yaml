@@ -4,10 +4,11 @@ name: PSI Reader Fuzzing
 # engine as vendored in lib/, on WebAssembly and the native addon, and core's
 # own readers (docs/TESTING.md, Fuzzing the PSI readers). About a minute, over
 # the same seed on every run. It runs only on a pull request that changes the
-# engine or one of those readers, and on no schedule.
+# engine, one of those readers, the fuzz test or this file, and on no schedule.
 #
-# The path filter names the core files the fuzz targets drive, and
-# scripts/psi-reader-fuzz-paths.test.mjs holds the two lists equal. A change to
+# The path filter names the engine, this file, the fuzz test with the test
+# helpers it imports, and the core files the fuzz targets drive;
+# scripts/psi-reader-fuzz-paths.test.mjs holds the list to them. A change to
 # engine/ reaches the bytes fuzzed here when a build of it is vendored in lib/.
 #
 # Not a merge gate: a path-filtered workflow cannot be a required check.
@@ -20,6 +21,15 @@ on:
     paths:
       - "engine/**"
       - "lib/openmined-psi.js-*"
+      - ".github/workflows/psi_reader_fuzz.yaml"
+      - "packages/core/test/fuzz/**"
+      - "packages/core/test/psi/p384MaskingReference.ts"
+      - "packages/core/test/utils/candidateSetBounds.ts"
+      - "packages/core/test/utils/fixedKeyPsiLibrary.ts"
+      - "packages/core/test/utils/matchedListPartFrames.ts"
+      - "packages/core/test/utils/mulberry32.ts"
+      - "packages/core/test/utils/psiElementBounds.ts"
+      - "packages/core/test/utils/support.ts"
       - "packages/core/src/internal/connection/psiElementScan.ts"
       - "packages/core/src/internal/psi/countOnlyPermutation.ts"
       - "packages/core/src/internal/psi/countReport.ts"
