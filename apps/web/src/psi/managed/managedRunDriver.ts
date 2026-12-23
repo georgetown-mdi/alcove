@@ -23,9 +23,6 @@
  * and derives the rendezvous id, fresh this run.
  */
 
-// @ts-ignore this is really there
-import PSI from "@openmined/psi.js/psi_wasm_web";
-
 import {
   InternalConsistencyError,
   PeerAbortError,
@@ -68,6 +65,7 @@ import { CLOSE_OUTCOME_WARNINGS } from "../exchangeLifecycle";
 import { appendDisclosureRecordToStore } from "../disclosureAccountingStore";
 import { authenticateExchange } from "../authenticateExchange";
 import { browserPsiEngineFactory } from "../workers/psiCryptoWorkerClient";
+import { loadWebPsiEngine } from "../webPsiEngine";
 import { noteUnfiledDisclosureRun } from "../unfiledDisclosureStore";
 import { openPeerRunConnection } from "../transport/runConnection";
 import { openRunConnectionWithRelayFallback } from "../transport/relayFallback";
@@ -453,7 +451,7 @@ export function runManagedExchangeInBrowser(
           ? undefined
           : await prepareWebRtcRun(current);
         const psiPromise = loadPsiBackend(
-          { loadWasm: () => PSI() as Promise<PackedEngine> },
+          { loadWasm: loadWebPsiEngine },
           { isNode: false },
         ).then((selection) => selection.library);
         // The responder (inviter) attaches its inbound listener before the library

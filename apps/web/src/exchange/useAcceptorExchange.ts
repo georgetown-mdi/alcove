@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-// @ts-ignore this is really there
-import PSI from "@openmined/psi.js/psi_wasm_web";
-
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -46,6 +43,7 @@ import { undeclaredColumnsRunNotice } from "@psi/runWarnings";
 
 import { buildRunOutputs, recordDownloadUrls } from "@psi/runOutputs";
 import { invitationUsable } from "@psi/formatting";
+import { loadWebPsiEngine } from "@psi/webPsiEngine";
 
 import {
   WAITING_STAGE_ID,
@@ -63,8 +61,6 @@ import { buildRunEvents } from "./runEvents";
 import { openHostedSftpRun } from "./hostedSftpRun";
 import { prepareAcceptorExchange } from "./acceptorExchange";
 import { useFailedRunRecord } from "./useFailedRunRecord";
-
-import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type {
   AcceptableInvitation,
@@ -526,7 +522,7 @@ export function useAcceptorExchange({
       onRunNotice,
     }: Parameters<Acquire>[0]) => {
       const psi = loadPsiBackend(
-        { loadWasm: () => PSI() as Promise<PackedEngine> },
+        { loadWasm: loadWebPsiEngine },
         { isNode: false },
       ).then((selection) => selection.library);
 

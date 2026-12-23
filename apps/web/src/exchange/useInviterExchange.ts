@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-// @ts-ignore this is really there
-import PSI from "@openmined/psi.js/psi_wasm_web";
-
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
@@ -153,6 +150,7 @@ import { undeclaredColumnsRunNotice } from "@psi/runWarnings";
 import { buildRunOutputs, recordDownloadUrls } from "@psi/runOutputs";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
 import { invitationUsable } from "@psi/formatting";
+import { loadWebPsiEngine } from "@psi/webPsiEngine";
 import { mintedInvitation } from "@psi/invitation";
 import { selectExchangeDriver } from "@psi/exchangeDriverSelection";
 import { tooLargeReadingOf } from "@psi/managed/managedRun";
@@ -194,7 +192,6 @@ import {
 } from "./exchangeRun";
 
 import type { DataConnection } from "peerjs";
-import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
@@ -1990,12 +1987,12 @@ export function useInviterExchange({
       onRunNotice,
     }: Parameters<Acquire>[0]) => {
       const psi = loadPsiBackend(
-        { loadWasm: () => PSI() as Promise<PackedEngine> },
+        { loadWasm: loadWebPsiEngine },
         { isNode: false },
       ).then((selection) => selection.library);
       // The owner awaits `psi` late; if connection setup fails or the signal
       // aborts first, that await is never reached. A fire-and-forget handler
-      // keeps a rejecting PSI() on a torn-down exchange from becoming an
+      // keeps a rejecting engine load on a torn-down exchange from becoming an
       // unhandled rejection -- the real `await psi` still throws.
       void psi.catch(() => undefined);
 
