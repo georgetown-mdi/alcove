@@ -1,7 +1,6 @@
-// Fuzz targets for core's own readers of a partner's frames and tables, each
-// held to a reference written from docs/spec/LINKAGE_MESSAGES.md,
-// FAN_OUT_CASCADE.md, FAN_OUT_MATCHING.md, DEDUPLICATING_MATCHES.md, PROTOCOL.md
-// or PSI_C.md: naive where the reader is optimized, and sharing none of its code.
+// Fuzz targets for core's own readers of a partner's frames and tables. Each
+// is held to a reference written from the PSI message documents in docs/spec/:
+// naive where the reader is optimized, and sharing none of its code.
 
 import { Buffer } from "node:buffer";
 
