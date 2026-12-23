@@ -503,8 +503,7 @@ const OUTCOME_UNCERTAIN = `The run did not complete. ${DELIVERY_NOT_RECORDED}; c
 type FailureDisclosurePosition =
   "nothing-sent" | "nothing-sent-unless-in-round" | "send-not-ruled-out";
 
-/** The {@link FailureDisclosurePosition} of each kind: the one place it is
- * stated. */
+/** The {@link FailureDisclosurePosition} of each kind. */
 const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   Record<ManagedExchangeFailureKind, FailureDisclosurePosition>
 > = {
