@@ -2,10 +2,10 @@ import { afterEach, expect, test } from "vitest";
 import logLibrary from "loglevel";
 
 import { generateSharedSecret } from "@alcove/core/config/connection";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { setDiagnosticSink, setLogLevel } from "@alcove/core/utils/logger";
+import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 
 import {
   BROKER_MESSAGE,

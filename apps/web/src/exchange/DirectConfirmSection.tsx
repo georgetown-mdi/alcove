@@ -15,7 +15,7 @@ import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import { LinkageStrategySchema } from "@alcove/core/config/linkageTermsSchema";
-import { holdsPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
 
 import { InvitationTerms } from "@components/InvitationTerms";

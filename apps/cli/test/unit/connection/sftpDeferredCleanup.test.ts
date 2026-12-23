@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { describe, expect, test, vi } from "vitest";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   MAX_DEFERRED_CLEANUP_DELETES,

@@ -26,7 +26,7 @@
 import {
   displayText,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/core/consent/invitationSummary";
 import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
@@ -42,7 +42,7 @@ import type {
   ExchangeRecordOutcome,
 } from "@alcove/core/records/exchangeRecord";
 import type { Algorithm } from "@alcove/core/config/algorithm";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { UnfiledDisclosure } from "@psi/unfiledDisclosure";
 
 /**

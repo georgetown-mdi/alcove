@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { getLogger } from "@alcove/core/utils/logger";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 // Materialize a named logger at module load, before this file's first
 // withCapturedLogs call. It only routes through capture because the

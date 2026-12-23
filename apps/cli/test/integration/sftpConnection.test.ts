@@ -9,8 +9,8 @@ import {
   FrameSizeExceededError,
   TransportOperationStalledError,
   UsageError,
-} from "@alcove/core/errors";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 import Ssh2SftpClient from "ssh2-sftp-client";
 

@@ -36,22 +36,22 @@ import { DEFAULT_SFTP_POLLING_FREQUENCY_MS } from "@alcove/core/config/waitDefau
 import {
   LinkageTermsUnsatisfiableError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import {
   getDiagnosticSink,
   getLogger,
   setDiagnosticSink,
-} from "@alcove/core/utils/logger";
+} from "@alcove/untrusted-text/logger";
 import {
   redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   BEL,
   ESC,
@@ -64,7 +64,7 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 // Mock only the two terminal reads; the rest of util/prompt, and every other
 // util module (util/dataIo's openInputSource, which the `-` stdin tests exercise

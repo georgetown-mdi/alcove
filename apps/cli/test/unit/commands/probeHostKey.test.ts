@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { Arguments } from "yargs";
-import { UsageError } from "@alcove/core/errors";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { UsageError } from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { keyTypeFromBlob } from "@alcove/core/utils/sshHostKey";
 import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";

@@ -23,7 +23,7 @@ import { runCapturedCliChild } from "./capturedCliChild";
 import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { Metadata } from "@alcove/core/config/metadata";
-import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type { CapturedChildStop } from "./capturedCliChild";

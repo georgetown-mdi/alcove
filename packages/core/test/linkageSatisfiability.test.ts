@@ -48,10 +48,10 @@ import {
   StandardizationTermsError,
   UnknownStandardizationFunctionError,
   UsageError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import { CSV_DELIMITER_DETECT } from "../src/csvDelimiter.ts";
-import { sanitizeForDisplay } from "../src/utils/sanitizeForDisplay.ts";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { inferMetadata } from "../src/config/metadata.ts";
 import type { ColumnMetadata, Metadata } from "../src/config/metadata.ts";
 import {

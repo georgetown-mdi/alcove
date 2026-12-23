@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 import { supportedVersions } from "@alcove/core/kex";
 
@@ -25,14 +25,14 @@ import type {
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type Peer from "peerjs";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
  * The web half of the CLI<->web WebRTC interop conformance check: the web app
  * and the CLI build the same rendezvous and key-exchange parts independently
  * from a shared core, and this file drives only the web app's own
  * constructions against the known-answer vectors in
- * packages/core/test/vectors/webrtc-interop-vectors.json.
+ * packages/testkit/vectors/webrtc-interop-vectors.json.
  *
  * The CLI drives the same file from its own suite; the constructions core
  * alone owns are pinned in packages/core/test/config/webrtcInterop.test.ts.
@@ -70,7 +70,7 @@ interface InteropVectors {
 const vectors = JSON.parse(
   readFileSync(
     new URL(
-      "../../../../../packages/core/test/vectors/webrtc-interop-vectors.json",
+      "../../../../../packages/testkit/vectors/webrtc-interop-vectors.json",
       import.meta.url,
     ),
     { encoding: "utf8" },

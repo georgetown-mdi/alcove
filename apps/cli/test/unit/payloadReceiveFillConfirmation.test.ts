@@ -8,19 +8,19 @@ import PSI from "@openmined/psi.js";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { inferMetadata } from "@alcove/core/config/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { OperatorConfigError } from "@alcove/core/errors";
+import { OperatorConfigError } from "@alcove/errors/errors";
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
-import { getLogger } from "@alcove/core/utils/logger";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { Metadata } from "@alcove/core/config/metadata";

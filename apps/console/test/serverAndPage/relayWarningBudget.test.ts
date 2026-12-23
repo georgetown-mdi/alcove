@@ -7,11 +7,11 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
 
 import {

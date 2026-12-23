@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
-import { relayRegistrarAuthorization } from "@alcove/core/relayRegistrarProof";
+import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
@@ -30,9 +30,9 @@ import {
 
 const logged = vi.hoisted(() => ({ errors: [] as string[] }));
 
-vi.mock("@alcove/core/utils/logger", async (importActual) => {
+vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/utils/logger")>();
+    await importActual<typeof import("@alcove/untrusted-text/logger")>();
   return {
     ...actual,
     getLogger: () => ({

@@ -14,9 +14,9 @@ import {
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
 } from "@alcove/core/csvDelimiter";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { BARE_INVOCATION_SUMMARY, BareInvocationError } from "../usageHints";
 import { parseDurationFlag, parseFineDurationFlag } from "./duration";

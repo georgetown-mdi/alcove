@@ -17,7 +17,7 @@ import {
 import {
   ProtocolRefusalError,
   InvitationTermDivergenceError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 
 import type { Metadata } from "../src/config/metadata.ts";

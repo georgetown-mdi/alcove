@@ -1,7 +1,7 @@
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";

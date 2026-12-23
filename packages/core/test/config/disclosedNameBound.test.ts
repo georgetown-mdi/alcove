@@ -7,7 +7,7 @@ import {
 import { prepareForExchange, runExchange } from "../../src/exchange.ts";
 import { overlongDisclosedColumnPositions } from "../../src/config/metadata.ts";
 import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema.ts";
-import { UsageError, ConnectionError } from "../../src/errors.ts";
+import { UsageError, ConnectionError } from "@alcove/errors/errors";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";

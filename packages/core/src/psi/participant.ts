@@ -21,7 +21,7 @@ import {
   ConnectionError,
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "../errors.ts";
+} from "@alcove/errors/errors";
 import { setOverLimitError } from "../failureCause.ts";
 import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
@@ -71,7 +71,7 @@ import {
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { getLoggerForVerbosity } from "../utils/logger.ts";
+import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 
 const statusCompletedMessage = z.object({
   status: z.literal("completed"),

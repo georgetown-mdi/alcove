@@ -13,7 +13,7 @@ import {
   summarizeInvitation,
   TRANSFORM_FUNCTION_GLOSSARY,
 } from "../src/consent/invitationSummary.ts";
-import { UnknownStandardizationFunctionError } from "../src/errors.ts";
+import { UnknownStandardizationFunctionError } from "@alcove/errors/errors";
 import { CONSENT_VERDICT_PARAM_NAMES } from "../src/linkageSatisfiability.ts";
 import {
   runPipeline,

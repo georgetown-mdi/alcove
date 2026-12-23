@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
-import { UsageError } from "../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import {
   JsonStructureBoundError,
   MAX_JSON_NESTING_DEPTH,
-} from "../src/utils/boundedJson.ts";
+} from "@alcove/untrusted-text/boundedJson";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
-} from "../src/utils/operatorSuppliedText.ts";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   parseSensitiveYaml,
   editSensitiveYamlDocument,

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { PeerAbortError } from "@alcove/core/errors";
+import { PeerAbortError } from "@alcove/errors/errors";
 
 // An online invite or accept that wrote its configuration and then read its
 // partner's abort tells the operator how to start over from a new invitation

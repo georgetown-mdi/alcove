@@ -14,7 +14,7 @@ import {
   markStatesItsOwnNextStep,
   ProtocolRefusalError,
   StandardizationTermsError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { isImplementedKexSuite } from "@alcove/core/kex";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 import { SIGNING_CERTIFICATE_VERSION } from "@alcove/core/records/signingIdentity";
@@ -22,12 +22,12 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   assertLocalCertificateAuthorizesAgreedIdentity,
   assertSigningModeImplemented,
 } from "@alcove/core/exchange/signingChecks";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   EVENT_RESULT_CLUSTER_SHAPES_MAX,

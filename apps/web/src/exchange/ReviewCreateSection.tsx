@@ -9,7 +9,7 @@ import {
   Text,
   VisuallyHidden,
 } from "@mantine/core";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { buildAdvancedTerms } from "@psi/authoring/advancedInvite";
 

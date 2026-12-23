@@ -6,7 +6,7 @@ import { authenticateConnection } from "@alcove/core/auth";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
   deriveRelayExchangeId,
@@ -30,7 +30,7 @@ import type {
 } from "../../../src/connection/webrtc/websocketRelayConnection";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
  * The CLI's relay transport end to end: two parties dialing the repository's

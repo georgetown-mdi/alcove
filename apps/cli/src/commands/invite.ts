@@ -30,17 +30,17 @@ import {
 } from "@alcove/core/config/serverProvision";
 import { sftpRelayUrlRefusal } from "@alcove/core/config/sftpRelayUrl";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import { assertDisclosedNamesCarriable } from "@alcove/core/payloadExchange";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import { isBareSignalingHost } from "@alcove/core/rendezvous";
-import { getLogger } from "@alcove/core/utils/logger";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { isWebAppAddress } from "@alcove/core/webAppSignaling";
 import type {
   ConnectionConfig,

@@ -42,7 +42,7 @@ import { isCalendarDateValid } from "./internal/utils/calendarDate.ts";
 import {
   DistinctValues,
   SCAN_UP_TO_VALUES,
-} from "./internal/utils/distinctValues.ts";
+} from "@alcove/large-collections/distinctValues";
 import type { StandardizedDataset } from "./standardization.ts";
 
 /**

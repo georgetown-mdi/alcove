@@ -4,7 +4,7 @@ import {
   assembleExchangeSpec,
   connectionFromLocator,
 } from "@alcove/core/config/exchangeFile";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 

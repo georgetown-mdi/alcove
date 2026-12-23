@@ -14,14 +14,14 @@ import {
   termsStatingDeclaredPayloadSend,
 } from "@alcove/core/config/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { OperatorConfigError } from "@alcove/core/errors";
+import { OperatorConfigError } from "@alcove/errors/errors";
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
   TermsChangeRefusedError,
   exchangeTerms,
 } from "@alcove/core/protocolSetup";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";

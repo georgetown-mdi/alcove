@@ -6,14 +6,14 @@ import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageTermsFromRuleSet,
 } from "@alcove/core/defaults/builtInLinkageTerms";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { inferDateInputFormatFromSource } from "@alcove/core/inferDateInputFormat";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { BuiltInLinkageRuleSet } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {

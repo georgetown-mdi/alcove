@@ -27,14 +27,14 @@ import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageKeysAtPrecisionFloor,
 } from "@alcove/core/defaults/builtInLinkageTerms";
-import { UsageError } from "@alcove/core/errors";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { UsageError } from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   BEL,
   ESC,
@@ -58,7 +58,7 @@ import type {
   LinkageTerms,
   TransformStep,
 } from "@alcove/core/config/linkageTermsSchema";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ConsentFact } from "@alcove/core/consent/consentFacts";
 
 import { ALLOWED_RELAYS_SCOPE } from "../../src/allowedRelays";

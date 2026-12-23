@@ -18,9 +18,9 @@ import { v4 as uuidv4 } from "uuid";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay.ts";
-import { parseBoundedJson } from "../utils/boundedJson.ts";
-import type { getLoggerForVerbosity } from "../utils/logger.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import {
   ConnectionError,
   InternalConsistencyError,
@@ -33,7 +33,7 @@ import {
   TransportWriteIndeterminateError,
   errorMessage,
   markStatesItsOwnNextStep,
-} from "../errors.ts";
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   formatWaitDuration,

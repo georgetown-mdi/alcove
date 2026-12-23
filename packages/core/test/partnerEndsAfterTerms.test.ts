@@ -4,12 +4,12 @@ import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import { PeerAbortError, ConnectionError } from "../src/errors.ts";
+import { PeerAbortError, ConnectionError } from "@alcove/errors/errors";
 import {
   TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON,
   sendAbort,
 } from "../src/partnerAbortFrame.ts";
-import { getLogger } from "../src/utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";

@@ -17,7 +17,7 @@ import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
   ConnectionError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   isPartnerProtocolRefusal,
   olderVersionOf,
@@ -30,9 +30,9 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "../src/connection/messageConnection.ts";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
-import { sanitizeForDisplay } from "../src/utils/sanitizeForDisplay.ts";
-import { randomBytes } from "../src/utils/crypto.ts";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { randomBytes } from "@alcove/crypto-primitives/crypto";
 import { recordingConnection } from "./utils/recordingConnection.ts";
 
 // --- Test fixtures -----------------------------------------------------------

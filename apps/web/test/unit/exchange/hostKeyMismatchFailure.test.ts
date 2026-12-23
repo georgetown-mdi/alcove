@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   AuthenticationError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   failureCauseSentence,

@@ -1,4 +1,4 @@
-import { ConnectionError } from "../errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { KEX_MESSAGE_MAX_BYTES } from "./frameSize.ts";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,

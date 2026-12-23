@@ -11,7 +11,7 @@ import {
 } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
 
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import styles from "@styles/app.module.css";
 

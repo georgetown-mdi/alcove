@@ -7,7 +7,7 @@ import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 import { fieldSourceColumnTypes } from "@alcove/core/standardization";
 import { isSilentEmpty } from "@alcove/core/fieldCoverage";
 import { isStepValid } from "@alcove/core/standardizationStepParams";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 
@@ -42,7 +42,7 @@ import type {
   LinkageTerms,
 } from "@alcove/core/config/linkageTermsSchema";
 import type { CSVRow } from "@alcove/core/file";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
 import type { LinkageKeyFitness } from "@alcove/core/linkageSatisfiability";
 import type { Metadata } from "@alcove/core/config/metadata";

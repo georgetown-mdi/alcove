@@ -7,13 +7,13 @@ import {
   ConnectionError,
   markStatesItsOwnNextStep,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
 import { bareSignalingAuthority } from "@alcove/core/rendezvous";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import type { FailureCause } from "@alcove/core/failureCause";
 
 import {

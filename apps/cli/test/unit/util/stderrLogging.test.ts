@@ -5,7 +5,7 @@ import {
   getLogger,
   setDiagnosticSink,
   type DiagnosticSink,
-} from "@alcove/core/utils/logger";
+} from "@alcove/untrusted-text/logger";
 
 import { configureStderrLogging } from "../../../src/util/logging";
 import { captureStdio } from "../../loggingTestSupport";

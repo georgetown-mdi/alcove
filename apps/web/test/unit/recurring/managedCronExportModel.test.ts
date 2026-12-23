@@ -8,7 +8,7 @@ import { generateSharedSecret } from "@alcove/core/config/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   CLI_BUILT_IN_STUN_URI,

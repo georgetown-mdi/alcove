@@ -1,5 +1,5 @@
 import { unrefTimer } from "../utils/promise.ts";
-import { sanitizeErrorForDisplay } from "../utils/sanitizeErrorForDisplay.ts";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { SFTP_HEARTBEAT_INTERVAL_MS } from "./transportOperationBounds.ts";
 
 /**

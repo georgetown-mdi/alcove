@@ -13,9 +13,9 @@ import {
   setOverLimitError,
   turnCredentialNotMintedRemedy,
 } from "@alcove/core/failureCause";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { createMessagePipe } from "@alcove/core/connection/messageConnection";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   webFailureMessage,

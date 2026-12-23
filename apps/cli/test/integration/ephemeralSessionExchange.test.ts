@@ -9,8 +9,8 @@ import {
   FileSyncConnection,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
 } from "@alcove/core/connection/fileSyncConnection";
-import { PeerAbortError, UsageError } from "@alcove/core/errors";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { PeerAbortError, UsageError } from "@alcove/errors/errors";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import {

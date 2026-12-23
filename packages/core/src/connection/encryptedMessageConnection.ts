@@ -3,9 +3,9 @@ import {
   DeliveryUnconfirmedError,
   InternalConsistencyError,
   asConnectionError,
-} from "../errors.ts";
+} from "@alcove/errors/errors";
 import { deriveAeadKey, type AuthResult } from "../auth.ts";
-import { enc } from "../utils/crypto.ts";
+import { enc } from "@alcove/crypto-primitives/crypto";
 import { type MessageConnection } from "./messageConnection.ts";
 import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
 import { binaryBytes } from "./binaryValue.ts";
@@ -13,7 +13,7 @@ import { fileSyncMessageFileBytes } from "../internal/connection/fileSyncOutboun
 import {
   parseBoundedJson,
   JsonStructureBoundError,
-} from "../utils/boundedJson.ts";
+} from "@alcove/untrusted-text/boundedJson";
 import type { HandshakeRole } from "./handshakeRole.ts";
 import {
   ENVELOPE_VERSION,

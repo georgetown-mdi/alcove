@@ -1,4 +1,4 @@
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";

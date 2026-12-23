@@ -41,7 +41,7 @@
  * more and holds it from there.
  */
 
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { checkForAppShellUpdate } from "@utils/appShellUpdate";
 

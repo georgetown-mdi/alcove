@@ -43,7 +43,7 @@ import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   ConnectionError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
 import {
   isHelloTempName,
@@ -51,10 +51,10 @@ import {
 } from "../../src/connection/fileSyncNames.ts";
 import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";
 import { computeHostKeyFingerprint } from "../../src/utils/sshHostKey.ts";
-import { sanitizeForDisplay } from "../../src/utils/sanitizeForDisplay.ts";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { fromEventConnection } from "../../src/connection/messageConnection.ts";
-import { withCapturedLogs } from "../../src/testing/capturedLogs.ts";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import logLibrary from "loglevel";
 import {
   driveUntilError,

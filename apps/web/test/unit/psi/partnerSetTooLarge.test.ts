@@ -15,7 +15,7 @@ import {
   PeerAbortError,
   RoundCapacityError,
   RoundSetLimitError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import { PSIParticipant } from "@alcove/core/psi/participant";

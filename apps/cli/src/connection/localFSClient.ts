@@ -8,7 +8,7 @@ import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
@@ -19,7 +19,7 @@ import {
   withTimeout,
   TimeoutError,
 } from "@alcove/core/utils/promise";
-import { redactPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   FileInfo,
   FileTransportClient,

@@ -17,7 +17,7 @@ import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcIn
 import { boundChunkReassembly } from "../../../src/psi/transport/boundedReassembly.js";
 
 import type { Packable, Unpackable } from "peerjs-js-binarypack";
-import type { ConnectionError } from "@alcove/core/errors";
+import type { ConnectionError } from "@alcove/errors/errors";
 import type { DataConnection } from "peerjs";
 
 // This suite is the differential counterpart to boundedReassembly.test.ts: rather

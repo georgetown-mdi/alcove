@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { isConsoleBuild as consoleBuild } from "@utils/clientConfig";
 import { isInstalledRuntime as installedRuntime } from "@utils/installedRuntime";

@@ -12,9 +12,9 @@ import {
   boundedInboundFramesWithBounds,
 } from "@alcove/core/connection/webrtcInboundBounds";
 import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
   FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,

@@ -243,7 +243,7 @@ For P-384:
 
 - The test implements the RFC 9380 map in TypeScript and first checks it against the RFC 9380 Appendix J.2.1 vectors, so the reference is proven before the engine is compared with it.
 - It then recomputes H under Alcove's tag, multiplies by fixed keys with Node's `secp384r1` ECDH (present in Node v26.13.0) and the existing BigInt step for the y parity, and compares the engine's masked, re-masked and unmasked points on both backends.
-- `packages/core/test/vectors/psi-engine-wire-vectors.json` gains the suite's setup, request and response bytes, permutation and association table, byte-identical on both backends, under the existing protocol-version check (`npm run check:protocol-version-bump`).
+- `packages/testkit/vectors/psi-engine-wire-vectors.json` gains the suite's setup, request and response bytes, permutation and association table, byte-identical on both backends, under the existing protocol-version check (`npm run check:protocol-version-bump`).
 - Refusals are pinned: a point of the wrong length, an x not on the curve, and a P-256 point given to the P-384 suite.
 - In `engine/`, the core's C++ tests check the RFC 9380 J.2.1 vectors and the RFC 9497 OPRF(P-384, SHA-384) vectors.
 - A suite's test lives exactly as long as the suite ships.

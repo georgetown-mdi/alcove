@@ -33,8 +33,9 @@
 // the other. apps/web does have src/console, so its climb to apps/console is
 // refused by the directories under that app (`../../console/src/x`).
 //
-// apps/console also takes the rule in eslint.declared-imports.mjs, which
-// resolves the path and refuses a package that app does not declare.
+// apps/console, the library packages and the services that listen on the internet
+// also take the rule in eslint.declared-imports.mjs, which resolves the path and
+// refuses a package the workspace does not declare.
 //
 // Scope: static import and export specifiers, which is every cross-workspace
 // reference this repo writes. A specifier assembled at runtime and handed to a
@@ -42,11 +43,13 @@
 // text, so this is a ban on the shapes a contributor writes, not a proof that
 // the workspace graph is acyclic.
 
+import { libraryPackageNames } from "./scripts/lib/libraryPackages.mjs";
+
 const PACKAGE_MESSAGE =
   "a package must not import from an app: apps consume packages, never the reverse. Move the shared code into a packages/ workspace and import it from the app.";
 
 const appMessage = (app) =>
-  `${app} must not import from another app: the apps share code only through packages/. Move the shared code into a packages/ workspace, packages/core/src where core is its subject.`;
+  `${app} must not import from another app: the apps share code only through packages/. Move the shared code into the packages/ workspace whose subject it is.`;
 
 const cliGroup = [
   "**/apps/cli",
@@ -115,39 +118,41 @@ export const crossWorkspaceImportBans = {
 };
 
 /**
- * The core modules each service that listens on the internet may import, as
- * subpaths of `@alcove/core`. A service's runtime closure is the set of
+ * The library modules each service that listens on the internet may import, by
+ * the name an import gives. A service's runtime closure is the set of
  * packages an advisory can force a redeploy of it over, and each module here
  * reaches none, which scripts/service-bundles.test.mjs holds by building every
  * one. The broker's list also covers packages/websocket-service, which it runs.
  */
-export const BROKER_CORE_MODULES = [
-  "utils/boundedJson",
-  "utils/sanitizeErrorForDisplay",
-  "utils/sanitizeForDisplay",
+export const BROKER_LIBRARY_MODULES = [
+  "@alcove/untrusted-text/boundedJson",
+  "@alcove/untrusted-text/sanitizeErrorForDisplay",
+  "@alcove/untrusted-text/sanitizeForDisplay",
 ];
-export const RELAY_CORE_MODULES = [
-  "relayRegistrarProof",
-  "rendezvousRoles",
-  "utils/boundedJson",
-  "websocketRelayCloseCodes",
-  "websocketRelayProof",
+export const RELAY_LIBRARY_MODULES = [
+  "@alcove/relay-protocol/relayRegistrarProof",
+  "@alcove/relay-protocol/rendezvousRoles",
+  "@alcove/relay-protocol/websocketRelayCloseCodes",
+  "@alcove/relay-protocol/websocketRelayProof",
+  "@alcove/untrusted-text/boundedJson",
 ];
 
 /**
- * A `no-restricted-imports` pattern refusing every core module but `modules`.
- * A `regex`, since a `group` cannot re-admit a file under a folder it refuses.
+ * A `no-restricted-imports` pattern refusing every module of every library
+ * package but `modules`. A `regex`, since a `group` cannot re-admit a file
+ * under a folder it refuses. It matches package names; a path into another
+ * workspace is refused by eslint.declared-imports.mjs.
  */
-export const coreModulesBesides = (modules, listName) => ({
-  regex: `^@alcove/core(?!/(?:${modules.join("|")})$)(?:/|$)`,
-  message: `This process listens on the internet, so it imports only the core modules that reach no package: ${modules.join(", ")}. Add another that reaches none to ${listName} in eslint.boundaries.mjs.`,
+export const libraryModulesBesides = (modules, listName) => ({
+  regex: `^(?!(?:${modules.join("|")})$)(?:${libraryPackageNames().join("|")})(?:/|$)`,
+  message: `This process listens on the internet, so it imports only the library modules that reach no third-party package: ${modules.join(", ")}. Add another that reaches none to ${listName} in eslint.boundaries.mjs.`,
 });
 
 // Ban emitting through loglevel's bare root logger (the `logLibrary` default
 // import). Two things hold only for a NAMED logger built through core's
 // getLogger / getLoggerForVerbosity. Its prefixed method is where private-key
 // material is stripped out of string arguments and the `[timestamp] [LEVEL]
-// [context]` prefix is added (packages/core/src/utils/logger.ts). And in source
+// [context]` prefix is added (packages/untrusted-text/src/logger.ts). And in source
 // that runs inside the CLI integration workers, the suite's two leak-detection
 // safety checks -- the console sentinel and the withCapturedLogs capture --
 // observe named loggers only: a named logger binds the sentinel-wrapped console

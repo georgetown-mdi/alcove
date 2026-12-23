@@ -2,7 +2,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 
 import type { DataConnection } from "peerjs";
 import type { FailureCause } from "@alcove/core/failureCause";

@@ -1,7 +1,7 @@
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
 
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";

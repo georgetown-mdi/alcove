@@ -12,9 +12,9 @@ import { CSV_LINE_BYTE_CEILING } from "@alcove/core/file";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
 import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { isCsvDelimiterChoice } from "@alcove/core/csvDelimiter";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { safeParseMetadata } from "@alcove/core/config/metadata";
 import { safeParseStandardization } from "@alcove/core/config/standardizationSchema";
 

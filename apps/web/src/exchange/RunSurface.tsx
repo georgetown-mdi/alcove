@@ -20,7 +20,7 @@ import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/core/config/connection";
 import { describeEntityClusters } from "@alcove/core/entityClusterReport";
 import { describeKexSuite } from "@alcove/core/kex";
 import { formatCount } from "@alcove/core/utils/formatCount";
-import { replaceControlCharactersForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { RESULT_DOWNLOAD_NAME } from "@psi/exchangeLifecycle";
 import { dateTimeLabel } from "@psi/formatting";

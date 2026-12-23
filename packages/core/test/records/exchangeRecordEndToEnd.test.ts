@@ -10,8 +10,8 @@ import { StandardizedDataset } from "../../src/standardization.ts";
 import {
   LinkageTermsUnsatisfiableError,
   UsageError,
-} from "../../src/errors.ts";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type { Algorithm } from "../../src/config/algorithm.ts";
 import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord.ts";

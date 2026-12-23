@@ -281,6 +281,9 @@ jobs:
           # bundles @alcove/core.
           - suite: core
             command: npm run test:unit -w packages/core
+          # The packages core and the apps are built on.
+          - suite: library packages
+            command: npm run test:unit -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/untrusted-text -w packages/relay-protocol
           # Core's slow, exhaustive sweeps, which the unit project leaves out
           # (packages/core/vitest.config.ts): a leg of their own, so neither
           # waits on the other.

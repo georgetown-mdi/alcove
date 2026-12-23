@@ -12,8 +12,8 @@ import type {
 import {
   TransportOperationStalledError,
   UsageError,
-} from "../../src/errors.ts";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
+} from "@alcove/errors/errors";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { capReadsAtMaxBytes } from "../utils/support.ts";
 
 // Direct unit tests of the subsystem with injected fakes: a pass-through budget,

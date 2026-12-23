@@ -1,4 +1,4 @@
-import { relayRegistrarAuthorization } from "@alcove/core/relayRegistrarProof";
+import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,

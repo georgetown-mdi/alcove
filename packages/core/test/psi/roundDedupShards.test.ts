@@ -8,7 +8,7 @@ import {
 import {
   MAX_MAP_SHARD_ENTRIES,
   ShardedMap,
-} from "../../src/internal/psi/shardedMap.ts";
+} from "@alcove/large-collections/shardedMap";
 
 import type { KeyCandidates } from "../../src/fanOutFunctions.ts";
 

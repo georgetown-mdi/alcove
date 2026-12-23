@@ -6,14 +6,14 @@ import {
   CAUSE_DEPTH_ELISION_MARKER,
   joinErrorCauseChain,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-} from "@alcove/core/utils/sanitizeForDisplay";
-import { DirectoryListingBoundsError } from "@alcove/core/errors";
-import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { DirectoryListingBoundsError } from "@alcove/errors/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 
 import {
   EMPTY_CHAIN_LINK,

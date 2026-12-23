@@ -10,7 +10,7 @@ import {
 } from "../src/config/termsUpdate.ts";
 import type { CommittedPayload } from "../src/records/exchangeRecord.ts";
 import { buildReceiptContent } from "../src/records/signedReceipt.ts";
-import { fromBase64Url, toBase64Url } from "../src/utils/crypto.ts";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 
 interface PayloadSide {
   payload: CommittedPayload;
@@ -44,7 +44,10 @@ interface Vectors {
 // change here fails against bytes it did not produce.
 const vectors: Vectors = JSON.parse(
   readFileSync(
-    new URL("./vectors/receipt-terms-derivation-vectors.json", import.meta.url),
+    new URL(
+      "../../testkit/vectors/receipt-terms-derivation-vectors.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 );

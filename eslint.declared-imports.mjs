@@ -37,11 +37,10 @@ function packageName(specifier) {
     .join("/");
 }
 
-function declaredPackages(workspace) {
-  const { dependencies, devDependencies } = JSON.parse(
+function manifest(workspace) {
+  return JSON.parse(
     readFileSync(resolve(repositoryRoot, workspace, "package.json"), "utf8"),
   );
-  return new Set(Object.keys({ ...dependencies, ...devDependencies }));
 }
 
 /** @type {import("eslint").Rule.RuleModule} */
@@ -59,6 +58,11 @@ const rule = {
           aliases: { type: "array", items: { type: "string" } },
           // The other apps these files may import.
           apps: { type: "array", items: { type: "string" } },
+          // Whether these files may use the workspace's devDependencies; true
+          // when left out.
+          devDependencies: { type: "boolean" },
+          // Whether these files may also use the root devDependencies.
+          rootDevDependencies: { type: "boolean" },
         },
         required: ["workspace"],
         additionalProperties: false,
@@ -67,6 +71,8 @@ const rule = {
     messages: {
       undeclared:
         '"{{name}}" is not declared in {{workspace}}/package.json. Declare it there, or import what the workspace already declares.',
+      developmentOnly:
+        '"{{name}}" is only a development dependency of {{workspace}}. Move it to "dependencies" in {{workspace}}/package.json, or do not import it from shipped source.',
       otherApp:
         "{{workspace}} must not import from {{app}}: the apps share code only through packages/. Move the shared code into a package both declare.",
       byPath:
@@ -76,8 +82,23 @@ const rule = {
     },
   },
   create(context) {
-    const { workspace, aliases = [], apps = [] } = context.options[0];
-    const declared = declaredPackages(workspace);
+    const {
+      workspace,
+      aliases = [],
+      apps = [],
+      devDependencies = true,
+      rootDevDependencies = false,
+    } = context.options[0];
+    const own = manifest(workspace);
+    // A workspace imports its own name through its exports map.
+    const declared = new Set([
+      own.name,
+      ...Object.keys({
+        ...own.dependencies,
+        ...(devDependencies ? own.devDependencies : {}),
+        ...(rootDevDependencies ? manifest(".").devDependencies : {}),
+      }),
+    ]);
 
     const checkPath = (node, specifier) => {
       const path = relative(
@@ -87,6 +108,11 @@ const rule = {
         .split(sep)
         .join("/");
       const [tree, name] = path.split("/");
+      if (
+        path.startsWith(`${workspace}/`) &&
+        !path.split("/").includes("node_modules")
+      )
+        return;
       if (tree === "packages" || tree === "node_modules")
         context.report({
           node,
@@ -121,7 +147,10 @@ const rule = {
       if (!declared.has(name))
         context.report({
           node,
-          messageId: "undeclared",
+          messageId:
+            name in (own.devDependencies ?? {})
+              ? "developmentOnly"
+              : "undeclared",
           data: { name, workspace },
         });
     };

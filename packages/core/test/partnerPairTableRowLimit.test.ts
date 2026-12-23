@@ -13,7 +13,7 @@ import {
   ConnectionError,
   statesItsOwnNextStep,
   UsageError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   assertPartnerPairTable,
   MAX_PARTNER_ROWS_OF_ONE_ROW,

@@ -2,7 +2,7 @@ import {
   ConnectionError,
   asConnectionError,
   errorMessage,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
 
@@ -52,7 +52,7 @@ import type {
 import {
   EVENT_LOOP_HOLD_MS,
   EventLoopPacer,
-} from "../../src/internal/utils/eventLoop.ts";
+} from "@alcove/large-collections/eventLoop";
 
 import { expectRejectionKind } from "../utils/expectRejection.ts";
 import { PassthroughConnection } from "../utils/passthroughConnection.ts";

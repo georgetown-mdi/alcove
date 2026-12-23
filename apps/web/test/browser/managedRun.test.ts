@@ -6,7 +6,7 @@ import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   TermsChangeRefusedError,
   exchangeTerms,

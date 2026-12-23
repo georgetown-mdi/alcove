@@ -23,7 +23,7 @@ import { GB, hostDescription } from "./completionRun";
 import { stressMemory } from "./stressMemory";
 
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 import type { WebSocketRelayProcess } from "../signaling/websocketRelayProcess";
 

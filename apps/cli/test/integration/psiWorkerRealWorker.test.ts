@@ -5,7 +5,7 @@ import { Worker } from "node:worker_threads";
 import { afterEach, expect, test } from "vitest";
 import { type PsiEngine } from "@alcove/core/psi/psiEngine";
 import { WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
-import { ProtocolRefusalError } from "@alcove/core/errors";
+import { ProtocolRefusalError } from "@alcove/errors/errors";
 
 import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import { loadCliPsiBackend } from "../../src/psiBackend";

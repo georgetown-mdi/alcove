@@ -21,7 +21,7 @@ import { receivePsiSet } from "../../src/psi/psiSetParts.ts";
 import type { KeyCells, LocalKeyColumn } from "../../src/psi/link.ts";
 
 /**
- * Conformance replay of test/vectors/index-table-vectors.json: the wire
+ * Conformance replay of packages/testkit/vectors/index-table-vectors.json: the wire
  * layout of the single-pass distinct-value index table, part (d) of
  * message 2, in both forms a sender ships -- fixed-width (no fan-out) and
  * ragged (fan-out) (docs/spec/PROTOCOL.md, Linkage strategies and
@@ -87,7 +87,10 @@ interface IndexTableVectors {
 
 const vectors: IndexTableVectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/index-table-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/index-table-vectors.json",
+      import.meta.url,
+    ),
     "utf-8",
   ),
 );

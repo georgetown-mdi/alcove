@@ -12,9 +12,9 @@ import {
 import { turnEntryWrittenIndexes } from "@alcove/core/config/connection";
 import { payloadColumnWrittenIndexes } from "@alcove/core/config/linkageTermsSchema";
 import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { configPlaceholderFields, DEFAULT_CONFIG_PATH } from "../config";

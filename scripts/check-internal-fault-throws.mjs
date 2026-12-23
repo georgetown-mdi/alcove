@@ -16,7 +16,7 @@
 //     unreachable while the types hold.
 //   - `throw new Error(...)` whose message text says "internal error".
 //
-// Either shape throws `InternalConsistencyError` (packages/core/src/errors.ts)
+// Either shape throws `InternalConsistencyError` (packages/errors/src/errors.ts)
 // instead. It reads source with the TypeScript parser rather than a regex, so a
 // throw written in a comment or a string is not a finding and one spelled
 // across several lines is.
@@ -154,7 +154,7 @@ export function checkInternalFaultThrows({
       "an internal-fault guard throws a plain Error, which the CLI exits 69 " +
         "(retry) rather than 70 (report):",
       ...found.map((site) => `  ${site.file}:${site.line} (${site.shape})`),
-      "Throw InternalConsistencyError (@alcove/core/errors) instead.",
+      "Throw InternalConsistencyError (@alcove/errors/errors) instead.",
     ].join("\n"),
   };
 }

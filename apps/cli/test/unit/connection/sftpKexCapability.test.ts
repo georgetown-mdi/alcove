@@ -1,12 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/core/failureCause";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { failureRemedy } from "../../../src/failureRemedy";
 

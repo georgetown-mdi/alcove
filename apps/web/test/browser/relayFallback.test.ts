@@ -52,7 +52,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";
 import type { PeerOptions } from "peerjs";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { WebSocketRelayForRun } from "@psi/transport/runRelayPlan";
 

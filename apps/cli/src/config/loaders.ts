@@ -26,12 +26,12 @@ import {
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
 } from "@alcove/core/csvDelimiter";
-import { InternalConsistencyError } from "@alcove/core/errors";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
-import { rawDecodeErrorDescription } from "@alcove/core/utils/describeDecodeError";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { parseSensitiveYaml, SensitiveYamlParseError } from "../sensitiveFile";
 

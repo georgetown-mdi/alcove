@@ -24,7 +24,7 @@ import {
   PeerAbortError,
   RoundCapacityError,
   isSetTooLargeError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   divergentPartnerCertificate,
@@ -81,7 +81,7 @@ import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { RoundSetLimitError } from "@alcove/core/errors";
+import type { RoundSetLimitError } from "@alcove/errors/errors";
 
 import type {
   ManagedExchangeLastRun,

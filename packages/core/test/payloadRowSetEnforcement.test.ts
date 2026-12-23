@@ -33,7 +33,7 @@ vi.mock("../src/internal/exchange/psiPhase.ts", async (importOriginal) => {
 });
 
 import { runExchange } from "../src/exchange.ts";
-import { ConnectionError } from "../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import { exchangeRecordFromFailure } from "../src/exchange/failureRecords.ts";
 import {
@@ -44,7 +44,7 @@ import {
   reconstructCommittedData,
   verifyExchangeRecord,
 } from "../src/records/recordVerification.ts";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { firstNameAndSentNote, prepared } from "./utils/support.ts";
 
 import type { CSVRow } from "../src/file.ts";

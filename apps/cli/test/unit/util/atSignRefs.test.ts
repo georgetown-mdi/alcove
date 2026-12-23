@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { turnServerEntries } from "@alcove/core/config/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import type {
   ConnectionConfig,
   SFTPConnectionConfig,

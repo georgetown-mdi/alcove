@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 
 import { describe, expect, test } from "vitest";
 
-import { ConnectionError, UsageError } from "../src/errors.ts";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import { MAX_SIGNALING_DISCOVERY_BYTES } from "../src/signalingDiscovery.ts";
 import {
   WEB_APP_ADDRESS_REFUSED,

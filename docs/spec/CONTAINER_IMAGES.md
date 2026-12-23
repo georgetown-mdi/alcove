@@ -87,8 +87,8 @@ lockfile does not pin and land files with an ownership no assertion here reads. 
 build that needs another class extends the test's reviewed list in the same diff.
 
 **What the CLI bundle holds.** `apps/cli/dist/index.js` and the PSI worker
-beside it each inline the code of `@alcove/core` and `@alcove/cli-contract` they
-use, so the image has no separate copy of either package. Every third-party
+beside it each inline the code of the workspace packages they
+use, so the image has no separate copy of one. Every third-party
 package stays external and is loaded from `node_modules`, except one core's
 build inlines into its `dist/`, which both files carry
 ([Inlined dependencies](THIRD_PARTY_CODE.md#inlined-dependencies-and-their-remediation-path)).

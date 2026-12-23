@@ -1,8 +1,8 @@
-import { EXCHANGE_ID_PATTERN } from "@alcove/core/relayRegistrarProof";
-import { RENDEZVOUS_ROLES } from "@alcove/core/rendezvousRoles";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
-import { WebSocketRelayCloseCode } from "@alcove/core/websocketRelayCloseCodes";
-import { parseWebSocketRelayProof } from "@alcove/core/websocketRelayProof";
+import { EXCHANGE_ID_PATTERN } from "@alcove/relay-protocol/relayRegistrarProof";
+import { RENDEZVOUS_ROLES } from "@alcove/relay-protocol/rendezvousRoles";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
+import { parseWebSocketRelayProof } from "@alcove/relay-protocol/websocketRelayProof";
 
 import {
   QUEUED_MESSAGE_OVERHEAD_BYTES,
@@ -10,8 +10,8 @@ import {
   pausedReadAheadBytes,
 } from "@alcove/websocket-service/forwarding";
 
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
-import type { WebSocketRelayProof } from "@alcove/core/websocketRelayProof";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
+import type { WebSocketRelayProof } from "@alcove/relay-protocol/websocketRelayProof";
 
 // The relay's wire: the request path, the frames a party and the relay send
 // each other, the close codes, and the bounds, each stated in

@@ -5,7 +5,10 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, test } from "vitest";
 
-import { librarySourceDirs } from "../../../../scripts/lib/libraryPackages.mjs";
+import {
+  libraryPackageNames,
+  librarySourceDirs,
+} from "../../../../scripts/lib/libraryPackages.mjs";
 
 // The `config` event category is keyed on the `OperatorConfigError` TYPE alone
 // (classifyTerminalError in src/eventStream.ts), and the category's definition
@@ -27,7 +30,7 @@ import { librarySourceDirs } from "../../../../scripts/lib/libraryPackages.mjs";
 // - A class is identified by its DECLARATION -- file plus name, never the name
 //   alone -- and a name written in an `extends` clause or a `new` is resolved
 //   against what its file can see: that file's own declarations first, then its
-//   imports, following a relative specifier, `@alcove/core/*`, or the web app's
+//   imports, following a relative specifier, a library package's module, or the web app's
 //   `@*` path mapping to the imported file and on through its `export *` and
 //   `export { ... } from` re-exports. A name that lands on more than one
 //   declaration fails the scan naming both rather than picking one.
@@ -87,13 +90,13 @@ interface DeclarationRef {
 const refKey = (ref: DeclarationRef): string => `${ref.file} :: ${ref.name}`;
 
 const ROOT_MEMBER: DeclarationRef = {
-  file: "packages/core/src/errors.ts",
+  file: "packages/errors/src/errors.ts",
   name: "OperatorConfigError",
 };
 
-const CORE_PACKAGE = "@alcove/core/";
-
-const CORE_TREE = "packages/core/src";
+const LIBRARY_TREES = new Map(
+  libraryPackageNames().map((name, i) => [name, librarySourceDirs()[i]]),
+);
 
 const WEB_TREE = "apps/web/src";
 
@@ -673,12 +676,10 @@ function resolveSpecifier(
   specifier: string,
   sources: ReadonlyMap<string, ts.SourceFile>,
 ): string | undefined {
-  // Core's `exports` maps each subpath onto the source file of that name.
-  if (specifier.startsWith(CORE_PACKAGE))
-    return sourceAt(
-      posix.join(CORE_TREE, specifier.slice(CORE_PACKAGE.length)),
-      sources,
-    );
+  // A library's `exports` maps each subpath onto the source file of that name.
+  const [, name, subpath] = /^(@[^/]+\/[^/]+)\/(.+)$/.exec(specifier) ?? [];
+  const library = name && LIBRARY_TREES.get(name);
+  if (library) return sourceAt(posix.join(library, subpath), sources);
   if (specifier.startsWith("."))
     return sourceAt(posix.join(posix.dirname(fromFile), specifier), sources);
   // The web app's tsconfig maps `@*` onto `./src/*` and falls through to
@@ -882,7 +883,7 @@ function isShadowed(node: ts.Node, name: string): boolean {
  * The `messageWithOperatorText` template a local `const` in an enclosing scope
  * binds `name` to, for a site that composes its message through the mark and
  * hands the Error the message's `.text`
- * (packages/core/src/utils/operatorSuppliedText.ts). Undefined for every other
+ * (packages/untrusted-text/src/operatorSuppliedText.ts). Undefined for every other
  * binding, which leaves the read opaque and so a recorded interpolation.
  */
 function composedMessageTemplate(
@@ -1101,8 +1102,8 @@ test("the config event category's members are the recorded ones", () => {
   // A new subclass is a second way the site list can grow: it inherits the
   // category through the instanceof check without naming the base type anywhere.
   expect([...MEMBERS].sort()).toStrictEqual([
-    "packages/core/src/errors.ts :: OperatorConfigError",
-    "packages/core/src/errors.ts :: StandardizationTermsError",
+    "packages/errors/src/errors.ts :: OperatorConfigError",
+    "packages/errors/src/errors.ts :: StandardizationTermsError",
   ]);
 });
 

@@ -5,7 +5,7 @@ import {
   deriveRelayKey,
   mintRunRelayCredential,
 } from "@alcove/core/relayCredential";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 

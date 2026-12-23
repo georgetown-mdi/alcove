@@ -10,7 +10,7 @@ import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
 // eslint.config.mjs: a CLI message naming the operator's own path composes it
 // through the mark, so the display sink shows the path as they typed it rather
 // than escaping every separator into one they cannot copy back into a command
-// (packages/core/src/utils/operatorSuppliedText.ts).
+// (packages/untrusted-text/src/operatorSuppliedText.ts).
 //
 // The ban is a set of esquery selectors, and a selector that stops matching
 // fails silently -- it keeps reporting zero problems, which reads exactly like

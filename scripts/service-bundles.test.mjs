@@ -7,8 +7,8 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import {
-  BROKER_CORE_MODULES,
-  RELAY_CORE_MODULES,
+  BROKER_LIBRARY_MODULES,
+  RELAY_LIBRARY_MODULES,
 } from "../eslint.boundaries.mjs";
 import { PACKAGE_LIST_PREFIX } from "./lib/bundleNotices.mjs";
 import { serviceBundle } from "./lib/serviceBundle.mjs";
@@ -103,18 +103,18 @@ describe("a service's file", { timeout: 60_000 }, () => {
   );
 
   // websocket-service runs in the relays too, under the broker's list.
-  const RELAY_REACH = [...RELAY_CORE_MODULES, ...BROKER_CORE_MODULES];
+  const RELAY_REACH = [...RELAY_LIBRARY_MODULES, ...BROKER_LIBRARY_MODULES];
   it.each([
-    [BROKER, BROKER_CORE_MODULES],
+    [BROKER, BROKER_LIBRARY_MODULES],
     [WEBSOCKET_RELAY, RELAY_REACH],
     [SFTP_RELAY, RELAY_REACH],
   ])(
-    "in %s may use every core module its lint rule admits without holding a package",
+    "in %s may use every library module its lint rule admits without holding a package",
     async (workspace, modules) => {
       const code = await buildAsService(
         workspace,
         modules
-          .map((name, i) => `export * as m${i} from "${coreModule(name)}";`)
+          .map((name, i) => `export * as m${i} from "${name}";`)
           .join("\n"),
       );
       expect(
@@ -140,50 +140,66 @@ describe("a service's file", { timeout: 60_000 }, () => {
   });
 });
 
-describe("the eslint ban on core's other modules", { timeout: 60_000 }, () => {
-  const eslint = new ESLint({
-    cwd: repoRoot,
-    overrideConfigFile: join(repoRoot, "eslint.config.mjs"),
-  });
+describe(
+  "the eslint ban on the libraries' other modules",
+  { timeout: 60_000 },
+  () => {
+    const eslint = new ESLint({
+      cwd: repoRoot,
+      overrideConfigFile: join(repoRoot, "eslint.config.mjs"),
+    });
 
-  /** The messages of the import ban for a service source importing `entry`. */
-  async function restrictedImports(workspace, entry) {
-    const [result] = await eslint.lintText(
-      `import { parseBoundedJson } from "${entry}";\nexport const parse = parseBoundedJson;\n`,
-      { filePath: join(repoRoot, workspace, "src/reachFixture.ts") },
+    /** The messages of the import ban for a service source importing `entry`. */
+    async function restrictedImports(workspace, entry) {
+      const [result] = await eslint.lintText(
+        `import { parseBoundedJson } from "${entry}";\nexport const parse = parseBoundedJson;\n`,
+        { filePath: join(repoRoot, workspace, "src/reachFixture.ts") },
+      );
+      return result.messages
+        .filter(({ ruleId }) => ruleId === "no-restricted-imports")
+        .map(({ message }) => message);
+    }
+
+    it.each([
+      [BROKER, "@alcove/core", "BROKER_LIBRARY_MODULES"],
+      [BROKER, "@alcove/errors/errors", "BROKER_LIBRARY_MODULES"],
+      [BROKER, REACHES_ZOD, "BROKER_LIBRARY_MODULES"],
+      [
+        BROKER,
+        "@alcove/untrusted-text/boundedJsonBody",
+        "BROKER_LIBRARY_MODULES",
+      ],
+      [
+        BROKER,
+        "@alcove/relay-protocol/websocketRelayProof",
+        "BROKER_LIBRARY_MODULES",
+      ],
+      [WEBSOCKET_RELAY, "@alcove/core", "RELAY_LIBRARY_MODULES"],
+      [WEBSOCKET_RELAY, REACHES_ZOD, "RELAY_LIBRARY_MODULES"],
+      [
+        WEBSOCKET_RELAY,
+        "@alcove/untrusted-text/sanitizeForDisplay",
+        "RELAY_LIBRARY_MODULES",
+      ],
+      [SFTP_RELAY, REACHES_ZOD, "RELAY_LIBRARY_MODULES"],
+    ])(
+      "refuses in %s an import of %s, naming %s",
+      async (workspace, ...ids) => {
+        const [entry, list] = ids;
+        const messages = await restrictedImports(workspace, entry);
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toContain(list);
+      },
     );
-    return result.messages
-      .filter(({ ruleId }) => ruleId === "no-restricted-imports")
-      .map(({ message }) => message);
-  }
 
-  it.each([
-    [BROKER, "@alcove/core", "BROKER_CORE_MODULES"],
-    [BROKER, REACHES_ZOD, "BROKER_CORE_MODULES"],
-    [BROKER, coreModule("utils/boundedJsonBody"), "BROKER_CORE_MODULES"],
-    [BROKER, coreModule("websocketRelayProof"), "BROKER_CORE_MODULES"],
-    [WEBSOCKET_RELAY, "@alcove/core", "RELAY_CORE_MODULES"],
-    [WEBSOCKET_RELAY, REACHES_ZOD, "RELAY_CORE_MODULES"],
-    [
-      WEBSOCKET_RELAY,
-      coreModule("utils/sanitizeForDisplay"),
-      "RELAY_CORE_MODULES",
-    ],
-    [SFTP_RELAY, REACHES_ZOD, "RELAY_CORE_MODULES"],
-  ])("refuses in %s an import of %s, naming %s", async (workspace, ...ids) => {
-    const [entry, list] = ids;
-    const messages = await restrictedImports(workspace, entry);
-    expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain(list);
-  });
-
-  it.each([
-    [BROKER, BROKER_CORE_MODULES],
-    ["packages/websocket-service", BROKER_CORE_MODULES],
-    [WEBSOCKET_RELAY, RELAY_CORE_MODULES],
-    [SFTP_RELAY, RELAY_CORE_MODULES],
-  ])("admits in %s an import of each of %s", async (workspace, modules) => {
-    for (const name of modules)
-      expect(await restrictedImports(workspace, coreModule(name))).toEqual([]);
-  });
-});
+    it.each([
+      [BROKER, BROKER_LIBRARY_MODULES],
+      ["packages/websocket-service", BROKER_LIBRARY_MODULES],
+      [WEBSOCKET_RELAY, RELAY_LIBRARY_MODULES],
+      [SFTP_RELAY, RELAY_LIBRARY_MODULES],
+    ])("admits in %s an import of each of %s", async (workspace, modules) => {
+      for (const name of modules)
+        expect(await restrictedImports(workspace, name)).toEqual([]);
+    });
+  },
+);

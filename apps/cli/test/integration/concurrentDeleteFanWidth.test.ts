@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { expect } from "vitest";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { MAX_DIRECTORY_ENTRIES } from "../../src/connection/listingGuard";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";

@@ -25,9 +25,9 @@ import {
 import {
   sanitizeErrorForDisplay,
   sanitizeErrorForDisplayWithStep,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,

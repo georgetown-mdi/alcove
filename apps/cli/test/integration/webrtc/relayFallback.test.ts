@@ -10,7 +10,7 @@ import {
   deriveRelayKey,
 } from "@alcove/core/relayCredential";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
-import { setDiagnosticSink, setLogLevel } from "@alcove/core/utils/logger";
+import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 
 import { openWebRtcWithRelayFallback } from "../../../src/connection/webrtc/relayFallback";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";
@@ -23,7 +23,7 @@ import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RTCIceServer } from "werift";
 
 /**

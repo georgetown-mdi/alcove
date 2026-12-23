@@ -1,4 +1,4 @@
-import { ConnectionError, PeerAbortError } from "@alcove/core/errors";
+import { ConnectionError, PeerAbortError } from "@alcove/errors/errors";
 import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,

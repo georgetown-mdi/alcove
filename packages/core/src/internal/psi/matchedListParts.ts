@@ -16,7 +16,7 @@ import {
   ConnectionError,
   UsageError,
   chainDetailCauses,
-} from "../../errors.ts";
+} from "@alcove/errors/errors";
 import { failureCauseSentence, markFailureCause } from "../../failureCause.ts";
 import {
   PSI_SET_REFUSED_ABORT_REASON,

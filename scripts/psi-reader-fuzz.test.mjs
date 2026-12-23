@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { PartnerProtocolRefusalError } from "../packages/core/src/errors.ts";
+import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
 import { Finding, settle } from "../packages/core/test/fuzz/harness.ts";
 
 const RUNNER = resolve(

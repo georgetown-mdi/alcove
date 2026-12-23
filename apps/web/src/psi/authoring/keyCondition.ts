@@ -6,7 +6,7 @@
  */
 
 import { admitsMissingFieldConditionType } from "@alcove/core/linkageKeyCondition";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { MATCHING_METHOD_LABEL, MATCHING_METHOD_LABELS } from "../formatting";
 

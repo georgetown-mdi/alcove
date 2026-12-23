@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, test } from "vitest";
 
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import {
   joinPayloadParts,
   toCommittedPayload,
@@ -32,7 +32,11 @@ import {
   canonicalBytesPastStringCap,
   canonicalHmacSha256,
 } from "../../src/internal/utils/canonicalHmac.ts";
-import { hkdfDerive, hmacSha256, toBase64Url } from "../../src/utils/crypto.ts";
+import {
+  hkdfDerive,
+  hmacSha256,
+  toBase64Url,
+} from "@alcove/crypto-primitives/crypto";
 
 // The chunked encoder and the HMAC over it are held to the one-shot encoding:
 // every chunk sequence and the buffer built from it must equal the bytes
@@ -45,9 +49,12 @@ type Vector =
   | { name: string; value: unknown; refuses: true };
 
 const { vectors } = JSON.parse(
-  readFileSync(new URL("../vectors/canonical-vectors.json", import.meta.url), {
-    encoding: "utf8",
-  }),
+  readFileSync(
+    new URL("../../../testkit/vectors/canonical-vectors.json", import.meta.url),
+    {
+      encoding: "utf8",
+    },
+  ),
 ) as { vectors: Vector[] };
 
 const CHUNK_CODE_UNITS = 1 << 16;

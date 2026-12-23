@@ -18,7 +18,7 @@ import {
   type PreparedExchange,
 } from "../src/exchange.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import { UsageError } from "../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import type {
   LinkageKey,
   LinkageStrategy,

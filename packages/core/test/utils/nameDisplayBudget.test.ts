@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema.ts";
-import { DEFAULT_MAX_DISPLAY_LENGTH } from "../../src/utils/sanitizeForDisplay.ts";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 test("a name that fits the wire ceiling renders whole in the display budget", () => {
   // Two distinct names sharing a stem render as the same cut string once they run

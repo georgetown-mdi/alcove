@@ -6,8 +6,8 @@ import {
 } from "./linkageTermsSchema.ts";
 import type { LinkageTerms } from "./linkageTermsSchema.ts";
 import { camelizeKeys } from "../utils/camelizeKeys.ts";
-import { redactAndFitUnescaped } from "../utils/sanitizeErrorForDisplay.ts";
-import { DEFAULT_MAX_DISPLAY_LENGTH } from "../utils/sanitizeForDisplay.ts";
+import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { SHARED_SECRET_REGEX, relayLocatorSchema } from "./connection.ts";
 import type { RelayLocator } from "./connection.ts";
 import { FINGERPRINT_REGEX } from "./signing.ts";
@@ -20,9 +20,9 @@ import {
   type FileSyncDirectories,
 } from "../internal/config/fileSyncDirectories.ts";
 import { DialPortSchema } from "../internal/config/dialPort.ts";
-import { parseBoundedJson } from "../utils/boundedJson.ts";
-import { fromBase64Url, toBase64Url } from "../utils/crypto.ts";
-import { UsageError } from "../errors.ts";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
+import { UsageError } from "@alcove/errors/errors";
 import { sftpRelayUrlSchema } from "./sftpRelayUrl.ts";
 import {
   declaredFormatVersion,

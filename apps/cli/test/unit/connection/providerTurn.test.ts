@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 
 import { generateSharedSecret } from "@alcove/core/config/connection";
-import { ConnectionError, UsageError } from "@alcove/core/errors";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/core/failureCause";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   TurnProviderEntry,
   WebRTCConnectionConfig,

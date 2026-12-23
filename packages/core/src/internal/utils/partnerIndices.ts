@@ -15,7 +15,7 @@ import {
   ConnectionError,
   UsageError,
   markStatesItsOwnNextStep,
-} from "../../errors.ts";
+} from "@alcove/errors/errors";
 import { formatCount } from "../../utils/formatCount.ts";
 
 /**

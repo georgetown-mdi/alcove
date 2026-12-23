@@ -1,8 +1,8 @@
-import { BIDI_CONTROL_PATTERN } from "@alcove/core/utils/nameControls";
+import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/core/config/linkageTermsSchema";
 import { disclosedColumnNames } from "@alcove/core/config/metadata";
 import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
-import { holdsPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 
 import { commitAcceptance } from "@psi/acceptConsent";

@@ -11,7 +11,11 @@ import {
   abortMarkerName,
   isExpectedAbortName,
 } from "../src/internal/connection/abortMarker.ts";
-import { toBase64Url, fromBase64Url, bytesEqual } from "../src/utils/crypto.ts";
+import {
+  toBase64Url,
+  fromBase64Url,
+  bytesEqual,
+} from "@alcove/crypto-primitives/crypto";
 
 const sessionKeyA = new Uint8Array(32).fill(0xa1);
 const sessionKeyB = new Uint8Array(32).fill(0xb2);

@@ -4,7 +4,7 @@
 // paths read through, so every inbound path applies one set of bounds in one
 // set of words.
 
-import { ConnectionError, asConnectionError } from "@alcove/core/errors";
+import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
 import { binaryByteLength } from "@alcove/core/connection/binaryValue";

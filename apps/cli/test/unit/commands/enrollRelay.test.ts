@@ -7,7 +7,7 @@ import YAML from "yaml";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { REMOVED_CREDENTIAL_TEXT } from "@alcove/core/relayRegistrarClient";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { enrollRelay, readFirstLine } from "../../../src/commands/enrollRelay";
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";

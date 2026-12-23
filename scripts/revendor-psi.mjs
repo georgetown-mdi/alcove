@@ -63,7 +63,7 @@ export const REFERENCE_FILES = [
   "apps/cli/package.json",
   "apps/web/package.json",
   "packages/core/package.json",
-  "packages/core/test/vectors/psi-prebuild-manifest.json",
+  "packages/testkit/vectors/psi-prebuild-manifest.json",
 ];
 
 const tarballName = (version) => `openmined-psi.js-${version}.tgz`;

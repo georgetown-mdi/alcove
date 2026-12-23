@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import { fromEventConnection } from "../../src/connection/messageConnection.ts";
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessage,

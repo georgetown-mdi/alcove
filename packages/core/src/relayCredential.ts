@@ -4,7 +4,7 @@ import {
   hkdfDerive,
   hmacSha1,
   toHex,
-} from "./utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import {
   SHARED_SECRET_REGEX,
   turnServerEntries,
@@ -12,7 +12,7 @@ import {
   webSocketRelayUrlIsAllowed,
 } from "./config/connection.ts";
 import type { WebRTCConnectionConfig } from "./config/connection.ts";
-import { InternalConsistencyError } from "./errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 
 /**
  * HKDF info label for the per-exchange relay key. A single fixed label in the

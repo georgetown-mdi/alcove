@@ -7,7 +7,7 @@ import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
   ShardStalledError,
-} from "../errors.ts";
+} from "@alcove/errors/errors";
 import {
   InProcessPsiEngine,
   type InProcessPsiEngineOptions,
@@ -17,7 +17,7 @@ import {
   type PsiProcessedElementsReporter,
 } from "./psiEngine.ts";
 import type { PSIParticipant } from "./participant.ts";
-import type { OlderVersionSide } from "../errors.ts";
+import type { OlderVersionSide } from "@alcove/errors/errors";
 
 // The runtime-agnostic PSI worker boundary. It moves the
 // blocking elliptic-curve masking off the thread that owns the network transport

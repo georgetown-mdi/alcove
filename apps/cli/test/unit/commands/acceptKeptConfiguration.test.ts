@@ -11,7 +11,7 @@ import {
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
 } from "@alcove/core/consent/consentFacts";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { ESC, RLO } from "@alcove/core/testing/consent/displayEscapingFixtures";

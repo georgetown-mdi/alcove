@@ -4,10 +4,10 @@ import type {
 } from "@alcove/core/config/connection";
 import { isTurnProviderEntry } from "@alcove/core/config/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
-import { UsageError } from "@alcove/core/errors";
-import { getLogger } from "@alcove/core/utils/logger";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { UsageError } from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { decodeUrlComponent } from "@alcove/core/utils/urlComponents";
 
 /**

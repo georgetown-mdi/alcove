@@ -21,6 +21,7 @@
     "@alcove/cli-contract": "file:../../packages/cli-contract",
     "@alcove/core": "file:../../packages/core",
     "@alcove/printed-run-commands": "file:../../packages/printed-run-commands",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "zod": "^4.6.7"
   }
 }

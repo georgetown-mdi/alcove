@@ -24,17 +24,17 @@ import {
   clipToRenderedCost,
   renderedDisplayCost,
   DEFAULT_MAX_DISPLAY_LENGTH,
-} from "../utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   keepFirstPartyLineBreaks,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   parseBoundedJson,
   JsonStructureBoundError,
-} from "../utils/boundedJson.ts";
-import type { getLoggerForVerbosity } from "../utils/logger.ts";
+} from "@alcove/untrusted-text/boundedJson";
+import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import type { HandshakeRole } from "./handshakeRole.ts";
 import {
   UsageError,
@@ -46,7 +46,7 @@ import {
   markPeerWaitTimeout,
   markStatesItsOwnNextStep,
   errorMessage,
-} from "../errors.ts";
+} from "@alcove/errors/errors";
 import {
   failureCauseError,
   failureCauseSentence,

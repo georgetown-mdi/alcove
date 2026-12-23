@@ -11,12 +11,12 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   replaceControlCharactersForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   errorWithPartnerCauseLinks,
   partnerOriginText,
-} from "@alcove/core/utils/partnerOriginText";
-import { joinErrorCauseChain } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/partnerOriginText";
+import { joinErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   FailureAlert,

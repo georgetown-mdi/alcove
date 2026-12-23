@@ -10,7 +10,7 @@ import {
   hostileVariants,
 } from "../../src/testing/consent/displayEscapingFixtures.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
-import { sanitizeForDisplay } from "../../src/utils/sanitizeForDisplay.ts";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { declaredPositions } from "../utils/declaredPositions.ts";
 
 import type {

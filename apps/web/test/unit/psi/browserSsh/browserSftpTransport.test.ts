@@ -8,7 +8,7 @@ import {
   InternalConsistencyError,
   TransportOperationStalledError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   MAX_DIRECTORY_ENTRIES,
   MAX_LISTING_READDIR_BATCHES,

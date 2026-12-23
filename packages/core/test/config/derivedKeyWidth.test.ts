@@ -28,7 +28,7 @@ import {
 } from "../../src/standardization.ts";
 import { prepareForExchange, runExchange } from "../../src/exchange.ts";
 import type { ResolvedRunShape } from "../../src/pairTableProjection.ts";
-import { UsageError } from "../../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
 import { recordingConnection } from "../utils/recordingConnection.ts";

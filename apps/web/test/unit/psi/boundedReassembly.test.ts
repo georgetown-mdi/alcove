@@ -2,7 +2,10 @@ import { describe, expect, test, vi } from "vitest";
 
 import { Peer } from "peerjs";
 
-import { ConnectionError, InternalConsistencyError } from "@alcove/core/errors";
+import {
+  ConnectionError,
+  InternalConsistencyError,
+} from "@alcove/errors/errors";
 import {
   PeerJsFrameEncoder,
   chunkPacked,

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import type { ConnectionConfig } from "@alcove/core/config/connection";
 
 import {

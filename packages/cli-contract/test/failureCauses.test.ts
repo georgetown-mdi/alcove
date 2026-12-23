@@ -6,8 +6,8 @@ import {
   failureCauseFromUntrusted,
   FAILURE_CAUSE_KINDS,
 } from "@alcove/core/failureCause";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FailureCause } from "@alcove/core/failureCause";
 
 import {

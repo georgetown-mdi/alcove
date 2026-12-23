@@ -4,7 +4,7 @@ import path from "node:path";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 

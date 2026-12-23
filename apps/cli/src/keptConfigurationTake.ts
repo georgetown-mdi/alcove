@@ -17,7 +17,7 @@ import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
 import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/core/failureClass";
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
 import {
@@ -28,7 +28,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
   ConnectionConfig,
   RelayLocator,

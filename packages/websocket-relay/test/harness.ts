@@ -3,7 +3,7 @@ import { duplexPair } from "node:stream";
 
 import WebSocket from "ws";
 
-import { buildWebSocketRelayProof } from "@alcove/core/websocketRelayProof";
+import { buildWebSocketRelayProof } from "@alcove/relay-protocol/websocketRelayProof";
 
 import { RELAY_PATH } from "../src/protocol.ts";
 import {
@@ -11,7 +11,7 @@ import {
   createWebSocketRelayServer,
 } from "../src/relay.ts";
 
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { Server } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import type { Duplex } from "node:stream";

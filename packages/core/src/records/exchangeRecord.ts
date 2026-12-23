@@ -13,7 +13,7 @@ import {
   randomBytes,
   sha256,
   toBase64Url,
-} from "../utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import { AlgorithmSchema } from "../config/algorithm.ts";
 import {
   linkageKeyFieldNames,
@@ -22,10 +22,10 @@ import {
   MAX_PAYLOAD_ENTRIES,
   MAX_TEXT_LENGTH,
 } from "../config/linkageTermsSchema.ts";
-import { chainDetailCauses } from "../errors.ts";
+import { chainDetailCauses } from "@alcove/errors/errors";
 import { termsResolvingPayloadReceive } from "../config/recurringTerms.ts";
 import { boundedArray } from "../internal/utils/boundedArray.ts";
-import { redactPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   LINKAGE_CARDINALITIES,
   resolvedMatchingFromTerms,
@@ -118,7 +118,7 @@ const AGREED_TERMS_DOMAIN = "alcove-agreed-terms/v3";
 
 // computeCommitment, verifyCommitmentOpening and computeTermsHash stay
 // exported: an independent implementation reproducing a record
-// (test/vectors/exchange-record-vectors.json) recomputes them directly.
+// (packages/testkit/vectors/exchange-record-vectors.json) recomputes them directly.
 
 /**
  * The commitment to `data` of the given kind under `salt`. `data` is in the

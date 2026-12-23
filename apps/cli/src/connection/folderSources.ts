@@ -3,7 +3,7 @@ import {
   annotate,
   annotationKey,
   annotationOf,
-} from "@alcove/core/failureAnnotation";
+} from "@alcove/errors/failureAnnotation";
 
 /**
  * What named each shared folder a run opens -- a configuration setting, a

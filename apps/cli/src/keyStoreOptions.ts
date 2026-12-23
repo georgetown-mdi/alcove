@@ -9,13 +9,13 @@ import {
   safeParseKeyStoreConfig,
   type KeyStoreConfig,
 } from "@alcove/core/config/keyStore";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { referencesNameOneFile } from "./config/configFilePaths";
 import type { KeyStore } from "./keyStore";

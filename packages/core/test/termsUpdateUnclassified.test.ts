@@ -10,9 +10,9 @@ import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 
 const failure = vi.hoisted(() => ({ next: undefined as Error | undefined }));
 
-vi.mock("../src/utils/boundedJson.ts", async (importOriginal) => {
+vi.mock("@alcove/untrusted-text/boundedJson", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../src/utils/boundedJson.ts")>();
+    await importOriginal<typeof import("@alcove/untrusted-text/boundedJson")>();
   return {
     ...actual,
     parseBoundedJson: (input: Uint8Array | string): unknown => {

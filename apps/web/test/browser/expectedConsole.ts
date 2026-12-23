@@ -2,7 +2,7 @@ import { expect, onTestFinished, vi } from "vitest";
 import {
   getDiagnosticSink,
   setDiagnosticSink,
-} from "@alcove/core/utils/logger";
+} from "@alcove/untrusted-text/logger";
 
 /** The console levels a failure path logs at: `console.error` for a caught
  * run or exchange failure, `warn` for a logger's warning line. */

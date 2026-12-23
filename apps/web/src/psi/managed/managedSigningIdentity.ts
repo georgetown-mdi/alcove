@@ -6,7 +6,7 @@
  * for its certificate before handing it out (`../signingIdentityStore.ts`).
  */
 
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { getSigningIdentity } from "../signingIdentityStore";
 

@@ -14,7 +14,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Argv } from "yargs";
 import YAML from "yaml";
 
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   MAX_AGREED_TERMS_FILE_BYTES,
   serializeAgreedTerms,
@@ -46,7 +46,7 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   firstPartyNote,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";

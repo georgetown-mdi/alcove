@@ -90,8 +90,8 @@ Engagement is necessary but not sufficient: a provider only covers operations th
 | Operation | Implementation today | Inside an OpenSSL provider boundary? |
 |---|---|---|
 | AEAD AES-256-GCM, 12-byte IV (`connection/encryptedMessageConnection.ts`) | WebCrypto `crypto.subtle` | Yes -- measured engaged |
-| HKDF-SHA-256, HMAC-SHA-256, SHA-256 (`utils/crypto.ts`, `auth.ts`, `kex.ts`, `signedReceipt.ts`) | WebCrypto `crypto.subtle` | Yes -- measured available under a fips-only configuration |
-| `getRandomValues` (`utils/crypto.ts`) | WebCrypto | Yes |
+| HKDF-SHA-256, HMAC-SHA-256, SHA-256 (`packages/crypto-primitives/src/crypto.ts`, `auth.ts`, `kex.ts`, `signedReceipt.ts`) | WebCrypto `crypto.subtle` | Yes -- measured available under a fips-only configuration |
+| `getRandomValues` (`packages/crypto-primitives/src/crypto.ts`) | WebCrypto | Yes |
 | P-256 ECDH key agreement (`kex.ts`) | WebCrypto `crypto.subtle` | Yes -- `ECDH` is listed under a fips-only configuration on every measured build, and the P-256 `deriveBits` call is a gating leg of the variant image's engagement probe |
 | ECDSA P-256 with SHA-256 keygen/sign/verify (`signingKeys.ts`, `signingIdentity.ts`, `signedReceipt.ts`) | WebCrypto `crypto.subtle` | Yes -- `ECDSA` is listed under a fips-only configuration on every measured build; no leg of the variant image's engagement probe covers it, so nothing here is a measured dispatch |
 | ML-KEM-1024 encapsulation, the key-exchange suite 4 half (`kex.ts`) | WebCrypto `crypto.subtle`, offered only where the runtime passes the detection | **Outside the 5438 module** -- its module refuses ML-KEM, so the `-fips` image offers suite 3 alone ([key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#suite-4-and-the-fips-variant)) |

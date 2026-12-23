@@ -6,14 +6,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { inferMetadata } from "@alcove/core/config/metadata";
 import { prepareForExchange } from "@alcove/core/exchange";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type {
   PayloadReceiveFillAnswer,
   PreparedExchange,
 } from "@alcove/core/exchange";
 import type { TermsChange } from "@alcove/core/protocolSetup";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<

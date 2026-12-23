@@ -5,7 +5,7 @@ import {
   ConnectionError,
   DeliveryUnconfirmedError,
   asConnectionError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,

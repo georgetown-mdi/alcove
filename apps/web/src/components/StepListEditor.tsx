@@ -33,7 +33,7 @@ import {
   descriptorFor,
   validateParamValue,
 } from "@alcove/core/standardizationStepParams";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   EXPERT_FUNCTION_GROUPS_FAN_OUT_ONLY,

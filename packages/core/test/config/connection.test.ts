@@ -2,7 +2,7 @@ import { z } from "zod";
 import { expect, test } from "vitest";
 
 import { MAX_TIMER_MS } from "../../src/utils/promise.ts";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 
 import {
   MAX_PEER_ID_BYTES,

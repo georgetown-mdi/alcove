@@ -7,21 +7,21 @@ import {
   asConnectionError,
   chainDetailCauses,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import {
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   buildWebSocketRelayProof,
-} from "@alcove/core/websocketRelayProof";
+} from "@alcove/relay-protocol/websocketRelayProof";
 import {
   WebSocketRelayCloseCode,
   webSocketRelayCloseName,
   webSocketRelayRedialsOn,
-} from "@alcove/core/websocketRelayCloseCodes";
+} from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 import { inactivityTimeoutGuidance } from "../timeoutGuidance";
 import { framedTransport, sendCutError } from "./framedTransport";
@@ -44,7 +44,7 @@ import type {
   FailureCause,
   FailureCauseOfKind,
 } from "@alcove/core/failureCause";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
  * The CLI's transport over the WebSocket relay (docs/spec/WEBSOCKET_RELAY.md,

@@ -9,9 +9,9 @@ import {
   encodeInvitation,
   MAX_RAW_INVITATION_LENGTH,
 } from "@alcove/core/config/invitation";
-import { UsageError } from "@alcove/core/errors";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+import { UsageError } from "@alcove/errors/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   ConnectionEndpoint,
   InvitationToken,

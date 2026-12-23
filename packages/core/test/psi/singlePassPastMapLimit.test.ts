@@ -19,11 +19,11 @@ import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
 } from "../../src/connection/webrtcOutboundBound.ts";
-import { MAX_MAP_SHARD_ENTRIES } from "../../src/internal/psi/shardedMap.ts";
+import { MAX_MAP_SHARD_ENTRIES } from "@alcove/large-collections/shardedMap";
 import {
   InternalConsistencyError,
   RoundSetLimitError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { mulberry32 } from "../utils/mulberry32.ts";
 
 // The single-pass structures past the 2^24 entries one V8 Map holds, and the

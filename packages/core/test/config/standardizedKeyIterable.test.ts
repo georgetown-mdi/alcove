@@ -9,7 +9,7 @@ import {
 } from "../../src/standardization.ts";
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import type { ColumnMetadata } from "../../src/config/metadata.ts";
-import { getLogger } from "../../src/utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { withUnlistedFanOutFunctions } from "../utils/unlistedFanOut.ts";
 
 // Pre-cleaned rows (SSNs without dashes, DOBs in YYYYMMDD).

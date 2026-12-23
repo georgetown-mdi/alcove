@@ -18,7 +18,7 @@ import { applyStandaloneUpgradeBounds } from "@alcove/websocket-service/standalo
 
 import type { StandaloneOptions } from "./standaloneOptions.ts";
 
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { AddressInfo } from "node:net";
 
 /**
@@ -60,11 +60,12 @@ import type { AddressInfo } from "node:net";
 const READY_PREFIX = "alcove-broker";
 
 /** What marks this process's lines for an operator reading a stream several
- * processes write to. The same context `@alcove/core`'s prefixed loggers give
- * the broker's diagnostics in the web app, so one line shape serves both
- * embeddings -- an equality apps/cli/test/integration/webrtc/broker.test.ts
- * holds by reading a diagnostic off this runner's stderr and comparing its
- * prefix with what core's prefixer writes for the same instant. */
+ * processes write to. The same context `@alcove/untrusted-text`'s prefixed
+ * loggers give the broker's diagnostics in the web app, so one line shape
+ * serves both embeddings -- an equality
+ * apps/cli/test/integration/webrtc/broker.test.ts holds by reading a
+ * diagnostic off this runner's stderr and comparing its prefix with what
+ * that package's prefixer writes for the same instant. */
 const DIAGNOSTIC_CONTEXT = "peerjs-broker";
 
 /** This runner's diagnostic sink, wired below with no flag in front of it: a

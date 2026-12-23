@@ -5,7 +5,7 @@ import {
   OPTIONAL_CONNECTION_MEMBERS,
   parseOrProtocolError,
 } from "./connection/messageConnection.ts";
-import { PeerAbortError } from "./errors.ts";
+import { PeerAbortError } from "@alcove/errors/errors";
 import { failureCauseSentence, markFailureCause } from "./failureCause.ts";
 
 import type {

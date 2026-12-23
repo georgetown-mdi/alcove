@@ -3,7 +3,7 @@ import {
   toFrameBytes,
 } from "@alcove/core/connection/peerjsWire";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
-import { ConnectionError, asConnectionError } from "@alcove/core/errors";
+import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 
 import type { QueuedMessageConnection } from "@alcove/core/connection/messageConnection";
 

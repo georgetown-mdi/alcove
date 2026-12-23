@@ -11,7 +11,7 @@ import {
   rotatedKeyExpires,
   serializeKeyFile,
 } from "@alcove/core/config/keyFile";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   deriveHistoryVerifier,
   isHistoryVerifierOf,
@@ -22,8 +22,8 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { warnOfDefaultKeyFileConflict } from "./config/configFilePaths";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";

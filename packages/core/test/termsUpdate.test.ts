@@ -18,7 +18,7 @@ import {
   hkdfDerive,
   hmacSha256,
   toBase64Url,
-} from "../src/utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,

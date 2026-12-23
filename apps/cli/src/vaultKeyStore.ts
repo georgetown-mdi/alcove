@@ -10,12 +10,12 @@ import {
   DEFAULT_VAULT_KV_MOUNT,
   type VaultKeyStoreConfig,
 } from "@alcove/core/config/keyStore";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
-import { readBoundedJsonBody } from "@alcove/core/utils/boundedJsonBody";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 
 import {
   invitationKeyRefusalError,

@@ -18,7 +18,7 @@ import {
   OperatorConfigError,
   TransportWriteIndeterminateError,
   ConnectionError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   ReceiptVerificationError,
   SIGNED_RECEIPT_VERSION,
@@ -36,7 +36,7 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity.ts";
-import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "../../src/utils/sanitizeForDisplay.ts";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { canonicalBytesPastStringCap } from "../../src/internal/utils/canonicalHmac.ts";
 import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import { toCommittedPayload } from "../../src/payloadExchange.ts";

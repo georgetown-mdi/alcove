@@ -9,7 +9,7 @@ import {
   markFailureCause,
 } from "@alcove/core/failureCause";
 import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
-import { PeerAbortError } from "@alcove/core/errors";
+import { PeerAbortError } from "@alcove/errors/errors";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
 import {

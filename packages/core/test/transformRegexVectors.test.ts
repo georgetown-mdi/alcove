@@ -21,7 +21,10 @@ interface Vector {
 
 const { vectors } = JSON.parse(
   readFileSync(
-    new URL("./vectors/transform-regex-vectors.json", import.meta.url),
+    new URL(
+      "../../testkit/vectors/transform-regex-vectors.json",
+      import.meta.url,
+    ),
     { encoding: "utf8" },
   ),
 ) as { vectors: Vector[] };
@@ -35,7 +38,7 @@ const { vectors } = JSON.parse(
 const { vectors: divergentVectors } = JSON.parse(
   readFileSync(
     new URL(
-      "./vectors/transform-regex-divergent-vectors.json",
+      "../../testkit/vectors/transform-regex-divergent-vectors.json",
       import.meta.url,
     ),
     { encoding: "utf8" },

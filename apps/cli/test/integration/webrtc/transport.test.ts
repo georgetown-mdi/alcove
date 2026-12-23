@@ -15,8 +15,8 @@ import {
   packValue,
 } from "@alcove/core/connection/peerjsWire";
 import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
-import { ConnectionError } from "@alcove/core/errors";
-import { setDiagnosticSink, setLogLevel } from "@alcove/core/utils/logger";
+import { ConnectionError } from "@alcove/errors/errors";
+import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 
 import {

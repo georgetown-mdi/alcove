@@ -111,7 +111,7 @@ With decode and config load both bounding their own side, that safety check is n
 The bound fires far below the overflow and far above any real config (the deepest schema path is under a dozen levels, and `params` legitimately holds shallow scalars).
 
 A further bound sits *upstream* of the entire Zod/`camelizeKeys` family above, at the JSON-decode layer, and is enforced as a single chokepoint.
-Every parse of untrusted JSON in the core routes through `parseBoundedJson` (`packages/core/src/utils/boundedJson.ts`), which checks the body's structure against a per-object key ceiling, a per-array element ceiling, and a nesting-depth ceiling (`MAX_JSON_OBJECT_KEYS` = 65536, `MAX_JSON_ARRAY_ELEMENTS` = 16777216, `MAX_JSON_NESTING_DEPTH` = 4096) *before* handing it to `JSON.parse`.
+Every parse of untrusted JSON in the library packages routes through `parseBoundedJson` (`packages/untrusted-text/src/boundedJson.ts`), which checks the body's structure against a per-object key ceiling, a per-array element ceiling, and a nesting-depth ceiling (`MAX_JSON_OBJECT_KEYS` = 65536, `MAX_JSON_ARRAY_ELEMENTS` = 16777216, `MAX_JSON_NESTING_DEPTH` = 4096) *before* handing it to `JSON.parse`.
 A lint rule forbids a raw `JSON.parse` elsewhere in the package, so a new parse site cannot silently reopen the hole.
 Unlike the rest of the family this is not a CPU-burn or `RangeError` guard.
 A single object made wide enough, or a single array made long enough, drives `JSON.parse` into a process-terminating internal limit of the JSON engine - a per-object property ceiling, or the array backing-store length limit - that is *not* a thrown exception, so a `try`/`catch` around the parse cannot intercept it (the engine's per-object and array-length limits are V8 behavior that was unverified as of 2026-09-29, and the ceilings named here are chosen to sit well inside them).
@@ -199,7 +199,7 @@ Unlike the partner-parsed bounds in this family, the ceiling is not net-new secu
 
 ## CSV header sanitation at ingestion
 
-Every CSV read in `packages/core/src/file.ts` applies one header transform: each column name loses every character `NAME_CONTROL_CHAR_PATTERN` (`packages/core/src/utils/nameControls.ts`) holds, and the 1-based positions of the names that lost one are reported on the parse metadata (`CSVParseMeta.sanitizedColumnPositions`).
+Every CSV read in `packages/core/src/file.ts` applies one header transform: each column name loses every character `NAME_CONTROL_CHAR_PATTERN` (`packages/untrusted-text/src/nameControls.ts`) holds, and the 1-based positions of the names that lost one are reported on the parse metadata (`CSVParseMeta.sanitizedColumnPositions`).
 The class has two halves.
 The control characters: C0 including NUL, tab, LF and CR (`U+0000-001F`), and DEL with the C1 controls (`U+007F-009F`).
 And the nine Unicode bidirectional formatting characters -- `U+202A` LRE, `U+202B` RLE, `U+202C` PDF, `U+202D` LRO, `U+202E` RLO, `U+2066` LRI, `U+2067` RLI, `U+2068` FSI, `U+2069` PDI (Unicode UAX #9).

@@ -27,15 +27,41 @@ export const LIBRARY_LISTING = {
 };
 
 /**
- * What a check that loads the package at `dir`, relative to the root, reads of
- * it besides what its import graph names: every source file, the manifest that
- * says which file a name loads, and the tsconfigs its sources are read under.
+ * The package at `dir`, relative to the root, and every package of this
+ * repository its manifest reaches through `dependencies`.
+ */
+export function packageClosure(dir) {
+  const closure = [];
+  const pending = [dir];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (closure.includes(next)) continue;
+    closure.push(next);
+    const { dependencies = {} } = JSON.parse(
+      readFileSync(resolve(repositoryRoot, next, "package.json"), "utf8"),
+    );
+    for (const range of Object.values(dependencies))
+      if (range.startsWith("file:") && !range.endsWith(".tgz"))
+        pending.push(posix.join(next, range.slice("file:".length)));
+  }
+  return closure;
+}
+
+/**
+ * What a check that loads the package at `dir`, relative to the root, reads
+ * besides what its import graph names. For that package and each one of its
+ * closure: every source file, the manifest that says which file a name loads,
+ * and the tsconfigs its sources are read under.
  */
 export function packageSourceInputs(dir) {
   return [
-    `${dir}/src/**`,
-    `${dir}/package.json`,
-    ...tsconfigChain(repositoryRoot, `${dir}/tsconfig.json`),
+    ...new Set(
+      packageClosure(dir).flatMap((each) => [
+        `${each}/src/**`,
+        `${each}/package.json`,
+        ...tsconfigChain(repositoryRoot, `${each}/tsconfig.json`),
+      ]),
+    ),
   ];
 }
 

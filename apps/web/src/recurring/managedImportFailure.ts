@@ -34,9 +34,9 @@ import { ZodError } from "zod";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { FormatMigrationError } from "@alcove/core/config/formatMigration";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   ManagedConfigurationRefusedError,

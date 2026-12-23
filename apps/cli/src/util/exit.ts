@@ -18,23 +18,23 @@ import {
 import {
   LocalCopyBehindError,
   statesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   annotate,
   annotationKey,
   annotationOf,
-} from "@alcove/core/failureAnnotation";
+} from "@alcove/errors/failureAnnotation";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
   classifyFailure,
   firstLinkBehindTransportWraps,
   olderVersionOf,
 } from "@alcove/core/failureClass";
-import { ISSUES_URL } from "@alcove/core/projectLinks";
+import { ISSUES_URL } from "@alcove/errors/projectLinks";
 import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import type { OlderVersionSide } from "@alcove/core/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { FailureClass } from "@alcove/core/failureClass";
 
 import {

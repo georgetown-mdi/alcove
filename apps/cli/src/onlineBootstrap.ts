@@ -25,21 +25,21 @@ import {
   OperatorConfigError,
   PeerAbortError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { firstLinkBehindTransportWraps } from "@alcove/core/failureClass";
 import { loadCSVFile } from "@alcove/core/file";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { columnValues, inferDateFormat } from "@alcove/core/utils/date";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { withTimeout } from "@alcove/core/utils/promise";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
   FileDropConnectionConfig,

@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   exchangeRelayCheckLineShown,

@@ -33,7 +33,7 @@ import {
   UsageError,
   InvitationTermDivergenceError,
   statesItsOwnNextStep,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 
 import type { PreparedExchange, ExchangeResult } from "../../src/exchange.ts";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";

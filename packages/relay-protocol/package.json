@@ -1,0 +1,22 @@
+{
+  "name": "@alcove/relay-protocol",
+  "version": "0.1.0",
+  "description": "What the WebSocket relay, its registrar and their clients all speak",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/errors": "file:../../packages/errors"
+  }
+}

@@ -51,7 +51,7 @@ on both roles -- `createFromKey(key, revealIntersection)` on the client and
 server wrappers, with `getPrivateKeyBytes()` alongside
 (`node_modules/@openmined/psi.js/implementation/{client,server}.d.ts`) -- and the
 repository already drives it: the wire-vector generator
-(`packages/core/test/vectors/generate-psi-engine-wire-vectors.mjs`) pins its
+(`packages/testkit/vectors/generate-psi-engine-wire-vectors.mjs`) pins its
 known-answer bytes with fixed keys through `createFromKey`. The arm is not
 blocked.
 

@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { expect, test, vi } from "vitest";
-import { UsageError } from "@alcove/core/errors";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { UsageError } from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   ACCEPT_IDENTITY_QUESTION,

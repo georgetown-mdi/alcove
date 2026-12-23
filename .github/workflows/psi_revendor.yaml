@@ -342,7 +342,7 @@ jobs:
               lib/openmined-psi.js-*.tgz | lib/openmined-psi.js-*.tgz.sha256 | lib/openmined-psi.js-*.tgz.provenance.json) ;;
               package-lock.json | CONTRIBUTING.md | NOTICE) ;;
               apps/cli/package.json | apps/web/package.json | packages/core/package.json) ;;
-              packages/core/test/vectors/psi-prebuild-manifest.json) ;;
+              packages/testkit/vectors/psi-prebuild-manifest.json) ;;
               *)
                 echo "::error::the re-vendor commit changes $path, outside the files a re-vendor writes"
                 exit 1
@@ -423,7 +423,7 @@ jobs:
           done
           old_name="openmined-psi.js-$old_version.tgz"
           new_name="openmined-psi.js-$VERSION.tgz"
-          for file in CONTRIBUTING.md NOTICE packages/core/test/vectors/psi-prebuild-manifest.json; do
+          for file in CONTRIBUTING.md NOTICE packages/testkit/vectors/psi-prebuild-manifest.json; do
             git show "$BASE:$file" | jq -Rsj --arg old "$old_name" --arg new "$new_name" 'split($old) | join($new)' \
               > "$RUNNER_TEMP/expected-reference"
             if [ "$(sha256sum < "$RUNNER_TEMP/expected-reference")" != "$(sha256sum < "$file")" ]; then
@@ -506,7 +506,7 @@ jobs:
             printf '## Changes\n\n'
             printf -- '- `lib/`: the new tarball, its sha256 sidecar and its provenance marker, replacing the three files of the version before.\n'
             printf -- '- `package-lock.json`: the version, path and sha512 `integrity` of the tarball, as `npm install` left them.\n'
-            printf -- '- The `package.json` of `packages/core`, `apps/cli` and `apps/web`, `packages/core/test/vectors/psi-prebuild-manifest.json`, `NOTICE` and `CONTRIBUTING.md`: the file name of the tarball.\n\n'
+            printf -- '- The `package.json` of `packages/core`, `apps/cli` and `apps/web`, `packages/testkit/vectors/psi-prebuild-manifest.json`, `NOTICE` and `CONTRIBUTING.md`: the file name of the tarball.\n\n'
             printf '## Test plan\n\n'
             printf 'Ran in the workflow: `gh attestation verify` (docs/PREBUILD_REVENDOR.md, step 2), the reinstall confirmation (step 5), `sha256sum -c`, `npm run check:prebuild-provenance`, `scripts/verify-prebuild-provenance.test.mjs` and `scripts/vendored-psi-deps.test.mjs` (step 6).\n'
             printf 'New tests cover: n/a -- a re-vendor; CI runs the native parity and wire-vector suites on it.\n\n'

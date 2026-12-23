@@ -17,7 +17,7 @@ import {
   type ExchangeResult,
 } from "../src/exchange.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import { PartnerProtocolRefusalError } from "../src/errors.ts";
+import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
 import type {
   LinkageStrategy,
   LinkageTerms,

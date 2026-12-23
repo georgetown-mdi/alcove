@@ -1,9 +1,9 @@
 import canonicalize from "canonicalize";
 import { z } from "zod";
 
-import { UsageError } from "../errors.ts";
-import { redactPrivateKeyMaterial } from "./sanitizeErrorForDisplay.ts";
-import { loneSurrogateIndex } from "./wellFormedString.ts";
+import { UsageError } from "@alcove/errors/errors";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 
 // Canonical encoding for receipt and record artifacts (RFC 8785, JSON
 // Canonicalization Scheme): the same logical object must serialize to a
@@ -27,7 +27,7 @@ import { loneSurrogateIndex } from "./wellFormedString.ts";
  * functions, and non-plain objects (Date, Map, TypedArray, class instances,
  * ...) are rejected at runtime; binary data must be base64url-encoded to a
  * string first. A string must be well-formed UTF-16 (see
- * {@link loneSurrogateIndex}, utils/wellFormedString.ts). Documented as a
+ * {@link loneSurrogateIndex}, @alcove/untrusted-text/wellFormedString). Documented as a
  * type for reference only -- the encode functions accept `unknown` and
  * enforce the domain at runtime, which is the actual contract a
  * reimplementation must match.

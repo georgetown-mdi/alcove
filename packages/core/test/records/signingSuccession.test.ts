@@ -19,7 +19,7 @@ import { importPrivateSigningKey } from "../../src/records/signingKeys.ts";
 import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema.ts";
 import { snakeizeKeys } from "../../src/utils/camelizeKeys.ts";
 import { canonicalBytes } from "../../src/utils/canonical.ts";
-import { fromBase64Url } from "../../src/utils/crypto.ts";
+import { fromBase64Url } from "@alcove/crypto-primitives/crypto";
 
 import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";
 import type {

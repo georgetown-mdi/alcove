@@ -46,8 +46,10 @@ export const LINT_CONFIG_INPUTS = [
   "eslint.relative-imports.mjs",
   "apps/web/eslint.config.js",
   "apps/web/eslint-rules",
-  // eslint.declared-imports.mjs reads the packages it declares.
+  // eslint.declared-imports.mjs reads the packages these declare.
+  "package.json",
   "apps/console/package.json",
+  ...libraryPackageDirs().map((dir) => `${dir}/package.json`),
   "scripts/lib/libraryPackages.mjs",
 ];
 

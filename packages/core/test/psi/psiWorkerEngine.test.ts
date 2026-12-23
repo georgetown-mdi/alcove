@@ -19,7 +19,7 @@ import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
   ShardStalledError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { shardStalledError } from "../../src/psi/shardedPsiEngine.ts";
 import {
   WorkerPsiEngine,
@@ -31,7 +31,7 @@ import {
 import type { Config } from "../../src/internal/psi/psiConfig.ts";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { classifyFailure } from "../../src/failureClass.ts";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";

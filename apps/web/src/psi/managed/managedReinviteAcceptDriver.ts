@@ -17,10 +17,10 @@ import {
   readInvitationText,
 } from "@alcove/core/config/invitation";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { describeDecodeError } from "@alcove/core/utils/describeDecodeError";
-import { getLogger } from "@alcove/core/utils/logger";
+import { describeDecodeError } from "@alcove/untrusted-text/describeDecodeError";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { defaultRelayBuild } from "@utils/clientConfig";
 
@@ -53,7 +53,7 @@ import type {
   PartnerReinviteTakenSetting,
   PartnerSigningChange,
 } from "./managedReinviteAccept";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
 

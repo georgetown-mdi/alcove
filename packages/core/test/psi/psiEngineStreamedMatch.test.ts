@@ -20,7 +20,7 @@ import {
   InternalConsistencyError,
   isPsiLibraryFailure,
   ProtocolRefusalError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { classifyFailure } from "../../src/failureClass.ts";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";

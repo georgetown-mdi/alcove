@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { ConnectionError, UsageError } from "@alcove/core/errors";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   assertNoProvisionConflicts,

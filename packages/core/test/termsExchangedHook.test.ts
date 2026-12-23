@@ -8,11 +8,11 @@ import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import {
   InvitationTermDivergenceError,
   PeerAbortError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import type { NextSecretInputs } from "../src/nextSecret.ts";
 import { PROTOCOL_VERSION } from "../src/versionHello.ts";
-import { randomBytes } from "../src/utils/crypto.ts";
-import { getLogger } from "../src/utils/logger.ts";
+import { randomBytes } from "@alcove/crypto-primitives/crypto";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 

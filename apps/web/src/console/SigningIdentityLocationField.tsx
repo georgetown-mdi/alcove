@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import { Button, Group, Stack, Text } from "@mantine/core";
 
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   PICKED_IDENTITY_CREATE_COMMAND,

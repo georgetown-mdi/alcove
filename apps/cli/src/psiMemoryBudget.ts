@@ -13,7 +13,7 @@ import {
   RoundCapacityError,
   UsageError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { type SinglePassPartnerSize } from "@alcove/core/exchange";
 import {
   failureCauseSentence,

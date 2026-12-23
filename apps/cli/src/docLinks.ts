@@ -1,4 +1,4 @@
-import { PROJECT_SITE_URL, SOURCE_CODE_URL } from "@alcove/core/projectLinks";
+import { PROJECT_SITE_URL, SOURCE_CODE_URL } from "@alcove/errors/projectLinks";
 
 /** A section of a page under `docs/`, as the project site serves it. */
 function docsSectionUrl(page: string, anchor: string): string {

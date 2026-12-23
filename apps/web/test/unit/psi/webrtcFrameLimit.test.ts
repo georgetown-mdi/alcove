@@ -14,7 +14,7 @@ import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
 import { PSIParticipant } from "@alcove/core/psi/participant";
 import { PSI_SET_PART_HEADER_BYTES } from "@alcove/core/psi/psiSetParts";
-import { RoundSetLimitError } from "@alcove/core/errors";
+import { RoundSetLimitError } from "@alcove/errors/errors";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 import { setOverLimitError } from "@alcove/core/failureCause";
 

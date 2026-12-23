@@ -14,7 +14,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
-import { PeerAbortError } from "@alcove/core/errors";
+import { PeerAbortError } from "@alcove/errors/errors";
 import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
 import {

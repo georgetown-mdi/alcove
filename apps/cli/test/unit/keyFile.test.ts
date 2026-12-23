@@ -6,7 +6,7 @@ import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE } from "@alcove/core/config/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import { rotationHistoryPruneFixtures } from "@alcove/core/testing/rotationHistoryPruneFixtures";

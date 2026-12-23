@@ -8,7 +8,7 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_PAYLOAD_ENTRIES } from "@alcove/core/config/linkageTermsSchema";
 import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 import { waitFor } from "@alcove/testkit/waitFor";

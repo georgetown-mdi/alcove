@@ -7,9 +7,9 @@ import {
 import {
   DirectoryListingBoundsError,
   type TransportOperationStalledError,
-} from "@alcove/core/errors";
-import { redactPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/errors/errors";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { transportOperationStalledError } from "./sftpLivenessGuard";
 

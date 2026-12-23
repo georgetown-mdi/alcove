@@ -31,9 +31,9 @@ const logged = vi.hoisted(() => ({
   errors: [] as string[],
 }));
 
-vi.mock("@alcove/core/utils/logger", async (importActual) => {
+vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/utils/logger")>();
+    await importActual<typeof import("@alcove/untrusted-text/logger")>();
   return {
     ...actual,
     getLogger: (_name: string) => ({

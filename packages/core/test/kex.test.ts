@@ -37,13 +37,13 @@ import {
   hkdfDerive,
   hmacSha256,
   sha256,
-} from "../src/utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import {
   AuthenticationError,
   isPeerWaitTimeout,
   UsageError,
   ConnectionError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   createMessagePipe,
   fromEventConnection,
@@ -409,9 +409,12 @@ async function answerAbort(conn: MessageConnection): Promise<unknown> {
 }
 
 const vectors: KexVectors = JSON.parse(
-  readFileSync(new URL("./vectors/kex-vectors.json", import.meta.url), {
-    encoding: "utf-8",
-  }),
+  readFileSync(
+    new URL("../../testkit/vectors/kex-vectors.json", import.meta.url),
+    {
+      encoding: "utf-8",
+    },
+  ),
 );
 
 // --- Known-answer vector -----------------------------------------------------

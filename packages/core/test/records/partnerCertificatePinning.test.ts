@@ -24,7 +24,7 @@ import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   throwIfPartnerAbort,
 } from "../../src/partnerAbortFrame.ts";
-import { PeerAbortError, statesItsOwnNextStep } from "../../src/errors.ts";
+import { PeerAbortError, statesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,

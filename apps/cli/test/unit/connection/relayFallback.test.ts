@@ -2,17 +2,17 @@ import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
-import { AuthenticationError, ConnectionError } from "@alcove/core/errors";
+import { AuthenticationError, ConnectionError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
-import { setDiagnosticSink, setLogLevel } from "@alcove/core/utils/logger";
+import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { failureRemedy } from "../../../src/failureRemedy";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
@@ -22,7 +22,7 @@ import type {
   ParkedRelay,
   WebRtcPathFailure,
 } from "@alcove/core/connection/relayFallback";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 // The CLI's side of core's fallback race: what it resolves with, which
 // failure stays fatal, what it closes and how it logs. The race itself is

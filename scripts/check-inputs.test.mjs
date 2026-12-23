@@ -19,6 +19,7 @@ import {
 } from "./check-changed.mjs";
 import { REGENERATE_COMMAND } from "./check-routetree-fresh.mjs";
 import { globPathspec, matchPaths } from "./lib/changedPaths.mjs";
+import { packageClosure } from "./lib/checkInputs.mjs";
 
 // Holds each check's declared inputs to what the check reads: a read outside
 // them is a change check:changed would skip the check over. Running every check
@@ -115,18 +116,16 @@ if (!ok) throw new Error(message);`,
 };
 
 /**
- * Reads a check makes and does not declare, by the sources they stand for, each
- * with what covers a change there instead.
+ * The checks that read core and the packages it depends on without declaring
+ * them, each with what covers a change there instead.
  */
-const UNDECLARED = {
-  "check:config-integrity": {
-    "packages/core": "loading a config runs core, and typecheck covers its use",
-  },
-  "check:bundle-notices": {
-    "packages/core":
-      "loading a config runs core, whose packages reach a bundle by a new import, which newPackageImports covers",
-  },
+const CORE_UNDECLARED = {
+  "check:config-integrity":
+    "loading a config runs core, and typecheck covers its use",
+  "check:bundle-notices":
+    "loading a config runs core, whose packages reach a bundle by a new import, which newPackageImports covers",
 };
+const CORE_AND_DEPENDENCIES = packageClosure("packages/core");
 
 let files;
 let checks;
@@ -298,18 +297,18 @@ describe("the inputs each check declares", () => {
       } else {
         expect(record.status, record.stderr).toBe(0);
       }
-      const excused = Object.keys(UNDECLARED[script] ?? {});
+      const excused = script in CORE_UNDECLARED;
+      const ofCore = (path) =>
+        CORE_AND_DEPENDENCIES.some((dir) => path.startsWith(`${dir}/`));
       const undeclared = undeclaredReads(reads, check);
       expect(
-        undeclared.filter(
-          (path) => !excused.some((dir) => path.startsWith(`${dir}/`)),
-        ),
+        undeclared.filter((path) => !(excused && ofCore(path))),
         `${script} reads these paths and does not declare them, so check:changed would skip it for a change to one. Add them to the inputs its script exports.`,
       ).toEqual([]);
-      for (const dir of excused)
+      if (excused)
         expect(
-          undeclared.some((path) => path.startsWith(`${dir}/`)),
-          `${script} no longer reads ${dir}: delete its UNDECLARED entry`,
+          undeclared.some(ofCore),
+          `${script} no longer reads core: delete its CORE_UNDECLARED entry`,
         ).toBe(true);
     },
   );

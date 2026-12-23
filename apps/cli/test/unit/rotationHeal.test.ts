@@ -42,9 +42,9 @@ vi.mock("@openmined/psi.js", () => ({
   default: vi.fn().mockResolvedValue({}),
 }));
 
-vi.mock("@alcove/core/utils/logger", async (importActual) => {
+vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/utils/logger")>();
+    await importActual<typeof import("@alcove/untrusted-text/logger")>();
   return {
     ...actual,
     getLogger: () => ({
@@ -62,8 +62,8 @@ vi.mock("@alcove/core/utils/logger", async (importActual) => {
 vi.mock("@alcove/core/exchange", async (importActual) => {
   const actual = await importActual<typeof import("@alcove/core/exchange")>();
   const { ConnectionError } = await vi.importActual<
-    typeof import("@alcove/core/errors")
-  >("@alcove/core/errors");
+    typeof import("@alcove/errors/errors")
+  >("@alcove/errors/errors");
   const { deriveNextSecret } = await import("@alcove/core/nextSecret");
   const runExchange = async (
     _conn: unknown,
@@ -135,7 +135,7 @@ import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefa
 import {
   LocalCopyBehindError,
   PartnerCopyBehindError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { TERMINAL_FRAME_DRAIN_TIMEOUT_MS } from "@alcove/core/connection/fileSyncConnection";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";

@@ -1,11 +1,11 @@
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
-import { AuthenticationError } from "@alcove/core/errors";
+import { AuthenticationError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { failureRemedy } from "../../failureRemedy";
 

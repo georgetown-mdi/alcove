@@ -14,7 +14,7 @@ import {
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   assertIndexTableNamesEachPseudonym,
   decodeIndexTable,

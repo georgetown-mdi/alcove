@@ -9,7 +9,7 @@
  * rationale behind it.
  */
 
-import { InternalConsistencyError } from "@alcove/core/errors";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 
 /**
  * Warn cadence for the adapter's repeating operator conditions: the first

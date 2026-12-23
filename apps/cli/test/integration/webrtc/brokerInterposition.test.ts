@@ -13,7 +13,7 @@ import {
 } from "vitest";
 
 import { generateSharedSecret } from "@alcove/core/config/connection";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
 import {
   classifyFailure,
@@ -25,7 +25,7 @@ import {
   concatChunks,
   unpackFrame,
 } from "@alcove/core/connection/peerjsWire";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { saveKeyFile } from "../../../src/keyFile";
 import { runProtocol } from "../../../src/protocol";

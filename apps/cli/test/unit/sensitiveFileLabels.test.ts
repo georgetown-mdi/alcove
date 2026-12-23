@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { loadConfig } from "../../src/config/exchangeConfig";
 import { readConfigHints } from "../../src/commands/fingerprint";
@@ -19,7 +19,7 @@ import { loadSigningIdentity } from "../../src/signingIdentityFile";
 // the operator's own path as they typed it: the display escape doubles a
 // literal backslash to keep its \xHH tokens unambiguous, which would hand a
 // Windows operator a path they cannot copy back into a command
-// (packages/core/src/utils/operatorSuppliedText.ts).
+// (packages/untrusted-text/src/operatorSuppliedText.ts).
 //
 // The fixture path holds backslashes on every platform -- native separators on
 // Windows, and one file name spelling them off it, where a backslash is a

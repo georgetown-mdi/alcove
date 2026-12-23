@@ -4,7 +4,7 @@ import {
 } from "@alcove/core/config/linkageTermsSchema";
 import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core/config/connection";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   IDENTITY_NAME_PLACEHOLDER,

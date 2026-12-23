@@ -1,4 +1,4 @@
-import { fromBase64Url, toBase64Url } from "../utils/crypto.ts";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { SigningError } from "./signingKeys.ts";
 import { ML_DSA_87_PROBE_VECTOR } from "../internal/records/mlDsa87ProbeVector.ts";
 

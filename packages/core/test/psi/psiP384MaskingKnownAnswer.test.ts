@@ -33,7 +33,7 @@ import {
   toBigInt,
   toFixedBytes,
   uncompressed,
-} from "./p384MaskingReference.ts";
+} from "@alcove/testkit/p384MaskingReference";
 
 // Independent known answer for the P-384 masking: the reference in
 // p384MaskingReference.ts is first held to RFC 9380's own vectors, then to the
@@ -66,7 +66,10 @@ interface MaskingVectorsFile {
 
 const VECTORS_FILE = JSON.parse(
   readFileSync(
-    new URL("../vectors/psi-p384-masking-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/psi-p384-masking-vectors.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 ) as MaskingVectorsFile;

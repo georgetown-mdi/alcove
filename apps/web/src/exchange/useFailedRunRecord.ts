@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { failedRunRecordOffer, recordDownloadUrls } from "@psi/runOutputs";
 

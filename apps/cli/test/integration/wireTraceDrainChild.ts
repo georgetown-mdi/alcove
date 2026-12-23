@@ -16,7 +16,7 @@
 import { EventEmitter } from "node:events";
 
 import logLibrary from "loglevel";
-import { setLogLevel } from "@alcove/core/utils/logger";
+import { setLogLevel } from "@alcove/untrusted-text/logger";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 

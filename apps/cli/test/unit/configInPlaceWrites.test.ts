@@ -7,7 +7,7 @@ import YAML from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { refuseLocalWriteFault } from "../../src/commands/provision";
 import {

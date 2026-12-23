@@ -1,4 +1,4 @@
-import { hkdfDerive, fromBase64Url } from "./utils/crypto.ts";
+import { hkdfDerive, fromBase64Url } from "@alcove/crypto-primitives/crypto";
 import { runKex, supportedVersions, type ImplementedKexSuite } from "./kex.ts";
 import type { NegotiatedVersions, SupportedVersions } from "./versionHello.ts";
 
@@ -15,7 +15,7 @@ import type { Authentication } from "./config/connection.ts";
 import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
-} from "./errors.ts";
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   keyExchangeUnreadMessagesRefusal,

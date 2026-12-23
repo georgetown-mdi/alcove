@@ -14,7 +14,7 @@ import {
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { runProtocol } from "../../../src/protocol";

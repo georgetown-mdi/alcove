@@ -18,7 +18,7 @@
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   enrollRelayKey,
   registerRelayKey,
@@ -26,7 +26,7 @@ import {
   relayRegistrationNotice,
   relayRegistrationOutcomeDetail,
 } from "@alcove/core/relayRegistrarClient";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   clearManagedExchangeRelayRegistrationPending,

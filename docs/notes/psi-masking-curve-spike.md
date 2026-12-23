@@ -239,7 +239,7 @@ Each item read in Alcove's source on the branch this note landed on.
 - **Key length.** The engine writes a P-384 key as 48 bytes, where the spec
   states 32. No Alcove constant holds the key's length: `copySecretKey` in
   `packages/core/src/psi/psiEngine.ts` passes the engine's bytes through.
-- **Vectors and spec.** `packages/core/test/vectors/psi-engine-wire-vectors.json`
+- **Vectors and spec.** `packages/testkit/vectors/psi-engine-wire-vectors.json`
   names its curve as NIST P-256, and
   `packages/core/test/psi/psiMaskingKnownAnswer.test.ts` recomputes the P-256
   map. [PROTOCOL.md](../spec/PROTOCOL.md#the-masking-map) specifies the curve,

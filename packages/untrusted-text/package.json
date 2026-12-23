@@ -1,0 +1,26 @@
+{
+  "name": "@alcove/untrusted-text",
+  "version": "0.1.0",
+  "description": "Showing, logging and parsing text that another party or an operator wrote",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/errors": "file:../../packages/errors",
+    "loglevel": "^1.9.2"
+  },
+  "devDependencies": {
+    "zod": "^4.6.7"
+  }
+}

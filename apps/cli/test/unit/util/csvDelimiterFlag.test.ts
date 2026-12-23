@@ -4,7 +4,7 @@ import {
   CSV_DELIMITER_DETECT,
   csvDelimiterRefusal,
 } from "@alcove/core/csvDelimiter";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 import { csvDelimiterFlag } from "../../../src/util/flags";
 import { buildCli } from "../../../src/cliParser";

@@ -1,12 +1,12 @@
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
-import { getLogger } from "@alcove/core/utils/logger";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 
 import { writeFileOwnerOnly } from "./fileUtils";

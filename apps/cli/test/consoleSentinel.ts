@@ -9,7 +9,7 @@
  * intended log forces a visible allowlist edit in review.
  *
  * Why wrap `console` directly rather than route through loglevel: the per-test
- * `withCapturedLogs` (`@alcove/core/testing/capturedLogs`) intercepts loglevel's
+ * `withCapturedLogs` (`@alcove/untrusted-text/testing/capturedLogs`) intercepts loglevel's
  * `methodFactory`, so any third-party `console.*` that does NOT go through
  * loglevel (e.g. ssh2-sftp-client's default constructor callbacks, which
  * `console.log`/`console.error` "Global ... listener" lines) is structurally
@@ -41,7 +41,7 @@
 
 import { inspect } from "node:util";
 
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /** A console sink the sentinel gates. */
 export type ConsoleLevel = "log" | "warn" | "error";

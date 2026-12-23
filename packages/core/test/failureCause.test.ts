@@ -6,7 +6,7 @@ import {
   ConnectionError,
   RoundSetLimitError,
   statesItsOwnNextStep,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import { classifyFailure } from "../src/failureClass.ts";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,

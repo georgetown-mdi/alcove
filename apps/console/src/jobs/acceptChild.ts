@@ -23,7 +23,7 @@ import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
-import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 import type { ConfigSetSettings, ConfigSetTerms } from "./settingsChild";
 import type { AcceptedConnection } from "./intentConfig";

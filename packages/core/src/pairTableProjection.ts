@@ -1,5 +1,5 @@
 import { MAX_RECORD_COUNT } from "./connection/frameSize.ts";
-import { InternalConsistencyError } from "./errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { formatCount } from "./utils/formatCount.ts";
 
 import type { ResolvedMatching } from "./linkageTermsPolicy.ts";

@@ -4,7 +4,7 @@ import {
   OperatorConfigError,
   PeerAbortError,
   causeChainSome,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   classifyFailure,
   isTrustBoundaryFailure,
@@ -12,7 +12,7 @@ import {
 import { breaksRoleTieOnIdentity } from "@alcove/core/protocolSetup";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { runExchange } from "@alcove/core/exchange";
 
 import {

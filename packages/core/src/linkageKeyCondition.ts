@@ -2,7 +2,7 @@
 // admits, the refusals agreed terms are held to, and the rounds a conditioned
 // key runs as (docs/spec/PROTOCOL.md#keys-with-a-missing-field-condition).
 
-import { UsageError } from "./errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import type {
   LinkageField,
   LinkageKey,

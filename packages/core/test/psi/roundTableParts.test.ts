@@ -11,7 +11,7 @@ import {
 import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
 import { webrtcFrameExceedsBound } from "../../src/connection/webrtcOutboundBound.ts";
 import { binaryPackByteStringLength } from "../../src/connection/webrtcOutboundBound.ts";
-import { ConnectionError, UsageError } from "../../src/errors.ts";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "../../src/failureCause.ts";
 import { PSI_SET_REFUSED_ABORT_REASON } from "../../src/partnerAbortFrame.ts";
 import { matchedListParts } from "../../src/internal/psi/matchedListParts.ts";

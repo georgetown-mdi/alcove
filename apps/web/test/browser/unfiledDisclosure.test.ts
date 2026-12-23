@@ -11,7 +11,7 @@ import {
 } from "vitest";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,

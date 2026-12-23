@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 import { prepareForExchange } from "../src/exchange.ts";
-import { OperatorConfigError } from "../src/errors.ts";
+import { OperatorConfigError } from "@alcove/errors/errors";
 
 import type { Metadata } from "../src/config/metadata.ts";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";

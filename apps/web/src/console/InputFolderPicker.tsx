@@ -1,6 +1,6 @@
 import { Button, Group, Stack, Table, VisuallyHidden } from "@mantine/core";
 
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import styles from "@styles/app.module.css";
 

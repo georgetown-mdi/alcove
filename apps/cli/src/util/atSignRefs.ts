@@ -13,7 +13,7 @@ import {
   isTurnProviderEntry,
 } from "@alcove/core/config/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 
 import { SFTP_CREDENTIAL_SETTING_NAMES } from "../config/configFilePaths";
 import { expandTilde } from "../fileUtils";

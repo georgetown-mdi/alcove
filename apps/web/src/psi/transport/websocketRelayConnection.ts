@@ -6,7 +6,7 @@ import {
   ConnectionError,
   asConnectionError,
   chainDetailCauses,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   PeerJsFrameEncoder,
   packCloseSentinel,
@@ -15,12 +15,12 @@ import {
 import {
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   buildWebSocketRelayProof,
-} from "@alcove/core/websocketRelayProof";
+} from "@alcove/relay-protocol/websocketRelayProof";
 import {
   WebSocketRelayCloseCode,
   webSocketRelayCloseName,
   webSocketRelayRedialsOn,
-} from "@alcove/core/websocketRelayCloseCodes";
+} from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import {
   failureCauseSentence,
   markFailureCause,
@@ -28,7 +28,7 @@ import {
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/core/config/connection";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { DEFAULT_PEER_CLOSE_TIMEOUT_MS } from "./waitForPeerClose";
 
@@ -39,8 +39,8 @@ import type {
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
-import type { WebSocketRelayProof } from "@alcove/core/websocketRelayProof";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
+import type { WebSocketRelayProof } from "@alcove/relay-protocol/websocketRelayProof";
 
 /**
  * The wait for the partner's hello: the WebRTC rendezvous budget, since one

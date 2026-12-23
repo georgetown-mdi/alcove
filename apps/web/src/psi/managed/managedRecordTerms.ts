@@ -3,7 +3,7 @@
  * terms, and the columns this party sends.
  */
 
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { matchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 import { termsStatingDeclaredPayloadSend } from "@alcove/core/config/metadata";

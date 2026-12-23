@@ -1,8 +1,12 @@
-import { hkdfDerive, fromBase64Url, toHex } from "./utils/crypto.ts";
+import {
+  hkdfDerive,
+  fromBase64Url,
+  toHex,
+} from "@alcove/crypto-primitives/crypto";
 import { SHARED_SECRET_REGEX } from "./config/connection.ts";
-import { InternalConsistencyError } from "./errors.ts";
-import { RENDEZVOUS_ROLES } from "./rendezvousRoles.ts";
-import type { RendezvousRole } from "./rendezvousRoles.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
+import { RENDEZVOUS_ROLES } from "@alcove/relay-protocol/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { HandshakeRole } from "./connection/handshakeRole.ts";
 
 export { RENDEZVOUS_ROLES };

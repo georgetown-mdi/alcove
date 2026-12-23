@@ -4,7 +4,7 @@
  * marker.
  */
 
-import { InternalConsistencyError } from "@alcove/core/errors";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { offerablePrevious } from "@alcove/core/auth";
 import { pruneRotationHistory } from "@alcove/core/rotationHistory";
 

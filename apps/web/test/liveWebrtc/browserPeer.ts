@@ -32,7 +32,7 @@ import type { MessageConnection } from "@alcove/core/connection/messageConnectio
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { SignalingAddress } from "@psi/transport/signalingAddress";
 
 /**

@@ -28,9 +28,12 @@ type Vector =
     };
 
 const { vectors } = JSON.parse(
-  readFileSync(new URL("../vectors/canonical-vectors.json", import.meta.url), {
-    encoding: "utf8",
-  }),
+  readFileSync(
+    new URL("../../../testkit/vectors/canonical-vectors.json", import.meta.url),
+    {
+      encoding: "utf8",
+    },
+  ),
 ) as { vectors: Vector[] };
 
 const toHex = (bytes: Uint8Array): string =>

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { safeParseCamelized } from "../internal/config/safeParseCamelized.ts";
-import { randomBytes, toBase64Url } from "../utils/crypto.ts";
+import { randomBytes, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import {
   directoryFormsAreExclusive,
   fileSyncDirectories,
@@ -22,7 +22,7 @@ import {
   parsePeerIdTemplate,
   peerIdTemplateBytes,
 } from "./peerIdTemplate.ts";
-import { isRelayRegistrarExchangeId } from "../relayRegistrarProof.ts";
+import { isRelayRegistrarExchangeId } from "@alcove/relay-protocol/relayRegistrarProof";
 
 // --- HTTP service authentication ---------------------------------------------
 

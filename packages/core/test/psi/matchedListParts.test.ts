@@ -5,7 +5,7 @@ import {
   type MessageConnection,
 } from "../../src/connection/messageConnection.ts";
 import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming.ts";
-import { PeerAbortError, ConnectionError } from "../../src/errors.ts";
+import { PeerAbortError, ConnectionError } from "@alcove/errors/errors";
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListPartByteBound,

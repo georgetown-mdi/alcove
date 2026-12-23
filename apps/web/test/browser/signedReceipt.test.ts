@@ -21,8 +21,8 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
 
-import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-vectors.json?raw";
-import receiptVectorsRaw from "../../../../packages/core/test/vectors/signed-receipt-vectors.json?raw";
+import certVectorsRaw from "../../../../packages/testkit/vectors/signing-cert-vectors.json?raw";
+import receiptVectorsRaw from "../../../../packages/testkit/vectors/signed-receipt-vectors.json?raw";
 
 import type {
   SigningCertificate,

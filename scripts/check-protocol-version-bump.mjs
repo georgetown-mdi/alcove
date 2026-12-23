@@ -9,7 +9,7 @@
 //   - the release marker, apps/cli/package.json's version; the rule binds once
 //     it reaches 1.0.0, and every 0.x version leaves it inert;
 //   - the wire-format pin, a digest of each known-answer vectors file under
-//     packages/core/test/vectors/, taken over its parsed JSON; every *.json
+//     packages/testkit/vectors/, taken over its parsed JSON; every *.json
 //     there must be classified below as covered by PROTOCOL_VERSION or by a
 //     neighbouring version marker;
 //   - the pin ledger, scripts/protocol-version-pins.json, empty until the marker
@@ -53,7 +53,7 @@ export {
 export const PROTOCOL_VERSION_SOURCE = "packages/core/src/versionHello.ts";
 
 /** The vectors directory the wire-format pin is taken over. */
-export const VECTORS_DIRECTORY = "packages/core/test/vectors";
+export const VECTORS_DIRECTORY = "packages/testkit/vectors";
 
 /** The recorded pin per published PROTOCOL_VERSION. */
 export const PINS_FILE = "scripts/protocol-version-pins.json";

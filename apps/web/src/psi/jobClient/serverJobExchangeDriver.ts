@@ -9,14 +9,14 @@ import {
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { ProcessState } from "@alcove/core/psi/participant";
 import { failureCauseFromUntrusted } from "@alcove/core/failureCause";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { isImplementedKexSuite } from "@alcove/core/kex";
-import { joinErrorCauseChain } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { markStatesItsOwnNextStep } from "@alcove/core/errors";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { joinErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { markStatesItsOwnNextStep } from "@alcove/errors/errors";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 
 import {
@@ -87,7 +87,7 @@ import type {
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { FailureCause } from "@alcove/core/failureCause";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { OlderVersionSide } from "@alcove/core/errors";
+import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";

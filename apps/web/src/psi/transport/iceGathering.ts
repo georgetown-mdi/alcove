@@ -1,4 +1,4 @@
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 
 import { ALLOWED_RELAYS_REMEDY } from "./relayRestriction";
 

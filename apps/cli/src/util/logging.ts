@@ -9,7 +9,7 @@ import util from "node:util";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
 
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   type DiagnosticSink,
   formatLogPrefix,
@@ -17,8 +17,8 @@ import {
   getLogger,
   setDiagnosticSink,
   setLogLevel,
-} from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   restrictNewFileToOwnerOnWindows,

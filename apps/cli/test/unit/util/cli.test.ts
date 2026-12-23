@@ -13,7 +13,7 @@ import {
   PeerAbortError,
   UsageError,
   UnknownStandardizationFunctionError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { loadCSVFile } from "@alcove/core/file";
 import {
@@ -22,7 +22,7 @@ import {
   StandardizedDataset,
 } from "@alcove/core/standardization";
 import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
-import type { ConnectionErrorKind } from "@alcove/core/errors";
+import type { ConnectionErrorKind } from "@alcove/errors/errors";
 
 import {
   AUTHENTICATION_FAILED_EXIT_CODE,

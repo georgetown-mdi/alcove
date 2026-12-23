@@ -4,8 +4,8 @@
 // compile error. See
 // docs/spec/DISPLAY_ESCAPE.md#compatibility-diagnostic-value-delimiting.
 
-import { redactPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
-import { replaceControlCharactersForDisplay } from "../utils/sanitizeForDisplay.ts";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 declare const compatibilityMessageBrand: unique symbol;
 

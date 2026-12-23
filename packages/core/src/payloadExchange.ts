@@ -38,18 +38,18 @@ import {
   type PayloadPart,
   type PayloadRowsToSend,
 } from "./internal/psi/payloadRowParts.ts";
-import { ShardedMap } from "./internal/psi/shardedMap.ts";
+import { ShardedMap } from "@alcove/large-collections/shardedMap";
 import { CanonicalArraySource } from "./utils/canonical.ts";
-import { distinctMatchedRows } from "./internal/utils/distinctValues.ts";
-import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.ts";
-import { loneSurrogateIndex } from "./utils/wellFormedString.ts";
+import { distinctMatchedRows } from "@alcove/large-collections/distinctValues";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   UsageError,
   isTransportWriteIndeterminate,
   ConnectionError,
-} from "./errors.ts";
+} from "@alcove/errors/errors";
 
 /**
  * A payload's rows: plain arrays, as this party builds them, or as received

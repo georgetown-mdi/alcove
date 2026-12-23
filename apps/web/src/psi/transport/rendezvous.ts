@@ -1,12 +1,15 @@
 import Peer from "peerjs";
 
-import { ConnectionError, markStatesItsOwnNextStep } from "@alcove/core/errors";
+import {
+  ConnectionError,
+  markStatesItsOwnNextStep,
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { isDiagnosticMode, whenDiagnostic } from "@utils/diagnostics";
 import { peerjsDebugLevel } from "@utils/clientConfig";

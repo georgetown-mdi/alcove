@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   DOCTOR_FINDINGS_EXIT_CODE,
   USAGE_EXIT_CODE,
@@ -16,7 +16,7 @@ import {
   relayCheckPlan,
   relayHostStatement,
 } from "@alcove/core/relayCheck";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";

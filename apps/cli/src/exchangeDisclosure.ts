@@ -34,7 +34,7 @@ import {
   heldBackColumnNames,
   matchedFieldColumns,
 } from "@alcove/core/standardization";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
 
 import {
@@ -55,7 +55,7 @@ import type { Metadata } from "@alcove/core/config/metadata";
 import type { Standardization } from "@alcove/core/config/standardizationSchema";
 import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import type { getLogger } from "@alcove/core/utils/logger";
+import type { getLogger } from "@alcove/untrusted-text/logger";
 
 /**
  * The heading the display leads with. It states nothing about timing: the

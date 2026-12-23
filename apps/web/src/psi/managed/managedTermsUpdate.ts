@@ -11,7 +11,7 @@ import {
   encodeTermsUpdate,
   termsUpdateFor,
 } from "@alcove/core/config/termsUpdate";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { ZodError } from "zod";
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";

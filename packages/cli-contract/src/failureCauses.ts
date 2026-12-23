@@ -6,7 +6,7 @@ import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   INVALID_TERM_MAX_LENGTH,
 } from "@alcove/core/failureCause";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   FailureCause,
   FailureCauseKind,

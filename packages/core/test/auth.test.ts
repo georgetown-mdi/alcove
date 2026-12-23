@@ -2,7 +2,7 @@ import {
   ConnectionError,
   InternalConsistencyError,
   statesItsOwnNextStep,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import { afterEach, expect, test, vi } from "vitest";
 
 import {
@@ -19,7 +19,7 @@ import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import type { RotationState } from "../src/auth.ts";
 import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection.ts";
 import type { Authentication } from "../src/config/connection.ts";
-import { toBase64Url } from "../src/utils/crypto.ts";
+import { toBase64Url } from "@alcove/crypto-primitives/crypto";
 
 // A well-formed shared secret: 43 base64url characters whose final character is
 // in [AEIMQUYcgkosw048], so an expiry case turns on expiry alone.

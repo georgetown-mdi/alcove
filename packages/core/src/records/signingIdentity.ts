@@ -2,17 +2,21 @@ import { z } from "zod";
 import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
 
 import { camelizeKeys } from "../utils/camelizeKeys.ts";
-import { annotate, annotationKey, annotationOf } from "../failureAnnotation.ts";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+} from "@alcove/errors/failureAnnotation";
 import { partnerPinIsPresent } from "../config/signing.ts";
 import { MAX_TEXT_LENGTH } from "../config/linkageTermsSchema.ts";
 import { canonicalBytes } from "../utils/canonical.ts";
-import { loneSurrogateIndex } from "../utils/wellFormedString.ts";
+import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 import {
   bytesEqual,
   fromBase64Url,
   sha256,
   toBase64Url,
-} from "../utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import {
   SigningError,
   assertP256SigningKey,

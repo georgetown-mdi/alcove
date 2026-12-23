@@ -7,7 +7,7 @@ import {
 import { type LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import { inferMetadata } from "@alcove/core/config/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { displayInvitation } from "../src/invitationDisplay";
 import { generateSharedSecret } from "../src/onlineBootstrap";

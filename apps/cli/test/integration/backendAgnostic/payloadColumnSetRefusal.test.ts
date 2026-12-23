@@ -4,12 +4,12 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { Metadata } from "@alcove/core/config/metadata";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import { saveKeyFile } from "../../../src/keyFile";

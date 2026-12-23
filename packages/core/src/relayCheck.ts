@@ -5,7 +5,7 @@
 // docs/spec/CLI_DOCTOR.md, The relay check.
 
 import type { WebRTCConnectionConfig } from "./config/connection.ts";
-import { InternalConsistencyError } from "./errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import {
   allowedRelaysLeaveOutInvitationRelay,
   runEnrollsAtInvitationRegistrar,
@@ -14,13 +14,13 @@ import {
   webSocketRelayEnrollsAtInvitationRegistrar,
   webSocketRelayIsPartnersUnderInvitationExchangeId,
 } from "./relayCredential.ts";
-import { WebSocketRelayCloseCode } from "./websocketRelayCloseCodes.ts";
+import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import type {
   RunRelayConnection,
   RunTurnServer,
   RunWebSocketRelay,
 } from "./relayCredential.ts";
-import type { WebSocketRelayCloseName } from "./websocketRelayCloseCodes.ts";
+import type { WebSocketRelayCloseName } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 /**
  * The one bound on the relay request: a relay that has given no relay

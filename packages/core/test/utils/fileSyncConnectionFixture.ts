@@ -13,7 +13,7 @@ import { makeMockClient, type MockClientOptions } from "./support.ts";
 import {
   withCapturedLogs,
   type LogEntry,
-} from "../../src/testing/capturedLogs.ts";
+} from "@alcove/untrusted-text/testing/capturedLogs";
 import logLibrary from "loglevel";
 
 // Observing a line below WARN needs the root level raised to "trace" and the

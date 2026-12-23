@@ -15,11 +15,11 @@ import YAML from "yaml";
 import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
 import { disclosedColumnNames } from "@alcove/core/config/metadata";
 import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
-import { RoundSetLimitError, UsageError } from "@alcove/core/errors";
+import { RoundSetLimitError, UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
   FileDropConnectionConfig,

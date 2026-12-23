@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { UsageError } from "../errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import {
   JsonStructureBoundError,
   parseBoundedJson,
-} from "../utils/boundedJson.ts";
+} from "@alcove/untrusted-text/boundedJson";
 import {
   bytesEqual,
   enc,
@@ -12,7 +12,7 @@ import {
   hkdfDerive,
   hmacSha256,
   toBase64Url,
-} from "../utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import { SHARED_SECRET_REGEX } from "./connection.ts";
 import {
   MAX_ENCODED_INVITATION_LENGTH,

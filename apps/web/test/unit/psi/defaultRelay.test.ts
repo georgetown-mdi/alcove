@@ -13,7 +13,7 @@ import {
   deriveRelayExchangeId,
   deriveRelayKey,
 } from "@alcove/core/relayCredential";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   DEFAULT_RELAY_DIAL_WAIT_MS,

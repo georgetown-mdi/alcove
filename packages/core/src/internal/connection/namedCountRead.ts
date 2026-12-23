@@ -2,7 +2,7 @@
 // hello, a message, or an abort marker (docs/spec/FILE_SYNC.md, the byte-count
 // invariant).
 
-import { FrameSizeExceededError } from "../../errors.ts";
+import { FrameSizeExceededError } from "@alcove/errors/errors";
 import type { FileTransportClient } from "../../connection/fileSyncConnection.ts";
 
 /**

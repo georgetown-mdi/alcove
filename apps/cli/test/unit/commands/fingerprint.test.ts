@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Arguments } from "yargs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
@@ -13,8 +13,8 @@ import {
   generateSigningIdentity,
   serializeCertificate,
 } from "@alcove/core/records/signingIdentity";
-import { getLogger } from "@alcove/core/utils/logger";
-import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   handler,
   readConfigHints,

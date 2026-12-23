@@ -4,7 +4,7 @@ import {
   OperatorConfigError,
   UsageError,
   statesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
@@ -15,15 +15,15 @@ import {
   isTrustBoundaryFailure,
   olderVersionOf,
 } from "@alcove/core/failureClass";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
   redactAndFitUnescaped,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { HandshakeSecretKind } from "@alcove/core/auth";
 import type { ExchangeStageDefinition } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
@@ -34,7 +34,7 @@ import type {
 } from "@alcove/core/linkageTermsNegotiation";
 import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
 import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   EVENT_RESULT_CLUSTER_SHAPES_MAX,

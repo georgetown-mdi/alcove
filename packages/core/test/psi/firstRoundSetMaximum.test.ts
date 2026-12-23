@@ -5,7 +5,7 @@ import {
   RoundSetLimitError,
   UsageError,
   statesItsOwnNextStep,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   assertFirstRoundWithinSetMaximum,
   type FirstRoundCheckOptions,
@@ -17,8 +17,8 @@ import {
   type FailureCauseOfKind,
   type RoundSetScope,
 } from "../../src/failureCause.ts";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
-import { DISPLAY_TRUNCATION_MARKER } from "../../src/utils/sanitizeForDisplay.ts";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   StandardizedDataset,
   StandardizedField,

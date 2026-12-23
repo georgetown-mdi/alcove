@@ -391,4 +391,4 @@ export function encodeBinaryPackValue(value: unknown): ArrayBuffer {
   }
   return sink.toArrayBuffer();
 }
-import { ConnectionError } from "../errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";

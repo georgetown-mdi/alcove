@@ -8,12 +8,12 @@ import {
   ConnectionError,
   UsageError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   registerRelayKey,
   relayRegistrationOutcomeDetail,
 } from "@alcove/core/relayRegistrarClient";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { RelayRegistrar } from "@alcove/core/config/connection";
 import type { RelayRegistrationEnvironment } from "@alcove/core/relayRegistrarClient";
 

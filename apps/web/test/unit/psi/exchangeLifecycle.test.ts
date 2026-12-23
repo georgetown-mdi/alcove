@@ -11,7 +11,7 @@ import {
   StandardizationTermsError,
   UsageError,
   statesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -125,7 +125,7 @@ vi.mock("@alcove/core/exchange/failureRecords", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/utils/logger", async (importOriginal) => {
+vi.mock("@alcove/untrusted-text/logger", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,

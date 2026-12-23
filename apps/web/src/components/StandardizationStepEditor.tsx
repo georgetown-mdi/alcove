@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Select, Stack, Text, VisuallyHidden } from "@mantine/core";
 
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { stepLabel } from "@psi/standardizationAuthoring";
 

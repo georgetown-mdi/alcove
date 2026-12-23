@@ -23,15 +23,18 @@ import {
   InternalConsistencyError,
   TransportOperationStalledError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
-import { getLogger, getLoggerForVerbosity } from "@alcove/core/utils/logger";
+import {
+  getLogger,
+  getLoggerForVerbosity,
+} from "@alcove/untrusted-text/logger";
 import { retryPromise } from "@alcove/core/utils/promise";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { FailureCause } from "@alcove/core/failureCause";
 
 import { createCappedSink } from "./frameSizeGuard";

@@ -12,7 +12,7 @@ import {
   inferredRecordIdentifierStatement,
   overlongDisclosedColumnPositions,
 } from "@alcove/core/config/metadata";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { assertBothSidedDeduplicateImplemented } from "@alcove/core/linkageTermsPolicy";
 
 import { payloadSendForMetadata } from "@psi/metadataEditing";

@@ -14,11 +14,11 @@ import {
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import { ReceiptVerificationError } from "../../src/records/signedReceipt.ts";
 import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "../../src/partnerAbortFrame.ts";
-import { statesItsOwnNextStep } from "../../src/errors.ts";
+import { statesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   computeCertificateFingerprint,
   createSuccessionStatement,

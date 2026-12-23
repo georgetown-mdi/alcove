@@ -5,7 +5,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/core/failureCause";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 import {
   BrowserHostKeyFirstUseRefusedError,

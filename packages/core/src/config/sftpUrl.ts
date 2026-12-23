@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-import { UsageError } from "../errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import {
   decodeUrlComponent,
   redactUrlCredentials,
 } from "../utils/urlComponents.ts";
-import { NAME_CONTROL_CHAR_PATTERN } from "../utils/nameControls.ts";
+import { NAME_CONTROL_CHAR_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { DialPortSchema } from "../internal/config/dialPort.ts";
 
 // The URL form: docs/CLI.md#configuration.

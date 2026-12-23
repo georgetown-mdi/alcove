@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   CONNECTION_TUNING_DEFAULT,

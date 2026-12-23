@@ -5,14 +5,14 @@ import {
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { describeUndeclaredColumns } from "@alcove/core/config/metadata";
 
 import type {
   PartnerCertificateMove,
   PinnedCertificateSelfSignature,
 } from "@alcove/core/exchange/signingChecks";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FailureCauseOfKind } from "@alcove/core/failureCause";
 import type { PreparedExchange } from "@alcove/core/exchange";
 

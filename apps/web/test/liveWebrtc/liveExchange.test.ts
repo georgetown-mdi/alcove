@@ -14,7 +14,7 @@ import type { BrowserOutcome } from "./browserPeer";
  * association table asserted and each side's clean-close wait measured.
  *
  * The known-answer interop vectors
- * (packages/core/test/vectors/webrtc-interop-vectors.json) pin that the two
+ * (packages/testkit/vectors/webrtc-interop-vectors.json) pin that the two
  * implementations CONSTRUCT the same rendezvous ids, handshake roles and
  * endpoints; they cannot see a divergence that only appears on the wire --
  * framing, close sequencing, delivery on teardown. This is the leg where the

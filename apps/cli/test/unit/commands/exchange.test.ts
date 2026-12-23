@@ -19,7 +19,7 @@ import {
   InternalConsistencyError,
   RoundSetLimitError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { failureCauseOf } from "@alcove/core/failureCause";
@@ -27,8 +27,8 @@ import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
 import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
@@ -92,9 +92,9 @@ const mockState = vi.hoisted(() => ({
   errors: [] as string[],
 }));
 
-vi.mock("@alcove/core/utils/logger", async (importActual) => {
+vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/utils/logger")>();
+    await importActual<typeof import("@alcove/untrusted-text/logger")>();
   return {
     ...actual,
     getLogger: (_name: string) => ({

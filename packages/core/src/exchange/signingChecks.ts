@@ -1,5 +1,12 @@
-import { OperatorConfigError, markStatesItsOwnNextStep } from "../errors.ts";
-import { annotate, annotationKey, annotationOf } from "../failureAnnotation.ts";
+import {
+  OperatorConfigError,
+  markStatesItsOwnNextStep,
+} from "@alcove/errors/errors";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+} from "@alcove/errors/failureAnnotation";
 import { reasonTermsCannotStateIdentity } from "../config/linkageTermsSchema.ts";
 import { partnerPinIsPresent } from "../config/signing.ts";
 import {

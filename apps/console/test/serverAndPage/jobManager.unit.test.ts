@@ -12,8 +12,8 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   DISPLAY_TRUNCATION_MARKER,
   renderedDisplayCost,
-} from "@alcove/core/utils/sanitizeForDisplay";
-import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/core/utils/partnerOriginText";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/untrusted-text/partnerOriginText";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
 import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";

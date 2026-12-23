@@ -16,7 +16,7 @@ import {
 } from "@alcove/core/consent/consentFacts";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 

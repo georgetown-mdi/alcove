@@ -8,7 +8,7 @@ import {
   ConnectionError,
   PartnerCopyBehindError,
   causeChainSome,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   isPartnerProtocolRefusal,
   olderVersionOf,

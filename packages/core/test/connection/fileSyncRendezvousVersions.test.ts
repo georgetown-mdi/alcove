@@ -16,7 +16,7 @@ import {
   selectRendezvousVersions,
 } from "../../src/connection/fileSyncRendezvous.ts";
 import { serializeEnvelope } from "../../src/internal/connection/controlEnvelope.ts";
-import { PartnerProtocolRefusalError, UsageError } from "../../src/errors.ts";
+import { PartnerProtocolRefusalError, UsageError } from "@alcove/errors/errors";
 import { ENVELOPE_VERSION, PROTOCOL_VERSION } from "../../src/versionHello.ts";
 import {
   LOCK_HELLO_BODY,

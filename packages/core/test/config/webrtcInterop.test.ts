@@ -21,7 +21,7 @@ import type { RendezvousRole } from "../../src/rendezvous.ts";
  * peer and a browser peer implement the same rendezvous and authenticated
  * key exchange from this package, independently. This file pins that
  * single implementation against the known-answer vectors in
- * test/vectors/webrtc-interop-vectors.json (produced by an independent
+ * packages/testkit/vectors/webrtc-interop-vectors.json (produced by an independent
  * node:crypto generator beside it). The parts each app constructs for
  * itself -- peer id, handshake role, request-encryption flag, and token
  * handling -- are driven from each app's own suite against the same file:
@@ -51,7 +51,10 @@ interface InteropVectors {
 
 const vectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/webrtc-interop-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/webrtc-interop-vectors.json",
+      import.meta.url,
+    ),
     {
       encoding: "utf8",
     },

@@ -38,7 +38,7 @@ import { messageFilename } from "../../src/connection/fileSyncMessageLoop.ts";
 import { failureCauseOf } from "../../src/failureCause.ts";
 import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
 import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
-import { getLoggerForVerbosity } from "../../src/utils/logger.ts";
+import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import {
   capReadsAtMaxBytes,
   makeMockClient,
@@ -50,8 +50,8 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   DEFAULT_MAX_DISPLAY_LENGTH,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "../../src/utils/sanitizeForDisplay.ts";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { cancellableDelay } from "../../src/internal/connection/fileSyncConstants.ts";
 import {
   UsageError,
@@ -60,7 +60,7 @@ import {
   ConnectionClosedError,
   FrameSizeExceededError,
   PartnerProtocolRefusalError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 
 // A FileTransportClient stub whose only meaningful method is get(); every other
 // method rejects, so a test that reaches one is a bug in the gate under test.

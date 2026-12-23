@@ -4,7 +4,7 @@ import { expect, inject, test } from "vitest";
 
 import Peer from "peerjs";
 
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 

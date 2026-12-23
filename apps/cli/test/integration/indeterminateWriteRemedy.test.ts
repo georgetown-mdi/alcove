@@ -7,10 +7,10 @@ import { expect } from "vitest";
 import {
   TransportWriteIndeterminateError,
   UsageError,
-} from "@alcove/core/errors";
-import { getLogger } from "@alcove/core/utils/logger";
-import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+} from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { runProtocol, type ProtocolConnectionConfig } from "../../src/protocol";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";

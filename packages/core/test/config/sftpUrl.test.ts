@@ -12,7 +12,7 @@ import {
   urlPathForRemoteDirectory,
 } from "../../src/config/sftpUrl.ts";
 import { joinFileSyncPath } from "../../src/internal/connection/fileSyncPath.ts";
-import { UsageError } from "../../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 
 describe("parseSftpUrl", () => {
   test("decodes a percent-encoded directory", () => {

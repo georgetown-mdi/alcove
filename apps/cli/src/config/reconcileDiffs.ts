@@ -6,7 +6,7 @@ import {
   quoteTermsValue,
   quoteTermsValueList,
 } from "@alcove/core/config/compatibilityMessage";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { payloadWithoutColumnDescriptions } from "@alcove/core/linkageTermsNegotiation";
 import {
   MAX_NESTING_DEPTH,
@@ -20,7 +20,7 @@ import {
   keepFirstPartyLineBreaks,
   redactPrivateKeyMaterial,
   renderedDisplayCostKeepingLineBreaks,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   clipToRenderedCost,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -28,7 +28,7 @@ import {
   renderedDisplayCost,
   replaceControlCharactersForDisplay,
   trimPartialControlCharacterMarker,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /**
  * One field that disagrees between a pre-existing configuration file and the

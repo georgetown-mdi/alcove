@@ -22,7 +22,7 @@
     "src"
   ],
   "dependencies": {
-    "@alcove/core": "file:../../packages/core",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "ws": "^8.23.3"
   },
   "devDependencies": {

@@ -5,8 +5,8 @@ import {
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
 } from "@alcove/core/connection/transportOperationBounds";
-import { TransportOperationStalledError } from "@alcove/core/errors";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { TransportOperationStalledError } from "@alcove/errors/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
  * Per-operation liveness bounds for the SFTP adapter's server-driven

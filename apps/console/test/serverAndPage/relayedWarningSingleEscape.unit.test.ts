@@ -3,7 +3,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   afterAll,
   afterEach,
@@ -16,7 +16,7 @@ import {
 import {
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
 
 import {

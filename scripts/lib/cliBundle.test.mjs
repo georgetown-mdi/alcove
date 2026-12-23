@@ -83,11 +83,16 @@ describe("cliBundlePackages", () => {
     expect(() => cliBundlePackages(root)).toThrow(/packages\/core/);
   });
 
-  it("inlines this repository's core and cli-contract and keeps the PSI engine external", () => {
+  it("inlines this repository's packages and keeps the PSI engine external", () => {
     const { workspaces, external } = cliBundlePackages(repoRoot);
     expect(workspaces.map(({ dir }) => dir).sort()).toEqual([
       "packages/cli-contract",
       "packages/core",
+      "packages/crypto-primitives",
+      "packages/errors",
+      "packages/large-collections",
+      "packages/relay-protocol",
+      "packages/untrusted-text",
     ]);
     expect(external).toContain("@openmined/psi.js");
     expect(external.filter((name) => name.startsWith("@alcove/"))).toEqual([]);

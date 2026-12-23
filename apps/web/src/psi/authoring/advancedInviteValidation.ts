@@ -36,11 +36,11 @@ import {
   isStepValid,
 } from "@alcove/core/standardizationStepParams";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { fieldSourceColumnTypes } from "@alcove/core/standardization";
 import { keyConditionRefusal } from "@alcove/core/linkageKeyCondition";
-import { loneSurrogateIndex } from "@alcove/core/utils/wellFormedString";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   SEMANTIC_TYPE_LABELS,

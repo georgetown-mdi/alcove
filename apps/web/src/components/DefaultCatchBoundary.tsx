@@ -1,6 +1,6 @@
 import { Button, Group, Stack } from "@mantine/core";
 
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   ErrorComponent,

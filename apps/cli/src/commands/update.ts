@@ -11,11 +11,11 @@ import {
 } from "@alcove/core/config/termsUpdate";
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import { partnerTermsApplyCommands } from "@alcove/core/partnerCommands";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   DEFAULT_CONFIG_PATH,

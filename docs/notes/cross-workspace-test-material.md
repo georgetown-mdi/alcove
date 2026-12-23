@@ -283,6 +283,9 @@ names are gone, and with them the choice of which entry a name goes on.
   there.
 - A name that product code defines and only tests name outside core, such as
   `computeKexKeys`, is imported from its own module.
+- A package taken out of core may have a `testing/` folder of its own, and the
+  known-answer vectors, which suites of several packages read, are in
+  `packages/testkit/vectors/`.
 - `scripts/check-internal-imports.mjs` refuses a `testing/` import in product
   code, and a product import of a name tagged `@internal`.
 - Nothing is published, so no fixture ships: a built file holds a fixture only

@@ -19,6 +19,11 @@
     "coverage": "vitest run --project unit --project corpus --coverage"
   },
   "dependencies": {
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/large-collections": "file:../../packages/large-collections",
+    "@alcove/relay-protocol": "file:../../packages/relay-protocol",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.6.tgz",
     "canonicalize": "^5.1.0",
     "eventemitter3": "^5.0.1",

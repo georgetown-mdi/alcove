@@ -1,5 +1,5 @@
-import { fromBase64Url, toBase64Url } from "../utils/crypto.ts";
-import { UsageError } from "../errors.ts";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
+import { UsageError } from "@alcove/errors/errors";
 
 // The single path from a stored JWK to a usable ECDSA P-256 key, shared by the
 // certificate self-signature (signingIdentity.ts) and the receipt signature

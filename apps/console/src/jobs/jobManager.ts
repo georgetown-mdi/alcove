@@ -15,16 +15,16 @@ import {
   NestingDepthExceededError,
   NodeCountExceededError,
 } from "@alcove/core/utils/camelizeKeys";
-import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { errorWithPartnerCauseLinks } from "@alcove/core/utils/partnerOriginText";
-import { getLogger } from "@alcove/core/utils/logger";
+import { errorWithPartnerCauseLinks } from "@alcove/untrusted-text/partnerOriginText";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { isBareFolderName } from "@alcove/core/config/folderName";
 import { normalizeCsvDelimiter } from "@alcove/core/csvDelimiter";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 import { sftpUrlDirectoryFault } from "@alcove/core/config/sftpUrl";
 
@@ -255,7 +255,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
-import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";

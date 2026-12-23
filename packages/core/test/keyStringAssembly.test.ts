@@ -20,9 +20,9 @@ import {
 import {
   UnknownStandardizationFunctionError,
   UsageError,
-} from "../src/errors.ts";
-import { getLogger } from "../src/utils/logger.ts";
-import { loneSurrogateIndex } from "../src/utils/wellFormedString.ts";
+} from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 
 // The reference form: every combination of one candidate per element, built as
 // an array of parts and joined in element order.

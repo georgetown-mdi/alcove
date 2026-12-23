@@ -3,7 +3,7 @@ import PSI from "@openmined/psi.js";
 
 import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
 import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
-import { ProtocolRefusalError } from "../../src/errors.ts";
+import { ProtocolRefusalError } from "@alcove/errors/errors";
 import {
   prepareForExchange,
   type PreparedExchange,

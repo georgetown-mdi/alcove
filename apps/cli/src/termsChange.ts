@@ -16,28 +16,28 @@ import { encodeTermsUpdate } from "@alcove/core/config/termsUpdate";
 import {
   OperatorConfigError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
 import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { PayloadReceiveFillAnswer } from "@alcove/core/exchange";
 import type { FailureCause } from "@alcove/core/failureCause";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 import type { TermsChange } from "@alcove/core/protocolSetup";
-import type { getLogger } from "@alcove/core/utils/logger";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { getLogger } from "@alcove/untrusted-text/logger";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { termsUpdateWrite } from "./acceptedTermsRecords";
 import {

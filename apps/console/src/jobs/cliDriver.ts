@@ -8,17 +8,17 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   createPrivateKeyStreamRedactor,
   redactAndFitUnescaped,
   sanitizeErrorChainLinks,
   sanitizeKeepingLineBreaks,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/core/transportTeardownNotice";
 import { failureCauseFromUntrusted } from "@alcove/core/failureCause";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
-import { partnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 import {
   PERSISTENCE_LOSS_EXIT_CODE,
@@ -41,7 +41,7 @@ import { PAYLOAD_RECEIVE_TAKEN_SOURCE } from "./payloadReceiveTakenNotice";
 
 import type { ChildProcess } from "node:child_process";
 import type { FailureCause } from "@alcove/core/failureCause";
-import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { Readable } from "node:stream";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 

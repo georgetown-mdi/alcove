@@ -28,7 +28,7 @@ import {
 } from "@alcove/core/nextSecret";
 import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 
-import vectorsRaw from "../../../../packages/core/test/vectors/kex-vectors.json?raw";
+import vectorsRaw from "../../../../packages/testkit/vectors/kex-vectors.json?raw";
 
 // The companion to packages/core/test/kex.test.ts: runs the same checked-in
 // key-exchange vectors through the browser build of @alcove/core in real

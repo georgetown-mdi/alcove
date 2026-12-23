@@ -4,7 +4,7 @@ import {
   fittedCauseLink,
   SFTP_STALL_DEADLINE_MS,
 } from "@alcove/core/connection/transportOperationBounds";
-import { FrameSizeExceededError } from "@alcove/core/errors";
+import { FrameSizeExceededError } from "@alcove/errors/errors";
 
 import { transportOperationStalledError } from "./sftpLivenessGuard";
 

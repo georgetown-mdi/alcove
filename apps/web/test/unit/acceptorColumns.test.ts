@@ -11,7 +11,7 @@ import {
 import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/core/consent/declaredNameBound";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { runPipeline } from "@alcove/core/standardization";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   acceptorCleaningAttention,

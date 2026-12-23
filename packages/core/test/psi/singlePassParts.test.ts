@@ -19,7 +19,7 @@ import {
 import {
   ConnectionError,
   PartnerProtocolRefusalError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "../../src/failureCause.ts";
 import {
   decodeSinglePassReply,

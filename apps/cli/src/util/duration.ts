@@ -1,4 +1,4 @@
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 // Milliseconds per unit suffix. No calendar units: a month has no fixed length.
 const UNIT_MS: Record<"s" | "m" | "h" | "d", number> = {

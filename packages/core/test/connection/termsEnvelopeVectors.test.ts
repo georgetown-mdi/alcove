@@ -24,7 +24,7 @@ import type {
 } from "../../src/protocolSetup.ts";
 
 /**
- * Conformance replay of test/vectors/terms-envelope-vectors.json: the field
+ * Conformance replay of packages/testkit/vectors/terms-envelope-vectors.json: the field
  * set, order, and values the terms-exchange envelope puts on the wire
  * (docs/spec/PROTOCOL.md, The counts ride the terms exchange). Field name
  * and order are part of the wire format; adding, renaming, dropping, or
@@ -109,7 +109,10 @@ interface EnvelopeVectors {
 
 const vectors: EnvelopeVectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/terms-envelope-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/terms-envelope-vectors.json",
+      import.meta.url,
+    ),
     "utf-8",
   ),
 );

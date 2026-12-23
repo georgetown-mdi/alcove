@@ -21,7 +21,6 @@
     "src"
   ],
   "dependencies": {
-    "@alcove/core": "file:../../packages/core",
     "@alcove/websocket-service": "file:../../packages/websocket-service",
     "ws": "^8.23.3"
   },

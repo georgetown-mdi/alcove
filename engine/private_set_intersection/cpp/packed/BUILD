@@ -146,7 +146,7 @@ cc_test(
 )
 
 # testdata/psi-p384-masking-vectors.json is a copy of
-# packages/core/test/vectors/psi-p384-masking-vectors.json, which
+# packages/testkit/vectors/psi-p384-masking-vectors.json, which
 # scripts/engine-masking-vectors.test.mjs keeps identical.
 cc_test(
     name = "vectors_test",

@@ -22,9 +22,9 @@ import {
   InternalConsistencyError,
   UsageError,
   ConnectionError,
-} from "../errors.ts";
-import { readBoundedJsonBody } from "../utils/boundedJsonBody.ts";
-import { enc } from "../utils/crypto.ts";
+} from "@alcove/errors/errors";
+import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
+import { enc } from "@alcove/crypto-primitives/crypto";
 import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
 import { DialPortSchema } from "../internal/config/dialPort.ts";
 import { isBareIpv6Address } from "./sftpUrl.ts";

@@ -1,6 +1,6 @@
 import { isTurnProviderEntry } from "@alcove/core/config/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   LATER_TURN_URL_NOT_CONTACTED,
   RELAY_CHECK_BOUND_MS,

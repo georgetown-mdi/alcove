@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { probeSftpHostKey } from "@psi/jobClient/sftpAuthoringClient";
 

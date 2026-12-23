@@ -8,8 +8,8 @@
 // reaches; and runs the changed test files, those importing a changed file
 // directly, and those the selection rules add. A test the change reaches only
 // through another module is left to CI, as is another workspace's test that
-// imports a changed core file or a changed index file of cli-contract, and a
-// workspace's `corpus` project, except the files of it the diff changes.
+// imports a changed file of core or of a package taken out of it, or a changed
+// index file of cli-contract, and a workspace's `corpus` project, except the files of it the diff changes.
 // It prints what it selected and what it skipped, each with its reason, runs
 // past a failure, and exits 1 if anything failed, 2 on a usage error or a
 // missing base. `--plan` prints the selection and runs nothing. CI runs every
@@ -45,6 +45,10 @@ import {
   mergeBase,
   untrackedPaths,
 } from "./lib/changedPaths.mjs";
+import {
+  WEB_RULE_PACKAGES,
+  libraryPackageDirs,
+} from "./lib/libraryPackages.mjs";
 import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
@@ -140,9 +144,15 @@ export const REPLACED_CHECKS = {
     "the script projects' tests run below, selected like the workspaces'",
 };
 
-// Most app tests import a module of core, and CI runs them, so a changed core
-// file selects no test outside core for importing it.
-const CORE = "packages/core";
+/**
+ * Core and the packages taken out of it: every library but those of the web app
+ * and the console server. Most app tests import a module of one, and CI runs
+ * them, so a changed file of one selects no test of another workspace for
+ * importing it.
+ */
+const CORE_PACKAGES = libraryPackageDirs().filter(
+  (dir) => !WEB_RULE_PACKAGES.includes(dir),
+);
 
 /**
  * The package whose `exports` name index files among their modules: files doing
@@ -267,7 +277,7 @@ const fromDirectoryOf = (from, specifier) =>
 /**
  * A function placing a workspace package's specifier at the source file its
  * `exports` map names, relative to the root `read` and `files` answer for, or at
- * nothing for any other specifier. A specifier of {@link CORE} or the
+ * nothing for any other specifier. A specifier of {@link CORE_PACKAGES} or the
  * {@link INDEXED_PACKAGE} is such an other: most of their modules reach much of
  * the package, so a check that reads one says so in its `inputs`.
  */
@@ -275,7 +285,10 @@ export function packageSources(files, read) {
   const byName = new Map(
     files
       .filter((path) => /^packages\/[^/]+\/package\.json$/.test(path))
-      .filter((path) => ![CORE, INDEXED_PACKAGE].includes(posix.dirname(path)))
+      .filter(
+        (path) =>
+          ![...CORE_PACKAGES, INDEXED_PACKAGE].includes(posix.dirname(path)),
+      )
       .map((path) => {
         const { name, exports: map = {} } = JSON.parse(read(path));
         return [name, { dir: posix.dirname(path), map }];
@@ -953,7 +966,8 @@ export function planChecks(change, facts) {
   );
   const leftToCi = (path, owner) =>
     !under(path, owner) &&
-    (under(path, CORE) || facts.indexFiles.includes(path));
+    (CORE_PACKAGES.some((dir) => under(path, dir)) ||
+      facts.indexFiles.includes(path));
   const reachedTests = new Map(projects.map(({ key }) => [key, new Map()]));
   const unitTests = new Map(projects.map(({ key }) => [key, 0]));
   for (const test of testFiles) {

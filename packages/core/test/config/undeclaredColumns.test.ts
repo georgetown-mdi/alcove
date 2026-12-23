@@ -10,7 +10,7 @@ import {
   undeclaredColumnNames,
   termsStatingDeclaredPayloadSend,
 } from "../../src/config/metadata.ts";
-import { OperatorConfigError, UsageError } from "../../src/errors.ts";
+import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   prepareForExchange,
   resolveExchangeInputs,
@@ -30,7 +30,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { Metadata } from "../../src/config/metadata.ts";
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";

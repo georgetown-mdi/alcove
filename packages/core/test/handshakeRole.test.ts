@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { InternalConsistencyError } from "../src/errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { handshakeRoleForRendezvousRole } from "../src/rendezvous.ts";
 import type { RendezvousRole } from "../src/rendezvous.ts";
 

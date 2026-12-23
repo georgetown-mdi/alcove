@@ -9,9 +9,9 @@ import webConfig, {
   sharedSyntaxBans,
 } from "./apps/web/eslint.config.js";
 import {
-  BROKER_CORE_MODULES,
-  RELAY_CORE_MODULES,
-  coreModulesBesides,
+  BROKER_LIBRARY_MODULES,
+  RELAY_LIBRARY_MODULES,
+  libraryModulesBesides,
   crossWorkspaceImportBans,
   noBareRootLoglevelEmit,
   noBareStringLengthBound,
@@ -26,6 +26,15 @@ import {
 } from "./scripts/lib/libraryPackages.mjs";
 
 const LIBRARY_SOURCES = librarySourceDirs().map((dir) => `${dir}/**/*.ts`);
+
+// The services that listen on the internet. Their module lists
+// (eslint.boundaries.mjs) match package names, so a path is refused separately.
+const SERVICE_PACKAGES = [
+  "packages/peerjs-broker",
+  "packages/sftp-relay",
+  "packages/websocket-relay",
+  "packages/websocket-service",
+];
 
 function scopeToDir(dir, configs, extensions = "ts,tsx,js,jsx") {
   return configs.map((config) => {
@@ -171,9 +180,9 @@ const DISPLAYABLE_VALUE = [
 ].join(", ");
 
 // What composes an error's text: the constructor of any Error class (the
-// built-ins and every subclass in packages/core/src/errors.ts, each named
+// built-ins and every subclass in packages/errors/src/errors.ts, each named
 // `...Error`), and the two composers that fold labelled fragments into a cause
-// chain -- chainDetailCauses (packages/core/src/errors.ts), which builds one
+// chain -- chainDetailCauses (packages/errors/src/errors.ts), which builds one
 // Error per fragment, and fittedCauseLink
 // (packages/core/src/connection/transportOperationBounds.ts), whose result is
 // one such fragment.
@@ -210,7 +219,7 @@ const noDisplayableAsErrorArgument = ERROR_TEXT_POSITIONS.map((position) => ({
 // the OPERATOR's own path composes it through the mark, so the display sink
 // shows the path as they typed it instead of escaping every separator and
 // handing back a path they cannot copy into a command
-// (packages/core/src/utils/operatorSuppliedText.ts).
+// (packages/untrusted-text/src/operatorSuppliedText.ts).
 //
 // A path is recognized by NAME, which is the only origin evidence text alone
 // holds -- this config runs no TypeScript program. Three shapes, all of them
@@ -411,12 +420,41 @@ export default tseslint.config(
   },
   {
     // Coverage: scripts/eslint-relative-import-extension.test.mjs.
-    files: [...libraryPackageDirs(), "packages/cli-contract"].map(
-      (dir) => `${dir}/**/*.{ts,tsx}`,
-    ),
+    files: [
+      ...libraryPackageDirs(),
+      "packages/cli-contract",
+      "packages/testkit",
+    ].map((dir) => `${dir}/**/*.{ts,tsx}`),
     plugins: { "relative-import": relativeImport },
     rules: { "relative-import/file-extension": "error" },
   },
+  // A library package or a service imports only what its package.json declares,
+  // and no other workspace by a path. Shipped source takes the "dependencies"
+  // alone; everything else (tests, src/testing, tool configs) takes the
+  // development ones too, its own and the root's.
+  // Coverage: scripts/eslint-declared-imports.test.mjs.
+  ...[...libraryPackageDirs(), ...SERVICE_PACKAGES].flatMap((dir) => [
+    {
+      files: [`${dir}/**/*.{ts,tsx,js,jsx,mjs}`],
+      plugins: { "declared-imports": declaredImports },
+      rules: {
+        "declared-imports/declared-import": [
+          "error",
+          { workspace: dir, rootDevDependencies: true },
+        ],
+      },
+    },
+    {
+      files: [`${dir}/src/**/*.{ts,tsx,js,jsx,mjs}`],
+      ignores: [`${dir}/src/testing/**`],
+      rules: {
+        "declared-imports/declared-import": [
+          "error",
+          { workspace: dir, devDependencies: false },
+        ],
+      },
+    },
+  ]),
   {
     // Force all parsing of operator config and credential files (alcove.yaml,
     // .alcove.key, the signing identity) through the single hardened chokepoint.
@@ -518,7 +556,7 @@ export default tseslint.config(
     //
     // This block also forces all parsing of untrusted JSON (a partner wire
     // frame, a transport-controlled file, an invitation token) through the
-    // single chokepoint in packages/core/src/utils/boundedJson.ts, which
+    // single chokepoint in packages/untrusted-text/src/boundedJson.ts, which
     // structurally bounds the body before JSON.parse so a pathological object or
     // array cannot drive the parser into an uncatchable, process-terminating
     // abort. Banning the raw access here stops a new reader silently reopening
@@ -539,7 +577,7 @@ export default tseslint.config(
     // (noBareStringLengthBound in eslint.boundaries.mjs states what it reaches).
     files: LIBRARY_SOURCES,
     ignores: [
-      "packages/core/src/utils/boundedJson.ts",
+      "packages/untrusted-text/src/boundedJson.ts",
       "packages/core/src/sensitiveFile.ts",
     ],
     // Fail CI on a stray or rule-silencing disable so the ban cannot be quietly
@@ -583,7 +621,7 @@ export default tseslint.config(
           object: "JSON",
           property: "parse",
           message:
-            "Parse untrusted JSON (a partner frame, transport file, or invitation token) through packages/core/src/utils/boundedJson.ts (parseBoundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot crash the parser. A trusted parse: eslint-disable-next-line with a one-line justification.",
+            "Parse untrusted JSON (a partner frame, transport file, or invitation token) through packages/untrusted-text/src/boundedJson.ts (parseBoundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot crash the parser. A trusted parse: eslint-disable-next-line with a one-line justification.",
         },
       ],
     },
@@ -597,7 +635,7 @@ export default tseslint.config(
     // re-carrying the Displayable entries the packages-wide block sets for them,
     // because flat config replaces a rule's whole options across blocks.
     files: [
-      "packages/core/src/utils/boundedJson.ts",
+      "packages/untrusted-text/src/boundedJson.ts",
       "packages/core/src/sensitiveFile.ts",
     ],
     // Fail CI on a stray or rule-silencing disable, as the block above does for
@@ -646,8 +684,7 @@ export default tseslint.config(
   },
   {
     // The signaling broker's share of the three bans above. It reaches their
-    // chokepoints through the `@alcove/core` dependency this workspace already
-    // declares (packages/peerjs-broker/package.json), so unlike the core and CLI
+    // chokepoints through its `@alcove/untrusted-text` dependency, so unlike the core and CLI
     // blocks it carves out no exemption of its own: it owns no chokepoint.
     //
     // The untrusted-JSON ban is the one with a live adversary behind it: the
@@ -688,8 +725,8 @@ export default tseslint.config(
       // Close the named-import bypass (`import { parse } from "yaml"`); the
       // chokepoint imports the YAML default, so this never hits legitimate code.
       //
-      // The core pattern beside it holds this workspace to the core modules
-      // that reach no package (BROKER_CORE_MODULES in eslint.boundaries.mjs).
+      // The library pattern beside it holds this workspace to the library modules
+      // that reach no package (BROKER_LIBRARY_MODULES in eslint.boundaries.mjs).
       "no-restricted-imports": [
         "error",
         {
@@ -703,7 +740,10 @@ export default tseslint.config(
           ],
           patterns: [
             ...crossWorkspaceImportBans.packages,
-            coreModulesBesides(BROKER_CORE_MODULES, "BROKER_CORE_MODULES"),
+            libraryModulesBesides(
+              BROKER_LIBRARY_MODULES,
+              "BROKER_LIBRARY_MODULES",
+            ),
           ],
         },
       ],
@@ -716,7 +756,7 @@ export default tseslint.config(
           object: "JSON",
           property: "parse",
           message:
-            "Parse a peer's signaling frame through parseBoundedJson (@alcove/core/utils/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the broker every peer shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
+            "Parse a peer's signaling frame through parseBoundedJson (@alcove/untrusted-text/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the broker every peer shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
         },
       ],
     },
@@ -725,13 +765,13 @@ export default tseslint.config(
     // The WebSocket relay's share of the same bans, for the same reason as the
     // broker's: its hello handler parses text any internet client can send
     // before the proof is checked, and a parser abort there ends every pairing
-    // the process holds. It reaches the chokepoints through its `@alcove/core`
+    // the process holds. It reaches the chokepoints through its `@alcove/untrusted-text`
     // dependency and owns none.
     //
-    // The core pattern holds this workspace to RELAY_CORE_MODULES
+    // The library pattern holds this workspace to RELAY_LIBRARY_MODULES
     // (eslint.boundaries.mjs), as the broker is held to its own list. The SFTP
     // relay takes the same block: it also listens for any browser, and reaches
-    // core through the same modules.
+    // the libraries through the same modules.
     files: [
       "packages/websocket-relay/src/**/*.ts",
       "packages/sftp-relay/src/**/*.ts",
@@ -763,7 +803,10 @@ export default tseslint.config(
           ],
           patterns: [
             ...crossWorkspaceImportBans.packages,
-            coreModulesBesides(RELAY_CORE_MODULES, "RELAY_CORE_MODULES"),
+            libraryModulesBesides(
+              RELAY_LIBRARY_MODULES,
+              "RELAY_LIBRARY_MODULES",
+            ),
           ],
         },
       ],
@@ -773,7 +816,7 @@ export default tseslint.config(
           object: "JSON",
           property: "parse",
           message:
-            "Parse a party's relay frame through parseBoundedJson (@alcove/core/utils/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the relay every pairing shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
+            "Parse a party's relay frame through parseBoundedJson (@alcove/untrusted-text/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the relay every pairing shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
         },
       ],
     },

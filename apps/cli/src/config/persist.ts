@@ -10,21 +10,21 @@ import type {
   Payload,
 } from "@alcove/core/config/linkageTermsSchema";
 import type { SigningConfig } from "@alcove/core/config/signing";
-import type { MessageWithOperatorText } from "@alcove/core/utils/operatorSuppliedText";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { removeUnsetPayloadReceiveNote } from "@alcove/core/config/exchangeDocument";
 import { payloadReceiveFillsOnFirstRun } from "@alcove/core/config/recurringTerms";
 import {
   FINGERPRINT_REGEX,
   partnerPinIsPresent,
 } from "@alcove/core/config/signing";
-import { OperatorConfigError, UsageError } from "@alcove/core/errors";
+import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
 import type { Document, Node } from "yaml";

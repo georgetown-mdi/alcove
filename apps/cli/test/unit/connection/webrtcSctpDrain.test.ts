@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 
 import {
   assertSctpDrainSupported,

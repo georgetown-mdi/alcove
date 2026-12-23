@@ -10,7 +10,7 @@ import { librarySourceDirs } from "../../../scripts/lib/libraryPackages.mjs";
 import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import { isPartnerProtocolRefusal } from "../src/failureClass.ts";
 import { TermsChangeRefusedError } from "../src/protocolSetup.ts";
 

@@ -3,7 +3,7 @@ import {
   LinkageTermsUnsatisfiableError,
   RoundSetLimitError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { describe, expect, test, vi } from "vitest";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";

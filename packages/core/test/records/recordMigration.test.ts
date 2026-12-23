@@ -28,7 +28,10 @@ import type { FormatMigrations } from "../../src/config/formatMigration.ts";
 
 function readVectors(name: string): unknown {
   return JSON.parse(
-    readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"),
+    readFileSync(
+      new URL(`../../../testkit/vectors/${name}`, import.meta.url),
+      "utf8",
+    ),
   );
 }
 

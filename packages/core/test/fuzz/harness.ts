@@ -3,7 +3,7 @@
 // is sorted into the endings a reader may have. Any other ending, and any
 // allocation out of proportion to the frames read, is a finding.
 
-import { ConnectionError, UsageError } from "../../src/errors.ts";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import { classifyFailure } from "../../src/failureClass.ts";
 import { mulberry32 } from "../utils/mulberry32.ts";
 

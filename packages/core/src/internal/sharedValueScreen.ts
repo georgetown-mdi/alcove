@@ -1,4 +1,4 @@
-import { DistinctValues } from "./utils/distinctValues.ts";
+import { DistinctValues } from "@alcove/large-collections/distinctValues";
 
 /**
  * One person field's cleaned values for one record: the value, the sorted

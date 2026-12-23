@@ -23,7 +23,7 @@ import {
   RoundSetLimitError,
   UsageError,
   statesItsOwnNextStep,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   partnerRoundValues,

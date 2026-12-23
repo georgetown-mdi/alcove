@@ -27,7 +27,7 @@
  */
 
 import { FormatMigrationError } from "@alcove/core/config/formatMigration";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { parseExchangeRecord } from "@alcove/core/records/exchangeRecord";
 
 import {

@@ -16,7 +16,7 @@
 
 // Known answers for the core: RFC 9380 Appendix J.2.1, RFC 9497 Appendix
 // A.4.1, and Alcove's own vectors file, computed by an independent
-// TypeScript reference (packages/core/test/psi/p384MaskingReference.ts).
+// TypeScript reference (packages/testkit/src/p384MaskingReference.ts).
 
 #include <cstdint>
 #include <cstdlib>

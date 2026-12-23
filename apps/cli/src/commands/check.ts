@@ -20,8 +20,8 @@ import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTerms
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { withTimeout } from "@alcove/core/utils/promise";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 

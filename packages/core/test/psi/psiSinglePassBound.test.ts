@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { PartnerProtocolRefusalError } from "../../src/errors.ts";
+import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
 import {
   PSIParticipant,
   type PsiSetCeilings,

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { RoundSetLimitError, UsageError } from "../../src/errors.ts";
+import { RoundSetLimitError, UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "../../src/exchange.ts";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
 import {
@@ -12,7 +12,7 @@ import {
   StandardizedField,
   StandardizedKeyIterable,
 } from "../../src/standardization.ts";
-import { getLogger } from "../../src/utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { CSVRow } from "../../src/file.ts";
 import type { PsiProgress } from "../../src/psi/participant.ts";

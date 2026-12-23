@@ -6,7 +6,7 @@ import YAML from "yaml";
 import type { CheckRemedy, CheckRemedyKind } from "@alcove/cli-contract";
 import { isWebSocketRelayRefusal } from "@alcove/core/relayCheck";
 import { webSocketRelayRefusalWords } from "@alcove/core/relayCheckWords";
-import { WebSocketRelayCloseCode } from "@alcove/core/websocketRelayCloseCodes";
+import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 import { checkRelay } from "../../../src/commands/relayCheck";
 import {

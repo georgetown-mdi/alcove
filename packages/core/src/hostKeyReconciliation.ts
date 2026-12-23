@@ -1,5 +1,5 @@
-import { DEFAULT_MAX_DISPLAY_LENGTH } from "./utils/sanitizeForDisplay.ts";
-import { redactAndFitUnescaped } from "./utils/sanitizeErrorForDisplay.ts";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { PresentedHostKey } from "./utils/sshHostKey.ts";
 
 const fittedObservedValue = (value: string): string =>

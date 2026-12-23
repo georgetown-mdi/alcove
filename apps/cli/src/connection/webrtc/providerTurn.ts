@@ -1,6 +1,6 @@
 import { isTurnProviderEntry } from "@alcove/core/config/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
-import { ConnectionError, UsageError } from "@alcove/core/errors";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,

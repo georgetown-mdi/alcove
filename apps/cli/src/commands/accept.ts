@@ -19,7 +19,7 @@ import {
   assertCountOnlyTransmitsNoColumn,
   disclosedColumnNames,
 } from "@alcove/core/config/metadata";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { resolveExchangeInputs } from "@alcove/core/exchange";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
@@ -28,17 +28,17 @@ import {
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { matchedFieldColumns } from "@alcove/core/standardization";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   InvitationRefusalReason,
   ReviewedKeptConfiguration,
@@ -58,7 +58,7 @@ import type { SemanticType } from "@alcove/core/config/semanticType";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
-import type { MessageWithOperatorText } from "@alcove/core/utils/operatorSuppliedText";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import {
   acceptedSigningBlock,

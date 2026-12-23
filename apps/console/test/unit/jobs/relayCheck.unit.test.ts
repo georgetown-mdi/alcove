@@ -13,7 +13,7 @@ import {
   RELAY_CHECK_BOUND_MS,
   relayHostStatementLines,
 } from "@alcove/core/relayCheck";
-import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import {

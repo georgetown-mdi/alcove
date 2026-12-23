@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { APPLY_DRY_RUN_OUTPUT_VERSION } from "@alcove/cli-contract";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import {
   MAX_TERMS_PREVIEW_STDOUT_LENGTH,
@@ -26,7 +26,7 @@ import {
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { CapturedChildStop } from "./capturedCliChild";
-import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { TermsUpdatePreview } from "@alcove/console-job-api/termsUpdate";
 
 /** The child's budget: a local decode and one file write, as the run's

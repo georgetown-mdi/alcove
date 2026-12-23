@@ -11,7 +11,7 @@ import {
   ConnectionError,
   isPeerWaitTimeout,
   statesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { describeExchangeStages, runExchange } from "@alcove/core/exchange";
 import {
   exchangeRecordFromFailure,
@@ -21,7 +21,7 @@ import {
   annotate,
   annotationKey,
   annotationOf,
-} from "@alcove/core/failureAnnotation";
+} from "@alcove/errors/failureAnnotation";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
   classifyFailure,
@@ -47,17 +47,17 @@ import {
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
 } from "@alcove/core/relayCredential";
-import { getLogger } from "@alcove/core/utils/logger";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   sanitizeForDisplay,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { HandshakeSecretKind } from "@alcove/core/auth";
 import type {
   Authentication,

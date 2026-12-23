@@ -10,8 +10,8 @@ import {
   getLoggerForVerbosity,
   setDiagnosticSink,
   setLogLevel,
-} from "@alcove/core/utils/logger";
-import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/logger";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   SSH_WIRE_TRACE_LOGGER_NAME,

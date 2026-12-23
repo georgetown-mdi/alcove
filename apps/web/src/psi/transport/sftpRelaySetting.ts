@@ -13,7 +13,7 @@ import {
   sftpRelayUrlRefusal,
 } from "@alcove/core/config/sftpRelayUrl";
 import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 /** The localStorage key the setting is written under. */
 const STORAGE_KEY = "alcove-own-sftp-relay";

@@ -3,7 +3,7 @@
  * party's re-invite, and a partner's fresh invitation taken in place.
  */
 
-import { InternalConsistencyError } from "@alcove/core/errors";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
 
 import {

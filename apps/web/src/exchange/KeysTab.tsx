@@ -28,7 +28,7 @@ import { LinkageStrategySchema } from "@alcove/core/config/linkageTermsSchema";
 import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
 import { linkageKeyOneFieldMark } from "@alcove/core/consent/oneFieldKey";
 import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   LINKAGE_STRATEGY_LABEL,

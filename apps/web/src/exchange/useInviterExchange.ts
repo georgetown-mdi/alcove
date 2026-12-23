@@ -6,7 +6,7 @@ import PSI from "@openmined/psi.js/psi_wasm_web";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
@@ -20,7 +20,7 @@ import {
   PeerAbortError,
   RoundCapacityError,
   isSetTooLargeError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
@@ -29,12 +29,12 @@ import {
   joinErrorCauseChain,
   sanitizeErrorChainLinks,
   sanitizeKeepingLineBreaks,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";

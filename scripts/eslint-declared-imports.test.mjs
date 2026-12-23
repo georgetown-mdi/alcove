@@ -4,9 +4,11 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 import repoConfig from "../eslint.config.mjs";
 import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
+import { libraryPackageDirs, packageManifest } from "./lib/libraryPackages.mjs";
 
-// The console may import what apps/console/package.json declares and its own
-// files, and only test/serverAndPage may also reach the web application
+// The console, each library package and each service that listens on the
+// internet may import what their package.json declares and their own files, and
+// only the console's test/serverAndPage may also reach the web application
 // (eslint.declared-imports.mjs, eslint.config.mjs). Each case is linted through
 // the repository's own config, so a block that stops applying to a tree fails
 // here.
@@ -29,8 +31,8 @@ const SERVER_AND_PAGE =
 const SERVER_AND_PAGE_INTEROP =
   "apps/console/test/serverAndPage/interop/declaredImportsFixture.ts";
 
-/** The rule's messages for `source` linted as the repository's `file`. */
-async function messagesFor(file, source) {
+/** `ruleId`'s messages for `source` linted as the repository's `file`. */
+async function messagesFor(file, source, ruleId = RULE) {
   const [result] = await eslint.lintText(source, {
     filePath: resolve(repoRoot, file),
   });
@@ -38,7 +40,7 @@ async function messagesFor(file, source) {
   if (fatal.length > 0)
     throw new Error(`${file}: ${fatal.map((m) => m.message).join("; ")}`);
   return result.messages
-    .filter((message) => message.ruleId === RULE)
+    .filter((message) => message.ruleId === ruleId)
     .map((message) => message.message);
 }
 
@@ -73,7 +75,7 @@ const ACCEPTED = [
   [SRC, "node:fs"],
   [SRC, "fs/promises"],
   [SRC, "@alcove/core/file"],
-  [SRC, "@alcove/core/testing/capturedLogs"],
+  [SRC, "@alcove/untrusted-text/testing/capturedLogs"],
   [SRC, "@jobs/jobManager"],
   [SRC, "./main"],
   [SRC, "../jobs/jobManager"],
@@ -151,7 +153,7 @@ describe("the console's import rule", { timeout: 60_000 }, () => {
       expect(await messagesFor(file, FORMS.import(specifier))).toEqual([]);
     });
 
-  it("does not run outside the console", async () => {
+  it("does not run on the command line application", async () => {
     expect(
       await messagesFor(
         "apps/cli/src/declaredImportsFixture.ts",
@@ -159,4 +161,113 @@ describe("the console's import rule", { timeout: 60_000 }, () => {
       ),
     ).toEqual([]);
   });
+});
+
+const LIBRARY_ACCEPTED = [
+  ["packages/core/src", "@alcove/untrusted-text/boundedJson"],
+  ["packages/core/src", "./file"],
+  ["packages/core/test", "@alcove/core/file"],
+  ["packages/untrusted-text/test", "zod"],
+  ["packages/untrusted-text/test", "vitest"],
+  ["packages/untrusted-text/src/testing", "vitest"],
+];
+
+const LIBRARY_REFUSED = [
+  [
+    "packages/untrusted-text/src",
+    "@alcove/core/file",
+    /is not declared in packages\/untrusted-text\/package\.json/,
+  ],
+  [
+    "packages/untrusted-text/src",
+    "zod",
+    /is only a development dependency of packages\/untrusted-text/,
+  ],
+  [
+    "packages/untrusted-text/src",
+    "vitest",
+    /is not declared in packages\/untrusted-text\/package\.json/,
+  ],
+  ["packages/untrusted-text/src", "../../core/src/file", BY_PATH],
+];
+
+describe("the library packages' import rule", { timeout: 60_000 }, () => {
+  const fixture = (dir) => `${dir}/declaredImportsFixture.ts`;
+
+  for (const [dir, specifier, message] of LIBRARY_REFUSED)
+    it(`refuses '${specifier}' from ${dir}`, async () => {
+      const messages = await messagesFor(fixture(dir), FORMS.import(specifier));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatch(message);
+    });
+
+  for (const [dir, specifier] of LIBRARY_ACCEPTED)
+    it(`accepts '${specifier}' from ${dir}`, async () => {
+      expect(await messagesFor(fixture(dir), FORMS.import(specifier))).toEqual(
+        [],
+      );
+    });
+
+  const withoutCore = libraryPackageDirs().filter((dir) => {
+    const { name, dependencies } = packageManifest(dir);
+    return name !== "@alcove/core" && !dependencies?.["@alcove/core"];
+  });
+
+  for (const dir of withoutCore)
+    it(`refuses core from ${dir}, which does not declare it`, async () => {
+      for (const tree of ["src", "test"])
+        expect(
+          await messagesFor(
+            fixture(`${dir}/${tree}`),
+            FORMS.import("@alcove/core/file"),
+          ),
+        ).toHaveLength(1);
+    });
+});
+
+/** Each service's directory, and a source file under each module list it takes. */
+const SERVICE_SOURCES = [
+  ["packages/peerjs-broker", "src/declaredImportsFixture.ts"],
+  ["packages/sftp-relay", "src/declaredImportsFixture.ts"],
+  ["packages/websocket-relay", "src/declaredImportsFixture.ts"],
+  ["packages/websocket-service", "src/declaredImportsFixture.ts"],
+  ["packages/websocket-service", "src/controlFrames.ts"],
+];
+
+describe("the services' import rules", { timeout: 60_000 }, () => {
+  for (const [dir, source] of SERVICE_SOURCES) {
+    const file = `${dir}/${source}`;
+
+    it(`refuse a path into another workspace from ${file}`, async () => {
+      for (const from of [file, `${dir}/test/declaredImportsFixture.ts`]) {
+        const messages = await messagesFor(
+          from,
+          FORMS.import("../../errors/src/errors.ts"),
+        );
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toMatch(BY_PATH);
+      }
+    });
+
+    it(`refuse a library module off the list, by name, from ${file}`, async () => {
+      const messages = await messagesFor(
+        file,
+        FORMS.import("@alcove/untrusted-text/logger"),
+        "no-restricted-imports",
+      );
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatch(/imports only the library modules/);
+    });
+
+    it(`take a development dependency in tests and not in ${file}`, async () => {
+      const refused = await messagesFor(file, FORMS.import("vitest"));
+      expect(refused).toHaveLength(1);
+      expect(
+        await messagesFor(
+          `${dir}/test/declaredImportsFixture.ts`,
+          FORMS.import("vitest"),
+        ),
+      ).toEqual([]);
+    });
+  }
 });

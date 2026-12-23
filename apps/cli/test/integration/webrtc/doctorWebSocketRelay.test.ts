@@ -18,7 +18,7 @@ import { startWebSocketRelayProcess } from "../../signaling/websocketRelayProces
 import type { WebSocketRelayDial } from "../../../src/connection/webrtc/websocketRelayConnection";
 import type { TlsBrokerFront } from "../../signaling/tlsBrokerFront";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
  * `alcove relay check`'s question to a WebSocket relay, asked of the

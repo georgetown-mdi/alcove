@@ -6,7 +6,7 @@ import path from "node:path";
 import { z } from "zod";
 
 import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/core/records/exchangeRecord";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { isPathWithin } from "./pathContainment";
 

@@ -12,7 +12,7 @@ import {
   verifyRecordCommitments,
 } from "@alcove/core/records/exchangeRecord";
 
-import vectorsRaw from "../../../../packages/core/test/vectors/exchange-record-vectors.json?raw";
+import vectorsRaw from "../../../../packages/testkit/vectors/exchange-record-vectors.json?raw";
 
 // Derive the input/randomness types from the function under test rather than
 // importing them, so this file has no type-only import competing with the

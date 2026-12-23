@@ -24,9 +24,9 @@ vi.mock("@openmined/psi.js", () => ({
 // log.{info,warn,debug,error} calls land in mockState. FileSyncConnection logs
 // through getLoggerForVerbosity (a different, un-mocked export), so its internal
 // chatter does not pollute these arrays: they hold runProtocol's sinks alone.
-vi.mock("@alcove/core/utils/logger", async (importActual) => {
+vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/utils/logger")>();
+    await importActual<typeof import("@alcove/untrusted-text/logger")>();
   return {
     ...actual,
     getLogger: () => ({
@@ -76,7 +76,7 @@ vi.mock("../../src/connection/ssh2SftpAdapter", () => ({
 }));
 
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { runProtocol } from "../../src/protocol";

@@ -1,4 +1,4 @@
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 import { positionalsBeforeDoubleDash } from "./util/positionals";
 

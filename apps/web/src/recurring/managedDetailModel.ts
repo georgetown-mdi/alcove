@@ -18,7 +18,7 @@
 import {
   displayText,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 import { disclosedColumnNames } from "@alcove/core/config/metadata";
 
@@ -46,7 +46,7 @@ import type {
   ManagedExchangeSide,
 } from "@psi/managed/managedExchangeRecord";
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { RepeatedMissCoordination } from "./scheduleSurfacingModel";

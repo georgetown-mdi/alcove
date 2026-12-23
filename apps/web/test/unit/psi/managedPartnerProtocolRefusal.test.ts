@@ -1,7 +1,7 @@
 import {
   ConnectionError,
   PartnerProtocolRefusalError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   TermsChangeRefusedError,
   exchangeTerms,
@@ -42,7 +42,7 @@ import { managedRecordFixture as record } from "../../utils/managedRecordFixture
 
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
-import type { OlderVersionSide } from "@alcove/core/errors";
+import type { OlderVersionSide } from "@alcove/errors/errors";
 
 const build = vi.hoisted(() => ({ console: false }));
 

@@ -12,7 +12,7 @@ import {
   loadCSVFile,
   streamCSVRows,
 } from "../src/file.ts";
-import { UsageError } from "../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import { inferDateInputFormatFromSource } from "../src/inferDateInputFormat.ts";
 import { inferDateFormat, columnValues } from "../src/utils/date.ts";
 import type { CSVRow } from "../src/file.ts";

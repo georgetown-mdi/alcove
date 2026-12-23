@@ -21,8 +21,12 @@
   },
   "dependencies": {
     "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.6.tgz",
-    "@alcove/core": "file:../../packages/core",
     "@alcove/cli-contract": "file:../../packages/cli-contract",
+    "@alcove/core": "file:../../packages/core",
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/relay-protocol": "file:../../packages/relay-protocol",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "loglevel": "^1.9.2",
     "ssh2": "^1.17.0",
     "ssh2-sftp-client": "^13.0.1",

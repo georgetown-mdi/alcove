@@ -10,14 +10,14 @@ import {
   BilateralModeMismatchError,
   InternalConsistencyError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/core/connection/frameSize";
 import { deriveAbortToken } from "@alcove/core/auth";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { fromEventConnection } from "@alcove/core/connection/messageConnection";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   BROWSER_HOST_KEY_MISMATCH_GUIDANCE,

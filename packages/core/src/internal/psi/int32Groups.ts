@@ -1,8 +1,8 @@
-import { InternalConsistencyError } from "../../errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import {
   PACED_STRETCH_RECORDS,
   type PaceableSteps,
-} from "../utils/eventLoop.ts";
+} from "@alcove/large-collections/eventLoop";
 
 // Typed-array lists, groupings and sorted lookups over a round's per-record
 // data, each keyed by a dense ordinal.

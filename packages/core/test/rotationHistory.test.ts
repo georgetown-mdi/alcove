@@ -18,8 +18,8 @@ import {
   AuthenticationError,
   LocalCopyBehindError,
   PartnerCopyBehindError,
-} from "../src/errors.ts";
-import { randomBytes, toBase64Url } from "../src/utils/crypto.ts";
+} from "@alcove/errors/errors";
+import { randomBytes, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 
 // The key exchange's previous-secret trial verification and the history proofs

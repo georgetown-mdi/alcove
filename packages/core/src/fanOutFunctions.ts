@@ -8,7 +8,7 @@
 
 import { MAX_LINKAGE_ENTRIES } from "./internal/config/linkageTermsBounds.ts";
 import type { LinkageKey, LinkageTerms } from "./config/linkageTermsSchema.ts";
-import { InternalConsistencyError, UsageError } from "./errors.ts";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { fuzzyCandidateCeiling } from "./internal/fuzzyComparisons.ts";
 import { elementValueWidthBound } from "./internal/keyElementWidth.ts";
 import { keyRoundCount } from "./linkageKeyCondition.ts";

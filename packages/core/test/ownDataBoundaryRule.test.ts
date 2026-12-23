@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { prepareForExchange } from "../src/exchange.ts";
 import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
 import { assertLinkageTermsSatisfiable } from "../src/linkageSatisfiability.ts";
-import { LinkageTermsUnsatisfiableError } from "../src/errors.ts";
+import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { Metadata } from "../src/config/metadata.ts";
 import type { CSVRow } from "../src/file.ts";

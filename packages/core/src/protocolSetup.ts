@@ -32,7 +32,11 @@ import {
   MAX_PSI_DECODE_ELEMENTS,
   recordCountField,
 } from "./connection/frameSize.ts";
-import { fromBase64Url, randomBytes, toBase64Url } from "./utils/crypto.ts";
+import {
+  fromBase64Url,
+  randomBytes,
+  toBase64Url,
+} from "@alcove/crypto-primitives/crypto";
 import { isExpired, sharedSecretUnusableError } from "./auth.ts";
 import {
   WRAPPED_ROTATION_VALUE_BYTES,
@@ -43,13 +47,13 @@ import {
   wrapRotationValue,
 } from "./nextSecret.ts";
 import type { NextSecretInputs } from "./nextSecret.ts";
-import { rawDecodeErrorDescription } from "./utils/describeDecodeError.ts";
-import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.ts";
+import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   errorWithPartnerCauseLinks,
   partnerOriginTextList,
-} from "./utils/partnerOriginText.ts";
-import type { PartnerOriginTextList } from "./utils/partnerOriginText.ts";
+} from "@alcove/untrusted-text/partnerOriginText";
+import type { PartnerOriginTextList } from "@alcove/untrusted-text/partnerOriginText";
 import { boundedArray } from "./internal/utils/boundedArray.ts";
 import { PROTOCOL_VERSION } from "./versionHello.ts";
 import {
@@ -57,9 +61,13 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
-} from "./errors.ts";
-import type { OlderVersionSide } from "./errors.ts";
-import { annotate, annotationKey, annotationOf } from "./failureAnnotation.ts";
+} from "@alcove/errors/errors";
+import type { OlderVersionSide } from "@alcove/errors/errors";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+} from "@alcove/errors/failureAnnotation";
 import {
   receiveParsed,
   parseOrProtocolError,
@@ -285,7 +293,7 @@ function partnerAbortReasons(reasons: string[]): PartnerAbortReasons {
 }
 
 // Branded at the decode, so a reason reaches the operator only behind the
-// label errorWithPartnerCauseLinks puts on it (utils/partnerOriginText.ts):
+// label errorWithPartnerCauseLinks puts on it (@alcove/untrusted-text/partnerOriginText):
 // the reasons are partner-written free text, and a plain `string[]` leaves
 // every composition site free to join them into first-party copy, where one
 // reason's planted marker or unbounded length spends the display budget the

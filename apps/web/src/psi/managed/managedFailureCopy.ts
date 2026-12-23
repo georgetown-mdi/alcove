@@ -39,7 +39,7 @@ import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 import { BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS } from "../workers/psiShardPolicy";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { OlderVersionSide } from "@alcove/core/errors";
+import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
 import type {

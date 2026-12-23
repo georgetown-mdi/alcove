@@ -10,7 +10,7 @@ import {
   FrameSizeExceededError,
   InternalConsistencyError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { TimeoutError } from "@alcove/core/utils/promise";
 

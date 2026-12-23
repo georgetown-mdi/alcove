@@ -12,9 +12,9 @@ import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
 } from "../src/partnerAbortFrame.ts";
-import { PeerAbortError } from "../src/errors.ts";
-import { randomBytes } from "../src/utils/crypto.ts";
-import { getLogger } from "../src/utils/logger.ts";
+import { PeerAbortError } from "@alcove/errors/errors";
+import { randomBytes } from "@alcove/crypto-primitives/crypto";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 import type { PsiRole } from "../src/internal/exchange/psiRole.ts";

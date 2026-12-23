@@ -4,7 +4,7 @@ import {
   identifierTypedColumnNames,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/core/config/metadata";
-import { redactPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { InactivityLimitSource } from "@alcove/core/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";

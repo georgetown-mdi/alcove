@@ -1,10 +1,10 @@
 import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
-} from "../errors.ts";
-import { ISSUES_URL } from "../projectLinks.ts";
+} from "@alcove/errors/errors";
+import { ISSUES_URL } from "@alcove/errors/projectLinks";
 import type { AssociationTable } from "./associationTable.ts";
-import { runUnpaced } from "../internal/utils/eventLoop.ts";
+import { runUnpaced } from "@alcove/large-collections/eventLoop";
 import {
   groupDistinctByKey,
   indexInSorted,

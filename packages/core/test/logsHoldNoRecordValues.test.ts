@@ -22,7 +22,7 @@ import {
   getLogger,
   setDiagnosticSink,
   setLogLevel,
-} from "../src/utils/logger.ts";
+} from "@alcove/untrusted-text/logger";
 
 import type { Metadata } from "../src/config/metadata.ts";
 import type { ExchangeResult, RunExchangeOptions } from "../src/exchange.ts";

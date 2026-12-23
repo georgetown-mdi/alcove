@@ -22,13 +22,13 @@ import {
   AuthenticationError,
   ConnectionError,
   PartnerProtocolRefusalError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { runKex } from "../../src/kex.ts";
-import * as BoundedJson from "../../src/utils/boundedJson.ts";
+import * as BoundedJson from "@alcove/untrusted-text/boundedJson";
 import { encodeHello, helloWire, readHello } from "../../src/versionHello.ts";
 import { makeMockClient } from "../utils/support.ts";
 
-vi.mock("../../src/utils/boundedJson.ts", async (importOriginal) => {
+vi.mock("@alcove/untrusted-text/boundedJson", async (importOriginal) => {
   const original = await importOriginal<typeof BoundedJson>();
   return { ...original, parseBoundedJson: vi.fn(original.parseBoundedJson) };
 });

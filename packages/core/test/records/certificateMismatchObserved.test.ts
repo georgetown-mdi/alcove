@@ -1,4 +1,4 @@
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
 
 import {

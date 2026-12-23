@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { partnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import { JobManager } from "@jobs/jobManager";

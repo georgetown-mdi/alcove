@@ -4,8 +4,8 @@ import type { LocalFile } from "papaparse";
 
 import { CSV_DELIMITER_DETECT, DEFAULT_CSV_DELIMITER } from "./csvDelimiter.ts";
 import { decodedCSVTextSource } from "./internal/csvTextSource.ts";
-import { InternalConsistencyError, UsageError } from "./errors.ts";
-import { stripNameControlChars } from "./utils/nameControls.ts";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import { stripNameControlChars } from "@alcove/untrusted-text/nameControls";
 
 /**
  * Per-logical-line byte ceiling for the streamed CSV reads ({@link loadCSVFile}

@@ -27,7 +27,10 @@ interface Manifest {
 const manifest = JSON.parse(
   readFileSync(
     fileURLToPath(
-      new URL("./vectors/psi-prebuild-manifest.json", import.meta.url),
+      new URL(
+        "../../testkit/vectors/psi-prebuild-manifest.json",
+        import.meta.url,
+      ),
     ),
     "utf8",
   ),

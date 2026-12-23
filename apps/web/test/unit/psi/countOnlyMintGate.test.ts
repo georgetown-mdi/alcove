@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
-import { OperatorConfigError } from "@alcove/core/errors";
+import { OperatorConfigError } from "@alcove/errors/errors";
 import { assertFanOutImplemented } from "@alcove/core/linkageSatisfiability";
 
 import { buildAdvancedTerms } from "@psi/authoring/advancedInviteTerms";

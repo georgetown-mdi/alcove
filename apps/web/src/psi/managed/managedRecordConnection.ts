@@ -4,7 +4,7 @@
  */
 
 import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core/config/connection";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { WebRTCEndpointSchema } from "@alcove/core/config/invitation";
 
 import { refusedSignalingEndpointField } from "../transport/signalingAddress";

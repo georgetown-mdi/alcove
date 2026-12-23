@@ -56,8 +56,8 @@
  *   ({@link dropManagedExchangePreviousSecret}).
  */
 
-import { InternalConsistencyError } from "@alcove/core/errors";
-import { getLogger } from "@alcove/core/utils/logger";
+import { InternalConsistencyError } from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 
 import {

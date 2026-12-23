@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { PartnerProtocolRefusalError } from "../../src/errors.ts";
+import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetParts,
@@ -32,7 +32,10 @@ interface PartVectors {
 
 const vectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/psi-set-part-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/psi-set-part-vectors.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 ) as PartVectors;

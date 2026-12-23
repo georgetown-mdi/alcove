@@ -71,7 +71,7 @@ import {
   RoundSetLimitError,
   statesItsOwnNextStep,
   PeerAbortError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   ABORT_REASONS_AFTER_TERMS,
   MAX_ABORT_FRAME_AFTER_TERMS_BYTES,
@@ -80,7 +80,7 @@ import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
 } from "../../src/partnerAbortFrame.ts";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
-import { ISSUES_URL } from "../../src/projectLinks.ts";
+import { ISSUES_URL } from "@alcove/errors/projectLinks";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 import { partFrame, readPartFrame } from "../utils/matchedListPartFrames.ts";
 import { sendMatchedList } from "../../src/internal/psi/matchedListParts.ts";

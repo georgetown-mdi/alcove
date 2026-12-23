@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { ConnectionError, UsageError } from "@alcove/core/errors";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   MAX_SIGNALING_SERVER_URL_LENGTH,
   publishedSignalingServerURL,

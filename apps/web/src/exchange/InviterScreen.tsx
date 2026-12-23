@@ -12,8 +12,8 @@ import { IconAlertCircle } from "@tabler/icons-react";
 
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { transformRefusalIn } from "@alcove/core/linkageSatisfiability";
 
 import {

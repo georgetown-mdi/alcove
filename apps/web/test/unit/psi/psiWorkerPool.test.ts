@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import PSI from "@openmined/psi.js";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";

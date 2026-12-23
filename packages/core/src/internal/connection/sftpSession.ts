@@ -16,12 +16,12 @@
 // live in ./sftpConnect, and the fingerprint digest / set-membership match /
 // key-type decode live in utils/sshHostKey.ts.
 
-import { errorMessage } from "../../errors.ts";
-import type { getLoggerForVerbosity } from "../../utils/logger.ts";
+import { errorMessage } from "@alcove/errors/errors";
+import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../../utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   computeHostKeyFingerprint,
   matchHostKeyFingerprint,

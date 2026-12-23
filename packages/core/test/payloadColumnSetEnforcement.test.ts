@@ -1,4 +1,4 @@
-import { ConnectionError } from "../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
@@ -11,7 +11,7 @@ import {
   buildOutputTable,
 } from "../src/payloadExchange.ts";
 import type { PartnerPayload } from "../src/payloadExchange.ts";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { Metadata } from "../src/config/metadata.ts";

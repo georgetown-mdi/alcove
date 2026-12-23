@@ -5,17 +5,17 @@ import {
   InternalConsistencyError,
   OperatorConfigError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/core/failureClass";
 import { describeYamlSyntaxPosition } from "@alcove/core/sensitiveFile";
 import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
   FileSyncOptions,

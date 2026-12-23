@@ -4,7 +4,7 @@
 // docs/EXCHANGE_REFERENCE.md, connection.allowed_relays.
 
 import { LEFT_OUT_BY_CONNECTION_ALLOWED_RELAYS } from "@alcove/core/relayCheck";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   RunRelaySelection,
   RunTurnServer,

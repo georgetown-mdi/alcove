@@ -8,7 +8,7 @@ import { canonicalBytes } from "../utils/canonical.ts";
 import { safeParseLinkageTerms } from "../config/linkageTermsSchema.ts";
 import { migrateOnRead } from "../config/formatMigration.ts";
 import { canonicalHmacSha256 } from "../internal/utils/canonicalHmac.ts";
-import { hkdfDerive, toBase64Url } from "../utils/crypto.ts";
+import { hkdfDerive, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { receiveAfterTerms } from "../partnerAbortFrame.ts";
 import {
   SIGNING_CERTIFICATE_VERSION,
@@ -46,7 +46,10 @@ import type {
   SigningCertificate,
   SigningKeyHandle,
 } from "./signingIdentity.ts";
-import { InternalConsistencyError, ConnectionError } from "../errors.ts";
+import {
+  InternalConsistencyError,
+  ConnectionError,
+} from "@alcove/errors/errors";
 
 // Certificate-backed signed exchange receipts (the sign/exchange step): both
 // parties sign one shared receipt content over signer-bound bytes and swap

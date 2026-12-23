@@ -18,7 +18,7 @@ import { z } from "zod";
 
 import { LinkageTermsSchema } from "@alcove/core/config/linkageTermsSchema";
 import { formatVersionFollows } from "@alcove/core/config/formatMigration";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
 
 import type {
