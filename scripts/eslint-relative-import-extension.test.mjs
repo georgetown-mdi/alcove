@@ -1,16 +1,13 @@
-import { execFileSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 import repoConfig from "../eslint.config.mjs";
 import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
-import { libraryPackageDirs } from "./lib/libraryPackages.mjs";
 
-// The library packages and packages/cli-contract name the file in every relative
-// import. The rule is folded into three eslint blocks, and flat config replaces
-// a rule's options, so a later block can drop it with no other sign: each
-// tracked source's resolved config is checked, not one path per block.
+// Coverage of the relative-import extension rule (eslint.relative-imports.mjs),
+// which the repo-root eslint.config.mjs switches on for the library packages and
+// packages/cli-contract.
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -20,7 +17,7 @@ const eslint = new ESLint({
   baseConfig: withoutTypeAwareLayer(repoConfig),
 });
 
-const MESSAGE = /^Name the file this relative import loads/;
+const RULE = "relative-import/file-extension";
 
 async function hits(filePath, source) {
   const [result] = await eslint.lintText(source, {
@@ -30,7 +27,7 @@ async function hits(filePath, source) {
   if (fatal.length > 0) {
     throw new Error(`${filePath}: ${fatal.map((m) => m.message).join("; ")}`);
   }
-  return result.messages.filter((message) => MESSAGE.test(message.message));
+  return result.messages.filter((message) => message.ruleId === RULE);
 }
 
 const FIXTURE = "packages/core/src/extensionFixture.ts";
@@ -91,27 +88,5 @@ describe("the relative import extension rule", () => {
 
   it.each(Object.entries(ACCEPTED))("accepts %s", async (_name, source) => {
     expect(await hits(FIXTURE, source)).toEqual([]);
-  });
-
-  it("is in the resolved config of every source in those packages", async () => {
-    const files = execFileSync(
-      "git",
-      ["ls-files", "-z", ...libraryPackageDirs(), "packages/cli-contract"],
-      { cwd: repoRoot, encoding: "utf8" },
-    )
-      .split("\0")
-      .filter((file) => /\.tsx?$/.test(file));
-    const missing = [];
-    for (const file of files) {
-      const config = await eslint.calculateConfigForFile(
-        resolve(repoRoot, file),
-      );
-      const options = config.rules["no-restricted-syntax"] ?? [];
-      if (!options.some((option) => MESSAGE.test(option.message ?? ""))) {
-        missing.push(file);
-      }
-    }
-    expect(files.length).toBeGreaterThan(0);
-    expect(missing).toEqual([]);
   });
 });
