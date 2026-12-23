@@ -393,7 +393,7 @@ Before delegating to `unpack`, `scanFrameStructure` walks the frame's BinaryPack
   This bounds the scan's own working stack, and with it the number of levels that can each reserve a backing store over the same wire bytes.
 - **Per-string declared length**, above **`MAX_WEBRTC_STRING_BYTES`**, which is the web app's CSV intake cap `MAX_CSV_FILE_BYTES` (`packages/core/src/file.ts`).
   A payload cell is not length-bounded upstream -- only column names are (see [Linkage-terms name-class character rule](PARSED_INPUT_BOUNDS.md#linkage-terms-name-class-character-rule)) -- so a cap below the intake cap could refuse a cell that reached the wire from an admitted file, while a cap at it bounds one value's retention at the largest file a party can bring.
-  The two constants are held equal by a unit test, core having no import of an app.
+  The two constants are held equal by a unit test.
   That sizing answers the browser dropzone, whose gate counts bytes; the other two input paths are bounded differently, and the cap covers them only as far as their own bounds reach.
   The CLI reads its input file from disk under no file-size gate at all -- what bounds a row there is the 8 MiB [single-line byte ceiling](PARSED_INPUT_BOUNDS.md#csv-read-single-line-byte-ceiling), which a quoted field of embedded newlines does not trip -- and the job-intent route bounds a request body at `MAX_JOB_BODY_BYTES` (424 MiB) while `MAX_INPUT_CSV_LENGTH` counts UTF-16 code units rather than bytes.
   A cell that reaches the wire from either path above 200 MiB of UTF-8 is refused by the receiving party's scan: a stated limit of what the cap's sizing covers, not a hole in the rule.

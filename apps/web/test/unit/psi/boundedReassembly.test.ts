@@ -357,7 +357,6 @@ describe("checkDeliveredFrameBound", () => {
 test("caps a single string at the file size the CSV intake accepts", () => {
   // The per-string cap is set to the intake cap because a payload cell is not
   // length-bounded upstream: a cell that reached the wire from an admitted file
-  // must not be refused here. Core cannot import the app that owns the intake
-  // cap, so the two are held together here.
+  // must not be refused here.
   expect(MAX_WEBRTC_STRING_BYTES).toBe(MAX_CSV_FILE_BYTES);
 });
