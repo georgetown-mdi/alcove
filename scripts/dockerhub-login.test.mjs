@@ -192,7 +192,7 @@ describe("Docker Hub logins in the workflows", () => {
       }
       expect(
         mirror,
-        `add a ${MIRROR_ACTION} step ahead of the job's first pull, or name the job in NO_MIRROR`,
+        `add a ${MIRROR_ACTION} step ahead of the job's first pull if every Hub image it pulls is pinned by digest, otherwise name the job in NO_MIRROR`,
       ).not.toBe(-1);
       expect(mirror).toBeLessThan(firstPull);
       for (const config of builderMirrors) expect(config).toBe(BUILDER_MIRROR);
