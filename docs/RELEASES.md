@@ -291,7 +291,7 @@ Rename the `[Unreleased]` section to `[X.Y.Z] - YYYY-MM-DD`, or `[X.Y.Z-beta.N] 
 ### 4. Review and audit dependencies
 
 ```sh
-npm audit --omit=dev -w packages/core -w apps/cli -w apps/web
+npm audit --omit=dev -w packages/console-job-api -w packages/core -w packages/printed-run-commands -w apps/cli -w apps/web
 ```
 
 Resolve any high-severity findings before proceeding. For any dependency added since the last release, verify license compatibility (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
