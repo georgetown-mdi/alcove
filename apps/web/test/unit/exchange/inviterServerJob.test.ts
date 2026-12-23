@@ -7,9 +7,10 @@ import {
 import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { jobExchangeIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
-import { VALID_SHARED_SECRET } from "../../utils/jobFixtures";
-
 import type { LinkageTerms, Metadata, Standardization } from "@alcove/core";
+
+/** A shared secret of the length a real one has. */
+const VALID_SHARED_SECRET = "A".repeat(43);
 
 // The terms embedded in the minted token: this party is the identity, it SENDS
 // `program_code` and requests nothing back. The inviter's server-job config runs

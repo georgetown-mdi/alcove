@@ -5,11 +5,6 @@ import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import {
-  acceptAsWebParty,
-  inviteAsWebParty,
-  runWebPartyExchange,
-} from "./webParty";
-import {
   expectCliSucceeded,
   fillInFileDropConnection,
   invitationFrom,
@@ -18,9 +13,15 @@ import {
   resultFileIn,
   sharedSecretIn,
   startCli,
-} from "./cliParty";
+} from "@alcove/testkit/cliParty";
 
-import type { CliRun } from "./cliParty";
+import {
+  acceptAsWebParty,
+  inviteAsWebParty,
+  runWebPartyExchange,
+} from "./webParty";
+
+import type { CliRun } from "@alcove/testkit/cliParty";
 import type { WebPartyOutcome } from "./webParty";
 
 /**

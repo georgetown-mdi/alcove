@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["**/*.ts"],
+  "exclude": [],
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"],
+
+    /* The console's own alias, then the page's, as apps/web/tsconfig.json
+       states them. */
+    "paths": {
+      "@jobs/*": ["../../src/jobs/*"],
+      "@components/*": ["../../../web/src/components/*"],
+      "@utils/*": ["../../../web/src/utils/*"],
+      "@*": ["../../../web/src/*"]
+    }
+  }
+}

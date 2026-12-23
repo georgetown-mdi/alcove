@@ -12,10 +12,10 @@ import {
 
 // The web app's router serves no route under /api. Job handlers live only in
 // the console server's route table, and the console server refuses the rest of
-// the namespace ahead of it (apps/web/src/utils/apiNamespace.ts), so a page
-// route under /api would never render on the console, and on the hosted static
-// site it would answer as an ordinary page under the path the broker and the
-// job API are known by. This is that obligation as a check.
+// the namespace ahead of it (apps/console/src/server/apiNamespace.ts), so a
+// page route under /api would never render on the console, and on the hosted
+// static site it would answer as an ordinary page under the path the broker and
+// the job API are known by. This is that obligation as a check.
 //
 // It reads the ROUTER'S OWN ACCOUNT of what it serves:
 // the entries come from the generated route tree
@@ -42,8 +42,8 @@ const SELF = "scripts/api-namespace-routes.test.mjs";
 // The refusal, the console entry that installs it, the router's account of the
 // routes it serves, the tree those routes are written in, and the public
 // assets, all repository-relative.
-const GUARD_MODULE = "apps/web/src/utils/apiNamespace.ts";
-const SERVER_ENTRY = "apps/web/server/console/app.ts";
+const GUARD_MODULE = "apps/console/src/server/apiNamespace.ts";
+const SERVER_ENTRY = "apps/console/src/server/app.ts";
 const ROUTE_TREE = "apps/web/src/routeTree.gen.ts";
 const ROUTES_ROOT = "apps/web/src/routes";
 const PUBLIC_DIR = "apps/web/public";
@@ -281,7 +281,7 @@ describe("the router serves no route under /api", () => {
         `${API_PATH_ROOT}, which the console server refuses ahead of the ` +
         `page and the hosted site serves as an ordinary page. Serve the page ` +
         `from a path outside ${API_PATH_ROOT}; a job handler belongs under ` +
-        `apps/web/server/console/routes.`,
+        `apps/console/src/server/routes.`,
     ).toEqual([]);
   });
 });

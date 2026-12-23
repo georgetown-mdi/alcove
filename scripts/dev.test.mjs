@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   APP_WORKSPACE,
+  CONSOLE_WORKSPACE,
   BROKER_WORKSPACE,
   CLI_APP_SCRIPTS,
   CLI_BUILDS,
@@ -221,7 +222,7 @@ describe("the root dev loop", () => {
     expect(h.watchers.map((w) => [w.args, w.env])).toEqual([
       [["run", "dev", "-w", CORE_WORKSPACE], {}],
       ...CLI_WATCHERS.map((args) => [args, {}]),
-      [["run", "dev:console", "-w", APP_WORKSPACE], {}],
+      [["run", "dev:console", "-w", CONSOLE_WORKSPACE], {}],
     ]);
   });
 
@@ -570,7 +571,7 @@ describe("the dev loop's app-script argument", () => {
     expect(parseAppScript([], appScriptNames())).toBe(DEFAULT_APP_SCRIPT);
   });
 
-  it("accepts a script the app declares", () => {
+  it("accepts the console's script", () => {
     expect(parseAppScript(["dev:console"], appScriptNames())).toBe(
       "dev:console",
     );
@@ -578,7 +579,7 @@ describe("the dev loop's app-script argument", () => {
 
   it("names the scripts that exist when given one that does not", () => {
     expect(() => parseAppScript(["dve"], appScriptNames())).toThrow(
-      /has no 'dve' script; available: .*\bdev\b/,
+      /no app has a 'dve' script; available: .*\bdev\b/,
     );
   });
 
@@ -588,9 +589,13 @@ describe("the dev loop's app-script argument", () => {
     );
   });
 
-  it("reads the app's declared scripts, which include the defaulted ones", () => {
+  it("reads the scripts both apps declare", () => {
     const names = appScriptNames();
     expect(names).toContain(DEFAULT_APP_SCRIPT);
     expect(names).toContain("dev:console");
+  });
+
+  it("leaves out a console script this loop would run in the web app", () => {
+    expect(appScriptNames()).not.toContain("build:console-server");
   });
 });

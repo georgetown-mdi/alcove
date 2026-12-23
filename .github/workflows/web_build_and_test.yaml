@@ -84,11 +84,12 @@ jobs:
       # without an edit here. Of the rest: the web dev loop and suites run the
       # standalone broker from packages/peerjs-broker, the web unit suite runs
       # the relay transport through packages/websocket-relay's relay and is
-      # driven by fixtures packages/testkit holds, and the console imports the
-      # event schema packages/cli-contract declares. packages/sftp-relay is
-      # excluded: no web suite reads it. pages_deploy.yaml is here because the
-      # deploy-trigger coverage step reads its push filter, and narrowing that
-      # filter is the change the step exists to catch.
+      # driven by fixtures packages/testkit holds. apps/console is here because
+      # its page is built from apps/web and some of its tests load the server
+      # and the page together. packages/sftp-relay is excluded: no web
+      # suite reads it. pages_deploy.yaml is here because the deploy-trigger
+      # coverage step reads its push filter, and narrowing that filter is the
+      # change the step exists to catch.
       #
       # The `!` entries exclude markdown under the directory globs. The claim
       # that no suite this gate runs reads one as a fixture or input is held by
@@ -102,6 +103,7 @@ jobs:
             package-lock.json
             tsconfig.base.json
             apps/web/**
+            apps/console/**
             packages/**
             .github/actions/setup/**
             .github/actions/path-scope/**
@@ -110,6 +112,7 @@ jobs:
             .github/workflows/pages_deploy.yaml
             !lib/**/*.md
             !apps/web/**/*.md
+            !apps/console/**/*.md
             !packages/**/*.md
             !packages/sftp-relay/**
             !.github/actions/setup/**/*.md
@@ -276,23 +279,28 @@ jobs:
           - suite: web unit
             command: npm run test:unit -w apps/web
             web-suite: "true"
-          # The console server's HTTP contract (packages/console-job-api) and
-          # the command lines both its sides show
-          # (packages/printed-run-commands), which the console server and the
-          # site's bundle load.
+          # The console server's unit tests, in the node environment too.
+          - suite: console unit
+            command: npm run test:unit -w apps/console
+          # What the console server and the web app both load: the server's HTTP
+          # contract (packages/console-job-api), the command lines they show
+          # (packages/printed-run-commands), the settings and headers a page is
+          # served with (packages/page-serving) and the sample files
+          # (packages/sample-data).
           - suite: console packages
-            command: npm run test:unit -w packages/console-job-api -w packages/printed-run-commands
+            command: npm run test:unit -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data
           # The cross-runtime suite drives the real `alcove` program against a
-          # party built from this app's own exchange modules, so it needs the CLI
-          # built, as the browser project's SFTP exchange cases below do. It
-          # stands up no server and no browser: its whole world is a temporary
-          # file-drop directory.
+          # party built from the web app's own exchange modules, and the console
+          # server's jobs against that program, so it needs the CLI built, as the
+          # browser project's SFTP exchange cases below do. It stands up no
+          # browser, and what it exchanges over is a temporary file-drop
+          # directory.
           #
           # It runs here AND on the CLI workflow's own leg: the drift it exists
           # to catch can land on either runtime, and each workflow's path scope
           # sees only its own.
           - suite: cross-runtime interop
-            command: npm run test:interop -w apps/web
+            command: npm run test:interop -w apps/web -w apps/console
             web-suite: "true"
             build-cli: "true"
           # Integration and browser tests both stand up the web dev server
@@ -366,7 +374,7 @@ jobs:
       # The integration project's globalSetup
       # (apps/web/test/integration/requireProdBuild.ts) fails the run when the
       # hosted static site under apps/web/dist/hosted or the console builds
-      # under apps/web/dist are absent rather than letting the suites that
+      # under apps/console/dist are absent rather than letting the suites that
       # drive them skip, so this leg builds all of them for itself. Taking the
       # `package` job's build through the deploy artifact instead would
       # serialize the slowest leg behind that job for a build of about half a
@@ -379,7 +387,7 @@ jobs:
         run: |
           VITE_SIGNALING_SERVER_URL=ws://127.0.0.1/api/ npm run build -w apps/web
           npm run build:console -w apps/web
-          npm run build:console-server -w apps/web
+          npm run build:console-server -w apps/console
       # The browser SSH client cases start the runner's sshd
       # (apps/web/test/devServer/sshTargetCommands.ts), which fatally checks for
       # its privilege-separation directory at startup even when unprivileged.

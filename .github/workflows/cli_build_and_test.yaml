@@ -132,15 +132,15 @@ jobs:
             command: npm run test:integration:backend-agnostic -w apps/cli
           # The cross-runtime suite: the built CLI meeting a party assembled
           # from the web app's own exchange modules over one file-drop
-          # directory. It is a web-workspace script because only that workspace
-          # may import apps/web/src, but the drift it catches lands as readily
-          # on this side of the wire, so it runs on this workflow's path scope
-          # as well as on the web app's own
+          # directory, and the console server's jobs running that CLI. They are
+          # the two apps' own scripts because each imports its app's source, but
+          # the drift it catches lands as readily on this side of the wire, so it
+          # runs on this workflow's path scope as well as on the web app's own
           # (.github/workflows/web_build_and_test.yaml). It stands up no server
           # and no browser, and it spawns the CLI from apps/cli/dist
-          # (apps/web/test/interop/cliParty.ts), so this leg builds it.
+          # (packages/testkit/src/cliParty.ts), so this leg builds it.
           - suite: cross-runtime interop
-            command: npm run test:interop -w apps/web
+            command: npm run test:interop -w apps/web -w apps/console
             build-cli: "true"
           # The WebSocket relay (packages/websocket-relay), a service of its own
           # that the CLI's WebSocket transport will dial. Its suite stands up

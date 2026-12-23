@@ -61,6 +61,7 @@ export const LIBRARY_MODULES = [
       "the PSI engine, whose masking runs in BoringSSL outside crypto.subtle; COMPLIANCE.md states that and keeps the PSI out of the claim",
   },
   { module: "canonicalize", reason: "JSON canonicalization (RFC 8785)" },
+  { module: "env-schema", reason: "reading settings from the environment" },
   { module: "eventemitter3", reason: "event dispatch" },
   { module: "loglevel", reason: "logging" },
   { module: "papaparse", reason: "CSV parsing" },
@@ -122,39 +123,39 @@ export const NODE_CRYPTO_USES = [
     reason: "a unique name for a write probe file",
   },
   {
-    file: "apps/web/src/jobs/heldInvitations.ts",
+    file: "apps/console/src/jobs/heldInvitations.ts",
     members: ["randomUUID"],
     reason:
       "an unguessable reference the console holds a reviewed invitation under",
   },
   {
-    file: "apps/web/src/jobs/pastedTermsApply.ts",
+    file: "apps/console/src/jobs/pastedTermsApply.ts",
     members: ["createHash"],
     reason:
       "a digest identifying the change list a terms update preview printed, which the apply compares",
   },
   {
-    file: "apps/web/src/jobs/relayCheck.ts",
+    file: "apps/console/src/jobs/relayCheck.ts",
     members: ["createHash"],
     reason: "a digest naming the configuration a relay check ran against",
   },
   {
-    file: "apps/web/src/jobs/sftpScratch.ts",
+    file: "apps/console/src/jobs/sftpScratch.ts",
     members: ["randomUUID"],
     reason: "a unique scratch file name",
   },
   {
-    file: "apps/web/src/jobs/termsProposal.ts",
+    file: "apps/console/src/jobs/termsProposal.ts",
     members: ["createHash"],
     reason: "a digest naming the terms proposal file a run stated",
   },
   {
-    file: "apps/web/src/jobs/workdir.ts",
+    file: "apps/console/src/jobs/workdir.ts",
     members: ["randomUUID"],
     reason: "a unique job directory name",
   },
   {
-    file: "apps/web/src/jobs/workingFolderExchangeFiles.ts",
+    file: "apps/console/src/jobs/workingFolderExchangeFiles.ts",
     members: ["createHash"],
     reason:
       "digests naming an invitation and a file's contents in the console's local state",

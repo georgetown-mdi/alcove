@@ -15,10 +15,10 @@ import { loadSigningCertificate } from "../../src/signingIdentityFile";
 // (`@alcove/core/testing`, whose module header states what it holds).
 // `packages/` cannot import `apps/`, so driving the set through this app's
 // loader belongs in its own test tree; the console half is
-// apps/web/test/unit/jobs/boundIdentityParity.test.ts, compared against the same
-// documents and so against each other. A tightening here that this file records
-// leaves that one failing until the console stops reporting a name the run
-// refuses.
+// apps/console/test/unit/jobs/boundIdentityParity.test.ts, compared against the
+// same documents and so against each other. A tightening here that this file
+// records leaves that one failing until the console stops reporting a name the
+// run refuses.
 
 let dir: string;
 

@@ -9,7 +9,7 @@ import {
 } from "../../src/utils/colorSchemeScript";
 import consoleConfig from "../../vite.console.config";
 
-import type { Plugin, UserConfig } from "vite";
+import type { Plugin } from "vite";
 
 /** The scheme the script sets on a document whose system setting is
  * `systemScheme` and whose storage read returns `stored`, or throws. */
@@ -61,14 +61,7 @@ describe("the pre-paint color-scheme script", () => {
 
 describe("the console build's document", () => {
   test("holds the color-scheme script in its head", async () => {
-    const resolved = (
-      consoleConfig as (env: {
-        command: "build";
-        mode: string;
-        isSsrBuild: boolean;
-      }) => UserConfig
-    )({ command: "build", mode: "production", isSsrBuild: false });
-    const plugin = (resolved.plugins ?? [])
+    const plugin = (consoleConfig.plugins ?? [])
       .flat()
       .find(
         (entry): entry is Plugin =>

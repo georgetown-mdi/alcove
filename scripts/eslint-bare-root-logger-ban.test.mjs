@@ -17,8 +17,8 @@ import {
 // packages/core/src, apps/cli/src and apps/web's src/ and server/), and the
 // import ban apps/web adds beside it, which refuses loglevel's default export --
 // the root logger itself -- so no alias of it can emit under any name. Under
-// apps/web/server it refuses the module outright, named exports included, since
-// Node's ESM loader cannot import those off a CommonJS module.
+// apps/console/src/server it refuses the module outright, named exports
+// included, since Node's ESM loader cannot import those off a CommonJS module.
 //
 // Both fail silently: a `files` pattern that stops matching, or a rule's options
 // replaced by a later block (flat config replaces rather than merges), keeps
@@ -76,7 +76,7 @@ const WEB_CHOKEPOINT = resolve(
   "apps/web/src/psi/linkageComparison.ts",
 );
 const WEB_RAW_ROWS = resolve(repoRoot, "apps/web/src/psi/inviterEditor.ts");
-const WEB_SERVER = resolve(repoRoot, "apps/web/server/console/app.ts");
+const WEB_SERVER = resolve(repoRoot, "apps/console/src/server/app.ts");
 const WEB_TEST = resolve(
   repoRoot,
   "apps/web/test/unit/psi/managedRunDriver.test.ts",

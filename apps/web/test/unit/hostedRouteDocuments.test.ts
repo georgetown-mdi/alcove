@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, test } from "vitest";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   hostedRouteDocuments,
   routeDocumentFileName,
@@ -12,7 +14,6 @@ import { colorSchemeScriptElement } from "../../src/utils/colorSchemeScript";
 import { declaredRoutes } from "../../hosted/declaredRoutes";
 import { rootDocumentHead } from "../../src/utils/documentHead";
 import { serviceWorkerStringArray } from "../../hosted/serviceWorkerSource";
-import { trackScratchDirs } from "../utils/jobFixtures";
 
 import type { HtmlTagDescriptor, Plugin, Rollup } from "vite";
 

@@ -20,7 +20,8 @@ import {
   fillInConnection,
   pairsFromResultCsv,
   resultFileIn,
-} from "../interop/cliParty.ts";
+} from "@alcove/testkit/cliParty";
+
 import { trackChild } from "../utils/childProcess.ts";
 
 import {

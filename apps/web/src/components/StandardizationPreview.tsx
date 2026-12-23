@@ -12,11 +12,10 @@ import {
 
 import {
   checkValueConstraints,
+  isStepValid,
   runPipeline,
   sanitizeForDisplay,
 } from "@alcove/core";
-
-import { isStepValid } from "@psi/standardizationAuthoring";
 
 import type { ColumnSamples } from "@psi/columnSamples";
 

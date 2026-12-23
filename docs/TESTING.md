@@ -353,11 +353,11 @@ npm run test:integration -w apps/web    # auto-starts, waits for, and stops the 
 ```
 
 Some of these specs drive the built console server at
-`apps/web/dist/console-server/main.mjs` with the client it serves from
-`apps/web/dist/console/`. Others serve the hosted static site in
+`apps/console/dist/console-server/main.mjs` with the client it serves from
+`apps/console/dist/console/`. Others serve the hosted static site in
 `apps/web/dist/hosted/` through the static-host harness (below). Run
 `VITE_SIGNALING_SERVER_URL=ws://127.0.0.1/api/ npm run build -w apps/web`,
-`npm run build:console -w apps/web` and `npm run build:console-server -w apps/web`
+`npm run build:console -w apps/web` and `npm run build:console-server -w apps/console`
 first. Without those builds the project fails at setup, naming the missing paths
 and the build commands, rather than reporting a pass with those specs quietly
 skipped. The console half of `defaultFlowWarnings` also runs the built CLI as
@@ -573,12 +573,17 @@ invitation directions, over one file-drop directory.
 ```sh
 npm run build -w apps/cli           # the party on the CLI side is the built program
 npm run test:interop -w apps/web
+npm run test:interop -w apps/console
 ```
 
-It lives in `apps/web/test/interop/` because only that workspace may import
-`apps/web/src`; the CLI side is a spawned child process, which is how the console
-already drives it. The suite fails, naming the build command, when `apps/cli/dist/` is absent,
-rather than skipping and reporting a pass with no tests run.
+The web party's files live in `apps/web/test/interop/`, since a test beside them
+imports `apps/web/src`; the CLI side is a spawned child process, which is how the
+console already drives it. The console server's own live runs of the CLI are in
+`apps/console/test/interop/`, and in `apps/console/test/serverAndPage/interop/`
+where the page's code reads the outcome
+([The console server's tests](#the-console-servers-tests)). Both suites fail,
+naming the build command, when `apps/cli/dist/` is absent, rather than skipping and
+reporting a pass with no tests run.
 
 One piece of the web party is the harness's rather than the app's, because the
 app has no counterpart it could use: the file-drop directory client.
@@ -609,6 +614,22 @@ It runs on both `cli_build_and_test.yaml` and `web_build_and_test.yaml`. That is
 by design rather than redundant: the drift it exists to catch can land on
 either runtime, and each workflow's path scope sees only its own.
 
+## The console server's tests
+
+`apps/console/test/` holds the console server's suites: `unit/` mirrors `src/`,
+and `interop/` runs its jobs against the built CLI. An import there takes what
+`apps/console/package.json` declares, and no other app, by the rule in
+`eslint.declared-imports.mjs`.
+
+`apps/console/test/serverAndPage/` is the rule's one exception: a test that
+checks the server and the page together, such as a warning followed from the
+CLI's event line to the text the page renders, may import `apps/web` too. It has
+a `tsconfig.json` of its own, which resolves the page's aliases. A test that
+needs only one side goes with that side.
+
+Tests that drive the built console server over HTTP, with its page, are in
+`apps/web/test/integration/` and import no module of the server.
+
 ## Live WebRTC leg
 
 The interop suite above meets a CLI party over a file-drop directory, which is
@@ -619,7 +640,7 @@ one WebRTC PSI exchange through the standalone signaling broker.
 
 ```sh
 npm run build -w apps/cli             # the party on the CLI side is the built program
-npm run build:console -w apps/web && npm run build:console-server -w apps/web
+npm run build:console -w apps/web && npm run build:console-server -w apps/console
 npm run test:live-webrtc -w apps/web
 ```
 
@@ -629,8 +650,8 @@ that asked for it and got a skip would report a pass over the one thing it was
 asked to cover.
 
 It lives in `apps/web/test/liveWebrtc/`, beside the interop suite and for the
-same reason: only that workspace may import `apps/web/src`, and the CLI side is
-a spawned child process. The broker and that process are started by the vitest
+same reason: it imports `apps/web/src`, and the CLI side is a spawned child
+process. The broker and that process are started by the vitest
 browser commands in `test/liveWebrtc/legCommands.ts` -- the channel a browser
 test has for work it cannot do itself -- so the test body asserts both parties'
 association tables rather than leaving one to a teardown hook.
@@ -882,7 +903,7 @@ A run that quietly covers less than the suite does is worse than a red one: its
 green is read as evidence. Three guards keep the gap visible, each a run-level
 vitest option -- read once for a run rather than per project, so a project added
 later is covered without registering anything of its own. The dist guard is in
-both app configs, the prerequisite guard in `apps/web`'s, and the reporter in
+every app config, the prerequisite guard in `apps/web`'s, and the reporter in
 every workspace config and in the root `vitest.config.mts` as well, since
 reporters belong to the config that starts a run rather than to a project it
 reaches.
@@ -1050,7 +1071,7 @@ they exercise.
 A helper used by one group of tests moves with that group when the file
 splits. A helper used across a workspace's own test tree lives in that
 workspace's test tree -- `packages/core/test/utils/`, `apps/cli/test/`,
-`apps/web/test/utils/` are the three today. In core,
+`apps/web/test/utils/`, `apps/console/test/utils/` are the four today. In core,
 `packages/core/test/utils/support.ts` holds the helpers core's suites
 share, so a suite imports them rather than defining its own copy. A
 helper more than one workspace needs takes one of the two channels documented in
@@ -1068,9 +1089,11 @@ config change to adopt.
 ## Shared test material
 
 A helper that only tests use lives in the test tree that uses it --
-`packages/core/test/utils/`, `apps/cli/test/`, `apps/web/test/utils/`. It may
-import anything the repository declares, root devDependencies (`typescript`)
-included, for as long as no workspace outside its own imports it.
+`packages/core/test/utils/`, `apps/cli/test/`, `apps/web/test/utils/`,
+`apps/console/test/utils/`. It may import anything the repository declares, root
+devDependencies (`typescript`) included, for as long as no workspace outside its
+own imports it. A console test takes only what `apps/console/package.json`
+declares ([The console server's tests](#the-console-servers-tests)).
 
 A helper that more than one workspace's test tree needs has two channels, and
 which one it takes is decided by what it imports, not by what it is about.

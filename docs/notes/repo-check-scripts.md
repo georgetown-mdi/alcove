@@ -42,7 +42,7 @@ A literal nothing could dereference can still fail the build; the author rewrite
 ### What is scanned, and why
 
 The scanned roots are source that ships or runs, not all TypeScript.
-They include `apps/web/server`, the console server the image runs, and the whole `src` of the signaling broker and of the WebSocket relay, whose standalone entries each run as a service of their own.
+They include `apps/console/src`, the console server the image runs, and the whole `src` of the signaling broker and of the WebSocket relay, whose standalone entries each run as a service of their own.
 The scanned files outside those trees are the shipped ones for both images:
 the two entrypoints, which run inside the container the "no other network connection" claim is about;
 the two `support/fips-probe/` files the FIPS image copies in and runs at every container start;
@@ -598,7 +598,7 @@ Driven against Node 26.7, that is a constructor parameter property, an `enum` (`
 modifiers that erase, such as `private`, `readonly`, `abstract` and `declare`, load.
 That list is for a reader; what the check enforces is the measurement.
 The refusal is a parse error in the module holding the construct, so it fires anywhere in the config's import graph,
-and the graph reaches app source (`src/utils/serverConfig.ts`) that nothing else holds to erasable syntax.
+and the graph reaches package source (`packages/page-serving/src/serverConfig.ts`) that nothing else holds to erasable syntax.
 Typecheck, lint and a bundling `vite build` all run a real TypeScript transform and do not see it.
 
 The Dockerfile builder stage copies apps/web's config, `src/`, `server/` and `public/` and no test tree,

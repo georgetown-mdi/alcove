@@ -745,11 +745,11 @@ describe("scanned roots", { timeout: SCAN_TIMEOUT_MS }, () => {
     // The console server build is bundled from this entry, so a URL literal
     // reached during server boot is as shipped as anything under src/.
     const { scripts } = JSON.parse(
-      readFileSync(resolve(repoRoot, "apps/web/package.json"), "utf8"),
+      readFileSync(resolve(repoRoot, "apps/console/package.json"), "utf8"),
     );
     const entry = /--ssr\s+(\S+)/.exec(scripts["build:console-server"]);
     expect(entry).not.toBeNull();
-    const entryPath = `apps/web/${entry[1].replace(/^\.\//, "")}`;
+    const entryPath = `apps/console/${entry[1].replace(/^\.\//, "")}`;
     expect(SCANNED_ROOTS.some((root) => entryPath.startsWith(`${root}/`))).toBe(
       true,
     );
@@ -758,11 +758,11 @@ describe("scanned roots", { timeout: SCAN_TIMEOUT_MS }, () => {
 
   it("scans a root's own tree and not a sibling sharing its prefix", () => {
     // Driven against real git rather than a model of its pathspec matching,
-    // which is what decides whether `apps/web/server` also admits
-    // `apps/web/server-extras`.
+    // which is what decides whether `apps/console/src` also admits
+    // `apps/console/src-extras`.
     const siblings = [
-      "apps/web/server-extras/side.ts",
-      "apps/web/servers/other.ts",
+      "apps/console/src-extras/side.ts",
+      "apps/console/srcs/other.ts",
       "apps/web/srcery/other.ts",
     ];
     withScannedRepo(siblings, (dir) => {
@@ -798,11 +798,11 @@ describe("scanned roots", { timeout: SCAN_TIMEOUT_MS }, () => {
     // it reports an unmatched pathspec by printing nothing and exiting 0.
     withScannedRepo([], (dir) => {
       renameSync(
-        resolve(dir, "apps/web/server"),
-        resolve(dir, "apps/web/serverRenamed"),
+        resolve(dir, "apps/console/src"),
+        resolve(dir, "apps/console/srcRenamed"),
       );
       rmSync(resolve(dir, "docker-entrypoint.sh"));
-      for (const pathspec of ["apps/web/server", "docker-entrypoint.sh"]) {
+      for (const pathspec of ["apps/console/src", "docker-entrypoint.sh"]) {
         expect(
           execFileSync(
             "git",

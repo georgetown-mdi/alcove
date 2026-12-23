@@ -54,7 +54,8 @@ import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvous
 import {
   invitationReviewAnswer,
   isInvitationReviewUrl,
-} from "../utils/reviewedInvitationFixture";
+} from "@alcove/testkit/reviewedInvitation";
+
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../utils/unnamedColumnProfiles";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";

@@ -51,7 +51,7 @@ import { whenDiagnostic } from "@utils/diagnostics";
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
-} from "../relayErrorChain";
+} from "@alcove/console-job-api/relayErrorChain";
 
 import type {
   DivergentPartnerCertificate,
@@ -433,8 +433,8 @@ export class JobIntentColumnNameError extends Error {
  * next step where {@link RelayedTerminalError.nextStep} holds it, or the flat
  * field: escaped
  * by the relay where the CLI emitted the terminal, raw where the job manager
- * synthesized it (`diagnosedTerminal` in `@jobs/jobManager`). The seat escapes
- * it once, link by link (`sanitizedFailureMessage` in
+ * synthesized it (`diagnosedTerminal` in apps/console/src/jobs/jobManager.ts).
+ * The seat escapes it once, link by link (`sanitizedFailureMessage` in
  * `@exchange/useInviterExchange`); rendering `error.message` directly shows a
  * synthesized terminal's stderr tail raw. {@link internalFault} is the event's
  * `internalFault` marker (docs/spec/CLI_EVENTS.md, "The internal-fault code"):
@@ -946,8 +946,8 @@ const EVENT_STREAM_LOST_MESSAGE =
  * The longest event-stream frame this page reads, in UTF-16 code units, and so
  * the most of an unterminated frame it buffers. A longer frame is skipped with a
  * warning. Four times the console's cap on one CLI event line (`FD3_LINE_CAP`,
- * apps/web/src/jobs/cliDriver.ts), the line each event it relays is read from;
- * serverJobExchangeDriver.test.ts holds the two together.
+ * apps/console/src/jobs/cliDriver.ts), the line each event it relays is read
+ * from; serverJobExchangeDriver.test.ts holds the two together.
  *
  * @internal exported for testing
  */

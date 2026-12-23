@@ -33,14 +33,15 @@ import { SIGNALING_SERVER_CHANGED_ALERT } from "@console/signalingServerModel";
 import { consoleInvitationRequest } from "@exchange/useInviterExchange";
 import { jobInvitationRequestSchema } from "@alcove/console-job-api/intentSchemas";
 
-import { VALID_SHARED_SECRET } from "../../utils/jobFixtures";
-
 import type {
   ConsoleInvitationMintRequest,
   InvitationLocation,
 } from "@psi/invitation";
 import type { ConsoleInvitationRefusal } from "@psi/jobClient/consoleInvitationClient";
 import type { LinkageTerms } from "@alcove/core";
+
+/** A shared secret of the length a real one has. */
+const VALID_SHARED_SECRET = "A".repeat(43);
 
 const SIGNALING_SERVER = { host: "signal.example.org", path: "/api/" };
 

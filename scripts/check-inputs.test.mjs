@@ -12,7 +12,11 @@ import { fileURLToPath } from "node:url";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { CHECK_INPUTS, checksWithInputs } from "./check-changed.mjs";
+import {
+  CHECK_INPUTS,
+  checksWithInputs,
+  packageSources,
+} from "./check-changed.mjs";
 import { REGENERATE_COMMAND } from "./check-routetree-fresh.mjs";
 import { globPathspec, matchPaths } from "./lib/changedPaths.mjs";
 import { BUILT_PACKAGES } from "./lib/distFreshness.mjs";
@@ -69,7 +73,7 @@ const READ_RUNS = {
   await import(root + "/" + workspace + "/" + config);
 }
 process.chdir(root);
-${loadThroughVite(["apps/web/vite.console.config.ts", "apps/web/vite.hosted.config.ts"])}`,
+${loadThroughVite(["apps/console/vite.config.ts", "apps/web/vite.console.config.ts", "apps/web/vite.hosted.config.ts"])}`,
   ),
   "check:routetree": { argv: REGENERATE_COMMAND.split(" ") },
   "check:deploy-trigger-graph": program(
@@ -138,9 +142,11 @@ beforeAll(async () => {
       .split("\0")
       .filter((path) => path !== ""),
   );
+  const read = (path) => readFileSync(resolve(ROOT, path), "utf8");
   checks = await checksWithInputs(ROOT, {
-    read: (path) => readFileSync(resolve(ROOT, path), "utf8"),
+    read,
     exists: (path) => files.has(path),
+    packageSource: packageSources([...files], read),
   });
 });
 const declared = (script) => checks.find((check) => check.script === script);

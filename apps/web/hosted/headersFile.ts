@@ -1,4 +1,4 @@
-import { securityResponseHeaders } from "../src/utils/securityHeaders.ts";
+import { securityResponseHeaders } from "@alcove/page-serving/securityHeaders";
 
 import type { Plugin } from "vite";
 

@@ -229,6 +229,32 @@ const isRelative = (specifier) => /^\.{1,2}(?:\/|$)/.test(specifier);
 const fromDirectoryOf = (from, specifier) =>
   posix.normalize(posix.join(posix.dirname(from), specifier));
 
+/**
+ * A function placing a workspace package's specifier at the source file its
+ * `exports` map names, relative to the root `read` and `files` answer for, or at
+ * nothing for any other specifier.
+ */
+export function packageSources(files, read) {
+  const byName = new Map(
+    files
+      .filter((path) => /^packages\/[^/]+\/package\.json$/.test(path))
+      .map((path) => {
+        const { name, exports: map = {} } = JSON.parse(read(path));
+        return [name, { dir: posix.dirname(path), map }];
+      }),
+  );
+  return (specifier) => {
+    const [, name, subpath] =
+      /^(@alcove\/[^/]+)(?:\/(.+))?$/.exec(specifier) ?? [];
+    const { dir, map } = byName.get(name) ?? {};
+    if (dir === undefined) return undefined;
+    const target =
+      map[subpath === undefined ? "." : `./${subpath}`] ??
+      (subpath && map["./*"]?.replace("*", subpath));
+    return typeof target === "string" ? posix.join(dir, target) : undefined;
+  };
+}
+
 /** The relative specifiers `text` imports, resolved against `from`. */
 export function relativeImports(from, text) {
   return loadedSpecifiers(text)
@@ -305,9 +331,15 @@ export function directImports(from, text, { exists, resolveModule }) {
 
 /**
  * `start` and every file it reaches through relative imports, those naming no
- * extension or a directory included.
+ * extension or a directory included, and through the specifiers `packageSource`,
+ * a {@link packageSources}, places at a file.
  */
-export function importClosure(start, read, exists) {
+export function importClosure(
+  start,
+  read,
+  exists,
+  packageSource = () => undefined,
+) {
   const seen = new Set();
   const visit = (path) => {
     if (seen.has(path) || !exists(path)) return;
@@ -323,6 +355,10 @@ export function importClosure(start, read, exists) {
           ...MODULE_EXTENSIONS.map((ext) => `${next}/index${ext}`),
         ].find(exists) ?? next,
       );
+    for (const specifier of loadedSpecifiers(read(path))) {
+      const source = packageSource(specifier);
+      if (source !== undefined) visit(source);
+    }
   };
   visit(start);
   return [...seen].sort();
@@ -357,7 +393,7 @@ export function builtPackageFacts(root, pkg) {
  * it declares in CHECK_INPUTS. `read` and `exists` answer for a path relative to
  * `root`.
  */
-export async function checksWithInputs(root, { read, exists }) {
+export async function checksWithInputs(root, { read, exists, packageSource }) {
   const scripts = rootScripts(root);
   const scriptFileOf = (script) =>
     /\bnode\b.*?\s(scripts\/\S+\.mjs)/.exec(scripts[script] ?? "")?.[1];
@@ -380,7 +416,7 @@ export async function checksWithInputs(root, { read, exists }) {
           ...new Set(
             [...SHARED_INPUTS, ...declared.inputs].flatMap((input) => [
               input,
-              ...importClosure(input, read, exists),
+              ...importClosure(input, read, exists, packageSource),
             ]),
           ),
         ],
@@ -513,7 +549,11 @@ export async function repositoryFacts(root = repositoryRoot()) {
     eslintConfigs: files
       .filter((path) => ESLINT_CONFIG.test(path))
       .flatMap((path) => importClosure(path, read, exists)),
-    checks: await checksWithInputs(root, { read, exists }),
+    checks: await checksWithInputs(root, {
+      read,
+      exists,
+      packageSource: packageSources(files, read),
+    }),
   };
 }
 

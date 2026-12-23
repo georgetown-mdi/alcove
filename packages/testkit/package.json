@@ -8,10 +8,14 @@
   "type": "module",
   "exports": {
     "./benchMeasurement": "./src/benchMeasurement.ts",
+    "./cliParty": "./src/cliParty.ts",
     "./loopbackTlsCert": "./src/loopbackTlsCert.ts",
     "./nativeSshd": "./src/nativeSshd.ts",
     "./preflightInventory": "./src/preflightInventory.ts",
     "./prerequisiteGate": "./src/prerequisiteGate.ts",
+    "./requireCliBuild": "./src/requireCliBuild.ts",
+    "./reviewedInvitation": "./src/reviewedInvitation.ts",
+    "./scratchDirs": "./src/scratchDirs.ts",
     "./serviceArguments": "./src/serviceArguments.ts",
     "./waitFor": "./src/waitFor.ts"
   }

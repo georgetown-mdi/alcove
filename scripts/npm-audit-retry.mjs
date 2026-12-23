@@ -57,6 +57,8 @@ export const AUDIT_ARGS = [
   "apps/cli",
   "-w",
   "apps/web",
+  "-w",
+  "apps/console",
 ];
 
 /** The same command as the string the two documents spell out. */

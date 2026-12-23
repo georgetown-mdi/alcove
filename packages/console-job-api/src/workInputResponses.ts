@@ -36,8 +36,16 @@ export interface JobInputListing {
   separateFromWorkingFolder?: boolean;
 }
 
+/**
+ * Row-sample size for the before->after preview: the first few rows with a
+ * non-empty value for the field's input column. A small fixed window keeps the
+ * preview cheap and clear. Settled at 5, coordinated with the non-empty
+ * aggregate and its row threshold.
+ */
+export const PREVIEW_SAMPLE_SIZE = 5;
+
 /** One column's preview samples on the wire: the column name paired with its first
- * `PREVIEW_SAMPLE_SIZE` (`apps/web/src/psi/columnSamples.ts`) non-empty values.
+ * {@link PREVIEW_SAMPLE_SIZE} non-empty values.
  * Held as an array element -- never an object key -- so a column named an
  * `Object.prototype` member (`__proto__`, `constructor`, `prototype`) is
  * ordinary data rather than a prototype-setter hazard. */

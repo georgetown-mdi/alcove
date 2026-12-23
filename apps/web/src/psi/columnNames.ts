@@ -304,9 +304,9 @@ export type OverlongColumnName = RefusedColumnName & { refusal: "too-long" };
  * Whether `standardization` breaks a coverage bound other than an input column's
  * name length: the transformation and step counts, an `output` name, or a step's
  * compiled regex source. The sweep's schema
- * (`coverageStandardizationSchema`, apps/web/src/jobs/workInputs.ts) refuses on
- * any of them, none is enforced in the editor, and shortening a header fixes
- * none of them.
+ * (`coverageStandardizationSchema`, apps/console/src/jobs/workInputs.ts)
+ * refuses on any of them, none is enforced in the editor, and shortening a
+ * header fixes none of them.
  */
 function tripsOtherCoverageBound(
   standardization: ReadonlyArray<Standardization[number]>,
@@ -324,8 +324,8 @@ function tripsOtherCoverageBound(
  * The columns a cleaning field reads whose header is longer than
  * {@link MAX_NAME_LENGTH}, located in the file's own header. The console's
  * coverage sweep bounds every standardization `input` and `output` at that
- * ceiling (`apps/web/src/jobs/workInputs.ts`), so a header past it settles the
- * sweep with no result; this is what names the column behind that.
+ * ceiling (`apps/console/src/jobs/workInputs.ts`), so a header past it settles
+ * the sweep with no result; this is what names the column behind that.
  *
  * Scoped to the `input` side, which is a column of the file: an `output` is a
  * linkage field's name, and naming it as a column would be wrong. A cleaning

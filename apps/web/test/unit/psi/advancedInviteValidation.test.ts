@@ -9,6 +9,7 @@ import {
   StandardizedField,
   assertTransformsCompile,
   canonicalString,
+  isStepValid,
   safeParseLinkageTerms,
 } from "@alcove/core";
 import {
@@ -20,12 +21,9 @@ import {
   draftFromTerms,
   seedAdvancedInvite,
 } from "../../../src/psi/authoring/advancedInviteDraft.js";
-import {
-  isStepValid,
-  transformationWithCleaningSettings,
-} from "../../../src/psi/standardizationAuthoring.js";
 import { SEMANTIC_TYPE_LABELS } from "../../../src/psi/metadataEditing.js";
 import { buildAdvancedTerms } from "../../../src/psi/authoring/advancedInviteTerms.js";
+import { transformationWithCleaningSettings } from "../../../src/psi/standardizationAuthoring.js";
 import { validateAdvancedInvite } from "../../../src/psi/authoring/advancedInviteValidation.js";
 
 import type {

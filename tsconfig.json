@@ -9,7 +9,10 @@
     { "path": "packages/cli-contract" },
     { "path": "packages/printed-run-commands" },
     { "path": "packages/console-job-api" },
+    { "path": "packages/page-serving" },
+    { "path": "packages/sample-data" },
     { "path": "apps/web" },
+    { "path": "apps/console" },
     { "path": "apps/cli" }
   ]
 }

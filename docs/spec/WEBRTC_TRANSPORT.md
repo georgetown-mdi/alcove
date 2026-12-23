@@ -358,7 +358,7 @@ by the static host like any other file, and holds one field:
   page dials.
 - **Who reads it.** `alcove invite` given an `http:` or `https:` web app
   address, and the console's job server given one as the coordination server
-  to set (`apps/web/src/jobs/signalingServer.ts`). Both read it through core's
+  to set (`apps/console/src/jobs/signalingServer.ts`). Both read it through core's
   `resolveWebAppSignalingServer`; the job server answers with its own
   refusals ([SERVER_JOB_API.md, The coordination server](SERVER_JOB_API.md#the-coordination-server)).
   The CLI requests `/alcove.json` at the address's own

@@ -34,7 +34,7 @@ import {
   heldInvitationAnswer,
   invitationReviewAnswer,
   isInvitationReviewUrl,
-} from "../utils/reviewedInvitationFixture";
+} from "@alcove/testkit/reviewedInvitation";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";

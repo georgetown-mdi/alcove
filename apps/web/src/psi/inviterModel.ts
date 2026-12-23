@@ -11,6 +11,7 @@ import {
   authoredLinkageFields,
   disclosedColumnNames,
   formatCount,
+  isSilentEmpty,
   precisionFloorSelectionStatement,
   runsSinglePassLink,
   sanitizeForDisplay,
@@ -32,8 +33,6 @@ import {
 } from "./linkageStrategyChoice";
 
 import { SEMANTIC_TYPE_LABELS } from "./metadataEditing";
-
-import { isSilentEmpty } from "./workers/nonEmptyAggregate";
 
 import { OFFLINE_EXCHANGE_REASON } from "./offlineExchangeGate";
 
@@ -61,9 +60,11 @@ import type {
   AdvancedValidation,
 } from "./authoring/advancedInvite";
 
-import type { LinkageField, LinkageTerms } from "@alcove/core";
-
-import type { FieldValueCoverage } from "./workers/nonEmptyAggregate";
+import type {
+  FieldValueCoverage,
+  LinkageField,
+  LinkageTerms,
+} from "@alcove/core";
 
 import type { AcquiredCsv, InviterEditor } from "./inviterEditor";
 

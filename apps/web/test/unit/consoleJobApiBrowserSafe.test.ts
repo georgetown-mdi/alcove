@@ -25,7 +25,7 @@ import { afterAll, describe, expect, test } from "vitest";
  * console server and the browser client both import them, so nothing any of
  * their modules reaches may be server-only. The walk refuses a Node builtin
  * (`node:`-prefixed or not), the environment-schema loader (`env-schema`, and
- * the `dotenv` behind it) and any module under src/jobs.
+ * the `dotenv` behind it) and any module of apps/console.
  *
  * It parses each module's syntax tree for specifiers, and resolves the app's own
  * path aliases (apps/web/tsconfig.json) and relative paths with the TypeScript
@@ -119,10 +119,16 @@ function isEnvironmentPackage(specifier: string): boolean {
   );
 }
 
-/** Whether `file`, relative to src, is a module of the server's job
- * machinery. */
-function isServerJobModule(file: string): boolean {
-  return file.split(sep)[0] === "jobs";
+/** Where the console server's modules are, relative to the app's src as the
+ * walk names every file. */
+const CONSOLE_SOURCE = relative(
+  appTree.src,
+  resolve(webRoot, "../console/src"),
+);
+
+/** Whether `file`, relative to src, is a module of the console server. */
+function isConsoleServerModule(file: string): boolean {
+  return file.startsWith(CONSOLE_SOURCE + sep);
 }
 
 /** Every TypeScript source of the two packages, relative to the app's src. */
@@ -315,7 +321,7 @@ describe("the job API contract stays loadable in the browser", () => {
       bare.filter(isEnvironmentPackage),
       `reached from ${reached.join(", ")}`,
     ).toEqual([]);
-    expect(reached.filter(isServerJobModule)).toEqual([]);
+    expect(reached.filter(isConsoleServerModule)).toEqual([]);
   });
 
   test("the walk follows one package into the other", () => {
@@ -333,22 +339,28 @@ describe("the job API contract stays loadable in the browser", () => {
   });
 
   test("it reports a Node builtin where one is reachable, so the walk discriminates", () => {
-    const { bare } = importGraph(appTree, join("jobs", "intentArgv.ts"));
+    const { bare } = importGraph(
+      appTree,
+      join(CONSOLE_SOURCE, "jobs", "intentArgv.ts"),
+    );
     expect(bare).toContain("node:url");
   });
 
   test("it reports the environment-schema loader where it is reachable", () => {
-    const { bare } = importGraph(appTree, join("utils", "serverConfig.ts"));
+    const { bare } = importGraph(
+      appTree,
+      contractFile("page-serving", "serverConfig.ts"),
+    );
     expect(bare.filter(isEnvironmentPackage)).toContain("env-schema");
   });
 
-  test("it reports a module of the server's job machinery where one is reachable", () => {
+  test("it reports a module of the console server where one is reachable", () => {
     const { files: reached } = importGraph(
       appTree,
-      join("jobs", "jobFolder.ts"),
+      join(CONSOLE_SOURCE, "jobs", "jobFolder.ts"),
     );
-    expect(reached.filter(isServerJobModule)).toContain(
-      join("jobs", "workdir.ts"),
+    expect(reached.filter(isConsoleServerModule)).toContain(
+      join(CONSOLE_SOURCE, "jobs", "workdir.ts"),
     );
   });
 });

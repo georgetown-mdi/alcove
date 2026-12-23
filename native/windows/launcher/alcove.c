@@ -17,7 +17,7 @@ static const wchar_t kHeapCeilingOption[] = L"--max-old-space-size=19075";
 static const wchar_t kNodeRelativePath[] = L"\\node\\node.exe";
 static const wchar_t kCliRelativePath[] = L"\\app\\apps\\cli\\dist\\index.js";
 static const wchar_t kServerRelativePath[] =
-    L"\\app\\apps\\web\\dist\\console-server\\main.mjs";
+    L"\\app\\apps\\console\\dist\\console-server\\main.mjs";
 
 // The launcher's own exit codes, as docs/CLI.md, Exit codes, defines them:
 // invalid caller input (do not retry unchanged), an availability failure

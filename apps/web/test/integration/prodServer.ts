@@ -24,17 +24,27 @@ const here = dirname(fileURLToPath(import.meta.url));
 /** `apps/web`, the working directory a built server is spawned from. */
 export const webRoot = resolve(here, "../..");
 
-/** The console server entry `npm run build:console-server -w apps/web` emits. */
-export const consoleEntry = resolve(webRoot, "dist/console-server/main.mjs");
+/** `apps/console`, where the console server's build and its client's are. */
+export const consoleRoot = resolve(webRoot, "../console");
+
+/** The console server entry `npm run build:console-server -w apps/console`
+ * emits. */
+export const consoleEntry = resolve(
+  consoleRoot,
+  "dist/console-server/main.mjs",
+);
 
 /** The document of the client `npm run build:console -w apps/web` emits, which
  * the console server serves from beside its own directory. */
-export const consoleClientIndex = resolve(webRoot, "dist/console/index.html");
+export const consoleClientIndex = resolve(
+  consoleRoot,
+  "dist/console/index.html",
+);
 
 /** The commands that produce {@link consoleEntry} and
  * {@link consoleClientIndex}. */
 export const CONSOLE_BUILD_COMMAND =
-  "npm run build:console -w apps/web && npm run build:console-server -w apps/web";
+  "npm run build:console -w apps/web && npm run build:console-server -w apps/console";
 
 /** The static site `npm run build -w apps/web` writes, served by the
  * static-host harness (test/staticHost/server.ts). */

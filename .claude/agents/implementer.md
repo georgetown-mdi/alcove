@@ -98,7 +98,7 @@ caller, and treat a later message from the caller as new input.
   lines it prints into the `docs/spec/wording-changes/<branch>.txt` it names,
   joining a dropped and an added line into one `- old -> new` line where you
   reworded a unit, and run it again until it passes.
-- `apps/web` lints with `sort-imports`. `npx eslint --fix <file>` sorts the
+- `apps/web` and `apps/console` lint with `sort-imports`. `npx eslint --fix <file>` sorts the
   names inside braces, but you order the import lines of each block with no
   blank line between them: side-effect, `* as`, several names, one name, then
   by first local name, capitals before lowercase.

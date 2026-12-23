@@ -18,8 +18,10 @@ import {
   countOnlyShapeViolation,
   countOnlyTransmitsColumn,
   decideLinkageTermsVerdict,
+  descriptorFor,
   disclosedColumnNames,
   fieldSourceColumnTypes,
+  isStepValid,
   keyConditionRefusal,
   loneSurrogateIndex,
   safeParseLinkageTerms,
@@ -33,11 +35,9 @@ import {
   withIndefiniteArticle,
 } from "../metadataEditing";
 import {
-  descriptorFor,
   functionDisplay,
   isFanOutFunction,
   isMaxPeoplePerValueValid,
-  isStepValid,
   refusedCleaningFanOut,
 } from "../standardizationAuthoring";
 

@@ -21,7 +21,10 @@ import {
   SAMPLE_INVITATIONS_STORAGE_KEY,
   recordSampleInvitation,
 } from "@exchange/sampleInvitationRecord";
-import { SAMPLE_PARTNER_CSV, SAMPLE_PARTNER_FILE_NAME } from "@psi/sampleData";
+import {
+  SAMPLE_PARTNER_CSV,
+  SAMPLE_PARTNER_FILE_NAME,
+} from "@alcove/sample-data/sampleData";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 

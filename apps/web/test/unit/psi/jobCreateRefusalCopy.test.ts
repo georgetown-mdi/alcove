@@ -5,11 +5,7 @@ import {
   createFetchJobApiClient,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/useInviterExchange";
-
-import {
-  VALID_SHARED_SECRET,
-  validLinkageTerms,
-} from "../../utils/jobFixtures";
+import { getDefaultLinkageTerms } from "@alcove/core";
 
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 
@@ -26,8 +22,8 @@ describe("a refused job create", () => {
         .createJob(
           {
             channel: "filedrop",
-            linkageTerms: validLinkageTerms(),
-            sharedSecret: VALID_SHARED_SECRET,
+            linkageTerms: getDefaultLinkageTerms("test-org"),
+            sharedSecret: "A".repeat(43),
             inputCsv: "x\n",
             eventStream: true,
           },

@@ -1,13 +1,11 @@
-import {
-  computeFieldCoverage,
-  shouldComputeOffThread,
-} from "./nonEmptyAggregate";
-import { attachWorkerFailure } from "./workerEventError";
+import { computeFieldCoverage } from "@alcove/core";
 
-import type { FieldValueCoverage } from "./nonEmptyAggregate";
+import { attachWorkerFailure } from "./workerEventError";
+import { shouldComputeOffThread } from "./nonEmptyAggregate";
+
 import type { WorkerFailureEvents } from "./workerEventError";
 
-import type { CSVRow, Standardization } from "@alcove/core";
+import type { CSVRow, FieldValueCoverage, Standardization } from "@alcove/core";
 
 /**
  * Orchestrates the silent-empty aggregate ({@link computeFieldCoverage}) on or off

@@ -12,8 +12,9 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { chromium } from "playwright";
 
+import { cliEntry } from "@alcove/testkit/cliParty";
+
 import { browserDisableFeaturesSwitch } from "../../vite.config.ts";
-import { cliEntry } from "../interop/cliParty.ts";
 import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 import { startStaticHost } from "../staticHost/server.ts";

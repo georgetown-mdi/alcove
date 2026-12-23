@@ -292,6 +292,7 @@ describe("the script tests against the shared paths", () => {
     "routeTree.gen",
     "dist/hosted",
     "apps/web/dist",
+    "apps/console/dist",
     "packages/core/dist",
     "test/vectors",
     "VECTORS_DIRECTORY",

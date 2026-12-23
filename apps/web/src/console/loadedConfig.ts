@@ -13,8 +13,9 @@
  * picks or types the file again. The METHOD the configuration states is adopted,
  * so the form opens on the right one. Which settings a load did not adopt, and
  * which it holds without an editor, are the load's own answers
- * (`credentialFieldsNotAdopted` and `carriedThroughFields`, `@jobs/configLoad`),
- * since the values that decide them stay server-side.
+ * (`credentialFieldsNotAdopted` and `carriedThroughFields`,
+ * apps/console/src/jobs/configLoad.ts), since the values that decide them stay
+ * server-side.
  *
  * The linkage terms, the column roles, and the cleaning pipeline reach the
  * invitation editor together, through `editorWithLoadedTerms`, which needs the

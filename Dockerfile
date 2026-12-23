@@ -13,22 +13,25 @@ COPY packages/websocket-service/package.json packages/websocket-service/
 COPY packages/cli-contract/package.json packages/cli-contract/
 COPY packages/console-job-api/package.json packages/console-job-api/
 COPY packages/printed-run-commands/package.json packages/printed-run-commands/
+COPY packages/page-serving/package.json packages/page-serving/
+COPY packages/sample-data/package.json packages/sample-data/
 COPY apps/cli/package.json apps/cli/
 COPY apps/web/package.json apps/web/
+COPY apps/console/package.json apps/console/
 COPY lib lib
 # npm ci resolves nothing: it installs exactly the committed lockfile (including
 # each registry package's integrity hash) and fails if a manifest disagrees with
-# it, so an image rebuild cannot drift from the tree CI tested. apps/web is in
-# scope with its dev deps because `vite build` and its plugins are
-# devDependencies; what keeps those out of the shipped image is the production
-# rebuild at the end of this stage rather than anything about this scope, the
-# runtime stage taking apps/web's self-contained dist/ builds and none of this
-# tree.
+# it, so an image rebuild cannot drift from the tree CI tested. apps/web and
+# apps/console are in scope with their dev deps because `vite build` and its
+# plugins are devDependencies; what keeps those out of the shipped image is the
+# production rebuild at the end of this stage rather than anything about this
+# scope, the runtime stage taking the self-contained builds in
+# apps/console/dist/ and none of this tree.
 # The root .npmrc copied in above puts the install-script policy in force here as
 # it is locally and in CI; what that does and does not reach is in
 # docs/spec/THIRD_PARTY_CODE.md.
 RUN --mount=type=cache,target=/root/.npm \
-  npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w apps/cli -w apps/web
+  npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web -w apps/console
 
 COPY tsconfig.base.json tsconfig.json ./
 # The plugins that write the license text of each package the core and CLI
@@ -49,11 +52,10 @@ RUN npm run build -w packages/core \
 
 # apps/web build inputs: the console build's config, the vite config it
 # takes its aliases from and the module graph guard it installs, the postcss
-# and TypeScript config, the client's index.html, and the source, console
-# server, and static assets vite reads. The signaling broker, websocket-service,
-# console-job-api and printed-run-commands are source-only workspaces the web
-# source imports (no build step of their own), so their source is a build input
-# here too.
+# and TypeScript config, the client's index.html, and the source and static
+# assets vite reads. The console server's own config and source are in
+# apps/console. The packages below are source-only workspaces the two import (no
+# build step of their own), so their source is a build input here too.
 COPY packages/peerjs-broker/tsconfig.json packages/peerjs-broker/
 COPY packages/peerjs-broker/src packages/peerjs-broker/src/
 COPY packages/websocket-service/tsconfig.json packages/websocket-service/
@@ -62,23 +64,29 @@ COPY packages/console-job-api/tsconfig.json packages/console-job-api/
 COPY packages/console-job-api/src packages/console-job-api/src/
 COPY packages/printed-run-commands/tsconfig.json packages/printed-run-commands/
 COPY packages/printed-run-commands/src packages/printed-run-commands/src/
+COPY packages/page-serving/tsconfig.json packages/page-serving/
+COPY packages/page-serving/src packages/page-serving/src/
+COPY packages/sample-data/tsconfig.json packages/sample-data/
+COPY packages/sample-data/src packages/sample-data/src/
 COPY apps/web/vite.config.ts apps/web/vite.console.config.ts apps/web/postcss.config.cjs apps/web/tsconfig.json apps/web/index.html apps/web/
 COPY apps/web/hosted/moduleGraphGuard.ts apps/web/hosted/
 COPY apps/web/src apps/web/src/
-COPY apps/web/server apps/web/server/
 COPY apps/web/public apps/web/public/
+COPY apps/console/vite.config.ts apps/console/tsconfig.json apps/console/
+COPY apps/console/src apps/console/src/
 # Build the console: `build:console` writes the single-page client to
-# apps/web/dist/console/ and `build:console-server` the console server, every
-# dependency bundled in, to apps/web/dist/console-server/, so the runtime stage
-# copies only those two. Both scripts set VITE_DEPLOYMENT_PROFILE=console, which
-# drops the browser-only file-assurance copy and routes a filedrop channel to
-# the server-side job driver (see apps/web/src/utils/clientConfig.ts).
-# The release version is baked into the client bundle so the `docker run` lines
-# the console's partner accept kit prints name this image rather than the
-# floating tag. It is read from the apps/cli manifest copied above -- the
-# canonical release version this image is tagged with (docs/RELEASES.md) --
-# rather than taken as a build argument, which could disagree with it. Scoped to
-# this RUN because it is a build input for the client bundle only.
+# apps/console/dist/console/ and `build:console-server` the console server,
+# every dependency bundled in, to apps/console/dist/console-server/, so the
+# runtime stage copies only those two. Both scripts set
+# VITE_DEPLOYMENT_PROFILE=console, which drops the browser-only file-assurance
+# copy and routes a filedrop channel to the server-side job driver (see
+# apps/web/src/utils/clientConfig.ts). The release version is baked into the
+# client bundle so the `docker run` lines the console's partner accept kit
+# prints name this image rather than the floating tag. It is read from the
+# apps/cli manifest copied above -- the canonical release version this image is
+# tagged with (docs/RELEASES.md) -- rather than taken as a build argument, which
+# could disagree with it. Scoped to this RUN because it is a build input for the
+# client bundle only.
 #
 # The read is gated rather than carried as an assignment prefix on the build
 # command: a prefix gives the RUN the BUILD's exit status, so a reader that
@@ -91,7 +99,7 @@ RUN set -eu; \
   test -n "$VITE_ALCOVE_VERSION"; \
   export VITE_ALCOVE_VERSION; \
   npm run build:console -w apps/web; \
-  npm run build:console-server -w apps/web
+  npm run build:console-server -w apps/console
 
 # The runtime the runtime stage ships, staged into /runtime by
 # scripts/stage-runtime.mjs, which also stages the native Windows tree: the
@@ -171,7 +179,7 @@ COPY --from=builder /runtime ./
 # no license file, and the OS-package lists and source terms NOTICE points at.
 COPY NOTICE NOTICE-os-packages.md NOTICE-os-packages-default.tsv NOTICE-os-packages-fips.tsv /app/
 
-# The deployment profile the job-API gate (apps/web/src/jobs/gate.ts) reads
+# The deployment profile the job-API gate (apps/console/src/jobs/gate.ts) reads
 # from the process environment at runtime: the same `console` the build scripts
 # baked into the client bundle, so the server enables the job API the client
 # offers.
@@ -185,7 +193,8 @@ ENV HOST=0.0.0.0
 
 # The server spawns the CLI as a subprocess; its default binary resolution walks
 # up from the server module and would not find the CLI in this image layout, so
-# pin it explicitly to the shipped CLI entry (see apps/web/src/jobs/cliDriver.ts).
+# pin it explicitly to the shipped CLI entry (see
+# apps/console/src/jobs/cliDriver.ts).
 ENV JOB_CLI_BINARY=/app/apps/cli/dist/index.js
 
 # The entrypoint dispatches: `serve` starts the web console server on this port
@@ -210,7 +219,7 @@ RUN chmod +x /app/docker-entrypoint.sh
 #   docs/DEPLOYMENT.md.
 #
 #   /run/alcove is the console's pasted-credential scratch directory
-#   (apps/web/src/jobs/sftpScratch.ts). Its parent /run is root-owned, so an
+#   (apps/console/src/jobs/sftpScratch.ts). Its parent /run is root-owned, so an
 #   unprivileged server cannot create it at boot -- and that boot fails closed
 #   rather than starting without it.
 #

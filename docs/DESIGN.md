@@ -17,7 +17,7 @@ The parameters necessary to execute an exchange are written into JSON or YAML do
 
 # Architecture
 
-The linkage protocol, exchange agreements, and communication layer described in this document are built into a single library whose functionality is exposed to users through three applications: a public web application delivered in the browser, a command line application, and a local console that puts a browser-based management interface in front of the command line application.
+The linkage protocol, exchange agreements, and communication layer described in this document are built into a single library whose functionality is exposed to users through three applications: a public web application delivered in the browser, a command line application, and a local console that puts a browser-based management interface in front of the command line application. Their sources are `apps/web`, `apps/cli` and `apps/console`; the console's page is built from `apps/web`. What two of them share is a package under `packages/`.
 
 Exchange parameters set in the web application can be exported and handed to IT staff, who automate the exchange with the command line application.
 

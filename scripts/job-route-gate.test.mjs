@@ -13,15 +13,14 @@ import {
 //
 // The gate is what keeps the job API off the public web deployment -- a disabled
 // API answers 404, the same response the /api namespace's refusal returns ahead
-// of the router (apps/web/src/utils/apiNamespace.ts, with the route tree held
-// to serving nothing there by scripts/api-namespace-routes.test.mjs) -- and
-// what refuses a non-loopback
-// Host and a cross-origin browser request on an API that has no per-request auth
-// beyond it. A handler that omits the call, and a handler that
-// makes the call and drops the refusal in its outcome, are exposed on all three
-// counts alike, and each handler is otherwise pinned only by its own test, so
-// one added in either shape ships with nothing failing.
-// apps/web/src/jobs/routeSupport.ts states the property in prose, which no
+// of the router (apps/console/src/server/apiNamespace.ts, with the route tree
+// held to serving nothing there by scripts/api-namespace-routes.test.mjs) --
+// and what refuses a non-loopback Host and a cross-origin browser request on an
+// API that has no per-request auth beyond it. A handler that omits the call,
+// and a handler that makes the call and drops the refusal in its outcome, are
+// exposed on all three counts alike, and each handler is otherwise pinned only
+// by its own test, so one added in either shape ships with nothing failing.
+// apps/console/src/jobs/routeSupport.ts states the property in prose, which no
 // run checks; this is that claim as a check.
 //
 // It is an INCLUSION check over the directory: the route modules are found by
@@ -87,8 +86,8 @@ const SELF = "scripts/job-route-gate.test.mjs";
 
 // The routes tree whose every module is a job-API route, and the module
 // declaring the gate, both repository-relative.
-const ROUTES_DIR = "apps/web/server/console/routes";
-const GATE_MODULE = "apps/web/src/jobs/routeSupport.ts";
+const ROUTES_DIR = "apps/console/src/server/routes";
+const GATE_MODULE = "apps/console/src/jobs/routeSupport.ts";
 
 // The exported name the route modules import, and the tail every import
 // specifier of it must contain.

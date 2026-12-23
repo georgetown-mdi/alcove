@@ -19,9 +19,6 @@ import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback";
 import { relayPlanForRun } from "@psi/transport/runRelayPlan";
 
-import { startStandaloneBroker } from "../utils/standaloneBroker";
-
-import { acceptAsWebParty, exchangeOver } from "./webParty";
 import {
   expectCliSucceeded,
   fillInConnection,
@@ -30,7 +27,11 @@ import {
   resultFileIn,
   sharedSecretIn,
   startCli,
-} from "./cliParty";
+} from "@alcove/testkit/cliParty";
+
+import { startStandaloneBroker } from "../utils/standaloneBroker";
+
+import { acceptAsWebParty, exchangeOver } from "./webParty";
 
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:https";

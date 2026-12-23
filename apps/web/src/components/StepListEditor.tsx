@@ -26,32 +26,34 @@ import {
 } from "@tabler/icons-react";
 import { useIsomorphicEffect } from "@mantine/hooks";
 
-import { sanitizeForDisplay } from "@alcove/core";
+import {
+  NULL_IF_BOTH_VALUES_REFUSAL,
+  declaresBothNullIfValues,
+  describeParamFields,
+  descriptorFor,
+  sanitizeForDisplay,
+  validateParamValue,
+} from "@alcove/core";
 
 import {
   EXPERT_FUNCTION_GROUPS_FAN_OUT_ONLY,
   EXPERT_FUNCTION_GROUPS_WITHOUT_FAN_OUT,
   INERT_COALESCE_ADVICE,
-  NULL_IF_BOTH_VALUES_REFUSAL,
   STANDARDIZATION_EXPERT_FUNCTION_GROUPS,
   STANDARDIZATION_FUNCTION_GROUPS,
-  declaresBothNullIfValues,
-  describeParamFields,
-  descriptorFor,
   functionDisplay,
   inertCoalesceCause,
   isFanOutFunction,
   stepLabel,
-  validateParamValue,
 } from "@psi/standardizationAuthoring";
-
-import type { StandardizationFunctionDescriptor } from "@alcove/core";
 
 import type {
   ParamField,
-  StandardizationFunctionGroup,
-} from "@psi/standardizationAuthoring";
+  StandardizationFunctionDescriptor,
+} from "@alcove/core";
+
 import type { ReactNode } from "react";
+import type { StandardizationFunctionGroup } from "@psi/standardizationAuthoring";
 
 /**
  * A function step the editor edits: a function name plus its parameters. Both the

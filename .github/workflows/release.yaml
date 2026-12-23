@@ -39,6 +39,10 @@ jobs:
         run: npm test -w packages/console-job-api
       - name: Unit tests (printed-run-commands)
         run: npm test -w packages/printed-run-commands
+      - name: Unit tests (page-serving)
+        run: npm test -w packages/page-serving
+      - name: Unit tests (sample-data)
+        run: npm test -w packages/sample-data
       # After the core tests, whose pretest rebuilds core's dist: a CLI built
       # before that rebuild fails the suites' freshness check.
       - name: Build CLI

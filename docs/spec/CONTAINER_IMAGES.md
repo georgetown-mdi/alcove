@@ -37,10 +37,10 @@ dependency and transitive in the image is therefore the exact version in the com
 lockfile: a rebuild without a lockfile change cannot re-resolve a caret range,
 and the image ships the same tree CI tested. The release SBOM covers a wider
 scope than this install -- step 9 in [RELEASES.md](../RELEASES.md) runs
-`npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web`
+`npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console`
 over the tree `npm ci` installs from the same lockfile -- because the console server build this image copies
-(`apps/web/dist/console-server`) bundles `apps/web`'s runtime dependencies, and
-the console client build (`apps/web/dist/console`) its browser ones, which the
+(`apps/console/dist/console-server`) bundles `apps/console`'s runtime dependencies, and
+the console client build (`apps/console/dist/console`) `apps/web`'s, which the
 install scope above does not reach.
 
 Why this is correctness-critical rather than hygiene: `re2js` executes the
@@ -758,7 +758,7 @@ line that differs, printing the diff.
 
 The listing has every file and folder outside `node_modules`, and every link
 inside it with its target as written. It lists each build folder the runtime
-copies whole -- `apps/web/dist/console` and `apps/web/dist/console-server` --
+copies whole -- `apps/console/dist/console` and `apps/console/dist/console-server` --
 without the files in it, since their names change with the source. Which packages `node_modules`
 holds is the scope measurement's, above, and is not listed.
 

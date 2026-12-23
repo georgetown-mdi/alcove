@@ -36,9 +36,9 @@ const rawYamlParserImportBan = {
 // client entry takes `setDefaultLevel`, and two config modules take the
 // `LogLevel` type -- so this bans the binding that can emit and nothing else. The
 // emit selector from eslint.boundaries.mjs bans the call shape as well, which is
-// what covers a root logger reached without an import of its own. `server/` takes
-// the same ban, and `vite.config.ts` sits outside every glob and keeps loglevel's
-// own root logger for its build-time warnings; it never ships to the browser.
+// what covers a root logger reached without an import of its own.
+// `vite.config.ts` sits outside every glob and keeps loglevel's own root logger
+// for its build-time warnings; it never ships to the browser.
 const rootLoglevelImportBan = {
   name: "loglevel",
   importNames: ["default"],
@@ -145,28 +145,26 @@ const seatWarningSinkBan = {
     "Fold an onWarning or onNotice message through appendSanitizedRunWarning (src/psi/runWarnings.ts): it is the one display boundary the run surfaces share, and the manager composes its warnings raw because that boundary escapes them exactly once.",
 };
 
-// The dependency direction between the app's layers. Four directories sit BELOW
+// The dependency direction between the app's layers. Three directories sit BELOW
 // the three product directories -- src/exchange, src/recurring and src/console --
 // so none of them may import from a product: src/psi (the protocol and the run
-// models), src/components (the React pieces more than one product renders),
-// src/jobs (the console server's job machinery and route support) and
+// models), src/components (the React pieces more than one product renders) and
 // src/utils (the helpers every layer shares). Direction is what keeps the headless
 // scheduled runner out of the screens' graph: the runner enters through src/psi,
 // and one import of a screen from there pulls the whole product tree in behind it.
-// src/jobs is the same shape on the server side -- a route handler's graph has no
-// reason to reach a screen. A module two layers need belongs in src/psi when it is
+// A module two layers need belongs in src/psi when it is
 // React-free, in src/components when it is not, and in src/utils when it is
 // neither protocol nor React.
 const productDirectories = ["console", "exchange", "recurring"];
 
-const belowProductDirectories = ["components", "jobs", "psi", "utils"];
+const belowProductDirectories = ["components", "psi", "utils"];
 
 const belowProductFiles = belowProductDirectories.map(
   (dir) => `src/${dir}/**/*.{ts,tsx}`,
 );
 
 const productDirectoryBanMessage = (target) =>
-  `src/components, src/jobs, src/psi and src/utils sit below the product directories; none may import from ${target}. ` +
+  `src/components, src/psi and src/utils sit below the product directories; none may import from ${target}. ` +
   "Move what a lower layer needs into src/psi (React-free), src/components (React) or src/utils, and import it from there.";
 
 // A second, coarser statement of the same ban, kept beside the selector below.
@@ -237,8 +235,7 @@ const rawRowsConsumers = [
   "src/psi/workers/nonEmptyAggregateController.ts",
 ];
 
-// The syntax bans every file under src/ and server/ takes, whatever else its block
-// sets. Flat config replaces -- does not merge -- a rule's options across blocks,
+// The syntax bans every file under src/ takes, whatever else its block sets. Flat config replaces -- does not merge -- a rule's options across blocks,
 // so a block restating no-restricted-syntax spreads this array rather than
 // re-listing its members, and cannot drop one of them by omission.
 const sharedSyntaxBans = [
@@ -247,29 +244,20 @@ const sharedSyntaxBans = [
   seatWarningSinkBan,
   noBareRootLoglevelEmit,
   // A string length bound counts UTF-16 code units in this app's schemas as it
-  // does in core's, so a bare Zod bound is refused in both trees this array
-  // covers: the intent and job schemas are under src/, and a schema written in
-  // the server entry tree counts the same way (eslint.boundaries.mjs states
-  // what the selectors reach).
+  // does in core's (eslint.boundaries.mjs states what the selectors reach).
   ...noBareStringLengthBound,
 ];
 
 // The no-restricted-imports `paths` entries every block covering src/ takes,
 // spread for the same reason sharedSyntaxBans is: a block that restates the rule
-// cannot drop one of them by omission. server/ takes the same entries.
+// cannot drop one of them by omission.
 const sharedImportPathBans = [rawYamlParserImportBan, rootLoglevelImportBan];
 
 // The files under src/ that are not in the browser bundle. Read from the
 // client environment's module graph of a production build: every other file
 // under src/ is in it, the worker entries included (each is bundled on its
 // own). The `node:` ban below covers src/ minus this list.
-const serverOnlySrcFiles = [
-  "src/jobs/**/*.{ts,tsx}",
-  "src/utils/apiNamespace.ts",
-  "src/utils/colorSchemeScript.ts",
-  "src/utils/securityHeaders.ts",
-  "src/utils/serverConfig.ts",
-];
+const serverOnlySrcFiles = ["src/utils/colorSchemeScript.ts"];
 
 const belowProductServerOnlySrcFiles = serverOnlySrcFiles.filter((glob) =>
   belowProductDirectories.some((dir) => glob.startsWith(`src/${dir}/`)),
@@ -280,7 +268,7 @@ const nodeBuiltinImportBan = {
   regex: "^node:",
   allowTypeImports: true,
   message:
-    "This file is part of the browser bundle, where Node built-ins do not exist. Move the code that needs it into a server-only module (src/jobs, a route module under apps/web/server/console/routes); if this file never reaches the browser, add it to serverOnlySrcFiles in apps/web/eslint.config.js.",
+    "This file is part of the browser bundle, where Node built-ins do not exist. Move the code that needs it into the console server (apps/console/src); if this file never reaches the browser, add it to serverOnlySrcFiles in apps/web/eslint.config.js.",
 };
 
 // The import options of the src/ files above the product layer and of the
@@ -335,15 +323,13 @@ export default [
     },
   },
   {
-    // The sensitive-file parsing ban for the web app, covering the browser bundle
-    // (src/) and the server boot code (server/) it shares the credential-leak-via-
-    // parse channel with -- a raw YAML parser echoes a span of source into its
+    // The sensitive-file parsing ban for the web app -- a raw YAML parser echoes a span of source into its
     // error, and an imported config document an operator pastes could hold a
     // secret by mistake -- so raw `yaml` parsers are banned here: route YAML/JSON
     // parsing through the shared chokepoint now promoted to packages/core
     // (`@alcove/core`'s parseSensitiveYaml / parseSensitiveJson), which reports
     // path-only. `stringify` carries no such channel and is allowed.
-    files: ["src/**/*.{ts,tsx}", "server/**/*.ts"],
+    files: ["src/**/*.{ts,tsx}"],
     // Fail CI on a stray or rule-silencing disable so the tripwire cannot be
     // quietly turned off on a sensitive parse (a bare `eslint .` only warns).
     linterOptions: { reportUnusedDisableDirectives: "error" },
@@ -363,13 +349,10 @@ export default [
     },
   },
   {
-    // The raw-JSON.parse ban for the web app, over the two trees its files list
-    // names: src/ and server/. src/ is not only the browser bundle -- the
-    // console server's job machinery lives there too (src/jobs), and a request
-    // body is the untrusted input the ban exists for. server/ is the console
-    // server with its job route handlers and the upgrade hardening, which reach
-    // the socket earlier still. The test tree is outside
-    // the ban, parsing fixtures it wrote itself. Raw `JSON.parse` is banned in
+    // The raw-JSON.parse ban, over src/. eslint.config.mjs applies this block to
+    // the console server as well, where a request body is the untrusted input
+    // the ban exists for. The test tree is outside the ban, parsing fixtures it
+    // wrote itself. Raw `JSON.parse` is banned in
     // the no-restricted-properties form packages/core/src and apps/cli/src
     // already use, which also catches an alias, a computed access, and a
     // destructure. A request body, a relayed CLI line, and a persisted record
@@ -387,12 +370,12 @@ export default [
     // ban with no object name, because the receiver of a `.json()` is a variable a
     // selector cannot resolve -- so it also matches `Response.json()` the response
     // builder, which this app does not use (it builds responses through
-    // `jobJsonResponse`). Nothing under src/ or server/ reads a `.json` property
+    // `jobJsonResponse`). Nothing under src/ reads a `.json` property
     // for any other reason, so the ban has no standing exemption. The other two
     // whole-body reads, `.text()` and `.arrayBuffer()`, are refused under the same
     // message by `fetchedBodyReadBan` above, which a property ban cannot state
     // because a File declares both methods too.
-    files: ["src/**/*.{ts,tsx}", "server/**/*.ts"],
+    files: ["src/**/*.{ts,tsx}"],
     // Fail CI on a stray or rule-silencing disable so an untrusted parse cannot
     // be quietly exempted (a bare `eslint .` only warns). The sibling block above
     // already sets this for the same files; restated so the ban keeps it if that
@@ -443,7 +426,7 @@ export default [
   {
     // The test tree takes the one ban that is about how a test asserts. A block
     // of its own: the blocks that set no-restricted-syntax above are all
-    // src/ and server/, which the test tree is outside of.
+    // src/, which the test tree is outside of.
     files: ["test/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": ["error", noRegexInToMatchObject],

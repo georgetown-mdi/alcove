@@ -23,6 +23,7 @@ import {
   directImports,
   formatPlan,
   importClosure,
+  packageSources,
   inUnitProject,
   isPackageSpecifier,
   isShippedSource,
@@ -1064,12 +1065,34 @@ describe("the facts read from this repository", () => {
     }
   }, 120_000);
 
-  it("follows relative imports from a file to every module it reaches", () => {
+  it("follows relative imports and workspace packages' source from a file to every module it reaches", () => {
     const read = (path) => TEXTS[path] ?? "";
     const exists = (path) => path in TEXTS;
     expect(importClosure("eslint.config.mjs", read, exists)).toEqual([
       "eslint.config.mjs",
       "eslint.rules.mjs",
+    ]);
+    const withPackage = {
+      ...TEXTS,
+      "packages/shared/package.json":
+        '{ "name": "@alcove/shared", "exports": { "./*": "./src/*.ts" } }',
+      "packages/shared/src/port.ts": 'import "./level.ts";\n',
+      "packages/shared/src/level.ts": "export {};\n",
+      "eslint.config.mjs":
+        'import "@alcove/shared/port";\nimport "@alcove/absent";\nimport "yaml";\n',
+    };
+    const readPackage = (path) => withPackage[path] ?? "";
+    expect(
+      importClosure(
+        "eslint.config.mjs",
+        readPackage,
+        (path) => path in withPackage,
+        packageSources(Object.keys(withPackage), readPackage),
+      ),
+    ).toEqual([
+      "eslint.config.mjs",
+      "packages/shared/src/level.ts",
+      "packages/shared/src/port.ts",
     ]);
     expect(
       relativeImports(
@@ -1159,7 +1182,7 @@ describe("the inputs the skippable checks derive", () => {
     for (const path of [
       "tsconfig.base.json",
       "apps/web/vite.config.ts",
-      "apps/web/src/utils/serverConfig.ts",
+      "packages/page-serving/src/serverConfig.ts",
       ".claude/hooks/vitest.config.mjs",
     ])
       expect(ran([path]), path).toContain("check:config-integrity");
@@ -1171,6 +1194,9 @@ describe("the inputs the skippable checks derive", () => {
       expect(ran([path]), path).not.toContain("check:config-integrity");
     const added = (path) => ran([path], { addedOrDeleted: [path] });
     expect(added("apps/web/src/new.ts")).toContain("check:config-integrity");
+    expect(added("apps/console/src/new.ts")).toContain(
+      "check:config-integrity",
+    );
     expect(added("packages/testkit/src/new.ts")).not.toContain(
       "check:config-integrity",
     );

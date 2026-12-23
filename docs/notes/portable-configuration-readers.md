@@ -124,7 +124,7 @@ comparison: `alcove invite`'s read still accepts it, and only `alcove
 exchange`'s full load refuses it, so the file still fails closed at exchange
 time rather than earlier.
 
-**The console's job layer** (`apps/web/src/jobs/`). No load path exists to audit.
+**The console's job layer** (`apps/console/src/jobs/`). No load path exists to audit.
 The layer composes an exchange file from the console's own intent and validates
 what it composed; nothing there reads an operator's document. The rule reaches it
 when a load leg is built, and the fail-closed records name what that leg cannot

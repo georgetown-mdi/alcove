@@ -4,10 +4,7 @@ import { defineConfig } from "vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 
-import {
-  bundleNotices,
-  bundleNoticesFile,
-} from "../../scripts/lib/bundleNotices.mjs";
+import { bundleNoticesFile } from "../../scripts/lib/bundleNotices.mjs";
 
 import {
   browserSshDedupe,
@@ -42,17 +39,15 @@ const consoleRouteTree = path.join(
 const notices = bundleNoticesFile();
 
 /**
- * The console's two builds: `vite build` writes the single-page client to
- * `dist/console/`, with the license text of every package it inlines in
- * `third-party-licenses.txt` there, and `vite build --ssr
- * server/console/main.ts` writes the console server, every dependency bundled
- * in, to `dist/console-server/main.mjs`, with the license text of each package
- * it inlines at its head. The server serves the client from the directory
- * beside its own. The client build fails if the page's or a worker's module
- * graph reaches a server-only module or `diffie-hellman`
- * (hosted/moduleGraphGuard.ts).
+ * The console page's build: `vite build` writes the single-page client to
+ * `apps/console/dist/console/`, beside the console server that serves it, with
+ * the license text of every package it inlines in `third-party-licenses.txt`
+ * there. The build fails if the page's or a worker's module graph reaches a
+ * server-only module or `diffie-hellman` (hosted/moduleGraphGuard.ts). The
+ * console's development command loads this config too
+ * (apps/console/src/server/dev.ts).
  */
-export default defineConfig(({ isSsrBuild }) => ({
+export default defineConfig({
   root: appRoot,
   plugins: [
     tanstackRouter({
@@ -67,7 +62,8 @@ export default defineConfig(({ isSsrBuild }) => ({
     }),
     viteReact(),
     consoleColorSchemeScript(),
-    ...(isSsrBuild ? [] : [clientModuleGraphGuard(), notices.client]),
+    clientModuleGraphGuard(),
+    notices.client,
   ],
   worker: { plugins: () => [clientModuleGraphGuard(), notices.worker] },
   resolve: {
@@ -78,24 +74,9 @@ export default defineConfig(({ isSsrBuild }) => ({
     ],
     dedupe: browserSshDedupe,
   },
-  ...(isSsrBuild
-    ? {
-        ssr: { noExternal: true },
-        publicDir: false,
-        build: {
-          outDir: "dist/console-server",
-          emptyOutDir: true,
-          rollupOptions: {
-            output: { entryFileNames: "main.mjs" },
-            plugins: [bundleNotices()],
-          },
-        },
-      }
-    : {
-        build: {
-          outDir: "dist/console",
-          emptyOutDir: true,
-          rollupOptions: { output: zodJitlessChunkOutput },
-        },
-      }),
-}));
+  build: {
+    outDir: path.join(appRoot, "../console/dist/console"),
+    emptyOutDir: true,
+    rollupOptions: { output: zodJitlessChunkOutput },
+  },
+});

@@ -5,7 +5,7 @@ import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPa
  * console exchange as a scheduled `alcove` command. Machine-independent
  * settings are filled in; machine-specific paths are placeholders. It never
  * contains a secret or
- * a container-internal path (`apps/web/src/jobs/handoff.ts`). Contract:
+ * a container-internal path (`apps/console/src/jobs/handoff.ts`). Contract:
  * docs/spec/SERVER_JOB_API.md, "The recurring-run hand-off".
  */
 export interface JobHandoff {

@@ -11,10 +11,10 @@ import {
 } from "./eslint-strip-type-aware-layer.mjs";
 
 // Coverage of the web app's layer-direction ban (productDirectorySpecifierBan and
-// productDirectoryBans in apps/web/eslint.config.js): src/components,
-// src/jobs, src/psi and src/utils sit below the three product
-// directories and may not import from them, nor may the packages that take the
-// same rules (WEB_RULE_PACKAGES in scripts/lib/libraryPackages.mjs), plus the
+// productDirectoryBans in apps/web/eslint.config.js): src/components, src/psi
+// and src/utils sit below the three product directories and may not import from
+// them, nor may the packages that take the same rules (WEB_RULE_PACKAGES in
+// scripts/lib/libraryPackages.mjs) or the console server's source, plus the
 // dynamic-import shape the ban depends on being able to read
 // (dynamicImportLiteralBan, below the products only). A specifier pattern that
 // stops matching fails silently -- it keeps reporting zero problems, which is
@@ -61,7 +61,7 @@ async function directionHits(filePath, source) {
   );
 }
 
-// The four directories and the package below the products, plus the chokepoint
+// The three directories, the package and the console's source below the products, plus the chokepoint
 // module that takes the ban from a block of its own (it is spared the ban on
 // calling core's comparison predicates, so it cannot share the block that
 // carries that one).
@@ -71,7 +71,7 @@ const CONSOLE_JOB_API = resolve(
   repoRoot,
   "packages/console-job-api/src/intentSchemas.ts",
 );
-const JOBS = resolve(repoRoot, "apps/web/src/jobs/jobFolder.ts");
+const JOBS = resolve(repoRoot, "apps/console/src/jobs/jobFolder.ts");
 const UTILS = resolve(repoRoot, "apps/web/src/utils/clientConfig.ts");
 const CHOKEPOINT = resolve(repoRoot, "apps/web/src/psi/linkageComparison.ts");
 
@@ -110,7 +110,7 @@ const BELOW = [
   ["src/psi", PSI],
   ["src/components", COMPONENTS],
   ["packages/console-job-api", CONSOLE_JOB_API],
-  ["src/jobs", JOBS],
+  ["apps/console/src", JOBS],
   ["src/utils", UTILS],
   ["src/psi (the chokepoint)", CHOKEPOINT],
 ];
@@ -209,10 +209,10 @@ const ACCEPTED = [
   ["src/psi", PSI, "@components/ColumnName"],
   ["src/psi", PSI, "./runOutputs"],
   ["src/components", COMPONENTS, "@psi/authoring/advancedInvite"],
-  ["src/jobs", JOBS, "@alcove/core"],
-  ["src/jobs", JOBS, "@utils/clientConfig"],
-  ["src/jobs", JOBS, "./workdir"],
-  ["src/jobs", JOBS, "@alcove/console-job-api/intentSchemas"],
+  ["apps/console/src", JOBS, "@alcove/core"],
+  ["apps/console/src", JOBS, "@alcove/page-serving/serverConfig"],
+  ["apps/console/src", JOBS, "./workdir"],
+  ["apps/console/src", JOBS, "@alcove/console-job-api/intentSchemas"],
   ["packages/console-job-api", CONSOLE_JOB_API, "@alcove/core"],
   ["packages/console-job-api", CONSOLE_JOB_API, "./workInputName"],
   ["src/utils", UTILS, "@alcove/core"],

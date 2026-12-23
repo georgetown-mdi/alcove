@@ -55,6 +55,7 @@ const WEB_CONFIG = "apps/web/vite.config.ts";
 // @alcove/cli-contract, so they hold the dist guard; packages/cli-contract tests
 // its own sources against core's built dist, so it holds the core-only guard,
 // as packages/printed-run-commands does; packages/console-job-api imports both;
+// packages/page-serving and packages/sample-data import neither;
 // packages/core builds its own dist in `pretest` and tests its sources, and the
 // root config runs no suite of its own.
 const CONFIGS = [
@@ -71,14 +72,18 @@ const CONFIGS = [
     guardModule: CORE_DIST_GUARD,
   },
   { path: "packages/console-job-api/vitest.config.ts", distGuard: true },
+  { path: "packages/page-serving/vitest.config.ts", distGuard: false },
+  { path: "packages/sample-data/vitest.config.ts", distGuard: false },
   { path: "apps/cli/vitest.config.mts", distGuard: true },
   { path: WEB_CONFIG, distGuard: true },
+  { path: "apps/console/vitest.config.ts", distGuard: true },
 ];
 
 // The configs whose tests use the temporary folder.
 const TEMP_FOLDER_CONFIGS = [
   "apps/cli/vitest.config.mts",
   WEB_CONFIG,
+  "apps/console/vitest.config.ts",
   "scripts/vitest.config.mjs",
   ".claude/scripts/vitest.config.mjs",
   ".claude/hooks/vitest.config.mjs",

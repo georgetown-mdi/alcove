@@ -233,7 +233,7 @@ The human route's per-link render pass remains behind it as a no-op safety check
 The order is the one the strip is written for, and the same one the `doctor` detail excerpt takes (see [CLI_DOCTOR.md](CLI_DOCTOR.md#what-the-verdict-withholds)): a clip taken first can cut a `BEGIN ...
 PRIVATE KEY` marker in half, leaving a fragment neither the block rule nor the fail-closed dangling rule matches, and a consumer redacting the clipped excerpt then strips nothing.
 The pair is driven end to end -- a listener writing DEL, a C1 control and a `BEGIN ...
-PRIVATE KEY` marker on a real socket, asserted on the emitted line's bytes, in `apps/cli/test/integration/backendAgnostic/hostKeyProbePeerIdentification.test.ts` -- and the console boundary's single pass is held by driving a spawned child with the same answer in both encodings in `apps/web/test/unit/jobs/jobSftpProbe.unit.test.ts`.
+PRIVATE KEY` marker on a real socket, asserted on the emitted line's bytes, in `apps/cli/test/integration/backendAgnostic/hostKeyProbePeerIdentification.test.ts` -- and the console boundary's single pass is held by driving a spawned child with the same answer in both encodings in `apps/console/test/unit/jobs/jobSftpProbe.unit.test.ts`.
 
 **Diagnosing a peer that never identifies itself.**
 An SSH server sends its identification string before anything else, so a dial that never reaches host-key verification saw something that is not one.

@@ -16,7 +16,7 @@ A `connect-src` allowlist was weighed and set aside; the reasons are in [SECURIT
 - `object-src 'none'`
 - `base-uri 'none'`
 
-The value, hash included, is stated once, in `apps/web/src/utils/securityHeaders.ts`.
+The value, hash included, is stated once, in `packages/page-serving/src/securityHeaders.ts`.
 What each directive does and why `'wasm-unsafe-eval'` is there: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#the-shipped-script-policy).
 
 ## How it was measured

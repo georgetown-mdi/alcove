@@ -21,8 +21,6 @@ import { createSigningIdentity } from "@psi/signingIdentityStore";
 import { importManagedCommandLinePair } from "@psi/managed/managedExchangeImport";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
-import { createFakeIndexedDb } from "../utils/fakeIndexedDb";
-
 import {
   expectCliSucceeded,
   fillInConnection,
@@ -31,9 +29,11 @@ import {
   pairsFromResultCsv,
   resultFileIn,
   startCli,
-} from "./cliParty";
+} from "@alcove/testkit/cliParty";
 
-import type { CliRun } from "./cliParty";
+import { createFakeIndexedDb } from "../utils/fakeIndexedDb";
+
+import type { CliRun } from "@alcove/testkit/cliParty";
 
 /**
  * A command-line exchange that signs, imported into this browser with its key
