@@ -17,9 +17,10 @@
 // THE SQUASH COMMENT. A `gh pr comment` whose body is one fenced code block
 // (the form ../scripts/format-squash-message.mjs --fenced prints, judged by
 // `isSquashComment` there) is measured with that
-// script's own `refusals` (word count, indented lines) and `overlongBodyLines`
-// (wrap), so a hand-fenced body is held to what the normalizer enforces. A
-// comment that is not a fenced block is not a squash comment and is left alone.
+// script's own `refusals` (link-like start, word count, indented lines) and
+// `overlongBodyLines` (wrap), so a hand-fenced body is held to what the
+// normalizer enforces. A comment that is not a fenced block is not a squash
+// comment and is left alone.
 // The body is read from `--body`/`-b` (quoted, or `"$(cat <<'EOF' ...)"`), from the
 // heredoc that feeds a `--body-file -` call's own stdin (on that statement, or on
 // a bare `cat` piped into it), or from the file a `--body-file` names when it

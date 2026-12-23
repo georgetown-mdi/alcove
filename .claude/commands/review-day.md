@@ -42,7 +42,7 @@ Open the file with the day's start, `Started: <date -u +%Y-%m-%dT%H:%M:%SZ>`, ta
 - The previous day's `FINAL/record.json`, `FINAL/ledger.jsonl`, `FINAL/filed.md` and `FINAL/owed.md` are readable.
   A `FINAL/` with no `owed.md` stopped before Step 4 finished, and one with no `filed.md` stopped before Step 5: the summary names that remedy for the owner (finish that day's Step 4 or Step 5, then start the new day), and this session stops.
   With no previous day, record that, and the commit the window starts at, which Step 2 passes as `--prev`.
-- `uptime`: the one-minute load is under about eight; otherwise wait and read it again.
+- `node scripts/cores-in-use.mjs`: the CPU in use is at most about 8 cores (the spawn hold in `.claude/orchestration/ruleset.md`, Models and spawns); otherwise wait and read it again. On the host it reads the whole machine's CPU.
 - The newest `scratch/continuation-*.md` is readable, for the container's in-flight branches.
 
 ## Step 2 -- Slices

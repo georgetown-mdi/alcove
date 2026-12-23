@@ -5,8 +5,8 @@ title: "A Task Cache for the Local Check"
 # Task cache trial: whether to adopt Turborepo or Nx
 
 _Status: measured. The recommendation is to adopt neither, with core as one
-package or split into several; it is a proposal, not a ratified decision. See
-[docs/notes/README.md](README.md)._
+package or split into several. The owner ratified that answer on 2026-12-22:
+"OK, option 1 for now." See [docs/notes/README.md](README.md)._
 
 ## The question
 

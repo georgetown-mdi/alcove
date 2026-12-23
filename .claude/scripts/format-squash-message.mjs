@@ -23,6 +23,10 @@ export const BODY_WRAP_COLUMNS = 70;
 /** The most words a body may hold: an arbitrary working value. */
 export const BODY_MAX_WORDS = 100;
 
+// A first word a browser can take for a link: a URL scheme and its colon, as
+// in `check:changed`, or any first word ending in a colon.
+const LINK_START = /^(?:[A-Za-z][A-Za-z0-9+.-]*:|\S*:(?!\S))/;
+
 /** A fenced-code delimiter, whose line is dropped whole. */
 const CODE_FENCE = /^\s*(?:```|~~~)/;
 
@@ -213,10 +217,16 @@ export function wordCountOf(draft) {
     .filter((word) => word !== "").length;
 }
 
+/** The link-like start of the body as normalizing prints it, or null. */
+export function linkStartOf(draft) {
+  return LINK_START.exec(normalizeDraft(draft).trimStart())?.[0] ?? null;
+}
+
 /**
  * What is wrong with the body that normalizing cannot fix: an empty body, a
- * body over `BODY_MAX_WORDS`, or an over-wide line inside an indented block.
- * Empty means the body is ready once it is normalized.
+ * body that starts like a link, a body over `BODY_MAX_WORDS`, or an over-wide
+ * line inside an indented block. Empty means the body is ready once it is
+ * normalized.
  */
 export function refusals(draft) {
   const blocks = blocksOf(bodyLinesOf(draft));
@@ -225,6 +235,14 @@ export function refusals(draft) {
   }
 
   const found = [];
+  const linkStart = linkStartOf(draft);
+  if (linkStart !== null) {
+    found.push(
+      `The body starts with "${quoted(linkStart)}". Pasted into GitHub, a ` +
+        "body starting with a word and a colon can be taken for a link and " +
+        "arrive percent-encoded. Start it with a word that has no colon.",
+    );
+  }
   const words = wordCountOf(draft);
   if (words > BODY_MAX_WORDS) {
     found.push(

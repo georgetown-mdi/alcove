@@ -213,6 +213,8 @@ The split is whether the fix keeps the words.
 Rewrapping a paragraph, dropping a markdown marker and turning a list item into a paragraph leave the text saying what it said, so they happen silently.
 A fix that would not keep them is refused: reflowing an over-wide line inside an indented block destroys the shape it was indented for.
 Leaving an indented block verbatim and refusing an over-wide line inside it keeps the wrap guarantee total.
+A first word that is a URL scheme with its colon, or that ends in a colon, is refused for the same reason: removing the colon changes the words.
+A body starting `check:changed` reached `staging` percent-encoded; that the browser copied it as a link is likely, not proven.
 A block holding a list marker at column 0 is a list rather than indented text, whatever its items are indented by.
 
 What normalizing does to markdown:
@@ -591,7 +593,7 @@ The hook applies the same rule when the title is written.
 
 The same hook measures a squash comment when it is posted.
 Squash comments of 158 to 191 words, fenced by hand, were posted past the 100-word bound, because the length check lived only in the normalizer a session may skip.
-A `gh pr comment` whose body is one fenced code block is held to the normalizer's own word count and wrap checks, imported from `.claude/scripts/format-squash-message.mjs`; a comment that is not one fenced block is not a squash comment and passes.
+A `gh pr comment` whose body is one fenced code block is held to the normalizer's own refusals and wrap check, imported from `.claude/scripts/format-squash-message.mjs`; a comment that is not one fenced block is not a squash comment and passes.
 The posting-time hook carries this rather than the premature-ready guard, which stays at its one presence check for the squash comment.
 
 ### What it does not cover

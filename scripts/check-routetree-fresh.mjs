@@ -48,7 +48,7 @@ const WEB_CONFIG = "apps/web/vite.config.ts";
 /**
  * What this check reads, for `npm run check:changed`: the route files, what the
  * web app's vitest config loads, the workspace packages' sources among it, and
- * the test files `vitest list` parses.
+ * the web test tree, which `vitest list` searches for test files.
  */
 export const routeTreeInputs = async (root) => {
   const config = await loadVitestConfig(root, WEB_CONFIG);
@@ -82,6 +82,7 @@ const REGENERATE_ARGV = [
   "list",
   "--project",
   "unit",
+  "--filesOnly",
 ];
 
 /** The regeneration invocation, as a contributor would type it. */
@@ -103,12 +104,7 @@ export function runCodegen(root) {
   execFileSync(command, args, {
     cwd: root,
     encoding: "utf8",
-    // The listing names every web unit test, past the 1 MiB default, which
-    // fails the run with ENOBUFS.
-    maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
-    // `vitest list` prints every unit test's name, past the 1 MiB default.
-    maxBuffer: 64 * 1024 * 1024,
   });
 }
 
