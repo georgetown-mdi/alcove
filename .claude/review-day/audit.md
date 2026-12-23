@@ -9,7 +9,7 @@ Agents are the testers: no human usability session is run, and no partner is ask
 ## First
 
 1. Run in a Claude Code session on the host, the owner's machine, from the repository root.
-   The dev container runs Step 1's smoke, with the browser config under Step 1, Browser CLI (measured 2026-12-23; no trial testers were run there).
+   The dev container can run Step 1's smoke too, with the browser config under Step 1, Browser CLI (measured 2026-12-23; no trial testers were run there).
    Its committed egress allowlists name neither `staging.alcoveproject.org` nor `signal.data-bridge.org`, so both answer only where the host's `.env` adds them to `ALCOVE_EGRESS_EXTRA_HOSTS`.
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is `/review-day` (or `/review-day --reproduce <id>` for a pain-point intake) and whose result file is the day's summary.
 2. Choose the day's scenario `S`, a directory under `.claude/audit/` holding a `journey.md`.
@@ -42,7 +42,7 @@ At the first that fails, write `D/summary.md` naming it, and stop.
 
 The smoke, run with the same CLI, session `smoke-a` in `D/smoke/a/` and session `smoke-b` in `D/smoke/b/`, so one `results.csv` never overwrites the other:
 
-1. `open https://staging.alcoveproject.org/` in `smoke-a`. If no browser starts, run `install-browser` for the one the error names and record it. Record the footer's `Commit` text.
+1. In the dev container, first write the `.playwright/cli.config.json` that `.claude/review-day/audit.md`, Step 1, Browser CLI, gives into `D/smoke/a/` and `D/smoke/b/`. `open https://staging.alcoveproject.org/` in `smoke-a`. If no browser starts, run `install-browser` for the one the error names and record it. Record the footer's `Commit` text.
 2. Isolation: `localstorage-set audit-probe 1` in `smoke-a`, then `open` the site in `smoke-b` and `localstorage-get audit-probe` there. Expected: no value.
 3. In `smoke-a`, follow `site/guides/web-invite.md`, Practice with sample data, its "In a different browser" path: download the partner CSV, create the invitation, and write the invitation link from the page into `D/smoke/link.txt`, recording how it was read and its length.
 4. In `smoke-b`, open the link, `upload` the downloaded partner CSV by absolute path, accept, and start.
