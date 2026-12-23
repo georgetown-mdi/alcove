@@ -2,6 +2,7 @@
   "folders": [
     { "path": "." },
     { "path": "apps/web" },
+    { "path": "apps/console" },
     { "path": "apps/cli" },
     { "path": "packages/core" },
     { "path": "packages/peerjs-broker" },

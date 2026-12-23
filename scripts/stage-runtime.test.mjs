@@ -86,9 +86,9 @@ function fixture() {
     "apps/cli/dist/psiWorker.worker.js",
     "apps/cli/dist/unshipped.js.map",
     "apps/cli/src/index.ts",
-    "apps/web/dist/console/index.html",
-    "apps/web/dist/console-server/main.js",
-    "apps/web/dist/unshipped/index.html",
+    "apps/console/dist/console/index.html",
+    "apps/console/dist/console-server/main.js",
+    "apps/console/dist/unshipped/index.html",
   ]) {
     writeFile(join(checkout, path), path);
   }
@@ -117,8 +117,8 @@ const STAGED_BUILDS = [
   "apps/cli/dist/index.js",
   "apps/cli/dist/psiWorker.worker.js",
   "apps/cli/package.json",
-  "apps/web/dist/console-server/main.js",
-  "apps/web/dist/console/index.html",
+  "apps/console/dist/console-server/main.js",
+  "apps/console/dist/console/index.html",
 ];
 const STAGED_PACKAGES = [
   "node_modules/ssh2/lib/index.js",
@@ -349,11 +349,11 @@ describe("stageInstalledRuntime", () => {
   it("refuses a kept link written as an absolute path inside the output", () => {
     const paths = fixture();
     symlinkSync(
-      join(paths.outDir, "apps/web/dist/console/index.html"),
-      join(paths.checkout, "apps/web/dist/console/absolute.js"),
+      join(paths.outDir, "apps/console/dist/console/index.html"),
+      join(paths.checkout, "apps/console/dist/console/absolute.js"),
     );
     expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
-      /apps\/web\/dist\/console\/absolute\.js links to the absolute path/,
+      /apps\/console\/dist\/console\/absolute\.js links to the absolute path/,
     );
   });
 
@@ -361,11 +361,11 @@ describe("stageInstalledRuntime", () => {
     const paths = fixture();
     symlinkSync(
       "../../../../node_modules",
-      join(paths.checkout, "apps/web/dist/console/modules"),
+      join(paths.checkout, "apps/console/dist/console/modules"),
     );
     stageInstalledRuntime({ ...paths, links: "keep" });
     expect(listTree(paths.outDir)).toContain(
-      "apps/web/dist/console/modules -> ../../../../node_modules",
+      "apps/console/dist/console/modules -> ../../../../node_modules",
     );
   });
 
@@ -373,11 +373,11 @@ describe("stageInstalledRuntime", () => {
     const paths = fixture();
     symlinkSync(
       "index.html",
-      join(paths.checkout, "apps/web/dist/console/alias.html"),
+      join(paths.checkout, "apps/console/dist/console/alias.html"),
     );
     stageInstalledRuntime({ ...paths, links: "keep" });
     expect(listTree(paths.outDir)).toContain(
-      "apps/web/dist/console/alias.html -> index.html",
+      "apps/console/dist/console/alias.html -> index.html",
     );
   });
 
@@ -385,18 +385,21 @@ describe("stageInstalledRuntime", () => {
     const paths = fixture();
     symlinkSync(
       "../../../../..",
-      join(paths.checkout, "apps/web/dist/console/evil"),
+      join(paths.checkout, "apps/console/dist/console/evil"),
     );
     expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
-      /apps\/web\/dist\/console\/evil links to .*, which the staged runtime does not hold/,
+      /apps\/console\/dist\/console\/evil links to .*, which the staged runtime does not hold/,
     );
   });
 
   it("refuses a link in a copied build folder, under copy", () => {
     const paths = fixture();
-    symlinkSync(scratch(), join(paths.checkout, "apps/web/dist/console/evil"));
+    symlinkSync(
+      scratch(),
+      join(paths.checkout, "apps/console/dist/console/evil"),
+    );
     expect(() => stageInstalledRuntime({ ...paths, links: "copy" })).toThrow(
-      /apps\/web\/dist\/console\/evil is a link in a build folder/,
+      /apps\/console\/dist\/console\/evil is a link in a build folder/,
     );
   });
 

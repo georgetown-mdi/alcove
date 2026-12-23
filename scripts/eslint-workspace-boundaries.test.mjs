@@ -12,10 +12,10 @@ import {
 } from "./eslint-strip-type-aware-layer.mjs";
 
 // Coverage of the cross-workspace import ban in eslint.boundaries.mjs: apps
-// consume packages, packages never consume apps, and the two apps never reach
-// into each other. A specifier pattern that stops matching fails silently -- it
+// consume packages, packages never consume apps, and no app reaches
+// into another. A specifier pattern that stops matching fails silently -- it
 // keeps reporting zero problems, which is indistinguishable from clean source --
-// and the groups are folded into five separate eslint blocks across two config
+// and the groups are folded into separate eslint blocks across two config
 // files, because flat config replaces rather than merges a rule's options, so a
 // block that grows its own no-restricted-imports options can drop them with no
 // other tell.
@@ -26,8 +26,8 @@ import {
 // type-aware layer is stripped off before it is used (withoutTypeAwareLayer,
 // imported from ./eslint-strip-type-aware-layer.mjs). The blocks that hold the
 // ban are transformed by nothing, so the selector, the per-tree `files`
-// scoping, and flat config's replace-semantics across the five blocks are the
-// real ones.
+// scoping, and flat config's replace-semantics across the blocks are the real
+// ones.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..");
@@ -61,6 +61,18 @@ const BROKER_SRC = resolve(
 );
 const CLI_SRC = resolve(repoRoot, "apps/cli/src/boundaryFixture.ts");
 const CLI_TEST = resolve(repoRoot, "apps/cli/test/unit/boundaryFixture.ts");
+const CONSOLE_SRC = resolve(
+  repoRoot,
+  "apps/console/src/server/boundaryFixture.ts",
+);
+const CONSOLE_TEST = resolve(
+  repoRoot,
+  "apps/console/test/unit/boundaryFixture.ts",
+);
+const CONSOLE_SERVER_AND_PAGE = resolve(
+  repoRoot,
+  "apps/console/test/serverAndPage/boundaryFixture.ts",
+);
 const WEB_SRC = resolve(repoRoot, "apps/web/src/utils/clientConfig.ts");
 const WEB_OUTSIDE_SRC = resolve(repoRoot, "apps/web/vite.config.ts");
 
@@ -73,8 +85,8 @@ const WEB_OUTSIDE_SRC_FIRST_PARSE = resolve(
 );
 
 // The reaches each guarded tree must refuse. The bare package names are live
-// specifiers, not hypotheticals: npm workspaces symlinks apps/cli and apps/web
-// into the root node_modules as `alcove` and `alcove-web`. The bare-directory forms
+// specifiers, not hypotheticals: npm workspaces symlinks the apps into the
+// root node_modules as `alcove`, `alcove-web` and `alcove-console`. The bare-directory forms
 // sit alongside their subpath siblings because they exercise a different
 // pattern: matching is gitignore-style, where `dir/**` matches only strictly
 // beneath `dir` and never `dir` itself.
@@ -82,7 +94,10 @@ const REFUSED = [
   ["packages/core/src", CORE_SRC, "../../../apps/cli/src/protocol"],
   ["packages/core/src", CORE_SRC, "../../../apps/web/src/psi/exchange"],
   ["packages/core/src", CORE_SRC, "../../../apps/web"],
+  ["packages/core/src", CORE_SRC, "../../../apps/console/src/server/main"],
+  ["packages/core/src", CORE_SRC, "../../../apps/console"],
   ["packages/core/src", CORE_SRC, "alcove"],
+  ["packages/core/src", CORE_SRC, "alcove-console"],
   ["packages/core/src", CORE_SRC, "alcove-web"],
   ["packages/core/test", CORE_TEST, "../../../apps/cli/src/protocol"],
   ["packages/core/test", CORE_TEST, "alcove"],
@@ -97,6 +112,9 @@ const REFUSED = [
   ["apps/cli/src", CLI_SRC, "../../../apps/web/src/psi/exchange"],
   ["apps/cli/src", CLI_SRC, "../../../apps/web"],
   ["apps/cli/src", CLI_SRC, "alcove-web"],
+  ["apps/cli/src", CLI_SRC, "../../console/src/server/main"],
+  ["apps/cli/src", CLI_SRC, "../../console"],
+  ["apps/cli/src", CLI_SRC, "alcove-console"],
   ["apps/cli/test", CLI_TEST, "../../../web/src/psi/exchange"],
   ["apps/cli/test", CLI_TEST, "../../../web"],
   ["apps/web/src", WEB_SRC, "../../../cli/src/protocol"],
@@ -104,9 +122,26 @@ const REFUSED = [
   ["apps/web/src", WEB_SRC, "../../../../apps/cli/src/protocol"],
   ["apps/web/src", WEB_SRC, "../../../../apps/cli"],
   ["apps/web/src", WEB_SRC, "alcove"],
+  ["apps/web/src", WEB_SRC, "../../../console/src/jobs/jobManager"],
+  ["apps/web/src", WEB_SRC, "../../../../apps/console/src/server/main"],
+  ["apps/web/src", WEB_SRC, "alcove-console"],
   ["apps/web", WEB_OUTSIDE_SRC, "../cli/src/protocol"],
   ["apps/web", WEB_OUTSIDE_SRC, "../cli"],
   ["apps/web", WEB_OUTSIDE_SRC, "alcove"],
+  ["apps/web", WEB_OUTSIDE_SRC, "../console/src/server/main"],
+  ["apps/web", WEB_OUTSIDE_SRC, "alcove-console"],
+  ["apps/console/src", CONSOLE_SRC, "../../../cli/src/protocol"],
+  ["apps/console/src", CONSOLE_SRC, "../../../web/src/utils/seo"],
+  ["apps/console/src", CONSOLE_SRC, "alcove"],
+  ["apps/console/src", CONSOLE_SRC, "alcove-web"],
+  ["apps/console/test", CONSOLE_TEST, "../../../cli/src/protocol"],
+  ["apps/console/test", CONSOLE_TEST, "../../../web/src/utils/seo"],
+  [
+    "apps/console/test/serverAndPage",
+    CONSOLE_SERVER_AND_PAGE,
+    "../../../cli/src/protocol",
+  ],
+  ["apps/console/test/serverAndPage", CONSOLE_SERVER_AND_PAGE, "alcove"],
 ];
 
 // Imports each tree must keep accepting: the package channel the apps are meant
@@ -121,6 +156,14 @@ const ACCEPTED = [
   ["apps/web/src", WEB_SRC, "@alcove/core"],
   ["apps/web/src", WEB_SRC, "../../src/utils/seo"],
   ["apps/web", WEB_OUTSIDE_SRC, "@alcove/core"],
+  ["apps/web", WEB_OUTSIDE_SRC, "./src/console/consoleGate"],
+  ["apps/console/src", CONSOLE_SRC, "@alcove/core"],
+  ["apps/console/src", CONSOLE_SRC, "../jobs/jobManager"],
+  [
+    "apps/console/test/serverAndPage",
+    CONSOLE_SERVER_AND_PAGE,
+    "../../../web/src/utils/seo",
+  ],
 ];
 
 // Loading the flat config and the typescript-eslint parser for the first time is
@@ -153,6 +196,13 @@ describe("the cross-workspace import ban", { timeout: 60_000 }, () => {
       ["apps/cli/src", CLI_SRC, crossWorkspaceImportBans.cli],
       ["apps/cli/test", CLI_TEST, crossWorkspaceImportBans.cli],
       ["apps/web/src", WEB_SRC, crossWorkspaceImportBans.web],
+      ["apps/console/src", CONSOLE_SRC, crossWorkspaceImportBans.console],
+      ["apps/console/test", CONSOLE_TEST, crossWorkspaceImportBans.console],
+      [
+        "apps/console/test/serverAndPage",
+        CONSOLE_SERVER_AND_PAGE,
+        crossWorkspaceImportBans.consoleServerAndPage,
+      ],
       ["apps/web", WEB_OUTSIDE_SRC, crossWorkspaceImportBans.web],
       ["apps/web/src", WEB_SRC_FIRST_PARSE, crossWorkspaceImportBans.web],
       ["apps/web", WEB_OUTSIDE_SRC_FIRST_PARSE, crossWorkspaceImportBans.web],
@@ -171,8 +221,8 @@ describe("the cross-workspace import ban", { timeout: 60_000 }, () => {
       ).toEqual([]);
       const [, options] = config.rules["no-restricted-imports"] ?? [];
       // Containment rather than equality: apps/web adds the layer-direction
-      // groups on top of these for the four directories below its products
-      // (src/components, src/jobs, src/psi, src/utils), and WEB_SRC is one of
+      // groups on top of these for the three directories below its products
+      // (src/components, src/psi, src/utils), and WEB_SRC is one of
       // them. That those groups are present where they belong is
       // scripts/eslint-web-layer-direction.test.mjs's claim; this one is that
       // the cross-workspace groups survive whatever a block sets beside them.

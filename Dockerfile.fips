@@ -101,6 +101,7 @@ COPY packages/page-serving/package.json packages/page-serving/
 COPY packages/sample-data/package.json packages/sample-data/
 COPY apps/cli/package.json apps/cli/
 COPY apps/web/package.json apps/web/
+COPY apps/console/package.json apps/console/
 COPY lib lib
 # npm ci resolves nothing: it installs exactly the committed lockfile (including
 # each registry package's integrity hash) and fails if a manifest disagrees with
@@ -109,7 +110,7 @@ COPY lib lib
 # and in CI; what that does and does not reach is in
 # docs/spec/THIRD_PARTY_CODE.md.
 RUN --mount=type=cache,target=/root/.npm \
-  npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web
+  npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web -w apps/console
 
 COPY tsconfig.base.json tsconfig.json ./
 # The plugins that write the license text of each package the core and CLI
@@ -143,8 +144,9 @@ COPY packages/sample-data/src packages/sample-data/src/
 COPY apps/web/vite.config.ts apps/web/vite.console.config.ts apps/web/postcss.config.cjs apps/web/tsconfig.json apps/web/index.html apps/web/
 COPY apps/web/hosted/moduleGraphGuard.ts apps/web/hosted/
 COPY apps/web/src apps/web/src/
-COPY apps/web/server apps/web/server/
 COPY apps/web/public apps/web/public/
+COPY apps/console/vite.config.ts apps/console/tsconfig.json apps/console/
+COPY apps/console/src apps/console/src/
 # The version is gated by `set -e`/`test -n` in the same RUN as the build, so a
 # failed read or an empty manifest value fails the layer rather than shipping a
 # kit that quietly names the floating tag (apps/web/src/bench/acceptKit.ts).
@@ -153,7 +155,7 @@ RUN set -eu; \
   test -n "$VITE_ALCOVE_VERSION"; \
   export VITE_ALCOVE_VERSION; \
   npm run build:console -w apps/web; \
-  npm run build:console-server -w apps/web
+  npm run build:console-server -w apps/console
 
 # The runtime the runtime stage ships, staged into /runtime by
 # scripts/stage-runtime.mjs as in the root Dockerfile.

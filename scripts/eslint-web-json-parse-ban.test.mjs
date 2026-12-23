@@ -70,11 +70,11 @@ async function syntaxHits(filePath, source) {
 // Two files the ban covers -- one in the browser-and-console tree, one in the
 // console server tree -- and a test file outside it: the web test tree parses
 // fixtures of its own and is not a trust boundary.
-const WEB_SRC = resolve(repoRoot, "apps/web/src/jobs/routeSupport.ts");
-const WEB_SERVER = resolve(repoRoot, "apps/web/server/console/app.ts");
+const WEB_SRC = resolve(repoRoot, "apps/console/src/jobs/routeSupport.ts");
+const WEB_SERVER = resolve(repoRoot, "apps/console/src/server/app.ts");
 const WEB_TEST = resolve(
   repoRoot,
-  "apps/web/test/unit/routes/jobRoutes.unit.test.ts",
+  "apps/console/test/unit/routes/jobRoutes.unit.test.ts",
 );
 
 /** The apps/web block whose rules carry a property ban matching `matches`. */
@@ -157,7 +157,7 @@ describe("the web raw-JSON.parse ban", { timeout: 60_000 }, () => {
       expect(await parseHits(WEB_SRC, `${source}\n`)).not.toHaveLength(0);
     });
 
-    it(`refuses ${shape} in apps/web/server`, async () => {
+    it(`refuses ${shape} in apps/console/src/server`, async () => {
       expect(await parseHits(WEB_SERVER, `${source}\n`)).not.toHaveLength(0);
     });
 
@@ -240,7 +240,7 @@ describe("the web Response.json ban", { timeout: 60_000 }, () => {
       expect(await parseHits(WEB_SRC, `${source}\n`)).not.toHaveLength(0);
     });
 
-    it(`refuses ${shape} in apps/web/server`, async () => {
+    it(`refuses ${shape} in apps/console/src/server`, async () => {
       expect(await parseHits(WEB_SERVER, `${source}\n`)).not.toHaveLength(0);
     });
 
@@ -354,7 +354,7 @@ describe(
         expect(await syntaxHits(WEB_SRC, `${source}\n`)).not.toHaveLength(0);
       });
 
-      it(`refuses ${shape} in apps/web/server`, async () => {
+      it(`refuses ${shape} in apps/console/src/server`, async () => {
         expect(await syntaxHits(WEB_SERVER, `${source}\n`)).not.toHaveLength(0);
       });
 

@@ -15,9 +15,9 @@ const SHIPPED_POLICY =
   "object-src 'none'; base-uri 'none'";
 
 // withSecurityHeaders is the boundary the console server
-// (apps/console/src/server/app.ts) wraps every response in. The integration suite proves
-// it reaches the wire on real routes; these cover the helper in isolation,
-// including the cases a same-process mutate would mishandle.
+// (apps/console/src/server/app.ts) wraps every response in. The integration
+// suite proves it reaches the wire on real routes; these cover the helper in
+// isolation, including the cases a same-process mutate would mishandle.
 describe("withSecurityHeaders", () => {
   test("sets every declared security header to its value", () => {
     const hardened = withSecurityHeaders(new Response("ok"));

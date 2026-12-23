@@ -233,7 +233,7 @@ The signer's key handle for a dual identity has the ML-DSA-87 private key beside
 Two readers cap an identity file's size, both at core's `MAX_SIGNING_IDENTITY_DOCUMENT_BYTES` (`packages/core/src/records/signingIdentity.ts`), 27,904 bytes: the 26,880 above and 1,024 bytes of whitespace, more than the 685 bytes a copy indented eight spaces with CRLF line ends adds.
 
 - The web app's `MAX_SIGNING_IDENTITY_FILE_BYTES` (`apps/web/src/psi/signingIdentityStore.ts`).
-- The console's `MAX_IDENTITY_SHAPE_READ_BYTES` (`apps/web/src/jobs/consoleOwnedFiles.ts`).
+- The console's `MAX_IDENTITY_SHAPE_READ_BYTES` (`apps/console/src/jobs/consoleOwnedFiles.ts`).
 
 ### Earlier certificate and identity versions
 

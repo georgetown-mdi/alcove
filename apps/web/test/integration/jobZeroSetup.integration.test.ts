@@ -7,12 +7,12 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
+  consoleRoot,
   getFreePort,
   hasConsoleBuild,
   spawnConsoleServer,
   stopProdServer,
   waitForRoot,
-  webRoot,
 } from "./prodServer.js";
 
 import type { ChildProcess } from "node:child_process";
@@ -24,7 +24,7 @@ import type { ChildProcess } from "node:child_process";
 // the server sets VITE_DEPLOYMENT_PROFILE=console and JOB_RENDEZVOUS_DIR. The
 // CLI is stubbed to emit a terms mismatch, so the job fails.
 const termsMismatchStub = resolve(
-  webRoot,
+  consoleRoot,
   "test/utils/zeroSetupTermsMismatchStub.mjs",
 );
 

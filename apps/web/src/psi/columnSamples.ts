@@ -11,10 +11,11 @@ import type { CSVRow } from "@alcove/core";
  * by widening this sample.
  *
  * The sample is computed from the rows on the hosted build and read from the
- * server-side file profile on the console (`apps/console/src/jobs/workInputs.ts`, which emits
- * per-column samples of this same size and semantics) -- so the preview receives a
- * resolved per-column map, not rows, and the console's values are byte-identical
- * to what an in-browser sample would draw.
+ * server-side file profile on the console
+ * (`apps/console/src/jobs/workInputs.ts`, which emits per-column samples of
+ * this same size and semantics) -- so the preview receives a resolved
+ * per-column map, not rows, and the console's values are byte-identical to what
+ * an in-browser sample would draw.
  */
 
 /** The per-column preview samples, keyed by input-column name: the first

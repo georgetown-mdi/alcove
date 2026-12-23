@@ -28,7 +28,6 @@ on:
       - "tsconfig.base.json"
       - "apps/web/hosted/**"
       - "apps/web/public/**"
-      - "apps/web/server/**"
       - "apps/web/src/**"
       - "apps/web/package.json"
       - "apps/web/postcss.config.cjs"

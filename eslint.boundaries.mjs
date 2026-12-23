@@ -9,16 +9,16 @@
 //
 // The cross-workspace import ban is the monorepo's dependency direction as a
 // lint rule rather than a convention: apps consume packages, packages never
-// consume apps, and the two apps never reach into each other (CLAUDE.md).
+// consume apps, and no app reaches into another (CLAUDE.md).
 //
 // npm workspaces symlinks each workspace into the root node_modules, so the app
-// package names `alcove` (apps/cli) and `alcove-web` (apps/web) resolve as bare
-// specifiers from anywhere in the tree: the ban covers those names, not only
-// relative paths.
+// package names `alcove` (apps/cli), `alcove-web` (apps/web) and
+// `alcove-console` (apps/console) resolve as bare specifiers from anywhere in
+// the tree: the ban covers those names, not only relative paths.
 //
 // Two relative shapes reach another workspace, and each needs its own group.
 // A path that climbs past `apps/` names it (`../../../apps/web/src/x`); the
-// climb between the two sibling apps never names `apps` at all
+// climb between two sibling apps never names `apps` at all
 // (`../../web/src/x`). ESLint matches these groups gitignore-style: a `..` is
 // an ordinary path segment, and `dir/**` matches only strictly beneath
 // `dir`, so each shape carries the bare directory as its own pattern. The bare
@@ -30,7 +30,11 @@
 // though it stays inside its own app. Neither app has such a directory. If one
 // appears, rename it or scope an eslint override to it -- the local climb and
 // the cross-app climb are the same text, so a pattern that admits one admits
-// the other.
+// the other. apps/web does have src/console, so its climb to apps/console is
+// refused by the directories under that app (`../../console/src/x`).
+//
+// apps/console also takes the rule in eslint.declared-imports.mjs, which
+// resolves the path and refuses a package that app does not declare.
 //
 // Scope: static import and export specifiers, which is every cross-workspace
 // reference this repo writes. A specifier assembled at runtime and handed to a
@@ -41,11 +45,30 @@
 const PACKAGE_MESSAGE =
   "a package must not import from an app: apps consume packages, never the reverse. Move the shared code into a packages/ workspace and import it from the app.";
 
-const CLI_MESSAGE =
-  "apps/cli must not import from apps/web: the two apps share code only through @alcove/core. Move the shared code into packages/core/src.";
+const appMessage = (app) =>
+  `${app} must not import from another app: the apps share code only through packages/. Move the shared code into a packages/ workspace, packages/core/src where core is its subject.`;
 
-const WEB_MESSAGE =
-  "apps/web must not import from apps/cli: the two apps share code only through @alcove/core. Move the shared code into packages/core/src.";
+const cliGroup = [
+  "**/apps/cli",
+  "**/apps/cli/**",
+  "**/../cli",
+  "**/../cli/**",
+  "alcove",
+];
+
+const webGroup = [
+  "**/apps/web",
+  "**/apps/web/**",
+  "**/../web",
+  "**/../web/**",
+  "alcove-web",
+];
+
+const consoleGroup = [
+  "**/apps/console",
+  "**/apps/console/**",
+  "alcove-console",
+];
 
 /**
  * Cross-workspace import bans, keyed by the tree each one guards -- `packages`
@@ -55,31 +78,39 @@ const WEB_MESSAGE =
  */
 export const crossWorkspaceImportBans = {
   packages: [
-    { group: ["**/apps/**", "alcove", "alcove-web"], message: PACKAGE_MESSAGE },
+    {
+      group: ["**/apps/**", "alcove", "alcove-web", "alcove-console"],
+      message: PACKAGE_MESSAGE,
+    },
   ],
   cli: [
     {
       group: [
-        "**/apps/web",
-        "**/apps/web/**",
-        "**/../web",
-        "**/../web/**",
-        "alcove-web",
+        ...webGroup,
+        ...consoleGroup,
+        "**/../console",
+        "**/../console/**",
       ],
-      message: CLI_MESSAGE,
+      message: appMessage("apps/cli"),
     },
   ],
   web: [
     {
       group: [
-        "**/apps/cli",
-        "**/apps/cli/**",
-        "**/../cli",
-        "**/../cli/**",
-        "alcove",
+        ...cliGroup,
+        ...consoleGroup,
+        "**/../console/src/**",
+        "**/../console/test/**",
       ],
-      message: WEB_MESSAGE,
+      message: appMessage("apps/web"),
     },
+  ],
+  console: [
+    { group: [...cliGroup, ...webGroup], message: appMessage("apps/console") },
+  ],
+  // The console's tests that load the page's source as well.
+  consoleServerAndPage: [
+    { group: cliGroup, message: appMessage("apps/console") },
   ],
 };
 

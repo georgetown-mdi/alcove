@@ -37,9 +37,9 @@ Nothing in the tree is specific to Alpine Linux.
 | Runs Node 26 (`node:26-alpine`, pinned by digest) | `Dockerfile` | A pinned official Node 26 runtime for the platform (`node.exe` on Windows) |
 | Installs the production tree from the committed lockfile, dev and optional dependencies left out | `scripts/stage-runtime.mjs`, run by the `Dockerfile` | The same tree. It is JavaScript plus the PSI engine tarball, which holds every platform's prebuild |
 | Ships the CLI bundle and the PSI worker file beside it | `scripts/stage-runtime.mjs`; `apps/cli/src/psiWorkerHost.ts` | The same files |
-| Ships the console's client build and its server bundle, which serves the client from the folder beside it | `scripts/stage-runtime.mjs`; `apps/web/server/console/main.ts` | The same files |
+| Ships the console's client build and its server bundle, which serves the client from the folder beside it | `scripts/stage-runtime.mjs`; `apps/console/src/server/main.ts` | The same files |
 | Dispatches in `docker-entrypoint.sh`: `serve` runs the console server, any other argument vector runs the CLI with `--expose-gc`, both under a heap ceiling set through `NODE_OPTIONS` | `docker-entrypoint.sh` | A launcher doing the same dispatch |
-| Sets `VITE_DEPLOYMENT_PROFILE=console`, `HOST=0.0.0.0`, `JOB_CLI_BINARY` and `ALCOVE_SIGNING_DIR=/run/signing` | `Dockerfile` | The launcher sets the first and third; `HOST` stays unset, so the server binds `127.0.0.1` (`apps/web/server/console/start.ts`); `ALCOVE_SIGNING_DIR` stays unset ([The signing identity's location](#the-signing-identitys-location)) |
+| Sets `VITE_DEPLOYMENT_PROFILE=console`, `HOST=0.0.0.0`, `JOB_CLI_BINARY` and `ALCOVE_SIGNING_DIR=/run/signing` | `Dockerfile` | The launcher sets the first and third; `HOST` stays unset, so the server binds `127.0.0.1` (`apps/console/src/server/start.ts`); `ALCOVE_SIGNING_DIR` stays unset ([The signing identity's location](#the-signing-identitys-location)) |
 | Installs `samba-client` for `alcove doctor probe` | `Dockerfile`; `apps/cli/src/doctor/probe.ts` | None ([doctor probe](#doctor-probe-without-smbclient)) |
 | Runs as an unprivileged user; `/app` is root-owned so the process cannot rewrite its own code; only `/work`, `/run/alcove` and the home folder `/home/node` are writable | `Dockerfile` | Program files are read-only only under a per-machine install (advisory) |
 | Sees only what is mounted | `docs/CONSOLE.md` | Sees everything the operator's account can |
@@ -79,7 +79,7 @@ Never run on Windows:
 - the CLI's integration, WebRTC and SFTP suites;
 - a two-party exchange between native Windows processes;
 - a shared-folder exchange over an SMB share through the Windows redirector;
-- the console server. `apps/web/src/jobs` and `apps/web/server` hold no `win32`, `icacls` or `process.platform` reference.
+- the console server. `apps/console/src/jobs` and `apps/console/src/server` hold no `win32`, `icacls` or `process.platform` reference.
 
 ## The packaging route
 
@@ -100,7 +100,7 @@ What the launcher does, the native `docker-entrypoint.sh`:
 - `alcove <args>` runs `<install>\node\node.exe --expose-gc <install>\app\apps\cli\dist\index.js <args>` with the image's heap ceiling in `NODE_OPTIONS`, and exits with its code.
 - `alcove serve` sets the console's variables (`VITE_DEPLOYMENT_PROFILE=console`, `JOB_CLI_BINARY`, `JOB_DATA_ROOT`, `JOB_SFTP_CREDENTIAL_DIR`), runs the console server, waits for it to listen, and opens the browser at its address. Its console window stays open while it runs, so the operator can see it is running and stop it.
 - It chooses the working folder and opens the folder dialog for the console's Change folder control ([The working folder](#the-working-folder)).
-- When port 3000 is in use it picks a free port (the server today refuses a port in use, `apps/web/server/console/start.ts`).
+- When port 3000 is in use it picks a free port (the server today refuses a port in use, `apps/console/src/server/start.ts`).
 - It keeps a per-user record under the user's own `%LOCALAPPDATA%\alcove`: the consoles it started, each with its folder and port, and the one remembered working folder.
 
 The install layout, relative to the folder holding `alcove.exe`, which the launcher finds from its own path:
@@ -168,9 +168,9 @@ The tree ships the image's `NOTICE` files unchanged, the OS-package lists among 
 ### Set aside
 
 - **Bundled Node plus the app tree as a bare zip.** It is the chosen route without the installer. It is the first build step, because the CI job tests it, but users get the installer: a zip puts nothing on the PATH and adds no Start-menu entry, so it falls short of the convenience target.
-- **A Node single-executable application.** The CLI's Rollup build keeps the third-party dependencies external, apart from what core's `dist/` already inlines, so the addon's prebuilds resolve relative to the installed package (`apps/cli/rollup.config.ts`). A single executable would still need the `.node` addon, the worker file and the console's client files on disk, so it becomes a folder anyway. In it, `process.execPath` is the application itself (advisory), so the console's `spawn(process.execPath, ["--expose-gc", <cli>, ...])` (`apps/web/src/jobs/cliDriver.ts`) needs rework. Injecting the application into `node.exe` voids Node's signature, so the whole runtime must be re-signed. Whether the current single-executable configuration accepts `execArgv` and an ESM entry is unverified. It costs more than the chosen route and gives nothing a user sees.
+- **A Node single-executable application.** The CLI's Rollup build keeps the third-party dependencies external, apart from what core's `dist/` already inlines, so the addon's prebuilds resolve relative to the installed package (`apps/cli/rollup.config.ts`). A single executable would still need the `.node` addon, the worker file and the console's client files on disk, so it becomes a folder anyway. In it, `process.execPath` is the application itself (advisory), so the console's `spawn(process.execPath, ["--expose-gc", <cli>, ...])` (`apps/console/src/jobs/cliDriver.ts`) needs rework. Injecting the application into `node.exe` voids Node's signature, so the whole runtime must be re-signed. Whether the current single-executable configuration accepts `execArgv` and an ESM entry is unverified. It costs more than the chosen route and gives nothing a user sees.
 - **`npm install -g`.** `apps/cli` is `"private": true` and depends on `file:` packages (`apps/cli/package.json`), which would all have to be published. The console is not part of `apps/cli`, so the install would have no console. The user needs Node 26 already, and their install runs ssh2's install script under their own npm policy, not the repository's `allowScripts` ([THIRD_PARTY_CODE.md](../spec/THIRD_PARTY_CODE.md#the-install-script-policy-allowscripts)). It suits developers; an agency that finds running a container inconvenient finds installing and maintaining Node no easier.
-- **Electron or Tauri.** A window gives nothing over the default browser at `127.0.0.1`. Electron's `process.execPath` starts Electron again, and the console's child environment forwards only nine variables (`sanitizedChildEnv`, `apps/web/src/jobs/cliDriver.ts`), so `ELECTRON_RUN_AS_NODE` would not reach the child. Tauri still needs a Node sidecar for the console server, which is the chosen route plus a window and a Rust toolchain. Either adds a browser engine to sign, update and support.
+- **Electron or Tauri.** A window gives nothing over the default browser at `127.0.0.1`. Electron's `process.execPath` starts Electron again, and the console's child environment forwards only nine variables (`sanitizedChildEnv`, `apps/console/src/jobs/cliDriver.ts`), so `ELECTRON_RUN_AS_NODE` would not reach the child. Tauri still needs a Node sidecar for the console server, which is the chosen route plus a window and a Rust toolchain. Either adds a browser engine to sign, update and support.
 - **MSIX.** An app execution alias would give the double-click entry and the command in one package, with clean removal and updates through an `.appinstaller` file (advisory). At full trust it is no sandbox, so it adds packaging over an MSI without adding protection. AppContainer would restore a folder boundary but collides with CLI path arguments, SMB shares and the console's loopback server (advisory). An MSIX must be signed before it installs at all, and Store distribution needs a Partner Center account (advisory). It remains a possible later wrapper over the same tree if an agency's IT asks for MSIX.
 - **A WSL distribution built from the image.** It keeps the Linux artifact and a boundary close to the container's: `/etc/wsl.conf` can turn off automount and interop and mount one folder (advisory). It is the least convenient route: it needs WSL2 enabled, which policy or VDI without nested virtualization often prevents, an administrator for the first install, and `wsl -d Alcove -- alcove ...` for every command (advisory). It is not offered ([Platforms and their order](#platforms-and-their-order)).
 
@@ -190,18 +190,18 @@ Each place the container does work for the console or CLI, with its resolution.
 
 ### The console's credential scratch folder
 
-- **Today (measured).** A pasted SFTP secret is written under `/run/alcove/sftp-credentials` (`apps/web/src/jobs/sftpScratch.ts`), relocatable with `JOB_SFTP_CREDENTIAL_DIR` ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md)). Owner-only access is `chmod` to `0700` and `0600` alone (`sftpScratch.ts`, `apps/web/src/jobs/workdir.ts`). On Windows `chmod` does not narrow the access list (advisory).
+- **Today (measured).** A pasted SFTP secret is written under `/run/alcove/sftp-credentials` (`apps/console/src/jobs/sftpScratch.ts`), relocatable with `JOB_SFTP_CREDENTIAL_DIR` ([SERVER_JOB_API.md](../spec/SERVER_JOB_API.md)). Owner-only access is `chmod` to `0700` and `0600` alone (`sftpScratch.ts`, `apps/console/src/jobs/workdir.ts`). On Windows `chmod` does not narrow the access list (advisory).
 - **Resolution.** The launcher sets `JOB_SFTP_CREDENTIAL_DIR` to `%LOCALAPPDATA%\alcove\sftp-credentials`, outside any synced folder and outside the working folder ([The working folder](#the-working-folder) states what that rules out). The secret is written by the CLI, whose owner-only writer already sets a restricted access list on Windows (`writeFileOwnerOnly` and `restrictNewFileToOwnerOnWindows`, `apps/cli/src/fileUtils.ts`): a CLI command takes the secret on standard input and writes it. That keeps the console from doing the CLI's work, as the decided console design asks ([console-cli-view.md](console-cli-view.md)). The alternative, moving the writer into a package the console imports, keeps a second writer of secrets in console code.
 - The same applies to the console's job workdirs (`workdir.ts`), which hold run files at `0600`.
 
 ### How the console starts the CLI child
 
-- **Today (measured).** The console runs `spawn(process.execPath, ["--expose-gc", ...argv])` with stdio `["ignore", "ignore", "pipe", "pipe"]`, reading the CLI's event stream on file descriptor 3, under a child environment of nine forwarded variables (`apps/web/src/jobs/cliDriver.ts`).
+- **Today (measured).** The console runs `spawn(process.execPath, ["--expose-gc", ...argv])` with stdio `["ignore", "ignore", "pipe", "pipe"]`, reading the CLI's event stream on file descriptor 3, under a child environment of nine forwarded variables (`apps/console/src/jobs/cliDriver.ts`).
 - **Resolution.** Under the chosen route `process.execPath` is the bundled `node.exe` and `JOB_CLI_BINARY` names the installed CLI, so the spawn is unchanged.
 - **What the Windows console leg must measure.** Three things are unmeasured on Windows:
   - **The child environment.** The forwarded list holds no Windows variable. The CLI reads `LOCALAPPDATA` for its signing folder (`signingIdentityLocation.ts`), and Windows programs commonly need `SYSTEMROOT`, `USERPROFILE`, `TEMP` and `TMP` (advisory). The list gains the Windows names the leg shows are needed.
   - **The event stream on descriptor 3** through a Windows pipe (advisory: Node supports extra stdio pipes there).
-  - **Stopping a run.** The console's cancel sends `SIGINT`, then `SIGTERM`, then `SIGKILL` (`apps/web/server/console/routes/$jobId/cancel.ts`, `apps/web/src/jobs/capturedCliChild.ts`). On Windows, Node ends a child abruptly for any of them (advisory), so the CLI's interrupt cleanup would not run. The server's own shutdown listens for `SIGINT` and `SIGTERM` only (`apps/web/server/console/shutdown.ts`), and closing its window may deliver neither (advisory). The console item chooses a stop request the CLI can act on, such as closing its standard input, and the leg tests it.
+  - **Stopping a run.** The console's cancel sends `SIGINT`, then `SIGTERM`, then `SIGKILL` (`apps/console/src/server/routes/$jobId/cancel.ts`, `apps/console/src/jobs/capturedCliChild.ts`). On Windows, Node ends a child abruptly for any of them (advisory), so the CLI's interrupt cleanup would not run. The server's own shutdown listens for `SIGINT` and `SIGTERM` only (`apps/console/src/server/shutdown.ts`), and closing its window may deliver neither (advisory). The console item chooses a stop request the CLI can act on, such as closing its standard input, and the leg tests it.
 
 ### The working folder
 
@@ -220,7 +220,7 @@ So:
 
 ### The signing identity's location
 
-- **Today (measured).** In the image `ALCOVE_SIGNING_DIR=/run/signing`. The console composes an explicit `signing.identity_file` from `signingIdentityPath(dataRoot)` for every job (`apps/web/src/jobs/signingIdentity.ts`), so the key is in the working folder unless the operator points it elsewhere ([console-signing-identity-custody.md](console-signing-identity-custody.md)).
+- **Today (measured).** In the image `ALCOVE_SIGNING_DIR=/run/signing`. The console composes an explicit `signing.identity_file` from `signingIdentityPath(dataRoot)` for every job (`apps/console/src/jobs/signingIdentity.ts`), so the key is in the working folder unless the operator points it elsewhere ([console-signing-identity-custody.md](console-signing-identity-custody.md)).
 - **Resolution.** The owner chose on 2026-12-21 ("B") that the native console keeps the key in `%LOCALAPPDATA%\alcove`, the native CLI's own Windows default (`packages/cli-contract/src/signingIdentityLocation.ts`): one key per Windows account, which the operator can still point elsewhere.
   - Switching folders never makes a new key: every working folder signs with the account's one key.
   - The default key is never in a roaming or synced folder. `AppData\Local` is not copied to a roaming profile server (advisory), and it is outside `Documents` and any OneDrive redirection.
@@ -229,7 +229,7 @@ So:
 
 ### Hand-off and graduation lines
 
-- **Today (measured).** The console prints `docker run` lines naming the image registry and digest (`apps/web/src/jobs/consoleImage.ts`), and launcher lines (`apps/web/src/jobs/launcherHandoff.ts`), which are being removed with the host launchers. Its remedy copy tells the operator to add mounts to `docker run` (for example in `apps/web/src/jobs/sftpServer.ts`).
+- **Today (measured).** The console prints `docker run` lines naming the image registry and digest (`apps/console/src/jobs/consoleImage.ts`), and launcher lines (`apps/console/src/jobs/launcherHandoff.ts`), which are being removed with the host launchers. Its remedy copy tells the operator to add mounts to `docker run` (for example in `apps/console/src/jobs/sftpServer.ts`).
 - **Resolution.** On a native install, graduation is the same command in the same folder: `alcove exchange ...`, and a Task Scheduler line that runs it with the working folder as its start folder. No container path is translated to a host path. A scheduled task should name a shared folder by UNC path, since mapped drives are not present for it (advisory). Remedy copy that names a mount names the folder instead.
 - The console learns it is native from the launcher, for example by a variable the launcher sets, and picks the lines by that.
 - The CLI's own messages already qualify their Docker advice ("with docker, add -it", `apps/cli/src/failureRemedy.ts`), so they read correctly natively.

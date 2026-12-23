@@ -24,8 +24,8 @@ import { fileURLToPath } from "node:url";
 
 /** Build output folders listed as a directory alone, relative to the root. */
 export const COLLAPSED_BUILDS = new Set([
-  "apps/web/dist/console",
-  "apps/web/dist/console-server",
+  "apps/console/dist/console",
+  "apps/console/dist/console-server",
 ]);
 
 /** The layout lines of the tree at `root`, sorted by path. */

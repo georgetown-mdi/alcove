@@ -71,6 +71,16 @@ export const GUARDED_TSCONFIGS = [
     options: { strict: true },
   },
   {
+    tsconfig: "apps/console/tsconfig.json",
+    sourceDirectory: "apps/console/src",
+    options: { strict: true },
+  },
+  {
+    tsconfig: "apps/console/test/serverAndPage/tsconfig.json",
+    sourceDirectory: "apps/console/test/serverAndPage",
+    options: { strict: true },
+  },
+  {
     tsconfig: "packages/peerjs-broker/tsconfig.json",
     sourceDirectory: "packages/peerjs-broker/src",
     options: { strict: true },
@@ -113,6 +123,7 @@ export const GUARDED_VITEST_CONFIGS = [
       "@alcove/sftp-relay (unit)",
       "alcove (unit)",
       "alcove-web (unit)",
+      "alcove-console (unit)",
       "harness",
       "claude-scripts",
       "hooks",
@@ -136,6 +147,7 @@ export const GUARDED_VITEST_CONFIGS = [
     directory: "apps/web",
     projects: ["unit", "integration", "interop", "browser (chromium)"],
   },
+  { directory: "apps/console", projects: ["unit", "interop"] },
 ];
 
 /** Absolute path of the repository this file sits in. */

@@ -258,9 +258,9 @@ function upgradeAnswerOf(
 }
 
 /** The one refusal: the job gate's own empty 404 (jobEmptyResponse in
- * src/jobs/gate.ts) with the security headers the console server applies to
- * every response. Written out rather than read from the app, so a change to either
- * side of the wire shows here. */
+ * apps/console/src/jobs/gate.ts) with the security headers the console server
+ * applies to every response. Written out rather than read from the app, so a
+ * change to either side of the wire shows here. */
 const REFUSAL: ResponseShape = {
   status: 404,
   headers: [

@@ -22,12 +22,13 @@ import {
 // composed failure -- retitling it, splicing a fragment of the terminal into its
 // message, reading a member off it to render alone -- would reopen exactly that.
 //
-// The unit pins in apps/web/test/unit/jobRunDiagnostics.unit.test.ts and
-// apps/web/test/unit/exchange/reattachOnBusy.test.ts measure `failureFor` itself, which
-// is where the composition happens; a decorating call site would fail neither,
-// since the unit project is node-only and renders no seat. Those pins state that
-// limit in prose, which no run checks; this is the
-// other half as a check.
+// The unit pins in
+// apps/console/test/serverAndPage/jobRunDiagnostics.unit.test.ts and
+// apps/web/test/unit/exchange/reattachOnBusy.test.ts measure `failureFor`
+// itself, which is where the composition happens; a decorating call site would
+// fail neither, since the unit project is node-only and renders no seat. Those
+// pins state that limit in prose, which no run checks; this is the other half
+// as a check.
 //
 // It is an INCLUSION check over the directory: the call sites are found by
 // walking the exchange tree, so a seat nobody thought to list is covered the day it

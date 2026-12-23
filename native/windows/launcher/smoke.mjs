@@ -89,7 +89,7 @@ function layOut(root, { withNode }) {
     copyFileSync(process.execPath, join(root, "node", "node.exe"));
   }
   const cli = join(root, "app", "apps", "cli", "dist");
-  const server = join(root, "app", "apps", "web", "dist", "console-server");
+  const server = join(root, "app", "apps", "console", "dist", "console-server");
   mkdirSync(cli, { recursive: true });
   mkdirSync(server, { recursive: true });
   writeFileSync(join(cli, "index.js"), stubSource("cli"));

@@ -36,7 +36,6 @@ resolves them through its `@*` catch-all.
 | `src/console/`     | `@console`     | What only the console build renders: the mount file pickers, SFTP authoring, the server-job settings cards                                 |
 | `src/psi/`         | `@psi`         | The protocol and run models, React-free, with a subdirectory per feature below                                                             |
 | `src/components/`  | `@components`  | React pieces more than one product renders                                                                                                 |
-| `src/jobs/`        | `@jobs`        | The console server's job machinery, behind the API routes                                                                                  |
 | `src/utils/`       | `@utils`       | Configuration and generic helpers                                                                                                          |
 | `src/styles/`      | `@styles`      | The design tokens and the stylesheet the screens share                                                                                     |
 | `src/routes/`      |                | Route entries, which compose the products                                                                                                  |
@@ -48,15 +47,20 @@ job API), `transport/` (WebRTC rendezvous, the peer connection and its waits),
 `authoring/` (invitation authoring) and `workers/` (the CSV, coverage and PSI
 workers with their controllers).
 
-The contract the console server and its browser client share is a package of its
-own, [`@alcove/console-job-api`](../../packages/console-job-api/README.md), as
-are the command lines the app shows an operator,
-[`@alcove/printed-run-commands`](../../packages/printed-run-commands/README.md).
+The console's page is built from this source, and its server is an application of
+its own, [`apps/console`](../console/README.md). This app imports nothing from
+it. What the two share is in packages: the server's HTTP contract
+([`@alcove/console-job-api`](../../packages/console-job-api/README.md)), the
+command lines an operator is shown
+([`@alcove/printed-run-commands`](../../packages/printed-run-commands/README.md)),
+what a page is served with
+([`@alcove/page-serving`](../../packages/page-serving/README.md)) and the sample
+files ([`@alcove/sample-data`](../../packages/sample-data/README.md)).
 
-The direction runs one way: `src/components`, `src/jobs`, `src/psi` and
-`src/utils` sit below the three product directories and must not import from them, which is what keeps the headless scheduled runner -- it enters
-through `src/psi` -- out of the screens' graph, and a route handler's server-side
-graph out of it too. Three rules in `eslint.config.js` enforce it:
+The direction runs one way: `src/components`, `src/psi` and `src/utils` sit
+below the three product directories and must not import from them, which is what
+keeps the headless scheduled runner -- it enters through `src/psi` -- out of the
+screens' graph. Three rules in `eslint.config.js` enforce it:
 `no-restricted-imports` groups for static specifiers, a `no-restricted-syntax`
 selector over every string-literal specifier with dynamic imports included, and
 a third holding a dynamic import below the products to a plain string literal,
@@ -86,6 +90,7 @@ It regenerates with the generator the lockfile pins, compares byte for byte, and
 ## Hosted static build
 
 `npm run build -w apps/web` writes the hosted app as a static site to `dist/hosted/`; no hosted server is built.
+`npm run build:console -w apps/web` writes the console's page to `../console/dist/console/`, where the console server finds it.
 It is the single-page client `src/hostedClient.tsx`, with one document per path in the app-shell worker's `SHELL_ROUTES`.
 Which assets each document links and why the build writes no `_redirects` or `404.html`: [docs/notes/hosted-static-build.md](../../docs/notes/hosted-static-build.md).
 
@@ -107,7 +112,7 @@ It drives both load paths for real, and calibrates each against a control fixtur
 
 ## What the config may import
 
-The image's builder stage copies this app's config, `src/`, `server/` and `public/`, and no test tree (see the root `Dockerfile`), and the config loader bundles `vite.config.ts` rather than importing it.
+The image's builder stage copies this app's config, `src/` and `public/`, and no test tree (see the root `Dockerfile`), and the config loader bundles `vite.config.ts` rather than importing it.
 Bundling resolves every literal specifier the file holds -- inside a dynamic `import()` as much as a static import, and whether or not the branch holding it is ever taken -- so one import of a test-tree module fails `npm run build:console -w apps/web` in the image while the dev server, vitest, typecheck and lint all stay green on a tree that has the file.
 
 Reach anything outside that subset through a path built at runtime instead, as the config does for the live-webrtc leg's browser commands.

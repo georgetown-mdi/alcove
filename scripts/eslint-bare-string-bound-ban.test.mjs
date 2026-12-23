@@ -118,7 +118,7 @@ const GUARDED_FILES = guardedFiles();
 // the two test trees, which are outside it.
 const CORE_SRC = resolve(repoRoot, "packages/core/src/banFixture.ts");
 const WEB_SRC = resolve(repoRoot, "apps/web/src/banFixture.ts");
-const WEB_SERVER = resolve(repoRoot, "apps/web/server/banFixture.ts");
+const WEB_SERVER = resolve(repoRoot, "apps/console/src/server/banFixture.ts");
 const CORE_TEST = resolve(repoRoot, "packages/core/test/banFixture.ts");
 const WEB_TEST = resolve(repoRoot, "apps/web/test/banFixture.ts");
 
@@ -209,7 +209,7 @@ describe("the bare-string-bound ban", { timeout: 60_000 }, () => {
       ...COVERED_FILES,
       CORE_TEST,
       WEB_TEST,
-      resolve(repoRoot, "apps/web/server"),
+      resolve(repoRoot, "apps/console/src/server"),
     ]) {
       expect(
         existsSync(dirname(path)),
@@ -421,7 +421,7 @@ describe(
       for (const tree of [
         "packages/core/src/",
         "apps/web/src/",
-        "apps/web/server/",
+        "apps/console/src/server/",
       ])
         expect(
           GUARDED_FILES.filter((file) => file.startsWith(tree)),

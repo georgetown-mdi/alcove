@@ -252,9 +252,8 @@ export const BOUNDARIES = [
   {
     id: "L2-console",
     paths: [
-      "apps/web/server/",
+      "apps/console/src/",
       "apps/web/src/console/",
-      "apps/web/src/jobs/",
       "packages/cli-contract/",
       "packages/console-job-api/",
       "packages/printed-run-commands/",
@@ -370,7 +369,13 @@ export const CENSUS_PATTERNS = [
   },
 ];
 
-const USER_STRING_ROOTS = ["apps/cli/src/", "apps/web/src/"];
+const USER_STRING_ROOTS = [
+  "apps/cli/src/",
+  "apps/web/src/",
+  "apps/console/src/",
+  "packages/console-job-api/src/",
+  "packages/printed-run-commands/src/",
+];
 
 const USER_STRING_PATTERN =
   /throw new \w*Error\(|console\.(error|warn)\(|process\.std(err|out)\.write\(|\b\w*([wW]arn|[rR]efus|[rR]emedy|[hH]int|[uU]sage|[hH]elp|[mM]essage|[tT]itle|[dD]escription|[lL]abel|[pP]laceholder|[eE]rror)\w*\s*[:=(]\s*["'`][^"'`]*[A-Za-z]{2}|(^|>)\s*[A-Z][a-z]+(\s+[a-z,.'-]+){2,}\s*(<|$)/;

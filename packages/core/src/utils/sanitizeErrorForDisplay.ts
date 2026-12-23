@@ -135,7 +135,7 @@ const PRIVATE_KEY_MARKER_LOOKAHEAD =
 /**
  * A redactor for private-key material arriving in pieces, for a sink that
  * keeps a window of what it is given -- the console's retained stderr tail
- * (`attachStderrTail` in `apps/web/src/jobs/cliDriver.ts`).
+ * (`attachStderrTail` in `apps/console/src/jobs/cliDriver.ts`).
  *
  * A key longer than the window lands in it as body alone, with no marker for
  * {@link redactPrivateKeyMaterial} to see, so the stream is redacted in front

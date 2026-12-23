@@ -27,7 +27,7 @@ describe("listAppLayout", () => {
     roots.push(root);
     writeFile(join(root, "NOTICE"), "notice");
     writeFile(join(root, "apps/cli/dist/index.js"), "cli");
-    writeFile(join(root, "apps/web/dist/console/index.html"), "console");
+    writeFile(join(root, "apps/console/dist/console/index.html"), "console");
     writeFile(join(root, "node_modules/ssh2/package.json"), "{}");
     writeFile(join(root, "node_modules/ssh2/node_modules/x/index.js"), "x");
     mkdirSync(join(root, "node_modules/.bin"));
@@ -38,9 +38,9 @@ describe("listAppLayout", () => {
       "d apps/cli",
       "d apps/cli/dist",
       "f apps/cli/dist/index.js",
-      "d apps/web",
-      "d apps/web/dist",
-      "d apps/web/dist/console",
+      "d apps/console",
+      "d apps/console/dist",
+      "d apps/console/dist/console",
       "d node_modules",
       "l node_modules/.bin/ssh2 -> ../ssh2/cli.js",
     ]);

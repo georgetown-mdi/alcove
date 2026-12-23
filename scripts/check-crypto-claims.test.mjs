@@ -48,7 +48,7 @@ describe("the real tree", () => {
         "packages/core/src/connection/encryptedMessageConnection.ts",
       );
       expect(files).toContain("apps/cli/src/resultFile.ts");
-      expect(files).toContain("apps/web/src/jobs/workdir.ts");
+      expect(files).toContain("apps/console/src/jobs/workdir.ts");
       expect(files).toContain("support/fips-probe/engagement.mjs");
     },
     SCAN_TIMEOUT_MS,
@@ -166,12 +166,12 @@ describe("node:crypto outside core names or identifies", () => {
   it("fails a cipher in a file that is not listed", () => {
     expect(
       violations({
-        "apps/web/src/jobs/keyVault.ts":
+        "apps/console/src/jobs/keyVault.ts":
           'import { createCipheriv } from "node:crypto";\n',
       }),
     ).toEqual([
       expect.stringContaining(
-        "apps/web/src/jobs/keyVault.ts:1: node:crypto `createCipheriv` is not on NODE_CRYPTO_USES",
+        "apps/console/src/jobs/keyVault.ts:1: node:crypto `createCipheriv` is not on NODE_CRYPTO_USES",
       ),
     ]);
   });

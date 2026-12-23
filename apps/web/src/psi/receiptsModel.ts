@@ -497,7 +497,7 @@ export const SIGNING_IDENTITY_DIVERGENCE_POINTER =
  * rather than a trimmed form of it, because that is the value the partner
  * authorizes the certificate against and the value the run's own refusal
  * compares (held to core's own predicate by
- * `apps/web/test/unit/jobs/consoleReceipts.unit.test.ts`).
+ * `apps/console/test/serverAndPage/consoleReceipts.unit.test.ts`).
  *
  * Both names are escaped here, the single escape site since neither value
  * becomes an `Error` on this path (CONTRIBUTING.md, Operator-facing escaping);

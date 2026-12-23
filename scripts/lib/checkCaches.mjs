@@ -32,15 +32,22 @@ export const SHARED_DIR = "node_modules/.cache/alcove-seed";
  * The directories linted with rules that read types: a file's result there
  * depends on other files, which eslint's cache does not watch.
  */
-export const TYPE_AWARE_DIRS = ["apps/web", ...WEB_RULE_PACKAGES];
+export const TYPE_AWARE_DIRS = [
+  "apps/web",
+  "apps/console",
+  ...WEB_RULE_PACKAGES,
+];
 
 /** The eslint configs and rules: every lint cache is named by their content. */
 export const LINT_CONFIG_INPUTS = [
   "eslint.config.mjs",
   "eslint.boundaries.mjs",
+  "eslint.declared-imports.mjs",
   "eslint.relative-imports.mjs",
   "apps/web/eslint.config.js",
   "apps/web/eslint-rules",
+  // eslint.declared-imports.mjs reads the packages it declares.
+  "apps/console/package.json",
   "scripts/lib/libraryPackages.mjs",
 ];
 
@@ -69,6 +76,8 @@ export const TYPECHECK_PROJECTS = [
   ["packages/cli-contract/tsconfig.json"],
   ["apps/cli/tsconfig.test.json"],
   ["apps/web/tsconfig.json"],
+  ["apps/console/tsconfig.json", "--noEmit"],
+  ["apps/console/test/serverAndPage/tsconfig.json", "--noEmit"],
 ].map(([tsconfig, ...flags]) => ({
   name: tsconfig,
   dir: dirname(tsconfig),

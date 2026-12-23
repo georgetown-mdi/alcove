@@ -164,7 +164,7 @@ export const length = () => title?.length;
   // The type-aware part names every directory it lints, and eslint refuses one
   // that is absent.
   ...Object.fromEntries(
-    WEB_RULE_PACKAGES.map((dir) => [
+    ["apps/console", ...WEB_RULE_PACKAGES].map((dir) => [
       `${dir}/src/module.ts`,
       "export const one = 1;\n",
     ]),

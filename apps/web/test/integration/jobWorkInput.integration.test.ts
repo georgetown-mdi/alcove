@@ -7,12 +7,12 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
+  consoleRoot,
   getFreePort,
   hasConsoleBuild,
   spawnConsoleServer,
   stopProdServer,
   waitForRoot,
-  webRoot,
 } from "./prodServer.js";
 
 import type { ChildProcess } from "node:child_process";
@@ -23,7 +23,7 @@ import type { ChildProcess } from "node:child_process";
 // copied into the workdir. The job API runs only in a console build, so the
 // server sets VITE_DEPLOYMENT_PROFILE=console and stubs the CLI; a filedrop
 // job needs JOB_RENDEZVOUS_DIR for its rendezvous mount.
-const stubCli = resolve(webRoot, "test/utils/stubCli.mjs");
+const stubCli = resolve(consoleRoot, "test/utils/stubCli.mjs");
 
 const READY_TIMEOUT_MS = 30_000;
 

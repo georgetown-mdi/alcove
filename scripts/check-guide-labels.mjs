@@ -62,7 +62,7 @@ export const GUIDES_DIR = "site/guides";
 /** The trees a label may come from, read for their TypeScript sources. */
 export const LABEL_SOURCE_DIRS = [
   "apps/web/src",
-  "apps/web/server",
+  "apps/console/src",
   "apps/cli/src",
   ...librarySourceDirs(),
 ];

@@ -8,10 +8,10 @@ d apps/cli/dist
 f apps/cli/dist/index.js
 f apps/cli/dist/psiWorker.worker.js
 f apps/cli/package.json
-d apps/web
-d apps/web/dist
-d apps/web/dist/console
-d apps/web/dist/console-server
+d apps/console
+d apps/console/dist
+d apps/console/dist/console
+d apps/console/dist/console-server
 f docker-entrypoint-fips.sh
 f docker-entrypoint.sh
 d fips-probe

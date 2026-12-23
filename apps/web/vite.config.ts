@@ -84,7 +84,6 @@ export const srcAliases = {
   "@components": path.resolve(import.meta.dirname, "src/components"),
   "@console": path.resolve(import.meta.dirname, "src/console"),
   "@exchange": path.resolve(import.meta.dirname, "src/exchange"),
-  "@jobs": path.resolve(import.meta.dirname, "src/jobs"),
   "@recurring": path.resolve(import.meta.dirname, "src/recurring"),
   "@styles": path.resolve(import.meta.dirname, "src/styles"),
   "@utils": path.resolve(import.meta.dirname, "src/utils"),

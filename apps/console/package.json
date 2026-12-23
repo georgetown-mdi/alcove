@@ -1,0 +1,36 @@
+{
+  "name": "alcove-console",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Alcove console: a local, single-owner graphical interface for the Alcove command line.",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "type": "module",
+  "scripts": {
+    "dev:console": "VITE_DEPLOYMENT_PROFILE=console node src/server/dev.ts",
+    "build:console-server": "VITE_DEPLOYMENT_PROFILE=console vite build --ssr src/server/main.ts",
+    "lint": "npx eslint .",
+    "type-check": "tsc --noEmit && tsc --noEmit -p test/serverAndPage",
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "test:interop": "vitest run --project interop",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/cli-contract": "file:../../packages/cli-contract",
+    "@alcove/console-job-api": "file:../../packages/console-job-api",
+    "@alcove/core": "file:../../packages/core",
+    "@alcove/page-serving": "file:../../packages/page-serving",
+    "@alcove/printed-run-commands": "file:../../packages/printed-run-commands",
+    "@alcove/sample-data": "file:../../packages/sample-data",
+    "@alcove/websocket-service": "file:../../packages/websocket-service",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/testkit": "file:../../packages/testkit",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.0.5"
+  }
+}

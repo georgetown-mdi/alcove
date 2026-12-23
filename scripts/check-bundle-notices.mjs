@@ -62,6 +62,7 @@ export const BUNDLES = {
     config: "rollup.config.mjs",
   },
   console: { workspace: "apps/web", config: "vite.console.config.ts" },
+  consoleServer: { workspace: "apps/console", config: "vite.config.ts" },
   hosted: { workspace: "apps/web", config: "vite.hosted.config.ts" },
 };
 
@@ -147,7 +148,7 @@ async function consoleServerChunks({ workspace, config }) {
   const result = await build({
     configFile: join(repoRoot, workspace, config),
     logLevel: "error",
-    build: { ssr: "server/console/main.ts", write: false },
+    build: { ssr: "src/server/main.ts", write: false },
   });
   return viteFiles(result)
     .filter((file) => file.type === "chunk")
@@ -343,9 +344,13 @@ async function main() {
     ...(await rollupChunks(BUNDLES.sftpRelay)),
     ...(await rollupChunks(BUNDLES.broker)),
     ...(await rollupChunks(BUNDLES.websocketRelay)),
-    ...(await consoleServerChunks(BUNDLES.console)),
+    ...(await consoleServerChunks(BUNDLES.consoleServer)),
     ...(await clientChunks("hosted", BUNDLES.hosted, "dist/hosted")),
-    ...(await clientChunks("console", BUNDLES.console, "dist/console")),
+    ...(await clientChunks(
+      "console",
+      BUNDLES.console,
+      "../console/dist/console",
+    )),
   ];
   const gaps = missingNotices(chunks, upstream);
   if (gaps.length > 0) {

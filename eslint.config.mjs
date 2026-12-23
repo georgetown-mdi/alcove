@@ -14,6 +14,7 @@ import {
   noBareStringLengthBound,
   noRegexInToMatchObject,
 } from "./eslint.boundaries.mjs";
+import declaredImports from "./eslint.declared-imports.mjs";
 import relativeImport from "./eslint.relative-imports.mjs";
 import {
   libraryPackageDirs,
@@ -23,12 +24,12 @@ import {
 
 const LIBRARY_SOURCES = librarySourceDirs().map((dir) => `${dir}/**/*.ts`);
 
-function scopeToDir(dir, configs) {
+function scopeToDir(dir, configs, extensions = "ts,tsx,js,jsx") {
   return configs.map((config) => {
     if (config.ignores && !config.files) return config;
     const files = config.files
       ? config.files.map((f) => `${dir}/${f}`)
-      : [`${dir}/**/*.{ts,tsx,js,jsx}`];
+      : [`${dir}/**/*.{${extensions}}`];
     // A block's own `ignores` are relative to its config file exactly as `files`
     // are, so they are scoped with them: left bare, the exemption a block carves
     // out of its own `files` matches nothing here and the block applies to the
@@ -315,6 +316,9 @@ const RELAY_CORE_SUBPATH_MESSAGE =
 
 const BINARYPACK_LIBRARY_IMPORT_MESSAGE =
   "Do not import peerjs-js-binarypack here: Alcove's encoder and the structural pre-scan implement the wire format themselves, and the library is only the oracle their differential suites compare against (docs/spec/WEBRTC_STACK.md).";
+
+/** What the console's files may import: what its package.json declares, and its own files. */
+const CONSOLE_IMPORTS = { workspace: "apps/console", aliases: ["@jobs/"] };
 
 export default tseslint.config(
   {
@@ -827,9 +831,73 @@ export default tseslint.config(
             {
               ...nodeBuiltinImportBan,
               message:
-                "This package is part of the browser bundle, where Node built-ins do not exist. Move the code that needs it into the console server (apps/web/src/jobs).",
+                "This package is part of the browser bundle, where Node built-ins do not exist. Move the code that needs it into the console server (apps/console/src/jobs).",
             },
           ],
+        },
+      ],
+    },
+  },
+  // The console takes the web app's rules, its type-aware ones included, on its
+  // .mjs test programs as well. The blocks after them state what differs: the
+  // console's own boundary ban, no `node:` ban, since none of its source reaches
+  // a browser, and the rule that it imports only what its package.json declares.
+  ...scopeToDir("apps/console", webConfig, "ts,tsx,js,jsx,mjs"),
+  {
+    files: ["apps/console/**/*.{ts,mjs}"],
+    plugins: { "declared-imports": declaredImports },
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: crossWorkspaceImportBans.console },
+      ],
+      "declared-imports/declared-import": ["error", CONSOLE_IMPORTS],
+    },
+  },
+  {
+    files: ["apps/console/src/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...sharedSyntaxBans,
+        rawRowsAccessBan,
+        ...layerDirectionBans,
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [...sharedImportPathBans, linkageComparisonChokepointBan],
+          patterns: [
+            ...crossWorkspaceImportBans.console,
+            ...productDirectoryBans,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The one place the console's import rule admits the web app: the tests
+    // that check the server and the page's source together.
+    files: ["apps/console/test/serverAndPage/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: crossWorkspaceImportBans.consoleServerAndPage },
+      ],
+      "declared-imports/declared-import": [
+        "error",
+        {
+          ...CONSOLE_IMPORTS,
+          aliases: [
+            ...CONSOLE_IMPORTS.aliases,
+            "@components/",
+            "@console/",
+            "@exchange/",
+            "@psi/",
+            "@recurring/",
+            "@utils/",
+          ],
+          apps: ["apps/web"],
         },
       ],
     },

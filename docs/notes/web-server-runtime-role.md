@@ -36,7 +36,7 @@ broker runs is recorded in
 The same application also builds as the console -- one party's own machine,
 one operator, one exchange at a time -- and there the server's runtime role is a
 larger one: it drives that party's `alcove` CLI as a subprocess. The job
-API is what does it (`apps/web/server/console/routes/`, specified in
+API is what does it (`apps/console/src/server/routes/`, specified in
 [SERVER_JOB_API.md](../spec/SERVER_JOB_API.md) and [SERVER_JOB_SUBPROCESS.md](../spec/SERVER_JOB_SUBPROCESS.md)). A create request composes the
 CLI's inputs from a typed intent, the server spawns the run, owns a workdir on
 disk, relays the CLI's event stream to the page, and serves the result, the
@@ -53,7 +53,7 @@ cannot open a socket for.
 
 The two profiles do not blur. The job API is dark unless the build is a console
 build (`VITE_DEPLOYMENT_PROFILE=console`) and a data root is configured
-(`apps/web/src/jobs/gate.ts`), and the public deployment has no server to serve
+(`apps/console/src/jobs/gate.ts`), and the public deployment has no server to serve
 it from. The single-operator trust boundary the API's design rests on is the
 console's alone
 ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#single-party-console-trust-boundary)).
@@ -82,11 +82,11 @@ prohibition: it asks for no abstraction layer, no migration, and no work bought
 solely to keep an option open.
 
 The console server is what that constraint governs. Its machinery is a set of
-plain modules under `apps/web/src/jobs/` that import nothing from the framework
+plain modules under `apps/console/src/jobs/` that import nothing from the framework
 -- the job manager, the CLI driver, the gate, the workdir and the event relay --
-and the modules under `apps/web/server/console/routes/` are the adapters that
+and the modules under `apps/console/src/server/routes/` are the adapters that
 mount them on the console server's own route table
-(`apps/web/server/console/routeTable.ts`), which imports nothing from the
+(`apps/console/src/server/routeTable.ts`), which imports nothing from the
 framework either. That is why removing the framework's server half left the
 console server unchanged.
 

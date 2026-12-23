@@ -1194,6 +1194,9 @@ describe("the inputs the skippable checks derive", () => {
       expect(ran([path]), path).not.toContain("check:config-integrity");
     const added = (path) => ran([path], { addedOrDeleted: [path] });
     expect(added("apps/web/src/new.ts")).toContain("check:config-integrity");
+    expect(added("apps/console/src/new.ts")).toContain(
+      "check:config-integrity",
+    );
     expect(added("packages/testkit/src/new.ts")).not.toContain(
       "check:config-integrity",
     );

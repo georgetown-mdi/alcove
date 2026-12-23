@@ -115,10 +115,10 @@ function trackedTopLevelDirs(root) {
 
 // A deploy paths entry covers dir D if, ignoring its trailing glob, it points
 // at D, at something inside D (an enumerated subtree like
-// apps/web/server/routes/** covers apps/web/server at directory granularity),
-// or at an ancestor of D (a broad glob like apps/web/** would cover
-// apps/web/src). The two are compared segment by segment, a `*` standing for
-// characters within one. A "!negation" entry keeps its leading "!", so it
+// apps/console/src/server/routes/** covers apps/console/src/server at directory
+// granularity), or at an ancestor of D (a broad glob like apps/web/** would
+// cover apps/web/src). The two are compared segment by segment, a `*` standing
+// for characters within one. A "!negation" entry keeps its leading "!", so it
 // matches no real dir's first segment -- negations never falsely mark a
 // directory covered.
 function deployCovers(entry, dir) {
@@ -140,7 +140,7 @@ function uncoveredDirs(realDirs, deployEntries, excluded) {
 describe("ci path-filter drift guard (logic)", () => {
   const deploy = [
     "lib/**",
-    "apps/web/server/routes/**",
+    "apps/console/src/server/routes/**",
     "apps/web/public/**",
     "apps/web/src/**",
     "packages/core/src/**",
@@ -148,8 +148,11 @@ describe("ci path-filter drift guard (logic)", () => {
 
   it("treats an enumerated subtree as covered, at directory granularity", () => {
     expect(uncoveredDirs(["apps/web/src"], deploy, new Set())).toEqual([]);
-    // apps/web/server is covered via the deeper apps/web/server/routes/** entry.
-    expect(uncoveredDirs(["apps/web/server"], deploy, new Set())).toEqual([]);
+    // apps/console/src/server is covered via the deeper
+    // apps/console/src/server/routes/** entry.
+    expect(
+      uncoveredDirs(["apps/console/src/server"], deploy, new Set()),
+    ).toEqual([]);
   });
 
   it("flags a new top-level dir the deploy filter does not enumerate", () => {

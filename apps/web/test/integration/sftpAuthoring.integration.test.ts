@@ -12,12 +12,12 @@ import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import {
+  consoleRoot,
   getFreePort,
   hasConsoleBuild,
   spawnConsoleServer,
   stopProdServer,
   waitForRoot,
-  webRoot,
 } from "./prodServer.js";
 
 import type { ChildProcess } from "node:child_process";
@@ -28,7 +28,7 @@ import type { ChildProcess } from "node:child_process";
 // with no UI. The job API runs only in a console build, so the server env sets
 // VITE_DEPLOYMENT_PROFILE=console alongside the data root; the secrets mount is a
 // separate directory (JOB_SECRETS_DIR has no data-root fallback).
-const stubCli = resolve(webRoot, "test/utils/stubCli.mjs");
+const stubCli = resolve(consoleRoot, "test/utils/stubCli.mjs");
 
 const READY_TIMEOUT_MS = 30_000;
 const FINGERPRINT = `SHA256:${"A".repeat(43)}`;

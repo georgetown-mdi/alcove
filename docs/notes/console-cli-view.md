@@ -17,6 +17,8 @@ The console's server runs `alcove` commands as children in the working folder an
 Its interface holds only the CLI's last answer.
 CLAUDE.md, Applications, states the console in these terms.
 
+The console is an application of its own: its server is [`apps/console`](../../apps/console/README.md), and its page is built from `apps/web`.
+
 ## Why
 
 The console keeps its own model of the exchange beside the CLI's, and the two then have to agree.
@@ -58,7 +60,10 @@ The console interface holds only the CLI's last answer:
 - Start runs `exchange` on the file as written, which is what a scheduled job runs.
 - A graduation screen shows the command that runs the folder unattended.
 
-It shares the web application's look (components, layout, wording style), not its flows.
+It shares whole screens with the web application, not only components and wording.
+The owner decided this on 2026-12-22, replacing this note's earlier plan of console flows of its own: the two apps are close in what they do, and they are meant to grow closer.
+A screen differs between them only where there is a stated reason, and the app passes the difference in.
+A shared screen holds none of the web application's exchange code: the console does its work by running the CLI.
 
 ### 4. The container as the runtime
 
@@ -92,7 +97,7 @@ The paths are listed in [CONSOLE.md](../CONSOLE.md#running-the-container).
 2. Point the console's open and review screens at them, and delete the console's own checks one small pull request at a time.
 3. Move each app's remedy maps onto structured remedies.
 4. Draw the less-used settings forms from `config describe`, and keep the hand-built create and accept forms.
-5. Build a console flow layer apart from the web app's.
+5. Move the console's page into `apps/console`, beside its server, and the screens both apps show into a shared package.
 
 ## Costs
 

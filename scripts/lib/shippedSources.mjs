@@ -11,6 +11,7 @@ import { librarySourceDirs } from "./libraryPackages.mjs";
 /** Shipped-source trees the egress claims are made about. */
 export const SCANNED_ROOTS = [
   "apps/web/src",
+  "apps/console/src",
   "apps/cli/src",
   ...librarySourceDirs(),
   "packages/cli-contract/src",
@@ -19,7 +20,6 @@ export const SCANNED_ROOTS = [
   "packages/websocket-service/src",
   "packages/sftp-relay/src",
   "apps/web/public",
-  "apps/web/server",
 ];
 
 /** Shipped files that build or run the container, outside any scanned tree. */

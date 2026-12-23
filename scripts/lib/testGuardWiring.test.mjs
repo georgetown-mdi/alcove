@@ -76,12 +76,14 @@ const CONFIGS = [
   { path: "packages/sample-data/vitest.config.ts", distGuard: false },
   { path: "apps/cli/vitest.config.mts", distGuard: true },
   { path: WEB_CONFIG, distGuard: true },
+  { path: "apps/console/vitest.config.ts", distGuard: true },
 ];
 
 // The configs whose tests use the temporary folder.
 const TEMP_FOLDER_CONFIGS = [
   "apps/cli/vitest.config.mts",
   WEB_CONFIG,
+  "apps/console/vitest.config.ts",
   "scripts/vitest.config.mjs",
   ".claude/scripts/vitest.config.mjs",
   ".claude/hooks/vitest.config.mjs",

@@ -55,8 +55,12 @@ import {
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The workspace whose dev server this loop supervises. */
+/** The workspace whose dev server this loop supervises, unless the app script is
+ * the console's. */
 export const APP_WORKSPACE = "apps/web";
+
+/** The workspace whose dev server CLI_APP_SCRIPTS start. */
+export const CONSOLE_WORKSPACE = "apps/console";
 
 /** The workspace whose build output the app consumes. */
 export const CORE_WORKSPACE = "packages/core";
@@ -72,7 +76,7 @@ export const BROKER_WORKSPACE = "packages/peerjs-broker";
  * dev server's own /api/. The console serves no signaling. */
 export const SIGNALING_APP_SCRIPTS = ["dev"];
 
-/** The app scripts whose server runs the built CLI. */
+/** The app scripts whose server runs the built CLI, all of them the console's. */
 export const CLI_APP_SCRIPTS = ["dev:console"];
 
 /**
@@ -116,9 +120,16 @@ const SPAWN_OPTIONS = {
   detached: !ON_WINDOWS,
 };
 
+/** The workspace that declares `appScript`. */
+export function appWorkspaceOf(appScript) {
+  return CLI_APP_SCRIPTS.includes(appScript)
+    ? CONSOLE_WORKSPACE
+    : APP_WORKSPACE;
+}
+
 /**
  * The app script named by `argv`, defaulting to DEFAULT_APP_SCRIPT. Validated
- * against `available` -- the app's own script names -- so a typo answers with the
+ * against `available` -- the names appScriptNames gives -- so a typo answers with the
  * scripts that exist instead of failing several layers down in npm.
  */
 export function parseAppScript(argv, available) {
@@ -128,18 +139,27 @@ export function parseAppScript(argv, available) {
   const script = argv[0] ?? DEFAULT_APP_SCRIPT;
   if (!available.includes(script)) {
     throw new Error(
-      `${APP_WORKSPACE} has no '${script}' script; available: ${available.join(", ")}`,
+      `no app has a '${script}' script; available: ${available.join(", ")}`,
     );
   }
   return script;
 }
 
-/** The script names declared by the app's package.json. */
-export function appScriptNames(root = repoRoot) {
+/** The script names a workspace's package.json declares. */
+function declaredScripts(root, workspace) {
   const manifest = JSON.parse(
-    readFileSync(resolve(root, APP_WORKSPACE, "package.json"), "utf8"),
+    readFileSync(resolve(root, workspace, "package.json"), "utf8"),
   );
   return Object.keys(manifest.scripts ?? {});
+}
+
+/** The script names this loop can run, each declared by appWorkspaceOf it. */
+export function appScriptNames(root = repoRoot) {
+  return [APP_WORKSPACE, CONSOLE_WORKSPACE].flatMap((workspace) =>
+    declaredScripts(root, workspace).filter(
+      (script) => appWorkspaceOf(script) === workspace,
+    ),
+  );
 }
 
 // The inputs rollup reads for core's build, alongside its src tree.
@@ -331,7 +351,7 @@ export async function runDevLoop({
 
   watchers.push(
     startWatcher(
-      ["run", appScript, "-w", APP_WORKSPACE],
+      ["run", appScript, "-w", appWorkspaceOf(appScript)],
       signalingPort === undefined
         ? {}
         : { [DEV_SIGNALING_PORT_ENV]: signalingPort },

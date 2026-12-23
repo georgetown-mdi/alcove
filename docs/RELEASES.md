@@ -43,9 +43,9 @@ Releases below 1.0.0 carry no compatibility promise and partners upgrade togethe
 
 Alcove has one product version, held in `apps/cli/package.json`, the canonical release version:
 
-- **The images:** the Docker image tags and the GitHub Release tag name it, the CLI reports it, and the console baked into each image (`apps/web`, run via `serve`) shows it.
+- **The images:** the Docker image tags and the GitHub Release tag name it, the CLI reports it, and the console baked into each image (run via `serve`) shows it.
 - **The hosted web application:** a release tag on the newest release line, or a [prerelease](#prereleases) tag, redeploys production from the tag's commit ([Hotfix Releases](#hotfix-releases)) unless `main` has moved past it ([step 8](#8-build-and-publish-the-container-image-ci)), and that deployment shows the tag's version in the page footer. A push to `main` also deploys production, and the next one replaces the release's deployment; a build from a push to `main` or `staging` shows the short commit hash it was built from instead, and its commands name the `latest` image.
-- **Everything else:** the workspace packages under `packages/` are internal. Each is private, none is published, and none has a release version of its own. The root and `apps/web` `package.json` versions are workspace markers and are not independently meaningful.
+- **Everything else:** the workspace packages under `packages/` are internal. Each is private, none is published, and none has a release version of its own. The root, `apps/web` and `apps/console` `package.json` versions are workspace markers and are not independently meaningful.
 
 Compatibility between the CLI and its core dependency is recorded by the lockfile and embedded in the Docker image; no separate compatibility matrix is maintained.
 
@@ -251,7 +251,7 @@ Set the release version, following the policy in [Versioning](#versioning):
 - `charts/alcove/Chart.yaml`'s `version` and `appVersion` -- to the same value, without a `v`; `scripts/helm-chart.test.mjs` fails until they match, and the release's `chart` job publishes nothing from a chart whose version is not the tag's.
 - The [Versioning](#versioning) paragraph of this document that names the canonical release version and says what has been published -- restate it for `X.Y.Z`.
 - `support/windows-network-filedrop/README.md`'s download commands and the sentence after them -- to the tag `vX.Y.Z` and the version `X.Y.Z`, so the setup page downloads this release's stamped setup scripts once it is published; until then the links answer 404.
-- Every other `package.json` -- leave unchanged. The root and `apps/web` manifests are workspace markers, and the private packages under `packages/` have no release version.
+- Every other `package.json` -- leave unchanged. The root, `apps/web` and `apps/console` manifests are workspace markers, and the private packages under `packages/` have no release version.
 
 `npm version X.Y.Z -w apps/cli --no-git-tag-version`, run from the repository root, sets the first two and nothing else in the tracked tree. It also runs an install, and in a linked worktree whose `node_modules` links into another checkout, that install writes through to the other checkout's `node_modules/.package-lock.json`. Run it in a tree with its own install, or check that file afterwards.
 
@@ -291,7 +291,7 @@ Rename the `[Unreleased]` section to `[X.Y.Z] - YYYY-MM-DD`, or `[X.Y.Z-beta.N] 
 ### 4. Review and audit dependencies
 
 ```sh
-npm audit --omit=dev -w packages/console-job-api -w packages/core -w packages/page-serving -w packages/printed-run-commands -w packages/sample-data -w apps/cli -w apps/web
+npm audit --omit=dev -w packages/console-job-api -w packages/core -w packages/page-serving -w packages/printed-run-commands -w packages/sample-data -w apps/cli -w apps/web -w apps/console
 ```
 
 Resolve any high-severity findings before proceeding. For any dependency added since the last release, verify license compatibility (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
@@ -461,7 +461,7 @@ From the workspace root:
 
 ```sh
 npm ci
-npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web > alcove-X.Y.Z.cdx.json
+npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console > alcove-X.Y.Z.cdx.json
 node scripts/release-sbom.mjs alcove-X.Y.Z.cdx.json
 ```
 
@@ -469,7 +469,7 @@ node scripts/release-sbom.mjs alcove-X.Y.Z.cdx.json
 
 `npm sbom` names the BOM's root component after the checkout's directory, at the root manifest's version, `0.0.0`. `scripts/release-sbom.mjs` sets it to the release: name `alcove` and the version from `apps/cli/package.json` (step 2), with package URL and `bom-ref` both `pkg:github/georgetown-mdi/alcove@vX.Y.Z`. The `bom-ref` is not `alcove@X.Y.Z`, since the CLI package's own component has that one and a `bom-ref` is unique within a BOM. The script prints the `bom-ref` it set; check that it names this release.
 
-`--omit=dev` stays: `apps/web`'s build tools are `devDependencies` and are not shipped. See [SBOM](#software-bill-of-materials-sbom) for the scoping.
+`--omit=dev` stays: the build tools of `apps/web` and `apps/console` are `devDependencies` and are not shipped. See [SBOM](#software-bill-of-materials-sbom) for the scoping.
 
 If the command refuses on a peer conflict, do not use `@cyclonedx/cyclonedx-npm --ignore-npm-errors` instead: run over this workspace it was measured silently omitting `@openmined/psi.js`, the vendored crypto addon, along with the rest of the workspace packages' trees.
 
@@ -876,9 +876,9 @@ The signature does not say which release the tag object was made for, so also ch
 An SBOM in CycloneDX format is generated as part of the release checklist (step 9) and attached to each GitHub Release. It covers the npm dependency tree and no other layer. Each image's OS packages are covered by the attribution lists beside `NOTICE`, per [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md#the-os-layer-attribution-lists), and by the [image vulnerability scan](#image-vulnerability-scan) for advisories against them.
 
 - One BOM covers both published images: they resolve the same committed lockfile through the same production install, so their npm trees are identical and only their OS packages differ.
-- The `--omit=dev -w packages/core -w apps/cli -w apps/web` scoping covers the npm tree of everything a shipped image runs: the CLI role's production tree (`packages/core` and `apps/cli`, which the Dockerfile installs as `npm ci --omit=dev --omit=optional -w packages/core -w apps/cli`, so this scoping is a superset of it by the optional edges) plus the web console's runtime dependencies, which ship bundled into the console server and client builds the image copies (`apps/web/dist/console-server` and `apps/web/dist/console`). `--omit=dev` excludes devDependencies, which the image does not ship. Because those builds are tree-shaken, the `apps/web` entry is a superset of what actually ships.
+- The `--omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console` scoping covers the npm tree of everything a shipped image runs: the CLI role's production tree (`packages/core` and `apps/cli`, which the Dockerfile installs as `npm ci --omit=dev --omit=optional -w packages/core -w apps/cli`, so this scoping is a superset of it by the optional edges) plus the web console's runtime dependencies, which ship bundled into the console server and client builds the image copies (`apps/console/dist/console-server` and `apps/console/dist/console`). `--omit=dev` excludes devDependencies, which the image does not ship. Because those builds are tree-shaken, the `apps/web` and `apps/console` entries are a superset of what actually ships.
 - The SBOM is read from the tree `npm ci` installs from the committed lockfile, and the image installs from that same lockfile, so every dependency it lists appears at the exact resolved version the image runs. Each component's licence is the one its installed `package.json` declares.
-- The one known residual: `npm sbom` omits a small number of packages that are hoisted to a single `node_modules` entry shared with a dev-only consumer elsewhere in the workspace (for example `yaml` and `tslib`, both installed in the shipped tree and absent from the step 9 command's component list; a copy of the same name nested under another package can still be listed, so check the version as well as the name; the measured versions are in [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#the-release-sboms-hoisting-residual)). Confirm against `npm ls <pkg> --omit=dev -w packages/core -w apps/cli -w apps/web` if a specific package's presence in the image needs checking and it is missing from the SBOM.
+- The one known residual: `npm sbom` omits a small number of packages that are hoisted to a single `node_modules` entry shared with a dev-only consumer elsewhere in the workspace (for example `yaml` and `tslib`, both installed in the shipped tree and absent from the step 9 command's component list; a copy of the same name nested under another package can still be listed, so check the version as well as the name; the measured versions are in [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#the-release-sboms-hoisting-residual)). Confirm against `npm ls <pkg> --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console` if a specific package's presence in the image needs checking and it is missing from the SBOM.
 - The superset also runs the other way: a devDependency of a source-only workspace that hoists to the root `node_modules` and satisfies another package's optional peer flips to `devOptional` and enters this graph without shipping. None does against the committed lockfile: measured 2026-10-06, `tsx`, hoisted by `packages/peerjs-broker`, is flagged `dev` and absent from the step 9 BOM.
 - The Node.js runtime is outside both this BOM and the OS attribution lists: the default image takes it from its `node:26-alpine` base and the FIPS variant from the `nodejs.org` tarball its Dockerfile names, so it arrives as neither an npm nor an OS package. What each image pins it to is in [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md).
 

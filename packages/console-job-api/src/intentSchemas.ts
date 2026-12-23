@@ -2,8 +2,8 @@
  * The job intent: the body a client submits to create a job, its Zod schemas,
  * and the label and note rules the browser guards and the server validators
  * share. No Node import, so a browser guard can import it without bundling
- * {@link apps/web/src/jobs/intentConfig.ts} or
- * {@link apps/web/src/jobs/intentArgv.ts}. Contract:
+ * {@link apps/console/src/jobs/intentConfig.ts} or
+ * {@link apps/console/src/jobs/intentArgv.ts}. Contract:
  * docs/spec/SERVER_JOB_API.md, "The job-create intent".
  */
 
@@ -300,9 +300,9 @@ function wholeSecondFlagMs(field: string) {
     .optional();
 }
 
-// Only what `zeroSetupOptionsArgv` (apps/web/src/jobs/intentArgv.ts) can pass:
-// a zero-setup run composes no document, so the strict parse refuses a field
-// with no flag.
+// Only what `zeroSetupOptionsArgv` (apps/console/src/jobs/intentArgv.ts) can
+// pass: a zero-setup run composes no document, so the strict parse refuses a
+// field with no flag.
 const jobZeroSetupOptionsFields = {
   ...jobExchangeOptionsFields,
   peerTimeoutMs: wholeSecondFlagMs("peerTimeoutMs"),
@@ -705,7 +705,7 @@ export interface JobZeroSetupFiledropIntent extends JobZeroSetupIntentBase {
 }
 
 /** An sftp zero-setup intent: the connection comes from the authored entry on
- * the server (`zeroSetupSftpArgv` in `apps/web/src/jobs/intentArgv.ts`). */
+ * the server (`zeroSetupSftpArgv` in `apps/console/src/jobs/intentArgv.ts`). */
 export interface JobZeroSetupSftpIntent extends JobZeroSetupIntentBase {
   channel: "sftp";
 }

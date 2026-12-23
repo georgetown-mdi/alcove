@@ -174,7 +174,7 @@ Every reader refuses a value holding a part that is still not a valid url, and a
 
 A tool that writes an `alcove.yaml` from settings it holds -- the console
 handing off an exchange authored in it as the file a scheduled command-line
-run loads (`apps/web/src/jobs/handoff.ts`) -- writes it through
+run loads (`apps/console/src/jobs/handoff.ts`) -- writes it through
 `serializeExchangeDocument`, the same function `saveConfig` calls. What
 that promises, and what it does not, is bounded:
 
@@ -223,7 +223,7 @@ that promises, and what it does not, is bounded:
   `is_payload: true`, has no choice in the console's column step, so the console
   reports `metadata` as not loaded and writes that column back as `role: ignored`
   with `is_payload: false`, sending it exactly when the file's own pair does.
-  Measured in `apps/web/test/unit/exchange/inviterConfigurationLoad.test.ts`.
+  Measured in `apps/console/test/serverAndPage/inviterConfigurationLoad.test.ts`.
 
 ## Versioning and compatibility policy
 

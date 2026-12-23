@@ -1,0 +1,135 @@
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+import repoConfig from "../eslint.config.mjs";
+import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
+
+// The console may import what apps/console/package.json declares and its own
+// files, and only test/serverAndPage may also reach the web application
+// (eslint.declared-imports.mjs, eslint.config.mjs). Each case is linted through
+// the repository's own config, so a block that stops applying to a tree fails
+// here.
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+const eslint = new ESLint({
+  cwd: repoRoot,
+  overrideConfigFile: true,
+  baseConfig: withoutTypeAwareLayer(repoConfig),
+});
+
+const RULE = "declared-imports/declared-import";
+
+const SRC = "apps/console/src/server/declaredImportsFixture.ts";
+const CONFIG_FILE = "apps/console/vite.config.ts";
+const UNIT_TEST = "apps/console/test/unit/jobs/declaredImportsFixture.ts";
+const SERVER_AND_PAGE =
+  "apps/console/test/serverAndPage/declaredImportsFixture.ts";
+const SERVER_AND_PAGE_INTEROP =
+  "apps/console/test/serverAndPage/interop/declaredImportsFixture.ts";
+
+/** The rule's messages for `source` linted as the repository's `file`. */
+async function messagesFor(file, source) {
+  const [result] = await eslint.lintText(source, {
+    filePath: resolve(repoRoot, file),
+  });
+  const fatal = result.messages.filter((message) => message.fatal);
+  if (fatal.length > 0)
+    throw new Error(`${file}: ${fatal.map((m) => m.message).join("; ")}`);
+  return result.messages
+    .filter((message) => message.ruleId === RULE)
+    .map((message) => message.message);
+}
+
+const UNDECLARED = /is not declared in apps\/console\/package\.json/;
+const OTHER_APP = /must not import from apps\/(web|cli)/;
+const BY_PATH = /not by a path into (packages|node_modules)\//;
+
+const REFUSED = [
+  [SRC, "react", UNDECLARED],
+  [SRC, "alcove", UNDECLARED],
+  [SRC, "alcove-web", UNDECLARED],
+  [SRC, "alcove-web/src/utils/seo", UNDECLARED],
+  [SRC, "@alcove/peerjs-broker", UNDECLARED],
+  [SRC, "@utils/seo", UNDECLARED],
+  [SRC, "@psi/exchange", UNDECLARED],
+  [SRC, "../../../web/src/utils/seo", OTHER_APP],
+  [SRC, "../../../cli/src/protocol", OTHER_APP],
+  [SRC, "../../../../packages/core/src/main", BY_PATH],
+  [SRC, "../../../../node_modules/zod", BY_PATH],
+  [CONFIG_FILE, "../web/vite.config", OTHER_APP],
+  [UNIT_TEST, "@utils/seo", UNDECLARED],
+  [UNIT_TEST, "../../../../web/src/utils/seo", OTHER_APP],
+  [UNIT_TEST, "../../../../cli/src/protocol", OTHER_APP],
+  [SERVER_AND_PAGE, "../../../cli/src/protocol", OTHER_APP],
+  [SERVER_AND_PAGE, "alcove-web", UNDECLARED],
+  [SERVER_AND_PAGE, "react", UNDECLARED],
+  [SERVER_AND_PAGE_INTEROP, "../../../../cli/src/protocol", OTHER_APP],
+];
+
+const ACCEPTED = [
+  [SRC, "node:fs"],
+  [SRC, "fs/promises"],
+  [SRC, "@alcove/core"],
+  [SRC, "@alcove/core/testing"],
+  [SRC, "@jobs/jobManager"],
+  [SRC, "./main"],
+  [SRC, "../jobs/jobManager"],
+  [CONFIG_FILE, "vite"],
+  [UNIT_TEST, "@alcove/testkit/scratchDirs"],
+  [UNIT_TEST, "vitest"],
+  [SERVER_AND_PAGE, "@psi/exchange"],
+  [SERVER_AND_PAGE, "../../../web/test/utils/fixture"],
+  [SERVER_AND_PAGE_INTEROP, "@utils/seo"],
+];
+
+/** The ways a file names a module as text. */
+const FORMS = {
+  import: (specifier) => `import "${specifier}";\n`,
+  "type import": (specifier) => `import type { A } from "${specifier}";\n`,
+  "re-export": (specifier) => `export { a } from "${specifier}";\n`,
+  "export *": (specifier) => `export * from "${specifier}";\n`,
+  "dynamic import": (specifier) => `void import("${specifier}");\n`,
+  "template import": (specifier) => `void import(\`${specifier}\`);\n`,
+  "import type": (specifier) => `let a: import("${specifier}").A;\n`,
+  "vi.mock": (specifier) => `vi.mock("${specifier}");\n`,
+  "vi.importActual": (specifier) => `void vi.importActual("${specifier}");\n`,
+};
+
+// The first lintText call loads the config and the parser, which can outrun the
+// default per-test timeout on a loaded machine.
+describe("the console's import rule", { timeout: 60_000 }, () => {
+  for (const [file, specifier, message] of REFUSED)
+    it(`refuses '${specifier}' from ${file}`, async () => {
+      const messages = await messagesFor(file, FORMS.import(specifier));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatch(message);
+    });
+
+  for (const [form, source] of Object.entries(FORMS)) {
+    it(`refuses an undeclared package named by a ${form}`, async () => {
+      expect(await messagesFor(SRC, source("alcove-web"))).toHaveLength(1);
+    });
+
+    it(`refuses the web application's source named by a ${form}`, async () => {
+      expect(
+        await messagesFor(SRC, source("../../../web/src/utils/seo")),
+      ).toHaveLength(1);
+    });
+  }
+
+  for (const [file, specifier] of ACCEPTED)
+    it(`accepts '${specifier}' from ${file}`, async () => {
+      expect(await messagesFor(file, FORMS.import(specifier))).toEqual([]);
+    });
+
+  it("does not run outside the console", async () => {
+    expect(
+      await messagesFor(
+        "apps/cli/src/declaredImportsFixture.ts",
+        FORMS.import("react"),
+      ),
+    ).toEqual([]);
+  });
+});

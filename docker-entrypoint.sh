@@ -19,7 +19,7 @@ export NODE_OPTIONS="--max-old-space-size=19075${NODE_OPTIONS:+ $NODE_OPTIONS}"
 
 if [ "$1" = "serve" ]; then
   shift
-  exec node /app/apps/web/dist/console-server/main.mjs "$@"
+  exec node /app/apps/console/dist/console-server/main.mjs "$@"
 fi
 
 exec node --expose-gc /app/apps/cli/dist/index.js "$@"

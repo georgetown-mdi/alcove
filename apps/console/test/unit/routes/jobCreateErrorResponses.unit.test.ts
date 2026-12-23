@@ -1,0 +1,304 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import {
+  AcceptanceFilesLeftError,
+  AcceptanceRefusedError,
+  ConfigurationSaveBusyError,
+  ConsoleShuttingDownError,
+  ExchangeBusyError,
+  HeldCredentialServerChangedError,
+  InvitationMintBusyError,
+  JobIntentUncomposableError,
+  JobRendezvousRetainRequiredError,
+  JobRendezvousUnavailableError,
+  JobSftpCredentialConsoleOwnedError,
+  JobSigningIdentityExposedError,
+  MountedSigningIdentityMismatchError,
+  OpenedConfigurationNotRunnableError,
+  SftpUnavailableError,
+  SignalingServerChangedError,
+  SignalingServerUnavailableError,
+  TermsApplyBusyError,
+} from "@jobs/jobManager";
+import { JobInputNotFoundError } from "@jobs/workInputs";
+import { MountedKeyFileRefusedError } from "@jobs/mountedKeyFile";
+import { SigningIdentityLocationError } from "@jobs/signingIdentity";
+import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
+import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
+
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
+import { route as CreateRoute } from "../../../src/server/routes/index";
+import { route as InvitationRoute } from "../../../src/server/routes/invitation";
+
+import {
+  validIntent,
+  validWebrtcInvitationRequest,
+} from "../../utils/jobFixtures";
+
+import type { JobManager } from "@jobs/jobManager";
+
+const globals = globalThis as { jobManagerInstance?: JobManager };
+
+beforeEach(() => {
+  vi.stubEnv("VITE_DEPLOYMENT_PROFILE", "console");
+  vi.stubEnv("JOB_DATA_ROOT", tempDataRoot("create-error-responses"));
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  globals.jobManagerInstance = undefined;
+});
+
+async function createRefusedWith(
+  error: unknown,
+): Promise<{ status: number; body: string }> {
+  globals.jobManagerInstance = {
+    createJobWithFilesKept: () => Promise.reject(error),
+  } as unknown as JobManager;
+  const handlers = CreateRoute.handlers as Record<
+    string,
+    (ctx: { request: Request; params: Record<string, string> }) => unknown
+  >;
+  const response = (await handlers.POST({
+    request: new Request("http://localhost/api/jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json", host: "localhost" },
+      body: JSON.stringify(validIntent()),
+    }),
+    params: {},
+  })) as Response;
+  return { status: response.status, body: await response.text() };
+}
+
+const reason = (token: string): string => JSON.stringify({ reason: token });
+
+describe("POST /api/jobs maps each create error to its answer", () => {
+  test.each([
+    ["busy", new ExchangeBusyError("job-1"), 409, '{"id":"job-1"}'],
+    ["minting", new InvitationMintBusyError(), 409, ""],
+    ["saving settings", new ConfigurationSaveBusyError(), 409, ""],
+    ["applying terms", new TermsApplyBusyError(), 409, ""],
+    ["shutting down", new ConsoleShuttingDownError(), 503, ""],
+    [
+      "signing identity exposed",
+      new JobSigningIdentityExposedError(),
+      400,
+      reason("signing-identity-in-rendezvous"),
+    ],
+    [
+      "remote directory",
+      new ZeroSetupRemoteDirectoryError(),
+      400,
+      reason("sftp-url-directory"),
+    ],
+    [
+      "console-owned credential",
+      new JobSftpCredentialConsoleOwnedError(),
+      400,
+      reason("sftp-credential-console-file"),
+    ],
+    [
+      "key file absent",
+      new MountedKeyFileRefusedError("absent"),
+      400,
+      reason("mounted-key-file-absent"),
+    ],
+    [
+      "key file invalid",
+      new MountedKeyFileRefusedError("invalid"),
+      400,
+      reason("mounted-key-file-invalid"),
+    ],
+    [
+      "key file newer",
+      new MountedKeyFileRefusedError("newer"),
+      400,
+      reason("mounted-key-file-newer"),
+    ],
+    [
+      "held credential for another server",
+      new HeldCredentialServerChangedError({
+        host: "sftp.elsewhere.example",
+        port: 2222,
+        username: "county",
+      }),
+      400,
+      JSON.stringify({
+        reason: "sftp-server-changed",
+        server: {
+          host: "sftp.elsewhere.example",
+          port: 2222,
+          username: "county",
+        },
+      }),
+    ],
+    [
+      "signing identity mismatch",
+      new MountedSigningIdentityMismatchError(),
+      400,
+      reason("mounted-signing-identity-mismatch"),
+    ],
+    [
+      "opened configuration not runnable",
+      new OpenedConfigurationNotRunnableError(),
+      400,
+      reason("opened-configuration-not-runnable"),
+    ],
+    [
+      "working folder files present",
+      new WorkingFolderFilesRefusedError("present"),
+      400,
+      reason("working-folder-configuration-present"),
+    ],
+    [
+      "working folder files from a console exchange",
+      new WorkingFolderFilesRefusedError("present", true),
+      400,
+      reason("working-folder-console-exchange"),
+    ],
+    [
+      "working folder unwritable",
+      new WorkingFolderFilesRefusedError("unwritable"),
+      500,
+      reason("working-folder-unwritable"),
+    ],
+    [
+      "coordination server changed",
+      new SignalingServerChangedError(),
+      400,
+      reason("coordination-server-changed"),
+    ],
+    [
+      "uncomposable intent",
+      new JobIntentUncomposableError("connection.path: too long"),
+      400,
+      '{"error":"connection.path: too long"}',
+    ],
+    ["input not found", new JobInputNotFoundError(), 400, ""],
+    ["no shared folder", new JobRendezvousUnavailableError(), 400, ""],
+    [
+      "retain required",
+      new JobRendezvousRetainRequiredError(),
+      400,
+      reason("rendezvous-retain-required"),
+    ],
+    ["no sftp connection", new SftpUnavailableError(), 400, ""],
+    ["no coordination server", new SignalingServerUnavailableError(), 400, ""],
+    [
+      "acceptance refused",
+      new AcceptanceRefusedError("the CLI last wrote on stderr: expired", [
+        ".alcove.key",
+      ]),
+      400,
+      JSON.stringify({
+        reason: "acceptance-refused",
+        cliMessage: "the CLI last wrote on stderr: expired",
+        filesLeft: [".alcove.key"],
+        filesKept: [],
+      }),
+    ],
+    [
+      "acceptance refused over files already in the working folder",
+      new AcceptanceRefusedError(
+        "the CLI last wrote on stderr: refusing to overwrite existing file",
+        [],
+        [".alcove.key"],
+      ),
+      400,
+      JSON.stringify({
+        reason: "acceptance-refused",
+        cliMessage:
+          "the CLI last wrote on stderr: refusing to overwrite existing file",
+        filesLeft: [],
+        filesKept: [".alcove.key"],
+      }),
+    ],
+    [
+      "acceptance files left",
+      new AcceptanceFilesLeftError(
+        ["alcove.yaml"],
+        new Error("disk full at /data/x"),
+      ),
+      500,
+      JSON.stringify({ filesLeft: ["alcove.yaml"] }),
+    ],
+    [
+      "acceptance files left after a refusal with a token",
+      new AcceptanceFilesLeftError(
+        ["alcove.yaml", ".alcove.key"],
+        new SignalingServerChangedError(),
+      ),
+      500,
+      JSON.stringify({
+        reason: "coordination-server-changed",
+        filesLeft: ["alcove.yaml", ".alcove.key"],
+      }),
+    ],
+    [
+      "acceptance files left after a refusal core named",
+      new AcceptanceFilesLeftError(
+        [".alcove.key"],
+        new JobIntentUncomposableError("connection.path: too long"),
+      ),
+      500,
+      JSON.stringify({ filesLeft: [".alcove.key"] }),
+    ],
+    [
+      "signing identity location",
+      new SigningIdentityLocationError("names nothing"),
+      400,
+      "",
+    ],
+    ["any other error", new Error("disk full at /data/x"), 500, ""],
+    ["a thrown non-error", "disk full", 500, ""],
+  ] as const)("%s", async (_label, error, status, body) => {
+    expect(await createRefusedWith(error)).toEqual({ status, body });
+  });
+});
+
+describe("POST /api/jobs/invitation answers a refused mint as the create does", () => {
+  async function mintRefusedWith(
+    error: unknown,
+  ): Promise<{ status: number; body: string }> {
+    globals.jobManagerInstance = {
+      mintInvitation: () => Promise.reject(error),
+    } as unknown as JobManager;
+    const handlers = InvitationRoute.handlers as Record<
+      string,
+      (ctx: { request: Request; params: Record<string, string> }) => unknown
+    >;
+    const response = (await handlers.POST({
+      request: new Request("http://localhost/api/jobs/invitation", {
+        method: "POST",
+        headers: { "content-type": "application/json", host: "localhost" },
+        body: JSON.stringify(validWebrtcInvitationRequest()),
+      }),
+      params: {},
+    })) as Response;
+    return { status: response.status, body: await response.text() };
+  }
+
+  test.each([
+    [
+      "console-owned credential",
+      new JobSftpCredentialConsoleOwnedError(),
+      reason("sftp-credential-console-file"),
+    ],
+    [
+      "retain required",
+      new JobRendezvousRetainRequiredError(),
+      reason("rendezvous-retain-required"),
+    ],
+  ] as const)("%s", async (_label, error, body) => {
+    expect(await mintRefusedWith(error)).toEqual({ status: 400, body });
+  });
+
+  test.each([
+    ["minting", new InvitationMintBusyError()],
+    ["saving settings", new ConfigurationSaveBusyError()],
+    ["applying terms", new TermsApplyBusyError()],
+  ] as const)("%s is an empty 409", async (_label, error) => {
+    expect(await mintRefusedWith(error)).toEqual({ status: 409, body: "" });
+  });
+});

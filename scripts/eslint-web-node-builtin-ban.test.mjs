@@ -46,8 +46,8 @@ const CLIENT_FILES = [
 ];
 
 const SERVER_ONLY_FILES = [
-  "apps/web/src/jobs/workdir.ts",
-  "apps/web/src/utils/apiNamespace.ts",
+  "apps/console/src/jobs/workdir.ts",
+  "apps/console/src/server/apiNamespace.ts",
 ];
 
 describe("web node: import ban", () => {
@@ -98,7 +98,7 @@ describe("web node: import ban", () => {
 
   it("keeps the layer-direction ban on a server-only file below the products", async () => {
     const hits = await importHits(
-      "apps/web/src/jobs/workdir.ts",
+      "apps/console/src/jobs/workdir.ts",
       'import { Lobby } from "@exchange/Lobby";\n\nvoid Lobby;\n',
     );
     expect(hits).toHaveLength(1);

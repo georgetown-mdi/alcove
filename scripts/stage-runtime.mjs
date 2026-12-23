@@ -75,6 +75,7 @@ export const INSTALL_INPUTS = [
   "packages/sample-data/package.json",
   "apps/cli/package.json",
   "apps/web/package.json",
+  "apps/console/package.json",
   "lib",
 ];
 
@@ -100,15 +101,15 @@ export const PRODUCTION_INSTALL = [
  * to the checkout. The CLI reads its version from its manifest. The PSI worker
  * sits beside the CLI entry, where psiWorkerHost.ts resolves it; without it the
  * engine runs in-process. Both hold the workspace packages they use. The
- * console server bundles every dependency it runs, so apps/web needs no
+ * console server bundles every dependency it runs, so apps/console needs no
  * install, and serves the client from the folder beside its own.
  */
 export const RUNTIME_FILES = [
   "apps/cli/package.json",
   "apps/cli/dist/index.js",
   "apps/cli/dist/psiWorker.worker.js",
-  "apps/web/dist/console",
-  "apps/web/dist/console-server",
+  "apps/console/dist/console",
+  "apps/console/dist/console-server",
 ];
 
 /** How a link under node_modules reaches the output: kept as written, or replaced by a copy of its target. */

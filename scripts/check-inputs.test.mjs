@@ -73,7 +73,7 @@ const READ_RUNS = {
   await import(root + "/" + workspace + "/" + config);
 }
 process.chdir(root);
-${loadThroughVite(["apps/web/vite.console.config.ts", "apps/web/vite.hosted.config.ts"])}`,
+${loadThroughVite(["apps/console/vite.config.ts", "apps/web/vite.console.config.ts", "apps/web/vite.hosted.config.ts"])}`,
   ),
   "check:routetree": { argv: REGENERATE_COMMAND.split(" ") },
   "check:deploy-trigger-graph": program(
