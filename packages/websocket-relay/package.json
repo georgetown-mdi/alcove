@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "@alcove/peerjs-broker": "file:../../packages/peerjs-broker",
+    "@alcove/testkit": "file:../../packages/testkit",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.16"
   }

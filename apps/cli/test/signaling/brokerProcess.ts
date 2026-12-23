@@ -3,6 +3,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { serviceArguments } from "@alcove/testkit/serviceArguments";
+
 import { stopChild } from "../stopChild";
 
 import type { Readable } from "node:stream";
@@ -17,7 +19,8 @@ import type { Readable } from "node:stream";
  *
  * Runs through `tsx`, not plain `node`: the vendored broker uses TypeScript
  * parameter properties, which Node 26's strip-only type support refuses
- * outright, so it needs a transforming loader.
+ * outright, so it needs a transforming loader. ALCOVE_TEST_SERVICES_DIR runs
+ * the built file instead (docs/TESTING.md, The relay host's services as built).
  */
 
 /** What the runner prints once it is listening, and the whole of what its stdout
@@ -87,8 +90,15 @@ function drained(stream: Readable | null): Promise<void> {
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../../..");
-const brokerRoot = path.join(repoRoot, "packages/peerjs-broker");
-const runner = path.join(brokerRoot, "src/standalone.ts");
+/** The broker's workspace, which it is spawned in. */
+export const brokerRoot = path.join(repoRoot, "packages/peerjs-broker");
+
+/** What to hand `node` to run the broker, before its own arguments. */
+export const brokerArguments = (): Array<string> =>
+  serviceArguments("broker.mjs", [
+    require.resolve("tsx/cli"),
+    path.join(brokerRoot, "src/standalone.ts"),
+  ]);
 
 /** A running broker, and the handle to stop it. */
 export interface BrokerProcess {
@@ -138,8 +148,7 @@ export function startBrokerProcess(
   const child = spawn(
     process.execPath,
     [
-      require.resolve("tsx/cli"),
-      runner,
+      ...brokerArguments(),
       "--path",
       mountPath,
       "--key",

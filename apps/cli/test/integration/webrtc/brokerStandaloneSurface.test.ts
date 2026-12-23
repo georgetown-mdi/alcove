@@ -1,15 +1,17 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { createRequire } from "node:module";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { afterEach, expect, test } from "vitest";
 
-import { startBrokerProcess } from "../../signaling/brokerProcess";
+import {
+  brokerArguments,
+  brokerRoot,
+  startBrokerProcess,
+} from "../../signaling/brokerProcess";
 import { stopChild } from "../../stopChild";
 
 import type { BrokerProcess } from "../../signaling/brokerProcess";
@@ -110,21 +112,10 @@ interface SpawnedRunner {
 }
 
 function spawnRunner(args: ReadonlyArray<string>): SpawnedRunner {
-  const require = createRequire(import.meta.url);
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const brokerRoot = path.resolve(
-    here,
-    "../../../../..",
-    "packages/peerjs-broker",
-  );
-  const child = spawn(
-    process.execPath,
-    [
-      require.resolve("tsx/cli"),
-      path.join(brokerRoot, "src/standalone.ts"),
-    ].concat(args),
-    { cwd: brokerRoot, stdio: ["ignore", "pipe", "pipe"] },
-  );
+  const child = spawn(process.execPath, [...brokerArguments(), ...args], {
+    cwd: brokerRoot,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let stdout = "";
   let stderr = "";
   child.stdout?.on("data", (data: Buffer) => (stdout += data.toString()));
@@ -299,21 +290,9 @@ test("binds the address and port the environment names", async () => {
 }, 60_000);
 
 test("refuses an option it cannot act on rather than binding the defaults", async () => {
-  const require = createRequire(import.meta.url);
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const brokerRoot = path.resolve(
-    here,
-    "../../../../..",
-    "packages/peerjs-broker",
-  );
   const child = spawn(
     process.execPath,
-    [
-      require.resolve("tsx/cli"),
-      path.join(brokerRoot, "src/standalone.ts"),
-      "--port",
-      "not-a-port",
-    ],
+    [...brokerArguments(), "--port", "not-a-port"],
     { cwd: brokerRoot, stdio: ["ignore", "pipe", "pipe"] },
   );
   // Unlike the broker handle above, this child has no teardown of its own, so
