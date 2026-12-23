@@ -976,12 +976,9 @@ export async function validateInvite(
   if (resolved.mode === "online")
     return validateOnlineInvite(params, resolved, lifetimeSeconds);
 
-  // Offline: the server-block overrides (--server-* and --outbound-path) and the
-  // connection-options overrides (timeouts, --max-reconnect-attempts, the
-  // file-sync toggles) cannot take effect (the connection block is written as a
-  // placeholder to edit, not built from a URL), so say so rather than silently
-  // drop a flag the operator chose to pass. Two diagnostics: the server block
-  // and the connection.options block have distinct remedies.
+  // Offline: the connection block is written as a placeholder to edit, not
+  // built from a URL, so the connection overrides cannot take effect; say so
+  // rather than drop them silently. The two blocks have distinct remedies.
   warnServerOverridesIgnoredOffline(options, log);
   warnOptionsOverridesIgnoredOffline(options, log);
   for (const name of relayFlagsGiven(ownRelay))
@@ -1135,36 +1132,17 @@ async function validateOnlineInvite(
   warnUnsupportedFileSyncFlags(
     connection.channel,
     {
-      locklessRendezvous: options.locklessRendezvous,
-      retainFiles: options.retainFiles,
-      pollingFrequencyMs: options.pollingFrequencyMs,
+      ...options,
       connectionPerPoll:
         options.connectionPerPoll === true ||
         fileSyncOptions?.connectionPerPoll === true,
-      peerId: options.peerId,
-      timestampInFilename: options.timestampInFilename,
-      writeWithoutRenaming: options.writeWithoutRenaming,
-      ignoreFilesOlderThan: options.ignoreFilesOlderThan,
     },
     log,
   );
   // The server-block half of the same report: applyConnectionOverrides merges
   // that sub-group on sftp alone, so every --server-* flag typed at this
   // command's ws:/wss: URL is dropped, credentials included.
-  warnUnsupportedWebRTCServerFlags(
-    connection.channel,
-    {
-      serverPort: options.serverPort,
-      serverUsername: options.serverUsername,
-      serverPassword: options.serverPassword,
-      serverPrivateKey: options.serverPrivateKey,
-      serverPrivateKeyPassphrase: options.serverPrivateKeyPassphrase,
-      serverKeyboardInteractive: options.serverKeyboardInteractive,
-      serverHostKeyFingerprint: options.serverHostKeyFingerprint,
-    },
-    log,
-    "url",
-  );
+  warnUnsupportedWebRTCServerFlags(connection.channel, options, log, "url");
   // A webrtc endpoint holds no scheme, so a plaintext coordination server is
   // one thing this invitation cannot convey: the acceptor seeded from it
   // resolves TLS and would meet nobody. Name it where the operator can still

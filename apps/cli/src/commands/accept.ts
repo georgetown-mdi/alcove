@@ -1801,6 +1801,7 @@ export async function validateAccept(params: {
       warnUnsupportedFileSyncFlags(
         connection.channel,
         {
+          ...options,
           connectionPerPoll:
             options.connectionPerPoll === true ||
             connection.options?.connectionPerPoll === true,

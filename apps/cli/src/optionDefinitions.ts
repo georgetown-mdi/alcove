@@ -688,10 +688,9 @@ export function addConnectionTuningOptions(cmd: Argv): Argv {
 }
 
 /**
- * Add the shared-folder file handling flags (`--retain-files` and the flags
- * that go with it, `--peer-id`, `--connection-per-poll`,
- * `--write-without-renaming`). Declared once here for every command that takes
- * them; `peerIdDescribe` replaces the default `--peer-id` wording.
+ * Add the shared-folder file handling flags. Declared once here for every
+ * command that takes them; `peerIdDescribe` replaces the default `--peer-id`
+ * wording.
  */
 export function addFileHandlingOptions(
   cmd: Argv,
@@ -960,6 +959,138 @@ export type ConnectionOverrideOptions = Pick<
   | "outboundPath"
 >;
 
+/** How a warning names and tests one connection flag. */
+interface ConnectionFlag {
+  flag: `--${string}`;
+  /** The `connection` sub-block the value overrides. */
+  block: "server" | "options";
+  /** A boolean flag: only `true` asks for anything, `false` being the default. */
+  toggle?: true;
+  /** The channels taking a flag that webrtc drops with the file-sync notice. */
+  supportedOn?: "sftp" | "file-sync";
+  /** How the webrtc server notice reports the flag; `ssh` ones share a line. */
+  webrtcNotice?: "own-line" | "ssh";
+}
+
+/** Every connection flag, in the order a warning naming several lists them. */
+export const CONNECTION_FLAGS = {
+  serverUsername: {
+    flag: "--server-username",
+    block: "server",
+    webrtcNotice: "own-line",
+  },
+  serverPassword: {
+    flag: "--server-password",
+    block: "server",
+    webrtcNotice: "ssh",
+  },
+  serverPrivateKey: {
+    flag: "--server-private-key",
+    block: "server",
+    webrtcNotice: "ssh",
+  },
+  serverPrivateKeyPassphrase: {
+    flag: "--server-private-key-passphrase",
+    block: "server",
+    webrtcNotice: "ssh",
+  },
+  serverKeyboardInteractive: {
+    flag: "--server-keyboard-interactive",
+    block: "server",
+    toggle: true,
+    webrtcNotice: "ssh",
+  },
+  serverHostKeyFingerprint: {
+    flag: "--server-host-key-fingerprint",
+    block: "server",
+    webrtcNotice: "ssh",
+  },
+  serverProvision: { flag: "--server-provision", block: "server" },
+  serverPort: {
+    flag: "--server-port",
+    block: "server",
+    webrtcNotice: "own-line",
+  },
+  outboundPath: { flag: "--outbound-path", block: "server" },
+  connectionTimeout: { flag: "--connection-timeout", block: "options" },
+  peerTimeout: { flag: "--peer-timeout", block: "options" },
+  inactivityTimeout: { flag: "--inactivity-timeout", block: "options" },
+  pollingFrequencyMs: {
+    flag: "--polling-frequency",
+    block: "options",
+    supportedOn: "file-sync",
+  },
+  maxReconnectAttempts: {
+    flag: "--max-reconnect-attempts",
+    block: "options",
+  },
+  locklessRendezvous: {
+    flag: "--lockless-rendezvous",
+    block: "options",
+    toggle: true,
+    supportedOn: "file-sync",
+  },
+  peerId: { flag: "--peer-id", block: "options", supportedOn: "file-sync" },
+  timestampInFilename: {
+    flag: "--timestamp-in-filename",
+    block: "options",
+    toggle: true,
+    supportedOn: "file-sync",
+  },
+  retainFiles: {
+    flag: "--retain-files",
+    block: "options",
+    toggle: true,
+    supportedOn: "file-sync",
+  },
+  ignoreFilesOlderThan: {
+    flag: "--ignore-files-older-than",
+    block: "options",
+    supportedOn: "file-sync",
+  },
+  connectionPerPoll: {
+    flag: "--connection-per-poll",
+    block: "options",
+    toggle: true,
+    supportedOn: "sftp",
+  },
+  writeWithoutRenaming: {
+    flag: "--write-without-renaming",
+    block: "options",
+    toggle: true,
+    supportedOn: "file-sync",
+  },
+} satisfies Record<keyof ConnectionOverrideOptions, ConnectionFlag>;
+
+/** The keys of {@link CONNECTION_FLAGS}, in its order. */
+export const CONNECTION_FLAG_KEYS = Object.keys(
+  CONNECTION_FLAGS,
+) as (keyof typeof CONNECTION_FLAGS)[];
+
+/** The parsed fields of the flags whose {@link CONNECTION_FLAGS} entry fits. */
+type ConnectionFlagsWhere<Entry> = Pick<
+  CommonBootstrapOptions,
+  {
+    [
+      Key in keyof typeof CONNECTION_FLAGS
+    ]: (typeof CONNECTION_FLAGS)[Key] extends Entry ? Key : never;
+  }[keyof typeof CONNECTION_FLAGS]
+>;
+
+/** The names of the flags set on `options` among those `include` takes. */
+function flagsSet(
+  options: ConnectionOverrideOptions,
+  include: (entry: ConnectionFlag) => boolean,
+): string[] {
+  return CONNECTION_FLAG_KEYS.flatMap((key) => {
+    const entry: ConnectionFlag = CONNECTION_FLAGS[key];
+    const set = entry.toggle
+      ? options[key] === true
+      : options[key] !== undefined;
+    return set && include(entry) ? [entry.flag] : [];
+  });
+}
+
 /**
  * Map the parsed (flat) common options to the structured connection-override
  * shape, fanning the `server-*`/`--outbound-path` flags into the server
@@ -1004,102 +1135,45 @@ export function connectionOverridesFrom(
 }
 
 /**
- * Warn that the file-sync-only flags (`--lockless-rendezvous`, `--retain-files`,
- * `--polling-frequency`, `--peer-id`, `--timestamp-in-filename`) have no effect
- * on a channel that is not `sftp` or `filedrop`, naming whichever flags the
- * caller actually set. The channel is taken as input so the one helper serves
- * every call site: `exchange` derives it from the loaded connection
- * (post-override), `zero-setup` from the server URL (pre-connection). A
- * file-sync channel warns for none of them. Shared so the wording cannot drift
- * between the commands.
+ * Warn that the file-sync flags the caller set have no effect on a channel that
+ * is not `sftp` or `filedrop`. The channel is taken as input so the one helper
+ * serves every call site: `exchange` derives it from the loaded connection
+ * (post-override), `zero-setup` from the server URL (pre-connection). Shared so
+ * the wording cannot drift between the commands.
  *
- * Each caller passes the flags whose drop its own channel can reach: `invite`
- * (from a ws://wss:// URL) and `exchange` (from a `channel: webrtc` config) can
- * resolve webrtc and pass the whole set, while the online accept path reaches
- * only `--connection-per-poll`, since `connectionFromURL` has already refused a
- * webrtc URL there and a filedrop URL can drop nothing else.
- *
- * `--connection-per-poll` is the exception to "file-sync": it is SFTP-only (the
- * ephemeral-session mode dials a real SFTP socket, which filedrop's
- * connectionless client has none of), so it warns on any non-`sftp` channel --
- * INCLUDING `filedrop`, where the other three are silent -- and is therefore
- * checked before the file-sync early return below. Warn-not-block, per the
+ * `--connection-per-poll` is SFTP-only (the ephemeral-session mode dials a real
+ * SFTP socket, which filedrop's connectionless client has none of), so it warns
+ * on any non-`sftp` channel, `filedrop` included. Warn-not-block, per the
  * trusted-operator posture.
  *
- * `--polling-frequency`, `--peer-id`, and `--timestamp-in-filename` belong here
- * because `pollIntervalMs`, `peerId`, and `timestampInFilename` are
- * FileSyncOptions fields {@link applyConnectionOverrides} applies only on
- * `sftp`/`filedrop`, so on a non-file-sync channel each override is dropped
- * exactly as the two toggles are; this is where their ignored-flag warnings
- * live, and {@link warnLowPollingFrequency} (the aggressively-low advisory) is
- * correspondingly a no-op off those channels so the two never both fire.
+ * `--polling-frequency`'s aggressively-low advisory
+ * ({@link warnLowPollingFrequency}) is a no-op off the file-sync channels, so
+ * the two never both fire.
  *
- * `--outbound-path` is NOT one of these flags, by design: unlike the silently-
- * ignored options above, {@link applyConnectionOverrides} throws on it off the
- * file-sync channels, so it needs no "ignored" warning -- a warning here would
- * falsely promise it was tolerated.
+ * `--outbound-path` gets no notice here: {@link applyConnectionOverrides} throws
+ * on it off the file-sync channels, so a warning would falsely promise it was
+ * tolerated.
  */
 export function warnUnsupportedFileSyncFlags(
   channel: ConnectionConfig["channel"],
-  flags: {
-    locklessRendezvous?: boolean;
-    retainFiles?: boolean;
-    pollingFrequencyMs?: number;
-    connectionPerPoll?: boolean;
-    peerId?: string;
-    timestampInFilename?: boolean;
-    writeWithoutRenaming?: boolean;
-    ignoreFilesOlderThan?: number | typeof IGNORE_FILES_OLDER_THAN_INFINITE;
-  },
+  flags: ConnectionFlagsWhere<{ supportedOn: string }>,
   log: { info: (message: string) => void },
 ): void {
-  // SFTP-only, so it warns on filedrop too (unlike the three below) -- checked
-  // before the file-sync early return.
+  // Checked before the file-sync early return: filedrop ignores it too.
   if (channel !== "sftp" && flags.connectionPerPoll === true)
     log.info(
       `--connection-per-poll has no effect on the ${channel} channel and will ` +
         "be ignored; it is only supported on sftp",
     );
   if (channel === "sftp" || channel === "filedrop") return;
-  if (flags.locklessRendezvous === true)
+  // Names alone: --peer-id's value is operator-supplied free text.
+  for (const flag of flagsSet(
+    flags,
+    (entry) => entry.supportedOn === "file-sync",
+  ))
     log.info(
-      `--lockless-rendezvous has no effect on the ${channel} channel and will ` +
-        "be ignored; it is only supported on sftp and filedrop",
-    );
-  if (flags.retainFiles === true)
-    log.info(
-      `--retain-files has no effect on the ${channel} channel and will be ` +
-        "ignored; it is only supported on sftp and filedrop",
-    );
-  // A number gate (not `=== true`): pollingFrequencyMs is set or unset, with no
-  // negated CLI form to fold to a default the way the boolean toggles have.
-  if (flags.pollingFrequencyMs !== undefined)
-    log.info(
-      `--polling-frequency has no effect on the ${channel} channel and will be ` +
-        "ignored; it is only supported on sftp and filedrop",
-    );
-  // Set-or-unset, like pollingFrequencyMs above: --peer-id takes a value and has
-  // no negated form. The value is operator-supplied free text reaching the
-  // terminal and any --log-file, so the message names the flag alone.
-  if (flags.peerId !== undefined)
-    log.info(
-      `--peer-id has no effect on the ${channel} channel and will be ignored; ` +
+      `${flag} has no effect on the ${channel} channel and will be ignored; ` +
         "it is only supported on sftp and filedrop",
-    );
-  if (flags.timestampInFilename === true)
-    log.info(
-      `--timestamp-in-filename has no effect on the ${channel} channel and ` +
-        "will be ignored; it is only supported on sftp and filedrop",
-    );
-  if (flags.writeWithoutRenaming === true)
-    log.info(
-      `--write-without-renaming has no effect on the ${channel} channel and ` +
-        "will be ignored; it is only supported on sftp and filedrop",
-    );
-  if (flags.ignoreFilesOlderThan !== undefined)
-    log.info(
-      `--ignore-files-older-than has no effect on the ${channel} channel and ` +
-        "will be ignored; it is only supported on sftp and filedrop",
     );
 }
 
@@ -1137,21 +1211,12 @@ export type WebRTCConnectionSource = "url" | "configuration";
  */
 export function warnUnsupportedWebRTCServerFlags(
   channel: ConnectionConfig["channel"],
-  flags: {
-    serverPort?: number;
-    serverUsername?: string;
-    serverPassword?: string;
-    serverPrivateKey?: string;
-    serverPrivateKeyPassphrase?: string;
-    serverKeyboardInteractive?: boolean;
-    serverHostKeyFingerprint?: string | string[];
-  },
+  flags: ConnectionFlagsWhere<{ webrtcNotice: string }>,
   log: { info: (message: string) => void },
   source: WebRTCConnectionSource,
 ): void {
   if (channel !== "webrtc") return;
-  // Security invariant, as in warnServerOverridesIgnoredOffline: emit the flag
-  // NAME only. Every value here is operator-supplied, and three of them are
+  // Security invariant: emit the flag NAME only. Every value here is operator-supplied, and three of them are
   // secrets; the messages reach the terminal and any --log-file, so each stays
   // static apart from the flag name.
   if (flags.serverPort !== undefined)
@@ -1180,25 +1245,11 @@ export function warnUnsupportedWebRTCServerFlags(
           : "set `connection.server.key` in the configuration this exchange " +
             "runs."),
     );
-  const sshAuthenticationFlags: ReadonlyArray<readonly [string, boolean]> = [
-    ["--server-password", flags.serverPassword !== undefined],
-    ["--server-private-key", flags.serverPrivateKey !== undefined],
-    [
-      "--server-private-key-passphrase",
-      flags.serverPrivateKeyPassphrase !== undefined,
-    ],
-    ["--server-keyboard-interactive", flags.serverKeyboardInteractive === true],
-    [
-      "--server-host-key-fingerprint",
-      flags.serverHostKeyFingerprint !== undefined,
-    ],
-  ];
-  for (const [flag, set] of sshAuthenticationFlags)
-    if (set)
-      log.info(
-        `${flag} has no effect on the webrtc channel and is ignored. ` +
-          serverKeyRemedy,
-      );
+  for (const flag of flagsSet(flags, (entry) => entry.webrtcNotice === "ssh"))
+    log.info(
+      `${flag} has no effect on the webrtc channel and is ignored. ` +
+        serverKeyRemedy,
+    );
 }
 
 /**
@@ -1293,201 +1344,82 @@ export function warnConnectionPerPollShortInterval(
 }
 
 /**
- * The server-block overrides that have no effect on an OFFLINE invite/accept,
- * read by {@link warnServerOverridesIgnoredOffline}. A structural subset of
- * {@link CommonBootstrapOptions} (which is assignable to it) holding the
- * `--server-*` flags and `--outbound-path`: the overrides {@link
- * applyConnectionOverrides} writes into `connection.server` (host/port/
- * credentials) and the channel's directory paths -- the connection's address and
- * credentials -- as opposed to the tuning/behavior fields it writes into
- * `connection.options`. This server block is what the offline placeholder stands
- * in for: {@link connectionFromEndpoint} writes a `REPLACE_WITH_...` host/username
- * stub, or a seeded host/port/path, so these are the overrides that would have
- * populated a field the operator edits. (The set holds the
- * username/password/private-key the placeholder marks for replacement, so it is
- * NOT the credential-free public {@link ConnectionEndpoint}, which omits them by
- * construction.)
- *
- * The tuning overrides (timeouts, `--max-reconnect-attempts`) and the file-sync
- * toggles (`--retain-files`, `--peer-id`, etc.) are ALSO dropped offline, but they
- * target the `connection.options` tuning/behavior fields, which the offline flow
- * never populates from an override -- the invitation's retain mode seeds only the
- * retain-mode trio there ({@link RETAIN_MODE_OPTIONS}), never operator tuning. So
- * the right diagnostic for them is a differently-worded one ("set it under
- * connection.options"), tracked as a follow-up, not folded in here where it would
- * blur this message's "set the connection details in that block" remedy.
+ * The server-block overrides that have no effect on an OFFLINE invite/accept:
+ * the connection's address and credentials, which would have populated a field
+ * the operator edits in the placeholder {@link connectionFromEndpoint} writes (a
+ * `REPLACE_WITH_...` stub or a seeded host/port/path). The tuning overrides are
+ * dropped there too, with a differently-worded notice
+ * ({@link warnOptionsOverridesIgnoredOffline}).
  */
-export type OfflineIgnoredServerOverrides = Pick<
-  CommonBootstrapOptions,
-  | "serverUsername"
-  | "serverPassword"
-  | "serverPrivateKey"
-  | "serverPrivateKeyPassphrase"
-  | "serverKeyboardInteractive"
-  | "serverHostKeyFingerprint"
-  | "serverProvision"
-  | "serverPort"
-  | "outboundPath"
->;
+export type OfflineIgnoredServerOverrides = ConnectionFlagsWhere<{
+  block: "server";
+}>;
 
 /**
- * Warn that the server-block overrides (`--server-username`, `--server-password`,
- * `--server-private-key`, `--server-private-key-passphrase`,
- * `--server-keyboard-interactive`, `--server-host-key-fingerprint`,
- * `--server-provision`, `--server-port`, and `--outbound-path`) have no effect
- * on an OFFLINE invite/accept. Those paths write a placeholder (invite) or
+ * The line both offline notices print. Security invariant: it takes flag NAMES
+ * only, never a value -- some are inline secrets, and the line reaches the
+ * terminal and any --log-file.
+ */
+function logIgnoredOffline(
+  ignored: string[],
+  where: string,
+  log: { info: (message: string) => void },
+): void {
+  if (ignored.length === 0) return;
+  log.info(
+    `${ignored.join(", ")} ${ignored.length === 1 ? "has" : "have"} no effect ` +
+      "on an offline invite/accept. Set " +
+      `${ignored.length === 1 ? "it" : "them"} ${where} before ` +
+      "'alcove exchange'.",
+  );
+}
+
+/**
+ * Warn that the server-block overrides the operator set have no effect on an
+ * OFFLINE invite/accept. Those paths write a placeholder (invite) or
  * invitation-endpoint-seeded (accept) connection block for the operator to edit
- * before `alcove exchange`, rather than building a connection from a URL the way
- * the online and zero-setup paths do -- so they go through {@link
- * connectionFromEndpoint}, which applies no connection overrides, and these flags
- * would otherwise be parsed and silently dropped. The warning names exactly the
- * flags the operator set; it is a no-op when none are set. Scoped to the server
- * block these overrides populate (see {@link OfflineIgnoredServerOverrides});
- * shared between invite and accept so the wording cannot drift, and so the whole
- * `--server-*`/`--outbound-path` set is treated uniformly rather than only the one
- * flag (`--outbound-path`) whose silent loss is the most surprising.
+ * before `alcove exchange`, through {@link connectionFromEndpoint}, which applies
+ * no connection overrides. Shared between invite and accept so the wording
+ * cannot drift.
  */
 export function warnServerOverridesIgnoredOffline(
   options: OfflineIgnoredServerOverrides,
   log: { info: (message: string) => void },
 ): void {
-  // Security invariant: push only the flag NAME, never the override value. A
-  // --server-password / --server-private-key / --server-private-key-passphrase
-  // value may be an inline secret (or an unresolved @path), and this warning
-  // reaches the terminal and any --log-file; interpolating a value here would
-  // leak it. Keep the emitted message static apart from this flag-name list.
-  const ignored: string[] = [];
-  if (options.serverUsername !== undefined) ignored.push("--server-username");
-  if (options.serverPassword !== undefined) ignored.push("--server-password");
-  if (options.serverPrivateKey !== undefined)
-    ignored.push("--server-private-key");
-  if (options.serverPrivateKeyPassphrase !== undefined)
-    ignored.push("--server-private-key-passphrase");
-  // Gate on `=== true`, not presence: yargs sets the negated form
-  // (--no-server-keyboard-interactive) to false, which is also the default, so
-  // only the enabling form was an override that could have done anything.
-  if (options.serverKeyboardInteractive === true)
-    ignored.push("--server-keyboard-interactive");
-  if (options.serverHostKeyFingerprint !== undefined)
-    ignored.push("--server-host-key-fingerprint");
-  if (options.serverProvision !== undefined) ignored.push("--server-provision");
-  if (options.serverPort !== undefined) ignored.push("--server-port");
-  if (options.outboundPath !== undefined) ignored.push("--outbound-path");
-  if (ignored.length === 0) return;
-  log.info(
-    `${ignored.join(", ")} ${ignored.length === 1 ? "has" : "have"} no effect ` +
-      "on an offline invite/accept. Set " +
-      `${ignored.length === 1 ? "it" : "them"} in the written configuration's ` +
-      "connection block before 'alcove exchange'.",
+  logIgnoredOffline(
+    flagsSet(options, (entry) => entry.block === "server"),
+    "in the written configuration's connection block",
+    log,
   );
 }
 
 /**
- * The connection-OPTIONS overrides that have no effect on an OFFLINE
- * invite/accept, read by {@link warnOptionsOverridesIgnoredOffline}. A structural
- * subset of {@link CommonBootstrapOptions} (assignable to it) holding the
- * tuning/toggle flags {@link applyConnectionOverrides} writes into
- * `connection.options`: the SharedOptions timeouts/reconnect bound
- * (`--connection-timeout`, `--peer-timeout`, `--inactivity-timeout`,
- * `--max-reconnect-attempts`), the file-sync poll interval
- * (`--polling-frequency`), and the file-sync toggles
- * (`--lockless-rendezvous`, `--peer-id`, `--retain-files`,
- * `--timestamp-in-filename`) -- HOW the exchange behaves, as opposed to the
- * server block's WHERE/credentials that {@link OfflineIgnoredServerOverrides}
- * covers.
+ * The `connection.options` overrides that have no effect on an OFFLINE
+ * invite/accept: HOW the exchange behaves, as opposed to the server block's
+ * address and credentials. The offline placeholder has no `options` block on any
+ * channel (the invitation's retain mode seeds only the retain-mode trio,
+ * {@link RETAIN_MODE_OPTIONS}, never operator tuning).
  *
- * The offline placeholder has no `options` block on any channel (the
- * invitation's retain mode seeds only the retain-mode trio,
- * {@link RETAIN_MODE_OPTIONS}, never operator tuning), so these overrides are
- * parsed and silently dropped on the offline paths. They are the
- * `connection.options` half scoped out of
- * {@link OfflineIgnoredServerOverrides} by design: warning for them belongs
- * in a separate, differently-worded diagnostic ("set them under
- * connection.options") rather than folded into the server warning's "set the
- * connection details in that block" remedy.
- *
- * Note `--accept-timeout` is NOT here: it bounds an ONLINE invite's own run and
- * reaches that run's connection alone, never an override bag. This read is of
- * the parsed `peerTimeout` field (`--peer-timeout`) directly, so an offline
- * invite with `--accept-timeout` but no `--peer-timeout` does not warn
- * spuriously.
+ * `--accept-timeout` is not one: it bounds an ONLINE invite's own run and
+ * reaches that run's connection alone, never an override bag.
  */
-export type OfflineIgnoredOptionsOverrides = Pick<
-  CommonBootstrapOptions,
-  | "connectionTimeout"
-  | "peerTimeout"
-  | "inactivityTimeout"
-  | "pollingFrequencyMs"
-  | "maxReconnectAttempts"
-  | "locklessRendezvous"
-  | "peerId"
-  | "timestampInFilename"
-  | "retainFiles"
-  | "ignoreFilesOlderThan"
-  | "connectionPerPoll"
-  | "writeWithoutRenaming"
->;
+export type OfflineIgnoredOptionsOverrides = ConnectionFlagsWhere<{
+  block: "options";
+}>;
 
 /**
- * Warn that the connection-OPTIONS overrides (`--connection-timeout`,
- * `--peer-timeout`, `--inactivity-timeout`, `--polling-frequency`,
- * `--max-reconnect-attempts`, `--lockless-rendezvous`, `--peer-id`,
- * `--timestamp-in-filename`, `--retain-files`, `--ignore-files-older-than`,
- * `--connection-per-poll`, `--write-without-renaming`) have no effect on an
- * OFFLINE invite/accept. Like the server-block overrides those paths go through
- * {@link connectionFromEndpoint}, which applies no connection overrides, but
- * these target `connection.options` -- a block the offline placeholder does not
- * contain on any channel -- so they would otherwise be parsed and silently
- * dropped. The warning names exactly the flags the operator set; it is a no-op
- * when none are set.
- *
- * Kept distinct from {@link warnServerOverridesIgnoredOffline}: that one's remedy
- * is "set the connection details in that block" (host/port/credentials/paths),
- * whereas these land under `connection.options`, so the remedy wording points
- * there instead. Shared between invite and accept so the wording cannot drift.
+ * Warn that the `connection.options` overrides the operator set have no effect
+ * on an OFFLINE invite/accept. Kept distinct from
+ * {@link warnServerOverridesIgnoredOffline} because the remedy differs. Shared
+ * between invite and accept so the wording cannot drift.
  */
 export function warnOptionsOverridesIgnoredOffline(
   options: OfflineIgnoredOptionsOverrides,
   log: { info: (message: string) => void },
 ): void {
-  // Security invariant: push only the flag NAME, never the override value. This
-  // warning reaches the terminal and any --log-file, so interpolating a value
-  // here would leak it. None of these flags is a secret today, but --peer-id is
-  // an operator-supplied free string and the set may grow, so keep the emitted
-  // message static apart from this flag-name list -- the same discipline
-  // warnServerOverridesIgnoredOffline holds for its --server-password/-key.
-  const ignored: string[] = [];
-  if (options.connectionTimeout !== undefined)
-    ignored.push("--connection-timeout");
-  if (options.peerTimeout !== undefined) ignored.push("--peer-timeout");
-  if (options.inactivityTimeout !== undefined)
-    ignored.push("--inactivity-timeout");
-  if (options.pollingFrequencyMs !== undefined)
-    ignored.push("--polling-frequency");
-  if (options.maxReconnectAttempts !== undefined)
-    ignored.push("--max-reconnect-attempts");
-  // The three toggles gate on `=== true`, not presence: yargs sets the negated
-  // form (--no-retain-files etc.) to `false`, and `false` is the default a fresh
-  // placeholder already has, so only the enabling form was an override that
-  // could have done something. This matches warnUnsupportedFileSyncFlags's
-  // `=== true` gate on the same toggles and avoids a warning that names
-  // --retain-files when the operator actually typed --no-retain-files.
-  if (options.locklessRendezvous === true)
-    ignored.push("--lockless-rendezvous");
-  if (options.peerId !== undefined) ignored.push("--peer-id");
-  if (options.timestampInFilename === true)
-    ignored.push("--timestamp-in-filename");
-  if (options.retainFiles === true) ignored.push("--retain-files");
-  if (options.ignoreFilesOlderThan !== undefined)
-    ignored.push("--ignore-files-older-than");
-  if (options.connectionPerPoll === true) ignored.push("--connection-per-poll");
-  if (options.writeWithoutRenaming === true)
-    ignored.push("--write-without-renaming");
-  if (ignored.length === 0) return;
-  log.info(
-    `${ignored.join(", ")} ${ignored.length === 1 ? "has" : "have"} no effect ` +
-      "on an offline invite/accept. Set " +
-      `${ignored.length === 1 ? "it" : "them"} under connection.options in ` +
-      "the written configuration before 'alcove exchange'.",
+  logIgnoredOffline(
+    flagsSet(options, (entry) => entry.block === "options"),
+    "under connection.options in the written configuration",
+    log,
   );
 }

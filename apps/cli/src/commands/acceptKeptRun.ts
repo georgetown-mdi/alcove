@@ -20,6 +20,8 @@ import type { ConsentSurfaceSink, KeptRunWrites } from "../invitationDisplay";
 import { withInvitationRetainMode } from "../onlineBootstrap";
 import {
   connectionOverridesFrom,
+  CONNECTION_FLAG_KEYS,
+  CONNECTION_FLAGS,
   type CommonBootstrapOptions,
 } from "../optionDefinitions";
 import { optionalIdentity } from "../partyIdentity";
@@ -198,38 +200,19 @@ export function displayKeptRunNotices(
     emit(WRITE_WITHOUT_RENAMING_NOTICE);
 }
 
-/** The connection flags set on `options`, as typed. */
+/** The connection flags set on `options`, as typed, the server port first. */
 export function connectionFlagsSet(options: CommonBootstrapOptions): string[] {
-  const toggle = (value: boolean | undefined, flag: string): string[] =>
-    value === undefined ? [] : [value ? `--${flag}` : `--no-${flag}`];
-  const valued = (value: unknown, flag: string): string[] =>
-    value === undefined ? [] : [`--${flag}`];
-  return [
-    ...valued(options.serverPort, "server-port"),
-    ...valued(options.serverUsername, "server-username"),
-    ...valued(options.serverPassword, "server-password"),
-    ...valued(options.serverPrivateKey, "server-private-key"),
-    ...valued(
-      options.serverPrivateKeyPassphrase,
-      "server-private-key-passphrase",
-    ),
-    ...toggle(options.serverKeyboardInteractive, "server-keyboard-interactive"),
-    ...valued(options.serverHostKeyFingerprint, "server-host-key-fingerprint"),
-    ...valued(options.serverProvision, "server-provision"),
-    ...valued(options.outboundPath, "outbound-path"),
-    ...valued(options.connectionTimeout, "connection-timeout"),
-    ...valued(options.peerTimeout, "peer-timeout"),
-    ...valued(options.inactivityTimeout, "inactivity-timeout"),
-    ...valued(options.pollingFrequencyMs, "polling-frequency"),
-    ...valued(options.maxReconnectAttempts, "max-reconnect-attempts"),
-    ...toggle(options.locklessRendezvous, "lockless-rendezvous"),
-    ...valued(options.peerId, "peer-id"),
-    ...toggle(options.timestampInFilename, "timestamp-in-filename"),
-    ...toggle(options.retainFiles, "retain-files"),
-    ...valued(options.ignoreFilesOlderThan, "ignore-files-older-than"),
-    ...toggle(options.connectionPerPoll, "connection-per-poll"),
-    ...toggle(options.writeWithoutRenaming, "write-without-renaming"),
+  const portFirst = [
+    "serverPort" as const,
+    ...CONNECTION_FLAG_KEYS.filter((key) => key !== "serverPort"),
   ];
+  return portFirst.flatMap((key) => {
+    const value = options[key];
+    if (value === undefined) return [];
+    const { flag } = CONNECTION_FLAGS[key];
+    // Only a toggle's value can be `false`.
+    return [value === false ? flag.replace("--", "--no-") : flag];
+  });
 }
 
 /** The exchange-only flags set, as typed. */
