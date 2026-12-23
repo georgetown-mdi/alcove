@@ -13,7 +13,7 @@ import { readWorkflows, parseWorkflow } from "./lib/workflows.mjs";
 // login step ahead of the first one, gated on the token being set, and no job
 // logs in without reaching it.
 //
-// A step reaches the Hub when it sets up QEMU or a buildx builder, builds with
+// A step reaches the Hub when it sets up a buildx builder, builds with
 // build-push-action, or runs `docker run`, `pull`, `build`, `buildx build` or
 // `create` in its own text. A pull made from inside a script the step starts
 // is invisible to that reading, so such a step is named in HUB_THROUGH_SCRIPT;
@@ -21,9 +21,8 @@ import { readWorkflows, parseWorkflow } from "./lib/workflows.mjs";
 // this cannot see: an image a step reaches some other way, and composite
 // actions, none of which pull today.
 //
-// It also holds the emulator and builder images the QEMU and buildx steps pass
-// equal to the pins in .github/builder-images/Dockerfile, which Dependabot
-// moves.
+// It also holds the builder image the buildx steps pass equal to the pin in
+// .github/builder-images/Dockerfile, which Dependabot moves.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -33,7 +32,6 @@ const USERNAME = "${{ secrets.DOCKERHUB_USERNAME }}";
 const PASSWORD = "${{ secrets.DOCKERHUB_TOKEN }}";
 
 const HUB_ACTIONS = [
-  /^docker\/setup-qemu-action@/,
   /^docker\/setup-buildx-action@/,
   /^docker\/build-push-action@/,
 ];
@@ -62,10 +60,14 @@ const NOT_HUB = new Map([
     "image_smoke.yaml published_sftp_relay_image Pull the published SFTP relay image",
     "ghcr.io",
   ],
+  [
+    "release.yaml scan Assert the FIPS variant image engages the FIPS provider",
+    "ghcr.io",
+  ],
 ]);
 
-// The emulator and builder images the setup steps pass, pinned by stage name
-// in a Dockerfile Dependabot reads, since it reads no action input.
+// The builder image the setup steps pass, pinned by stage name in a Dockerfile
+// Dependabot reads, since it reads no action input.
 const BUILDER_IMAGES_DOCKERFILE = ".github/builder-images/Dockerfile";
 const MOVE_WITH_BUILDER_IMAGES = `set every such step's input to the digest ${BUILDER_IMAGES_DOCKERFILE} pins`;
 const builderImagePins = new Map(
@@ -146,23 +148,6 @@ describe("Docker Hub logins in the workflows", () => {
     expect(stray).toEqual([]);
   });
 
-  it("pins every QEMU emulator image to the digest its Dockerfile pins", () => {
-    const images = jobs.flatMap(({ job }) =>
-      job.steps
-        .filter((step) => /^docker\/setup-qemu-action@/.test(step.uses ?? ""))
-        .map((step) => step.with?.image),
-    );
-    expect(images.length).toBeGreaterThan(0);
-    const pinned = builderImagePins.get("binfmt");
-    expect(pinned).toMatch(
-      /^docker\.io\/tonistiigi\/binfmt:qemu-v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/,
-    );
-    const expected = pinned.replace(/:[^@]+@/, "@");
-    for (const image of images) {
-      expect(image, MOVE_WITH_BUILDER_IMAGES).toBe(expected);
-    }
-  });
-
   it("pins every BuildKit builder image to the digest its Dockerfile pins", () => {
     const options = jobs.flatMap(({ job }) =>
       job.steps
@@ -180,7 +165,7 @@ describe("Docker Hub logins in the workflows", () => {
     }
   });
 
-  it("is the only content of the builder images' Dockerfile", () => {
-    expect([...builderImagePins.keys()]).toEqual(["buildkit", "binfmt"]);
+  it("finds that pin alone in the builder images' Dockerfile", () => {
+    expect([...builderImagePins.keys()]).toEqual(["buildkit"]);
   });
 });

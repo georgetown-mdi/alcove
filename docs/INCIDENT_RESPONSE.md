@@ -86,7 +86,7 @@ The release mechanics are [RELEASES.md#hotfix-releases](RELEASES.md#hotfix-relea
 - Until the advisory publishes, the pull request body and the commit message describe the fix, not the attack.
 - The CHANGELOG entry goes in a `### Security` subsection ([RELEASES.md#3-update-changelogmd](RELEASES.md#3-update-changelogmd)). It names the impact and the fixed version, and it can be written at publication time rather than in the private fork.
 - If a supported previous major is affected, apply the fix there too, by its own hotfix, before publishing anything ([RELEASES.md#hotfix-releases](RELEASES.md#hotfix-releases)).
-- A security release skips none of the ordinary gates: the [image vulnerability scan](RELEASES.md#image-vulnerability-scan) still gates the push, and the release still produces a signed image, a provenance attestation, and an SBOM.
+- A security release skips none of the ordinary gates: the [image vulnerability scan](RELEASES.md#image-vulnerability-scan) still has to pass before any image is signed or tagged, and the release still produces a signed image, a provenance attestation, and an SBOM.
 
 ## 5. Draft the advisory and request a CVE
 

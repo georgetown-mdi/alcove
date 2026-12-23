@@ -63,13 +63,24 @@ const TAG_FILTERS = [
 ];
 const REF_PATTERN = "v[0-9]+\\.[0-9]+\\.[0-9]+(-(beta|rc)\\.[0-9]+)?";
 
+/** A build step pushing by digest for `true`, or else with `push:` as given. */
 const buildStep = (id, push) =>
   [
     `      - name: Build ${id}`,
     `        id: ${id}`,
     "        uses: docker/build-push-action@v7",
     "        with:",
-    `          push: ${push}`,
+    push === true
+      ? "          outputs: type=image,name=ghcr.io/georgetown-mdi/alcove,push-by-digest=true,push=true"
+      : `          push: ${push}`,
+  ].join("\n");
+
+const tagStep = (id) =>
+  [
+    `      - name: Tag ${id}`,
+    "        run: |",
+    "          docker buildx imagetools create --tag ghcr.io/georgetown-mdi/alcove:1.2.3 \\",
+    `            ghcr.io/georgetown-mdi/alcove@\${{ steps.${id}.outputs.digest }}`,
   ].join("\n");
 
 const signStep = (id) =>
@@ -114,7 +125,7 @@ const attestStep = (id) =>
     `          subject-digest: \${{ steps.${id}.outputs.digest }}`,
   ].join("\n");
 
-const workflow = ({ tags = TAG_FILTERS, steps }) =>
+const workflow = ({ tags = TAG_FILTERS, steps, jobOutputs = {} }) =>
   [
     "name: Release",
     "on:",
@@ -123,21 +134,24 @@ const workflow = ({ tags = TAG_FILTERS, steps }) =>
     ...tags.map((tag) => `      - "${tag}"`),
     "jobs:",
     "  publish:",
+    `    outputs: ${JSON.stringify(jobOutputs)}`,
     "    steps:",
     ...steps,
     "",
   ].join("\n");
 
-/** The publish sequence as release.yaml holds it: each image a unit. */
+/** The publish sequence as release.yaml holds it: every tag last. */
 const orderedSteps = [
   buildStep("build", true),
+  buildStep("build_fips", true),
   signStep("build"),
   verifyStep("build"),
   attestStep("build"),
-  buildStep("build_fips", true),
   signStep("build_fips"),
   verifyStep("build_fips"),
   attestStep("build_fips"),
+  tagStep("build"),
+  tagStep("build_fips"),
 ];
 
 const doc = ({
@@ -693,12 +707,13 @@ describe("the attestation command the document publishes", () => {
 });
 
 describe("the publish sequence", () => {
-  const sequence = (steps, tags = TAG_FILTERS) =>
+  const sequence = (steps, jobOutputs) =>
     publishSequenceViolations(
-      workflow({ tags, steps }),
+      workflow({ steps, jobOutputs }),
       "fixture.yaml",
       PUBLISHED,
     );
+  const signed = (id) => [signStep(id), verifyStep(id), attestStep(id)];
 
   it("passes the committed release workflow", () => {
     expect(
@@ -710,53 +725,64 @@ describe("the publish sequence", () => {
     ).toEqual([]);
   });
 
-  it("passes each image signed, verified and attested before the next build", () => {
+  it("passes images signed, verified and attested before either is tagged", () => {
     expect(sequence(orderedSteps)).toEqual([]);
   });
 
-  it("fails a later image build inserted before an earlier push is signed", () => {
-    // The variant's push between the default push and its signing leaves
-    // `latest` published and unsigned for as long as the variant build runs,
-    // and permanently if that build fails.
+  it("fails an image tagged before it is signed, verified and attested", () => {
     const violations = sequence([
       buildStep("build", true),
-      buildStep("build_fips", true),
-      signStep("build"),
-      verifyStep("build"),
-      attestStep("build"),
-      signStep("build_fips"),
-      verifyStep("build_fips"),
-      attestStep("build_fips"),
+      tagStep("build"),
+      ...signed("build"),
     ]);
     expect(violations).toHaveLength(3);
     for (const violation of violations) {
       expect(violation).toContain("steps.build.outputs.digest");
-      expect(violation).toContain("Build build_fips");
+      expect(violation).toContain('before "Tag build"');
     }
   });
 
-  it("fails a scanning build inserted between a push and its signing", () => {
-    // `push: false` is still a later image build: the window it opens over the
-    // published image is the same one.
+  it("fails one image tagged while a later one is still unsigned", () => {
     const violations = sequence([
       buildStep("build", true),
-      buildStep("scan_candidate", false),
-      signStep("build"),
-      verifyStep("build"),
-      attestStep("build"),
+      buildStep("build_fips", true),
+      ...signed("build"),
+      tagStep("build"),
+      ...signed("build_fips"),
+      tagStep("build_fips"),
     ]);
     expect(violations).toHaveLength(3);
+    for (const violation of violations) {
+      expect(violation).toContain("steps.build_fips.outputs.digest");
+      expect(violation).toContain('before "Tag build"');
+    }
   });
 
-  it("fails a pushed image that is never signed, verified or attested", () => {
-    expect(sequence([buildStep("build", true)])).toHaveLength(3);
+  it("fails a tagged image that is never signed, verified or attested", () => {
+    expect(sequence([buildStep("build", true), tagStep("build")])).toHaveLength(
+      3,
+    );
+    const [violation, ...rest] = sequence([
+      buildStep("build", true),
+      signStep("build"),
+      attestStep("build"),
+      tagStep("build"),
+    ]);
+    expect(rest).toEqual([]);
+    expect(violation).toContain("not verified against the published identity");
+  });
+
+  it("fails an unsigned digest the job hands to a later one", () => {
+    const violations = sequence(orderedSteps, {
+      relay_digest: "${{ steps.build_relay.outputs.digest }}",
+    });
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("no pushing step in this job produces");
     expect(
-      sequence([
-        buildStep("build", true),
-        signStep("build"),
-        attestStep("build"),
-      ]),
-    ).toHaveLength(1);
+      sequence([buildStep("build_relay", true), ...orderedSteps], {
+        relay_digest: "${{ steps.build_relay.outputs.digest }}",
+      }),
+    ).toHaveLength(3);
   });
 
   it("fails a verification placed before the signature it checks", () => {
@@ -765,75 +791,383 @@ describe("the publish sequence", () => {
       verifyStep("build"),
       signStep("build"),
       attestStep("build"),
+      tagStep("build"),
     ]);
-    expect(violation).toContain("before");
+    expect(violation).toContain("signature that does not exist yet");
   });
 
   it("fails a pushing build having no id", () => {
-    const [violation] = sequence([
+    const violations = sequence([
       buildStep("build", true).replace("        id: build\n", ""),
     ]);
-    expect(violation).toContain("`id:`");
+    expect(violations.join("\n")).toContain("`id:`");
   });
 
   it("fails a signing step naming no pushed image", () => {
-    const [violation] = sequence([
-      ...orderedSteps,
-      signStep("build_absent").replace(
-        "steps.build_absent.outputs.digest",
-        "steps.nothing.outputs.digest",
-      ),
-    ]);
+    const [violation] = sequence([...orderedSteps, signStep("nothing")]);
     expect(violation).toContain("nothing");
   });
 
-  it("fails a push value it cannot read as pushed or held", () => {
-    const violations = sequence([
-      buildStep("build", "${{ inputs.publish }}"),
-      signStep("build"),
-      verifyStep("build"),
-      attestStep("build"),
+  it("fails a tagging step naming no step digest, or one nothing pushed", () => {
+    const unread = sequence([
+      ...orderedSteps,
+      tagStep("build").replace("@${{ steps.build.outputs.digest }}", ":1.2.3"),
     ]);
-    expect(violations.join("\n")).toContain("literal true or false");
+    expect(unread).toHaveLength(1);
+    expect(unread[0]).toContain("names no digest a step of this job reports");
+    const absent = sequence([...orderedSteps, tagStep("nothing")]);
+    expect(absent).toHaveLength(1);
+    expect(absent[0]).toContain("no pushing step in this job produces");
   });
 
-  it("fails a workflow in which nothing is pushed at all", () => {
+  describe("over the images a tagging step names", () => {
+    const SIGNED =
+      "ghcr.io/georgetown-mdi/alcove@${{ steps.build.outputs.digest }}";
+    const UNSIGNED =
+      "ghcr.io/georgetown-mdi/alcove@${{ needs.build.outputs.default_amd64 }}";
+    const tagging = (...lines) =>
+      sequence([
+        ...orderedSteps,
+        [
+          "      - name: Tag more",
+          "        env:",
+          `          IMAGE: ${UNSIGNED}`,
+          "        run: |",
+          ...lines.map((line) => `          ${line}`),
+        ].join("\n"),
+      ]);
+    const create = "docker buildx imagetools create";
+    const viaFunction = (...calls) => [
+      "tag_image() {",
+      "  tag_args=()",
+      '  tag_args+=(--tag "$2")',
+      `  ${create} "\${tag_args[@]}" "$1"`,
+      "}",
+      ...calls,
+    ];
+
+    it("passes a signed digest named directly or through a function", () => {
+      expect(tagging(`${create} --tag alcove:1 "${SIGNED}"`)).toEqual([]);
+      expect(tagging(...viaFunction(`tag_image ${SIGNED} alcove:1`))).toEqual(
+        [],
+      );
+    });
+
+    it("fails every other source, a signed digest beside it or not", () => {
+      for (const lines of [
+        [`${create} --tag alcove:1 ${UNSIGNED}`],
+        [`${create} --tag alcove:1 ${SIGNED} ${UNSIGNED}`],
+        [`${create} --tag alcove:1 ${SIGNED}`, `${create} --tag a:2 $IMAGE`],
+        [`${create} --tag alcove:1 ${SIGNED} \\`, '  "${IMAGE}"'],
+        ["docker buildx imagetools \\", `  create --tag alcove:1 ${UNSIGNED}`],
+        [`${create} --tag "\${args[@]}" ${SIGNED}`],
+        [`${create} --tag $IMAGE ${SIGNED}`],
+        [`${create} --file image.json --tag alcove:1 ${SIGNED}`],
+        [`${create} --tag alcove:1 "$1"`, `echo ${SIGNED}`],
+        [`${create} --tag alcove:1`, `echo ${SIGNED}`],
+        viaFunction(`tag_image ${SIGNED} a:1`, `tag_image ${UNSIGNED} a:2`),
+        viaFunction(`tag_image ${SIGNED} a:1`, 'tag_image "${IMAGE}" a:2'),
+        viaFunction(`tag_image ${SIGNED} a:1`, "tag_image"),
+        viaFunction(`tag_image ${SIGNED} a:1`).with(1, 'tag_args=("${IMAGE}")'),
+        viaFunction(`tag_image ${SIGNED} a:1`).with(
+          1,
+          'set -- "${IMAGE}" "$2"',
+        ),
+      ]) {
+        const violations = tagging(...lines);
+        expect(violations, lines.join("\n")).toHaveLength(1);
+        expect(violations[0]).toContain('"Tag more" in job `publish` tags');
+      }
+    });
+  });
+
+  it("fails a push value it cannot read as pushed or held", () => {
+    for (const step of [
+      buildStep("build", "${{ inputs.publish }}"),
+      buildStep("build", true).replace("push=true", "push=${{ inputs.push }}"),
+      buildStep("build", true).replace("type=image", "${{ inputs.output }}"),
+    ]) {
+      const violations = sequence([step, ...signed("build"), tagStep("build")]);
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("literal true or false");
+    }
+  });
+
+  it("fails a build that pushes an image under a name", () => {
+    const byDigest = buildStep("build", true);
+    for (const step of [
+      byDigest.replace(/ {10}outputs: .*/, "          push: true"),
+      byDigest.replace("push-by-digest=true,", ""),
+      byDigest.replace(/outputs: .*/, "outputs: type=registry"),
+      byDigest.replace(
+        / {10}outputs: (.*)/,
+        "          outputs: |\n            type=docker\n            type=registry,name=ghcr.io/georgetown-mdi/alcove",
+      ),
+    ]) {
+      expect(step).not.toBe(byDigest);
+      const violations = sequence([step, ...signed("build"), tagStep("build")]);
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("under a name before anything");
+    }
+    const tagged = sequence([
+      `${byDigest}\n          tags: ghcr.io/georgetown-mdi/alcove:latest`,
+      ...signed("build"),
+      tagStep("build"),
+    ]);
+    expect(tagged).toHaveLength(1);
+    expect(tagged[0]).toContain("`tags:`");
+  });
+
+  it("fails a workflow in which nothing is tagged at all", () => {
     // The rule measuring nothing is itself a failure: a step shape that moved
     // would otherwise leave every assertion vacuously satisfied.
-    const [violation] = sequence([
-      buildStep("build", false),
-      signStep("build"),
-      verifyStep("build"),
-      attestStep("build"),
-    ]);
-    expect(violation).toContain("no step pushes an image");
+    for (const steps of [
+      [buildStep("build", false), ...signed("build"), tagStep("build")],
+      [buildStep("build", true), ...signed("build")],
+    ]) {
+      expect(sequence(steps)[0]).toContain("no step tags an image");
+    }
   });
 
   it("holds the sequence per job rather than across the file", () => {
     // Two jobs each publishing one image is a shape the rule admits; a job's
     // steps run in its own order and nothing interleaves them.
     const source = [
-      "name: Release",
-      "on:",
-      "  push:",
-      "    tags:",
-      `      - "${TAG_FILTER}"`,
-      "jobs:",
-      "  publish:",
-      "    steps:",
-      buildStep("build", true),
-      signStep("build"),
-      verifyStep("build"),
-      attestStep("build"),
+      workflow({
+        steps: [buildStep("build", true), ...signed("build"), tagStep("build")],
+      }).trimEnd(),
       "  publish_variant:",
       "    steps:",
       buildStep("build_fips", true),
-      signStep("build_fips"),
-      verifyStep("build_fips"),
-      attestStep("build_fips"),
+      ...signed("build_fips"),
+      tagStep("build_fips"),
       "",
     ].join("\n");
     expect(publishSequenceViolations(source, "fixture.yaml")).toEqual([]);
+  });
+
+  describe("over a step merging builds into an index", () => {
+    const indexStep = (tag = '--tag "${repository}@${digest}"') =>
+      [
+        "      - name: Merge the builds",
+        "        id: index",
+        "        run: |",
+        '          docker buildx imagetools create --dry-run "${sources[@]}"',
+        `          docker buildx imagetools create ${tag} "\${sources[@]}"`,
+      ].join("\n");
+    const named = (step, output) =>
+      step.replaceAll(
+        "steps.index.outputs.digest",
+        `steps.index.outputs.${output}`,
+      );
+    const image = (output) =>
+      signed("index").map((step) => named(step, output));
+    const tag = (output) => named(tagStep("index"), output);
+
+    it("passes every digest it reports signed before the first tag", () => {
+      expect(
+        sequence([
+          indexStep(),
+          ...image("default_digest"),
+          ...image("fips_digest"),
+          tag("default_digest"),
+          tag("fips_digest"),
+        ]),
+      ).toEqual([]);
+    });
+
+    it("fails one of its digests tagged and never signed", () => {
+      const violations = sequence([
+        indexStep(),
+        ...image("default_digest"),
+        tag("default_digest"),
+        tag("fips_digest"),
+      ]);
+      expect(violations).toHaveLength(3);
+      for (const violation of violations) {
+        expect(violation).toContain("steps.index.outputs.fips_digest");
+      }
+    });
+
+    it("fails an index pushed under a tag, or under a name it cannot read", () => {
+      const rest = [...image("default_digest"), tag("default_digest")];
+      for (const flag of [
+        "--tag ghcr.io/georgetown-mdi/alcove:latest",
+        '--tag "${repository}@${digest}" -t "${repository}"',
+        '--tag "${repository}@${digest}":latest',
+        "--tag=ghcr.io/georgetown-mdi/alcove",
+      ]) {
+        const violations = sequence([indexStep(flag), ...rest]);
+        expect(violations, flag).toHaveLength(1);
+        expect(violations[0]).toContain("under a tag before anything");
+      }
+      const unread = sequence([indexStep('"${tag_args[@]}"'), ...rest]);
+      expect(unread).toHaveLength(1);
+      expect(unread[0]).toContain("no `--tag` this check can read");
+    });
+  });
+
+  describe("in the committed workflow with a fault planted", () => {
+    const TAG_STEP =
+      /^ {6}- name: Tag the signed images\n(?: {8}.*\n|\n)+?(?=\n? {2}#)/m;
+    const violationsOf = (source) => {
+      expect(source).not.toBe(releaseWorkflowSource);
+      return publishSequenceViolations(
+        source,
+        RELEASE_WORKFLOW,
+        publishedCertificatePair(releasesDocSource),
+      );
+    };
+
+    it("fails the tag step moved ahead of the signatures", () => {
+      const [tag] = TAG_STEP.exec(releaseWorkflowSource);
+      const moved = releaseWorkflowSource
+        .replace(tag, "")
+        .replace(/^ {6}- name: Sign the image\n/m, (sign) => `${tag}\n${sign}`);
+      const violations = violationsOf(moved);
+      expect(violations).toHaveLength(9);
+      for (const violation of violations) {
+        expect(violation).toContain('"Tag the signed images"');
+      }
+    });
+
+    const UNSIGNED =
+      "ghcr.io/georgetown-mdi/alcove@${{ needs.build.outputs.default_amd64 }}";
+    const plantedStep = [
+      "      - name: Tag one build",
+      "        run: |",
+      "          docker buildx imagetools create \\",
+      `            --tag ghcr.io/georgetown-mdi/alcove:1.2.3 ${UNSIGNED}`,
+      "",
+    ].join("\n");
+
+    it("fails an unsigned build tagged in the publish job", () => {
+      const [tag] = TAG_STEP.exec(releaseWorkflowSource);
+      for (const [name, planted] of [
+        ["Tag one build", `${tag.trimEnd()}\n\n${plantedStep}`],
+        [
+          "Tag the signed images",
+          `${tag.trimEnd()}\n          tag_image ${UNSIGNED} "\${DEFAULT_TAGS}"\n`,
+        ],
+      ]) {
+        const violations = violationsOf(
+          releaseWorkflowSource.replace(tag, () => planted),
+        );
+        expect(violations).toHaveLength(1);
+        expect(violations[0]).toContain(`"${name}" in job \`publish\``);
+        expect(violations[0]).toContain("needs.build.outputs.default_amd64");
+      }
+    });
+
+    const SIGNED =
+      "ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.default_digest }}";
+    const CREATE = "docker buildx imagetools create";
+
+    it("fails an array of images the script does not start empty", () => {
+      const [tag] = TAG_STEP.exec(releaseWorkflowSource);
+      const expansion = `${CREATE} --tag alcove:1.2.3 ${SIGNED} "\${IMAGE[@]}"`;
+      for (const lines of [[expansion], [expansion, "IMAGE=()"]]) {
+        const step = [
+          "      - name: Tag one build",
+          "        env:",
+          `          IMAGE: ${UNSIGNED}`,
+          "        run: |",
+          ...lines.map((line) => `          ${line}`),
+          "",
+        ].join("\n");
+        const violations = violationsOf(
+          releaseWorkflowSource.replace(
+            tag,
+            () => `${tag.trimEnd()}\n\n${step}`,
+          ),
+        );
+        expect(violations).toHaveLength(1);
+        expect(violations[0]).toContain('"Tag one build" in job `publish`');
+        expect(violations[0]).toContain("${IMAGE[@]}");
+      }
+    });
+
+    it("fails a create another command adds arguments to", () => {
+      const [tag] = TAG_STEP.exec(releaseWorkflowSource);
+      const step = [
+        "      - name: Tag one build",
+        "        run: |",
+        `          echo ${UNSIGNED} | xargs ${CREATE} --tag alcove:1.2.3 ${SIGNED}`,
+        "",
+      ].join("\n");
+      for (const [name, source] of [
+        [
+          "Tag one build",
+          releaseWorkflowSource.replace(
+            tag,
+            () => `${tag.trimEnd()}\n\n${step}`,
+          ),
+        ],
+        [
+          "Merge each image's two builds into one index",
+          releaseWorkflowSource.replace(
+            `${CREATE} --metadata-file`,
+            () => `echo "\${FLAGS}" | xargs ${CREATE} --metadata-file`,
+          ),
+        ],
+      ]) {
+        const violations = violationsOf(source);
+        expect(violations).toHaveLength(1);
+        expect(violations[0]).toContain(`"${name}" in job \`publish\``);
+        expect(violations[0]).toContain("through another command");
+      }
+    });
+
+    it("fails an unsigned build tagged in the scan job", () => {
+      const violations = violationsOf(
+        releaseWorkflowSource.replace(
+          /^ {6}- name: Record the scan in the run summary\n/m,
+          (step) => `${plantedStep}\n${step}`,
+        ),
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain('"Tag one build" in job `scan`');
+      expect(violations[0]).toContain("needs.build.outputs.default_amd64");
+    });
+
+    it("fails a build leg that pushes under a tag", () => {
+      const violations = violationsOf(
+        releaseWorkflowSource.replace("push-by-digest=true,", ""),
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("in job `build`");
+    });
+
+    it("fails an index pushed under a tag", () => {
+      const byDigest = '--tag "${repository}@${digest}"';
+      for (const flags of [
+        '--tag "${repository}:latest"',
+        '--tag "${repository}:1.2.3@${digest}"',
+        "--tag ghcr.io/georgetown-mdi/alcove:1.2.3@${digest}",
+        `${byDigest} -tghcr.io/georgetown-mdi/alcove:1.2.3`,
+        `${byDigest} -t"\${repository}:1.2.3"`,
+        '-t "${repository}@${digest}"',
+      ]) {
+        const violations = violationsOf(
+          releaseWorkflowSource.replace(byDigest, () => flags),
+        );
+        expect(violations, flags).toHaveLength(1);
+        expect(violations[0]).toContain("in job `publish`");
+        expect(violations[0]).toContain("under a tag before anything");
+      }
+    });
+
+    it("fails one image's signature dropped", () => {
+      const violations = violationsOf(
+        releaseWorkflowSource.replace(
+          /cosign sign --yes \\\n +ghcr\.io\/georgetown-mdi\/alcove@\$\{\{ steps\.index\.outputs\.fips_digest \}\}/,
+          "true",
+        ),
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain("steps.index.outputs.fips_digest");
+      expect(violations[0]).toContain("is not signed");
+    });
   });
 });
 
@@ -859,7 +1193,8 @@ describe("the arguments each verify step runs", () => {
     // document, and the stripped step still names the digest that credits it
     // with covering the image.
     const steps = [...orderedSteps];
-    steps[2] = verifyStepWithoutArguments("build");
+    steps[steps.indexOf(verifyStep("build"))] =
+      verifyStepWithoutArguments("build");
     const source = workflow({ steps });
     expect(coupling({ workflowSource: source })).toEqual([]);
 
@@ -885,6 +1220,7 @@ describe("the arguments each verify step runs", () => {
         identity: IDENTITY.replace("alcove", "other-repo"),
       }),
       attestStep("build"),
+      tagStep("build"),
     ]);
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain('"Verify build" in job');
@@ -898,6 +1234,7 @@ describe("the arguments each verify step runs", () => {
       signStep("build"),
       verifyStep("build", { issuer: "https://accounts.google.com" }),
       attestStep("build"),
+      tagStep("build"),
     ]);
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain("accounts.google.com");
@@ -913,6 +1250,7 @@ describe("the arguments each verify step runs", () => {
         identity: IDENTITY.replace("alcove", "other-repo"),
       }),
       attestStep("build"),
+      tagStep("build"),
     ];
     expect(sequence(divergent, {})).toEqual([]);
 
@@ -1368,7 +1706,11 @@ describe("the check over a repository tree", () => {
       tree({
         workflowSource: workflow({
           tags: ["release-[0-9]+.[0-9]+.[0-9]+"],
-          steps: [buildStep("build", true), signStep("build")],
+          steps: [
+            buildStep("build", true),
+            signStep("build"),
+            tagStep("build"),
+          ],
         }),
         docSource: bothDocs(),
       }),

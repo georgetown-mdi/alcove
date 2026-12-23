@@ -176,9 +176,17 @@ describe("the release workflow's version check step", () => {
     repoRoot,
     `${WORKFLOW_DIR}/release.yaml`,
   );
-  const publishJobs = Object.values(releaseDocument.jobs).filter((job) =>
-    (job.steps ?? []).some((step) => (step.with ?? {}).push === true),
+  const { jobs } = releaseDocument;
+  const checkJobs = Object.keys(jobs).filter((name) =>
+    (jobs[name].steps ?? []).some((step) =>
+      (step.run ?? "").includes("npm run check:release-version"),
+    ),
   );
+  const steps = jobs[checkJobs[0]]?.steps ?? [];
+  const upstream = (name) =>
+    [jobs[name].needs ?? []]
+      .flat()
+      .flatMap((need) => [need, ...upstream(need)]);
 
   it("is registered as the command the workflow invokes", () => {
     expect(JSON.parse(readRoot("package.json")).scripts).toHaveProperty(
@@ -187,34 +195,35 @@ describe("the release workflow's version check step", () => {
     );
   });
 
-  it("runs in the job that pushes the image, ahead of every build step", () => {
+  it("passes before any job builds an image the release publishes", () => {
     // Ahead of the build, because a check after it has already published the
-    // image whose kit it was to hold: the buildx step pushes as it builds.
-    expect(publishJobs).toHaveLength(1);
-    const steps = publishJobs[0].steps;
-    const checkIndex = steps.findIndex((step) =>
-      (step.run ?? "").includes("npm run check:release-version"),
+    // image whose kit it was to hold: the build job pushes as it builds.
+    expect(checkJobs).toHaveLength(1);
+    const building = Object.keys(jobs).filter(
+      (name) =>
+        jobs[name].if === "${{ github.event_name == 'push' }}" &&
+        (jobs[name].steps ?? []).some((step) =>
+          (step.uses ?? "").startsWith("docker/build-push-action@"),
+        ),
     );
-    const firstBuildIndex = steps.findIndex((step) =>
-      (step.uses ?? "").startsWith("docker/build-push-action"),
-    );
-    expect(checkIndex).toBeGreaterThanOrEqual(0);
-    expect(firstBuildIndex).toBeGreaterThan(checkIndex);
+    expect(building).toEqual(["build"]);
+    for (const name of building) {
+      expect(upstream(name)).toContain(checkJobs[0]);
+    }
   });
 
   it("hands it the pushed tag", () => {
     // The tag arrives in the environment, which is also what keeps the ref out
     // of the `run:` line's shell.
-    const step = publishJobs[0].steps.find((s) =>
+    const step = steps.find((s) =>
       (s.run ?? "").includes("npm run check:release-version"),
     );
     expect(step.env).toEqual({ ALCOVE_TAG: "${{ github.ref_name }}" });
   });
 
   it("runs under a Node the workflow pins", () => {
-    // The publish job skips the ./.github/actions/setup prologue, so without a
+    // That job skips the ./.github/actions/setup prologue, so without a
     // pinned Node this step would run on whatever the runner image ships.
-    const steps = publishJobs[0].steps;
     const nodeIndex = steps.findIndex((step) =>
       (step.uses ?? "").startsWith("actions/setup-node@"),
     );

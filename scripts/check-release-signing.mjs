@@ -17,8 +17,19 @@
 //      and `_ - / . + [ ]`, with `.` escaped; any other filter character, `*`
 //      and `?` above all, fails, as does a `|` outside a group or a
 //      quantifier other than `?` on a group.
-//   4. Every step that pushes an image is followed by its own cosign sign,
-//      cosign verify and attest steps before any later image build.
+//   4. No image is under a tag before it is signed. A build that pushes does so
+//      by digest and under no tag, and so does the `imagetools create` step
+//      with an `id` that merges builds into an index, whose every tag flag is
+//      `--tag <repository>@<digest>`. A tagging step (an `imagetools create`
+//      step with no `id`) names every image as
+//      `<repository>@${{ steps.<id>.outputs.<name>digest }}`, directly or as
+//      the first argument of the shell function that tags it, and any other
+//      source fails. In both steps `docker buildx imagetools create` starts its
+//      command. Each of those digests, and each the job hands on as an output,
+//      is pushed in that job and has its own cosign sign, cosign verify and
+//      attest steps there, in that order for the first two, ahead of the job's
+//      first tagging step. A job that pushes no image and signs one tags a
+//      copy, held by rule 5 instead.
 //   5. Each of those verify steps passes both `--certificate-` arguments, with
 //      the published values, in its own run text, and so does every verify
 //      step in a job that pushes no image (the Docker Hub copy's). A cosign
@@ -87,7 +98,34 @@ const COSIGN_SIGN = /\bcosign\s+sign(?![-\w])/;
 const COSIGN_VERIFY = /\bcosign\s+verify(?![-\w])/;
 const COSIGN_VERIFY_ATTESTATION = /\bcosign\s+verify-attestation(?![-\w])/;
 
-const DIGEST_REFERENCE = /steps\.([A-Za-z_][\w-]*)\.outputs\.digest/g;
+const IMAGETOOLS_CREATE = /\bimagetools\s+create\b/;
+
+// What may precede `imagetools create` on its line: the rest of the command,
+// at the start of the line or of a `$(...)`.
+const CREATE_START = /(?:^|\$\()\s*docker\s+buildx\s+$/;
+
+// Every tag flag an `imagetools create` step's text holds, with its value.
+const TAG_FLAG =
+  /(?<=^|[\s("'])(?:--tag(?:\s+|=)|-t(?:\s+|=)?)(?:"[^"]*"|'[^']*'|[^\s)])+/g;
+
+// The one tag flag that pushes an index by digest and under no tag.
+const DIGEST_TAG_FLAG =
+  /^--tag(?:\s+|=)("?)[\w./${}-]+@(?:\$\{\w+\}|sha256:[0-9a-f]{64})\1$/;
+
+// `digest`, or a name ending in `_digest`, as a step producing several
+// images' digests names them.
+const DIGEST_REFERENCE =
+  /steps\.([A-Za-z_][\w-]*\.outputs\.(?:[\w-]*[_-])?digest)(?![\w-])/g;
+
+// An image a tagging step names by a step digest, as one shell word.
+const STEP_DIGEST_IMAGE =
+  /^(["']?)[^\s"'$@]+@\$\{\{\s*steps\.([A-Za-z_][\w-]*\.outputs\.(?:[\w-]*[_-])?digest)\s*\}\}\1$/;
+
+const SHELL_WORD = /(?:\$\{\{.*?\}\}|"[^"]*"|'[^']*'|[^\s"'])+|["']/g;
+
+// A `--tag` value the shell passes as one argument, so no image can follow it
+// out of the same expansion.
+const ONE_ARGUMENT = `(?:[^\\s"'$()]+|"(?:(?!\\[@\\]|\\$@|\\$\\{@)[^"])*")`;
 
 // Single-quoted because the pattern contains backslashes and `$`, which a shell
 // would otherwise eat; the workflow and the document both write it that way.
@@ -382,19 +420,113 @@ const digestReferences = (text) => [
   ...new Set([...text.matchAll(DIGEST_REFERENCE)].map((match) => match[1])),
 ];
 
+const producerOf = (reference) => reference.split(".")[0];
+
+const wordsAfter = (script, index) =>
+  script.slice(index).split("\n", 1)[0].match(SHELL_WORD) ?? [];
+
 /**
- * A step's part in the publish sequence, the step digests it names, and -- for
- * a verify step -- the certificate arguments its own command holds.
+ * Whether a word of the command at `index` expands an array the script starts
+ * empty on an earlier line and only ever adds `--tag` pairs to.
+ */
+function expandsTagsAlone(script, index, word) {
+  const array = /^"\$\{(\w+)\[@\]\}"$/.exec(word)?.[1];
+  if (array === undefined) return false;
+  const emptied = new RegExp(`^[ \\t]*${array}=\\(\\)$`, "m");
+  if (!emptied.test(script.slice(0, index))) return false;
+  const others = script
+    .replaceAll(word, "")
+    .replace(
+      new RegExp(`\\b${array}(?:=\\(\\)|\\+=\\(--tag ${ONE_ARGUMENT}\\))`, "g"),
+      "",
+    );
+  return !new RegExp(`\\b${array}\\b`).test(others);
+}
+
+/**
+ * The first argument of every call to the shell function around `index`, which
+ * is what `$1` is there, or undefined when `$1` cannot be read that way.
+ */
+function firstArguments(script, index) {
+  const opening = [
+    ...script.slice(0, index).matchAll(/^[ \t]*([\w-]+)\(\) \{$/gm),
+  ].at(-1);
+  if (opening === undefined) return undefined;
+  const body = script.slice(opening.index, index);
+  if (/^[ \t]*\}|\b(?:shift|set)\b/m.test(body)) return undefined;
+  const calls = new RegExp(`(?<![\\w-])${opening[1]}(?![\\w-]|\\(\\))`, "g");
+  return [...script.matchAll(calls)].map(
+    (call) => wordsAfter(script, call.index + call[0].length)[0] ?? "",
+  );
+}
+
+/**
+ * The images every `imagetools create` of a tagging step reads: `ids`, the step
+ * digests they are named by, and `unread`, each source named any other way.
+ */
+function taggedImages(script) {
+  const sources = [];
+  for (const create of script.matchAll(new RegExp(IMAGETOOLS_CREATE, "g"))) {
+    const words = wordsAfter(script, create.index + create[0].length);
+    for (let at = 0; at < words.length; at += 1) {
+      const word = words[at];
+      if (
+        word === "--tag" &&
+        new RegExp(`^${ONE_ARGUMENT}$`).test(words[at + 1] ?? "")
+      ) {
+        at += 1;
+      } else if (/^"\$(?:1|\{1\})"$/.test(word)) {
+        sources.push(...(firstArguments(script, create.index) ?? [word]));
+      } else if (!expandsTagsAlone(script, create.index, word)) {
+        sources.push(word);
+      }
+    }
+  }
+  const digestOf = (source) => STEP_DIGEST_IMAGE.exec(source)?.[2];
+  return {
+    ids: [...new Set(sources.map(digestOf))].filter((id) => id !== undefined),
+    unread: sources.filter((source) => digestOf(source) === undefined),
+  };
+}
+
+/** Whether every `imagetools create` in a script starts its command. */
+const createsStartCommands = (script) =>
+  [...script.matchAll(new RegExp(IMAGETOOLS_CREATE, "g"))].every((create) =>
+    CREATE_START.test(script.slice(0, create.index).split("\n").at(-1)),
+  );
+
+/**
+ * A step's part in the publish sequence, the step digests it names, each as
+ * `<step id>.outputs.<name>`, and -- for a verify step -- the certificate
+ * arguments its own command holds. A build and an index step have the `id`
+ * their digests are named by; a tagging step has the images it names otherwise.
  */
 export function classifyStep(step) {
   const uses = typeof step?.uses === "string" ? step.uses : "";
   const run = typeof step?.run === "string" ? step.run : "";
+  const id = typeof step?.id === "string" ? step.id : undefined;
   if (uses.startsWith(BUILD_ACTION)) {
     return {
       role: "build",
-      ids: typeof step?.id === "string" ? [step.id] : [],
+      ids: [],
+      id,
       push: step?.with?.push,
+      outputs: step?.with?.outputs,
+      tags: step?.with?.tags,
     };
+  }
+  const script = run.replace(/\\\n/g, " ");
+  if (IMAGETOOLS_CREATE.test(script)) {
+    const startsCommands = createsStartCommands(script);
+    return id === undefined
+      ? { role: "tag", startsCommands, ...taggedImages(script) }
+      : {
+          role: "index",
+          startsCommands,
+          ids: [],
+          id,
+          tagFlags: script.match(TAG_FLAG) ?? [],
+        };
   }
   if (uses.startsWith(ATTEST_ACTION)) {
     // A file attestation, the hosted app's manifest, attests no image.
@@ -432,12 +564,39 @@ export function classifyStep(step) {
   return { role: null, ids: [] };
 }
 
-function pushState(value) {
-  if (value === true || value === "true") return "pushed";
-  if (value === false || value === "false" || value === undefined) {
-    return "held";
+/**
+ * Whether a build step publishes: "held", "digest" for a push by digest,
+ * "named" for a push under a name, or "unknown" when an expression decides it.
+ */
+function pushState({ push, outputs }) {
+  if (push === true || push === "true") return "named";
+  if (push !== undefined && push !== false && push !== "false") {
+    return "unknown";
   }
-  return "unknown";
+  const states = String(outputs ?? "")
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => {
+      const attributes = new Map(
+        line.split(",").map((part) => {
+          const [key, ...value] = part.split("=");
+          return [key.trim(), value.join("=").trim()];
+        }),
+      );
+      const deciding = ["type", "push", "push-by-digest"].map(
+        (key) => attributes.get(key) ?? "",
+      );
+      if ([...attributes.keys(), ...deciding].some((part) => /\$/.test(part))) {
+        return "unknown";
+      }
+      const [type, pushes, byDigest] = deciding;
+      if (type !== "registry" && pushes !== "true") return "held";
+      return byDigest === "true" ? "digest" : "named";
+    });
+  return (
+    ["unknown", "named", "digest"].find((state) => states.includes(state)) ??
+    "held"
+  );
 }
 
 /**
@@ -471,7 +630,7 @@ function verifyArgumentViolations({ step, where, file, published }) {
   const covers =
     step.ids.length === 0
       ? "a copied image"
-      : list(step.ids.map((id) => `steps.${id}.outputs.digest`));
+      : list(step.ids.map((id) => `steps.${id}`));
   const violations = [];
   for (const { flag, key, of: pin } of CERTIFICATE_ARGUMENTS) {
     const values = step.flags[key];
@@ -493,20 +652,61 @@ function verifyArgumentViolations({ step, where, file, published }) {
   return violations;
 }
 
+/** Every way one build or index step pushes an image other than by digest alone. */
+function pushViolations(step, where, file) {
+  const violations = [];
+  if (step.role === "index") {
+    const named = step.tagFlags.filter((flag) => !DIGEST_TAG_FLAG.test(flag));
+    if (step.tagFlags.length === 0) {
+      violations.push(
+        `${file}: ${where} creates an index with no \`--tag\` this check can read, so what it names cannot be told. Pass \`--tag <repository>@<digest>\`, which pushes the index by digest.`,
+      );
+    }
+    if (named.length > 0) {
+      violations.push(
+        `${file}: ${where} creates an index with ${list(named)}, which can put it under a tag before anything has signed it. In a step with an \`id:\`, write every tag flag as \`--tag <repository>@<digest>\`, with no tag in the repository; name the image in a later step with no \`id:\`, once it is signed, verified and attested.`,
+      );
+    }
+    return violations;
+  }
+  const state = pushState(step);
+  if (state === "unknown") {
+    violations.push(
+      `${file}: ${where} sets \`push: ${step.push}\` and \`outputs: ${step.outputs}\`, which this check cannot read as pushed or held. Write a literal true or false, so whether the step publishes an image stays clear here.`,
+    );
+  }
+  if (state === "named") {
+    violations.push(
+      `${file}: ${where} pushes an image under a name before anything can have signed it. Push it by digest, with \`push-by-digest=true\` in \`outputs:\` and no \`push: true\`, and name it once it is signed, verified and attested.`,
+    );
+  }
+  if (state === "digest" && step.tags !== undefined) {
+    violations.push(
+      `${file}: ${where} pushes by digest and also sets \`tags:\`, so whether it names the image is not clear here. Remove \`tags:\`; the step that runs after the signatures names it.`,
+    );
+  }
+  if (state !== "held" && step.id === undefined) {
+    violations.push(
+      `${file}: ${where} pushes an image but carries no \`id:\`, so no signing, verification or attestation step can name the digest it published.`,
+    );
+  }
+  return violations;
+}
+
 /**
- * Every way a workflow's publish sequence lets a pushed image exist unsigned,
- * unverified or unattested while another build runs, or verified by a command
- * other than the published one. Empty means each pushed image is signed,
- * verified against the published `--certificate-` pair, and attested before any
- * later build starts. `published` is that pair, from
- * `publishedCertificatePair`; a value it leaves absent is one the document does
- * not publish, so a step is held only to holding the argument at all.
+ * Every way a workflow's publish sequence lets an image be under a tag, or
+ * handed to a later job, while unsigned, unverified or unattested, or verified
+ * by a command other than the published one. Empty means each published digest
+ * is pushed by digest, signed, verified against the published `--certificate-`
+ * pair, and attested before its job tags any image. `published` is that pair,
+ * from `publishedCertificatePair`; a value it leaves absent is one the document
+ * does not publish, so a step is held only to holding the argument at all.
  */
 export function publishSequenceViolations(source, file, published = {}) {
   const document = parseWorkflow(file, source);
   const jobs = document?.jobs;
   const violations = [];
-  let pushed = 0;
+  let tagged = 0;
 
   for (const [jobId, job] of Object.entries(jobs ?? {})) {
     const steps = Array.isArray(job?.steps) ? job.steps : [];
@@ -515,50 +715,73 @@ export function publishSequenceViolations(source, file, published = {}) {
       name: stepName(step),
       ...classifyStep(step),
     }));
-    const builds = classified.filter((step) => step.role === "build");
     const where = (step) => `${step.name} in job \`${jobId}\``;
-    const pushedIds = new Set();
-    let jobPushes = false;
+    const pushes = classified.filter(
+      (step) =>
+        step.role === "index" ||
+        (step.role === "build" && pushState(step) !== "held"),
+    );
+    for (const step of pushes) {
+      violations.push(...pushViolations(step, where(step), file));
+    }
+    const jobPushes = pushes.length > 0;
+    const pushedAt = new Map(
+      pushes
+        .filter(({ id }) => id !== undefined)
+        .map(({ id, index }) => [id, index]),
+    );
 
-    for (const build of builds) {
-      const state = pushState(build.push);
-      if (state === "unknown") {
+    // A job that pushes nothing and signs an image tags a copy of one another
+    // job signed, as the Docker Hub copy does.
+    const tagsCopies =
+      !jobPushes && classified.some((step) => step.role === "sign");
+    const tagSteps = tagsCopies
+      ? []
+      : classified.filter((step) => step.role === "tag");
+    for (const step of tagSteps) {
+      if (step.ids.length > 0 && step.unread.length === 0) continue;
+      violations.push(
+        `${file}: ${where(step)} tags ${step.unread.length === 0 ? "no image this check can read" : `${list(step.unread)}, which names no digest a step of this job reports`}, so whether that image is signed cannot be read from this file. Name each image as \`<repository>@\${{ steps.<id>.outputs.<name>digest }}\`, by a digest this job has signed, verified and attested.`,
+      );
+    }
+    for (const step of [...pushes, ...tagSteps]) {
+      if (step.startsCommands !== false) continue;
+      violations.push(
+        `${file}: ${where(step)} runs \`imagetools create\` through another command, which can add an image or a tag this check cannot see, as \`xargs\` does. Start the command, or the \`$(...)\` around it, with \`docker buildx imagetools create\`.`,
+      );
+    }
+    const handedOn = jobPushes
+      ? digestReferences(Object.values(job?.outputs ?? {}).join("\n"))
+      : [];
+    const taggedIds = new Set(tagSteps.flatMap((step) => step.ids));
+    tagged += taggedIds.size;
+
+    const [firstTag] = tagSteps;
+    const limit = firstTag === undefined ? steps.length : firstTag.index;
+    const before =
+      firstTag === undefined
+        ? "the job ends"
+        : `${firstTag.name} tags the job's images`;
+    for (const id of new Set([...taggedIds, ...handedOn])) {
+      const push = pushedAt.get(producerOf(id));
+      if (push === undefined) {
         violations.push(
-          `${file}: ${where(build)} sets \`push: ${build.push}\`, which this check cannot read as pushed or held. Write a literal true or false, so whether the step publishes an image stays clear here.`,
+          `${file}: job \`${jobId}\` publishes \`steps.${id}\`, which no pushing step in this job produces, so what it names cannot be read from this file.`,
         );
         continue;
       }
-      if (state === "held") continue;
-      pushed += 1;
-      jobPushes = true;
-
-      const [id] = build.ids;
-      if (id === undefined) {
-        violations.push(
-          `${file}: ${where(build)} pushes an image but carries no \`id:\`, so no signing, verification or attestation step can name the digest it published.`,
-        );
-        continue;
-      }
-      pushedIds.add(id);
-
-      const nextBuild = builds.find((step) => step.index > build.index);
-      const limit = nextBuild === undefined ? steps.length : nextBuild.index;
-      const before =
-        nextBuild === undefined
-          ? "the job ends"
-          : `${nextBuild.name} starts the next image build`;
       const found = {};
       for (const role of SIGNING_ROLES) {
         found[role] = classified.find(
           (step) =>
             step.role === role &&
-            step.index > build.index &&
+            step.index > push &&
             step.index < limit &&
             step.ids.includes(id),
         );
         if (found[role] === undefined) {
           violations.push(
-            `${file}: the image ${where(build)} pushes is not ${ROLE_WORDS[role]} -- by a step naming \`steps.${id}.outputs.digest\` -- before ${before}. Each pushed image is signed, verified and attested as a unit immediately after its own push, so the window in which a published image is unsigned is its own signing step and never another artifact's build.`,
+            `${file}: the image \`steps.${id}\` names in job \`${jobId}\` is not ${ROLE_WORDS[role]} -- by a step naming that digest -- before ${before}. Every image is signed, verified and attested by digest before any is under a tag, so no name a partner pulls resolves to an unsigned image.`,
           );
         }
       }
@@ -568,7 +791,7 @@ export function publishSequenceViolations(source, file, published = {}) {
         found.verify.index < found.sign.index
       ) {
         violations.push(
-          `${file}: ${where(found.verify)} verifies \`steps.${id}.outputs.digest\` before ${where(found.sign)} signs it, so it checks a signature that does not exist yet.`,
+          `${file}: ${where(found.verify)} verifies \`steps.${id}\` before ${where(found.sign)} signs it, so it checks a signature that does not exist yet.`,
         );
       }
     }
@@ -601,9 +824,9 @@ export function publishSequenceViolations(source, file, published = {}) {
         );
         continue;
       }
-      if (!step.ids.some((id) => pushedIds.has(id))) {
+      if (!step.ids.some((id) => pushedAt.has(producerOf(id)))) {
         violations.push(
-          `${file}: ${where(step)} names ${step.ids.length === 0 ? "no step digest at all" : `${list(step.ids.map((id) => `steps.${id}.outputs.digest`))}, which no pushing build in this job produces`}, so what it covers cannot be read from this file.`,
+          `${file}: ${where(step)} names ${step.ids.length === 0 ? "no step digest at all" : `${list(step.ids.map((id) => `steps.${id}`))}, which no pushing step in this job produces`}, so what it covers cannot be read from this file.`,
         );
         continue;
       }
@@ -619,11 +842,11 @@ export function publishSequenceViolations(source, file, published = {}) {
     }
   }
 
-  if (pushed === 0) {
+  if (tagged === 0) {
     // First, because every other violation collected above is downstream of it:
     // with nothing published, the sequence rule is measuring nothing.
     violations.unshift(
-      `${file}: no step pushes an image, so nothing here is signed, verified or attested. Either the release no longer publishes one, or the step shapes this check reads (\`${BUILD_ACTION}\` with \`push: true\`) have moved and the rule is measuring nothing.`,
+      `${file}: no step tags an image its job pushed by digest, so nothing here is held to being signed, verified and attested first. Either the release no longer publishes one, or the step shapes this check reads (\`imagetools create\` naming a \`steps.<id>.outputs.<name>digest\`) have moved and the rule is measuring nothing.`,
     );
   }
   return violations;
@@ -1023,6 +1246,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `Release signing check passed: ${workflowPath} verifies each image it publishes against \`${identity}\`, the identity ${RELEASES_DOC} publishes, and signs, verifies and attests each pushed image before the next build. The attestation command ${RELEASES_DOC} publishes names the same workflow. ${MAIN_DEPLOY_WORKFLOW} signs the manifest of a main deploy only at ${MAIN_DEPLOY_REF}, and verifies it against the identity published for it.`,
+    `Release signing check passed: ${workflowPath} verifies each image it publishes against \`${identity}\`, the identity ${RELEASES_DOC} publishes, and signs, verifies and attests every image before it tags any. The attestation command ${RELEASES_DOC} publishes names the same workflow. ${MAIN_DEPLOY_WORKFLOW} signs the manifest of a main deploy only at ${MAIN_DEPLOY_REF}, and verifies it against the identity published for it.`,
   );
 }

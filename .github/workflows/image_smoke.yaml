@@ -7,8 +7,8 @@ name: Image Smoke
 # its roles run: the headless CLI and the `serve` web console.
 #
 # It builds single-arch (native amd64, no QEMU) and loads each image into the
-# runner's Docker so it can run it -- faster and simpler than the release job's
-# multi-arch build+push, since nothing is published here.
+# runner's Docker so it can run it -- faster and simpler than the release
+# workflow's per-architecture push and merge, since nothing is published here.
 #
 # The SFTP relay's image, which release.yaml also publishes at a version tag,
 # is built and smoked by a job of its own.
@@ -180,8 +180,8 @@ jobs:
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
       # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until all four setup-buildx-action steps, in this workflow and in
-      # release.yaml, pass it.
+      # fails until every setup-buildx-action step, in this workflow and in
+      # release.yaml, passes it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -203,7 +203,7 @@ jobs:
         run: echo "week=$(date -u +%G-W%V)" >>"$GITHUB_OUTPUT"
 
       # Single-arch, load into the runner's Docker so the smoke steps can run
-      # it. No push, no QEMU, no multi-arch -- that is the release job's
+      # it. No push, no multi-arch -- that is the release workflow's
       # concern. The cache is scoped per variant: the two images share no layer,
       # so one scope would have them evicting each other.
       - name: Build image (amd64, load into local Docker)
@@ -1444,8 +1444,8 @@ jobs:
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
       # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until all four setup-buildx-action steps, in this workflow and in
-      # release.yaml, pass it.
+      # fails until every setup-buildx-action step, in this workflow and in
+      # release.yaml, passes it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:

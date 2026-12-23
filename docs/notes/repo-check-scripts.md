@@ -472,8 +472,11 @@ The decision to sign keylessly, and the probe runs behind the issuer and identit
 - The identity's tag pattern is expanded into the alternatives its groups name, and that set must equal the set of tag filters, one filter for a release and one for each prerelease form.
   A filter with no alternative is a release the published command refuses; an alternative with no filter accepts a signature from a ref no release runs from.
   A `|` outside a group fails, since it splits the pattern into halves each anchored at one end only.
-- Every image push is followed by its own sign, verify and attest steps before the next image build, because a second image's push between the first one's push and its signing leaves the first published under `latest` and unsigned for as long as that build runs,
-  and permanently if the build fails.
+- Images are pushed by digest alone, and each published digest is signed, verified and attested before the job's first tagging step, because a tag that comes first leaves `latest` naming an unsigned image until the signature is made,
+  and permanently if the signing fails.
+  A tagging step passes only when it names every image by a digest its own job signed, verified and attested, since nothing else in the file shows that image was signed.
+  Each `imagetools create` there, and in the step that pushes an index, starts its command, since a command such as `xargs` in front of it can add an image or a tag the check does not see.
+  The exception is a job that pushes no image and signs one, which tags a copy.
 - Each verify step carries both certificate arguments in its own run text, because the one-identity comparison reads the whole workflow file at once and the step-order rule credits a step by the digest it names,
   so one step's copy of the certificate arguments would satisfy the comparison for every other step.
   A verify step stripped of the pair, or pointed at another identity, would pass both while running a command no partner runs.
@@ -496,6 +499,12 @@ The decision to sign keylessly, and the probe runs behind the issuer and identit
   over the accepted character class a filter and a regular expression agree character for character, except that `.` is literal in a filter.
   Any other character, `*` and `?` above all, fails rather than being translated on a guess.
   GitHub's matcher runs only on a tag push, so whether the filters start a run for each tag form is outside this check.
+- A tag put on an image other than by `imagetools create` in a step's own `run:` text or by `docker/build-push-action`.
+  `docker push`, `docker buildx build --push`, `crane`, `skopeo`, and a create command inside a script, an action, or a variable are not read.
+- What a job that pushes no image and signs one puts under a tag.
+  The Docker Hub copy tags before it signs, and `scripts/release-dry-run.test.mjs` holds the digests its copy step is given to the ones the publish job signed.
+- What the shell does with an index step's variables.
+  An `imagetools create` step with an `id:` is held to the `--tag` flags written in its text, so a tag that reaches the command another way is not seen.
 - Whether any of it verifies.
   Only a release run signs anything; the self-verify step measures that, and this check keeps that step's two arguments the published ones.
 - The release's hosted web application manifest.

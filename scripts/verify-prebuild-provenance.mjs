@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Build-provenance check for the vendored @openmined/psi.js prebuild tarball:
 // `npm run check:prebuild-provenance`, run by .github/actions/setup ahead of
-// `npm ci` and by release.yaml's publish job ahead of the shipped image build.
+// `npm ci` and by release.yaml's prepare job ahead of the shipped image builds.
 // Each tarball in lib/ needs a marker beside it, `<tarball>.provenance.json`,
 // whose recorded digest is held against the tarball's bytes offline, and whose
 // producer identity must be one `ACCEPTED_IDENTITIES` lists; a missing or

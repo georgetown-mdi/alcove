@@ -123,6 +123,7 @@
     "gate": "contents: read"
   },
   "release.yaml": {
+    "build": "contents: read, packages: write",
     "chart": "contents: read, id-token: write, packages: write",
     "check-security-txt": "contents: read",
     "dockerhub": "attestations: write, id-token: write, packages: read",
@@ -132,8 +133,10 @@
     "hosted-manifest-sign": "attestations: write, contents: read, id-token: write",
     "launchers": "contents: write",
     "pages": "contents: read",
-    "publish": "attestations: write, contents: read, id-token: write, packages: write",
+    "prepare": "contents: read",
+    "publish": "attestations: write, id-token: write, packages: write",
     "release-line": "contents: read",
+    "scan": "contents: read",
     "test": "contents: read",
     "verify-tag": "contents: read",
     "web": "contents: read"

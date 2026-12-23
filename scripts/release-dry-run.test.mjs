@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -32,6 +33,7 @@ const document = workflowDocument(repoRoot, RELEASE_WORKFLOW);
 const TAG_PUSH_ONLY = "${{ github.event_name == 'push' }}";
 const DISPATCH_ONLY = "${{ github.event_name == 'workflow_dispatch' }}";
 const PUBLISHING_JOBS = [
+  "build",
   "publish",
   "launchers",
   "dockerhub",
@@ -39,6 +41,9 @@ const PUBLISHING_JOBS = [
   "hosted-manifest-publish",
   "chart",
 ];
+// The job ahead of the publishing ones that writes nothing. The scan job,
+// which reads what the build job pushed, runs under a condition of its own.
+const GATING_JOBS = ["prepare"];
 const DRY_RUN_JOB = "dry-run";
 const HOSTED_APP_DEPLOY_JOB = "pages";
 const HOSTED_APP_JOBS = [HOSTED_APP_DEPLOY_JOB];
@@ -100,7 +105,42 @@ const dryRun = document.jobs[DRY_RUN_JOB];
 const dryRunSteps = dryRun?.steps ?? [];
 
 const SFTP_RELAY_DOCKERFILE = "packages/sftp-relay/Dockerfile";
+const ALCOVE_REPOSITORY = "ghcr.io/georgetown-mdi/alcove";
 const SFTP_RELAY_REPOSITORY = "ghcr.io/georgetown-mdi/alcove-sftp-relay";
+const IMAGE_FILES = [
+  ["default", "Dockerfile"],
+  ["fips", "Dockerfile.fips"],
+  ["sftp_relay", SFTP_RELAY_DOCKERFILE],
+];
+
+/**
+ * A matrix job's legs as `[image, arch, <property>, runner]`, with each
+ * `include` entry applied to the legs whose image or arch it names.
+ */
+function legsOf(job, property = "file") {
+  expect(document.jobs[job]?.["runs-on"]).toBe("${{ matrix.runner }}");
+  const {
+    image: images,
+    arch: arches,
+    include,
+  } = document.jobs[job].strategy.matrix;
+  return images.flatMap((image) =>
+    arches.map((arch) => {
+      const leg = Object.assign(
+        { image, arch },
+        ...include.filter((entry) =>
+          entry.image === undefined
+            ? entry.arch === arch
+            : entry.image === image,
+        ),
+      );
+      return [leg.image, leg.arch, leg[property], leg.runner];
+    }),
+  );
+}
+
+const digestOf = (text) =>
+  `sha256:${createHash("sha256").update(text).digest("hex")}`;
 
 describe("the release workflow's dry run", () => {
   it("is triggered by a pushed release or prerelease tag and by a manual dispatch alone", () => {
@@ -115,7 +155,7 @@ describe("the release workflow's dry run", () => {
     ]);
   });
 
-  for (const job of PUBLISHING_JOBS) {
+  for (const job of [...GATING_JOBS, ...PUBLISHING_JOBS]) {
     it(`runs the ${job} job on a tag push only`, () => {
       expect(document.jobs[job]?.if).toBe(TAG_PUSH_ONLY);
     });
@@ -190,21 +230,23 @@ describe("the release workflow's dry run", () => {
   });
 
   it("builds with a literal `push: false` in every dry-run build step", () => {
-    const builds = dryRunSteps.filter((step) =>
-      (step.uses ?? "").startsWith("docker/build-push-action@"),
-    );
-    expect(builds.length).toBe(3);
+    const builds = buildSteps(dryRunSteps);
+    expect(builds).toHaveLength(1);
     for (const step of builds) {
       expect(step.with?.push).toBe(false);
     }
   });
 
-  it("builds the SFTP relay image for both platforms", () => {
-    const relayBuilds = buildSteps(dryRunSteps).filter(
-      (step) => step.with?.file === SFTP_RELAY_DOCKERFILE,
+  it("builds every image the release builds, for each platform on its own architecture", () => {
+    expect(legsOf(DRY_RUN_JOB)).toEqual(
+      IMAGE_FILES.flatMap(([image, file]) => [
+        [image, "amd64", file, "ubuntu-26.04"],
+        [image, "arm64", file, "ubuntu-26.04-arm"],
+      ]),
     );
-    expect(relayBuilds).toHaveLength(1);
-    expect(relayBuilds[0].with?.platforms).toBe("linux/amd64,linux/arm64");
+    const [build] = buildSteps(dryRunSteps);
+    expect(build.with?.file).toBe("${{ matrix.file }}");
+    expect(build.with?.platforms).toBe("linux/${{ matrix.arch }}");
   });
 
   it("pushes nothing to a registry from a dry-run build", () => {
@@ -229,6 +271,429 @@ describe("the release workflow's dry run", () => {
         expect(publishScopes).not.toContain(cacheScope(step.with[input]));
       }
     }
+  });
+});
+
+// Each image is built once per architecture and pushed by digest, then the
+// scan job reads each pushed build, and the publish job merges the two builds,
+// signs the index and only then tags it. check-release-signing.mjs holds that
+// no tag comes before a signature; this holds what the tags wait on, what each
+// leg builds and scans, and what the merge and tag steps do, run under a docker
+// stub. What it cannot see is what buildx, Trivy and ghcr.io do with those
+// commands, which only a real release shows.
+describe("the images built per architecture", () => {
+  const { build, scan, publish } = document.jobs;
+  const stepIn = (job, name) => job.steps.find((step) => step.name === name);
+  const merge = publish.steps.find((step) => step.id === "index");
+  const tag = stepIn(publish, "Tag the signed images");
+  const LEGS = ["default", "fips", "sftp_relay"].flatMap((image) =>
+    ["amd64", "arm64"].map((arch) => ({
+      output: `${image}_${arch}`,
+      variable: `${image}_${arch}`.toUpperCase(),
+      digest: digestOf(`${image} ${arch}`),
+    })),
+  );
+  const legDigests = Object.fromEntries(
+    LEGS.map(({ variable, digest }) => [variable, digest]),
+  );
+
+  // Logs each call's arguments, one call to a line. A dry run prints an index
+  // over its two sources in the shape buildx 0.39.1 prints, edited by the jq
+  // filter ALCOVE_FAULT; a create writes the digest of the index last printed,
+  // or ALCOVE_PUSHED, to its metadata file.
+  const DOCKER_STUB = `docker() {
+    echo "$*" >>"$ALCOVE_DOCKER_LOG"
+    case "$*" in
+      *--dry-run*)
+        jq -n --arg amd64 "\${@: -2:1}" --arg arm64 "\${@: -1}" '
+          def leg($source; $arch): ($source | split("@")[1]) as $image | [
+            {digest: $image, platform: {os: "linux", architecture: $arch}},
+            {digest: "sha256:attests-\\($arch)",
+             platform: {os: "unknown", architecture: "unknown"},
+             annotations: {"vnd.docker.reference.type": "attestation-manifest",
+                           "vnd.docker.reference.digest": $image}}];
+          {schemaVersion: 2, manifests: (leg($amd64; "amd64") + leg($arm64; "arm64"))}
+        ' | jq "$ALCOVE_FAULT" | tee "$RUNNER_TEMP/printed"
+        ;;
+      *--metadata-file*)
+        jq -n --arg digest "\${ALCOVE_PUSHED:-sha256:$(printf '%s' "$(cat "$RUNNER_TEMP/printed")" | sha256sum | cut -d ' ' -f 1)}" \\
+          '{"containerimage.descriptor": {digest: $digest}}' >"$5"
+        ;;
+    esac
+  }
+`;
+
+  /** A step's run under bash with docker stubbed. */
+  function runStep(run, env) {
+    const scratch = mkdtempSync(join(tmpdir(), "release-images-"));
+    const log = join(scratch, "docker");
+    const output = join(scratch, "output");
+    writeFileSync(log, "");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", ["-c", DOCKER_STUB + run], {
+      env: {
+        PATH: process.env.PATH,
+        RUNNER_TEMP: scratch,
+        GITHUB_OUTPUT: output,
+        ALCOVE_DOCKER_LOG: log,
+        ALCOVE_FAULT: ".",
+        ...env,
+      },
+      encoding: "utf8",
+    });
+    const lines = (path) =>
+      readFileSync(path, "utf8").split("\n").filter(Boolean);
+    const outcome = {
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      calls: lines(log),
+      outputs: Object.fromEntries(lines(output).map((line) => line.split("="))),
+    };
+    rmSync(scratch, { recursive: true, force: true });
+    return outcome;
+  }
+
+  it("pushes nothing before every check passes, and merges nothing before every build and scan does", () => {
+    const checks = ["test", "verify-tag", "prepare"];
+    expect(build.needs).toEqual(expect.arrayContaining(checks));
+    expect(publish.needs).toEqual(
+      expect.arrayContaining([...checks, "build", "scan"]),
+    );
+    expect(publish.if).toBe(TAG_PUSH_ONLY);
+    for (const job of [...checks, "build", "scan"]) {
+      expect(document.jobs[job]["continue-on-error"]).toBeUndefined();
+      for (const step of document.jobs[job].steps) {
+        expect(step["continue-on-error"]).toBeUndefined();
+      }
+    }
+  });
+
+  it("builds each image on a runner of its own architecture, with the dry run's files", () => {
+    expect(legsOf("build")).toEqual(
+      IMAGE_FILES.flatMap(([image, file]) => [
+        [image, "amd64", file, "ubuntu-24.04"],
+        [image, "arm64", file, "ubuntu-24.04-arm"],
+      ]),
+    );
+    const [step, ...rest] = buildSteps(build.steps);
+    expect(rest).toEqual([]);
+    expect(step.with).toEqual({
+      context: ".",
+      file: "${{ matrix.file }}",
+      platforms: "linux/${{ matrix.arch }}",
+      labels:
+        "${{ matrix.image != 'sftp_relay' && needs.prepare.outputs.labels || '' }}",
+      outputs:
+        "type=image,name=${{ matrix.repository }},push-by-digest=true,name-canonical=true,push=true",
+    });
+    expect(
+      Object.fromEntries(
+        build.strategy.matrix.include
+          .filter(({ image }) => image !== undefined)
+          .map(({ image, repository }) => [image, repository]),
+      ),
+    ).toEqual({
+      default: ALCOVE_REPOSITORY,
+      fips: ALCOVE_REPOSITORY,
+      sftp_relay: SFTP_RELAY_REPOSITORY,
+    });
+  });
+
+  it("hands every leg's digest to the merge step under the leg's own name", () => {
+    const leg = build.steps.find((step) => step.id === "leg");
+    const { outputs } = runStep(leg.run, {
+      LEG: "fips_arm64",
+      DIGEST: legDigests.FIPS_ARM64,
+    });
+    expect(outputs).toEqual({ fips_arm64: legDigests.FIPS_ARM64 });
+    expect(leg.env).toEqual({
+      LEG: "${{ matrix.image }}_${{ matrix.arch }}",
+      DIGEST: "${{ steps.push.outputs.digest }}",
+    });
+    expect(build.outputs).toEqual(
+      Object.fromEntries(
+        LEGS.map(({ output }) => [
+          output,
+          `\${{ steps.leg.outputs.${output} }}`,
+        ]),
+      ),
+    );
+    expect(merge.env).toEqual(
+      Object.fromEntries(
+        LEGS.map(({ output, variable }) => [
+          variable,
+          `\${{ needs.build.outputs.${output} }}`,
+        ]),
+      ),
+    );
+  });
+
+  describe("the scan of each pushed image", () => {
+    const image = scan.steps.find((step) => step.id === "image");
+    const trivy = scan.steps.filter((step) =>
+      (step.uses ?? "").startsWith("aquasecurity/trivy-action@"),
+    );
+    const probe = scan.steps.find((step) =>
+      (step.run ?? "").includes("image-engagement.mjs"),
+    );
+    const summary = stepIn(scan, "Record the scan in the run summary");
+    const DIGEST = digestOf("fips arm64");
+    const REFERENCE = `${ALCOVE_REPOSITORY}@${DIGEST}`;
+    const LEG = "fips image on arm64";
+
+    it("runs after the build job on a tag push, a failed build leg included, with read access alone", () => {
+      expect([scan.needs].flat()).toContain("build");
+      expect(scan.if).toBe(
+        "${{ !cancelled() && github.event_name == 'push' && (needs.build.result == 'success' || needs.build.result == 'failure') }}",
+      );
+      expect(scan.permissions).toEqual({ contents: "read" });
+      expect(scan.strategy["fail-fast"]).toBe(false);
+    });
+
+    it("has a leg for every image the build job pushes, on a runner of its architecture", () => {
+      expect(legsOf("scan", "repository")).toEqual(
+        legsOf("build", "repository"),
+      );
+      expect(Object.keys(scan.strategy.matrix).sort()).toEqual([
+        "arch",
+        "image",
+        "include",
+      ]);
+    });
+
+    it("builds and publishes nothing", () => {
+      expect(buildSteps(scan.steps)).toEqual([]);
+      for (const step of scan.steps) {
+        expect(publishes(step)).toBeUndefined();
+        expect(step.run ?? "").not.toMatch(/\bdocker\s+(buildx\s+)?build\b/);
+      }
+    });
+
+    it("takes each leg's digest from the build job output the merge step takes", () => {
+      expect(image.env).toEqual({
+        LEG: "${{ matrix.image }} image on ${{ matrix.arch }}",
+        REPOSITORY: "${{ matrix.repository }}",
+        DIGEST:
+          "${{ needs.build.outputs[format('{0}_{1}', matrix.image, matrix.arch)] }}",
+      });
+      expect(
+        legsOf("scan").map(
+          ([name, arch]) => `\${{ needs.build.outputs.${name}_${arch} }}`,
+        ),
+      ).toEqual(Object.values(merge.env));
+      const { status, stderr, outputs } = runStep(image.run, {
+        LEG,
+        REPOSITORY: ALCOVE_REPOSITORY,
+        DIGEST,
+      });
+      expect(stderr).toBe("");
+      expect(status).toBe(0);
+      expect(outputs).toEqual({ reference: REFERENCE });
+    });
+
+    it.each([
+      ["no digest", ""],
+      ["a tag", "latest"],
+      ["a short digest", "sha256:abc"],
+      ["a digest with more after it", `${DIGEST} ${DIGEST}`],
+    ])("fails when the build job reported %s", (_what, digest) => {
+      expect(image.if).toBeUndefined();
+      const { status, stderr, outputs } = runStep(image.run, {
+        LEG,
+        REPOSITORY: ALCOVE_REPOSITORY,
+        DIGEST: digest,
+      });
+      expect(status).toBe(1);
+      expect(stderr).toContain(`gave no digest for the ${LEG}`);
+      expect(outputs).toEqual({});
+    });
+
+    // Trivy 0.70.0, the release the pinned action installs, looked for
+    // linux/amd64 in an arm64 image's index on an arm64 host until it was
+    // given the platform.
+    it("scans that digest, for the leg's own platform, and fails on a finding", () => {
+      expect(trivy).toHaveLength(1);
+      const [step] = trivy;
+      expect(step.if).toBe(
+        "${{ !cancelled() && steps.image.outcome == 'success' }}",
+      );
+      expect(step.env).toEqual({
+        TRIVY_PLATFORM: "linux/${{ matrix.arch }}",
+      });
+      expect(step.with).toMatchObject({
+        "scan-type": "image",
+        "image-ref": "${{ steps.image.outputs.reference }}",
+        "exit-code": "1",
+      });
+      expect(step.with).not.toHaveProperty("input");
+    });
+
+    it("runs the FIPS probe inside the pushed FIPS image, on both architectures", () => {
+      expect(probe.if).toBe(
+        "${{ !cancelled() && matrix.image == 'fips' && steps.image.outcome == 'success' }}",
+      );
+      expect(probe.env).toEqual({
+        IMAGE: "${{ steps.image.outputs.reference }}",
+      });
+      expect(runStep(probe.run, { IMAGE: REFERENCE }).calls).toEqual([
+        `run --rm --entrypoint node ${REFERENCE} /app/fips-probe/image-engagement.mjs`,
+      ]);
+    });
+
+    it("names the image, its architecture and its digest in the run summary, scanned or not", () => {
+      expect(summary.if).toBe("${{ !cancelled() }}");
+      expect(summary.env).toEqual({
+        TITLE: "${{ matrix.title }} (linux/${{ matrix.arch }})",
+        REFERENCE: "${{ steps.image.outputs.reference }}",
+        SCAN_OUTCOME: "${{ steps.vulnerability_scan.outcome }}",
+      });
+      expect(
+        scan.strategy.matrix.include.flatMap(({ title }) => title ?? []),
+      ).toEqual(["Default image", "FIPS variant image", "SFTP relay image"]);
+      const summarize = (env) =>
+        runStep(`GITHUB_STEP_SUMMARY=/dev/null\n${summary.run}`, {
+          TITLE: "FIPS variant image (linux/arm64)",
+          ...env,
+        }).stdout;
+      const scanned = summarize({
+        REFERENCE,
+        SCAN_OUTCOME: "failure",
+      });
+      expect(scanned).toContain("FIPS variant image (linux/arm64)");
+      expect(scanned).toContain(REFERENCE);
+      expect(scanned).toContain("**failure**");
+      const unscanned = summarize({ REFERENCE: "", SCAN_OUTCOME: "skipped" });
+      expect(unscanned).toContain("no digest from the build job");
+      expect(unscanned).toContain("**skipped**");
+    });
+  });
+
+  it("merges each image's two legs into the index it checked, pushed by digest", () => {
+    const { status, stderr, calls, outputs } = runStep(merge.run, legDigests);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(Object.keys(outputs)).toEqual([
+      "default_digest",
+      "fips_digest",
+      "sftp_relay_digest",
+    ]);
+    expect(new Set(Object.values(outputs)).size).toBe(3);
+    const expected = [
+      ["DEFAULT", ALCOVE_REPOSITORY, outputs.default_digest],
+      ["FIPS", ALCOVE_REPOSITORY, outputs.fips_digest],
+      ["SFTP_RELAY", SFTP_RELAY_REPOSITORY, outputs.sftp_relay_digest],
+    ].flatMap(([image, repository, digest]) => {
+      const sources = `${repository}@${legDigests[`${image}_AMD64`]} ${repository}@${legDigests[`${image}_ARM64`]}`;
+      return [
+        `buildx imagetools create --dry-run ${sources}`,
+        expect.stringMatching(
+          new RegExp(
+            `^buildx imagetools create --metadata-file \\S+ --tag ${repository}@${digest} ${sources}$`,
+          ),
+        ),
+      ];
+    });
+    expect(calls).toEqual(expected);
+  });
+
+  it.each([
+    ["no build for an architecture", "del(.manifests[2:])"],
+    ["no provenance attestation for one image", "del(.manifests[3])"],
+    ["no provenance attestation at all", "del(.manifests[1,3])"],
+    [
+      "an attestation of another image",
+      '.manifests[3].annotations["vnd.docker.reference.digest"] = "sha256:other"',
+    ],
+    ["the wrong platform", '.manifests[2].platform.architecture = "arm"'],
+    [
+      "one architecture twice",
+      ".manifests[2].platform = .manifests[0].platform",
+    ],
+    ["a third image", ".manifests += [.manifests[0]]"],
+  ])("refuses an index holding %s, and pushes none", (_what, fault) => {
+    const { status, stderr, calls, outputs } = runStep(merge.run, {
+      ...legDigests,
+      ALCOVE_FAULT: fault,
+    });
+    expect(status).toBe(1);
+    expect(stderr).toContain(
+      "::error::The default image's index does not hold",
+    );
+    expect(calls).toHaveLength(1);
+    expect(outputs).toEqual({});
+  });
+
+  it("refuses a leg that reported no digest, and names the re-run that works", () => {
+    const { status, stderr, calls, outputs } = runStep(merge.run, {
+      ...legDigests,
+      DEFAULT_ARM64: "",
+    });
+    expect(status).toBe(1);
+    expect(stderr).toContain("the default image on arm64");
+    expect(stderr).toContain("Re-run all jobs");
+    expect(calls).toEqual([]);
+    expect(outputs).toEqual({});
+  });
+
+  it("refuses an index pushed under a digest other than the one it checked", () => {
+    const { status, stderr, outputs } = runStep(merge.run, {
+      ...legDigests,
+      ALCOVE_PUSHED: digestOf("another index"),
+    });
+    expect(status).toBe(1);
+    expect(stderr).toContain("not sha256:");
+    expect(outputs).toEqual({});
+  });
+
+  describe("the step that tags them", () => {
+    const DIGESTS = {
+      default_digest: digestOf("default"),
+      fips_digest: digestOf("fips"),
+      sftp_relay_digest: digestOf("relay"),
+    };
+    const run = tag.run.replace(
+      /\$\{\{ steps\.index\.outputs\.(\w+) \}\}/g,
+      (_, name) => DIGESTS[name],
+    );
+    const TAGS = {
+      DEFAULT_TAGS: `${ALCOVE_REPOSITORY}:1.4.3\n${ALCOVE_REPOSITORY}:latest`,
+      FIPS_TAGS: `${ALCOVE_REPOSITORY}:1.4.3-fips`,
+      SFTP_RELAY_TAGS: `${SFTP_RELAY_REPOSITORY}:1.4.3`,
+    };
+
+    it("is the publish job's last, and names each signed digest by its image's own tags", () => {
+      expect(publish.steps.at(-1)).toBe(tag);
+      expect(tag.env).toEqual({
+        DEFAULT_TAGS: "${{ needs.prepare.outputs.tags }}",
+        FIPS_TAGS: "${{ needs.prepare.outputs.fips_tags }}",
+        SFTP_RELAY_TAGS: "${{ needs.prepare.outputs.sftp_relay_tags }}",
+      });
+      expect(document.jobs.prepare.outputs).toEqual({
+        labels: "${{ steps.meta.outputs.labels }}",
+        tags: "${{ steps.meta.outputs.tags }}",
+        fips_tags: "${{ steps.fips_meta.outputs.tags }}",
+        sftp_relay_tags: "${{ steps.sftp_relay_meta.outputs.tags }}",
+      });
+      const { status, stderr, calls } = runStep(run, TAGS);
+      expect(stderr).toBe("");
+      expect(status).toBe(0);
+      expect(calls).toEqual([
+        `buildx imagetools create --tag ${ALCOVE_REPOSITORY}:1.4.3 --tag ${ALCOVE_REPOSITORY}:latest ${ALCOVE_REPOSITORY}@${DIGESTS.default_digest}`,
+        `buildx imagetools create --tag ${ALCOVE_REPOSITORY}:1.4.3-fips ${ALCOVE_REPOSITORY}@${DIGESTS.fips_digest}`,
+        `buildx imagetools create --tag ${SFTP_RELAY_REPOSITORY}:1.4.3 ${SFTP_RELAY_REPOSITORY}@${DIGESTS.sftp_relay_digest}`,
+      ]);
+    });
+
+    it("tags nothing when one image has no tag", () => {
+      const { status, stderr, calls } = runStep(run, {
+        ...TAGS,
+        SFTP_RELAY_TAGS: "",
+      });
+      expect(status).toBe(1);
+      expect(stderr).toContain("Nothing was tagged");
+      expect(calls).toEqual([]);
+    });
   });
 });
 
@@ -374,10 +839,10 @@ describe("the Docker Hub copy's signature", () => {
   });
 });
 
-// The SFTP relay's image is published to a ghcr.io package of its own by the
-// publish job, scanned with the other images before the login, then pushed,
-// signed and verified by its digest under the published identity, and
-// attested, before the job ends, and then copied to Docker Hub with the Alcove
+// The SFTP relay's image is published to a ghcr.io package of its own:
+// built, pushed by digest and scanned with the other images, then signed and
+// verified by its index's digest under the published identity, attested and
+// tagged by the publish job, and copied to Docker Hub with the Alcove
 // images. check-release-signing.mjs holds the ordering rule for every pushed
 // image; this holds that the relay image is one of them, under its own
 // repository name. Whether the package grants this repository
@@ -388,15 +853,11 @@ describe("the SFTP relay image's release", () => {
     readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
   );
   const indexOf = (predicate) => steps.findIndex(predicate);
-  const isRelayBuild = (step) =>
-    (step.uses ?? "").startsWith("docker/build-push-action@") &&
-    step.with?.file === SFTP_RELAY_DOCKERFILE;
-
-  const push = indexOf(
-    (step) => isRelayBuild(step) && step.with?.push === true,
+  const RELAY_DIGEST = "${{ steps.index.outputs.sftp_relay_digest }}";
+  const digestReference = `${SFTP_RELAY_REPOSITORY}@${RELAY_DIGEST}`;
+  const tagStep = indexOf((step) =>
+    (step.run ?? "").includes(`tag_image ${digestReference}`),
   );
-  const pushId = steps[push]?.id;
-  const digestReference = `${SFTP_RELAY_REPOSITORY}@\${{ steps.${pushId}.outputs.digest }}`;
   const relaySign = indexOf(
     (step) =>
       /\bcosign\s+sign(?![-\w])/.test(step.run ?? "") &&
@@ -412,30 +873,21 @@ describe("the SFTP relay image's release", () => {
       (step.uses ?? "").startsWith("actions/attest-build-provenance@") &&
       step.with?.["subject-name"] === SFTP_RELAY_REPOSITORY,
   );
-  const registryLogin = indexOf(
-    (step) =>
-      /^docker\/login-action@/.test(step.uses ?? "") &&
-      step.with?.registry === "ghcr.io",
-  );
-
-  it("builds the image from packages/sftp-relay/Dockerfile for both platforms and pushes it", () => {
-    expect(push).toBeGreaterThanOrEqual(0);
-    expect(pushId).toMatch(/^[A-Za-z_][\w-]*$/);
-    expect(steps[push].with?.platforms).toBe("linux/amd64,linux/arm64");
-    expect(steps[push].with?.context).toBe(".");
-  });
 
   it("tags it in the relay's own ghcr.io package, under the default image's tag rules", () => {
-    const tags = steps[push]?.with?.tags ?? "";
+    expect(steps[tagStep]?.env?.SFTP_RELAY_TAGS).toBe(
+      "${{ needs.prepare.outputs.sftp_relay_tags }}",
+    );
+    const { outputs, steps: prepareSteps } = document.jobs.prepare;
     const metaId = /^\$\{\{ steps\.([\w-]+)\.outputs\.tags \}\}$/.exec(
-      tags,
+      outputs.sftp_relay_tags,
     )?.[1];
     expect(metaId).toBeDefined();
-    const relayMeta = steps.find((step) => step.id === metaId);
-    const defaultMeta = steps.find((step) => step.id === "meta");
+    const relayMeta = prepareSteps.find((step) => step.id === metaId);
+    const defaultMeta = prepareSteps.find((step) => step.id === "meta");
     expect(relayMeta?.uses).toBe(defaultMeta?.uses);
     expect(relayMeta?.with?.images).toBe(SFTP_RELAY_REPOSITORY);
-    expect(defaultMeta?.with?.images).toBe("ghcr.io/georgetown-mdi/alcove");
+    expect(defaultMeta?.with?.images).toBe(ALCOVE_REPOSITORY);
     expect(relayMeta?.with?.tags).toBe(defaultMeta?.with?.tags);
     expect(relayMeta?.with?.flavor).toBe(defaultMeta?.with?.flavor);
   });
@@ -454,22 +906,15 @@ describe("the SFTP relay image's release", () => {
     }
   });
 
-  it("signs, verifies and attests the pushed image by its digest, in that order, before the job ends", () => {
-    expect(relaySign).toBeGreaterThan(push);
+  it("signs, verifies and attests the pushed image by its digest, in that order, before it is tagged", () => {
+    expect(relaySign).toBeGreaterThanOrEqual(0);
     expect(relayVerify).toBeGreaterThan(relaySign);
     expect(relayAttest).toBeGreaterThan(relayVerify);
+    expect(tagStep).toBeGreaterThan(relayAttest);
     expect(steps[relaySign].run).toMatch(
-      /\bcosign\s+sign\s+--yes\s+\\\s*\n\s*ghcr\.io\/georgetown-mdi\/alcove-sftp-relay@\$\{\{ steps\.[\w-]+\.outputs\.digest \}\}\s*$/,
+      /\bcosign\s+sign\s+--yes\s+\\\s*\n\s*ghcr\.io\/georgetown-mdi\/alcove-sftp-relay@\$\{\{ steps\.index\.outputs\.sftp_relay_digest \}\}\s*$/,
     );
-    expect(steps[relayAttest].with?.["subject-digest"]).toBe(
-      `\${{ steps.${pushId}.outputs.digest }}`,
-    );
-    const nextBuild = steps.findIndex(
-      (step, index) =>
-        index > push &&
-        (step.uses ?? "").startsWith("docker/build-push-action@"),
-    );
-    if (nextBuild !== -1) expect(nextBuild).toBeGreaterThan(relayAttest);
+    expect(steps[relayAttest].with?.["subject-digest"]).toBe(RELAY_DIGEST);
   });
 
   it("verifies the signature with the command docs/RELEASES.md publishes", () => {
@@ -480,26 +925,19 @@ describe("the SFTP relay image's release", () => {
     expect(flags.issuers).toEqual([published.issuer]);
   });
 
-  it("scans a build of the image before the job logs in to ghcr.io", () => {
-    const scanBuild = indexOf(
-      (step) => isRelayBuild(step) && step.with?.push === false,
-    );
-    expect(scanBuild).toBeGreaterThanOrEqual(0);
-    expect(steps[scanBuild].with?.load).toBe(true);
-    const candidate = steps[scanBuild].with?.tags;
-    const scan = indexOf(
-      (step) =>
-        (step.uses ?? "").startsWith("aquasecurity/trivy-action@") &&
-        step.with?.["image-ref"] === candidate,
-    );
-    expect(scan).toBeGreaterThan(scanBuild);
-    expect(registryLogin).toBeGreaterThan(scan);
-    expect(steps[scan].with?.["exit-code"]).toBe("1");
+  it("is scanned in its own package, on both architectures, before the publish job", () => {
+    expect(
+      legsOf("scan", "repository").filter(([image]) => image === "sftp_relay"),
+    ).toEqual([
+      ["sftp_relay", "amd64", SFTP_RELAY_REPOSITORY, "ubuntu-24.04"],
+      ["sftp_relay", "arm64", SFTP_RELAY_REPOSITORY, "ubuntu-24.04-arm"],
+    ]);
+    expect(document.jobs.publish?.needs).toContain("scan");
   });
 
   it("hands its digest to the dockerhub job, which copies it to Docker Hub", () => {
     expect(document.jobs.publish?.outputs?.sftp_relay_digest).toBe(
-      `\${{ steps.${pushId}.outputs.digest }}`,
+      RELAY_DIGEST,
     );
     const copy = (document.jobs.dockerhub?.steps ?? []).find((step) =>
       /\bimagetools\s+create\b/.test(step.run ?? ""),
@@ -583,12 +1021,9 @@ describe("the provenance attestations in the registries", () => {
         step.with?.["subject-digest"],
       ]),
     ).toEqual([
-      ["ghcr.io/georgetown-mdi/alcove", "${{ steps.build.outputs.digest }}"],
-      [
-        "ghcr.io/georgetown-mdi/alcove",
-        "${{ steps.build_fips.outputs.digest }}",
-      ],
-      [SFTP_RELAY_REPOSITORY, "${{ steps.build_sftp_relay.outputs.digest }}"],
+      [ALCOVE_REPOSITORY, "${{ steps.index.outputs.default_digest }}"],
+      [ALCOVE_REPOSITORY, "${{ steps.index.outputs.fips_digest }}"],
+      [SFTP_RELAY_REPOSITORY, "${{ steps.index.outputs.sftp_relay_digest }}"],
     ]);
   });
 

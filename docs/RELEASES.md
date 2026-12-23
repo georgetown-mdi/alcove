@@ -192,7 +192,7 @@ The same command naming `ghcr.io/georgetown-mdi/alcove@sha256:...` verifies the 
 
 ## Image vulnerability scan
 
-Every release image is scanned for vulnerable packages before it is published. The release workflow builds each image single-arch, scans it, and only then authenticates to the registry and pushes, so an image the workflow published is an image that passed the scan. Every scan runs ahead of the login, so a finding against any image stops the whole release. The hand-built push in [step 8](#8-build-and-publish-the-container-image-ci) is the one path around that.
+Every release image is scanned for vulnerable packages before it is published. The release workflow's `build` job pushes each image, for amd64 and for arm64, under no tag, and its `scan` job then scans each one by the digest it was pushed under. Nothing is merged, signed or tagged until every scan has passed, so a finding against any image stops the whole release. The published images are the ones scanned: the `publish` job merges the same digests. The hand-built push in [step 8](#8-build-and-publish-the-container-image-ci) is the one path around that.
 
 **What the gate is.** Trivy, over the image's OS packages and the language packages inside it, failing the release on a vulnerability that is HIGH or CRITICAL _and_ has a fix available. An unfixable finding does not block a release. Those language packages are the production npm tree the build installs and nothing else: both runtime images take the base image's npm CLI and corepack shim out, and the default image's bundled Yarn classic install with them, so a shipped Alcove image holds no package manager (see [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#the-shipped-images-hold-no-package-manager)). Dependabot, the [dependency review workflow](../.github/workflows/dependency_review.yaml), and [step 4](#4-review-and-audit-dependencies) below read the dependencies this repository declares; this gate reads the image as built. The Node binary itself is not a component Trivy catalogs, so a CVE in the Node runtime is outside this gate and moves only when the pinned base image's Node version does.
 
@@ -200,7 +200,7 @@ Every release image is scanned for vulnerable packages before it is published. T
 
 **What a finding means.** The report names the package and where it sits. A system package calls for a bump of the base pin, which is a digest (see [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md)) and so is not something a dependency update resolves: edit the digest in `Dockerfile` or `Dockerfile.fips` -- on the variant, its Amazon Linux release snapshot moves with the digest -- let the pre-merge scan confirm the new base on that pull request, then tag. A package under `/app` is in this repository's own production tree, and the lockfile is what moves it.
 
-**When it runs.** On every pull request that can change either image, on a weekly schedule against a refreshed vulnerability database, and again in the release workflow ahead of the push. The pull-request run reads both images, each leg failing the run on a finding of its own ([DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#bumping-the-fips-base-image) records what would take the variant's leg off that path). Pull-request and branch-build findings appear as code-scanning alerts in the repository Security tab, one category per image; the published-tag scans and the release gate report on the run's summary page.
+**When it runs.** On every pull request that can change either image, on a weekly schedule against a refreshed vulnerability database, and again in the release workflow, after the images are pushed by digest and before any is signed or tagged. The pull-request run reads both images, each leg failing the run on a finding of its own ([DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#bumping-the-fips-base-image) records what would take the variant's leg off that path). Pull-request and branch-build findings appear as code-scanning alerts in the repository Security tab, one category per image; the published-tag scans and the release gate report on the run's summary page.
 
 **The weekly scan.** The schedule reads five subjects:
 
@@ -210,7 +210,7 @@ Every release image is scanned for vulnerable packages before it is published. T
 
 The relay's published tag is read once a release tag's release workflow names the relay's package. Before that, no release has published it, and the run says so on its summary page and skips that scan. From then on, a run that cannot pull the tag fails. A weekly finding the default branch has already fixed but no release has shipped is remedied by cutting a release.
 
-**What it does not cover.** It reads the amd64 build, while a release publishes amd64 and arm64 for every image. Each comes from the same digest-pinned base and the same committed lockfile, but a vulnerability in an architecture-specific binary alone is outside the scan.
+**What it does not cover.** The release gate reads every image on both architectures. The pull-request and weekly scans read amd64 alone, so a vulnerability in an arm64 binary alone is first reported by a release, and one published after the release is not reported until the next one.
 
 ## A security update opened against main
 
@@ -344,10 +344,17 @@ A [prerelease](#prereleases) is tagged the same way, signed, from `main`'s tip: 
 
 The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which builds the two multi-platform Alcove images and pushes them to the GitHub Container Registry, signs each with Cosign, attests each one's build provenance (see [Build provenance](#build-provenance)), and then stamps and attaches the launchers (see [Stamped launchers](#stamped-launchers)) and copies the images to Docker Hub and signs and attests them there (see [The Docker Hub copy](#the-docker-hub-copy) below). The FIPS variant's three tags are the default image's three with `-fips` appended, derived from the pushed tag in the workflow itself. A prerelease tag runs the same workflow, but each image gets its exact version tag and no `X.Y` tag, and `latest` or `latest-fips` only before the first final release ([Prereleases](#prereleases)). The ghcr.io push authenticates with the workflow's own `GITHUB_TOKEN` under `packages: write`, so no ghcr.io secret is configured; the package's settings on ghcr.io must grant this repository the Write role under "Manage Actions access", which the maintainer sets once. The Dockerfile's `org.opencontainers.image.source` label does not grant that access: for an organization package it is metadata only.
 
-**The SFTP relay image.** The same publish job builds the SFTP relay's image (`packages/sftp-relay/Dockerfile`) for both platforms after the two Alcove images:
+**The jobs that make the images.** Each waits on the ones before it:
 
-- It is scanned with them, ahead of the login.
-- It is pushed to a package of its own, `ghcr.io/georgetown-mdi/alcove-sftp-relay`, under the default image's tags, and signed, verified and attested the same way.
+1. `prepare` runs the version check and the vendored engine's provenance check, and derives the images' tags and labels. It can only read the repository.
+2. `build` builds each of the three images once for amd64 and once for arm64, each on a runner of that architecture, and pushes each build by its digest, under no tag. It starts once `prepare`, the test job and the tag's signature check have passed.
+3. `scan` scans each of those six builds by the digest `build` reports, and runs the FIPS probe in the FIPS variant's two, each on a runner of the build's architecture. It builds nothing and can only read the repository.
+4. `publish` merges each image's two builds into one index holding both platforms and the build provenance BuildKit attached to each. It then signs, verifies and attests every index by digest, and only then gives any image a tag. It builds nothing and checks out nothing, and of these four jobs it alone holds the signing identity.
+
+**The SFTP relay image.** The same jobs build the SFTP relay's image (`packages/sftp-relay/Dockerfile`) for both platforms beside the two Alcove images:
+
+- It is pushed to a package of its own, `ghcr.io/georgetown-mdi/alcove-sftp-relay`, and scanned there with them.
+- It is signed, verified and attested the same way, and tagged under the default image's tags.
 - It is copied to Docker Hub with them, as `docker.io/gumdi/alcove-sftp-relay` ([The Docker Hub copy](#the-docker-hub-copy)).
 - Its package on ghcr.io needs the same Write role for this repository under "Manage Actions access" as the `alcove` package.
 
@@ -362,15 +369,25 @@ The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-char
 - **Repository setup:** the chart's ghcr.io package, `alcove-chart`, is created by the first release that pushes it. Before publishing that release, check that the package is public and grants this repository the Write role under "Manage Actions access", as the `alcove` package does.
 - A failure in the `chart` job leaves the images published and signed, and the `dockerhub` job, which needs it, does not run. Re-run the failed jobs once the cause is fixed: the chart job pushes the same version again.
 
-The default image's base and the builder and QEMU images come from Docker Hub, which limits anonymous pulls per source IP. The release jobs, like every CI job that pulls from the Hub, log in first with a read-only Docker Hub access token held in the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets (in both the Actions and the Dependabot secret stores). Without the secrets the jobs pull anonymously and can fail with `429 Too Many Requests`. The token has an expiry: once it lapses, the "Log in to Docker Hub" step fails in every job that has it, a release included, until a new token replaces the `DOCKERHUB_TOKEN` value in both stores.
+The default image's base and the builder image come from Docker Hub, which limits anonymous pulls per source IP. The release jobs, like every CI job that pulls from the Hub, log in first with a read-only Docker Hub access token held in the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets (in both the Actions and the Dependabot secret stores). Without the secrets the jobs pull anonymously and can fail with `429 Too Many Requests`. The token has an expiry: once it lapses, the "Log in to Docker Hub" step fails in every job that has it, a release included, until a new token replaces the `DOCKERHUB_TOKEN` value in both stores.
 
-**What has to pass before anything is pushed.** Each gate below runs before the workflow authenticates to the registry it publishes to, so a release that fails one publishes nothing at all:
+**What has to pass before anything is tagged.** Each gate below runs in a job that cannot write to the registry, and a release that fails one tags, signs and attests nothing. The version check comes before the `build` job, so a release that fails it pushes nothing either. The scans and the probe read what the `build` job pushed, so a release that fails one of them leaves its untagged builds in the ghcr.io packages. No tag, index or signature names them.
 
 - **The version check**, comparing the pushed tag against the version step 2 set in `apps/cli/package.json` and failing the release when the two disagree: the image build bakes that version into the console's partner accept kit.
-- **The vulnerability scans.** Each image is built single-arch, loaded, and scanned; none is pushed if any scan fails (see [Image vulnerability scan](#image-vulnerability-scan)).
-- **The FIPS engagement probe.** The loaded variant candidate runs the engagement probe it ships -- the same one its entrypoint runs at every container start, described under [Which image has which posture](#which-image-has-which-posture) -- against the candidate this release publishes. It reads the amd64 candidate; both published architectures resolve the same base pin, the same certified provider package, and the same committed lockfile.
+- **The vulnerability scans.** Each image is scanned on each architecture by the digest it was pushed under, and none is merged, signed or tagged if any scan fails (see [Image vulnerability scan](#image-vulnerability-scan)). An image the `build` job reported no digest for fails its scan. The other images are still scanned, and the run's summary page has a report for each image and architecture.
+- **The FIPS engagement probe.** The pushed FIPS variant runs the engagement probe it ships -- the same one its entrypoint runs at every container start, described under [Which image has which posture](#which-image-has-which-posture) -- on a runner of each architecture.
 
-The publish sequence signs each image immediately after its own push, verifies that signature with the same command and the same two `--certificate-` arguments this document publishes under [Verifying a Release](#verifying-a-release), and attests its build provenance, pushing the attestation to ghcr.io beside the signature, all before the next image is built. A signature the published command cannot verify stops the release there. A failure between two pushes leaves the tags of the images already pushed moved while the later images' tags sit at the previous release, or are absent on the first; everything published is scanned, signed, and attested, but the floating tags diverge until the run is repaired. Every registry signature, attestation, and version tag is verified again once the release run completes, by a workflow of its own ([The release verification](#the-release-verification)), so a failed verification stops no push. The multi-arch builds of the variant and of the SFTP relay image run only at release time and in a dry run. The publish job's builds, the scan builds included, read and write no GitHub Actions layer cache, which other runs in the repository can write, so each image is built from the tag's checkout and its pinned bases alone. Recover by re-running the failed publish job once the cause is fixed; it rebuilds every image from the same commit and re-pushes the same tags.
+**What the publish job does with the builds.** For each image it checks that the merged index holds exactly one linux/amd64 and one linux/arm64 image, each with its provenance attestation, before it signs any. It verifies each signature with the same command and the same two `--certificate-` arguments this document publishes under [Verifying a Release](#verifying-a-release), and pushes each attestation to ghcr.io beside the signature. Tagging is its last step, so a failure in any gate, build, signature or attestation leaves every tag where the previous release put it. A failure within the tagging step can leave some images' tags moved and others not; everything tagged is scanned, signed, and attested, but the floating tags diverge until the job is re-run. Every registry signature, attestation, and version tag is verified again once the release run completes, by a workflow of its own ([The release verification](#the-release-verification)), so a failed verification stops no push.
+
+The release's builds read and write no GitHub Actions layer cache, which other runs in the repository can write, so each image is built from the tag's checkout and its pinned bases alone. The arm64 builds run only at release time and in a dry run.
+
+**Recovering a failed run.** Once the cause is fixed, use "Re-run failed jobs" on the run's page:
+
+- After a failed `prepare` or `publish` job, it runs that job and the ones after it. A re-run `publish` job takes the digests already pushed, so it signs and tags the same images.
+- After a failed `scan` leg, it scans the same pushed image again, then runs `publish`. That clears a scan that failed to run, such as on a registry error. A vulnerability finding or a failed probe is in the image itself, so it takes a fix and a new version's tag.
+- After a failed `build` leg, it rebuilds that leg alone, then runs `scan` and `publish` with its digest and the ones the passed legs already pushed. If a digest is still missing after that, `scan` or `publish` stops, names the missing build, and nothing is tagged: use "Re-run all jobs", which builds every image again from the same commit.
+
+A run leaves untagged versions in the ghcr.io packages, a failed one included. Do not delete them by hand: the platform images a published index names are untagged too.
 
 **The hosted web application's production deployment.** The same workflow builds the hosted web application and the demo site from the tag and runs the web suites a `staging` deploy runs. Once the publish job has finished, it uploads both as the production deployment of their Pages projects ([infra/hosted/README.md](../infra/hosted/README.md#deploying-to-cloudflare-pages)), for a release on the newest release line or a prerelease. A tag the publish job refuses deploys nothing. A push to `main` also deploys production, from `pages_deploy.yaml`, so the next push replaces the tag's deployment.
 
@@ -383,20 +400,20 @@ Right before the upload, a step of the upload job asks GitHub how `main` compare
 
 Each site is built once, from a clean install of the lockfile rather than a restored cache, and the manifest is made from the same build artifacts the upload takes. The build reports each artifact's id and a SHA-256 over its files; the `hosted-manifest` job and the upload download each artifact by that id and stop on a tree whose digest differs. The `hosted-manifest` job lists every file of both builds with its SHA-256. The `hosted-manifest-sign` job then signs that list with Cosign, verifies the signature with the command under [Hosted web application](#hosted-web-application), and attests its build provenance. The upload waits for that job, so production never serves a release build without a signed manifest. The `hosted-manifest-publish` job attaches the manifest and its bundle to the draft release once the launchers are attached.
 
-**Dry run.** Dispatching the workflow from a branch (`gh workflow run release.yaml --ref <branch>`, or "Run workflow" on the Actions page) runs the test job, the hosted application's build and suites, its `hosted-manifest` job, and a separate dry-run job. It skips the publish, launchers, Docker Hub, Helm chart, manifest signing and attaching, and deploy jobs. The `hosted-manifest` job writes the manifest from the dry run's builds, naming the version `apps/cli/package.json` holds, checks both sites against it, and keeps it unsigned as the run artifact `hosted-manifest-unsigned`. The dry-run job holds read access to the repository and nothing else: it verifies the vendored tarball, then builds the three images for both platforms under fixed local tags without pushing them. Apart from the Docker Hub pull login above, it runs no scan, FIPS probe, launcher stamp, login, signature, or release step. Use it to prove a runner-image or action change to the build before a tag depends on it; `scripts/release-dry-run.test.mjs` checks that the publish, launchers, chart, manifest signing and attaching, and deploy jobs run on a tag push only, that the hosted application's deploy needs the publish job and the manifest's signature and runs in the Production environment, that the Docker Hub copy runs in the `Release` environment, and that the dry-run job and the jobs a dispatch shares with a release hold no write permission or publishing step. It also checks that the `dockerhub` job signs each image on Docker Hub after copying it and verifies it there with the published command after that, that the job holds `packages: read`, `id-token: write`, and `attestations: write` alone, and that every Cosign installer step pins the same release, so a release whose Docker Hub copy would go unsigned fails the test rather than the partner's check. It checks that all six image attestations, three per registry, are pushed to the registry by the pinned attest action, under the subject names the [release verification](#the-release-verification) reads.
+**Dry run.** Dispatching the workflow from a branch (`gh workflow run release.yaml --ref <branch>`, or "Run workflow" on the Actions page) runs the test job, the hosted application's build and suites, its `hosted-manifest` job, and a separate dry-run job. It skips the prepare, scan, build, publish, launchers, Docker Hub, Helm chart, manifest signing and attaching, and deploy jobs. The `hosted-manifest` job writes the manifest from the dry run's builds, naming the version `apps/cli/package.json` holds, checks both sites against it, and keeps it unsigned as the run artifact `hosted-manifest-unsigned`. The dry-run job holds read access to the repository and nothing else: it verifies the vendored tarball, then builds the three images without pushing them, each platform on a runner of its own architecture, as a release does. It builds on Ubuntu 26.04, where a release builds on 24.04, and it does not merge the builds or run the publish job's steps. Apart from the Docker Hub pull login above, it runs no scan, FIPS probe, launcher stamp, login, signature, or release step. Use it to prove a runner-image or action change to the build before a tag depends on it; `scripts/release-dry-run.test.mjs` checks that the prepare, scan, build, publish, launchers, chart, manifest signing and attaching, and deploy jobs run on a tag push only, that the hosted application's deploy needs the publish job and the manifest's signature and runs in the Production environment, that the Docker Hub copy runs in the `Release` environment, and that the dry-run job and the jobs a dispatch shares with a release hold no write permission or publishing step. It also checks that the `dockerhub` job signs each image on Docker Hub after copying it and verifies it there with the published command after that, that the job holds `packages: read`, `id-token: write`, and `attestations: write` alone, and that every Cosign installer step pins the same release, so a release whose Docker Hub copy would go unsigned fails the test rather than the partner's check. It checks that all six image attestations, three per registry, are pushed to the registry by the pinned attest action, under the subject names the [release verification](#the-release-verification) reads. It runs the publish job's merge and tag steps with `docker` stubbed: a missing build, a missing or misplaced provenance attestation, a wrong platform, and an index pushed under a digest other than the one checked each fail before any image is signed.
 
 A dry run packages and pushes no Helm chart. Two tests stand in for it before a tag:
 
 - `scripts/helm-chart.test.mjs`, in the static checks, packages the chart with the pinned Helm and pushes it to a registry it runs on loopback, checking the file name, the `Digest:` line the `chart` job reads, that the same file pushed twice gives one digest, and that a byte-identical copy gives another digest under another modification time and the same one once both are set to one time.
 - `scripts/release-helm-chart.test.mjs` runs the chart steps of the `chart` and `dockerhub` jobs with `helm`, `cosign` and `git` stubbed: a chart version other than the tag's, a push that reports no digest, a modification time that is not a number of seconds, and a Docker Hub digest other than ghcr.io's each fail, both jobs set the package's modification time, and each signature is made and verified by digest with the published command.
 
-What only a release shows: that ghcr.io and Docker Hub accept the push and the signature, and that Docker Hub reports the same digest.
+What only a release shows: that ghcr.io and Docker Hub accept the push and the signature, that ghcr.io accepts an image and an index pushed by digest alone, that the scan and the FIPS probe can read an image from ghcr.io by that digest on a runner of each architecture, and that Docker Hub reports the same digest.
 
-`scripts/release-dry-run.test.mjs` also checks the SFTP relay image's part of the publish job:
+`scripts/release-dry-run.test.mjs` also checks the SFTP relay image's part of the release:
 
-- it is built from `packages/sftp-relay/Dockerfile`, whose every base is pinned by digest, for both platforms, and scanned before the login;
+- it is built from `packages/sftp-relay/Dockerfile`, whose every base is pinned by digest, for both platforms, and scanned in the `scan` job;
 - it is tagged in `ghcr.io/georgetown-mdi/alcove-sftp-relay` under the default image's tag rules;
-- it is signed by its digest, verified there with the published command, and then attested on ghcr.io, before any later build;
+- it is signed by its digest, verified there with the published command, and then attested on ghcr.io, before it is tagged;
 - its digest is a publish job output, which the `dockerhub` job copies to `docker.io/gumdi/alcove-sftp-relay` under the default image's tag rules, then signs, attests, and verifies there;
 - this document's verification commands name its package on both registries.
 
@@ -406,17 +423,22 @@ If you must build and push by hand -- for a workflow outage or a local test -- f
 
 The release's push and a push by hand use different credentials.
 
-- **The release job's push.** The `publish` job pushes with its own `GITHUB_TOKEN`, under this permissions block in `release.yaml`:
+- **The release jobs' pushes.** The `build` job pushes the images, and the `publish` job the indexes, signatures and tags. Each uses its own `GITHUB_TOKEN`, under these permissions blocks in `release.yaml`:
 
   ```yaml
+  # build
   permissions:
     contents: read
+    packages: write
+
+  # publish
+  permissions:
     id-token: write
     attestations: write
     packages: write
   ```
 
-  - **Provider:** GitHub, the job's `GITHUB_TOKEN`.
+  - **Provider:** GitHub, each job's `GITHUB_TOKEN`.
   - **Scope:** this repository's packages, for which the package's "Manage Actions access" setting grants the Write role.
   - **Expiry:** the end of the job.
   - **Storage:** none; GitHub issues the token to the job. The `chart` job pushes the Helm chart under its own `GITHUB_TOKEN` the same way.
@@ -507,7 +529,7 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
 
 | Check | Job | A failure |
 | ----- | --- | --------- |
-| Each image's signature, right after its own push, on ghcr.io | `publish` in `release.yaml` | stops the release before the next image is built |
+| Each image's signature, before any image is tagged, on ghcr.io | `publish` in `release.yaml` | stops the release before any tag moves |
 | Each Docker Hub tag names the signed digest, and each Docker Hub copy's signature verifies | `dockerhub` in `release.yaml` | fails the copy, which a re-run repeats |
 | The chart's signature on ghcr.io, and Docker Hub receiving the chart under the same digest | `chart`, `dockerhub` in `release.yaml` | fails that job |
 | Each artifact's version tag on both registries, the two naming one digest; each image's build provenance attestation and signature, the FIPS variant and the SFTP relay image included, and the chart's signature, on both registries, under the exact identity of that release | `verify` in `verify-release.yaml`, once the release run completes ([The release verification](#the-release-verification)) | opens an issue naming the version and each failed reference |
@@ -630,7 +652,7 @@ Either works for an image pulled from either registry, because the signature cov
 
 Omitting either, or loosening the pattern to something unanchored, accepts signatures a release did not produce.
 
-**The release runs this command on itself.** Each published image is verified with these exact arguments, against the digest just signed, before the next image is built, and again on Docker Hub once the copy is made and signed there, so a release that completes is one whose signatures verified under the command above on both registries. `npm run check:release-signing` holds the pattern published here, the copy the workflow runs, and the workflow's own path and tag trigger to each other on every pull request.
+**The release runs this command on itself.** Each published image is verified with these exact arguments, against the digest just signed, before any image is tagged, and again on Docker Hub once the copy is made and signed there, so a release that completes is one whose signatures verified under the command above on both registries. `npm run check:release-signing` holds the pattern published here, the copy the workflow runs, and the workflow's own path and tag trigger to each other on every pull request.
 
 Install Cosign before running this command (see the Cosign documentation for your platform). Behind a signature that verifies there is also a public Rekor transparency-log entry, which anyone can inspect independently of this project.
 

@@ -11,13 +11,13 @@ import {
 
 // The container image vulnerability scan runs from more than one place -- the
 // pull-request gate in image_smoke.yaml, the weekly scan of the published tag
-// beside it, and one gate per image in release.yaml ahead of the push -- and
-// each writes its threshold out as literal `with:` inputs. Nothing makes them
-// one setting, so the severity list, the vulnerability types read, the fixable
-// filter or the exception list can be raised on the pre-merge gate and left
-// where it was on the ship gate. The result passes review as a single-line
-// change and leaves two gates answering different questions under one name,
-// with no run that reports the difference. This holds them identical.
+// beside it, and release.yaml's gate over each image it pushed, ahead of the
+// tags -- and each writes its threshold out as literal `with:` inputs. Nothing
+// makes them one setting, so the severity list, the vulnerability types read,
+// the fixable filter or the exception list can be raised on the pre-merge gate
+// and left where it was on the ship gate. The result passes review as a
+// single-line change and leaves two gates answering different questions under
+// one name, with no run that reports the difference. This holds them identical.
 //
 // The comparison is the whole `with:` block minus the inputs below, so an input
 // nobody has thought of yet is compared too rather than needing to be named

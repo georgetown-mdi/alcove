@@ -488,7 +488,7 @@ describe("the release workflow's use of the answer", () => {
   });
 
   it("adds `latest` to the ghcr.io image only on the moves_latest answer", () => {
-    const meta = stepById("publish", "meta");
+    const meta = stepById("prepare", "meta");
     expect(meta.with.flavor.trim()).toBe("latest=false");
     const latestLines = meta.with.tags
       .split("\n")
@@ -507,7 +507,7 @@ describe("the release workflow's use of the answer", () => {
       moves_latest: String(answer.movesLatest),
     };
     const [major, minor] = tag.slice(1).split(".");
-    return stepById("publish", "meta")
+    return stepById("prepare", "meta")
       .with.tags.split("\n")
       .filter((line) => line.trim() !== "")
       .flatMap((line) => {
@@ -526,7 +526,7 @@ describe("the release workflow's use of the answer", () => {
   };
 
   it("adds `X.Y` to the ghcr.io image only for a release", () => {
-    const meta = stepById("publish", "meta");
+    const meta = stepById("prepare", "meta");
     const minorLines = meta.with.tags
       .split("\n")
       .filter((line) => line.includes("{{minor}}"));
@@ -558,7 +558,7 @@ describe("the release workflow's use of the answer", () => {
   });
 
   const fipsTagsFor = (tag, answer) => {
-    const step = stepById("publish", "fips_meta");
+    const step = stepById("prepare", "fips_meta");
     const output = join(
       mkdtempSync(join(tmpdir(), "release-line-fips-")),
       "out",
@@ -577,7 +577,7 @@ describe("the release workflow's use of the answer", () => {
   };
 
   it("names `latest-fips` only on the moves_latest answer, and `X.Y-fips` only for a release", () => {
-    const step = stepById("publish", "fips_meta");
+    const step = stepById("prepare", "fips_meta");
     expect(step.env.ALCOVE_MOVES_LATEST).toBe(`\${{ ${MOVES_LATEST} }}`);
     expect(step.env.ALCOVE_PRERELEASE).toBe(`\${{ ${PRERELEASE} }}`);
     expect(fipsTagsFor("v1.4.3", NEWEST_RELEASE)).toEqual([
@@ -857,9 +857,9 @@ describe("the release workflow's use of the answer", () => {
       "launchers: Attach the launchers to the release",
     ]);
     expect(readers[MOVES_LATEST]).toEqual([
-      "publish: Extract image metadata",
-      "publish: Derive the FIPS variant's tags",
-      "publish: Extract the SFTP relay image's metadata",
+      "prepare: Extract image metadata",
+      "prepare: Derive the FIPS variant's tags",
+      "prepare: Extract the SFTP relay image's metadata",
       "dockerhub: Copy each image by digest and compare the digests read back",
     ]);
   });
