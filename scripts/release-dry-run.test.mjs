@@ -11,7 +11,12 @@ import {
   certificateFlags,
   publishedCertificatePair,
 } from "./check-release-signing.mjs";
-import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
+import {
+  WORKFLOW_DIR,
+  parseWorkflow,
+  readWorkflows,
+  workflowDocument,
+} from "./lib/workflows.mjs";
 import { RELEASE_ARTIFACTS } from "./release-read-back.mjs";
 
 // The release workflow publishes on a pushed version tag; a manual dispatch,
@@ -270,6 +275,37 @@ describe("the release workflow's dry run", () => {
         expect(step.with?.[input]).toBeDefined();
         expect(publishScopes).not.toContain(cacheScope(step.with[input]));
       }
+    }
+  });
+});
+
+describe("the Trivy scans of the release and of any signing job", () => {
+  const holdsSigningToken = (workflow, job) => {
+    const permissions = job.permissions ?? workflow.permissions;
+    return permissions === "write-all" || permissions?.["id-token"] === "write";
+  };
+  const scans = readWorkflows(repoRoot).flatMap(({ path, source }) => {
+    const workflow = parseWorkflow(path, source);
+    return Object.entries(workflow.jobs)
+      .filter(
+        ([, job]) =>
+          path === RELEASE_WORKFLOW || holdsSigningToken(workflow, job),
+      )
+      .flatMap(([name, job]) =>
+        (job.steps ?? [])
+          .filter((step) =>
+            (step.uses ?? "").startsWith("aquasecurity/trivy-action@"),
+          )
+          .map((step) => ({ site: `${path} ${name}`, cache: step.with?.cache })),
+      );
+  });
+
+  it("fetch the scanner and database in the run", () => {
+    expect(scans.length).toBeGreaterThan(0);
+    for (const { site, cache } of scans) {
+      expect(cache, `${site}: set \`cache: "false"\` on the Trivy step`).toBe(
+        "false",
+      );
     }
   });
 });

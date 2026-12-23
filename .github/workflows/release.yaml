@@ -436,6 +436,10 @@ jobs:
       # Trivy looks for linux/amd64 in an index unless it is given a platform,
       # on an arm64 runner too, and fails on an index that holds no image for
       # the platform it looks for.
+      #
+      # Each scan fetches its scanner and database in the run (`cache:
+      # "false"`). The commit pin below fixes the action's code, not what the
+      # action downloads.
       - name: Scan the image for vulnerable packages
         id: vulnerability_scan
         if: ${{ !cancelled() && steps.image.outcome == 'success' }}
@@ -453,6 +457,7 @@ jobs:
           exit-code: "1"
           format: table
           output: trivy-release-image.txt
+          cache: "false"
 
       # What this leg concluded, on the run's summary page rather than only
       # inside its log, so a blocked release says on its own front page what

@@ -221,6 +221,10 @@ The same test fails on an `ignore` entry in that block that names a minor or
 patch update type, or names no update type, since such an entry would freeze
 every commit pin it covers.
 
+A commit pin fixes an action's code, not what the action downloads when it runs.
+The release's image scan fetches its scanner and vulnerability database in each
+run.
+
 One more invariant keeps that configuration accurate, held by a check rather than
 by this document: the composite mirror below.
 
