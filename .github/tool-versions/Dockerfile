@@ -15,3 +15,7 @@ FROM docker.io/library/python:3.12.10 AS python
 FROM docker.io/amazon/aws-cli:2.36.38 AS aws-cli
 # opentofu: the tofu_version input of tofu_root.yaml's setup-opentofu step.
 FROM ghcr.io/opentofu/opentofu:1.13.11 AS opentofu
+# buildx: the version input of the docker/setup-buildx-action steps in the
+# release.yaml jobs that run `docker buildx imagetools`, and in
+# static_checks.yaml. The input takes the tag with a leading v.
+FROM docker.io/docker/buildx-bin:0.39.1 AS buildx

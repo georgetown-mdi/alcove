@@ -4,7 +4,12 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { parseWorkflow, readWorkflows } from "./lib/workflows.mjs";
+import {
+  WORKFLOW_DIR,
+  parseWorkflow,
+  readWorkflows,
+  workflowDocument,
+} from "./lib/workflows.mjs";
 
 // Holds each tool version a workflow input or a Dockerfile ARG names equal to
 // the tag of its stage in .github/tool-versions/Dockerfile, the file the
@@ -37,6 +42,7 @@ describe("tool versions mirrored for Dependabot", () => {
       "python",
       "aws-cli",
       "opentofu",
+      "buildx",
     ]);
   });
 
@@ -65,6 +71,67 @@ describe("tool versions mirrored for Dependabot", () => {
         toolTags.get("cosign"),
       );
     }
+  });
+
+  describe("the buildx release the buildx stage names", () => {
+    const isSetup = (step) =>
+      /^docker\/setup-buildx-action@/.test(step.uses ?? "");
+    const usesImagetools = (step) =>
+      /\bdocker\s+buildx\s+imagetools\b/.test(step.run ?? "");
+    const jobsOf = (file) =>
+      workflowDocument(ROOT, `${WORKFLOW_DIR}/${file}`).jobs;
+    const releaseJobs = Object.entries(jobsOf("release.yaml")).filter(
+      ([, job]) => job.steps?.some(usesImagetools),
+    );
+
+    it("is the version of every setup step that names one", () => {
+      const versions = steps
+        .filter(isSetup)
+        .map((step) => step.with?.version)
+        .filter((version) => version !== undefined);
+      expect(versions.length).toBeGreaterThan(0);
+      expect(toolTags.get("buildx")).toMatch(/^\d+\.\d+\.\d+$/);
+      for (const version of versions) {
+        expect(
+          String(version),
+          `${MOVE_WITH_TOOL_VERSIONS}, with a leading v`,
+        ).toBe(`v${toolTags.get("buildx")}`);
+      }
+    });
+
+    it("finds the release jobs that run imagetools", () => {
+      expect(releaseJobs.map(([name]) => name)).toEqual([
+        "publish",
+        "dockerhub",
+      ]);
+    });
+
+    // scripts/buildx-digest-push.test.mjs skips without this release, so the
+    // job that runs it is held to install it too.
+    it.each([
+      ...releaseJobs.map(([name, job]) => [name, job, usesImagetools]),
+      [
+        "repo-guards",
+        jobsOf("static_checks.yaml")["repo-guards"],
+        (step) => step.run === "npm run check:all",
+      ],
+    ])(
+      "is installed in the %s job before it runs, with no builder and no cached binary",
+      (_name, job, uses) => {
+        const setups = job.steps.filter(isSetup);
+        expect(setups.map((step) => step.with)).toEqual([
+          {
+            version: `v${toolTags.get("buildx")}`,
+            driver: "docker",
+            "cache-binary": false,
+          },
+        ]);
+        expect(setups[0].if).toBeUndefined();
+        expect(job.steps.indexOf(setups[0])).toBeLessThan(
+          job.steps.findIndex(uses),
+        );
+      },
+    );
   });
 
   it("sets up the Python release the python stage names", () => {

@@ -1,5 +1,4 @@
 import { execFile, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   copyFileSync,
   mkdirSync,
@@ -9,7 +8,6 @@ import {
   rmSync,
   utimesSync,
 } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { parse, parseAllDocuments } from "yaml";
 
 import { exampleManifests } from "./kubernetes-example-check.mjs";
+import { startRegistry } from "./lib/ociRegistry.mjs";
 
 // The Helm chart in charts/alcove against the manifests docs/DEPLOYMENT.md
 // prints: its defaults, given the values that fill the doc's placeholders,
@@ -641,83 +640,6 @@ describe(`the chart's values${HELM_NOTE}`, () => {
     expect(result.stderr).toMatch(/backoffLimit/);
   });
 });
-
-/**
- * An OCI registry endpoint holding what it is sent in memory, enough for
- * `helm push`: blob uploads and manifest puts. Returns its port, the manifests
- * it received by repository and reference, and a close function.
- */
-async function startRegistry() {
-  const blobs = new Map();
-  const manifests = new Map();
-  let uploads = 0;
-  const server = createServer((request, response) => {
-    const chunks = [];
-    request.on("data", (chunk) => chunks.push(chunk));
-    request.on("end", () => {
-      const body = Buffer.concat(chunks);
-      const url = new URL(request.url, "http://registry");
-      const path = url.pathname;
-      const digestParam = url.searchParams.get("digest");
-      let match;
-      if (path === "/v2/") return response.writeHead(200).end();
-      if ((match = /^\/v2\/(.+)\/blobs\/(sha256:[0-9a-f]{64})$/.exec(path))) {
-        const blob = blobs.get(match[2]);
-        if (!blob) return response.writeHead(404).end();
-        response.writeHead(200, { "Content-Length": blob.length });
-        return response.end(request.method === "HEAD" ? undefined : blob);
-      }
-      if ((match = /^\/v2\/(.+)\/blobs\/uploads\/(\d*)$/.exec(path))) {
-        if (digestParam) {
-          blobs.set(digestParam, body);
-          return response
-            .writeHead(201, {
-              Location: `/v2/${match[1]}/blobs/${digestParam}`,
-            })
-            .end();
-        }
-        return response
-          .writeHead(202, {
-            Location: `/v2/${match[1]}/blobs/uploads/${++uploads}`,
-          })
-          .end();
-      }
-      if ((match = /^\/v2\/(.+)\/manifests\/(.+)$/.exec(path))) {
-        const reference = `${match[1]}:${match[2]}`;
-        if (request.method === "PUT") {
-          const digest = `sha256:${createHash("sha256").update(body).digest("hex")}`;
-          const manifest = {
-            digest,
-            body,
-            type: request.headers["content-type"],
-          };
-          manifests.set(reference, manifest);
-          manifests.set(`${match[1]}:${digest}`, manifest);
-          return response
-            .writeHead(201, { "Docker-Content-Digest": digest })
-            .end();
-        }
-        const manifest = manifests.get(reference);
-        if (!manifest) return response.writeHead(404).end();
-        response.writeHead(200, {
-          "Content-Type": manifest.type,
-          "Content-Length": manifest.body.length,
-          "Docker-Content-Digest": manifest.digest,
-        });
-        return response.end(
-          request.method === "HEAD" ? undefined : manifest.body,
-        );
-      }
-      response.writeHead(404).end();
-    });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return {
-    port: server.address().port,
-    manifests,
-    close: () => new Promise((resolve) => server.close(resolve)),
-  };
-}
 
 // The release workflow's chart job runs `helm package` on charts/alcove, sets
 // the package's modification time to the release commit's, and takes the digest

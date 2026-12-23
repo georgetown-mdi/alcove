@@ -337,7 +337,7 @@ jobs:
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
       # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until every setup-buildx-action step, in this workflow and in
+      # fails until every step creating a builder, in this workflow and in
       # image_smoke.yaml, passes it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -541,6 +541,20 @@ jobs:
         # holds every cosign-release input to that stage.
         with:
           cosign-release: v3.1.4
+
+      # The buildx that merges and tags the images, pinned where the runner
+      # image's own version changes with each image release. Dependabot moves it
+      # in the buildx stage of .github/tool-versions/Dockerfile, and
+      # scripts/tool-versions.test.mjs holds this input to that stage. The
+      # docker driver creates no builder, so nothing is pulled from Docker Hub,
+      # and the binary is downloaded in each run rather than restored from the
+      # Actions cache.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          version: v0.39.1
+          driver: docker
+          cache-binary: false
 
       - name: Log in to the GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -988,6 +1002,14 @@ jobs:
         with:
           cosign-release: v3.1.4
 
+      # The buildx the publish job runs, installed the same way.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          version: v0.39.1
+          driver: docker
+          cache-binary: false
+
       # The release .github/actions/setup-helm pins, installed inline because
       # this job runs no local action. scripts/release-helm-chart.test.mjs
       # holds the two pins equal.
@@ -1144,6 +1166,12 @@ jobs:
       # release before it is published. The `--certificate-` arguments are the
       # published literals, held to that document by
       # `npm run check:release-signing`.
+      #
+      # Docker Hub can answer "no signatures found" for a signature just
+      # pushed, so that answer alone is tried again. In one release the reads
+      # came 3.1 to 11.6 seconds after the push and one at 3.9 seconds failed;
+      # a read of that signature about 50 seconds later passed, so six tries
+      # wait 50 seconds in all.
       - name: Verify each signature on Docker Hub
         env:
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
@@ -1151,14 +1179,32 @@ jobs:
           SFTP_RELAY_DIGEST: ${{ needs.publish.outputs.sftp_relay_digest }}
         run: |
           set -euo pipefail
+          verify_signature() {
+            for attempt in 1 2 3 4 5 6; do
+              if output="$(cosign verify \
+                --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                "$1" 2>&1)"; then
+                printf '%s\n' "${output}"
+                return 0
+              fi
+              printf '%s\n' "${output}" >&2
+              case "${output}" in
+                *"no signatures found"*) ;;
+                *) return 1 ;;
+              esac
+              if [ "${attempt}" -lt 6 ]; then
+                sleep 10
+              fi
+            done
+            echo "::error::Docker Hub returned no signature for $1 in 6 tries over 50 seconds. Do not publish the release until a re-run passes this job: see docs/RELEASES.md, step 8." >&2
+            return 1
+          }
           for reference in \
             "${DOCKERHUB_REPOSITORY}@${DEFAULT_DIGEST}" \
             "${DOCKERHUB_REPOSITORY}@${FIPS_DIGEST}" \
             "${SFTP_RELAY_DOCKERHUB_REPOSITORY}@${SFTP_RELAY_DIGEST}"; do
-            cosign verify \
-              --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              "${reference}"
+            verify_signature "${reference}"
           done
 
       # Attested in place for the reason each image is signed in place: the
@@ -1233,15 +1279,34 @@ jobs:
           set -euo pipefail
           cosign sign --yes "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
 
+      # Tried again on the answer the images' verify step above tries again on.
       - name: Verify the chart's signature on Docker Hub
         env:
           CHART_DIGEST: ${{ needs.chart.outputs.digest }}
         run: |
           set -euo pipefail
-          cosign verify \
-            --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
+          verify_signature() {
+            for attempt in 1 2 3 4 5 6; do
+              if output="$(cosign verify \
+                --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                "$1" 2>&1)"; then
+                printf '%s\n' "${output}"
+                return 0
+              fi
+              printf '%s\n' "${output}" >&2
+              case "${output}" in
+                *"no signatures found"*) ;;
+                *) return 1 ;;
+              esac
+              if [ "${attempt}" -lt 6 ]; then
+                sleep 10
+              fi
+            done
+            echo "::error::Docker Hub returned no signature for $1 in 6 tries over 50 seconds. Do not publish the release until a re-run passes this job: see docs/RELEASES.md, step 8." >&2
+            return 1
+          }
+          verify_signature "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
 
   # The Helm chart in charts/alcove, packaged at the release's version, pushed
   # to ghcr.io as alcove-chart beside the image, and signed there by digest
@@ -1807,7 +1872,7 @@ jobs:
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
       # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until every setup-buildx-action step, in this workflow and in
+      # fails until every step creating a builder, in this workflow and in
       # image_smoke.yaml, passes it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

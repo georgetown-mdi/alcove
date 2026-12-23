@@ -94,6 +94,15 @@ jobs:
       # scripts/helm-chart.test.mjs among the checks below renders the chart
       # with helm, and skips every rendering leg without it.
       - uses: ./.github/actions/setup-helm
+      # scripts/buildx-digest-push.test.mjs among the checks below runs the
+      # release's index push with the buildx the release pins, and skips
+      # without it. The docker driver creates no builder and pulls nothing.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          version: v0.39.1
+          driver: docker
+          cache-binary: false
       # Every repo-wide guard, driven from the one list in
       # scripts/run-checks.mjs: a line per check saying what it holds, with each
       # check's reasoning reached from its script header. `npm run check:all` is
