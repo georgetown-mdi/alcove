@@ -1,6 +1,14 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import { commands } from "vitest/browser";
 
 import {
@@ -84,6 +92,7 @@ declare module "vitest/internal/browser" {
     authorizeSshKey: (id: number, line: string) => Promise<void>;
     relayForwardedBytes: (id: number) => Promise<RelayForwardedBytes>;
     stopSshTarget: (id: number) => Promise<void>;
+    requireFreshCliBuild: () => Promise<void>;
     startCliSftpParty: (
       targetId: number,
       request: CliSftpPartyRequest,
@@ -110,6 +119,8 @@ const passwordTest = test.skipIf(
 const TEST_PASSWORD = "example-test-password";
 
 const INVITATION_RELAY_URL = "wss://sftp-relay.example.org/sftp";
+
+beforeAll(() => commands.requireFreshCliBuild());
 
 /** The CLI party's peer wait (test/devServer/sftpCliParty.ts). */
 const CLI_PEER_TIMEOUT_MS = 120_000;

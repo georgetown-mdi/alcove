@@ -10,8 +10,9 @@ From the repository root, run these in order:
 3. `npm run build -w packages/cli-contract`
 4. `npm run build -w apps/cli`
 
-Build in this order: `packages/cli-contract` compiles against core's declarations, and the CLI reads both packages from their `dist/` folders.
-If you skip step 3, the CLI build still finishes, with "Cannot find module" warnings, and the CLI then stops at start with the same error for `@alcove/cli-contract`.
+Build in this order: `packages/cli-contract` compiles against core's declarations, and the CLI build copies both packages into the CLI from their `dist/` folders.
+If you skip step 2 or 3, the CLI build fails, naming a file it could not load.
+After any change to either package, build that package and then the CLI again.
 
 To connect:
 

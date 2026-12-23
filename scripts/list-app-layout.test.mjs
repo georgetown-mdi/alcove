@@ -27,24 +27,22 @@ describe("listAppLayout", () => {
     roots.push(root);
     writeFile(join(root, "NOTICE"), "notice");
     writeFile(join(root, "apps/cli/dist/index.js"), "cli");
-    writeFile(join(root, "packages/core/package.json"), "{}");
-    writeFile(join(root, "packages/core/dist/index.js"), "core");
+    writeFile(join(root, "apps/web/dist/console/index.html"), "console");
     writeFile(join(root, "node_modules/ssh2/package.json"), "{}");
     writeFile(join(root, "node_modules/ssh2/node_modules/x/index.js"), "x");
-    mkdirSync(join(root, "node_modules/@alcove"));
-    symlinkSync("../../packages/core", join(root, "node_modules/@alcove/core"));
+    mkdirSync(join(root, "node_modules/.bin"));
+    symlinkSync("../ssh2/cli.js", join(root, "node_modules/.bin/ssh2"));
     expect(listAppLayout(root)).toEqual([
       "f NOTICE",
       "d apps",
       "d apps/cli",
       "d apps/cli/dist",
       "f apps/cli/dist/index.js",
+      "d apps/web",
+      "d apps/web/dist",
+      "d apps/web/dist/console",
       "d node_modules",
-      "l node_modules/@alcove/core -> ../../packages/core",
-      "d packages",
-      "d packages/core",
-      "d packages/core/dist",
-      "f packages/core/package.json",
+      "l node_modules/.bin/ssh2 -> ../ssh2/cli.js",
     ]);
   });
 });

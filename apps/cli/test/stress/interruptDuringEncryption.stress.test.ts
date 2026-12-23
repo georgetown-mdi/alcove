@@ -6,6 +6,7 @@ import { performance } from "node:perf_hooks";
 
 import { expect, test } from "vitest";
 
+import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import {
   CLI,
   GB,
@@ -85,6 +86,8 @@ function drawingLiveLine(party: Party): boolean {
     .filter((segment) => segment.trim() !== "");
   return MASKING_LINE.test(segments.at(-1) ?? "");
 }
+
+requireFreshCliBundle();
 
 test(
   `Ctrl-C during encryption at ${ROWS} records exits 130 on each of ${ATTEMPTS} attempts`,

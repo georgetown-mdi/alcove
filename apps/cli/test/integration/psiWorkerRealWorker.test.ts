@@ -6,6 +6,7 @@ import { afterEach, expect, test } from "vitest";
 import { WorkerPsiEngine, type PsiEngine } from "@alcove/core";
 import { ProtocolRefusalError } from "@alcove/core/testing";
 
+import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import { loadCliPsiBackend } from "../../src/psiBackend";
 import {
   createWorkerThreadHandle,
@@ -33,6 +34,7 @@ if (process.env.ALCOVE_REQUIRE_WORKER_BUILD === "1" && !workerBuilt) {
       `first with \`npm run build -w apps/cli\`.`,
   );
 }
+requireFreshCliBundle();
 const workerTest = test.skipIf(!workerBuilt);
 
 // The library the host selects, which the worker is told to load.

@@ -10,6 +10,10 @@
 // covered without touching it. packages/cli-contract's config registers
 // coreDistFreshness.mjs instead, which guards core's dist alone.
 //
+// The built CLI holds its own copy of both packages, so a suite that runs it
+// also calls requireFreshCliBundle. That is not registered run-wide: a run that
+// uses no bundle needs none.
+//
 // Freshness is an mtime comparison, which reads the filesystem's clock rather
 // than the build's inputs: it detects the ordinary staleness (an edited or
 // checked-out source newer than the artifact) and cannot detect a dist built
@@ -25,6 +29,8 @@ export const ALLOW_STALE_ENV = "ALCOVE_ALLOW_STALE_DIST";
 
 const packageDir = (name) =>
   fileURLToPath(new URL(`../../packages/${name}/`, import.meta.url));
+const appDir = (name) =>
+  fileURLToPath(new URL(`../../apps/${name}/`, import.meta.url));
 
 // Each package's `sources` are what its build reads. package.json is absent by
 // design: npm rewrites it during some install flows, which would report
@@ -55,6 +61,29 @@ export const CLI_CONTRACT_PACKAGE = {
  * reads core's declarations.
  */
 export const BUILT_PACKAGES = [CORE_PACKAGE, CLI_CONTRACT_PACKAGE];
+
+/**
+ * `apps/cli`: the two files rollup writes, each with its own copy of core and
+ * cli-contract taken from their built dist. `entries` is listed here since the
+ * manifest names only the `bin` file, not the PSI worker. Not in
+ * `BUILT_PACKAGES`: no app imports it.
+ */
+export const CLI_BUNDLE = {
+  name: "alcove",
+  dir: appDir("cli"),
+  entries: ["dist/index.js", "dist/psiWorker.worker.js"],
+  sources: [
+    "src",
+    "rollup.config.ts",
+    "tsconfig.json",
+    "tsconfig.rollup.json",
+    "../../scripts/lib/bundleNotices.mjs",
+    "../../scripts/lib/cliBundle.mjs",
+    "../../packages/core/dist",
+    "../../packages/cli-contract/dist",
+  ],
+  buildCommand: "npm run build -w apps/cli",
+};
 
 /**
  * Every `./dist/...` path a package's manifest publishes, which is what an app
@@ -110,7 +139,7 @@ function newestUnder(root, path) {
 export function describeDistStaleness(pkg) {
   const missing = [];
   let oldestDist = null;
-  for (const entry of distEntries(pkg.dir)) {
+  for (const entry of pkg.entries ?? distEntries(pkg.dir)) {
     let stats;
     try {
       stats = statSync(join(pkg.dir, entry));
@@ -174,7 +203,7 @@ export function formatDistStaleness(
     .map(({ pkg }) => `    ${pkg.buildCommand}`)
     .join("\n");
   return (
-    `${causes}\nThe suites import the built package, so this run would report ` +
+    `${causes}\nThe suites use the built output, so this run would report ` +
     `failures that belong to the build rather than to the code under test. ` +
     `Rebuild first:\n\n${rebuilds}` +
     (allowOptOut
@@ -202,6 +231,24 @@ export function requireFreshDists({
   throw new Error(
     formatDistStaleness(findings, process.cwd(), { allowOptOut }),
   );
+}
+
+/**
+ * {@link requireFreshDists} for the built CLI, called by a suite that runs it.
+ * A CLI that was never built passes: the caller decides whether that skips or
+ * fails.
+ */
+export function requireFreshCliBundle({
+  bundle = CLI_BUNDLE,
+  env = process.env,
+} = {}) {
+  const staleness = describeDistStaleness(bundle);
+  if (
+    staleness?.kind === "missing" &&
+    staleness.missing.length === bundle.entries.length
+  )
+    return;
+  requireFreshDists({ packages: [bundle], env });
 }
 
 /**

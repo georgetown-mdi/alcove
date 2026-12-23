@@ -21,13 +21,3 @@ l node_modules/.bin/node-gyp-build-optional -> ../node-gyp-build/optional.js
 l node_modules/.bin/node-gyp-build-test -> ../node-gyp-build/build-test.js
 l node_modules/.bin/uuid -> ../uuid/dist-node/bin/uuid
 l node_modules/.bin/yaml -> ../yaml/bin.mjs
-l node_modules/@alcove/cli-contract -> ../../packages/cli-contract
-l node_modules/@alcove/core -> ../../packages/core
-l node_modules/alcove -> ../apps/cli
-d packages
-d packages/cli-contract
-d packages/cli-contract/dist
-f packages/cli-contract/package.json
-d packages/core
-d packages/core/dist
-f packages/core/package.json

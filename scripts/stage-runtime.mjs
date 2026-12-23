@@ -7,12 +7,15 @@
 //   node scripts/stage-runtime.mjs <checkout> <out-dir>
 //
 // <checkout> holds the builds RUNTIME_FILES names. The production install runs
-// in a scratch folder holding only INSTALL_INPUTS, copied from <checkout>, so
-// it links the workspaces the runtime ships and no other, under the root
-// .npmrc's install-script policy. It runs the `npm` on PATH, or, where the
-// caller names a Node.js release folder, that release's own node.exe and npm.
+// in a scratch folder holding only INSTALL_INPUTS, copied from <checkout>,
+// under the root .npmrc's install-script policy. It runs the `npm` on PATH, or,
+// where the caller names a Node.js release folder, that release's own node.exe
+// and npm.
 // Its node_modules and RUNTIME_FILES land in <out-dir> at the paths they have
-// in <checkout>.
+// in <checkout>, less the links to the CLI's workspace and to those its bundle
+// inlines, which nothing in the runtime loads by name. A package the bundle
+// leaves external (scripts/lib/cliBundle.mjs) that the staged node_modules
+// lacks fails the run.
 //
 // A link the install leaves in node_modules is kept as written where links are
 // relative symlinks, and its target must lie inside <out-dir>. On Windows, where
@@ -49,6 +52,8 @@ import {
   sep,
 } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { cliBundlePackages } from "./lib/cliBundle.mjs";
 
 /**
  * The paths the production install reads, relative to the checkout: what the
@@ -87,18 +92,13 @@ export const PRODUCTION_INSTALL = [
 
 /**
  * The built files the runtime runs beside the install's node_modules, relative
- * to the checkout. The workspace manifests are the targets of the links
- * node_modules/@alcove/core, node_modules/@alcove/cli-contract and
- * node_modules/alcove. The PSI worker sits beside the CLI entry, where
- * psiWorkerHost.ts resolves it; without it the engine runs in-process. The
+ * to the checkout. The CLI reads its version from its manifest. The PSI worker
+ * sits beside the CLI entry, where psiWorkerHost.ts resolves it; without it the
+ * engine runs in-process. Both hold the workspace packages they use. The
  * console server bundles every dependency it runs, so apps/web needs no
  * install, and serves the client from the folder beside its own.
  */
 export const RUNTIME_FILES = [
-  "packages/core/package.json",
-  "packages/core/dist",
-  "packages/cli-contract/package.json",
-  "packages/cli-contract/dist",
   "apps/cli/package.json",
   "apps/cli/dist/index.js",
   "apps/cli/dist/psiWorker.worker.js",
@@ -207,13 +207,14 @@ export function installProductionTree(installRoot, nodeDir) {
 }
 
 /**
- * Copies `from` to `to`. Under "keep", a link is recreated as written and
+ * Copies `from` to `to`, leaving out each path in `omitted` and a folder that
+ * holds nothing else. Under "keep", a link is recreated as written and
  * recorded in `keptLinks`; under "copy", it becomes a copy of its target: a
  * target under `installRoot`'s node_modules from there, and a workspace from
  * its copy in `outDir`, which must already be staged.
  */
 function copyInstalled(from, to, context) {
-  const { installRoot, outDir, links, keptLinks } = context;
+  const { installRoot, outDir, links, keptLinks, omitted } = context;
   const stats = lstatSync(from);
   if (stats.isSymbolicLink()) {
     if (links === "keep") {
@@ -244,8 +245,11 @@ function copyInstalled(from, to, context) {
     return;
   }
   if (stats.isDirectory()) {
+    const entries = readdirSync(from);
+    const kept = entries.filter((entry) => !omitted.has(join(from, entry)));
+    if (kept.length === 0 && entries.length > 0) return;
     mkdirSync(to, { recursive: true });
-    for (const entry of readdirSync(from)) {
+    for (const entry of kept) {
       copyInstalled(join(from, entry), join(to, entry), context);
     }
     return;
@@ -287,6 +291,29 @@ function checkKeptLinks(outDir, keptLinks) {
   }
 }
 
+/**
+ * Throws unless the staged node_modules holds every package the CLI's bundle
+ * leaves external, and holds it for the workspaces it inlines too: npm installs
+ * a version only one workspace takes under that workspace, which is not staged.
+ */
+function checkExternalPackages({ cli, workspaces, external }, install, outDir) {
+  for (const name of external) {
+    if (!existsSync(join(outDir, "node_modules", name, "package.json"))) {
+      throw new Error(
+        `the CLI's bundle loads ${name} from node_modules, which the production install does not hold. Add it to the dependencies of a package PRODUCTION_INSTALL in scripts/stage-runtime.mjs names.`,
+      );
+    }
+    for (const { dir } of [cli, ...workspaces]) {
+      const nested = `${dir}/node_modules/${name}`;
+      if (existsSync(join(install, nested))) {
+        throw new Error(
+          `the production install holds ${nested}, a version of ${name} the CLI's bundle would not load. Declare the same version of ${name} in every package that depends on it.`,
+        );
+      }
+    }
+  }
+}
+
 /** Every link under `path`, found without following any. */
 function findLinks(path) {
   const stats = lstatSync(path);
@@ -323,13 +350,20 @@ export function stageInstalledRuntime({
   }
   const keptLinks = [...copiedLinks];
   const install = realpathSync.native(installRoot);
+  const packages = cliBundlePackages(checkout);
   copyInstalled(join(install, "node_modules"), join(outDir, "node_modules"), {
     installRoot: install,
     outDir,
     links,
     keptLinks,
+    omitted: new Set(
+      [packages.cli, ...packages.workspaces].map(({ name }) =>
+        join(install, "node_modules", name),
+      ),
+    ),
   });
   checkKeptLinks(outDir, keptLinks);
+  checkExternalPackages(packages, install, outDir);
 }
 
 /**

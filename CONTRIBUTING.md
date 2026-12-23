@@ -64,10 +64,10 @@ For work that spans `packages/core` and the web app, run the dev loop from the r
 
 ```sh
 npm run dev            # core's build watcher + the signaling broker + the web dev server
-npm run dev:console    # core's build watcher + the console Node server, its client served through Vite middleware
+npm run dev:console    # build watchers for core, cli-contract, and the CLI + the console Node server, its client served through Vite middleware
 ```
 
-The apps consume `@alcove/core` from its built `dist/`, so a core edit made while a bare `npm run dev -w apps/web` is running never reaches the page. The root script brings `dist/` up to date before the server starts and rebuilds it on every later change; any one of its processes exiting stops the others. The web app mounts no signaling broker, so `npm run dev` also starts the standalone one (`packages/peerjs-broker`) on loopback and the dev server forwards `/api/` to it; a bare `npm run dev -w apps/web` has no signaling.
+The apps consume `@alcove/core` from its built `dist/`, so a core edit made while a bare `npm run dev -w apps/web` is running never reaches the page. The root script brings `dist/` up to date before the server starts and rebuilds it on every later change; any one of its processes exiting stops the others. The console runs the built CLI, so `dev:console` does the same for `@alcove/cli-contract` and `apps/cli`. The web app mounts no signaling broker, so `npm run dev` also starts the standalone one (`packages/peerjs-broker`) on loopback and the dev server forwards `/api/` to it; a bare `npm run dev -w apps/web` has no signaling.
 
 No additional environment variables are required for local development or the tests. The CLI SFTP integration suite starts its own server; set `ALCOVE_SFTP_BACKEND=native` to run it against a native OpenSSH `sshd` instead of the in-process default (see [docs/TESTING.md](docs/TESTING.md), which documents the variable).
 
@@ -76,7 +76,7 @@ No additional environment variables are required for local development or the te
 ```sh
 npm run build -w packages/core   # must build before the apps and the broker; rebuild after any core change
 npm run build -w packages/cli-contract   # after core, before the CLI; rebuild after any change to it
-npm run build -w apps/cli        # -> apps/cli/dist/; Docker image built separately (docs/RELEASES.md)
+npm run build -w apps/cli        # -> apps/cli/dist/, core and cli-contract bundled in; rebuild after either; Docker image built separately (docs/RELEASES.md)
 VITE_SIGNALING_SERVER_URL=wss://signaling.example.org/api/ npm run build -w apps/web  # -> apps/web/dist/hosted/, a static site; names the broker (docs/DEPLOYMENT.md)
 npm run site:build               # -> site/.vitepress/dist/, the project site built from site/ and docs/ (infra/hosted/README.md)
 ```
@@ -122,9 +122,9 @@ npm run test:browser     -w apps/web         # cross-impl vectors + live exchang
 npm run test:interop     -w apps/web         # a real alcove process and a web party, one live exchange
 ```
 
-The interop suite drives the built CLI, so run `npm run build -w apps/cli` first;
-it skips itself otherwise. The browser suite's SFTP exchange cases drive it too,
-and fail without it.
+The interop suite drives the built CLI, so run `npm run build -w apps/cli` first,
+and again after a change to core, cli-contract, or the CLI; it fails otherwise.
+The browser suite's SFTP exchange cases drive it too, and fail without it.
 
 The native SFTP backends and hardened profiles, why the WebRTC, backend-agnostic,
 and interop suites are projects of their own, the console sentinel, the

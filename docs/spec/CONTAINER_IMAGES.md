@@ -47,7 +47,7 @@ Why this is correctness-critical rather than hygiene: `re2js` executes the
 agreed linkage transforms' regexes that standardize values before PSI key
 derivation, so the two parties' regex engines must behave byte-identically or
 the derived keys silently mismatch -- no error, just missed matches. The freeze
-covers it and every other external the core CJS build resolves from
+covers it and every other external the CLI bundle resolves from
 `node_modules` at runtime (`yaml`, `zod`, ...), which
 their caret manifest ranges would otherwise leave free to re-resolve at image
 build time, letting two images of nominally the same release diverge. The
@@ -65,8 +65,8 @@ install passes both `--omit=dev` and `--omit=optional` and reads exactly the
 files the builder copies in before its first install, and the runtime stage
 runs no npm at all. Every stage builds from the reviewed base digest or from another stage of
 the same file, each file's OS-package installs are exactly the reviewed set, and
-the copied layout keeps the workspace links and the PSI worker entry where the
-CLI resolves them.
+the copied layout holds no workspace package and keeps the PSI worker entry
+where the CLI resolves it.
 
 Every one of those is a property of the instructions rather than of the tree a
 build resolves. The test reads what the build is told to do, so the package set
@@ -82,6 +82,19 @@ the one that names itself: it fetches a remote source and takes the same
 `--chown`/`--chmod` flags `COPY` does, so it can both pull in a build input the
 lockfile does not pin and land files with an ownership no assertion here reads. A
 build that needs another class extends the test's reviewed list in the same diff.
+
+**What the CLI bundle holds.** `apps/cli/dist/index.js` and the PSI worker
+beside it each inline the code of `@alcove/core` and `@alcove/cli-contract` they
+use, so the image has no separate copy of either package. Every third-party
+package stays external and is loaded from `node_modules`, except one core's
+build inlines into its `dist/`, which both files carry
+([Inlined dependencies](THIRD_PARTY_CODE.md#inlined-dependencies-and-their-remediation-path)).
+`scripts/lib/cliBundle.mjs` reads both sets from the `dependencies` of the CLI's
+`package.json` and of each workspace package it reaches. The CLI build fails on
+an import that is neither inlined, a Node module, nor in the external set, and
+the staging script fails when the production install lacks a package in that set
+or holds a second version of one under a workspace. `@openmined/psi.js` stays
+external because its native addon is found relative to the installed package.
 
 **What makes the rebuilt tree production-only.** Both halves of the rebuild
 command answer a measurement. Driving the builder's installs against the
@@ -721,11 +734,12 @@ mode under `/app/node_modules` decides what is measured or refuses the step.
 The comparison runs one way: a package in the image and not in the resolution
 fails, and one in the resolution and not in the image does not. The two trees
 resolve from the same lockfile but are seeded from different manifest sets --
-the builder copies five workspace manifests, a checkout has every one -- so the
-runner's tree carries a workspace link the image has no manifest for. What the
-opposite direction would catch is covered by the exchange smokes, which do not
-complete without the runtime dependencies, and by the symlink containment
-measurement, which refuses a workspace link that dangles.
+the builder copies five workspace manifests, a checkout has every one -- and the
+staging leaves out the links to the CLI's workspace and to those its bundle
+inlines, so the runner's tree carries workspace links the image does not. What the
+opposite direction would catch is covered by the staging script, which refuses an
+install without a package the CLI bundle loads, and by the exchange smokes, which
+do not complete without the runtime dependencies.
 
 Two things stay outside it. The `apps/web` console builds the runtime stage
 copies, `dist/console` and `dist/console-server`, bundle their own dependencies,
@@ -744,9 +758,8 @@ line that differs, printing the diff.
 
 The listing has every file and folder outside `node_modules`, and every link
 inside it with its target as written. It lists each build folder the runtime
-copies whole -- `packages/core/dist`, `packages/cli-contract/dist`,
-`apps/web/dist/console`, and `apps/web/dist/console-server` -- without the files
-in it, since their names change with the source. Which packages `node_modules`
+copies whole -- `apps/web/dist/console` and `apps/web/dist/console-server` --
+without the files in it, since their names change with the source. Which packages `node_modules`
 holds is the scope measurement's, above, and is not listed.
 
 A change to what `scripts/stage-runtime.mjs` stages, or to what the runtime

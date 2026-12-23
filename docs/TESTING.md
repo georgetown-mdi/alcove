@@ -894,9 +894,19 @@ runs the same guard over core's dist alone. `packages/core`'s suite needs none:
 project and not the cli-contract one pays nothing -- `npm run test:scripts`
 needs no build and never asks for one.
 
+`apps/cli/dist` holds a copy of both packages, so a suite that runs the built CLI
+or its PSI worker also compares that bundle with what it was built from --
+`apps/cli/src`, `rollup.config.ts`, the two `tsconfig` files, the two
+`scripts/lib` modules that config imports, and the built `dist/` of core and
+cli-contract -- and fails the same way, naming `npm run build -w apps/cli`.
+Those are the interop and live WebRTC projects, the browser suite's SFTP exchange
+file, the web integration project's console default flows, and the CLI's
+real-worker, memory-probe, and stress files. A run that uses no bundle needs
+none.
+
 Set `ALCOVE_ALLOW_STALE_DIST=1` to run the app suites and the cli-contract suite
-against the dists as they stand. The opt-out does not reach the two core tests
-that assert properties of the built dist itself
+against the dists, the CLI's included, as they stand. The opt-out does not reach
+the two core tests that assert properties of the built dist itself
 (`builtEntryPointsShareState.test.mjs`, `builtEntryPointsShareTypes.test.mjs`):
 they fail on a stale or missing dist regardless, since running them would
 assert a known-stale artifact.

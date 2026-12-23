@@ -12,8 +12,8 @@
 // to what an image ships at /app is a change to that file in the same diff.
 //
 // Two kinds of folder are listed without their files, which change with every
-// source or dependency change: under node_modules only links are listed, the
-// workspace and .bin links, and each of COLLAPSED_BUILDS is listed as a
+// source or dependency change: under node_modules only links are listed, npm's
+// .bin links, and each of COLLAPSED_BUILDS is listed as a
 // directory alone. Which packages node_modules holds is the production-scope
 // step's measurement, and that the CLI and console run from them is the smoke
 // steps'.
@@ -24,8 +24,6 @@ import { fileURLToPath } from "node:url";
 
 /** Build output folders listed as a directory alone, relative to the root. */
 export const COLLAPSED_BUILDS = new Set([
-  "packages/core/dist",
-  "packages/cli-contract/dist",
   "apps/web/dist/console",
   "apps/web/dist/console-server",
 ]);

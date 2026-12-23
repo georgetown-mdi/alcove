@@ -14,6 +14,7 @@ import { performance } from "node:perf_hooks";
 
 import { expect, test } from "vitest";
 
+import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import {
   CLI,
   EXTRA_CLI_ARGS,
@@ -309,6 +310,8 @@ const NO_BROKER_MESSAGE =
   `no signaling broker answers at ${BROKER_URL.href}: start one with ` +
   "npm start -w packages/peerjs-broker -- --port 9000, or set " +
   "ALCOVE_STRESS_COMPLETION_BROKER_URL";
+
+requireFreshCliBundle();
 
 test(
   `two WebRTC parties of ${ROWS} records a side complete with the known result`,

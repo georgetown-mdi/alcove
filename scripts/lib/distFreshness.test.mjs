@@ -1,25 +1,31 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import {
   ALLOW_STALE_ENV,
   BUILT_PACKAGES,
+  CLI_BUNDLE,
   CLI_CONTRACT_PACKAGE,
   CORE_PACKAGE,
   describeDistStaleness,
   distEntries,
   formatDistStaleness,
+  requireFreshCliBundle,
   requireFreshDists,
 } from "./distFreshness.mjs";
+import { cliBundlePackages } from "./cliBundle.mjs";
 
 // Fixture packages standing in for packages/core and packages/cli-contract: the
 // same exports shapes, with every mtime set explicitly so the comparison is
@@ -276,5 +282,97 @@ describe("formatDistStaleness", () => {
     );
     expect(message).toContain("packages/core/dist/index.d.ts");
     expect(message).toContain(CORE_PACKAGE.buildCommand);
+  });
+});
+
+describe("requireFreshCliBundle", () => {
+  // The real descriptor over a fixture checkout, laid out as the repository is
+  // so its paths outside apps/cli resolve.
+  const inCli = (path) => join(bundle.dir, path);
+  const touch = (path, mtime) => write(bundle, path, mtime);
+  let bundle;
+
+  beforeEach(() => {
+    bundle = { ...CLI_BUNDLE, dir: join(root, "apps/cli") };
+    for (const source of [
+      "src/index.ts",
+      "rollup.config.ts",
+      "tsconfig.json",
+      "tsconfig.rollup.json",
+      "../../scripts/lib/bundleNotices.mjs",
+      "../../scripts/lib/cliBundle.mjs",
+    ])
+      touch(source, BEFORE_BUILD);
+    touch("../../packages/core/dist/core.cjs", BEFORE_BUILD);
+    touch("../../packages/cli-contract/dist/index.js", BEFORE_BUILD);
+    for (const entry of CLI_BUNDLE.entries) touch(entry, BUILT_AT);
+  });
+
+  const run =
+    (env = {}) =>
+    () =>
+      requireFreshCliBundle({ bundle, env });
+
+  test("passes a bundle newer than everything it was built from", () => {
+    expect(run()).not.toThrow();
+  });
+
+  test.each([
+    ["core's dist", "../../packages/core/dist/core.cjs"],
+    ["cli-contract's dist", "../../packages/cli-contract/dist/index.js"],
+    ["its own source", "src/index.ts"],
+    ["its build config", "rollup.config.ts"],
+    ["a module the config imports", "../../scripts/lib/cliBundle.mjs"],
+  ])("fails a bundle older than %s, naming the rebuild", (_, source) => {
+    touch(source, AFTER_BUILD);
+    const message = thrownMessage(run());
+    expect(message).toContain("alcove's built dist is older than its sources");
+    expect(message).toContain(CLI_BUNDLE.buildCommand);
+    expect(message).toContain(ALLOW_STALE_ENV);
+  });
+
+  test("the opt-out runs a stale bundle as it stands", () => {
+    touch("src/index.ts", AFTER_BUILD);
+    expect(run({ [ALLOW_STALE_ENV]: "1" })).not.toThrow();
+  });
+
+  test("leaves a CLI that was never built to the caller", () => {
+    rmSync(inCli("dist"), { recursive: true });
+    expect(run()).not.toThrow();
+  });
+
+  test("fails a bundle with one of its files missing", () => {
+    rmSync(inCli("dist/psiWorker.worker.js"));
+    expect(run()).toThrow("dist/psiWorker.worker.js is missing");
+  });
+});
+
+describe("what CLI_BUNDLE lists against what the CLI build reads and writes", () => {
+  const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
+
+  test("has the built dist of every workspace the bundle inlines", () => {
+    const { workspaces } = cliBundlePackages(repoRoot);
+    expect(
+      CLI_BUNDLE.sources.filter((source) => source.endsWith("/dist")).sort(),
+    ).toEqual(workspaces.map(({ dir }) => `../../${dir}/dist`).sort());
+  });
+
+  test("names only sources that exist, so none is skipped unnoticed", () => {
+    for (const source of CLI_BUNDLE.sources) {
+      if (source.endsWith("/dist")) continue;
+      expect(existsSync(join(CLI_BUNDLE.dir, source)), source).toBe(true);
+    }
+  });
+
+  // Read as text: the config loads only from apps/cli.
+  test("has every file the rollup config writes", () => {
+    const config = readFileSync(
+      join(CLI_BUNDLE.dir, "rollup.config.ts"),
+      "utf8",
+    );
+    const written = [...config.matchAll(/\bfile: "([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(written.sort()).toEqual([...CLI_BUNDLE.entries].sort());
   });
 });
