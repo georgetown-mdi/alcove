@@ -359,10 +359,13 @@ process.exitCode = run.status;
     ["nothing", `() => ""`],
     ["text that is not JSON", `() => "npm error"`],
   ])(
-    "writes no file when npm sbom prints %s",
+    "writes no file, and names the command, when npm sbom prints %s",
     (_what, rewrite) => {
-      const { status, wrote } = runRewritingSbom(rewrite);
+      const { status, stderr, wrote } = runRewritingSbom(rewrite);
       expect(status).toBe(1);
+      expect(stderr).toMatch(
+        /npm sbom .* printed no usable JSON, so no BOM was written/,
+      );
       expect(wrote).toBe(false);
     },
     120_000,

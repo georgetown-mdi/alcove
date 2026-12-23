@@ -122,6 +122,17 @@ function npm(cwd, args, stdout = "pipe") {
   return run.stdout;
 }
 
+/** Parses what `npm <args>` printed. */
+function parseNpmJson(args, text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(
+      `npm ${args.join(" ")} printed no usable JSON, so no BOM was written. Check the npm version and run this again.`,
+    );
+  }
+}
+
 /** The third-party `name@version`s in `npm ls`'s tree that the BOM lacks. */
 function missingFromBom(bom, tree, ownNames) {
   const listed = new Set(
@@ -152,18 +163,21 @@ function productionBom(checkout) {
       ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"],
       "inherit",
     );
-    const written = npm(copy, [
+    const sbomArgs = [
       "sbom",
       "--sbom-format",
       "cyclonedx",
       "--omit=dev",
       ...SCOPE,
-    ]);
+    ];
+    const written = npm(copy, sbomArgs);
     // A vendored tarball's URL would otherwise name the temporary folder.
-    const bom = JSON.parse(written.replaceAll(`file:${copy}/`, "file:"));
-    const tree = JSON.parse(
-      npm(copy, ["ls", "--all", "--omit=dev", "--json", ...SCOPE]),
+    const bom = parseNpmJson(
+      sbomArgs,
+      written.replaceAll(`file:${copy}/`, "file:"),
     );
+    const lsArgs = ["ls", "--all", "--omit=dev", "--json", ...SCOPE];
+    const tree = parseNpmJson(lsArgs, npm(copy, lsArgs));
     const missing = missingFromBom(bom, tree, ownNames);
     if (missing.length > 0) {
       throw new Error(
