@@ -236,12 +236,10 @@ describe("a key over a type whose column is declared in metadata", () => {
     ],
   };
   const declareTypeStep =
-    "declare the column's type in a metadata block of the exchange's " +
-    "configuration, which then lists every column the exchange uses. See " +
+    "in a metadata block of the exchange's configuration, give the column " +
+    "the type common_id and the role linkage. That block then lists every " +
+    "column the exchange uses. See " +
     "https://alcoveproject.org/docs/CLI#declaring-a-columns-type.";
-  const declareTypeSentence =
-    "no column in this CSV has a name Alcove reads as the type common_id, " +
-    `so ${declareTypeStep}`;
   const remedyFor = (
     seat: LinkagePreflightMessaging,
     columns: string[],
@@ -262,18 +260,18 @@ describe("a key over a type whose column is declared in metadata", () => {
     return remedyOf(sanitizeErrorForDisplay(thrown).split("\ncaused by: "));
   };
 
-  test("the remedy is the one sentence, then the seat's own closing", () => {
+  test("the remedy is the declaration step, then the seat's own closing", () => {
     expect(remedyFor(messaging, ["dob"])).toBe(
-      `To fix: ${declareTypeSentence} Request a fresh invitation.`,
+      `To fix: ${declareTypeStep} Request a fresh invitation.`,
     );
     expect(remedyFor(mintMessaging, ["dob"])).toBe(
-      `To fix: ${declareTypeSentence} Then generate the invitation again.`,
+      `To fix: ${declareTypeStep} Then generate the invitation again.`,
     );
   });
 
-  test("a missing column of a type a name infers keeps the CSV advice after the sentence", () => {
+  test("a missing column of a type a name infers keeps the CSV advice after the step", () => {
     expect(remedyFor(messaging, ["notes"])).toBe(
-      `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
+      `To fix: ${declareTypeStep} Provide a CSV that covers the ` +
         `other required field types, ${messaging.blockRemedy}`,
     );
   });
@@ -293,13 +291,13 @@ describe("a key over a type whose column is declared in metadata", () => {
         ],
       ),
     ).toBe(
-      `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
+      `To fix: ${declareTypeStep} Provide a CSV that covers the ` +
         `other required field types, ${messaging.blockRemedy}`,
     );
   });
 
   test.each([["CIN"], ["Medicaid ID"]])(
-    "a CSV with a %s column the configuration does not match on is told no reason",
+    "a CSV with a %s column the configuration does not match on is told the type and role",
     (name) => {
       expect(
         remedyFor(

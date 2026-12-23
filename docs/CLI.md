@@ -538,7 +538,7 @@ If `INPUT_FILE` is provided, its columns are checked against the invitation's te
 
 ### Declaring a column's type
 
-A `common_id` column whose name does not give it that type is typed in a [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) block of the exchange's configuration, which then lists every column the exchange uses.
+A `common_id` column whose name does not give it that type is typed, with `role: linkage`, in a [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) block of the exchange's configuration, which then lists every column the exchange uses. Only a column with that role is matched on.
 
 - **A configuration is already there.** Add the block to it and run the command again.
 - **A first `alcove accept` given an input file.** The refusal writes no configuration, so there is nothing to edit. Run `alcove accept` with the invitation and no input file (and, on the online form, no URL), add the block to the configuration it writes, then run `alcove exchange` with your input file.

@@ -1078,10 +1078,9 @@ describe("linkage pre-flight (block vs warn)", () => {
         "this CSV has no column of type common_id for linkage field member_number",
       );
       expect(rendered.split("\n")).toContain(
-        "To fix: no column in this CSV has a name Alcove reads as the type " +
-          "common_id, so " +
-          "declare the column's type in a metadata block of the exchange's " +
-          "configuration, which then lists every column the exchange uses. " +
+        "To fix: in a metadata block of the exchange's configuration, give " +
+          "the column the type common_id and the role linkage. That block " +
+          "then lists every column the exchange uses. " +
           "See https://alcoveproject.org/docs/CLI#declaring-a-columns-type. " +
           "Or ask your partner for an invitation with different linkage terms.",
       );

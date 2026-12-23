@@ -68,29 +68,10 @@ export interface LinkagePreflightMessaging {
  * from. The field names stand on the detail lines.
  */
 const DECLARE_COLUMN_TYPE_REMEDY =
-  "Declare the column's type in a metadata block of the exchange's " +
-  "configuration, which then lists every column the exchange uses. See " +
+  "In a metadata block of the exchange's configuration, give the column the " +
+  `type ${[...SEMANTIC_TYPES_DECLARED_IN_METADATA].join(" or ")} and the ` +
+  "role linkage. That block then lists every column the exchange uses. See " +
   `${DECLARE_COLUMN_TYPE_DOC_URL}.`;
-
-/**
- * {@link DECLARE_COLUMN_TYPE_REMEDY}, led by its reason where no name in
- * `columns` is read as one of `types`. A configuration can leave a column so
- * named unmatched, and the remedy then states no reason.
- */
-function declareColumnTypeRemedy(
-  columns: string[],
-  types: ReadonlyArray<SemanticType>,
-): string {
-  const named = inferMetadata(
-    columns.filter((name) => name.length > 0),
-    [],
-  ).some((column) => types.includes(column.type));
-  if (named) return DECLARE_COLUMN_TYPE_REMEDY;
-  return (
-    "No column in this CSV has a name Alcove reads as the type " +
-    `${types.join(" or ")}, so ${asClause(DECLARE_COLUMN_TYPE_REMEDY)}`
-  );
-}
 
 /** `clause` as the start of a sentence. */
 function asSentence(clause: string): string {
@@ -244,14 +225,9 @@ export function checkLinkageSatisfiability(
   const blockingUnsatisfied = verdict.unsatisfiedFieldColumns.filter(
     ({ field }) => blockingFieldNames.has(field.name),
   );
-  const typesToDeclare = [
-    ...new Set(
-      blockingUnsatisfied
-        .filter(({ field, column }) => needsDeclaredType(field, column))
-        .map(({ field }) => field.type),
-    ),
-  ];
-  const declareType = typesToDeclare.length > 0;
+  const declareType = blockingUnsatisfied.some(({ field, column }) =>
+    needsDeclaredType(field, column),
+  );
   const csvStillCovers = blockingUnsatisfied.some(
     ({ field, column }) => !needsDeclaredType(field, column),
   );
@@ -268,7 +244,7 @@ export function checkLinkageSatisfiability(
     ? "To fix: " +
       asClause(
         [
-          declareColumnTypeRemedy(columns, typesToDeclare),
+          DECLARE_COLUMN_TYPE_REMEDY,
           asSentence(
             remedies.length > 0
               ? `${remedies.join(" and ")}, ${messaging.blockRemedy}`
