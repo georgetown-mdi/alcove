@@ -220,6 +220,19 @@ describe("the count", () => {
       '{"boot_id": "b", "counters": {"eth0": "x"}, "buckets": {}, "applied": true, "limit": 1}',
     ],
     ["is not text", Buffer.from([0xff, 0x00, 0xfe])],
+    [
+      "holds an infinite counter",
+      '{"boot_id": "b", "counters": {"eth0": 1e999}, "buckets": {}, "applied": true, "limit": 1}',
+    ],
+    [
+      "holds a sent total too large to report",
+      `{"boot_id": "b", "counters": {}, "buckets": {"1": ${"9".repeat(400)}}, "applied": true, "limit": 1}`,
+    ],
+    [
+      "holds a limit too large to use",
+      `{"boot_id": "b", "counters": {}, "buckets": {}, "applied": true, "limit": ${"9".repeat(400)}}`,
+    ],
+    ["is nested too deeply to read", "[".repeat(200000)],
   ])(
     "starts at 0 where the file %s, says so, and resumes a paused relay",
     (_, text) => {

@@ -100,7 +100,8 @@ such as log forwarding or backups, is the operator's to state.
   `ALCOVE_RELAY_DAILY_BUDGET_GB`, keeps how many bytes the host sent in each
   five minutes of the last 24 hours, in `/var/lib/alcove-relay-budget/count`,
   with no address and no exchange id. It logs the 24-hour total each time the
-  relays pause or start again. Setting: `ALCOVE_RELAY_DAILY_BUDGET_GB`.
+  relays pause or start again, and `verify.sh` and `install.sh` print it at each
+  run. Setting: `ALCOVE_RELAY_DAILY_BUDGET_GB`.
   Check: [`scripts/relay-budget.test.mjs`](../../scripts/relay-budget.test.mjs).
 - **The 443 front** writes no access log; its error log keeps warnings and
   above, which can name a client's address. Setting: `access_log off` and

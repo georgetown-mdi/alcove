@@ -115,14 +115,23 @@ class Budget:
 
     def load(self):
         """Raises OSError or ValueError where the file cannot be used."""
-        with open(COUNT_FILE, encoding="ascii") as file:
-            record = json.load(file)
         try:
+            with open(COUNT_FILE, encoding="ascii") as file:
+                record = json.load(file)
             counters = {name: int(sent) for name, sent in record["counters"].items()}
-            buckets = {int(at): int(sent) for at, sent in record["buckets"].items()}
+            # Through float, which refuses a number too large to report.
+            buckets = {
+                int(at): int(float(sent)) for at, sent in record["buckets"].items()
+            }
             boot_id, applied = str(record["boot_id"]), bool(record["applied"])
             limit = float(record["limit"])
-        except (AttributeError, KeyError, TypeError) as error:
+        except (
+            AttributeError,
+            KeyError,
+            OverflowError,
+            RecursionError,
+            TypeError,
+        ) as error:
             raise ValueError("a field is missing or malformed") from error
         self.boot_id, self.applied = boot_id, applied
         self.counters, self.buckets = counters, buckets
