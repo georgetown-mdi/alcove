@@ -767,11 +767,11 @@ const expectStampedAfterRename = (renames, targets, live) => {
 // loaded machine.
 const SCRIPT_TIMEOUT = 30_000;
 
-// The scripts run on a Linux systemd host: they take util-linux flock and GNU
-// date, and the stubs above use GNU date and stat, none of which macOS has.
 // What the broker's unit runs, under the host's root.
 const BROKER_FILE = "opt/alcove-broker/src/services/broker.mjs";
 
+// The scripts run on a Linux systemd host: they take util-linux flock and GNU
+// date, and the stubs above use GNU date and stat, none of which macOS has.
 const describeOnScriptHost = describe.skipIf(process.platform !== "linux");
 
 describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {

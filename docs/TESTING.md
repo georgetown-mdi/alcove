@@ -271,7 +271,7 @@ running until the framework kills the worker under it.
 ### The relay host's services as built
 
 A relay host runs the signaling broker and the WebSocket relay as one built file each ([RELEASES.md](RELEASES.md#the-broker-core-build)), while the suites that spawn either run its TypeScript.
-`ALCOVE_TEST_SERVICES_DIR` runs those suites against the built files instead; it names the `services` directory of a packed tree, by an absolute path:
+`ALCOVE_TEST_SERVICES_DIR` runs the CLI's suites and the WebSocket relay's standalone test against the built files instead; it names the `services` directory of a packed tree, by an absolute path:
 
 ```sh
 npm run build -w packages/core
@@ -282,6 +282,7 @@ npm run test:integration:webrtc -w apps/cli
 npx vitest run packages/websocket-relay/test/standalone.test.ts
 ```
 
+The web application's suites start the broker from its TypeScript whatever the variable holds (`apps/web/test/utils/standaloneBroker.ts`).
 Every other suite of the two workspaces imports their modules, so it runs against the sources alone.
 CI does not set the variable: `scripts/pack-relay-host.test.mjs` starts both files there as their systemd units do, and `scripts/relay-websocket.test.mjs` pairs two parties through the built relay.
 

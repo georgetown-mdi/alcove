@@ -85,7 +85,7 @@ users. No further entries are required.
 
 ---
 
-Six builds copy npm packages into their output rather than loading them at
+Eight builds copy npm packages into their output rather than loading them at
 runtime, and each includes the license text, and any NOTICE file, of every
 package it copies, written when it is built by scripts/lib/bundleNotices.mjs:
 
@@ -95,6 +95,9 @@ package it copies, written when it is built by scripts/lib/bundleNotices.mjs:
   SFTP relay (/app/sftp-relay.mjs in its image). Each file begins with the
   text. The last three include core's build, and the packages it copies with
   it.
+- The signaling broker and the WebSocket relay (services/broker.mjs and
+  services/websocket-relay.mjs in a relay host's signed archive). Each file
+  begins with the text.
 - The hosted web app (apps/web/dist/hosted) and the console's browser app
   (apps/web/dist/console, in the container images), core's build included.
   The text is in third-party-licenses.txt at the root of each, served beside

@@ -235,7 +235,12 @@ These steps bring up a new host. On the project's host, later commits of
 runs this directory's `install.sh`, and so `verify.sh`, from each new commit's
 tree, and rolls back to the previous commit when either fails. The pull is
 opt-in: a host built from this reference without it takes a later commit only
-when its operator runs `install.sh` from that commit's checkout.
+when its operator runs `install.sh` from that commit's checkout. A host that
+runs the WebSocket relay instead follows
+[`infra/broker/README.md`, Taking a later commit](../broker/README.md#taking-a-later-commit),
+leaving out the broker's restart and `install.sh` where it runs no broker: the
+WebSocket relay runs from the signed archive's tree, which a checkout does not
+change.
 
 ## The files
 
