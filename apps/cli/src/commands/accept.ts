@@ -10,6 +10,7 @@ import {
   disclosedColumnNames,
   getLogger,
   InternalConsistencyError,
+  matchedFieldColumns,
   parseExchangeSpec,
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -755,6 +756,9 @@ type AcceptReady = {
   /** The kept configuration groups this party's own records
    * (`linkage_terms.deduplicate: true`), which its runs keep. */
   keptOwnDeduplicate?: true;
+  /** The kept configuration's `standardization`, which its exchanges bind
+   * columns by; absent where this acceptance's own run uses `dataSpec`. */
+  keptStandardization?: Standardization;
 } & (
   | {
       mode: "online";
@@ -1539,6 +1543,10 @@ export async function validateAccept(params: {
     keptConfig?.linkageTerms.deduplicate === true
       ? { keptOwnDeduplicate: true as const }
       : {};
+  const keptStandardization =
+    keptConfig?.standardization !== undefined
+      ? { keptStandardization: keptConfig.standardization }
+      : {};
   const takesKept = keptConfig !== undefined && keptKey !== undefined;
   // Ahead of the identity question, which neither the connection nor the
   // invitation's folders depend on, so a refusal asks the operator nothing.
@@ -1833,6 +1841,7 @@ export async function validateAccept(params: {
         ...signingField,
         ...partnerSignsFact,
         ...keptOwnDeduplicate,
+        ...keptStandardization,
         ...keptConfigurationTake,
       };
     }
@@ -1876,6 +1885,7 @@ export async function validateAccept(params: {
         ...keptPinReplacement,
         ...signingField,
         ...keptOwnDeduplicate,
+        ...keptStandardization,
         ...keptConfigurationTake,
         keptRun,
       };
@@ -2219,6 +2229,7 @@ export async function validateAccept(params: {
     ...signingField,
     ...partnerSignsFact,
     ...keptOwnDeduplicate,
+    ...keptStandardization,
     ...keptConfigurationTake,
     ...(keptRun !== undefined ? { keptRun } : {}),
   };
@@ -3330,6 +3341,14 @@ export async function handler(argv: Arguments): Promise<void> {
         ownMetadata !== undefined
           ? disclosedColumnNames(ownMetadata)
           : undefined;
+      const ownColumnByField =
+        ownMetadata !== undefined && resolved.input !== undefined
+          ? matchedFieldColumns(
+              ownMetadata,
+              ready.token.linkageTerms,
+              ready.keptStandardization ?? ready.dataSpec.standardization,
+            )
+          : undefined;
       // The coordination server this acceptance will dial itself, stated above
       // the terms and again in the question: on this path confirming is what
       // connects and transmits, and the locator is the invitation's rather than
@@ -3373,6 +3392,7 @@ export async function handler(argv: Arguments): Promise<void> {
         allowedRelays: ready.allowedRelays,
         pinReplacement: ready.pinReplacement,
         partnerSigns: ready.partnerSigns === true,
+        ...(ownColumnByField !== undefined && { ownColumnByField }),
         ownSideGrouped: ready.keptOwnDeduplicate === true,
         ...(keptConfigurationTake !== undefined
           ? {

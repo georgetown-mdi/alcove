@@ -964,6 +964,8 @@ list the fields of one type once.
 Two `common_id` fields in a partner's terms therefore show as one, and each
 binds to the accepting party's first `common_id` column unless that party's own
 standardization binds it to another.
+`alcove accept` given an input file names the bound column beside Common ID on
+its `matched on` line.
 
 Only the column names the `common_id` row lists infer this type
 ([Type inference from column names](#type-inference-from-column-names)).

@@ -4930,6 +4930,106 @@ async function runOfflineAcceptCapturingStdio(params: {
   }
 }
 
+describe("handler: the matched on line names the column a common ID reads", () => {
+  stdinIsTerminalForEachTest();
+
+  function commonIdTerms(identity: string): LinkageTerms {
+    return {
+      ...sampleTerms(identity),
+      linkageFields: [
+        { name: "partner case number", type: "common_id" },
+        { name: "last_name", type: "last_name" },
+      ],
+      linkageKeys: [
+        {
+          name: "ID and last name",
+          elements: [{ field: "partner case number" }, { field: "last_name" }],
+        },
+      ],
+    };
+  }
+
+  /** The matched on lines the operator saw before declining. */
+  async function matchedOnLines(params: {
+    header: string;
+    /** Defaults to the fixture's input file. */
+    positionals?: Array<string>;
+    prepare?: (configFile: string) => void;
+  }): Promise<Array<string>> {
+    const fixture = offlineAcceptFixture();
+    try {
+      const cells = params.header.split(",").map((_, index) => `A${index}`);
+      fs.writeFileSync(fixture.input, `${params.header}\n${cells.join(",")}\n`);
+      params.prepare?.(fixture.configFile);
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded: await encodeInvitation({
+          ...sampleToken(FUTURE()),
+          linkageTerms: commonIdTerms("Inviter Org"),
+        }),
+        fixture,
+        ...(params.positionals !== undefined && {
+          positionals: params.positionals,
+        }),
+        onPrompt: () => false,
+      });
+      return stderrLines(stderrWrites).filter((line) =>
+        line.startsWith("  matched on ("),
+      );
+    } finally {
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  }
+
+  test("handler: names the one column bound", async () => {
+    expect(await matchedOnLines({ header: "last_name,Medicaid ID" })).toEqual([
+      "  matched on (enforced): common ID (Medicaid ID), last name",
+    ]);
+  });
+
+  test("handler: names the first of two candidate columns", async () => {
+    expect(
+      await matchedOnLines({ header: "CIN,last_name,Medicaid ID" }),
+    ).toEqual(["  matched on (enforced): common ID (CIN), last name"]);
+    expect(
+      await matchedOnLines({ header: "Medicaid ID,last_name,CIN" }),
+    ).toEqual(["  matched on (enforced): common ID (Medicaid ID), last name"]);
+  });
+
+  test("handler: names the column a kept configuration's standardization binds", async () => {
+    expect(
+      await matchedOnLines({
+        header: "Medicaid ID,last_name,plan code",
+        prepare: (configFile) =>
+          saveConfig(configFile, {
+            connection: { channel: "filedrop", path: "/mnt/share" },
+            linkageTerms: commonIdTerms("Acceptor Org"),
+            standardization: [
+              { output: "partner case number", input: "plan code", steps: [] },
+            ],
+          }),
+      }),
+    ).toEqual(["  matched on (enforced): common ID (plan code), last name"]);
+  });
+
+  test("handler: names no column where no input file is given, whatever a kept configuration declares", async () => {
+    const unnamed = ["  matched on (enforced): common ID, last name"];
+    const header = "Medicaid ID,last_name";
+    expect(await matchedOnLines({ header, positionals: [] })).toEqual(unnamed);
+    expect(
+      await matchedOnLines({
+        header,
+        positionals: [],
+        prepare: (configFile) =>
+          saveConfig(configFile, {
+            connection: { channel: "filedrop", path: "/mnt/share" },
+            linkageTerms: commonIdTerms("Acceptor Org"),
+            metadata: inferMetadata(["Medicaid ID", "last_name"], []),
+          }),
+      }),
+    ).toEqual(unnamed);
+  });
+});
+
 /** The line a declined confirmation leaves the operator with. */
 const DECLINE_LINE = "invitation declined; no files were written";
 

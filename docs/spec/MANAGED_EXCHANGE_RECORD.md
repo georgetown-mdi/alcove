@@ -832,10 +832,15 @@ versions production has served. From that release on:
   only staging or a development build wrote takes them without a literal of
   its own.
 
-Production served v4 from that release and then v7, v8 and v9, and staging
-moved to v10, as The table above states. v9 also took the partner's replaced
+Production served v4 from that release, then v7, v8 and v9, as The table
+above states, and then v10. v9 also took the partner's replaced
 fingerprint in its document's signing block, with no literal of its own
 ([A partner pin a succession moves](#a-partner-pin-a-succession-moves)).
+
+Limit: production served the `common_id` type as `other_id` from the
+2026-12-23 deploy until the next promotion of `staging` to `main`; a record
+holding `other_id` is not readable, by the maintainer's decision, and
+`schemaVersion` did not move for the rename.
 
 The persisted document inside the record states its own format version and is
 read under the exchange file's policy (see

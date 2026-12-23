@@ -472,6 +472,10 @@ Limits:
 - An `allowed_relays` entry holding a comma is refused at load with the
   `allowed_relays` form message. `0.9.0-beta.1` read it as one host, which
   matched no relay.
+- Production served the `common_id` type as `other_id` from the 2026-12-23
+  deploy until the next promotion of `staging` to `main`; an exchange file,
+  invitation, or terms update holding `other_id` is not readable, by the
+  maintainer's decision, and no format version moved for the rename.
 
 ## What a consumer does with a setting it cannot honor
 
