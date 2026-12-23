@@ -177,10 +177,10 @@ export type {
   FileInfo,
   FileTransportClient,
   GetOptions,
-  PresentedHostKey,
   PutOptions,
   PutSource,
 } from "./connection/fileSyncConnection";
+export type { PresentedHostKey } from "./utils/sshHostKey";
 // Named individually because a FileTransportClient implementation
 // outside this package needs it -- the CLI's SFTP adapter decides from it
 // whether a path handed to safeDelete is the protocol's own in-flight temp
@@ -642,11 +642,11 @@ export {
 export {
   changedPartnerBoundTerms,
   compareTerms,
-  deriveAcceptedLinkageTerms,
   partnerBoundTerms,
   payloadWithoutColumnDescriptions,
   termsDeltaIsEmpty,
 } from "./linkageTermsNegotiation";
+export { deriveAcceptedLinkageTerms } from "./config/acceptedLinkageTerms";
 export type {
   PartnerBoundTerms,
   PayloadColumnsChange,
@@ -1167,9 +1167,9 @@ export {
   buildOutputTable,
   buildOutputTableRows,
   MATCHED_KEY_COLUMN,
-  termsStatingDeclaredPayloadSend,
   termsAsTheRunStatedThem,
 } from "./payloadExchange";
+export { termsStatingDeclaredPayloadSend } from "./config/metadata";
 export type { OutputTableRows } from "./payloadExchange";
 export {
   authenticateConnection,

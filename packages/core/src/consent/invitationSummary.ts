@@ -47,10 +47,10 @@ import {
   deduplicateIsImplementedForStrategy,
   runsSinglePassLink,
   termsResolveCandidateSets,
+  withholdsSenderAssociationTable,
 } from "../linkageTermsPolicy.js";
-import { deriveAcceptedLinkageTerms } from "../linkageTermsNegotiation.js";
+import { deriveAcceptedLinkageTerms } from "../config/acceptedLinkageTerms.js";
 import { termsDeclareCandidateSet } from "../fanOutFunctions.js";
-import { withholdsSenderAssociationTable } from "../psi/link.js";
 import type {
   LinkageField,
   LinkageKey,

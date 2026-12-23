@@ -33,7 +33,8 @@ async function withCandidateSetGate<T>(
   }
 }
 
-import { linkViaSinglePassPSI, type LinkageCardinality } from "../src/psi/link";
+import { linkViaSinglePassPSI } from "../src/psi/link";
+import type { LinkageCardinality } from "../src/linkageTermsPolicy";
 import { readPartnerRoundGrouping } from "../src/psi/roundGrouping";
 import { MAX_RECORD_COUNT } from "../src/connection/frameSize";
 import { psiElementBounds } from "../src/psi/singlePassSizing";

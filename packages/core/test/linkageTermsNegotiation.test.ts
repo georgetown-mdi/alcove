@@ -4,11 +4,11 @@ import {
   TERMS_FIELDS_PARTNER_DOES_NOT_BIND,
   changedPartnerBoundTerms,
   compareTerms,
-  deriveAcceptedLinkageTerms,
   partnerBoundTerms,
   termsDeltaIsEmpty,
   validateCompatibility,
 } from "../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
 import type { PartnerBoundTerms } from "../src/linkageTermsNegotiation";
 import { canonicalString } from "../src/utils/canonical";
 import {

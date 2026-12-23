@@ -31,9 +31,9 @@ import {
 import {
   MAX_DERIVED_FRAME_BYTES,
   MAX_FRAME_SIZE_BYTES,
+  ABORT_TOKEN_BYTES,
 } from "../../src/connection/frameSize";
 import { abortMarkerName } from "../../src/connection/abortMarker";
-import { ABORT_TOKEN_BYTES } from "../../src/connection/frameSize";
 import { cancellableDelay } from "../../src/connection/fileSyncConstants";
 import {
   ConnectionError,

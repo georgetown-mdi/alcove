@@ -7,7 +7,7 @@ import {
   countOnlyShapeViolation,
   runsSinglePassLink,
 } from "../../src/linkageTermsPolicy";
-import { deriveAcceptedLinkageTerms } from "../../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,

@@ -25,11 +25,11 @@ import { prepareForExchange, type PreparedExchange } from "../../src/exchange";
 import type { CSVRow } from "../../src/file";
 import { PSIParticipant } from "../../src/psi/participant";
 import type { EntityClusterSummary } from "../../src/psi/entityClosure";
+import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link";
 import {
-  linkViaPSI,
-  linkViaSinglePassPSI,
   type LinkageCardinality,
-} from "../../src/psi/link";
+  candidateSetIsImplementedForStrategy,
+} from "../../src/linkageTermsPolicy";
 import type { AssociationTable } from "../../src/psi/associationTable";
 import {
   candidateSetBounds,
@@ -38,7 +38,6 @@ import {
   type Column,
 } from "./candidateSetBounds";
 import { deviateListBody, roundFramesInbound } from "./matchedListPartFrames";
-import { candidateSetIsImplementedForStrategy } from "../../src/linkageTermsPolicy";
 import { UNBOUNDED_PSI_ELEMENTS } from "./psiElementBounds";
 
 // --- PSI participants and the cascade ----------------------------------------

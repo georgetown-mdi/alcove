@@ -11,10 +11,8 @@ vi.mock("../../src/linkageTermsPolicy", async (importOriginal) => {
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
-import {
-  linkViaSinglePassPSI,
-  type LinkageCardinality,
-} from "../../src/psi/link";
+import { linkViaSinglePassPSI } from "../../src/psi/link";
+import type { LinkageCardinality } from "../../src/linkageTermsPolicy";
 import { createMessagePipe } from "../../src/connection/messageConnection";
 import type { AssociationTable } from "../../src/psi/associationTable";
 import { recordingConnection } from "../utils/recordingConnection";

@@ -9,8 +9,11 @@ import {
   linkViaPSI,
   linkViaSinglePassPSI,
   removeDuplicatesAndUndefineds,
-  type LinkageCardinality,
 } from "../../src/psi/link";
+import {
+  type LinkageCardinality,
+  MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
+} from "../../src/linkageTermsPolicy";
 import {
   createMessagePipe,
   type MessageConnection,
@@ -25,7 +28,6 @@ import {
 import { classifyFailure } from "../../src/failureClass";
 import { candidatePositionCount } from "../../src/psi/roundGrouping";
 import { singlePassReplyByteCap } from "../../src/psi/singlePassSizing";
-import { MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY } from "../../src/linkageTermsPolicy";
 import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts";
 import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner";
 import { fanOutFreeBounds } from "../utils/singlePassBounds";

@@ -6,14 +6,16 @@ import {
   buildOutputTable,
   assertPayloadSendDisclosed,
   assertNoPayloadReceived,
-  termsStatingDeclaredPayloadSend,
   joinPayloadParts,
   payloadRow,
 } from "../src/payloadExchange";
+import {
+  termsStatingDeclaredPayloadSend,
+  disclosedColumnNames,
+} from "../src/config/metadata";
 import { prepareForExchange } from "../src/exchange";
-import { deriveAcceptedLinkageTerms } from "../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
 import { MAX_NAME_LENGTH } from "../src/config/linkageTermsSchema";
-import { disclosedColumnNames } from "../src/config/metadata";
 import {
   ProtocolRefusalError,
   TransportWriteIndeterminateError,

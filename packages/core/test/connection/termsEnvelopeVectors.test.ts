@@ -13,7 +13,7 @@ import { recordingConnection } from "../utils/recordingConnection";
 
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
 import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { PresentedHostKey } from "../../src/connection/fileSyncConnection";
+import type { PresentedHostKey } from "../../src/utils/sshHostKey";
 import type {
   SigningCertificate,
   SuccessionStatement,

@@ -4,13 +4,13 @@ import type {
   PackedIndices,
   PackedKey,
   PackedMatch,
+  PackedSuites,
 } from "@openmined/psi.js/packed";
 
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
 } from "../connection/psiElementScan";
-import { PSI_ENGINE_SUITE } from "../connection/psiMaskingSuite";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
@@ -30,6 +30,15 @@ import { chunkRangesOfSize, psiChunkRanges } from "./psiChunks";
 
 import type { PsiChunkRange } from "./psiChunks";
 import type { Config } from "./psiConfig";
+
+export type { PackedEngine };
+
+/**
+ * The vendored engine's identifier for {@link PSI_MASKING_SUITE}. The engine
+ * bundles export its suite table as a type only, so the literal is held to
+ * that type here.
+ */
+export const PSI_ENGINE_SUITE: (typeof PackedSuites)["P384"]["id"] = 0;
 
 // The partner's setup until it completes; `bytes` counts the bytes received.
 interface SetupInProgress {

@@ -33,7 +33,7 @@ import {
 import { InvitationLinkageTermsSchema } from "./linkageTermsSchema.js";
 import type { LinkageTerms } from "./linkageTermsSchema.js";
 import type { Metadata } from "./metadata.js";
-import { termsStatingDeclaredPayloadSend } from "../payloadExchange.js";
+import { termsStatingDeclaredPayloadSend } from "./metadata.js";
 
 // --- Terms update ------------------------------------------------------------
 

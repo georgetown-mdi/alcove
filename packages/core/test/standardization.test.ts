@@ -13,11 +13,15 @@ import {
   accumulationFateAtCharge,
   applyStep,
   canProduceMultipleValues,
-  fanOutReachedMatchingRefusal,
   openTransformWorkMeter,
   transformWorkSpentDerivingKey,
   STANDARDIZATION_FUNCTION_NAMES,
 } from "../src/standardization";
+import {
+  fanOutReachedMatchingRefusal,
+  isListedFanOutFunction,
+  withNoListedFanOutFunctions,
+} from "../src/fanOutFunctions";
 import type { CompiledStep } from "../src/standardization";
 import * as standardizationModule from "../src/standardization";
 import {
@@ -44,10 +48,6 @@ import type {
   TransformStep,
 } from "../src/config/linkageTermsSchema";
 import { withUnlistedFanOutFunctions } from "./utils/unlistedFanOut";
-import {
-  isListedFanOutFunction,
-  withNoListedFanOutFunctions,
-} from "../src/fanOutFunctions";
 import {
   CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY,
   candidateSetIsImplementedForStrategy,

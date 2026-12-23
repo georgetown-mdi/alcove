@@ -89,8 +89,8 @@ import {
   isListedFanOutFunction,
   localFanOutFactor,
   MAX_KEY_CANDIDATE_WIDTH,
-  QUOTED_FAN_OUT_FUNCTION_NAMES,
 } from "./fanOutFunctions.js";
+import type { KeyCandidates } from "./fanOutFunctions.js";
 
 export {
   candidateSetUnderStrategyMessage,
@@ -130,24 +130,6 @@ const logger = getLogger("cleaning");
  *   {@link fanOutReachedMatchingRefusal}).
  */
 export type FieldValue = string | null | Set<string>;
-
-/**
- * One record's realized value for ONE linkage key -- the per-row element of the
- * surface `linkViaPSI` / `linkViaSinglePassPSI` consume, produced by
- * {@link StandardizedKeyIterable}.
- *
- * - `undefined` -- the record has no value for this key (a `NULL`/absent
- *   realization, or a realization the width bound dropped) and sits the key's
- *   round out. The record-excluded sentinel.
- * - `string` -- the record's single candidate value. A singleton is ALWAYS the
- *   bare string, never a one-element set, so the overwhelming case costs no
- *   allocation and a consumer needs one type test rather than a size test.
- *   `""` is a real, matchable value here (docs/spec/PROTOCOL.md, Key input data).
- * - `ReadonlySet<string>` -- two or more distinct candidate values, each of which
- *   enters the round as its own PSI entry once fan-out matching runs
- *   (docs/spec/FAN_OUT_MATCHING.md, Fan-out matching). Never empty and never a singleton.
- */
-export type KeyCandidates = string | ReadonlySet<string> | undefined;
 
 // --- Standardizing functions -------------------------------------------------
 
@@ -1031,37 +1013,6 @@ export const STANDARDIZATION_FUNCTION_NAMES: readonly string[] = [
   ...Object.keys(STANDARDIZING_FUNCTIONS),
   "coalesce",
 ];
-
-/**
- * Refusal for a candidate set wider than a call site takes for one record --
- * the point of harm, since the alternative is silent narrowing. Key
- * realization holds every candidate ({@link buildKeyStrings}); the call sites
- * that cannot honor more are a count-only round's block of its width
- * (`countOnlyRoundElements`), `linkViaPSI` under a strategy off the
- * candidate-set allowlist, and the single-pass table build for a party that declared no
- * fan-out (a fixed-width column holds one value per key, record). A party that
- * DID declare one builds a ragged table instead and refuses in `link.ts`'s own
- * width checks, a different refusal on the same fault: an expansion the
- * declared factors do not account for.
- *
- * Unreachable for a combination {@link assertFanOutImplemented} gates at the
- * terms.
- * Encoded as a check, not a comment, since it also covers a fan-out function
- * missing from {@link FAN_OUT_FUNCTION_NAMES}, and a standardization-authored
- * path a prepared exchange assembled outside `prepareForExchange` hides from
- * those gates.
- */
-export function fanOutReachedMatchingRefusal(): UsageError {
-  return new UsageError(
-    "a transform turned one record's value into several match candidates, " +
-      "more than this round takes for one record, because the agreed linkage " +
-      "terms and the standardization do not declare the expansion. Remove " +
-      "the step that expands this record's " +
-      `value: a ${QUOTED_FAN_OUT_FUNCTION_NAMES} step, a fuzzy comparison, ` +
-      "or a transform that expands one value without being a declared " +
-      "fan-out function.",
-  );
-}
 
 // --- Function descriptors ----------------------------------------------------
 

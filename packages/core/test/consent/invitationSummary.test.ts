@@ -15,20 +15,18 @@ import {
 import {
   disclosedColumnNames,
   inferMetadata,
+  termsStatingDeclaredPayloadSend,
 } from "../../src/config/metadata.js";
 import {
   assertDeduplicateImplemented,
   DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
+  withholdsSenderAssociationTable,
 } from "../../src/linkageTermsPolicy.js";
 import { resolveLinkageCardinality } from "../../src/exchange.js";
 import { termsDeclareCandidateSet } from "../../src/fanOutFunctions.js";
-import { deriveAcceptedLinkageTerms } from "../../src/linkageTermsNegotiation.js";
-import {
-  assertPayloadSendDisclosed,
-  termsStatingDeclaredPayloadSend,
-} from "../../src/payloadExchange.js";
-import { withholdsSenderAssociationTable } from "../../src/psi/link.js";
+import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.js";
+import { assertPayloadSendDisclosed } from "../../src/payloadExchange.js";
 import { resolveRole } from "../../src/protocolSetup.js";
 import {
   parseLinkageTerms,
@@ -983,10 +981,10 @@ describe("the consent summary's withheld-table register", () => {
     for (const ruleWithholds of [true, false]) {
       const asked: [boolean, boolean][] = [];
       vi.resetModules();
-      vi.doMock("../../src/psi/link.js", async () => ({
-        ...(await vi.importActual<typeof import("../../src/psi/link.js")>(
-          "../../src/psi/link.js",
-        )),
+      vi.doMock("../../src/linkageTermsPolicy.js", async () => ({
+        ...(await vi.importActual<
+          typeof import("../../src/linkageTermsPolicy.js")
+        >("../../src/linkageTermsPolicy.js")),
         withholdsSenderAssociationTable: (
           senderExpectsOutput: boolean,
           senderDisclosesPayload: boolean,
@@ -1002,7 +1000,7 @@ describe("the consent summary's withheld-table register", () => {
       // to nothing and discloses nothing.
       expect(asked).toEqual([[false, false]]);
     }
-    vi.doUnmock("../../src/psi/link.js");
+    vi.doUnmock("../../src/linkageTermsPolicy.js");
     vi.resetModules();
   });
 });

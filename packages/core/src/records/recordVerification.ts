@@ -1,8 +1,10 @@
 import { computeTermsHash, verifyCommitmentOpening } from "./exchangeRecord.js";
 import { readRowColumn } from "../file.js";
 import { readableFormatVersions } from "../config/formatMigration.js";
-import { distinctMatchedRows } from "../payloadExchange.js";
-import { DistinctValues } from "../utils/distinctValues.js";
+import {
+  distinctMatchedRows,
+  DistinctValues,
+} from "../utils/distinctValues.js";
 import {
   firstPartyNote,
   sanitizeForDisplay,

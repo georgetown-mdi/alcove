@@ -15,17 +15,13 @@ import {
   assertBothSidedDeduplicateImplemented,
   assertDeduplicateImplemented,
   countOnlyShapeViolation,
-} from "../../src/linkageTermsPolicy.js";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import {
   DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
   manyToManyIsImplementedForStrategy,
-} from "../../src/linkageTermsPolicy";
-import {
-  deriveAcceptedLinkageTerms,
-  validateCompatibility,
-} from "../../src/linkageTermsNegotiation";
+} from "../../src/linkageTermsPolicy.js";
+import { createMessagePipe } from "../../src/connection/messageConnection";
+import { validateCompatibility } from "../../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms";
 import { parseLinkageTerms } from "../../src/config/linkageTermsSchema";
 import { entityClusters } from "../../src/psi/entityClosure";
 import { inferMetadata } from "../../src/config/metadata";

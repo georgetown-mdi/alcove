@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
-import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
+import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,

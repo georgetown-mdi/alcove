@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "./utils/sanitizeForDisplay.js";
 import { redactAndFitUnescaped } from "./utils/sanitizeErrorForDisplay.js";
-import type { PresentedHostKey } from "./connection/fileSyncConnection.js";
+import type { PresentedHostKey } from "./utils/sshHostKey.js";
 
 const fittedObservedValue = (value: string): string =>
   redactAndFitUnescaped(value, DEFAULT_MAX_DISPLAY_LENGTH);

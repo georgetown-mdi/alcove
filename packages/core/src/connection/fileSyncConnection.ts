@@ -49,10 +49,9 @@ import {
 import { MAX_FRAME_SIZE_BYTES } from "./frameSize";
 import { joinFileSyncPath } from "./fileSyncPath";
 import { renameOwnTemp } from "./fileSyncWrite";
-import type { PresentedHostKey } from "./sftpConnect";
+import type { PresentedHostKey } from "../utils/sshHostKey";
 import { AbortMarkerSubsystem } from "./abortMarker";
 import { SftpSession } from "./sftpSession";
-export type { PresentedHostKey } from "./sftpConnect";
 import {
   composeDirsDisplay,
   FileSyncRendezvous,

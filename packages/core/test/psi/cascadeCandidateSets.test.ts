@@ -16,8 +16,8 @@ vi.mock("../../src/linkageTermsPolicy", async (importOriginal) => {
 import {
   groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
-  type LinkageCardinality,
 } from "../../src/psi/link";
+import type { LinkageCardinality } from "../../src/linkageTermsPolicy";
 import type { AssociationTable } from "../../src/psi/associationTable";
 import { sortAssociationTable } from "../../src/testing";
 import { recordingConnection } from "../utils/recordingConnection";

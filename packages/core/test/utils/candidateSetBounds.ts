@@ -1,5 +1,6 @@
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions";
-import type { LinkageCardinality, SessionBounds } from "../../src/psi/link";
+import type { SessionBounds } from "../../src/psi/link";
+import type { LinkageCardinality } from "../../src/linkageTermsPolicy";
 
 /**
  * One linkage key's column of realized values, one cell per row: a bare

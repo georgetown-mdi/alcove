@@ -3,14 +3,14 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../src/exchange";
+import { validateCompatibility } from "../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
 import {
-  deriveAcceptedLinkageTerms,
-  validateCompatibility,
-} from "../src/linkageTermsNegotiation";
-import { disclosedColumnNames } from "../src/config/metadata";
+  disclosedColumnNames,
+  termsStatingDeclaredPayloadSend,
+} from "../src/config/metadata";
 import { createMessagePipe } from "../src/connection/messageConnection";
 import { ProtocolRefusalError } from "../src/errors";
-import { termsStatingDeclaredPayloadSend } from "../src/payloadExchange";
 
 import type { LinkageTerms } from "../src/config/linkageTermsSchema";
 import type { Metadata } from "../src/config/metadata";

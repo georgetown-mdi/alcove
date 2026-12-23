@@ -17,17 +17,18 @@ import { getLogger } from "../utils/logger.js";
 import { sanitizeErrorForDisplay } from "../utils/sanitizeErrorForDisplay.js";
 import { operationPercentTracker } from "./stillWorking.js";
 
-import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { LinkageTerms } from "../config/linkageTermsSchema.js";
 import type { PsiElementBounds } from "../psi/singlePassSizing.js";
 import type { MessageConnection } from "../connection/messageConnection.js";
 import type { RunExchangeOptions } from "../exchange.js";
 import type { EntityClusterSummary } from "../psi/entityClosure.js";
+import type { SinglePassSessionBounds } from "../psi/link.js";
+import type { LinkageCardinality } from "../linkageTermsPolicy.js";
 import type {
-  LinkageCardinality,
-  SinglePassSessionBounds,
-} from "../psi/link.js";
-import type { PsiEngine, PsiEngineMode } from "../psi/psiEngine.js";
+  PackedEngine,
+  PsiEngine,
+  PsiEngineMode,
+} from "../psi/psiEngine.js";
 import type { StillWorkingLayer } from "./stillWorking.js";
 import type { StandardizedKeyIterable } from "../standardization.js";
 import type { AssociationTable } from "../psi/associationTable.js";

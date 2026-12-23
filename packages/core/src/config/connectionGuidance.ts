@@ -4,6 +4,7 @@ import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   defaultPollingFrequencyMs,
+  PARTNER_SILENCE_BOUND_MS,
 } from "./waitDefaults.js";
 import {
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
@@ -11,7 +12,6 @@ import {
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   INACTIVITY_TIMEOUT_KEY,
 } from "./connection.js";
-import { PARTNER_SILENCE_BOUND_MS } from "./waitDefaults.js";
 import { commentBlock, commentKey } from "./yamlComments.js";
 
 /**

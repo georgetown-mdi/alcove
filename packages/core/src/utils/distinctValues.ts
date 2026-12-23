@@ -110,3 +110,31 @@ export class DistinctValues {
     this.byHash = byHash;
   }
 }
+
+/**
+ * The local rows a payload frame holds for a matched table: each distinct
+ * matched row once, in first-occurrence order.
+ *
+ * A payload row is addressed by the SENDER's own row index, so a frame
+ * holds one row per matched RECORD however many pairs that record stands
+ * in. Under a deduplicating cardinality the local half of the association
+ * table repeats a row -- several of the partner's records link to one of this
+ * party's (see {@link AssociationTable}) -- and emitting one payload row per
+ * PAIR would repeat an index, which the receiver's parse refuses as a
+ * malformed frame, and would put one record's values in the committed
+ * payload several times.
+ *
+ * The re-supply path reproduces this same selection from the retained result
+ * file (`reconstructCommittedData`, recordVerification.ts), so a sender
+ * reopens its own payload commitment from its own retained files; both sides
+ * read this one definition rather than restating it.
+ */
+export function distinctMatchedRows(
+  matchedRows: ReadonlyArray<number>,
+): number[] {
+  const seen = new ShardedMap<number, true>();
+  const distinct: number[] = [];
+  for (const row of matchedRows)
+    if (seen.setIfAbsent(row, true) === undefined) distinct.push(row);
+  return distinct;
+}
