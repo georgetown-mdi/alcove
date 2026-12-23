@@ -275,7 +275,7 @@ jobs:
           diff -r "$extracted/package/prebuilds" node_modules/@openmined/psi.js/prebuilds
       - name: Run the provenance checks
         # The scripts project's own config: the root one loads every
-        # workspace's, and apps/web's needs a built @alcove/core.
+        # workspace's, and only the scripts tests are run here.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

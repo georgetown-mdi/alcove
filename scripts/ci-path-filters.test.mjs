@@ -71,7 +71,7 @@ const REQUIRED_DEPLOY_INPUTS = [
   "lib/**", // vendored @openmined/psi.js tgz, bundled into the artifact
   "package-lock.json", // lockfile npm ci resolves the artifact's deps from
   "tsconfig.base.json", // shared TS config the build inherits
-  ".github/actions/setup/**", // composite action: npm ci + core build -> bundle
+  ".github/actions/setup/**", // composite action: npm ci -> bundle
 ];
 
 // The on.<event>.paths list of a workflow.

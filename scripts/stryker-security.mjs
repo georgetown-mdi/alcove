@@ -10,7 +10,7 @@
 // tests. A file's score is (killed + timeout) / (killed + timeout + survived +
 // no coverage). Stryker is installed on demand into a private prefix under the
 // work directory, never into the repository's node_modules, and the run needs a
-// provisioned checkout (`npm ci` plus the core build) for vitest and
+// provisioned checkout (`npm ci`) for vitest and
 // typescript. Exit 0 when every file meets its floor, 1 otherwise.
 // Rationale and limits: docs/notes/repo-check-scripts.md.
 

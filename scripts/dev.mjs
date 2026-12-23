@@ -351,9 +351,9 @@ async function main() {
 
   const teardown = createTeardown();
 
-  // Every child this loop starts is forwarded these signals, the core build
-  // included: a signal addressed to this process alone otherwise leaves rollup
-  // and the dev server holding the port and the file watches.
+  // Every child this loop starts is forwarded these signals, the initial CLI
+  // build included: a signal addressed to this process alone otherwise leaves
+  // rollup and the dev server holding the port and the file watches.
   for (const signal of TEARDOWN_SIGNALS) {
     process.on(signal, () => teardown.tearDown(signal));
   }

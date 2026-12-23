@@ -1,6 +1,5 @@
 // Regenerates signed-receipt-vectors.json: the cross-implementation vectors for
-// the signed-receipt step. Run from the repo root AFTER building core, with
-// `openssl` on PATH:
+// the signed-receipt step. Run from the repo root, with `openssl` on PATH:
 //
 //   node packages/core/test/vectors/generate-signed-receipt-vectors.mjs
 //   npm run format

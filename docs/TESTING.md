@@ -1306,7 +1306,7 @@ on, each of them reading as covered while nothing pins it.
 npm run test:mutation
 ```
 
-It runs against an installed tree (`npm ci` plus the core build). Only the test
+It runs against an installed tree (`npm ci`). Only the test
 files whose imports reach a mutated file run (`related` in the configuration),
 129 of the tier's 317 on 2026-12-23: the rest cannot tell a mutant from the
 original, and many of the slow PSI masking tests are among them. At 4 test

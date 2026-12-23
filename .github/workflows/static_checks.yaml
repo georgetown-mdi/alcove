@@ -11,8 +11,7 @@ name: Static Checks
 #
 # `npm run typecheck` runs each workspace's noEmit tsconfig, including the
 # tsconfig.test.json files that cover test sources (the build/composite configs
-# exclude test/ so test code never reaches the emitted dist). It resolves
-# @alcove/core from the built package, so packages/core is built first.
+# exclude test/ so test code never reaches the emitted dist).
 #
 # Two jobs, two required-status-check identities. `Typecheck, Lint, Format`
 # carries only the three checks it names, so the context holding the merge

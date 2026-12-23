@@ -1,6 +1,6 @@
 // Regenerates signing-cert-vectors.json: the cross-implementation vectors for
-// the signing certificate and identity file. Run from the repo root AFTER
-// building core, with `openssl` on PATH:
+// the signing certificate and identity file. Run from the repo root, with
+// `openssl` on PATH:
 //
 //   node packages/core/test/vectors/generate-signing-cert-vectors.mjs
 //   npm run format

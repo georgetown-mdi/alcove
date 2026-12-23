@@ -1,5 +1,5 @@
 // Regenerates exchange-record-vectors.json: the cross-implementation known-answer
-// vectors for buildExchangeRecord. Run from the repo root AFTER building core:
+// vectors for buildExchangeRecord. Run from the repo root:
 //
 //   node packages/core/test/vectors/generate-exchange-record-vectors.mjs
 //   npm run format            # this script emits one array element per line;
