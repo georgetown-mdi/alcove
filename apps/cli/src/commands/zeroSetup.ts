@@ -833,18 +833,7 @@ export async function handler(argv: Arguments): Promise<void> {
       if (channel === "webrtc")
         throw new UsageError(QUICK_EXCHANGE_WEBRTC_REFUSED);
       if (channel !== undefined)
-        warnUnsupportedFileSyncFlags(
-          channel,
-          {
-            locklessRendezvous: options.locklessRendezvous,
-            retainFiles: options.retainFiles,
-            pollingFrequencyMs: options.pollingFrequencyMs,
-            connectionPerPoll: options.connectionPerPoll,
-            writeWithoutRenaming: options.writeWithoutRenaming,
-            ignoreFilesOlderThan: options.ignoreFilesOlderThan,
-          },
-          log,
-        );
+        warnUnsupportedFileSyncFlags(channel, options, log);
       // Warn when the --polling-frequency override is set aggressively low (a
       // sub-second poll can trip an SFTP server's anti-flood protection); no-op when
       // the flag was not passed. Pass the resolved channel so this is silent on a

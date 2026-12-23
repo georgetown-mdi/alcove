@@ -505,9 +505,7 @@ export function reportConnectionFlags(
   warnUnsupportedFileSyncFlags(
     connection.channel,
     {
-      locklessRendezvous: options.locklessRendezvous,
-      retainFiles: options.retainFiles,
-      pollingFrequencyMs: options.pollingFrequencyMs,
+      ...options,
       // This call runs before the channel is narrowed to sftp/filedrop below, so
       // connection.options is typed SharedOptions | FileSyncOptions; read
       // connectionPerPoll through a FileSyncOptions cast (as the core webrtc
@@ -517,10 +515,6 @@ export function reportConnectionFlags(
         options.connectionPerPoll === true ||
         (connection.options as FileSyncOptions | undefined)
           ?.connectionPerPoll === true,
-      peerId: options.peerId,
-      timestampInFilename: options.timestampInFilename,
-      writeWithoutRenaming: options.writeWithoutRenaming,
-      ignoreFilesOlderThan: options.ignoreFilesOlderThan,
     },
     log,
   );
@@ -531,15 +525,7 @@ export function reportConnectionFlags(
   // used.
   warnUnsupportedWebRTCServerFlags(
     connection.channel,
-    {
-      serverPort: options.serverPort,
-      serverUsername: options.serverUsername,
-      serverPassword: options.serverPassword,
-      serverPrivateKey: options.serverPrivateKey,
-      serverPrivateKeyPassphrase: options.serverPrivateKeyPassphrase,
-      serverKeyboardInteractive: options.serverKeyboardInteractive,
-      serverHostKeyFingerprint: options.serverHostKeyFingerprint,
-    },
+    options,
     log,
     // The connection is the loaded configuration's own, so the remedies point at
     // its `connection.server` block rather than at a URL this command took none
