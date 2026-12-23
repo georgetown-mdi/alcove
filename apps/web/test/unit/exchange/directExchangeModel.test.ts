@@ -311,6 +311,19 @@ describe("previewInferredTerms", () => {
     );
   });
 
+  test("names a common ID that is the file's only id, and does not state it as sent", () => {
+    const preview = previewInferredTerms(
+      ["Medicaid ID", ...LINKABLE_COLUMNS],
+      "x",
+      DIRECT_LINKAGE_STRATEGY_DEFAULT,
+      DIRECT_DEDUPLICATE_DEFAULT,
+    );
+    expect(directRecordIdentifierNotice(preview.metadata)).toBe(
+      "Record identifier: Medicaid ID, the first id column in your file.",
+    );
+    expect(sentColumns(preview)).toEqual(["program_code"]);
+  });
+
   test("with no id column, says the result numbers rows by position", () => {
     const { metadata } = previewInferredTerms(
       LINKABLE_COLUMNS,

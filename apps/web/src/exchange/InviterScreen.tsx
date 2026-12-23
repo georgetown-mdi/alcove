@@ -96,6 +96,7 @@ import {
   editorWithRecommendedCleaning,
   editorWithTransport,
   guidedKeysAnnouncement,
+  metadataLabelingRows,
   resetToRecommended,
 } from "@psi/inviterEditor";
 import { receiptsIntentFields } from "@psi/receiptsModel";
@@ -2826,6 +2827,7 @@ export function InviterScreen() {
                   ? (editor.draft.includeOwnColumns ?? "none")
                   : undefined
               }
+              ownColumnsMetadata={metadataLabelingRows(editor.draft)}
               onOwnColumns={(choice) =>
                 applyEditor(editorWithIncludeOwnColumns(editor, choice))
               }

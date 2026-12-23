@@ -46,6 +46,7 @@ import {
   highestPrecisionHeldWithoutRules,
   identifierProblem,
   identifiersStoppedSending,
+  metadataLabelingRows,
   stoppedSendingNotice,
 } from "./inviterEditor";
 
@@ -364,7 +365,10 @@ export function methodChangeAnnouncement(
   otherProblemCount: number,
 ): string {
   const stopped = stoppedSendingNotice(
-    identifiersStoppedSending(before.draft.metadata, after.draft.metadata),
+    identifiersStoppedSending(
+      metadataLabelingRows(before.draft),
+      metadataLabelingRows(after.draft),
+    ),
   );
   const afterCount = spineProblems(after).length;
   const raised =

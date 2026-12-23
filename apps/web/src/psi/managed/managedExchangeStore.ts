@@ -1554,21 +1554,24 @@ export async function persistManagedRunTermsChange(
 }
 
 /**
- * Record which of this party's own columns the stored exchange sends
+ * Record the columns whose sending the operator changed
  * ({@link applyManagedExchangeSentColumns}), inside one strict-durability
  * readwrite transaction, as {@link persistManagedExchangeTermsChange} does.
- * Takes no lock, as that write does not.
+ * Takes no lock, as that write does not. Empty `changes` write nothing.
  *
  * @throws {Error} if no record with `id` exists.
- * @throws {UsageError} where the exchange offers no such choice.
+ * @throws {UsageError} where the stored exchange does not offer one of them;
+ *   nothing is written.
  * @throws {ZodError} if the stored value or the resulting record is invalid.
  */
 export async function persistManagedExchangeSentColumns(
   id: string,
-  sent: ReadonlyArray<string>,
+  changes: ReadonlyMap<string, boolean>,
 ): Promise<ManagedExchangeRecord> {
   return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeSentColumns(existing, sent),
+    changes.size === 0
+      ? { unwritten: existing }
+      : applyManagedExchangeSentColumns(existing, changes),
   );
 }
 

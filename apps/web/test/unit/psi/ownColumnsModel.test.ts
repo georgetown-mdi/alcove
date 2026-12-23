@@ -23,6 +23,7 @@ import {
   editorFromCsv,
   editorWithImportedTerms,
   editorWithIncludeOwnColumns,
+  metadataLabelingRows,
 } from "@psi/inviterEditor";
 import { generateInvitation } from "@psi/invitation";
 
@@ -172,6 +173,39 @@ describe("a selection that resolves to no column", () => {
     );
     expect(OWN_COLUMNS_EMPTY_DISCLOSED_NO_IDENTIFIER_NOTICE).not.toContain(
       "identifier",
+    );
+  });
+});
+
+describe("metadataLabelingRows", () => {
+  const commonIdFile = (names: Array<string>): AcquiredCsv => ({
+    fileName: "members.csv",
+    sizeBytes: 4096,
+    rawRows: [Object.fromEntries(names.map((name) => [name, "x"]))],
+    columns: names,
+    rowCount: 1,
+  });
+  const labelIn = (names: Array<string>) =>
+    metadataLabelingRows(
+      editorFromCsv("County Health", commonIdFile(names)).draft,
+    ).find((column) => column.role === "identifier")?.name;
+
+  test("a common ID that is the file's only ID labels the rows, and its role in the draft stays", () => {
+    const names = ["Medicaid ID", "first_name", "last_name", "dob"];
+    expect(labelIn(names)).toBe("Medicaid ID");
+    const { draft } = editorFromCsv("County Health", commonIdFile(names));
+    expect(draft.metadata[0]).toMatchObject({
+      name: "Medicaid ID",
+      role: "linkage",
+    });
+    expect(ownColumnsLeadingColumnsNotice(metadataLabelingRows(draft))).toBe(
+      "Your result file already begins with your record identifier and your partner's row number.",
+    );
+  });
+
+  test("another ID column beside it labels them instead", () => {
+    expect(labelIn(["Medicaid ID", "client_id", "first_name", "dob"])).toBe(
+      "client_id",
     );
   });
 });

@@ -337,6 +337,25 @@ test("renderConfigTemplate: with an identifier and another id column undeclared,
   expect(template).not.toContain("No column above");
 });
 
+test("renderConfigTemplate: a common ID that is the file's only id is not reported as no record identifier", async () => {
+  const dir = scratchDir();
+  const file = path.join(dir, "in.csv");
+  fs.writeFileSync(
+    file,
+    "Medicaid ID,first_name,last_name,dob,score\n7,A,B,1990-01-02,5\n",
+  );
+  const data = await buildTemplateData(file, "Org");
+  expect(data.undeclaredColumns).toEqual(["score"]);
+  const template = renderConfigTemplate(data);
+  expect(template).toContain("not declared above");
+  expect(template).not.toContain("No column above");
+  expect(
+    parseExchangeSpec(YAML.parse(template)).metadata?.find(
+      (column) => column.name === "Medicaid ID",
+    ),
+  ).toMatchObject({ type: "common_id", role: "linkage", isPayload: false });
+});
+
 test("renderConfigTemplate: a record number ahead of an id column is offered as the other identifier", async () => {
   const dir = scratchDir();
   const file = path.join(dir, "in.csv");

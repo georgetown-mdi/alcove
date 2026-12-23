@@ -20,6 +20,7 @@ import {
   ONE_FIELD_KEY_COPY,
   SELF_AUTHORED_EXCHANGE_FACTS,
 } from "@alcove/core/consent/consentFacts";
+import { resolveExchangeInputs } from "@alcove/core/exchange";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 import { getLogger, setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import {
@@ -506,10 +507,16 @@ test("a quick exchange names its rule selection above the keys, and a configured
   expect(shown(false)).not.toContain("rules selected");
 });
 
-/** The lines a quick exchange over `columns` shows, its metadata inferred as
- * the quick exchange infers it. */
+/** The lines a quick exchange over `columns` shows, its metadata resolved as
+ * the quick exchange resolves it. */
 function quickExchangeLines(columns: string[]): string[] {
-  const metadata = inferMetadata(columns, [], { mode: "direct" });
+  const { metadata } = resolveExchangeInputs(
+    { linkageTerms: localTerms },
+    undefined,
+    columns,
+    [],
+    "direct",
+  );
   const lines: string[] = [];
   renderExchangeDisclosure(
     (line) => lines.push(line),
@@ -552,6 +559,20 @@ test("a quick exchange with no id column says the result numbers rows by positio
     "  record identifier: none found; the result's your_row column identifies " +
       "your rows by their position in the file, counting from 0",
   );
+});
+
+test("a quick exchange names a common ID as the record identifier where it is the file's only id, and does not send it", () => {
+  const lines = quickExchangeLines([
+    "first_name",
+    "last_name",
+    "Medicaid ID",
+    "notes",
+  ]);
+  expect(lines).toContain(
+    "  record identifier: Medicaid ID, the first id column in your file",
+  );
+  expect(lines).toContain("    - notes");
+  expect(lines).not.toContain("    - Medicaid ID");
 });
 
 test("the record identifier line escapes a control or text-direction character in the header", () => {

@@ -112,6 +112,31 @@ export function disclosureChoicesForType(
   return ["match", "match-sent", "payload", "ignored"];
 }
 
+/**
+ * The options the grid's use control offers for `column`. `labelsRows` marks
+ * the column the run labels the result's rows by. Where that column has
+ * `role: linkage`, no linkage key reads it: its two `match` choices are then
+ * worded as the record identifier it is, and the choices themselves do not
+ * change. A common ID column a configuration gave `role: identifier` is
+ * offered the identifier choices beside its type's own.
+ */
+export function disclosureOptions(
+  column: ColumnMetadata,
+  labelsRows: boolean,
+): Array<{ value: DisclosureChoice; label: string }> {
+  const worded: Partial<Record<DisclosureChoice, DisclosureChoice>> =
+    labelsRows && column.role === "linkage"
+      ? { match: "identifier", "match-sent": "identifier-sent" }
+      : {};
+  const choices = disclosureChoicesForType(column.type);
+  if (column.type === "common_id" && column.role === "identifier")
+    choices.unshift("identifier", "identifier-sent");
+  return choices.map((choice) => ({
+    value: choice,
+    label: DISCLOSURE_LABELS[worded[choice] ?? choice],
+  }));
+}
+
 /** The collapsed disclosure choice a column currently sits at, read from its
  * `role`, and for a linkage or identifier column also from `isPayload`. A
  * `payload` or `ignored` column's `isPayload` is not consulted: after
@@ -295,14 +320,27 @@ export function hasMultipleIdentifiers(metadata: Metadata): boolean {
   return metadata.filter((column) => column.role === "identifier").length > 1;
 }
 
-/** `metadata` with every record identifier column set not sent, its role
- * kept. An operator's choice or an opened configuration can set the record
- * identifier sent, and a count-only exchange sends no column, so choosing
- * count-only applies this. */
-export function withIdentifiersNotSent(metadata: Metadata): Metadata {
+/** `metadata` with every record identifier column set not sent, its stored
+ * role kept. `labelingRows` is the same columns as the run labels the result's
+ * rows, where a common ID stored as `role: linkage` can be the record
+ * identifier. An operator's choice or an opened configuration can set the
+ * record identifier sent, and a count-only exchange sends no column, so
+ * choosing count-only applies this. */
+export function withIdentifiersNotSent(
+  metadata: Metadata,
+  labelingRows: Metadata,
+): Metadata {
+  const identifiers = new Set(
+    labelingRows
+      .filter((column) => column.role === "identifier")
+      .map((column) => column.name),
+  );
   return metadata.map((column) =>
-    column.role === "identifier"
-      ? applyDisclosure(column, "identifier")
+    identifiers.has(column.name)
+      ? applyDisclosure(
+          column,
+          column.role === "linkage" ? "match" : "identifier",
+        )
       : column,
   );
 }

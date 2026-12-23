@@ -3,8 +3,11 @@ import {
   inferMetadataForEveryColumn,
   overlongDisclosedColumnPositions,
 } from "@alcove/core/config/metadata";
+import {
+  fieldSourceColumnTypes,
+  withCommonIdAsRowLabel,
+} from "@alcove/core/standardization";
 import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
-import { fieldSourceColumnTypes } from "@alcove/core/standardization";
 import { isSilentEmpty } from "@alcove/core/fieldCoverage";
 import { isStepValid } from "@alcove/core/standardizationStepParams";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -207,6 +210,22 @@ export function acceptorColumnsEditorState(
     state.settingsOverrides,
   );
   return { metadata, standardization };
+}
+
+/** The marks as the run labels the result's rows: a common ID column that is
+ * the file's only ID and that no agreed key reads is the record identifier
+ * there. For display only; the marks the run is given keep its own role. */
+export function acceptorMetadataLabelingRows(
+  columns: Array<string>,
+  linkageTerms: LinkageTerms,
+  editorState: { metadata: Metadata; standardization: Standardization },
+): Metadata {
+  return withCommonIdAsRowLabel(
+    editorState.metadata,
+    columns,
+    linkageTerms,
+    editorState.standardization,
+  );
 }
 
 /** Which of the three verdict states holds. */

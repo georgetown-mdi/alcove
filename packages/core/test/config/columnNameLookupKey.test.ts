@@ -197,6 +197,8 @@ describe("the recognized names", () => {
         "lastname",
         "lname",
         "ssn4",
+        "common_id",
+        "commonid",
         "cin",
         "medicaid_id",
         "medicaidid",
@@ -453,19 +455,6 @@ describe("buildAliasTypeMetaMap", () => {
         { type: "first_name", aliases: ["First Name"], ...linkage },
       ]),
     ).toThrow(/lookup key "first_name"/);
-  });
-
-  test("leaves out the type's own name where its row says so", () => {
-    expect(
-      buildAliasTypeMetaMap([
-        {
-          type: "common_id",
-          aliases: ["cin"],
-          typeNameInfers: false,
-          ...linkage,
-        },
-      ]),
-    ).toEqual({ cin: { type: "common_id", ...linkage } });
   });
 
   test("builds a table with no shared key", () => {

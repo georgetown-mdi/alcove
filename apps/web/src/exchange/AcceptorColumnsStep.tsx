@@ -43,6 +43,7 @@ import {
   acceptorDisclosedColumns,
   acceptorKeptLaunchBlockedReason,
   acceptorLaunchBlockedReason,
+  acceptorMetadataLabelingRows,
   acceptorOverlongDisclosedColumns,
   acceptorPartnerNote,
   acceptorPayloadDeclarationConflict,
@@ -246,12 +247,16 @@ export function AcceptorColumnsStep({
     linkageTerms,
     editorState.metadata,
   );
+  const labelingMetadata = useMemo(
+    () => acceptorMetadataLabelingRows(columns, linkageTerms, editorState),
+    [columns, linkageTerms, editorState],
+  );
   // The offer, read from the model over the whole declared set rather than the
   // names painted below, so the offer's choices are the ones the operator would
-  // meet.
+  // meet, a column that labels the rows included.
   const wideningOffer = useMemo(
-    () => acceptorWideningOfferSentence(linkageTerms, columnsState.metadata),
-    [linkageTerms, columnsState.metadata],
+    () => acceptorWideningOfferSentence(linkageTerms, labelingMetadata),
+    [linkageTerms, labelingMetadata],
   );
   // The cap keeps a flooded declaration from putting the metadata grid the operator
   // has to edit, and the launch control below it, past a screenful of partner text.
@@ -662,6 +667,10 @@ export function AcceptorColumnsStep({
           onChange={onMetadataChange}
           caption="Your columns: type and use"
           partnerReceivesResult={partnerReceivesResult}
+          rowLabelColumn={
+            labelingMetadata.find((column) => column.role === "identifier")
+              ?.name
+          }
         />
 
         {!standardizationValid && (

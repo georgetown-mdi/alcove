@@ -533,6 +533,10 @@ async function prepareDataset(
  * recurring `alcove exchange` the saved config governs needs no flag of its
  * own; absent when the run chose none.
  *
+ * A common ID column the run took as its row label is saved as inferred, with
+ * `role: linkage`: each run chooses the label again, and terms that come to
+ * match on the column then can.
+ *
  * @internal exported for testing
  */
 export function buildSaveSpec(
@@ -554,7 +558,11 @@ export function buildSaveSpec(
   return {
     connection,
     linkageTerms,
-    metadata: prepared.metadata,
+    metadata: prepared.metadata.map((column) =>
+      column.type === "common_id" && column.role === "identifier"
+        ? { ...column, role: "linkage" }
+        : column,
+    ),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
   };
 }

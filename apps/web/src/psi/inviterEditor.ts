@@ -12,11 +12,15 @@ import {
   getDefaultLinkageTerms,
   precisionFloorLabel,
 } from "@alcove/core/defaults/builtInLinkageTerms";
-import { derivedFieldSteps } from "@alcove/core/standardization";
+import {
+  derivedFieldSteps,
+  withCommonIdAsRowLabel,
+} from "@alcove/core/standardization";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
 import {
+  buildAdvancedTerms,
   draftFromTerms,
   draftHasOfferedKeys,
   draftOffersBuiltInKeys,
@@ -496,8 +500,9 @@ export function editorWithLegalAgreement(
  * on, for a caller holding roles the file's headers alone do not give -- a
  * configuration opened from the console's mount. The seed's own inference is
  * the default, and stays the grid's reset anchor either way. Count-only terms
- * open the draft with the record identifier not sent
- * ({@link withIdentifiersNotSent}). */
+ * open the draft with each `role: identifier` column not sent; a common ID
+ * that labels the rows is known only once the cleaning is loaded, so
+ * {@link editorWithConfigurationCleaning} sets that one. */
 export function editorWithImportedTerms(
   editor: InviterEditor,
   csv: AcquiredCsv,
@@ -513,7 +518,7 @@ export function editorWithImportedTerms(
         ...editor.seed,
         metadata:
           terms.algorithm === "psi-c"
-            ? withIdentifiersNotSent(metadata)
+            ? withIdentifiersNotSent(metadata, metadata)
             : metadata,
       },
       editor.draft.lifetimeSeconds,
@@ -611,19 +616,38 @@ export function editorWithFieldInput(
 /**
  * Load a configuration's `standardization` block onto a just-imported draft
  * ({@link draftWithConfigurationCleaning}); an absent block leaves the draft's
- * cleaning as the import built it. Returns each transformation that did not
+ * cleaning as the import built it. On a count-only draft the record identifier
+ * the loaded keys and cleaning leave is then set not sent
+ * ({@link withIdentifiersNotSent}). Returns each transformation that did not
  * load, so the caller names it rather than dropping it unseen.
  */
 export function editorWithConfigurationCleaning(
   editor: InviterEditor,
   standardization: Standardization | undefined,
 ): { editor: InviterEditor; notLoaded: Array<CleaningNotLoaded> } {
-  if (editor.sealed === true || standardization === undefined)
-    return { editor, notLoaded: [] };
-  const cleaned = draftWithConfigurationCleaning(editor.draft, standardization);
+  if (editor.sealed === true) return { editor, notLoaded: [] };
+  const { draft, notLoaded } =
+    standardization === undefined
+      ? { draft: editor.draft, notLoaded: [] }
+      : draftWithConfigurationCleaning(editor.draft, standardization);
   return {
-    editor: { ...editor, draft: cleaned.draft },
-    notLoaded: cleaned.notLoaded,
+    editor: { ...editor, draft: draftWithCountOnlyIdentifiersNotSent(draft) },
+    notLoaded,
+  };
+}
+
+/** A count-only draft with its record identifier not sent
+ * ({@link withIdentifiersNotSent}); any other draft as it is. */
+function draftWithCountOnlyIdentifiersNotSent(
+  draft: AdvancedInviteDraft,
+): AdvancedInviteDraft {
+  if (draft.algorithm !== "psi-c") return draft;
+  return {
+    ...draft,
+    metadata: withIdentifiersNotSent(
+      draft.metadata,
+      metadataLabelingRows(draft),
+    ),
   };
 }
 
@@ -681,11 +705,10 @@ export function editorWithAlgorithm(
   algorithm: AdvancedInviteDraft["algorithm"],
 ): InviterEditor {
   if (editor.sealed === true) return editor;
-  const metadata =
-    algorithm === "psi-c"
-      ? withIdentifiersNotSent(editor.draft.metadata)
-      : editor.draft.metadata;
-  return { ...editor, draft: { ...editor.draft, algorithm, metadata } };
+  return {
+    ...editor,
+    draft: draftWithCountOnlyIdentifiersNotSent({ ...editor.draft, algorithm }),
+  };
 }
 
 /** Set which of this party's own input columns its result file holds beside the
@@ -753,6 +776,18 @@ export function editorWithRecommendedCleaning(
       ),
     },
   };
+}
+
+/** The draft's metadata as its run labels the result's rows: a common ID
+ * column that is the file's only ID and that no enabled key matches on is the
+ * record identifier there. */
+export function metadataLabelingRows(draft: AdvancedInviteDraft): Metadata {
+  return withCommonIdAsRowLabel(
+    draft.metadata,
+    draft.metadata.map((column) => column.name),
+    buildAdvancedTerms(draft),
+    draft.standardization,
+  );
 }
 
 /** The fields a key element may reference, in offer order -- the authored
@@ -912,7 +947,8 @@ export function demotionNotice(demoted: ReadonlyArray<string>): string {
 
 /** The record identifier columns `before` sends and `after` keeps but no
  * longer sends: what choosing count-only stopped sending
- * ({@link editorWithAlgorithm}). */
+ * ({@link editorWithAlgorithm}). Both are the draft's columns as
+ * {@link metadataLabelingRows} gives them. */
 export function identifiersStoppedSending(
   before: Metadata,
   after: Metadata,

@@ -102,12 +102,12 @@ import {
   referenceCsv,
 } from "../../utils/referenceFanOutConfiguration";
 
+import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type {
   LinkageField,
   LinkageTerms,
 } from "@alcove/core/config/linkageTermsSchema";
 import type { Transport, TransportRunMode } from "@psi/transportChooser";
-import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
 import type { InviterCreateGates } from "@psi/inviterModel";
 
@@ -2074,6 +2074,115 @@ describe("customize tabs", () => {
     expect(reviewValidation(remarked).errors.payload).toMatch(
       /^A count-only exchange sends no data columns/,
     );
+  });
+
+  describe("a sent common ID that is the file's only ID", () => {
+    const NAME = "Medicaid ID";
+    const withCommonId: AcquiredCsv = {
+      ...csv,
+      columns: [NAME, "first_name", "last_name", "dob"],
+      rawRows: [{ [NAME]: "1", first_name: "Ann", last_name: "Lee", dob: "x" }],
+    };
+    const commonId = (editor: InviterEditor) =>
+      editor.draft.metadata.find((column) => column.name === NAME);
+    const sent = () =>
+      editorWithColumnDisclosure(
+        editorFromCsv("Dana", withCommonId),
+        withCommonId,
+        NAME,
+        "match-sent",
+      ).editor;
+
+    /** Terms whose only key reads `field`, one of two common ID fields. */
+    function termsMatchingOn(
+      field: "member_number" | "case_number",
+      algorithm: "psi" | "psi-c",
+    ): LinkageTerms {
+      return {
+        ...buildAdvancedTerms(editorFromCsv("Dana", withCommonId).draft),
+        algorithm,
+        linkageFields: [
+          { name: "member_number", type: "common_id" },
+          { name: "case_number", type: "common_id" },
+        ],
+        linkageKeys: [{ name: "common ID", elements: [{ field }] }],
+      };
+    }
+
+    test("choosing count-only stops sending it where no key matches on it, and says so", () => {
+      const before = sent();
+      expect(commonId(before)).toMatchObject({
+        role: "linkage",
+        isPayload: true,
+      });
+
+      const countOnly = editorWithAlgorithm(before, "psi-c");
+      expect(commonId(countOnly)).toEqual({
+        ...commonId(before),
+        isPayload: false,
+      });
+      const validation = reviewValidation(countOnly);
+      expect(validation.errors.payload).toBeUndefined();
+      expect(validation.canGenerate).toBe(true);
+      expect(methodChangeAnnouncement(before, countOnly, 0)).toBe(
+        `${isolatedColumnName(NAME)} is no longer sent to your partner.`,
+      );
+    });
+
+    test("choosing count-only leaves it sent where a key matches on it", () => {
+      const { editor: before } = editorWithPastedConfiguration(
+        sent(),
+        withCommonId,
+        termsMatchingOn("member_number", "psi"),
+        undefined,
+      );
+      expect(before.draft.keys.map((key) => key.enabled)).toEqual([true]);
+
+      const countOnly = editorWithAlgorithm(before, "psi-c");
+      expect(commonId(countOnly)).toEqual(commonId(sent()));
+      expect(reviewValidation(countOnly).errors.payload).toMatch(
+        /^A count-only exchange sends no data columns/,
+      );
+    });
+
+    test("loading count-only terms stops sending it where no key matches on it", () => {
+      const countOnlyTerms = buildAdvancedTerms(
+        editorWithAlgorithm(editorFromCsv("Dana", withCommonId), "psi-c").draft,
+      );
+      const { editor: loaded } = editorWithPastedConfiguration(
+        sent(),
+        withCommonId,
+        countOnlyTerms,
+        undefined,
+      );
+      expect(commonId(loaded)).toMatchObject({
+        role: "linkage",
+        isPayload: false,
+      });
+      expect(reviewValidation(loaded).canGenerate).toBe(true);
+    });
+
+    test("loading count-only terms leaves it sent where a key matches on it through the loaded cleaning", () => {
+      const terms = termsMatchingOn("case_number", "psi-c");
+      const withoutCleaning = editorWithImportedTerms(
+        sent(),
+        withCommonId,
+        terms,
+      );
+      expect(withoutCleaning.draft.keys.map((key) => key.enabled)).toEqual([
+        false,
+      ]);
+
+      const { editor: loaded, notLoaded } = editorWithPastedConfiguration(
+        sent(),
+        withCommonId,
+        terms,
+        [{ output: "case_number", input: NAME, steps: [] }],
+      );
+      expect(notLoaded).toEqual([]);
+      expect(loaded.draft.keys.map((key) => key.enabled)).toEqual([true]);
+      expect(commonId(loaded)).toEqual(commonId(sent()));
+    });
   });
 
   test("a method change announces the identifier it stopped sending and the problems it raised", () => {

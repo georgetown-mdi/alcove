@@ -6,11 +6,10 @@ import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/core/consent/consentF
 import { SEMANTIC_TYPES } from "@alcove/core/config/semanticType";
 
 import {
-  DISCLOSURE_LABELS,
   SEMANTIC_TYPE_LABELS,
   disclosedColumnNames,
-  disclosureChoicesForType,
   disclosureOf,
+  disclosureOptions,
   hasMultipleIdentifiers,
   setColumnDisclosure,
   setColumnType,
@@ -84,6 +83,7 @@ export function MetadataGrid({
   onChange,
   caption,
   partnerReceivesResult = true,
+  rowLabelColumn,
 }: {
   metadata: Metadata;
   onChange: (next: Metadata) => void;
@@ -97,6 +97,9 @@ export function MetadataGrid({
    * resolves this for its own viewer. Defaults to a partner that receives,
    * since announcing the disclosed set is the safer default over silence. */
   partnerReceivesResult?: boolean;
+  /** The column the run labels the result's rows by, so a common ID column no
+   * key reads is not shown as matched on ({@link disclosureOptions}). */
+  rowLabelColumn?: string;
 }) {
   const disclosed = disclosedColumnNames(metadata);
   const summary = !partnerReceivesResult
@@ -180,7 +183,6 @@ export function MetadataGrid({
         </Table.Thead>
         <Table.Tbody>
           {metadata.map((column) => {
-            const choices = disclosureChoicesForType(column.type);
             // Only the identifier-roled columns are the offenders in a
             // single-identifier conflict, so the control-level error signal
             // rides exactly those Type controls and clears on every other.
@@ -209,10 +211,10 @@ export function MetadataGrid({
                 </Table.Td>
                 <Table.Td>
                   <Select
-                    data={choices.map((choice) => ({
-                      value: choice,
-                      label: DISCLOSURE_LABELS[choice],
-                    }))}
+                    data={disclosureOptions(
+                      column,
+                      column.name === rowLabelColumn,
+                    )}
                     value={disclosureOf(column)}
                     allowDeselect={false}
                     aria-label={`How column ${isolatedColumnName(

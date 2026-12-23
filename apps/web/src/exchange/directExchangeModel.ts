@@ -14,6 +14,7 @@ import {
 } from "@alcove/core/config/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { assertBothSidedDeduplicateImplemented } from "@alcove/core/linkageTermsPolicy";
+import { withCommonIdAsRowLabel } from "@alcove/core/standardization";
 
 import { payloadSendForMetadata } from "@psi/metadataEditing";
 
@@ -314,12 +315,18 @@ export function previewInferredTerms(
 ): DirectTermsPreview {
   // Preview over columns the file step already committed: it read the header,
   // holds the sanitized positions, and refuses an empty name before this runs.
-  const metadata = inferMetadata(columns, [], { mode: "direct" });
+  const inferred = inferMetadata(columns, [], { mode: "direct" });
   const linkageTerms = {
-    ...getDefaultLinkageTerms(identity, metadata),
+    ...getDefaultLinkageTerms(identity, inferred),
     linkageStrategy,
     deduplicate,
   };
+  const metadata = withCommonIdAsRowLabel(
+    inferred,
+    columns,
+    linkageTerms,
+    undefined,
+  );
   const payload = payloadSendForMetadata(metadata);
   if (payload !== undefined) linkageTerms.payload = payload;
   const refusal = linkageRefusalFor(
