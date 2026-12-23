@@ -288,8 +288,8 @@ jobs:
             command: npm run test:corpus -w packages/core
           # Web unit tests run in the node environment -- no dev server, browser,
           # or Docker (the integration and browser projects are the ones that
-          # stand up a server). Some read the hosted build's output and skip
-          # without it, so the leg builds the web app.
+          # stand up a server). Some read the hosted build's output and fail in
+          # CI without it, so the leg builds the web app.
           - suite: web unit
             command: npm run test:unit -w apps/web
             web-suite: "true"
@@ -394,7 +394,7 @@ jobs:
       # hosted static site under apps/web/dist/hosted or the console builds
       # under apps/console/dist are absent rather than letting the suites that
       # drive them skip, so each leg running it builds all of them for itself,
-      # as does the web unit leg, whose built-output tests would skip. Taking
+      # as does the web unit leg, whose built-output tests would fail. Taking
       # the `package` job's build through the deploy artifact instead would
       # serialize the slowest legs behind that job for a build of about half a
       # minute. The static-host harness (apps/web/test/staticHost) serves the

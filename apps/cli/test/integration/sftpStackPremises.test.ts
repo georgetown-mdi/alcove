@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
 import net from "node:net";
@@ -826,29 +827,32 @@ test(
 
 const LOOPBACK_HOST = "127.0.0.1";
 
-// The endpoint a PORTLESS dial of the pinned client actually used, read off the
-// address the stack itself names in its refusal -- the one place it reports
-// where it went. Undefined when the dial failed some other way, which here means
-// something is answering that port: such a rejection names no address, and
-// re-deriving one would be re-deriving the assumption under test.
-async function portlessDialTarget(): Promise<
-  { host: string; port: number } | undefined
-> {
+// The endpoint a portless dial of the pinned client actually used, read off the
+// socket the stack opened: Node reports the address and port of each connection
+// attempt as it makes it, so the reading does not depend on what, if anything,
+// answers there.
+async function portlessDialTarget(): Promise<{ host: string; port: number }> {
   const client = createRawSftpClient();
   try {
-    await client.connect({
-      host: LOOPBACK_HOST,
-      // No `port`: the case under test, and what core hands ssh2 for a config
-      // that sets none.
-      username: "unused",
-      readyTimeout: READY_TIMEOUT_MS,
-    });
-    return undefined;
-  } catch (err) {
-    const refused = /ECONNREFUSED (\S+):(\d+)/.exec(
-      (err as { message?: string }).message ?? "",
+    const dial = trackDial(
+      client.connect({
+        host: LOOPBACK_HOST,
+        // No `port`: the case under test, and what core hands ssh2 for a config
+        // that sets none.
+        username: "unused",
+        readyTimeout: READY_TIMEOUT_MS,
+      }),
     );
-    return refused ? { host: refused[1], port: Number(refused[2]) } : undefined;
+    const socket = internalsOf(client).client?._sock;
+    if (socket === undefined)
+      throw new Error("the pinned stack opened no socket for a portless dial");
+    const [host, port] = (await once(socket, "connectionAttempt")) as [
+      string,
+      number,
+    ];
+    socket.destroy();
+    await dial.settlement;
+    return { host, port };
   } finally {
     await client.end().catch(() => {});
   }
@@ -862,13 +866,8 @@ async function portlessDialTarget(): Promise<
 // held to that.
 test(
   "the diagnosis resolves portless connect options to the endpoint the pinned stack dialed",
-  async (ctx) => {
+  async () => {
     const dialed = await portlessDialTarget();
-    if (dialed === undefined)
-      ctx.skip(
-        `a portless dial of ${LOOPBACK_HOST} was not refused, so the stack ` +
-          `named no address to read its default port from`,
-      );
     expect(peerProbeTargetFromConnectOptions({ host: LOOPBACK_HOST })).toEqual(
       dialed,
     );

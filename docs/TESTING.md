@@ -385,16 +385,22 @@ hosted half of `defaultFlowWarnings` run against it; the last also routes
 signaling to the standalone broker.
 
 For a dev-server-only run, set `ALCOVE_ALLOW_MISSING_WEB_BUILD=1`:
-the built-server specs report as skipped and the run passes. That is the one
-opt-out, and it is the only way an absent build is not an error.
+the built-server specs report as skipped and the run passes. That is this
+project's one opt-out, and the only way an absent build is not an error here.
 
 ```sh
 ALCOVE_ALLOW_MISSING_WEB_BUILD=1 npm run test:integration -w apps/web
 ```
 
-The dev-server-backed spec (`securityHeaders`) runs either way. Neither root `npm run test` nor `test:browser` runs this project, so
-neither is affected by the build requirement; `test:integration:browser` does
-run it, and so needs the build.
+The dev-server-backed spec (`securityHeaders`) runs either way. Neither root
+`npm run test` nor `test:browser` runs this project; `test:integration:browser`
+does, and so needs the build.
+
+A few web unit tests read the hosted build too, through `hostedBuildAvailable`
+(`apps/web/test/unit/hostedBuildGate.ts`). Without a build they skip on a
+workstation and fail under `CI`, whose web unit leg builds the app first;
+`ALCOVE_ALLOW_MISSING_TEST_PREREQUISITES=1` skips them there too, and
+`ALCOVE_ALLOW_MISSING_WEB_BUILD` does not reach them.
 
 For a faster inner loop you can keep a warm server running across many runs:
 `test:integration` detects an already-running server, reuses it, and leaves it
