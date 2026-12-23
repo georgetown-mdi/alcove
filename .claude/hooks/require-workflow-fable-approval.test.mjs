@@ -25,7 +25,7 @@ function assertAsks(out) {
   expect(parsed.hookSpecificOutput.hookEventName).toBe("PreToolUse");
   expect(parsed.hookSpecificOutput.permissionDecision).toBe("ask");
   expect(parsed.hookSpecificOutput.permissionDecisionReason).toBe(
-    "This Workflow's script requests the Fable tier for one of its agents, which " +
+    "This Workflow call requests the Fable tier for one of its agents, which " +
       "needs your approval " +
       "(`.claude/orchestration/ruleset.md`, Models and spawns). Approve to run it " +
       "on Fable, or deny and it will be re-issued on a cheaper tier.",

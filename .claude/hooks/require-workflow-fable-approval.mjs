@@ -52,7 +52,7 @@ const FABLE_PATTERNS = [
 ];
 
 const ASK_REASON =
-  "This Workflow's script requests the Fable tier for one of its agents, which " +
+  "This Workflow call requests the Fable tier for one of its agents, which " +
   "needs your approval " +
   FABLE_ASK_TAIL;
 
