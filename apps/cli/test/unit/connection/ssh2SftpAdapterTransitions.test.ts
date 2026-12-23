@@ -3,7 +3,7 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, test, vi } from "vitest";
-import { TransportOperationStalledError } from "@alcove/core";
+import { TransportOperationStalledError, markFailureCause } from "@alcove/core";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { SFTP_REDIAL_WARN_INTERVAL } from "../../../src/connection/sftpAdapterLedger";
@@ -545,6 +545,35 @@ describe("session transitions", () => {
       // the client.
       expect(rawClient.end).not.toHaveBeenCalled();
       expect(connect).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("a reconnect that gives up its wait does not replace a reported failure that has a marked cause", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, connect, state, rawClient } =
+        ephemeralClient(wrapperMethods());
+      const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
+      captureAdapterLog(adapter);
+      installClient(adapter, client);
+      await adapter.connect({ host: "h", maxReconnectAttempts: 0 });
+
+      state.live = false;
+      const marked = markFailureCause(new Error("not an SSH server"), {
+        kind: "sftp-server-not-ssh",
+        answer: "closed-unanswered",
+      });
+      connect.mockRejectedValueOnce(marked);
+      await expect(adapter.ensureConnected()).resolves.toBe(false);
+
+      void neverSettlingHolder(adapter, connect, state, rawClient);
+      const waiting = adapter.ensureConnected();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+      await expect(waiting).resolves.toBe(false);
+      expect(adapter.lastReconnectFailure()).toBe(marked);
     } finally {
       vi.useRealTimers();
     }

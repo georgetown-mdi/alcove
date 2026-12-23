@@ -3,7 +3,11 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, test, vi } from "vitest";
-import { FileTransportClient, UsageError } from "@alcove/core";
+import {
+  FileTransportClient,
+  UsageError,
+  markFailureCause,
+} from "@alcove/core";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { SFTP_REDIAL_WARN_INTERVAL } from "../../../src/connection/sftpAdapterLedger";
@@ -361,6 +365,55 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     expect(adapterLog(adapter).info).toHaveBeenCalledWith(
       expect.stringContaining("retrying"),
     );
+  });
+
+  test("the reported reconnect failure keeps a marked cause until a dial succeeds", async () => {
+    const { client, connect, state } = ephemeralClient(wrapperMethods());
+    const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
+    captureAdapterLog(adapter);
+    installClient(adapter, client);
+    await adapter.connect({ host: "h", maxReconnectAttempts: 0 });
+    state.live = false;
+    const failNextDial = async (error: Error): Promise<unknown> => {
+      connect.mockRejectedValueOnce(error);
+      await expect(adapter.ensureConnected()).resolves.toBe(false);
+      return adapter.lastReconnectFailure();
+    };
+    const notSsh = (): Error =>
+      markFailureCause(new Error("not an SSH server"), {
+        kind: "sftp-server-not-ssh",
+        answer: "closed-unanswered",
+      });
+
+    const unmarkedFirst = new Error("connect ETIMEDOUT");
+    expect(await failNextDial(unmarkedFirst)).toBe(unmarkedFirst);
+    const marked = notSsh();
+    expect(await failNextDial(marked)).toBe(marked);
+    expect(await failNextDial(new Error("connect ECONNREFUSED"))).toBe(marked);
+    expect(await failNextDial(new Error("connect ECONNRESET"))).toBe(marked);
+    const markedLater = notSsh();
+    expect(await failNextDial(markedLater)).toBe(markedLater);
+
+    await expect(adapter.ensureConnected()).resolves.toBe(true);
+    expect(adapter.lastReconnectFailure()).toBeUndefined();
+    state.live = false;
+    const afterSuccess = new Error("connect EHOSTUNREACH");
+    expect(await failNextDial(afterSuccess)).toBe(afterSuccess);
+  });
+
+  test("a listing between failed cycles rejects with the dial error, which ends a waiting send", async () => {
+    const { client, connect } = ephemeralClient(wrapperMethods());
+    const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
+    captureAdapterLog(adapter);
+    installClient(adapter, client);
+    await adapter.connect({ host: "h", maxReconnectAttempts: 0 });
+    await adapter.releaseForIdle();
+    connect.mockRejectedValue(new Error("connect ECONNREFUSED"));
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      await expect(adapter.ensureConnected()).resolves.toBe(false);
+      await adapter.releaseForIdle();
+      await expect(adapter.list("/remote")).rejects.toThrow("ECONNREFUSED");
+    }
   });
 
   test("a host-key mismatch on the re-dial is fatal (rejects, not skipped)", async () => {

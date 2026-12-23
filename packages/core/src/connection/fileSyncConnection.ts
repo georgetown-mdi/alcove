@@ -346,12 +346,14 @@ export interface FileTransportClient {
    * of a cycle and before close()'s drain: resolves `true` once a session is
    * live, `false` on a transient re-dial failure (the cycle is skipped), and
    * rejects only on a fatal host-key or credential refusal. An unbroken run of
-   * `false` ends a waiting send or receive at the inactivity budget.
+   * `false` ends a waiting receive at the inactivity budget.
    */
   ensureConnected?: () => Promise<boolean>;
   /**
-   * What the latest `false` from {@link FileTransportClient.ensureConnected}
-   * failed on: the `cause` of the error that ends a run of them.
+   * The dial failure behind the current unbroken run of `false` from
+   * {@link FileTransportClient.ensureConnected}, and the `cause` of the error
+   * that ends it: the latest with a failure cause marked on it, or the latest
+   * of all where none has one.
    */
   lastReconnectFailure?: () => unknown;
   /**

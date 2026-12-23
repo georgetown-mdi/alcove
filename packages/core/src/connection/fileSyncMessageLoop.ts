@@ -391,11 +391,11 @@ function partnerWaitExpiredError(
   );
 }
 
-// The cause is the transport's own last dial failure, so a failure cause marked
+// The cause is the dial failure the transport reports, so a failure cause marked
 // on it is still read off this error.
 function serverUnreachableError(
   budgetMs: number,
-  lastDialFailure: unknown,
+  dialFailure: unknown,
 ): ConnectionError {
   return new ConnectionError(
     `The server could not be reached for ${formatWaitDuration(budgetMs)}` +
@@ -404,7 +404,7 @@ function serverUnreachableError(
       "server is running, that this computer can reach it, and that the " +
       "account can still sign in.",
     "transport",
-    lastDialFailure === undefined ? undefined : { cause: lastDialFailure },
+    dialFailure === undefined ? undefined : { cause: dialFailure },
   );
 }
 
@@ -526,8 +526,6 @@ export class FileSyncMessageLoop {
   // The Date.now() of the first failure in an unbroken run of failed
   // cycle-start reconnections; undefined while the last one succeeded.
   private reconnectFailingSinceMs: number | undefined;
-  // The Date.now() at which the send in progress began, if one is.
-  private sendingSinceMs: number | undefined;
   // The message write whose outcome the transport could not settle, if one has
   // happened this session: the seq it spent, and the transport's own error, which
   // the refusal holds as its `cause` so the destination and status that error
@@ -671,9 +669,7 @@ export class FileSyncMessageLoop {
     // every transport await races a fresh budget (see boundTransport). An
     // unresponsive peer is still bounded: this wait ends within one budget.
     const partnerWait = deps.partnerWait();
-    const startedMs = Date.now();
-    const waitDeadlineMs = startedMs + partnerWait.ms;
-    this.sendingSinceMs = startedMs;
+    const waitDeadlineMs = Date.now() + partnerWait.ms;
 
     try {
       if (deps.options().retainFiles) {
@@ -826,8 +822,6 @@ export class FileSyncMessageLoop {
       if (!deps.options().writeWithoutRenaming)
         await deps.client().safeDelete(tempPath);
       throw err instanceof Error ? err : new Error(errorMessage(err));
-    } finally {
-      this.sendingSinceMs = undefined;
     }
   }
 
@@ -1366,18 +1360,17 @@ export class FileSyncMessageLoop {
   }
 
   // Called at each failed cycle-start reconnection. Checked only there, so one
-  // failure never ends the run, however long the poll interval is. With no send
-  // or receive waiting it only records when the failures began: the server may
-  // be back before this party next needs it.
-  private endWaitIfServerStaysUnreachable(): void {
+  // failure never ends the run, however long the poll interval is. With no
+  // receive waiting it only records when the failures began: the server may be
+  // back before this party next needs it, and a send's own listing rejects with
+  // the dial error.
+  private endReceiveIfServerStaysUnreachable(): void {
     if (!this.pollerActive) return;
     const { deps } = this;
     const nowMs = Date.now();
     this.reconnectFailingSinceMs ??= nowMs;
-    const waitingSinceMs = Math.min(
-      this.sendingSinceMs ?? Infinity,
-      this.receiveWaitingSinceMs?.() ?? Infinity,
-    );
+    const waitingSinceMs = this.receiveWaitingSinceMs?.();
+    if (waitingSinceMs === undefined) return;
     const budgetMs = deps.inactivityBudgetMs();
     if (
       nowMs - Math.max(this.reconnectFailingSinceMs, waitingSinceMs) <
@@ -1420,9 +1413,8 @@ export class FileSyncMessageLoop {
       // no-op for the default whole-exchange session and for a connectionless
       // transport (the method is absent). A transient re-dial failure returns
       // false, skipping this cycle for a retry on the next tick, until a run
-      // of them ends a waiting send or receive; a re-dial that REJECTS is
-      // terminal. Which failures reject is the transport adapter's own
-      // classification.
+      // of them ends a waiting receive; a re-dial that REJECTS is terminal.
+      // Which failures reject is the transport adapter's own classification.
       let sessionReady: boolean | undefined;
       try {
         sessionReady = await deps.client().ensureConnected?.();
@@ -1437,7 +1429,7 @@ export class FileSyncMessageLoop {
         return;
       }
       if (sessionReady === false) {
-        this.endWaitIfServerStaysUnreachable();
+        this.endReceiveIfServerStaysUnreachable();
         return;
       }
       this.reconnectFailingSinceMs = undefined;
@@ -1693,7 +1685,7 @@ export class FileSyncMessageLoop {
   // The consumer's count of messages it has not yet received, which bounds
   // what poll() reads ahead of it (readAheadFull), and when the receive parked
   // on the next one began to wait, undefined while none is
-  // (consumerWaitsForFrame, endWaitIfServerStaysUnreachable).
+  // (consumerWaitsForFrame, endReceiveIfServerStaysUnreachable).
   setInboundQueueReader(
     queuedMessages: () => number,
     receiveWaitingSinceMs?: () => number | undefined,

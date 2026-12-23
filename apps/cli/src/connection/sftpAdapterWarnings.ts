@@ -176,9 +176,7 @@ export function sessionRecoveredEphemeralNotice(sessionsLost: number): string {
     "re-dials are not charged against max_reconnect_attempts. If every " +
     "attempt to reconnect fails while this run waits on the partner, for as " +
     "long as the inactivity limit (inactivity_timeout_ms, one hour unless " +
-    "you set it), the exchange ends. " +
-    "The wait for a partner that is still computing can be longer than that " +
-    "limit."
+    "you set it), the exchange ends."
   );
 }
 
