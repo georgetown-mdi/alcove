@@ -59,6 +59,8 @@ export const AUDIT_ARGS = [
   "apps/web",
   "-w",
   "apps/console",
+  "-w",
+  "packages/sftp-relay",
 ];
 
 /** The same command as the string the two documents spell out. */
