@@ -92,9 +92,9 @@ check off it. Beside them:
   to lint through the repository config without its type-aware layer;
 - the helper modules the checks import, in [`lib/`](lib).
 
-Three directories hold pins Dependabot reads for CI and are not executables:
-`tool-versions/`, `builder-images/` and `wrangler/`, the Cloudflare Pages
-deploy tool.
+Four directories hold pins Dependabot reads for CI and are not executables:
+`tool-versions/`, `builder-images/`, `re2-reference/` and `wrangler/`, the
+Cloudflare Pages deploy tool.
 
 A check's test sits beside it; a guard that asserts a workflow, Dockerfile or
 config directly is the test alone. Both run in the vitest project `scripts`:
