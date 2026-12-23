@@ -232,11 +232,14 @@ export type ForwardedConnectionMember = {
 /**
  * Where the limit a timed-out wait reports came from, as told to a function
  * `inactivityHint`: the operator setting the connection names, whether set or
- * at its default (`"setting"`), the wait an exchange set from the two parties'
- * record counts (`"record counts"`), or none, so the message names no setting
- * (`"unnamed"`).
+ * at its default (`"setting"`), that setting where it is set and ended a wait
+ * the record counts would have made longer
+ * (`"setting under record counts"`), the wait an exchange set from the two
+ * parties' record counts (`"record counts"`), or none, so the message names no
+ * setting (`"unnamed"`).
  */
-export type InactivityLimitSource = "setting" | "record counts" | "unnamed";
+export type InactivityLimitSource =
+  "setting" | "setting under record counts" | "record counts" | "unnamed";
 
 /**
  * The clause a timed-out wait of `ms` states its limit in, after the time
@@ -249,6 +252,7 @@ export function inactivityLimitClause(
 ): string {
   switch (source) {
     case "setting":
+    case "setting under record counts":
       return ` (the limit ${setting} sets)`;
     case "record counts":
       return (
@@ -681,7 +685,10 @@ export class QueuedMessageConnection
       ms !== this.inactivityBudgetMs()
     )
       return "unnamed";
-    return ms === this.inactivityTimeoutMs ? "setting" : "record counts";
+    if (ms !== this.inactivityTimeoutMs) return "record counts";
+    return this.partnerStepWaitMs !== undefined && this.partnerStepWaitMs > ms
+      ? "setting under record counts"
+      : "setting";
   }
 
   private inactivityLimitClause(

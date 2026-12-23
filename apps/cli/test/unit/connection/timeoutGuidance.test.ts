@@ -71,6 +71,23 @@ test("for a wait set from the record counts, the guidance asks for a value longe
   );
 });
 
+test("a limit the configuration sets under the record counts' wait is to be removed or raised", () => {
+  const source = "setting under record counts";
+  expect(inactivityTimeoutGuidance(source, false, true)).toBe(
+    "If the partner or server is only slow, remove inactivity_timeout_ms " +
+      "under connection.options in the configuration, or raise it",
+  );
+  // The flag's limit, and any limit on webrtc.
+  expect(inactivityTimeoutGuidance(source)).toBe(
+    inactivityTimeoutGuidance("setting"),
+  );
+  // Removing the line would lengthen no other wait.
+  for (const limit of ["setting", "unnamed"] as const)
+    expect(inactivityTimeoutGuidance(limit, false, true)).toBe(
+      inactivityTimeoutGuidance(limit),
+    );
+});
+
 test("the flag the guidance names is the one that sets the setting", () => {
   const parsed = parseCommonBootstrapArgs({
     _: [],

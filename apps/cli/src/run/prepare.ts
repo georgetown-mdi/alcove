@@ -875,6 +875,8 @@ export async function prepareTransport(
     build.client = client;
     const inactivityAtDefault =
       connection.options?.inactivityTimeoutMs === undefined;
+    const inactivitySetInConfiguration =
+      fileSyncRuntime.inactivityTimeoutSetInConfiguration === true;
     // CLI-only sweep controls are passed straight to the constructor (the
     // verbose/joinerRecoveryMs precedent), never through config.options, so they
     // cannot be persisted to alcove.yaml. Spread conditionally so an unset value
@@ -888,7 +890,11 @@ export async function prepareTransport(
         forceRetainSweep: fileSyncRuntime.forceRetainSweep,
       }),
       inactivityTimeoutGuidance: (limit) =>
-        inactivityTimeoutGuidance(limit, inactivityAtDefault),
+        inactivityTimeoutGuidance(
+          limit,
+          inactivityAtDefault,
+          inactivitySetInConfiguration,
+        ),
       renameRefusedGuidance: RENAME_REFUSED_GUIDANCE,
       ...(auth && { maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES }),
       inboundFrameMemoryCheck: inboundFrameMemoryCheck({
@@ -922,7 +928,11 @@ export async function prepareTransport(
       inactivityHint: (limit) => {
         const leftover = fileSyncConn.unconfirmedEntryPeerHello;
         return leftover === undefined
-          ? peerSilenceGuidance(limit, inactivityAtDefault)
+          ? peerSilenceGuidance(
+              limit,
+              inactivityAtDefault,
+              inactivitySetInConfiguration,
+            )
           : entryHelloResidueGuidance(leftover);
       },
     });

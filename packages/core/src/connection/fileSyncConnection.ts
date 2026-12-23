@@ -708,11 +708,11 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     const budgetMs = this.inactivityBudgetMs();
     const stepMs = this.partnerStepWaitMs;
     const throughStep = stepMs !== undefined;
-    return throughStep &&
-      stepMs > budgetMs &&
-      this.config?.options?.inactivityTimeoutMs === undefined
+    if (!throughStep || stepMs <= budgetMs)
+      return { ms: budgetMs, limit: "setting", throughStep };
+    return this.config?.options?.inactivityTimeoutMs === undefined
       ? { ms: stepMs, limit: "record counts", throughStep }
-      : { ms: budgetMs, limit: "setting", throughStep };
+      : { ms: budgetMs, limit: "setting under record counts", throughStep };
   }
 
   // Races every data-plane await against a fresh peer-inactivity budget: the

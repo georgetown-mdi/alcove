@@ -3427,6 +3427,47 @@ test.each([
   },
 );
 
+test.each([true, false])(
+  "a limit set in the configuration (%s) is what a send's wait during matching says to remove",
+  async (inactivityTimeoutSetInConfiguration) => {
+    let guidance: ((limit: InactivityLimitSource) => string) | undefined;
+    const openSpy = vi
+      .spyOn(FileSyncConnection.prototype, "open")
+      .mockImplementation(async function (this: FileSyncConnection) {
+        guidance = (
+          this as unknown as {
+            options: { inactivityTimeoutGuidance: typeof guidance };
+          }
+        ).options.inactivityTimeoutGuidance;
+        throw new Error("stop after construction");
+      });
+    try {
+      await Promise.allSettled([
+        runProtocol({
+          connection: {
+            channel: "filedrop",
+            path: dropDir,
+            options: { inactivityTimeoutMs: 90_000 },
+          },
+          auth: null,
+          prepared: minimalPrepared,
+          output: undefined,
+          verbosity: -1,
+          loggerName: "test-a",
+          fileSyncRuntime: { inactivityTimeoutSetInConfiguration },
+        }),
+      ]);
+    } finally {
+      openSpy.mockRestore();
+    }
+    expect(
+      guidance?.("setting under record counts").includes(
+        "remove inactivity_timeout_ms under connection.options in the configuration, or raise it",
+      ),
+    ).toBe(inactivityTimeoutSetInConfiguration);
+  },
+);
+
 test.each([
   { options: undefined, replaces: true },
   { options: { inactivityTimeoutMs: 90_000 }, replaces: false },
@@ -3615,7 +3656,12 @@ test.each([
 async function receiveFailureInPartnerStep(
   options: { inactivityTimeoutMs?: number },
   silentMs: number,
+  run: {
+    channel?: "sftp" | "filedrop";
+    inactivityTimeoutSetInConfiguration?: boolean;
+  } = {},
 ): Promise<string | undefined> {
+  const { channel = "filedrop", ...fileSyncRuntime } = run;
   const spies = [
     vi.spyOn(FileSyncConnection.prototype, "open").mockResolvedValue(undefined),
     vi
@@ -3655,12 +3701,16 @@ async function receiveFailureInPartnerStep(
   }) as never);
   try {
     await runProtocol({
-      connection: { channel: "filedrop", path: dropDir, options },
+      connection:
+        channel === "sftp"
+          ? { channel, server: { host: "sftp.example.org" }, options }
+          : { channel, path: dropDir, options },
       auth: null,
       prepared: minimalPrepared,
       output: undefined,
       verbosity: -1,
       loggerName: "test",
+      fileSyncRuntime,
     });
   } finally {
     for (const spy of spies) spy.mockRestore();
@@ -3683,6 +3733,38 @@ test("a file-sync run's own inactivity_timeout_ms is not lengthened by a partner
     await receiveFailureInPartnerStep({ inactivityTimeoutMs: 90_000 }, 90_000),
   ).toContain("within 90000 ms (the limit inactivity_timeout_ms sets)");
 });
+
+const REMOVE_THE_LINE =
+  "remove inactivity_timeout_ms under connection.options in the configuration, or raise it";
+
+test.each(["sftp", "filedrop"] as const)(
+  "a %s run its configuration's inactivity_timeout_ms ends during matching says to remove the line or raise it",
+  async (channel) => {
+    const message = await receiveFailureInPartnerStep(
+      { inactivityTimeoutMs: 3_600_000 },
+      3_600_000,
+      { channel, inactivityTimeoutSetInConfiguration: true },
+    );
+    expect(message).toContain(`${REMOVE_THE_LINE}.`);
+    expect(message).not.toContain("--inactivity-timeout");
+    expect(
+      sanitizeErrorForDisplay(new ConnectionError(message!, "transport")),
+    ).toContain(`${REMOVE_THE_LINE}.`);
+  },
+);
+
+test.each(["sftp", "filedrop"] as const)(
+  "a %s run --inactivity-timeout ends during matching is not told to remove a line",
+  async (channel) => {
+    const message = await receiveFailureInPartnerStep(
+      { inactivityTimeoutMs: 3_600_000 },
+      3_600_000,
+      { channel, inactivityTimeoutSetInConfiguration: false },
+    );
+    expect(message).toContain("run again with a longer --inactivity-timeout");
+    expect(message).not.toContain("remove");
+  },
+);
 
 test("an unkeyed run whose connection reports no selected versions leaves the protocol version unset", async () => {
   const { exchangeOptions } = await runPairRecordingVersionWiring(

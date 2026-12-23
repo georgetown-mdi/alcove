@@ -31,17 +31,25 @@ export const raiseInactivityLimit = (
 /**
  * What to do for a slow partner, by where the message says its limit came
  * from. A set value replaces a wait set from the record counts, so a shorter
- * one would shorten it.
+ * one would shorten it. `setInConfiguration` says the run is over sftp or
+ * filedrop and its limit is the configuration's own, not the flag's: where
+ * that limit ended a longer wait, removing the line gives the longer one.
  */
 export const lengthenInactivityWait = (
   limit: InactivityLimitSource,
   fileSyncAtDefault = false,
-): string =>
-  limit === "record counts"
-    ? `run again with an ${INACTIVITY_TIMEOUT_FLAG} longer than that wait, ` +
+  setInConfiguration = false,
+): string => {
+  if (limit === "record counts")
+    return (
+      `run again with an ${INACTIVITY_TIMEOUT_FLAG} longer than that wait, ` +
       `or set ${INACTIVITY_TIMEOUT_KEY} to a longer wait under ` +
       "connection.options in the configuration"
-    : raiseInactivityLimit(limit === "setting", fileSyncAtDefault);
+    );
+  if (limit === "setting under record counts" && setInConfiguration)
+    return `remove ${INACTIVITY_TIMEOUT_KEY} under connection.options in the configuration, or raise it`;
+  return raiseInactivityLimit(limit !== "unnamed", fileSyncAtDefault);
+};
 
 /**
  * Appended to a failure where a present partner, or the server between the
@@ -50,6 +58,7 @@ export const lengthenInactivityWait = (
 export const inactivityTimeoutGuidance = (
   limit: InactivityLimitSource,
   fileSyncAtDefault = false,
+  setInConfiguration = false,
 ): string =>
   "If the partner or server is only slow, " +
-  lengthenInactivityWait(limit, fileSyncAtDefault);
+  lengthenInactivityWait(limit, fileSyncAtDefault, setInConfiguration);

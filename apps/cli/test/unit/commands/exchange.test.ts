@@ -2130,6 +2130,47 @@ async function delimiterReachingTheRun(
   return vi.mocked(runProtocol).mock.calls[0][0].csvDelimiter;
 }
 
+test.each([
+  { configured: 3_600_000, flag: undefined, source: "configuration" },
+  { configured: 3_600_000, flag: "2h", source: "flag" },
+  { configured: undefined, flag: "2h", source: "flag" },
+  { configured: undefined, flag: undefined, source: "default" },
+])(
+  "handler: with inactivity_timeout_ms $configured and --inactivity-timeout $flag, the run is told its limit is the $source's",
+  async ({ configured, flag, source }) => {
+    fs.writeFileSync(
+      configFile,
+      YAML.stringify({
+        ...minimalFiledropConfig,
+        connection: {
+          ...minimalFiledropConfig.connection,
+          ...(configured !== undefined && {
+            options: { inactivity_timeout_ms: configured },
+          }),
+        },
+      }),
+    );
+    saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+    const input = path.join(dir, "in.csv");
+    fs.writeFileSync(input, "ssn\n123456789\n");
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    await handler({
+      _: [],
+      $0: "alcove",
+      input,
+      "config-file": configFile,
+      "key-file": keyFile,
+      "log-level": "silent",
+      ...(flag !== undefined && { "inactivity-timeout": flag }),
+    } as unknown as Arguments);
+    expect(
+      vi.mocked(runProtocol).mock.calls[0]?.[0].fileSyncRuntime
+        ?.inactivityTimeoutSetInConfiguration,
+    ).toBe(source === "configuration");
+  },
+);
+
 test("runExchangeFromConfiguration runs on the configuration's connection with the rows its caller hands it", async () => {
   fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });

@@ -344,17 +344,22 @@ describe("a send's wait on a partner that may be in a PSI step", () => {
       );
     });
 
-    test.each([BOUND_MS * 10, 12 * HOUR_MS])(
-      "an inactivity_timeout_ms of %i is used as given",
-      async (inactivityTimeoutMs) => {
+    test.each([
+      [BOUND_MS * 10, "setting under record counts"],
+      [12 * HOUR_MS, "setting"],
+    ] as const)(
+      "an inactivity_timeout_ms of %i is used as given, and the guidance is told the limit is the %s",
+      async (inactivityTimeoutMs, source) => {
         const { failure } = await waitingSend(mode, {
           inactivityTimeoutMs,
           guidance: (limit) => `guidance for ${limit}`,
         });
         await expectEndsAt(failure, inactivityTimeoutMs);
-        expect(String(failure())).toMatch(
-          /\(the limit inactivity_timeout_ms sets\)\. guidance for setting$/,
-        );
+        expect(
+          String(failure()).endsWith(
+            `(the limit inactivity_timeout_ms sets). guidance for ${source}`,
+          ),
+        ).toBe(true);
       },
     );
 

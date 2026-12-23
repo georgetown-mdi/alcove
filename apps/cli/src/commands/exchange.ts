@@ -1076,6 +1076,9 @@ export async function runExchangeFromConfiguration(
         forceRetainSweep,
         folderSources,
         writeWithoutRenamingNoticeShown: context.noticesShownBeforeRun,
+        inactivityTimeoutSetInConfiguration:
+          options.inactivityTimeout === undefined &&
+          connection.options?.inactivityTimeoutMs !== undefined,
         eventStream: openedEventStream,
         ...(relayRegistrar !== undefined && {
           onRemoteFollowUp: async () => {

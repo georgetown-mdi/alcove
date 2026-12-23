@@ -12,7 +12,9 @@ import {
   isReceiveDeadlineFailure,
 } from "../../src/connection/messageConnection.ts";
 import {
+  PSI_STEPS_BETWEEN_MESSAGES,
   PSI_STEP_RATE_MARGIN,
+  SLOWEST_RECORDED_NATIVE_PSI_STEP,
   SLOWEST_RECORDED_PSI_STEP,
   partnerStepWaitMs,
 } from "../../src/internal/connection/partnerStepWait.ts";
@@ -42,7 +44,36 @@ describe("partnerStepWaitMs", () => {
     expect(sameSize(1_000_000)).toBe(HOUR_MS + 49 * MINUTE_MS);
     expect(sameSize(2_000_000)).toBe(3 * HOUR_MS);
     expect(sameSize(BROWSER_PSI_SET_MAX_ELEMENTS)).toBe(8 * HOUR_MS);
-    expect(sameSize(MAX_PSI_DECODE_ELEMENTS)).toBe(15 * HOUR_MS);
+  });
+
+  test("past the browser maximum the wait follows the native rate, never under that maximum's wait", () => {
+    expect(BROWSER_PSI_SET_MAX_ELEMENTS).toBe(8_388_608);
+    expect(sameSize(BROWSER_PSI_SET_MAX_ELEMENTS + 1)).toBe(8 * HOUR_MS);
+    expect(MAX_PSI_DECODE_ELEMENTS).toBe(16_777_216);
+    expect(sameSize(MAX_PSI_DECODE_ELEMENTS)).toBe(8 * HOUR_MS);
+    expect(MAX_SINGLE_PASS_SET_ELEMENTS).toBe(87_652_393);
+    expect(sameSize(MAX_SINGLE_PASS_SET_ELEMENTS)).toBe(24 * HOUR_MS);
+    const { durationMs, elements } = SLOWEST_RECORDED_NATIVE_PSI_STEP;
+    for (const size of [MAX_PSI_DECODE_ELEMENTS, MAX_SINGLE_PASS_SET_ELEMENTS])
+      expect(sameSize(size) - HOUR_MS).toBeGreaterThanOrEqual(
+        (PSI_STEPS_BETWEEN_MESSAGES *
+          PSI_STEP_RATE_MARGIN *
+          size *
+          durationMs) /
+          elements,
+      );
+  });
+
+  test("the native rate is the slowest one recorded for one thread", () => {
+    // Microseconds an element: docs/notes/psi-p384-engine-results.md,
+    // Package API, x86-64, and Native arm64, Apple M1 Max.
+    const slowest = Math.max(
+      ...[281.73, 281.89, 264.14, 262.4],
+      ...[371.94, 368.78, 342.17, 342.68],
+    );
+    const { durationMs, elements } = SLOWEST_RECORDED_NATIVE_PSI_STEP;
+    expect((durationMs / elements) * 1000).toBeCloseTo(slowest, 0);
+    expect((durationMs / elements) * 1000).toBeGreaterThanOrEqual(slowest);
   });
 
   test("the larger set decides, whichever party holds it", () => {
@@ -72,7 +103,7 @@ describe("partnerStepWaitMs", () => {
 
   test("a count over the most a set holds waits no longer than that many", () => {
     const longest = sameSize(MAX_SINGLE_PASS_SET_ELEMENTS);
-    expect(longest).toBe(73 * HOUR_MS);
+    expect(longest).toBe(24 * HOUR_MS);
     expect(longest).toBeLessThan(MAX_TIMER_MS);
     expect(partnerStepWaitMs({ local: 1, partner: MAX_RECORD_COUNT })).toBe(
       longest,
@@ -187,6 +218,28 @@ describe("a connection told its partner may be in a PSI step", () => {
     );
     expect(sources).toEqual(["setting"]);
   });
+
+  test.each([
+    [2 * MINUTE_MS, "setting under record counts"],
+    [8 * HOUR_MS, "setting"],
+    [12 * HOUR_MS, "setting"],
+  ] as const)(
+    "a set budget of %i ms tells the guidance the limit is the %s",
+    async (inactivityTimeoutMs, source) => {
+      vi.useFakeTimers();
+      const { conn } = makeQueued({
+        ...NAMED,
+        inactivityTimeoutMs,
+        inactivityHint: (limit) => `guidance for ${limit}`,
+      });
+      conn.setPartnerStepWait(8 * HOUR_MS);
+      const received = conn.receive().catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(inactivityTimeoutMs);
+      const { message } = (await received) as Error;
+      expect(message).toContain("(the limit inactivity_timeout_ms sets)");
+      expect(message.endsWith(`guidance for ${source}`)).toBe(true);
+    },
+  );
 
   test.each([2 * MINUTE_MS, 12 * HOUR_MS])(
     "a budget of %i ms the operator set is used as given",
