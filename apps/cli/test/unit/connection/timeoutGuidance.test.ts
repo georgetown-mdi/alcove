@@ -75,7 +75,7 @@ test("a limit the configuration sets under the record counts' wait is to be remo
   const source = "setting under record counts";
   expect(inactivityTimeoutGuidance(source, false, true)).toBe(
     "If the partner or server is only slow, remove inactivity_timeout_ms " +
-      "from the configuration, or raise it",
+      "under connection.options in the configuration, or raise it",
   );
   // The flag's limit, and any limit on webrtc.
   expect(inactivityTimeoutGuidance(source)).toBe(

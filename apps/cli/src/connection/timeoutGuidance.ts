@@ -47,7 +47,7 @@ export const lengthenInactivityWait = (
       "connection.options in the configuration"
     );
   if (limit === "setting under record counts" && setInConfiguration)
-    return `remove ${INACTIVITY_TIMEOUT_KEY} from the configuration, or raise it`;
+    return `remove ${INACTIVITY_TIMEOUT_KEY} under connection.options in the configuration, or raise it`;
   return raiseInactivityLimit(limit !== "unnamed", fileSyncAtDefault);
 };
 

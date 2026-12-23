@@ -3462,7 +3462,7 @@ test.each([true, false])(
     }
     expect(
       guidance?.("setting under record counts").includes(
-        "remove inactivity_timeout_ms from the configuration, or raise it",
+        "remove inactivity_timeout_ms under connection.options in the configuration, or raise it",
       ),
     ).toBe(inactivityTimeoutSetInConfiguration);
   },
@@ -3735,7 +3735,7 @@ test("a file-sync run's own inactivity_timeout_ms is not lengthened by a partner
 });
 
 const REMOVE_THE_LINE =
-  "remove inactivity_timeout_ms from the configuration, or raise it";
+  "remove inactivity_timeout_ms under connection.options in the configuration, or raise it";
 
 test.each(["sftp", "filedrop"] as const)(
   "a %s run its configuration's inactivity_timeout_ms ends during matching says to remove the line or raise it",
