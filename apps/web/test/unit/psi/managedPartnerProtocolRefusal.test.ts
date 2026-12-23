@@ -260,7 +260,7 @@ describe("a one-shot exchange that refused its partner's data", () => {
     const mismatch = await versionMismatch(PROTOCOL_VERSION + 1);
     const remedy =
       "This console runs the older version: update to the latest Alcove " +
-      "image and restart the console.";
+      "image and start the console again.";
     expect(failureFor("exchange", mismatch).message).toBe(
       "The exchange stopped because you and your partner run different " +
         "versions of Alcove, and running it again stops the same way. " +

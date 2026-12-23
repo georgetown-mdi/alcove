@@ -536,9 +536,9 @@ function keyedRequest(token: string): {
   // The token is not echoed: it may be a value pasted on its own.
   if (equals <= 0)
     throw new UsageError(
-      "A setting with no flag is written KEY=VALUE, and one argument is " +
-        "not. Give KEY=VALUE, such as retention_disposition=TEXT, or a " +
-        "setting flag, such as --polling-frequency 5s.",
+      "An argument you gave is not a KEY=VALUE setting. Give KEY=VALUE, " +
+        "such as retention_disposition=TEXT, or a setting flag, such as " +
+        "--polling-frequency 5s.",
     );
   const key = token.slice(0, equals);
   const setting = settingAt(keyPathOf(key));

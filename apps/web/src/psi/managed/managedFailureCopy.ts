@@ -726,7 +726,7 @@ const OLDER_VERSION_REMEDY: Record<OlderVersionSide, string> = {
  * update it. */
 const CONSOLE_OLDER_VERSION_REMEDY =
   "This console runs the older version: update to the latest Alcove image " +
-  "and restart the console.";
+  "and start the console again.";
 
 function olderVersionRemedy(olderVersion: OlderVersionSide): string {
   return olderVersion === "this-party" && isConsoleBuild()

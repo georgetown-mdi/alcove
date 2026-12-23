@@ -226,7 +226,7 @@ export function DirectServerSection({
               sentence would send an operator who already mounted two folders to
               add a third. */}
           {rendezvous?.problem ??
-            "This console has no shared folder mounted, so a shared-folder exchange cannot run here. Choose SFTP, or mount a shared folder and restart the console."}
+            "This console has no shared folder mounted, so a shared-folder exchange cannot run here. Choose SFTP, or mount a shared folder and start the console again."}
         </Alert>
       )}
 

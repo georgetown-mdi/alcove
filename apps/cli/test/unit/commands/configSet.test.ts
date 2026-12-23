@@ -462,6 +462,20 @@ describe("each refused category is refused by name, with nothing written", () =>
     expect(fs.readFileSync(configFile, "utf8")).toBe(before);
   });
 
+  test("an argument that is not KEY=VALUE is refused without repeating it", async () => {
+    seed(sftpConfig());
+    const before = fs.readFileSync(configFile, "utf8");
+    const { exit, stderr } = await runSet(["pasted-value"]);
+    expect(exit).toBe("exit:64");
+    expect(stderr).toContain(
+      "An argument you gave is not a KEY=VALUE setting. Give KEY=VALUE, such " +
+        "as retention_disposition=TEXT, or a setting flag, such as " +
+        "--polling-frequency 5s.",
+    );
+    expect(stderr).not.toContain("pasted-value");
+    expect(fs.readFileSync(configFile, "utf8")).toBe(before);
+  });
+
   test("an unknown flag is refused before the file is read", async () => {
     seed(FILEDROP);
     const { exit, stderr } = await runSet(["--sweep-exchange-files"]);

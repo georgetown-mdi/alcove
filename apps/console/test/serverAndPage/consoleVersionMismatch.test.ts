@@ -49,7 +49,7 @@ const HOW_EACH_PARTY_UPDATES =
 const REMEDY: Record<OlderVersionSide, string> = {
   "this-party":
     "This console runs the older version: update to the latest Alcove image " +
-    "and restart the console.",
+    "and start the console again.",
   partner:
     "Your partner runs the older version: ask them to update Alcove. " +
     HOW_EACH_PARTY_UPDATES,

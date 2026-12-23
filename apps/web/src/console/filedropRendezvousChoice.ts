@@ -137,7 +137,7 @@ export const SHARED_FOLDER_EXPOSURE_NOTICE =
   "This console's shared folder is the folder holding your files. Whoever " +
   "syncs it gets your input, configuration, and results. Give the shared " +
   "folder its own mount: add these flags to your docker run command, just " +
-  "before the image name, and restart the console.";
+  "before the image name, and start the console again.";
 
 /**
  * What the review step says before Start where a shared folder an opened

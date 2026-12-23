@@ -1084,7 +1084,9 @@ describe("a clear-and-acknowledge write that rejects", () => {
     await expect
       .element(page.getByText("Could not clear this"))
       .toBeInTheDocument();
-    expect(app.container.textContent).toContain("this still stands");
+    expect(app.container.textContent).toContain(
+      "The warning on this exchange was not cleared. Try again.",
+    );
     // The condition really is still raised, and the gate is still there to retry on.
     expect(
       (await getManagedExchange(created.id))?.standingCondition,

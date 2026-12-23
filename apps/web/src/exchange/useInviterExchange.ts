@@ -106,10 +106,10 @@ import {
   moveOutOfWorkingFolderStep,
 } from "@console/consoleInvitationModel";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
-import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { RunRelayWatch } from "@psi/transport/runRelayWatch";
+import { SIGNING_IDENTITY_LOCATION_HEADING } from "@psi/receiptsModel";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
 import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
@@ -608,32 +608,17 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     category: "config",
     title: "This exchange shares your signing identity's folder",
     message: identityLocationPicked
-      ? "The console did not start it. A file sits at a path this console " +
-        "reads your signing identity from, in a folder this exchange shares " +
-        "with your partner: either the location you picked, or the " +
-        "console's default in your working folder, which picking " +
-        "a location leaves behind. Whoever reads a signing key there can " +
-        "sign receipts in your name - for every exchange, with every " +
-        "partner. Move the file at the location you picked out of every " +
-        "folder you share with a partner, and move the file left at the " +
-        "console's default path to the location you picked - or remove it, " +
-        "if that key is not one you use, knowing that a replacement has a " +
-        "new fingerprint, and every partner who pinned the old one refuses " +
-        "it until they trust the new one on their side, from their refusal " +
-        "of it. You can also give the " +
-        "shared folder a mount of its own at " +
-        `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate ` +
-        "from the folder holding your key, input, and results, then run the " +
+      ? "The console did not start this exchange: a file at the location you " +
+        "picked for your signing identity, or at its default path in your " +
+        "working folder, is in a folder the exchange shares with your " +
+        "partner, who could use it to sign receipts in your name. Move the " +
+        "file out of every folder you share with a partner, then run the " +
         "exchange again."
-      : "The console did not start it. A file sits at your signing " +
-        "identity's path, in a folder this exchange shares with your " +
-        "partner. Whoever reads a signing key there can sign receipts in " +
-        "your name - for every exchange, with every partner. Move that " +
-        "file out of every folder you share with a partner, or give the " +
-        "shared folder a mount of its own at " +
-        `${CONSOLE_MOUNT_POINTS.sharedFolder}, separate ` +
-        "from the folder holding your key, input, and results, then run the " +
-        "exchange again.",
+      : "The console did not start this exchange: a file at your signing " +
+        "identity's path is in a folder the exchange shares with your " +
+        "partner, who could use it to sign receipts in your name. Move the " +
+        "file to your secrets folder and pick it under " +
+        `"${SIGNING_IDENTITY_LOCATION_HEADING}", then run the exchange again.`,
   }),
   // A direct sftp run refused over a remote directory its sftp:// URL cannot
   // state.

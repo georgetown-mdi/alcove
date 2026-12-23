@@ -194,7 +194,7 @@ export function SftpAuthoringForm({
           {sftpFieldsBlankedByPrefill(invitation.locator).some(
             (field) => initial[field].trim() === "",
           ) &&
-            " A field left blank holds a character this form does not fill in; type it from the invitation your partner sent."}
+            " A field is blank because the invitation's value for it has a character this form cannot fill in. Type that value from the invitation your partner sent."}
         </Text>
       )}
       <TextInput

@@ -2551,8 +2551,7 @@ describe("a filedrop run that would publish the signing identity", () => {
   test("names the refusal to the operator through the console's alert", () => {
     // The layers that compose the operator's copy: the route answers the
     // manager's refusal with the fixed token, the driver reads it off the body,
-    // and the seat composes the alert. The message names what the run would do
-    // and the mount that fixes it.
+    // and the seat composes the alert.
     const alert = failureFor(
       "config",
       new JobApiRequestError(
@@ -2563,9 +2562,13 @@ describe("a filedrop run that would publish the signing identity", () => {
       ),
     );
     expect(alert.category).toBe("config");
-    expect(alert.message).toContain("The console did not start it");
-    expect(alert.message).toContain("a mount of its own at /rendezvous");
-    expect(alert.message).toContain("sign receipts in your name");
+    expect(alert.message).toBe(
+      "The console did not start this exchange: a file at your signing " +
+        "identity's path is in a folder the exchange shares with your " +
+        "partner, who could use it to sign receipts in your name. Move the " +
+        "file to your secrets folder and pick it under " +
+        '"Where your signing identity is kept", then run the exchange again.',
+    );
   });
 
   test("the refusal's copy claims the path, not the file at it", () => {
@@ -2574,14 +2577,10 @@ describe("a filedrop run that would publish the signing identity", () => {
     // would go on to create, which no run does. Copy calling that file the
     // operator's signing key asserts what nothing verified, and a partner who
     // plants a file at that name makes the console say it. So the message states
-    // the path alone, and offers moving the file out beside the mount change,
-    // since the file may not be the operator's. True of both layouts' copy.
+    // the path alone. True of both layouts' copy.
     for (const [picked, sentence] of [
-      [false, "A file sits at your signing identity's path"],
-      [
-        true,
-        "A file sits at a path this console reads your signing identity from",
-      ],
+      [false, "a file at your signing identity's path"],
+      [true, "a file at the location you picked for your signing identity"],
     ] as const) {
       const alert = failureFor(
         "config",
@@ -2607,9 +2606,8 @@ describe("a filedrop run that would publish the signing identity", () => {
     // An operator who moved their identity into the secrets mount and is refused
     // over the leftover key would inspect the file they picked -- which is in no
     // synced folder -- and read the console as wrong, leaving the disclosed key
-    // where it is. So the copy names both causes and what to do with each, and
-    // the remedy that removes the leftover states what removing a signing key
-    // costs, since a partner pinned its fingerprint.
+    // where it is. So the copy names both paths. What replacing a signing key
+    // costs is in the guide (docs/CONSOLE.md).
     const alert = failureFor(
       "config",
       new JobApiRequestError(
@@ -2620,22 +2618,13 @@ describe("a filedrop run that would publish the signing identity", () => {
       ),
       { seat: "inviter", identityLocationPicked: true },
     );
-    expect(alert.message).toContain("either the location you picked");
-    expect(alert.message).toContain(
-      "the console's default in your working folder",
-    );
-    expect(alert.message).toContain(
-      "Move the file at the location you picked out of every folder you " +
-        "share with a partner",
-    );
-    expect(alert.message).toContain(
-      "move the file left at the console's default path to the location you " +
-        "picked",
-    );
-    expect(alert.message).toContain(
-      "a replacement has a new fingerprint, and every partner who pinned the " +
-        "old one refuses it until they trust the new one on their side, from " +
-        "their refusal of it",
+    expect(alert.message).toBe(
+      "The console did not start this exchange: a file at the location you " +
+        "picked for your signing identity, or at its default path in your " +
+        "working folder, is in a folder the exchange shares with your " +
+        "partner, who could use it to sign receipts in your name. Move the " +
+        "file out of every folder you share with a partner, then run the " +
+        "exchange again.",
     );
   });
 
@@ -2655,9 +2644,7 @@ describe("a filedrop run that would publish the signing identity", () => {
         SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
       ),
     );
-    expect(alert.message).toContain(
-      "Move that file out of every folder you share with a partner",
-    );
+    expect(alert.message).toContain("Move the file to your secrets folder");
     expect(alert.message).not.toMatch(/location you picked/);
     expect(alert.message).not.toMatch(/remove|delete/i);
   });

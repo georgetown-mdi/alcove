@@ -156,6 +156,16 @@ describe("share screen message", () => {
     await expect
       .element(page.getByText("A message to send"))
       .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The link with a note on what it is and when it expires",
+          {
+            exact: true,
+          },
+        ),
+      )
+      .toBeInTheDocument();
     await userEvent.click(
       page.getByRole("button", { name: "Show full message" }),
     );

@@ -410,7 +410,7 @@ A directory holding a **retain-mode transcript** refuses the sweep. The console 
 
 "Receipts and record keeping", collapsed, holds two audit settings. Every exchange already writes an unsigned record of what it did. Custody of the signing identity is described in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#custody-and-persistence), and its container mounts in [Mounting the signing identity](DEPLOYMENT.md#mounting-the-signing-identity).
 
-- **What this exchange produces.** "No receipt", or a **signed receipt** (`signing.mode: certificate`): both parties sign the same terms and data-flow facts, so a third party can check the exchange later. **Session-derived** is shown but not selectable; an exchange asking for one is refused.
+- **What this exchange produces.** "No receipt", or a **signed receipt** (`signing.mode: certificate`): both parties sign the same terms and data-flow facts, so a third party given both signing fingerprints can check them later. **Session-derived** is shown but not selectable; an exchange asking for one is refused.
 - **The receipt** is written as `alcove-receipt-<time>.json` with the run's files and offered as a download beside the result, beside a failure (the receipt is written before the result, so it can survive a failed write), and on the reconnect panel. A run that produced none says so. Discarding the run removes it.
 - **Where your signing identity is kept** (`signing.identity_file`): your working folder, the default, where the console creates the identity on demand; or a file you pick in the secrets directory. You pick rather than type, and the browser never sees a container path.
   - A picked location is read, never written, except for a file removed between the presence check and the read. Create it once at the command line -- `alcove identity fingerprint --identity-file /run/signing/alcove-signing-identity.json` -- and mount that directory read-only.
@@ -435,7 +435,9 @@ By default the identity lives in your working folder, so treat that folder as yo
 
 - The refusal applies to shared-folder exchanges only, and only where the identity file is already in a partner-synced folder. An SFTP exchange from the same single mount runs, as does a shared folder beside or below your working folder. A run of a shared-folder `alcove.yaml` you opened is checked over the folders that file names, not the one this console mounts.
 - Creating the identity is refused only while a shared-folder exchange is running out of that same folder.
-- To run, give the shared folder its own mount, at `/rendezvous`, or point **where your signing identity is kept** at the secrets directory; a key left in a synced folder still refuses the run.
+- To run, move the identity file to the secrets directory and pick it there under **Where your signing identity is kept**, or give the shared folder a mount of its own, at `/rendezvous` or the path `JOB_RENDEZVOUS_DIR` names, separate from the folder holding your key, input, and results.
+- With a location picked, the console also checks its default path in your working folder, where picking a location leaves the old file. A key left there in a synced folder refuses the run: move it out, or remove it if you do not use it.
+- Move a key you use rather than replace it. A replacement has a new fingerprint, and every partner who pinned the old one refuses it until they trust the new one on their side, from their refusal of it.
 - The check reads the mount paths, their resolved real paths, and folder identity, and one fixed file name. A layout bound in again under another name, or a copy of the key under another name, is not seen; the console says beside the signing control what the check covers. A separate mount is what removes the risk.
 - An exchange over an `alcove.yaml` you kept in your folder runs as on the command line, which warns rather than refuses where that file's signing identity is in the shared folder; the console shows the command's warning with the run.
 

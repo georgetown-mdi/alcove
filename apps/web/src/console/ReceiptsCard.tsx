@@ -440,10 +440,10 @@ export function ReceiptsCard({
       <Stack gap="md" mt="sm">
         <Text size="sm" c="dimmed">
           Every exchange writes an unsigned record of what it did, for your own
-          files. A signed receipt is the stronger artifact: both parties sign
-          the same terms and data-flow facts, so a third party can later check
-          that this exchange happened on these terms without either of you
-          vouching for it. Set it up when your partnership needs that proof.
+          files. With a signed receipt, both parties also sign the same terms
+          and data-flow facts, so a third party given both signing fingerprints
+          can check them later. Set it up when your partnership needs that
+          proof.
         </Text>
 
         <NativeSelect

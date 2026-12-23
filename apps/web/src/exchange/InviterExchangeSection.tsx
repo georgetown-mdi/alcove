@@ -511,7 +511,7 @@ export function InviterExchangeSection({
             {!partnerAcceptsByCli && (
               <CopyRow
                 label="A message to send"
-                hint="The link with a note on what it is, when it expires, and where to practice first"
+                hint="The link with a note on what it is and when it expires"
                 value={invitationMessage({
                   inviterName,
                   deepLink: minted.deepLink,

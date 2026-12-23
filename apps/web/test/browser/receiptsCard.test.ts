@@ -304,6 +304,15 @@ async function drainSettledResponse(): Promise<void> {
   await flushPendingUpdates();
 }
 
+test("says a third party checks a signed receipt with both signing fingerprints", async () => {
+  await renderCard();
+  expect(app.container.textContent).toContain(
+    "With a signed receipt, both parties also sign the same terms and " +
+      "data-flow facts, so a third party given both signing fingerprints can " +
+      "check them later. Set it up when your partnership needs that proof.",
+  );
+});
+
 describe("ReceiptsCard: asking the console for this party's fingerprint", () => {
   test("shows the value to share and names the file it was written to", async () => {
     const stub = stubSigningApi();
@@ -586,7 +595,9 @@ describe("ReceiptsCard: asking the console for this party's fingerprint", () => 
     expect(app.container.textContent).toContain("No separate secrets folder");
     expect(app.container.textContent).not.toContain("type a file reference");
     expect(app.container.textContent).toContain(
-      "create your identity file there with the command below for your system",
+      "create your identity file there with the command below for your " +
+        "system, with NAME your name and FILE the file's name, and start the " +
+        "console again.",
     );
     const blocks = expectWorkingFolderCommandPerShell(
       app.container,
