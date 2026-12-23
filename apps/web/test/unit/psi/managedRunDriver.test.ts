@@ -1498,9 +1498,7 @@ describe("runManagedExchangeInBrowser", () => {
     await expect(running).resolves.toMatchObject({ exchange: OUTPUTS });
   });
 
-  test("a PSI library that fails to load stops the run before the handshake", async () => {
-    // The terms exchange after the handshake can rotate both parties, so a
-    // load failing after it could strand this party on the retired secret.
+  test("a PSI library that fails to load stops the run before it connects", async () => {
     const { mc } = makeParkedCloseMc();
     mockedOpen.mockResolvedValue(mc);
     acquireResources();
@@ -1512,6 +1510,8 @@ describe("runManagedExchangeInBrowser", () => {
       "the PSI library did not load",
     );
 
+    expect(beginManagedRendezvous).not.toHaveBeenCalled();
+    expect(mockedOpen).not.toHaveBeenCalled();
     expect(mockedAuthenticate).not.toHaveBeenCalled();
   });
 

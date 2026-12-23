@@ -447,17 +447,15 @@ export function runManagedExchangeInBrowser(
         // The identity is read before any contact, so a key this browser no
         // longer holds is named here rather than at the partner's refusal.
         const signer = await loadManagedSigner(current);
+        // Loaded before any contact too, so a load that fails ends the run
+        // with neither party waiting and neither secret rotated.
+        const { library: psiLibrary } = await loadPsiBackend(
+          { loadWasm: loadWebPsiEngine },
+          { isNode: false },
+        );
         const previousSharedSecret = sftpRun
           ? undefined
           : await prepareWebRtcRun(current);
-        const psiPromise = loadPsiBackend(
-          { loadWasm: loadWebPsiEngine },
-          { isNode: false },
-        ).then((selection) => selection.library);
-        // The responder (inviter) attaches its inbound listener before the library
-        // resolves, so keep the promise pending and await it after the channel
-        // opens; a rejecting load on a torn-down run must not go unhandled.
-        void psiPromise.catch(() => undefined);
         const runConnection = sftpRun
           ? await openManagedSftpRunConnection(current, {
               signal,
@@ -483,12 +481,6 @@ export function runManagedExchangeInBrowser(
           // listener above with nothing yet to close, and an aborted signal
           // never fires it again, so the state is read once here.
           if (signal.aborted) cutRunOnCancel();
-          // Awaited before the handshake: the terms exchange that follows it
-          // can rotate both parties, so a library that failed to load after
-          // it could leave this party on the retired secret while the partner
-          // holds the new one. Inbound frames wait in the message connection
-          // meanwhile.
-          const psiLibrary = await psiPromise;
           // Past this point no stop is honored, whatever the role, and a
           // responder's rotation-in-flight marker is durable before the key
           // exchange can rotate anything.

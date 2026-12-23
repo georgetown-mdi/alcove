@@ -1977,9 +1977,8 @@ export function useInviterExchange({
       );
     };
 
-    // The inviter is the PSI responder: it must attach its inbound listener
-    // before the WASM library resolves, so `psi` stays a pending promise here
-    // and the lifecycle awaits it late (after the message connection opens).
+    // The WASM library is awaited before the inviter listens, so a load that
+    // fails ends the run before any partner is waited for.
     const prepareRun = async ({
       signal,
       onStages,
@@ -1990,10 +1989,8 @@ export function useInviterExchange({
         { loadWasm: loadWebPsiEngine },
         { isNode: false },
       ).then((selection) => selection.library);
-      // The owner awaits `psi` late; if connection setup fails or the signal
-      // aborts first, that await is never reached. A fire-and-forget handler
-      // keeps a rejecting engine load on a torn-down exchange from becoming an
-      // unhandled rejection -- the real `await psi` still throws.
+      // A preparation that throws first never reaches the await below; this
+      // keeps a load rejecting after it from being an unhandled rejection.
       void psi.catch(() => undefined);
 
       // The exchange runs on the very terms embedded in the token (the
@@ -2022,6 +2019,7 @@ export function useInviterExchange({
       onStages(stagesFor(prepared));
       const undeclaredNotice = undeclaredColumnsRunNotice(prepared);
       if (undeclaredNotice !== undefined) onRunNotice(undeclaredNotice);
+      await psi;
       return { psi, prepared };
     };
 

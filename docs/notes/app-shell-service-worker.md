@@ -36,7 +36,7 @@ Caching only the root's own response is also the more conservative choice. A dee
 
 ### How much of the app is precached, and when
 
-Caching the shell's own asset graph is not enough for the app to open offline: every route past the front page loads its own code chunk, and a chunk never fetched is a chunk not cached. Measured against the hosted static build on 2026-10-06, the shell's graph is 28 files and 4.1 MB; the union across every route is 50 files and 4.8 MB (uncompressed). The exchange machinery is already in the shell's graph, so the other routes add 0.7 MB.
+Caching the shell's own asset graph is not enough for the app to open offline: every route past the front page loads its own code chunk, and a chunk never fetched is a chunk not cached. Measured against the hosted static build on 2026-10-06, the shell's graph is 28 files and 4.1 MB; the union across every route is 50 files and 4.8 MB (uncompressed). At that measurement the exchange machinery was in the shell's graph, so the other routes added 0.7 MB. The page's WebAssembly PSI engine (about 290 kB) is in neither graph: it is loaded on demand (`apps/web/src/psi/webPsiEngine.ts`), and the worker reads asset paths only out of the route documents, none of which names it. Neither install nor the warm caches it; an exchange needs a network in any case.
 
 Measured on the static host, a tab that warms nothing cannot open a route it has not visited once its network goes, which is the case an operator meets first. So the warm runs in a tab as well as in an installed app, and the split is by timing, not by how the app is being used:
 

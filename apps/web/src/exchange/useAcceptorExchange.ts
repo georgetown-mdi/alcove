@@ -317,9 +317,7 @@ async function resolveJobInputSource(
  * effect, and an effect keyed on the launch so a superseded launch aborts and
  * resets -- with the acceptor's own differences:
  *
- *  - The acceptor is the PSI INITIATOR ({@link handshakeRoleForRendezvousRole}), and the
- *    WASM library is awaited EARLY (before dialing, to fail fast) -- the inverse
- *    of the inviter's late await.
+ *  - The acceptor is the PSI INITIATOR ({@link handshakeRoleForRendezvousRole}).
  *  - It DIALS the inviter's derived id ({@link dialAsAcceptor}), which tears down
  *    its own peer on failure, so no redundant destroy here.
  *  - The prepared exchange adopts the invitation's terms with the committed name
@@ -513,8 +511,6 @@ export function useAcceptorExchange({
       );
     };
 
-    // The acceptor awaits the WASM library EARLY, to fail before it connects,
-    // the inverse of the inviter's late await.
     const prepareRun = async ({
       signal,
       onStages,
