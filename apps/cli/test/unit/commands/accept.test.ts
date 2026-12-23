@@ -1086,6 +1086,8 @@ describe("linkage pre-flight (block vs warn)", () => {
           }),
         };
       } catch (error) {
+        if (params.kept === undefined)
+          expect(fs.existsSync(options.configFile)).toBe(false);
         return { error };
       } finally {
         fs.rmSync(input, { force: true });
@@ -1169,9 +1171,54 @@ describe("linkage pre-flight (block vs warn)", () => {
       },
     );
 
-    test("an input lacking another field too is refused", async () => {
-      expect(await refusal({ columns: ["member_number", "notes"] })).toContain(
+    test("an input lacking another field too is refused, naming no configuration to edit", async () => {
+      const rendered = await refusal({ columns: ["member_number", "notes"] });
+      expect(rendered).toContain(
         "this CSV has no column of type last_name for linkage field last_name",
+      );
+      expect(rendered.split("\n")).toContain(
+        "To fix: provide a CSV that covers the required field types other " +
+          "than common_id, then accept again, or ask your partner for an " +
+          "invitation with different linkage terms.",
+      );
+      expect(rendered).not.toContain("configuration");
+    });
+
+    test("a key whose date of birth drops every record is refused and writes nothing", async () => {
+      const token: InvitationToken = {
+        ...COMMON_ID_TOKEN,
+        linkageTerms: {
+          ...COMMON_ID_TOKEN.linkageTerms,
+          linkageFields: [
+            { name: "dob", type: "date_of_birth" },
+            { name: "member_number", type: "common_id" },
+          ],
+          linkageKeys: [
+            {
+              name: "member number + dob",
+              elements: [
+                { field: "member_number" },
+                {
+                  field: "dob",
+                  transform: [
+                    { function: "parse_date", params: { inputFormat: "YYYY" } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      };
+      const rendered = await refusal({
+        columns: ["dob", "member_no"],
+        token,
+      });
+      expect(rendered).toContain(
+        "linkage key that drops every record: member number + dob",
+      );
+      expect(rendered.split("\n")).toContain(
+        "To fix: correct the cleaning steps those keys declare, or ask your " +
+          "partner for an invitation with different linkage terms.",
       );
     });
 
@@ -1190,32 +1237,43 @@ describe("linkage pre-flight (block vs warn)", () => {
       ).toContain("requests a column your input file does not have");
     });
 
-    test("a kept configuration with no such column is refused, naming the edit", async () => {
-      expect(
-        (
-          await refusal({
-            columns: ["last_name", "member_number"],
-            kept: (configFile) =>
-              saveConfig(configFile, {
-                connection: {
-                  channel: "filedrop",
-                  path: platformAbsolutePath("/mnt/share"),
-                },
-                linkageTerms: {
-                  ...COMMON_ID_TOKEN.linkageTerms,
-                  identity: "Acceptor Org",
-                },
-              }),
-          })
-        ).split("\n"),
-      ).toContain(
-        "To fix: in a metadata block of the exchange's configuration, give " +
-          "the column the type common_id and the role linkage. That block " +
-          "then lists every column the exchange uses. " +
-          "See https://alcoveproject.org/docs/CLI#declaring-a-columns-type. " +
-          "Or ask your partner for an invitation with different linkage terms.",
-      );
-    });
+    test.each([
+      ["with no such column", ["last_name", "member_number"], ""],
+      [
+        "whose input lacks another field too",
+        ["member_number", "notes"],
+        "Provide a CSV that covers the other required field types, or ask ",
+      ],
+    ])(
+      "a kept configuration %s is refused, naming the edit",
+      async (_label, columns, csvStep) => {
+        expect(
+          (
+            await refusal({
+              columns,
+              kept: (configFile) =>
+                saveConfig(configFile, {
+                  connection: {
+                    channel: "filedrop",
+                    path: platformAbsolutePath("/mnt/share"),
+                  },
+                  linkageTerms: {
+                    ...COMMON_ID_TOKEN.linkageTerms,
+                    identity: "Acceptor Org",
+                  },
+                }),
+            })
+          ).split("\n"),
+        ).toContain(
+          "To fix: in a metadata block of the exchange's configuration, give " +
+            "the column the type common_id and the role linkage. That block " +
+            "then lists every column the exchange uses. " +
+            "See https://alcoveproject.org/docs/CLI#declaring-a-columns-type. " +
+            (csvStep || "Or ask ") +
+            "your partner for an invitation with different linkage terms.",
+        );
+      },
+    );
   });
 });
 

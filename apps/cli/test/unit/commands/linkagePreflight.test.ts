@@ -265,6 +265,22 @@ describe("a key over a type whose column is declared in metadata", () => {
     ["the type alone is missing", ["dob", "member_number"], ["common_id"]],
     ["a column's name gives the type", ["dob", "CIN"], []],
     ["another field is missing too", ["member_number"], []],
+    [
+      "the only other column has another type",
+      ["dob", "last_name"],
+      ["common_id"],
+    ],
+    ["every column is one the key already reads", ["dob"], []],
+    [
+      "a second column has the type the key reads",
+      ["dob", "birth_date"],
+      ["common_id"],
+    ],
+    [
+      "the only other column's name is too long for a configuration",
+      ["dob", "x".repeat(MAX_NAME_LENGTH + 1)],
+      [],
+    ],
   ])("the types left to declare where %s", (_label, columns, types) => {
     expect(columnTypesLeftToDeclare(columns, commonIdTerms)).toEqual(types);
   });
@@ -292,6 +308,31 @@ describe("a key over a type whose column is declared in metadata", () => {
     ).toEqual([]);
   });
 
+  test("no type is left to declare for a key whose other field drops every record", () => {
+    const withDobFormat = (inputFormat: string): LinkageTerms => ({
+      ...commonIdTerms,
+      linkageKeys: [
+        {
+          name: "member + DOB",
+          elements: [
+            { field: "member_number" },
+            {
+              field: "dob",
+              transform: [{ function: "parse_date", params: { inputFormat } }],
+            },
+          ],
+        },
+      ],
+    });
+    const columns = ["dob", "member_number"];
+    expect(columnTypesLeftToDeclare(columns, withDobFormat("YYYY"))).toEqual(
+      [],
+    );
+    expect(
+      columnTypesLeftToDeclare(columns, withDobFormat("YYYY-MM-DD")),
+    ).toEqual(["common_id"]);
+  });
+
   test("a one-column file is an ID list, unless its header holds a separator", () => {
     const idOnly: LinkageTerms = {
       ...commonIdTerms,
@@ -301,7 +342,12 @@ describe("a key over a type whose column is declared in metadata", () => {
     expect(columnTypesLeftToDeclare(["member_no"], idOnly)).toEqual([
       "common_id",
     ]);
-    for (const header of ["member_no;dob", "member_no|dob", "member_no\tdob"])
+    for (const header of [
+      "member_no,dob",
+      "member_no;dob",
+      "member_no|dob",
+      "member_no\tdob",
+    ])
       expect(columnTypesLeftToDeclare([header], idOnly)).toEqual([]);
   });
 
@@ -312,6 +358,53 @@ describe("a key over a type whose column is declared in metadata", () => {
     expect(remedyFor(mintMessaging, ["dob"])).toBe(
       `To fix: ${declareTypeStep} Then generate the invitation again.`,
     );
+  });
+
+  describe("with no configuration to declare it in", () => {
+    const firstAccept = {
+      ...messaging,
+      noConfigurationRemedy: "then accept again.",
+    } satisfies LinkagePreflightMessaging;
+
+    test.each([
+      [
+        "another field is missing too",
+        ["notes"],
+        "To fix: provide a CSV that covers the required field types other " +
+          "than common_id, then accept again.",
+      ],
+      [
+        "no column is left to type",
+        ["dob"],
+        "To fix: provide a CSV that covers the required field types, then " +
+          "accept again.",
+      ],
+    ])("the remedy is the CSV's where %s", (_label, columns, remedy) => {
+      expect(remedyFor(firstAccept, columns)).toBe(remedy);
+    });
+
+    test("the remedy is the terms' beside a key that drops every record", () => {
+      const links = refusalLinks(
+        ["dob", "member_number"],
+        {
+          ...commonIdTerms,
+          linkageKeys: [
+            ...commonIdTerms.linkageKeys,
+            { name: "dead", elements: [deadDobElement] },
+          ],
+        },
+        firstAccept,
+      );
+      expect(remedyOf(links)).toBe(
+        `To fix: correct the cleaning steps those keys declare, ${messaging.blockRemedy}`,
+      );
+    });
+
+    test("a shortfall of inferable types only leaves the remedy as it was", () => {
+      expect(remedyOf(refusalLinks(["ssn"], dobTerms(), firstAccept))).toBe(
+        `To fix: provide a CSV that covers the required field types, ${messaging.blockRemedy}`,
+      );
+    });
   });
 
   test("a missing column of a type a name infers keeps the CSV advice after the step", () => {

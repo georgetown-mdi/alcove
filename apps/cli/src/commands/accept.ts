@@ -335,13 +335,13 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
             "INVITATION is the invitation your partner sent, or an @path\n" +
             "reference to a file containing it. accept shows its terms, asks you\n" +
             "to confirm, and writes config and key files. It then runs the\n" +
-            "exchange when it has everything a run needs: an INPUT_FILE and a\n" +
-            "connection, which is a webrtc coordination server the invitation\n" +
-            "names (offline) or your URL (online). It stops instead under --no-run,\n" +
-            "or when the config does not send a column the invitation requests\n" +
-            "from you: declare it in the config, then run 'alcove exchange'. It\n" +
-            "also stops when your partner signs receipts and no signing identity\n" +
-            "of yours is found: it prints the commands that make one and run the\n" +
+            "exchange if it has an INPUT_FILE and a connection: a webrtc\n" +
+            "coordination server the invitation names (offline) or your URL\n" +
+            "(online). It stops instead under --no-run, or when the config does\n" +
+            "not send a column the invitation requests or a common_id column's\n" +
+            "type is not set: set it in the config, then run 'alcove exchange'.\n" +
+            "It also stops when your partner signs receipts and you have no\n" +
+            "signing identity: it prints the commands that make one and run the\n" +
             "exchange.",
         ),
       // --consent-to-terms records advance consent to this invitation's disclosed
@@ -1034,7 +1034,9 @@ function acceptedDataSpec(params: {
       checkLinkageSatisfiability(
         rows.columns,
         myTerms,
-        INVITATION_PREFLIGHT_MESSAGING,
+        keepsConfiguration
+          ? INVITATION_PREFLIGHT_MESSAGING
+          : FIRST_ACCEPT_PREFLIGHT_MESSAGING,
         kept?.standardization,
         kept?.metadata,
       );
@@ -3143,6 +3145,12 @@ const INVITATION_PREFLIGHT_MESSAGING: LinkagePreflightMessaging = {
   blockRemedy:
     "or ask your partner for an invitation with different linkage terms.",
   termsStanding: "agreed",
+};
+
+/** {@link INVITATION_PREFLIGHT_MESSAGING} where no configuration is kept. */
+const FIRST_ACCEPT_PREFLIGHT_MESSAGING: LinkagePreflightMessaging = {
+  ...INVITATION_PREFLIGHT_MESSAGING,
+  noConfigurationRemedy: `then accept again, ${INVITATION_PREFLIGHT_MESSAGING.blockRemedy}`,
 };
 
 /**
