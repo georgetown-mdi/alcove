@@ -425,7 +425,7 @@ A party computing a PSI step sends nothing until the step is done, and over `sft
 
 **The partner's count is limited, not refused, here.** A set is counted from its party's record count: the values of the widest key's round under `cascade` and in a count-only exchange, and every key's value slots under `single-pass`. The partner's record count is remote input, and a run can admit a count above what a set may hold, since distinct values can be fewer. Each size is therefore held to the most values a set may hold in that exchange before it enters the sum, so an overstated count waits no longer than the last three rows above. A record count over 10^12 is refused when the terms are read, before any wait is derived from it.
 
-**Where it applies.** From the start of the PSI phase until the partner's payload arrives, the longer wait bounds:
+**Where it applies.** From the start of the PSI phase until the partner's payload arrives, or until this party sends an abort, the longer wait bounds:
 
 - the wait for the partner's next message;
 - both waits of a send on the partner: in delete mode for it to take the last message, and in retain mode for its ack;

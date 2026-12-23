@@ -631,6 +631,9 @@ async function receivePayload(
       return { part: read, entries: read.rows.length };
     },
   );
+  // The partner sends its payload after its last PSI step, and the responder's
+  // own send follows this receive.
+  conn.setPartnerStepWait?.(undefined);
   return joinPayloadParts(parts);
 }
 

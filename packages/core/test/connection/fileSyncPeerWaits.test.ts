@@ -8,7 +8,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import { fromEventConnection } from "../../src/connection/messageConnection.ts";
 import { failureCauseOf } from "../../src/failureCause.ts";
+import {
+  LOCAL_FAULT_ABORT_REASON,
+  sendAbort,
+} from "../../src/partnerAbortFrame.ts";
 import { MAX_TIMEOUT_SECONDS } from "../../src/config/connection.ts";
 import { messageLoopInternals } from "../utils/fileSyncConnectionFixture.ts";
 import { makeMockClient } from "../utils/support.ts";
@@ -273,6 +278,7 @@ describe("a send's wait on a partner that may be in a PSI step", () => {
       inactivityTimeoutMs?: number;
       guidance?: (limit: InactivityLimitSource) => string;
       stepWaitMs?: number | undefined;
+      send?: (conn: FileSyncConnection) => Promise<unknown>;
     },
   ): Promise<{ failure: () => unknown; conn: FileSyncConnection }> {
     vi.useFakeTimers();
@@ -298,7 +304,8 @@ describe("a send's wait on a partner that may be in a PSI step", () => {
     const sentName = `${conn.id}-99.json`;
     files.set(`${DIRECTORY}/${sentName}`, Buffer.from("{}"));
     messageLoopInternals(conn).lastSentFile = sentName;
-    return { failure: track(conn.send({ next: true })), conn };
+    const send = options.send ?? ((c) => c.send({ next: true }));
+    return { failure: track(send(conn)), conn };
   }
 
   async function expectEndsAt(
@@ -351,6 +358,25 @@ describe("a send's wait on a partner that may be in a PSI step", () => {
     ])("%s keeps the one-hour default", async (_, stepWaitMs) => {
       const { failure } = await waitingSend(mode, { stepWaitMs });
       await expectEndsAt(failure, HOUR_MS);
+    });
+
+    test("an abort sent while the longer wait is set waits the one-hour default", async () => {
+      let returned = false;
+      await waitingSend(mode, {
+        send: async (conn) => {
+          const messages = fromEventConnection(conn, {
+            inactivityTimeoutMs: HOUR_MS,
+            inactivityTimeoutIsDefault: true,
+          });
+          messages.setPartnerStepWait?.(STEP_WAIT_MS);
+          await sendAbort(messages, [LOCAL_FAULT_ABORT_REASON]);
+          returned = true;
+        },
+      });
+      await vi.advanceTimersByTimeAsync(HOUR_MS - POLL_MS);
+      expect(returned).toBe(false);
+      await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+      expect(returned).toBe(true);
     });
   });
 

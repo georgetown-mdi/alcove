@@ -30,7 +30,7 @@
 - - -> Each size is therefore held to the most values a set may hold in that exchange before it enters the sum, so an overstated count waits no longer than the last three rows above.
 - - -> A record count over 10^12 is refused when the terms are read, before any wait is derived from it.
 - - -> **Where it applies.**
-- - -> From the start of the PSI phase until the partner's payload arrives, the longer wait bounds:
+- - -> From the start of the PSI phase until the partner's payload arrives, or until this party sends an abort, the longer wait bounds:
 - - -> the wait for the partner's next message;
 - - -> both waits of a send on the partner: in delete mode for it to take the last message, and in retain mode for its ack;
 - - -> the send guard around them ([TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#send-window-liveness-guard)).

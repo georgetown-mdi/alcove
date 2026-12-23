@@ -108,7 +108,62 @@ async function runPair(params: {
   return { outcome, waits, frames };
 }
 
+/** `conn` with each send and receive logged beside the step wait in force when
+ * it was called; `undefined` is the connection's ordinary budget. */
+function logWaits(conn: MessageConnection) {
+  const log: Array<{ op: "send" | "receive"; waitMs: number | undefined }> = [];
+  let inForce: number | undefined;
+  const logged: MessageConnection = {
+    send: (data) => {
+      log.push({ op: "send", waitMs: inForce });
+      return conn.send(data);
+    },
+    receive: (timeoutMs) => {
+      log.push({ op: "receive", waitMs: inForce });
+      return conn.receive(timeoutMs);
+    },
+    close: () => conn.close(),
+    outboundFileSyncFrameBound: () => MAX_FRAME_SIZE_BYTES,
+    setPartnerStepWait: (waitMs) => {
+      inForce = waitMs;
+    },
+  };
+  return { logged, log };
+}
+
 describe("the wait an exchange sets for its partner's PSI steps", () => {
+  // An unsigned run ends on the payload exchange, one part each way.
+  test.each(["cascade", "single-pass"] as const)(
+    "a %s exchange keeps it until the partner's payload arrives, in both roles",
+    async (strategy) => {
+      const [first, second] = createMessagePipe({ stillWorkingFrames: false });
+      const initiator = logWaits(first);
+      const responder = logWaits(second);
+      await Promise.all([
+        runExchange(
+          initiator.logged,
+          "initiator",
+          rows("Local Co", LOCAL_ROWS, strategy),
+          { psiLibrary },
+        ),
+        runExchange(
+          responder.logged,
+          "responder",
+          rows("Partner Co", 4, strategy),
+          { psiLibrary },
+        ),
+      ]);
+      expect(initiator.log.slice(-2)).toEqual([
+        { op: "send", waitMs: HOUR_MS },
+        { op: "receive", waitMs: HOUR_MS },
+      ]);
+      expect(responder.log.slice(-2)).toEqual([
+        { op: "receive", waitMs: HOUR_MS },
+        { op: "send", waitMs: undefined },
+      ]);
+    },
+  );
+
   test.each(["cascade", "single-pass"] as const)(
     "a small %s exchange sets the hour once the counts are known, and clears it after the payload",
     async (strategy) => {

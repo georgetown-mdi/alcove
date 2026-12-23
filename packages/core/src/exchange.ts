@@ -2285,8 +2285,6 @@ export async function runExchange(
       },
     );
     partnerPayloadReceived = true;
-    // The partner sends its payload after its last PSI step.
-    conn.setPartnerStepWait?.(undefined);
     if (receivesNoPayload) assertNoPayloadReceived(partnerPayload);
     else {
       assertPayloadMatchesAgreedSend(
