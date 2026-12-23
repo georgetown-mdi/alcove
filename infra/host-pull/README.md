@@ -1,10 +1,39 @@
 # The host pull
 
-A daily timer on the relay host that brings it to the tip of `main`: the broker's tree with core's signed build, then the broker's and the relay's install scripts.
+A daily timer on the relay host that brings it to the tip of `main`: a tree made from that commit's signed archive, then the broker's and the relay's install scripts.
 Nothing outside the host can start it or reach the host through it: it has no token or key, and every request it makes is an anonymous read of this public repository.
 
 It is opt-in.
 Neither [`infra/relay/install.sh`](../relay/install.sh) nor [`infra/broker/install.sh`](../broker/install.sh) installs it, so a host built from either reference follows this repository's `main` only when its operator installs this directory as well.
+
+## The two archive forms
+
+The archive signed for a commit has one of two forms, and `pull.sh` takes either.
+It tells them apart by the names of the archive's members, read only after the signature verifies:
+
+- **Core's build**: the part of `@alcove/core` the broker and the WebSocket relay import.
+  It has `untrusted-text.esm.js` at its top and nothing a host tree must have.
+  The tree is a git checkout of `main` with the build unpacked into it and the broker workspace installed by `npm ci`.
+- **A host tree**: everything the host runs, which is both services as one file each, `infra/broker`, `infra/relay`, `infra/host-pull`, `infra/tmpfiles.d` and the licence texts.
+  It has no `untrusted-text.esm.js`, and has `services/broker.mjs`, `services/websocket-relay.mjs`, `infra/broker/install.sh`, `infra/relay/install.sh`, `infra/host-pull/pull.sh` and `infra/tmpfiles.d/alcove-maintenance.conf`.
+  The tree is made from the archive alone: git fetches no files and `npm` is not run.
+  The archive must keep the scripts' execute permission, because the pull runs them from the tree and only an executable file starts.
+
+Each has a `SHA256SUMS` manifest at its top.
+An archive of neither form is refused, and the reason names the members that rule both out.
+`.github/workflows/broker_core_build.yaml` publishes core's build ([docs/RELEASES.md](../../docs/RELEASES.md#the-broker-core-build)).
+
+### Changing the published form
+
+A pull never rewrites the installed `pull.sh`, so the host must have one that takes a host tree before one is published:
+
+1. The `pull.sh` that takes both forms reaches `main`.
+2. On the host, run this directory's `install.sh` from a checkout of that `main`, once ([Install](#install), step 2).
+   Once a pull has deployed that `main`, `/opt/alcove-broker/src` is such a checkout.
+3. Only then is a host tree published in place of core's build.
+
+A host whose installed `pull.sh` takes core's build alone refuses a host tree and stays on the commit it runs: that script unpacks the archive into a staged tree, finds no `untrusted-text.esm.js`, removes the staged tree and records `refused`, before it switches the link or runs an install script.
+It does so on every run, and the deployment check reports the refusal, until step 2 is done.
 
 ## What a run does
 
@@ -21,13 +50,16 @@ Neither [`infra/relay/install.sh`](../relay/install.sh) nor [`infra/broker/insta
    A push of the commit to `staging` counts as well as its push to `main`.
    Runs triggered by any other event, such as the scheduled nightly workflows or Dependabot's, do not gate the pull.
 3. Downloads `alcove-broker-core-<commit>.tar.gz` and its Sigstore bundle from the `broker-core-build` prerelease ([docs/RELEASES.md](../../docs/RELEASES.md#the-broker-core-build)) and verifies the signature with the command in [`infra/broker/README.md`, Install](../broker/README.md#install), step 5.
-   The identity is the publishing workflow on `refs/heads/main`, and `--certificate-github-workflow-sha` is the tip from step 1, so a correctly signed build of any other commit is refused.
-4. Fetches `main` into a new tree, `/opt/alcove-broker/trees/<commit>`, and refuses it unless the fetched commit is the tip from step 1.
-   It unpacks the build, the broker's and the WebSocket relay's core entries with the chunks they import, into the tree's `packages/core/dist`, checks the files against the archive's `SHA256SUMS` and refuses a member it does not list or a name it lists that no member has, installs the broker workspace with `npm ci --ignore-scripts` at low priority, and makes the tree owned by root and readable by all.
+   The identity is the publishing workflow on `refs/heads/main`, and `--certificate-github-workflow-sha` is the tip from step 1, so a correctly signed archive of any other commit is refused, whichever its form, before it is unpacked or anything in it runs.
+4. Makes a new tree, `/opt/alcove-broker/trees/<commit>`, as [the archive's form](#the-two-archive-forms) says.
+   For either form it first refuses an archive holding an absolute path, a path with a `..` component, or anything but files and directories.
+   It then unpacks the archive and refuses it unless the SHA-256 lines of the files, `SHA256SUMS` aside, are exactly its lines (a leading `./` or binary `*` aside), then makes the tree owned by root and readable by all.
+
+   For core's build, it fetches `main` into the tree and goes no further unless the fetched commit is the tip from step 1, unpacks the build into the tree's `packages/core/dist`, and installs the broker workspace with `npm ci --ignore-scripts` at low priority.
    No package's install script runs: in the broker workspace's dependencies only `esbuild`, through `tsx`, and `tsx`'s optional, darwin-only `fsevents` (which Linux skips) declare one, and the broker started without it when that was measured, at `esbuild` 0.28.1.
 5. Points `/opt/alcove-broker/src` at the new tree, restarts `alcove-broker.service` if it is running, and runs the tree's `infra/broker/install.sh`, then its `infra/relay/install.sh`, which ends with `verify.sh`.
    When both pass, it writes the tip to the deployed marker and trees are removed as step 7 says.
-6. When the restart, either install script or `verify.sh` fails, it rolls back: it points `/opt/alcove-broker/src` at the tree of the commit the deployed marker names, which holds that commit's core build, restarts the broker and runs that tree's two install scripts again.
+6. When the restart, either install script or `verify.sh` fails, it rolls back: it points `/opt/alcove-broker/src` at the tree of the commit the deployed marker names, whichever form that tree was made from, restarts the broker and runs that tree's two install scripts again.
    When they pass, it removes the tip's tree and records `rolled-back`; when they fail, it records `rollback-failed` and stops, removing nothing.
    It rolls back only to the tree the marker names.
    When the marker is absent or names the tip, or the marked commit's tree is not a directory under `/opt/alcove-broker/trees`, it does not roll back: it records `failed` and leaves the link on the tip's tree.
@@ -55,7 +87,7 @@ A host that is down at 09:30 skips the day rather than pulling at boot.
 | --- | --- | --- |
 | `unchanged` | 0 | the tip of `main` is the deployed commit |
 | `skipped` | 0 | a push-triggered workflow run has not completed, none has started yet, the prerelease does not yet have the tip's build, or `main` moved during the run |
-| `refused` | 1 | a push-triggered workflow run completed with another conclusion, other than a cancelled run that step 2 counts, the signature does not verify, or the unpacked files do not match `SHA256SUMS` or the names it lists |
+| `refused` | 1 | a push-triggered workflow run completed with another conclusion, other than a cancelled run that step 2 counts, the signature does not verify, the archive is of neither form or holds a member step 4 refuses, the checkout of `main` already has a `packages/core/dist`, or the unpacked files do not match `SHA256SUMS` |
 | `failed` | 1 | a step could not run: a download, the fetch, `npm ci`, a precondition below, the installs at the tip when there was no deployed commit to roll back to, or the run was stopped by a signal, such as `timeout`'s at the run's one-hour maximum |
 | `rolled-back` | 1 | the installs at the tip failed, and both install scripts and `verify.sh` passed again on the deployed commit |
 | `rollback-failed` | 1 | the installs at the tip failed, and so did those on the deployed commit; the units are as far as the second attempt got |
@@ -121,12 +153,13 @@ On a host already set up as [`infra/broker/README.md`, Install](../broker/README
   Each such run restarts the relay's services twice.
 - **A rollback restores the units, not every file.** It runs the previous tree's install scripts, which converge what they install; a file the newer commit's scripts added and the older ones do not name stays on the host.
 - **Relayed exchanges drop on an update.** `infra/relay/install.sh` restarts coturn, the 443 front and the registrar on every run, which drops allocations in progress. The pull installs only when `main` moved, and a rollback runs it a second time.
-- **Two trees on disk.** Each holds its `node_modules`; the host's free disk after two trees has not been measured. A run that ends `rollback-failed` leaves the tip's tree, and the next run removes it before staging. A run that ends `failed` leaves the link on the tip's tree, which stays until the link moves to another tree.
+- **Two trees on disk.** Each made from core's build holds its `node_modules`; the host's free disk after two trees has not been measured. A run that ends `rollback-failed` leaves the tip's tree, and the next run removes it before staging. A run that ends `failed` leaves the link on the tip's tree, which stays until the link moves to another tree.
 - **Each install script is cut off after 5 minutes 15 seconds, and killed 30 seconds later if it ignores the stop.** Each runs in a session of its own, and when it fails or is cut off, the script and every descendant still in its process group are killed before the run goes on. A forward attempt and a rollback run two scripts each. A script that hangs is an ordinary failure and is rolled back. `ALCOVE_HOST_PULL_INSTALL_TIMEOUT` can only lower the bound; an unset, zero, non-numeric or larger value uses the default. `ALCOVE_HOST_PULL_KILL_AFTER` sets the wait before the kill and likewise can only lower it.
 - **A probe in its own process group is not killed.** Relay `verify.sh` runs its probes through `timeout`, which starts a process group of its own, so a probe still running when an install fails (each at most its own timeout, the longest 150 seconds) can still be running when the rollback restarts the relay. They are read-only checks.
 - **A run can still outlast its one-hour maximum.** A run whose unbounded steps (cosign trust fetches, restarts, git, tar and checksum steps) or many pages of push runs push it past the hour is stopped by the unit's `timeout` mid-step and recorded `failed`, not rolled back. The next run retries the full path, and [the deployment check](../broker/README.md#the-deployment-check) reports the failed run.
 - **Node is not updated.** The host's Node is the tarball under `/usr/local/lib/nodejs`, which neither this pull nor the OS updates touch.
-- **The tree is not signed.** Only core's build is. What binds the tree to `main` is the fetch over HTTPS from github.com and the check that the fetched commit is the tip `git ls-remote` named.
+- **A tree made from core's build is not signed whole.** Only the build is. What binds the rest of the tree to `main` is the fetch over HTTPS from github.com and the check that the fetched commit is the tip `git ls-remote` named. Every file of a host tree is covered by the archive's signature; the installed `pull.sh`, Node, the operating system's packages and the container images are not.
+- **The old broker unit meets the new tree for a moment.** The link moves and the broker restarts before `infra/broker/install.sh` installs the tree's own unit, so when the two trees differ in form, the restarted broker can fail to start until that script replaces the unit. This has not been measured on a host.
 
 ## The files
 
@@ -137,4 +170,4 @@ On a host already set up as [`infra/broker/README.md`, Install](../broker/README
 | `alcove-host-pull.service`, `.timer` | Run `pull.sh` daily, under the maintenance lock, as above |
 | `install.sh` | Installs the three above; enables nothing |
 
-[`scripts/host-pull.test.mjs`](../../scripts/host-pull.test.mjs) and [`scripts/host-pull-rollback.test.mjs`](../../scripts/host-pull-rollback.test.mjs) drive `pull.sh` through each outcome against a fixture host with `git`, `curl`, `cosign`, `npm`, `systemctl`, both install scripts and `verify.sh` stubbed, including a rollback after each failing step, a rollback that fails, and the trees kept over three updates; `host-pull.test.mjs` also holds the service to the installed `pull.sh` under the lock; [`scripts/relay-host-schedule.test.mjs`](../../scripts/relay-host-schedule.test.mjs) holds the timer to the daily schedule.
+[`scripts/host-pull.test.mjs`](../../scripts/host-pull.test.mjs) and [`scripts/host-pull-rollback.test.mjs`](../../scripts/host-pull-rollback.test.mjs) drive `pull.sh` through each outcome against a fixture host with `git`, `curl`, `cosign`, `npm`, `systemctl`, both install scripts and `verify.sh` stubbed, with archives of both forms, including a rollback after each failing step, a rollback from each form to the other, a rollback that fails, and the trees kept over three updates; `host-pull.test.mjs` also holds the service to the installed `pull.sh` under the lock; [`scripts/relay-host-schedule.test.mjs`](../../scripts/relay-host-schedule.test.mjs) holds the timer to the daily schedule.

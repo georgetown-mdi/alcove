@@ -3,12 +3,13 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -18,6 +19,8 @@ import {
   BUNDLE,
   DEPLOYED,
   GREEN,
+  HOST_TREE_FILES,
+  HOST_TREE_MEMBERS,
   NOT_GATING,
   OTHER,
   PULL_DIR,
@@ -39,6 +42,7 @@ import {
   workflowRuns,
   writeStub,
 } from "./lib/hostPullFixture.mjs";
+import { packBrokerCore } from "./pack-broker-core.mjs";
 
 // The relay host's pull from main (infra/host-pull): pull.sh through its checks,
 // downloads and staging against a fixture host (lib/hostPullFixture.mjs), its
@@ -46,6 +50,9 @@ import {
 // drives failed installs and the trees kept.
 
 afterEach(removeFixtureDirs);
+
+const MISMATCH = `the files in ${ARCHIVE} do not match its SHA256SUMS`;
+const differsAt = (name) => `${MISMATCH}, first at ${name}`;
 
 describeOnScriptHost("pull.sh", () => {
   it("installs a green, signed tip in a new tree, then both installs, and records it", () => {
@@ -302,7 +309,7 @@ describeOnScriptHost("pull.sh", () => {
     const h = host();
     h.archive({ corrupt: true });
     const r = outcome(h, "refused", 1);
-    expect(r.record.reason).toContain("SHA256SUMS");
+    expect(r.record.reason).toBe(differsAt("shared2.esm.js"));
     expect(named(r.calls, "npm")).toEqual([]);
     untouched(h);
   });
@@ -311,30 +318,372 @@ describeOnScriptHost("pull.sh", () => {
     const h = host();
     h.archive({ unlisted: "extra.esm.js" });
     const r = outcome(h, "refused", 1);
-    expect(r.record.reason).toBe(
-      `${ARCHIVE} holds extra.esm.js, which its SHA256SUMS does not list`,
-    );
+    expect(r.record.reason).toBe(differsAt("extra.esm.js"));
     expect(named(r.calls, "npm")).toEqual([]);
     untouched(h);
   });
 
-  // The fetched tree already has the listed file with its listed content, so
-  // sha256sum -c passes and only the member names show the gap.
   it("refuses a build missing a file its SHA256SUMS lists", () => {
     const h = host();
-    const checkedOut = join(h.root, "remote/packages/core/dist");
-    mkdirSync(checkedOut, { recursive: true });
-    writeFileSync(
-      join(checkedOut, "shared2.esm.js"),
-      BUILD_FILES["shared2.esm.js"],
-    );
     h.archive({ unarchived: "shared2.esm.js" });
     const r = outcome(h, "refused", 1);
-    expect(r.record.reason).toBe(
-      `${ARCHIVE} has no shared2.esm.js, which its SHA256SUMS lists`,
-    );
+    expect(r.record.reason).toBe(differsAt("shared2.esm.js"));
     expect(named(r.calls, "npm")).toEqual([]);
     untouched(h);
+  });
+
+  it.each(["packages/core/dist", "packages/core"])(
+    "refuses a checkout with a link at %s to a build, and leaves that build",
+    (linked) => {
+      const h = host();
+      const outside = join(h.root, "outside");
+      const kept = join(outside, "dist/shared2.esm.js");
+      mkdirSync(join(outside, "dist"), { recursive: true });
+      writeFileSync(kept, BUILD_FILES["shared2.esm.js"]);
+      const link = join(h.root, "remote", linked);
+      rmSync(link, { recursive: true, force: true });
+      mkdirSync(dirname(link), { recursive: true });
+      symlinkSync(
+        linked.endsWith("dist") ? join(outside, "dist") : outside,
+        link,
+      );
+      h.archive({ unarchived: "shared2.esm.js" });
+      const r = outcome(h, "refused", 1);
+      expect(r.record.reason).toContain("already has a packages/core/dist");
+      expect(readFileSync(kept, "utf8")).toBe(BUILD_FILES["shared2.esm.js"]);
+      expect(named(r.calls, "npm")).toEqual([]);
+      untouched(h);
+    },
+  );
+
+  describe("given a host tree", () => {
+    const refusal = (options, h = host()) => {
+      h.hostTree(options);
+      const r = outcome(h, "refused", 1);
+      expect(named(r.calls, "chown")).toEqual([]);
+      expect(named(r.calls, "npm")).toEqual([]);
+      expect(named(r.calls, "broker-install")).toEqual([]);
+      untouched(h);
+      return r.record.reason;
+    };
+
+    it("makes the tree from the archive alone, then runs both installs and records it", () => {
+      const h = host();
+      h.hostTree();
+      const r = outcome(h, "updated", 0);
+      expectFullRun(h, r.calls, "host-tree");
+      expect(r.record).toMatchObject({
+        deployed_commit: TIP,
+        linked_commit: TIP,
+        main_commit: TIP,
+        reason: `deployed ${TIP}`,
+      });
+      expect(h.marker()).toBe(`${TIP}\n`);
+      expect(h.trees()).toEqual([TIP, DEPLOYED]);
+      expect(h.created()).toEqual([TIP]);
+      const tree = join(h.broker, "trees", TIP);
+      const files = readdirSync(tree, { recursive: true, withFileTypes: true })
+        .filter((entry) => !entry.isDirectory())
+        .map((entry) => join(entry.parentPath, entry.name));
+      expect(files.sort()).toEqual(
+        [...HOST_TREE_FILES, "SHA256SUMS"].map((n) => join(tree, n)).sort(),
+      );
+      const mode = (name) => lstatSync(join(tree, name)).mode & 0o777;
+      expect(mode("infra/broker/install.sh")).toBe(0o755);
+      expect(mode("services/broker.mjs")).toBe(0o644);
+    });
+
+    it("replaces a tree at the tip's path that core's build made", () => {
+      const h = host();
+      h.unset("var/lib/alcove-host-pull/deployed");
+      h.set(`fail-verify-${TIP}`);
+      outcome(h, "failed", 1);
+      const packages = join(h.broker, "trees", TIP, "packages");
+      expect(existsSync(packages)).toBe(true);
+      h.unset(`fail-verify-${TIP}`);
+      h.hostTree();
+      outcome(h, "updated", 0);
+      expect(existsSync(packages)).toBe(false);
+    });
+
+    it.each([
+      ["whose signature does not verify", "bad-signature", ""],
+      ["signed for a commit other than the tip", "signed-for", OTHER],
+    ])("refuses one %s, before reading its members", (_, file, value) => {
+      const h = host();
+      h.hostTree();
+      h.set(file, value);
+      const r = outcome(h, "refused", 1);
+      expect(r.record.reason).toBe(
+        `the signature on ${ARCHIVE} does not verify as main's build of ${TIP}`,
+      );
+      expect(r.stderr).not.toContain("is a host tree");
+      expect(r.calls.at(-1)).toContain("cosign verify-blob");
+      untouched(h);
+    });
+
+    it("refuses one whose files do not match its SHA256SUMS", () => {
+      expect(refusal({ corrupt: true })).toBe(differsAt("services/broker.mjs"));
+    });
+
+    it("refuses one holding a member its SHA256SUMS does not list", () => {
+      expect(refusal({ unlisted: "infra/relay/extra.sh" })).toBe(
+        differsAt("infra/relay/extra.sh"),
+      );
+    });
+
+    it("refuses one missing a file its SHA256SUMS lists", () => {
+      expect(refusal({ unarchived: "LICENSE" })).toBe(differsAt("LICENSE"));
+    });
+
+    // Each listed with its content's digest, so the manifest checks pass.
+    it.each([
+      ["a path above its tree", () => "../escaped"],
+      ["a path that climbs out part way", () => "services/../../escaped"],
+      ["an absolute path", (h) => join(h.root, "escaped")],
+    ])("refuses one holding %s", (_, path) => {
+      const h = host();
+      const outside = path(h);
+      expect(refusal({ outside }, h)).toBe(
+        `${ARCHIVE} holds ${outside}, a path outside its tree`,
+      );
+    });
+
+    it("refuses one holding a link", () => {
+      expect(refusal({ link: "infra/link" })).toBe(
+        `${ARCHIVE} holds infra/link, which is not a file or a directory`,
+      );
+    });
+
+    it("refuses a changed file whose manifest line has a short digest", () => {
+      expect(
+        refusal({
+          corrupt: true,
+          manifest: (text) =>
+            text.replace(/^.(?=.*services\/broker\.mjs$)/m, ""),
+        }),
+      ).toBe(differsAt("services/broker.mjs"));
+    });
+
+    it("refuses a file listed by a bare name", () => {
+      expect(
+        refusal({
+          unlisted: "infra/relay/extra.sh",
+          manifest: (text) => `${text}infra/relay/extra.sh\n`,
+        }),
+      ).toBe(differsAt("infra/relay/extra.sh"));
+    });
+
+    // sha256sum -c would skip the line, so it lists nothing.
+    it("refuses a file listed only by a comment line", () => {
+      expect(
+        refusal({
+          unlisted: "# extra",
+          manifest: (text) => `${text}# extra\n`,
+        }),
+      ).toBe(differsAt("# extra"));
+    });
+
+    // The line has the digest of standard input when empty, which a check that
+    // read - as standard input would accept.
+    it("refuses a member named -", () => {
+      expect(
+        refusal({
+          extra: ["-"],
+          manifest: (text) =>
+            text.replace(/^[0-9a-f]+ {2}-$/m, `${sha256("")}  -`),
+        }),
+      ).toBe(differsAt("-"));
+    });
+
+    it("refuses one with a repeated manifest line", () => {
+      expect(
+        refusal({ manifest: (text) => `${text}${text.split("\n")[0]}\n` }),
+      ).toBe(differsAt(HOST_TREE_FILES[0]));
+    });
+
+    it("refuses one with an empty manifest", () => {
+      expect(refusal({ manifest: () => "" })).toContain(
+        `${MISMATCH}, first at `,
+      );
+    });
+
+    it("refuses a sparse member whose name ends in /", () => {
+      expect(refusal({ sparse: "infra/relay/extra.sh/" })).toBe(
+        differsAt("infra/relay/extra.sh"),
+      );
+    });
+
+    it.each([
+      ["names its files with ./", "  ././"],
+      ["marks its files as read in binary", " *"],
+    ])("takes a manifest that %s", (_, separator) => {
+      const h = host();
+      h.hostTree({
+        manifest: (text) => text.replace(/ {2}/g, separator),
+      });
+      outcome(h, "updated", 0);
+    });
+
+    // tar lists no FIFO here: the stub makes one in the tree it has unpacked.
+    it("refuses a tree holding anything but files and directories", () => {
+      const h = host();
+      writeStub(
+        join(h.root, "bin/tar"),
+        '/usr/bin/tar "$@" || exit\n[ "$1" != -xzf ] || mkfifo "${@: -1}/pipe"',
+      );
+      expect(refusal({}, h)).toBe(
+        `${ARCHIVE} holds pipe, which is not a file or a directory`,
+      );
+    });
+
+    it.each(["find", "sha256sum"])("refuses one when %s fails", (tool) => {
+      const h = host();
+      writeStub(join(h.root, "bin", tool), "exit 1");
+      expect(refusal({}, h)).toContain("could not be read");
+    });
+
+    // As root, tar keeps the archive's modes; TAR_OPTIONS gives this run the
+    // same default, and the umask leaves every permission in place.
+    it("never leaves an unpacked file writable by others", () => {
+      const h = host();
+      h.hostTree({ worldWritable: ["services/broker.mjs"] });
+      const modes = join(h.root, "modes-at-check");
+      writeStub(
+        join(h.root, "bin/sha256sum"),
+        `find . -type f -printf '%m %p\\n' > '${modes}'\nexec /usr/bin/sha256sum "$@"`,
+      );
+      const wrapper = join(h.root, "as-root-would.sh");
+      writeStub(
+        wrapper,
+        [
+          "umask 000",
+          "export TAR_OPTIONS=--preserve-permissions",
+          `exec '${BASH}' '${join(PULL_DIR, "pull.sh")}'`,
+        ].join("\n"),
+      );
+      const r = h.run(wrapper);
+      expect(r.record?.outcome, r.stderr).toBe("updated");
+      expect(readFileSync(modes, "utf8").split("\n")).toContain(
+        "644 ./services/broker.mjs",
+      );
+    });
+  });
+
+  it("takes an archive packed as broker_core_build.yaml packs it", () => {
+    const h = host();
+    const dist = join(h.root, "dist");
+    const packed = join(h.root, "broker-core");
+    mkdirSync(dist);
+    for (const [name, text] of Object.entries({
+      ...BUILD_FILES,
+      "websocket-relay.esm.js": 'import "./shared2.esm.js";\n',
+    })) {
+      writeFileSync(join(dist, name), text);
+    }
+    const members = packBrokerCore(dist, packed);
+    const tar = spawnSync("tar", [
+      "--sort=name",
+      "--owner=0",
+      "--group=0",
+      "--numeric-owner",
+      "--mtime=@0",
+      "--mode=u=rw,go=r",
+      "-C",
+      packed,
+      "-czf",
+      join(h.root, "served", ARCHIVE),
+      "--",
+      ...members,
+    ]);
+    expect(tar.status).toBe(0);
+    outcome(h, "updated", 0);
+  });
+
+  it.each([
+    [
+      "an empty core entry",
+      () => ({ emptyEntry: true }),
+      () => `the untrusted-text.esm.js in ${ARCHIVE} is empty`,
+    ],
+    [
+      "a member recorded by an absolute path",
+      (h) => ({ outside: join(h.root, "escaped") }),
+      (h) =>
+        `${ARCHIVE} holds ${join(h.root, "escaped")}, a path outside its tree`,
+    ],
+    [
+      "a directory recorded by an absolute path",
+      (h) => ({ outsideDirectory: join(h.root, "escaped") }),
+      (h) =>
+        `${ARCHIVE} holds ${join(h.root, "escaped")}/, a path outside its tree`,
+    ],
+    [
+      "a link its SHA256SUMS lists",
+      () => ({ link: "link.esm.js" }),
+      () => `${ARCHIVE} holds link.esm.js, which is not a file or a directory`,
+    ],
+    [
+      "a sparse member whose name ends in /",
+      () => ({ sparse: "extra.esm.js/" }),
+      () => differsAt("extra.esm.js"),
+    ],
+  ])("refuses a build with %s", (_, options, reason) => {
+    const h = host();
+    h.archive(options(h));
+    const r = outcome(h, "refused", 1);
+    expect(r.record.reason).toBe(reason(h));
+    expect(named(r.calls, "npm")).toEqual([]);
+    untouched(h);
+  });
+
+  describe("given an archive that is neither core's build nor a host tree", () => {
+    const refusal = (options) => {
+      const h = host();
+      h.hostTree(options);
+      const r = outcome(h, "refused", 1);
+      expect(named(r.calls, "git init")).toEqual([]);
+      untouched(h);
+      return r.record.reason;
+    };
+    const NEITHER = `${ARCHIVE} is neither core's build nor a host tree: it has`;
+
+    it("refuses one with no member of either", () => {
+      expect(refusal({ without: HOST_TREE_MEMBERS })).toBe(
+        `${NEITHER} no untrusted-text.esm.js and no services/broker.mjs`,
+      );
+    });
+
+    it.each(HOST_TREE_MEMBERS)("refuses a host tree with no %s", (name) => {
+      expect(refusal({ without: [name] })).toBe(
+        `${NEITHER} no untrusted-text.esm.js and no ${name}`,
+      );
+    });
+
+    it("refuses one with members of both", () => {
+      expect(refusal({ extra: ["untrusted-text.esm.js"] })).toBe(
+        `${NEITHER} both untrusted-text.esm.js and services/broker.mjs`,
+      );
+    });
+
+    it("refuses one with members of both, core's under a longer spelling", () => {
+      expect(
+        refusal({
+          extra: ["././untrusted-text.esm.js"],
+          manifest: (text) => text.replace("././", "./"),
+        }),
+      ).toBe(`${NEITHER} both untrusted-text.esm.js and services/broker.mjs`);
+    });
+
+    it("refuses one that is not an archive", () => {
+      const h = host();
+      h.serve(ARCHIVE, "not an archive\n");
+      const r = outcome(h, "refused", 1);
+      expect(r.record.reason).toBe(
+        `the member names of ${ARCHIVE} could not be read`,
+      );
+      untouched(h);
+    });
   });
 
   it("skips the day when main moved between the read and the fetch", () => {

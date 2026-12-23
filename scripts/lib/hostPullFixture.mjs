@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect } from "vitest";
 
 // The fixture the host-pull script tests share (infra/host-pull): a host with
@@ -133,8 +134,9 @@ process.stdout.write(
 );`;
 
 // Passes only for the README's identity and issuer, and a workflow SHA equal
-// to the commit the fixture's build was signed for. It never reads the bundle
-// or the archive, so whether a signature covers the bytes is untested here.
+// to the commit the fixture's build was signed for, and never while
+// $F/bad-signature exists. It never reads the bundle or the archive, so whether
+// a signature covers the bytes is untested here.
 const COSIGN_STUB = String.raw`
 printf 'cosign %s\n' "$*" >> "$F/calls"
 [ "$1" = verify-blob ] || exit 99
@@ -151,6 +153,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ -s "$bundle" ] && [ -s "$blob" ] || exit 1
+[ ! -e "$F/bad-signature" ] || { echo "Error: invalid signature when validating ASN.1 encoded signature" >&2; exit 1; }
 [ "$identity" = "${IDENTITY}" ] && [ "$issuer" = "${ISSUER}" ] || exit 1
 [ "$sha" = "$(cat "$F/signed-for")" ] || { echo "Error: none of the expected identities matched" >&2; exit 1; }`;
 
@@ -204,37 +207,37 @@ export const BUILD_FILES = {
   "shared2.esm.js": "export const shared = 1;\n",
 };
 
-/**
- * A core build archive: the entry point, one chunk and the manifest. `unlisted`
- * adds a member the manifest does not name; `unarchived` leaves a listed file
- * out of the archive.
- */
-const buildArchive = (
-  root,
-  path,
-  { corrupt = false, unlisted = undefined, unarchived = undefined } = {},
-) => {
-  const dir = join(root, "build");
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir);
-  for (const [name, text] of Object.entries(BUILD_FILES)) {
-    writeFileSync(join(dir, name), text);
-  }
-  writeFileSync(
-    join(dir, "SHA256SUMS"),
-    Object.entries(BUILD_FILES)
-      .map(([name, text]) => `${sha256(text)}  ${name}\n`)
-      .join(""),
-  );
-  if (corrupt) writeFileSync(join(dir, "shared2.esm.js"), "tampered\n");
-  const members = Object.keys(BUILD_FILES).filter(
-    (name) => name !== unarchived,
-  );
-  if (unlisted) {
-    writeFileSync(join(dir, unlisted), "export const extra = 1;\n");
-    members.push(unlisted);
-  }
+// An old-format GNU sparse member (type S) of that name holding one line. tar
+// lists a name ending in / as a directory and unpacks it as a file.
+const sparseMember = (name) => {
+  const data = Buffer.from("sparse\n");
+  const header = Buffer.alloc(512);
+  const put = (offset, text) => header.write(text, offset, "latin1");
+  const octal = (offset, width, value) =>
+    put(offset, value.toString(8).padStart(width - 1, "0"));
+  put(0, name);
+  octal(100, 8, 0o644);
+  octal(108, 8, 0);
+  octal(116, 8, 0);
+  octal(124, 12, data.length);
+  octal(136, 12, 0);
+  put(156, "S");
+  put(257, "ustar  ");
+  // The sparse map's one entry, then the file's full size.
+  octal(386, 12, 0);
+  octal(398, 12, data.length);
+  octal(483, 12, data.length);
+  header.fill(" ", 148, 156);
+  const checksum = header.reduce((sum, byte) => sum + byte, 0);
+  put(148, `${checksum.toString(8).padStart(6, "0")}\0 `);
+  return Buffer.concat([header, data, Buffer.alloc(512 - data.length)]);
+};
+
+// Archives the members of `dir` and its manifest, with a sparse member of the
+// name `sparse` ahead of them when one is given.
+const packArchive = (path, dir, members, sparse) => {
   const tar = spawnSync("tar", [
+    "-P",
     "-czf",
     path,
     "-C",
@@ -243,6 +246,157 @@ const buildArchive = (
     "SHA256SUMS",
   ]);
   expect(tar.status).toBe(0);
+  if (sparse !== undefined) {
+    const packed = gunzipSync(readFileSync(path));
+    writeFileSync(
+      path,
+      gzipSync(Buffer.concat([sparseMember(sparse), packed])),
+    );
+  }
+};
+
+/**
+ * A core build archive: the entry point, one chunk and the manifest. `unlisted`
+ * adds a member the manifest does not name; `unarchived` leaves a listed file
+ * out of the archive. `emptyEntry` empties the entry point, and `outside` adds
+ * a member named by that path from the archive's directory, and `link` one
+ * linking to a file outside it; the manifest has the digest of each as packed.
+ * `outsideDirectory` adds an empty directory by that path, and `sparse` is as
+ * packArchive's.
+ */
+const buildArchive = (
+  root,
+  path,
+  {
+    corrupt = false,
+    unlisted = undefined,
+    unarchived = undefined,
+    emptyEntry = false,
+    outside = undefined,
+    outsideDirectory = undefined,
+    link = undefined,
+    sparse = undefined,
+  } = {},
+) => {
+  const dir = join(root, "build");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir);
+  const files = {
+    ...BUILD_FILES,
+    ...(emptyEntry && { "untrusted-text.esm.js": "" }),
+    ...(outside !== undefined && { [outside]: "outside\n" }),
+  };
+  for (const [name, text] of Object.entries(files)) {
+    writeFileSync(resolve(dir, name), text);
+  }
+  if (link !== undefined) {
+    writeFileSync(join(root, "linked-to"), "outside\n");
+    symlinkSync(join(root, "linked-to"), join(dir, link));
+    files[link] = "outside\n";
+  }
+  writeFileSync(
+    join(dir, "SHA256SUMS"),
+    Object.entries(files)
+      .map(([name, text]) => `${sha256(text)}  ${name}\n`)
+      .join(""),
+  );
+  if (corrupt) writeFileSync(join(dir, "shared2.esm.js"), "tampered\n");
+  const members = Object.keys(files).filter((name) => name !== unarchived);
+  if (unlisted) {
+    writeFileSync(join(dir, unlisted), "export const extra = 1;\n");
+    members.push(unlisted);
+  }
+  if (outsideDirectory !== undefined) {
+    mkdirSync(resolve(dir, outsideDirectory));
+    members.push(outsideDirectory);
+  }
+  packArchive(path, dir, members, sparse);
+};
+
+/** The members pull.sh takes an archive to be a host tree by. */
+export const HOST_TREE_MEMBERS = [
+  "services/broker.mjs",
+  "services/websocket-relay.mjs",
+  "infra/broker/install.sh",
+  "infra/relay/install.sh",
+  "infra/host-pull/pull.sh",
+  "infra/tmpfiles.d/alcove-maintenance.conf",
+];
+
+/** Every file of the fixture's host tree but its manifest. */
+export const HOST_TREE_FILES = [
+  ...HOST_TREE_MEMBERS,
+  "infra/relay/verify.sh",
+  "LICENSE",
+];
+
+/**
+ * A host tree archive: HOST_TREE_FILES, with the stubbed scripts, and a
+ * manifest of them. `without` leaves files out of both, `extra` adds files by
+ * name to both, `corrupt` changes a file after the manifest is made, `unlisted`,
+ * `unarchived` and `sparse` are as buildArchive's. `outside` adds a member named by that
+ * path from the archive's directory, and `link` one linking to a file outside
+ * it; the manifest names either with its content's digest. `manifest` rewrites
+ * the manifest's text, and `worldWritable` names what is recorded writable by
+ * all.
+ */
+const hostTreeArchive = (
+  root,
+  path,
+  {
+    without = [],
+    extra = [],
+    corrupt = false,
+    unlisted = undefined,
+    unarchived = undefined,
+    outside = undefined,
+    link = undefined,
+    manifest = (text) => text,
+    worldWritable = [],
+    sparse = undefined,
+  } = {},
+) => {
+  const dir = join(root, "host-tree");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir);
+  const names = [...HOST_TREE_FILES, ...extra].filter(
+    (name) => !without.includes(name),
+  );
+  for (const name of names) {
+    if (name in TREE_STUBS) {
+      writeStub(join(dir, name), `F='${root}'\n${TREE_STUBS[name]}`);
+    } else {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), `the fixture's ${name}\n`);
+    }
+  }
+  if (outside !== undefined) {
+    writeFileSync(resolve(dir, outside), "outside\n");
+    names.push(outside);
+  }
+  if (link !== undefined) {
+    writeFileSync(join(root, "linked-to"), "outside\n");
+    symlinkSync(join(root, "linked-to"), join(dir, link));
+    names.push(link);
+  }
+  writeFileSync(
+    join(dir, "SHA256SUMS"),
+    manifest(
+      names
+        .map((name) => `${sha256(readFileSync(resolve(dir, name)))}  ${name}\n`)
+        .join(""),
+    ),
+  );
+  if (corrupt) writeFileSync(join(dir, "services/broker.mjs"), "tampered\n");
+  for (const name of worldWritable) {
+    chmodSync(join(dir, name), 0o666);
+  }
+  const members = names.filter((name) => name !== unarchived);
+  if (unlisted) {
+    writeFileSync(join(dir, unlisted), "extra\n");
+    members.push(unlisted);
+  }
+  packArchive(path, dir, members, sparse);
 };
 
 let builtArchive;
@@ -406,14 +560,15 @@ export const host = () => {
     existsSync(createdPath)
       ? readFileSync(createdPath, "utf8").split("\n").filter(Boolean).sort()
       : [];
-  // main moves to the commit, with its push runs green and its build published
-  // and signed for it.
-  const publish = (commit) => {
+  // main moves to the commit, with its push runs green and its build, or its
+  // host tree, published and signed for it.
+  const publish = (commit, form = "core") => {
     writeFileSync(join(root, "tip"), commit);
     writeFileSync(join(root, "signed-for"), commit);
     runs(GREEN.map((run) => ({ ...run, head_sha: commit })));
     const archive = `alcove-broker-core-${commit}.tar.gz`;
-    publishedArchive(root, join(served, archive));
+    if (form === "host-tree") hostTreeArchive(root, join(served, archive));
+    else publishedArchive(root, join(served, archive));
     writeFileSync(join(served, `${archive}.sigstore.json`), "{}\n");
   };
   const run = (script = join(PULL_DIR, "pull.sh")) => {
@@ -439,6 +594,8 @@ export const host = () => {
     serve: (name, text) => writeFileSync(join(served, name), text),
     unserve: (name) => rmSync(join(served, name)),
     archive: (options) => buildArchive(root, join(served, ARCHIVE), options),
+    hostTree: (options) =>
+      hostTreeArchive(root, join(served, ARCHIVE), options),
     peakTrees: () =>
       existsSync(join(root, "tree-counts"))
         ? Math.max(
@@ -479,8 +636,20 @@ export const untouched = (h) => {
   expect(named(h.lastCalls, "systemctl")).toEqual([]);
 };
 
-/** Every step of a run that stages and installs TIP, in order. */
-export const fullRun = (h) => {
+// The steps that stage core's build and not a host tree.
+const CORE_STAGING = [
+  "git init -q",
+  `git fetch -q --depth 1 ${REPOSITORY_URL} refs/heads/main`,
+  "git rev-parse FETCH_HEAD",
+  "git checkout -q --detach FETCH_HEAD",
+  "npm ci --no-audit --no-fund --ignore-scripts --workspace packages/peerjs-broker in ",
+];
+
+/**
+ * Every step of a run that stages and installs TIP, in order, from an archive
+ * of `form`: "core" or "host-tree".
+ */
+export const fullRun = (h, form = "core") => {
   const work = join(h.root, "var/lib/alcove-host-pull/work");
   return [
     `git ls-remote --exit-code ${REPOSITORY_URL} refs/heads/main`,
@@ -495,11 +664,7 @@ export const fullRun = (h) => {
       `--certificate-github-workflow-sha ${TIP}`,
       `${work}/${ARCHIVE}`,
     ].join(" "),
-    "git init -q",
-    `git fetch -q --depth 1 ${REPOSITORY_URL} refs/heads/main`,
-    "git rev-parse FETCH_HEAD",
-    "git checkout -q --detach FETCH_HEAD",
-    "npm ci --no-audit --no-fund --ignore-scripts --workspace packages/peerjs-broker in ",
+    ...(form === "core" ? CORE_STAGING : []),
     "chown -R 0:0 ",
     ...installs(TIP),
   ];
@@ -519,8 +684,9 @@ export const expectSteps = (calls, steps) => {
   steps.forEach((step, index) => expect(calls[index]).toContain(step));
 };
 
-/** Asserts `calls` is a full run of TIP. */
-export const expectFullRun = (h, calls) => expectSteps(calls, fullRun(h));
+/** Asserts `calls` is a full run of TIP from an archive of `form`. */
+export const expectFullRun = (h, calls, form = "core") =>
+  expectSteps(calls, fullRun(h, form));
 
 /**
  * Runs pull.sh and asserts its exit status, its recorded outcome, and that no

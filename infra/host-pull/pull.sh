@@ -1,6 +1,8 @@
 #!/bin/bash
-# Bring this host to the tip of main: a tree of that commit with core's signed
-# build unpacked into it, then the broker's and the relay's install scripts.
+# Bring this host to the tip of main: a tree of that commit made from its signed
+# archive, then the broker's and the relay's install scripts. The archive is
+# core's build, unpacked into a git checkout, or a host tree, which is all the
+# host runs (README.md, The two archive forms).
 # alcove-host-pull.timer runs the copy install.sh put under /opt/alcove-host-pull,
 # never a copy inside a tree this script switches.
 #
@@ -36,12 +38,23 @@ API_URL=https://api.github.com/repos/georgetown-mdi/alcove
 RELEASE_URL=https://github.com/georgetown-mdi/alcove/releases/download/broker-core-build
 # Pages of 100 push runs read for one commit before the run gives up.
 RUN_PAGES=10
+# The member that marks an archive as core's build, and those a host tree has.
+CORE_ENTRY=untrusted-text.esm.js
+HOST_TREE_MEMBERS=(
+  services/broker.mjs
+  services/websocket-relay.mjs
+  infra/broker/install.sh
+  infra/relay/install.sh
+  infra/host-pull/pull.sh
+  infra/tmpfiles.d/alcove-maintenance.conf
+)
 
 # INSTALL_SHARE and INSTALL_KILL_AFTER_DEFAULT are working values, sized so the
 # counted staging bounds (ls-remote 120 s, one run-page download 300 s, the two
-# build downloads 2 * 300 s, the fetch 600 s and npm ci 600 s) plus a forward
-# attempt and a rollback, two install scripts each, stay near the run's 1-hour
-# maximum (alcove-host-pull.service). They do not guarantee every run fits.
+# archive downloads 2 * 300 s and, for core's build alone, the fetch 600 s and
+# npm ci 600 s) plus a forward attempt and a rollback, two install scripts each,
+# stay near the run's 1-hour maximum (alcove-host-pull.service). They do not
+# guarantee every run fits.
 # The share holds the --kill-after wait, so the script gets INSTALL_SHARE -
 # INSTALL_KILL_AFTER seconds before TERM. The override may only lower either
 # wait.
@@ -181,38 +194,116 @@ require_green() {
   esac
 }
 
-# archive, manifest. sha256sum -c passes a file its manifest does not name, so
-# this compares the archive's member names, directories and the manifest
-# itself aside, with the manifest's. Prints the first member not listed, else
-# the first listed name no member has, else nothing.
-manifest_gap() {
-  tar -tzf "$1" | awk -v manifest="$2" '
-    BEGIN {
-      while ((getline line < manifest) > 0) {
-        sub(/^[0-9a-f]+ [ *]/, "", line)
-        listed[line] = 1
-        order[++count] = line
-      }
-    }
-    {
-      sub(/^\.\//, "")
-      if ($0 == "" || $0 ~ /\/$/ || $0 == "SHA256SUMS") next
-      member[$0] = 1
-      if (!($0 in listed) && unlisted == "") unlisted = $0
-    }
-    END {
-      if (unlisted != "") { print "holds " unlisted ", which its SHA256SUMS does not list"; exit }
-      for (i = 1; i <= count; i++) {
-        if (!(order[i] in member)) { print "has no " order[i] ", which its SHA256SUMS lists"; exit }
-      }
-    }'
+# archive. Prints "core" for core's build, "host-tree" for a host tree, else
+# what rules both out.
+archive_form() {
+  local names name missing="" present=""
+  names="$(tar -tzf "$1" | sed -E 's|^(\./+)+||')" || return 1
+  for name in "${HOST_TREE_MEMBERS[@]}"; do
+    if grep -qxF -- "$name" <<< "$names"; then
+      present="${present:-$name}"
+    else
+      missing="${missing:-$name}"
+    fi
+  done
+  if grep -qxF -- "$CORE_ENTRY" <<< "$names"; then
+    if [ -z "$present" ]; then printf 'core'; else printf 'it has both %s and %s' "$CORE_ENTRY" "$present"; fi
+  elif [ -z "$missing" ]; then
+    printf 'host-tree'
+  else
+    printf 'it has no %s and no %s' "$CORE_ENTRY" "$missing"
+  fi
 }
 
-# Downloads and verifies the tip's build and stages its tree.
+# archive. Prints the first member that could write outside the directory the
+# archive is unpacked in: an absolute name, one with a .. component, or a link
+# or special file. Prints nothing when there is none.
+member_outside() {
+  tar -tzf "$1" > "$WORK/member-names" || return 1
+  tar -tvzf "$1" | cut -c1 > "$WORK/member-types" || return 1
+  paste -d ' ' "$WORK/member-types" "$WORK/member-names" | awk '
+    outside != "" { next }
+    { type = substr($0, 1, 1); name = substr($0, 3) }
+    name ~ /^\// || name ~ /(^|\/)\.\.(\/|$)/ { outside = "holds " name ", a path outside its tree"; next }
+    type != "-" && type != "d" { outside = "holds " name ", which is not a file or a directory" }
+    END { if (outside != "") print outside }'
+}
+
+# file of digest lines. Prints them sorted, each name without a leading ./ and
+# without the mark of a file read in binary.
+digest_lines() {
+  sed -E 's/^(\\?[0-9a-f]{64}) [ *](\.\/+)*/\1  /' "$1" | LC_ALL=C sort
+}
+
+# archive name, directory. Unpacks the archive there, and refuses it unless that
+# leaves only files and directories, and the digest lines of those files, the
+# top-level SHA256SUMS aside, are that manifest's lines. The two are compared
+# whole, so a malformed, missing, extra or repeated line is a difference.
+unpack() {
+  local outside other first
+  outside="$(member_outside "$WORK/$1")" \
+    || finish refused 1 "the member names of $1 could not be read"
+  [ -z "$outside" ] || finish refused 1 "$1 $outside"
+  # As root, tar would otherwise give each file the archive's own mode, which
+  # could let the broker's account write it until the final chmod.
+  (umask 022 && tar -xzf "$WORK/$1" --no-same-owner --no-same-permissions -C "$2") \
+    || finish refused 1 "$1 does not unpack"
+  other="$(cd "$2" && find . ! -type f ! -type d)" \
+    || finish refused 1 "the tree unpacked from $1 could not be read"
+  other="${other%%$'\n'*}"
+  [ -z "$other" ] || finish refused 1 "$1 holds ${other#./}, which is not a file or a directory"
+  # ./ before each name, so none is read as an option or as standard input.
+  (cd "$2" && find . -type f ! -path ./SHA256SUMS -exec sha256sum {} +) > "$WORK/unpacked" \
+    || finish refused 1 "the files unpacked from $1 could not be read"
+  [ -s "$WORK/unpacked" ] || finish refused 1 "$1 holds no file beside its SHA256SUMS"
+  { digest_lines "$WORK/unpacked" > "$WORK/found" \
+      && digest_lines "$2/SHA256SUMS" > "$WORK/listed"; } \
+    || finish refused 1 "the SHA256SUMS of $1 could not be compared with its files"
+  if ! cmp -s "$WORK/listed" "$WORK/found"; then
+    first="$(LC_ALL=C comm -3 "$WORK/listed" "$WORK/found" \
+      | sed -E '1!d; s/^\t?(\\?[0-9a-f]+ [ *])?//')"
+    finish refused 1 "the files in $1 do not match its SHA256SUMS, first at $first"
+  fi
+}
+
+# archive name. Makes $PARTIAL a checkout of main with core's build in it and
+# the broker workspace's packages installed.
+stage_core() {
+  local fetched dist
+  git init -q "$PARTIAL"
+  timeout 600 git -C "$PARTIAL" fetch -q --depth 1 "$REPOSITORY_URL" refs/heads/main \
+    || finish failed 1 "could not fetch main from $REPOSITORY_URL"
+  fetched="$(git -C "$PARTIAL" rev-parse FETCH_HEAD)"
+  [ "$fetched" = "$TIP" ] || finish skipped 0 "main moved from $TIP to $fetched during the run"
+  git -C "$PARTIAL" checkout -q --detach FETCH_HEAD
+
+  dist="$PARTIAL/packages/core/dist"
+  # Only what the archive unpacks may answer for its manifest. Refused rather
+  # than removed: a link at packages/core would lead the removal out of the tree.
+  if [ -e "$dist" ] || [ -L "$dist" ]; then
+    finish refused 1 "main at $TIP already has a packages/core/dist, where $1 unpacks"
+  fi
+  install -d "$dist"
+  unpack "$1" "$dist"
+  [ -s "$dist/$CORE_ENTRY" ] || finish refused 1 "the $CORE_ENTRY in $1 is empty"
+
+  # No package's install script runs as root (README.md, What a run does).
+  (cd "$PARTIAL" && nice -n 10 ionice -c 3 timeout 600 npm ci --no-audit --no-fund --ignore-scripts \
+    --workspace packages/peerjs-broker) >&2 \
+    || finish failed 1 "npm ci of the broker workspace failed at $TIP"
+}
+
+# archive name. Makes $PARTIAL from the archive alone.
+stage_host_tree() {
+  install -d "$PARTIAL"
+  unpack "$1" "$PARTIAL"
+}
+
+# Downloads and verifies the tip's archive and stages its tree.
 stage() {
   local archive="alcove-broker-core-$TIP.tar.gz"
   local bundle="$archive.sigstore.json"
-  local name fetched dist tree replaced gap
+  local name form tree replaced
   for name in "$archive" "$bundle"; do
     download "$RELEASE_URL/$name" "$WORK/$name" || finish failed 1 "could not download $name"
     case "$CODE" in
@@ -233,30 +324,16 @@ stage() {
     "$WORK/$archive" >&2 \
     || finish refused 1 "the signature on $archive does not verify as main's build of $TIP"
 
+  form="$(archive_form "$WORK/$archive")" \
+    || finish refused 1 "the member names of $archive could not be read"
   install -d -m 755 "$TREES"
   PARTIAL="$TREES/.$TIP.partial"
   rm -rf "$PARTIAL"
-  git init -q "$PARTIAL"
-  timeout 600 git -C "$PARTIAL" fetch -q --depth 1 "$REPOSITORY_URL" refs/heads/main \
-    || finish failed 1 "could not fetch main from $REPOSITORY_URL"
-  fetched="$(git -C "$PARTIAL" rev-parse FETCH_HEAD)"
-  [ "$fetched" = "$TIP" ] || finish skipped 0 "main moved from $TIP to $fetched during the run"
-  git -C "$PARTIAL" checkout -q --detach FETCH_HEAD
-
-  dist="$PARTIAL/packages/core/dist"
-  install -d "$dist"
-  tar -xzf "$WORK/$archive" --no-same-owner -C "$dist" || finish refused 1 "$archive does not unpack"
-  (cd "$dist" && sha256sum --quiet -c SHA256SUMS) >&2 \
-    || finish refused 1 "the files in $archive do not match its SHA256SUMS"
-  gap="$(manifest_gap "$WORK/$archive" "$dist/SHA256SUMS")" \
-    || finish refused 1 "the member names of $archive could not be read"
-  [ -z "$gap" ] || finish refused 1 "$archive $gap"
-  [ -s "$dist/untrusted-text.esm.js" ] || finish refused 1 "$archive has no untrusted-text.esm.js"
-
-  # No package's install script runs as root (README.md, What a run does).
-  (cd "$PARTIAL" && nice -n 10 ionice -c 3 timeout 600 npm ci --no-audit --no-fund --ignore-scripts \
-    --workspace packages/peerjs-broker) >&2 \
-    || finish failed 1 "npm ci of the broker workspace failed at $TIP"
+  case "$form" in
+    core) log "$archive is core's build"; stage_core "$archive" ;;
+    host-tree) log "$archive is a host tree"; stage_host_tree "$archive" ;;
+    *) finish refused 1 "$archive is neither core's build nor a host tree: $form" ;;
+  esac
 
   # Owned by root and readable by all, so the broker's account cannot rewrite the
   # code it runs (infra/broker/README.md, Install step 6).
@@ -328,8 +405,8 @@ remove_tree() {
 }
 
 # The installs at the tip failed: link $SRC back to the tree of the commit the
-# deployed marker names, which holds that commit's core build, and run both
-# installs from it. A tree the marker does not name is never a rollback target.
+# deployed marker names, whichever form it was made from, and run both installs
+# from it. A tree the marker does not name is never a rollback target.
 roll_back() {
   local failure="$FAILURE" previous
   previous="$(deployed)"

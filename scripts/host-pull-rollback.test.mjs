@@ -193,6 +193,65 @@ describeOnScriptHost("pull.sh", () => {
     });
   });
 
+  describe("across the two archive forms", () => {
+    const NEXT = "1".repeat(40);
+    const isHostTree = (h, commit) =>
+      existsSync(join(h.broker, "trees", commit, "services/broker.mjs"));
+    const isCheckout = (h, commit) =>
+      existsSync(join(h.broker, "trees", commit, "packages/core/dist"));
+
+    it("rolls back from a host tree to core's build, then takes the host tree", () => {
+      const h = host();
+      h.publish(NEXT);
+      outcome(h, "updated", 0);
+      expect(isCheckout(h, NEXT)).toBe(true);
+
+      h.publish(TIP, "host-tree");
+      h.set(`fail-verify-${TIP}`);
+      const r = outcome(h, "rolled-back", 1);
+      expectSteps(r.calls, [...fullRun(h, "host-tree"), ...installs(NEXT)]);
+      expect(h.link()).toBe(`trees/${NEXT}`);
+      expect(h.marker()).toBe(`${NEXT}\n`);
+      expect(h.trees()).toEqual([NEXT, DEPLOYED]);
+      expect(isCheckout(h, NEXT)).toBe(true);
+
+      h.unset(`fail-verify-${TIP}`);
+      expectFullRun(h, outcome(h, "updated", 0).calls, "host-tree");
+      expect(h.link()).toBe(`trees/${TIP}`);
+      expect(isHostTree(h, TIP)).toBe(true);
+    });
+
+    it("rolls back from core's build to a host tree, then takes core's build", () => {
+      const h = host();
+      h.publish(NEXT, "host-tree");
+      outcome(h, "updated", 0);
+
+      h.publish(TIP);
+      h.set(`fail-verify-${TIP}`);
+      const r = outcome(h, "rolled-back", 1);
+      expectSteps(r.calls, [...fullRun(h), ...installs(NEXT)]);
+      expect(h.link()).toBe(`trees/${NEXT}`);
+      expect(h.marker()).toBe(`${NEXT}\n`);
+      expect(isHostTree(h, NEXT)).toBe(true);
+      expect(h.trees()).toEqual([NEXT, DEPLOYED]);
+
+      h.unset(`fail-verify-${TIP}`);
+      expectFullRun(h, outcome(h, "updated", 0).calls);
+      expect(isCheckout(h, TIP)).toBe(true);
+    });
+
+    it("removes trees of either form it created, keeping the newest two", () => {
+      const h = host();
+      const commits = ["1", "2", "3", "4"].map((digit) => digit.repeat(40));
+      commits.forEach((commit, index) => {
+        h.publish(commit, index % 2 === 0 ? "host-tree" : "core");
+        outcome(h, "updated", 0);
+      });
+      expect(h.trees()).toEqual([...commits.slice(2), DEPLOYED]);
+      expect(h.created()).toEqual(commits.slice(2));
+    });
+  });
+
   describe("the trees it keeps", () => {
     const C1 = "1".repeat(40);
     const C2 = "2".repeat(40);

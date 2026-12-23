@@ -315,6 +315,7 @@ describe("the script tests against the shared paths", () => {
     ".claude/scripts/verify-additive-test-delta.test.mjs",
     "scripts/broker-front.test.mjs",
     "scripts/check-deploy-trigger-graph.test.mjs",
+    "scripts/host-pull-rollback.test.mjs",
     "scripts/host-pull.test.mjs",
     "scripts/check-web-config-image-load.test.mjs",
     "scripts/lib/distFreshness.test.mjs",
