@@ -7,8 +7,8 @@ name: Image Smoke
 # its roles run: the headless CLI and the `serve` web console.
 #
 # It builds single-arch (native amd64, no QEMU) and loads each image into the
-# runner's Docker so it can run it -- faster and simpler than the release job's
-# multi-arch build+push, since nothing is published here.
+# runner's Docker so it can run it -- faster and simpler than the release
+# workflow's per-architecture push and merge, since nothing is published here.
 #
 # The SFTP relay's image, which release.yaml also publishes at a version tag,
 # is built and smoked by a job of its own.
@@ -203,7 +203,7 @@ jobs:
         run: echo "week=$(date -u +%G-W%V)" >>"$GITHUB_OUTPUT"
 
       # Single-arch, load into the runner's Docker so the smoke steps can run
-      # it. No push, no QEMU, no multi-arch -- that is the release job's
+      # it. No push, no multi-arch -- that is the release workflow's
       # concern. The cache is scoped per variant: the two images share no layer,
       # so one scope would have them evicting each other.
       - name: Build image (amd64, load into local Docker)

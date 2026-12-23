@@ -814,10 +814,71 @@ describe("the publish sequence", () => {
       tagStep("build").replace("@${{ steps.build.outputs.digest }}", ":1.2.3"),
     ]);
     expect(unread).toHaveLength(1);
-    expect(unread[0]).toContain("names no step digest at all");
+    expect(unread[0]).toContain("names no digest a step of this job reports");
     const absent = sequence([...orderedSteps, tagStep("nothing")]);
     expect(absent).toHaveLength(1);
     expect(absent[0]).toContain("no pushing step in this job produces");
+  });
+
+  describe("over the images a tagging step names", () => {
+    const SIGNED =
+      "ghcr.io/georgetown-mdi/alcove@${{ steps.build.outputs.digest }}";
+    const UNSIGNED =
+      "ghcr.io/georgetown-mdi/alcove@${{ needs.build.outputs.default_amd64 }}";
+    const tagging = (...lines) =>
+      sequence([
+        ...orderedSteps,
+        [
+          "      - name: Tag more",
+          "        env:",
+          `          IMAGE: ${UNSIGNED}`,
+          "        run: |",
+          ...lines.map((line) => `          ${line}`),
+        ].join("\n"),
+      ]);
+    const create = "docker buildx imagetools create";
+    const viaFunction = (...calls) => [
+      "tag_image() {",
+      "  tag_args=()",
+      '  tag_args+=(--tag "$2")',
+      `  ${create} "\${tag_args[@]}" "$1"`,
+      "}",
+      ...calls,
+    ];
+
+    it("passes a signed digest named directly or through a function", () => {
+      expect(tagging(`${create} --tag alcove:1 "${SIGNED}"`)).toEqual([]);
+      expect(tagging(...viaFunction(`tag_image ${SIGNED} alcove:1`))).toEqual(
+        [],
+      );
+    });
+
+    it("fails every other source, a signed digest beside it or not", () => {
+      for (const lines of [
+        [`${create} --tag alcove:1 ${UNSIGNED}`],
+        [`${create} --tag alcove:1 ${SIGNED} ${UNSIGNED}`],
+        [`${create} --tag alcove:1 ${SIGNED}`, `${create} --tag a:2 $IMAGE`],
+        [`${create} --tag alcove:1 ${SIGNED} \\`, '  "${IMAGE}"'],
+        ["docker buildx imagetools \\", `  create --tag alcove:1 ${UNSIGNED}`],
+        [`${create} --tag "\${args[@]}" ${SIGNED}`],
+        [`${create} --tag $IMAGE ${SIGNED}`],
+        [`${create} --file image.json --tag alcove:1 ${SIGNED}`],
+        [`${create} --tag alcove:1 "$1"`, `echo ${SIGNED}`],
+        [`${create} --tag alcove:1`, `echo ${SIGNED}`],
+        viaFunction(`tag_image ${SIGNED} a:1`, `tag_image ${UNSIGNED} a:2`),
+        viaFunction(`tag_image ${SIGNED} a:1`, 'tag_image "${IMAGE}" a:2'),
+        viaFunction(`tag_image ${SIGNED} a:1`, "tag_image"),
+        viaFunction(`tag_image ${SIGNED} a:1`).with(1, 'tag_args=("${IMAGE}")'),
+        viaFunction(`tag_image ${SIGNED} a:1`).with(
+          1,
+          'set -- "${IMAGE}" "$2"',
+        ),
+      ]) {
+        const violations = tagging(...lines);
+        expect(violations, lines.join("\n")).toHaveLength(1);
+        expect(violations[0]).toContain('"Tag more" in job `publish` tags');
+      }
+    });
   });
 
   it("fails a push value it cannot read as pushed or held", () => {
@@ -967,6 +1028,46 @@ describe("the publish sequence", () => {
       for (const violation of violations) {
         expect(violation).toContain('"Tag the signed images"');
       }
+    });
+
+    const UNSIGNED =
+      "ghcr.io/georgetown-mdi/alcove@${{ needs.build.outputs.default_amd64 }}";
+    const plantedStep = [
+      "      - name: Tag one build",
+      "        run: |",
+      "          docker buildx imagetools create \\",
+      `            --tag ghcr.io/georgetown-mdi/alcove:1.2.3 ${UNSIGNED}`,
+      "",
+    ].join("\n");
+
+    it("fails an unsigned build tagged in the publish job", () => {
+      const [tag] = TAG_STEP.exec(releaseWorkflowSource);
+      for (const [name, planted] of [
+        ["Tag one build", `${tag.trimEnd()}\n\n${plantedStep}`],
+        [
+          "Tag the signed images",
+          `${tag.trimEnd()}\n          tag_image ${UNSIGNED} "\${DEFAULT_TAGS}"\n`,
+        ],
+      ]) {
+        const violations = violationsOf(
+          releaseWorkflowSource.replace(tag, () => planted),
+        );
+        expect(violations).toHaveLength(1);
+        expect(violations[0]).toContain(`"${name}" in job \`publish\``);
+        expect(violations[0]).toContain("needs.build.outputs.default_amd64");
+      }
+    });
+
+    it("fails an unsigned build tagged in the scan job", () => {
+      const violations = violationsOf(
+        releaseWorkflowSource.replace(
+          /^ {6}- name: Record the scan in the run summary\n/m,
+          (step) => `${plantedStep}\n${step}`,
+        ),
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain('"Tag one build" in job `scan`');
+      expect(violations[0]).toContain("needs.build.outputs.default_amd64");
     });
 
     it("fails a build leg that pushes under a tag", () => {

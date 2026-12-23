@@ -19,11 +19,15 @@
 //      quantifier other than `?` on a group.
 //   4. No image is under a tag before it is signed. A build that pushes does
 //      so by digest and under no tag, and so does the `imagetools create` step
-//      with an `id` that merges builds into an index. Every step digest that a
-//      tagging step (an `imagetools create` step with no `id`) names, or that
-//      the job hands on as an output, is pushed in that job and has its own
-//      cosign sign, cosign verify and attest steps there, in that order for
-//      the first two, ahead of the job's first tagging step.
+//      with an `id` that merges builds into an index. A tagging step (an
+//      `imagetools create` step with no `id`) names every image as
+//      `<repository>@${{ steps.<id>.outputs.<name>digest }}`, directly or as the
+//      first argument of the shell function that tags it, and any other source
+//      fails. Each of those digests, and each the job hands on as an output, is
+//      pushed in that job and has its own cosign sign, cosign verify and attest
+//      steps there, in that order for the first two, ahead of the job's first
+//      tagging step. A job that pushes no image and signs one tags a copy, held
+//      by rule 5 instead.
 //   5. Each of those verify steps passes both `--certificate-` arguments, with
 //      the published values, in its own run text, and so does every verify
 //      step in a job that pushes no image (the Docker Hub copy's). A cosign
@@ -101,6 +105,16 @@ const TAG_FLAG = /(?:^|[\s("'])(?:--tag|-t)(?:\s+|=)("[^"]*"|'[^']*'|[^\s)]+)/g;
 // images' digests names them.
 const DIGEST_REFERENCE =
   /steps\.([A-Za-z_][\w-]*\.outputs\.(?:[\w-]*[_-])?digest)(?![\w-])/g;
+
+// An image a tagging step names by a step digest, as one shell word.
+const STEP_DIGEST_IMAGE =
+  /^(["']?)[^\s"'$@]+@\$\{\{\s*steps\.([A-Za-z_][\w-]*\.outputs\.(?:[\w-]*[_-])?digest)\s*\}\}\1$/;
+
+const SHELL_WORD = /(?:\$\{\{.*?\}\}|"[^"]*"|'[^']*'|[^\s"'])+|["']/g;
+
+// A `--tag` value the shell passes as one argument, so no image can follow it
+// out of the same expansion.
+const ONE_ARGUMENT = `(?:[^\\s"'$()]+|"(?:(?!\\[@\\]|\\$@|\\$\\{@)[^"])*")`;
 
 // Single-quoted because the pattern contains backslashes and `$`, which a shell
 // would otherwise eat; the workflow and the document both write it that way.
@@ -397,11 +411,73 @@ const digestReferences = (text) => [
 
 const producerOf = (reference) => reference.split(".")[0];
 
+const wordsAfter = (script, index) =>
+  script.slice(index).split("\n", 1)[0].match(SHELL_WORD) ?? [];
+
+/** Whether a word expands an array the script only ever adds `--tag` pairs to. */
+function expandsTagsAlone(script, word) {
+  const array = /^"\$\{(\w+)\[@\]\}"$/.exec(word)?.[1];
+  if (array === undefined) return false;
+  const others = script
+    .replaceAll(word, "")
+    .replace(
+      new RegExp(`\\b${array}(?:=\\(\\)|\\+=\\(--tag ${ONE_ARGUMENT}\\))`, "g"),
+      "",
+    );
+  return !new RegExp(`\\b${array}\\b`).test(others);
+}
+
+/**
+ * The first argument of every call to the shell function around `index`, which
+ * is what `$1` is there, or undefined when `$1` cannot be read that way.
+ */
+function firstArguments(script, index) {
+  const opening = [
+    ...script.slice(0, index).matchAll(/^[ \t]*([\w-]+)\(\) \{$/gm),
+  ].at(-1);
+  if (opening === undefined) return undefined;
+  const body = script.slice(opening.index, index);
+  if (/^[ \t]*\}|\b(?:shift|set)\b/m.test(body)) return undefined;
+  const calls = new RegExp(`(?<![\\w-])${opening[1]}(?![\\w-]|\\(\\))`, "g");
+  return [...script.matchAll(calls)].map(
+    (call) => wordsAfter(script, call.index + call[0].length)[0] ?? "",
+  );
+}
+
+/**
+ * The images every `imagetools create` of a tagging step reads: `ids`, the step
+ * digests they are named by, and `unread`, each source named any other way.
+ */
+function taggedImages(script) {
+  const sources = [];
+  for (const create of script.matchAll(new RegExp(IMAGETOOLS_CREATE, "g"))) {
+    const words = wordsAfter(script, create.index + create[0].length);
+    for (let at = 0; at < words.length; at += 1) {
+      const word = words[at];
+      if (
+        word === "--tag" &&
+        new RegExp(`^${ONE_ARGUMENT}$`).test(words[at + 1] ?? "")
+      ) {
+        at += 1;
+      } else if (/^"\$(?:1|\{1\})"$/.test(word)) {
+        sources.push(...(firstArguments(script, create.index) ?? [word]));
+      } else if (!expandsTagsAlone(script, word)) {
+        sources.push(word);
+      }
+    }
+  }
+  const digestOf = (source) => STEP_DIGEST_IMAGE.exec(source)?.[2];
+  return {
+    ids: [...new Set(sources.map(digestOf))].filter((id) => id !== undefined),
+    unread: sources.filter((source) => digestOf(source) === undefined),
+  };
+}
+
 /**
  * A step's part in the publish sequence, the step digests it names, each as
  * `<step id>.outputs.<name>`, and -- for a verify step -- the certificate
  * arguments its own command holds. A build and an index step have the `id`
- * their digests are named by.
+ * their digests are named by; a tagging step has the images it names otherwise.
  */
 export function classifyStep(step) {
   const uses = typeof step?.uses === "string" ? step.uses : "";
@@ -417,9 +493,10 @@ export function classifyStep(step) {
       tags: step?.with?.tags,
     };
   }
-  if (IMAGETOOLS_CREATE.test(run)) {
+  const script = run.replace(/\\\n/g, " ");
+  if (IMAGETOOLS_CREATE.test(script)) {
     return id === undefined
-      ? { role: "tag", ids: digestReferences(run) }
+      ? { role: "tag", ...taggedImages(script) }
       : {
           role: "index",
           ids: [],
@@ -630,15 +707,17 @@ export function publishSequenceViolations(source, file, published = {}) {
         .map(({ id, index }) => [id, index]),
     );
 
-    // A job that pushes nothing tags a copy of an image another job signed,
-    // as the Docker Hub copy does.
-    const tagSteps = jobPushes
-      ? classified.filter((step) => step.role === "tag")
-      : [];
+    // A job that pushes nothing and signs an image tags a copy of one another
+    // job signed, as the Docker Hub copy does.
+    const tagsCopies =
+      !jobPushes && classified.some((step) => step.role === "sign");
+    const tagSteps = tagsCopies
+      ? []
+      : classified.filter((step) => step.role === "tag");
     for (const step of tagSteps) {
-      if (step.ids.length > 0) continue;
+      if (step.ids.length > 0 && step.unread.length === 0) continue;
       violations.push(
-        `${file}: ${where(step)} tags an image but names no step digest at all, so whether that image is signed cannot be read from this file.`,
+        `${file}: ${where(step)} tags ${step.unread.length === 0 ? "no image this check can read" : `${list(step.unread)}, which names no digest a step of this job reports`}, so whether that image is signed cannot be read from this file. Name each image as \`<repository>@\${{ steps.<id>.outputs.<name>digest }}\`, by a digest this job has signed, verified and attested.`,
       );
     }
     const handedOn = jobPushes
