@@ -113,6 +113,9 @@
     "build": "contents: read",
     "release": "contents: write"
   },
+  "psi_reader_fuzz.yaml": {
+    "fuzz": "contents: read"
+  },
   "psi_revendor.yaml": {
     "check": "contents: read",
     "prepare": "contents: read",
