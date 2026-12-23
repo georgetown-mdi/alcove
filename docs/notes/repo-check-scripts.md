@@ -1171,7 +1171,9 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
 - A changed `x.mjs` selects `x.test.mjs` and the tests naming `x.mjs`, then does the same for each script importing it, one level, found by its relative import.
   Hook tests spawn their hook rather than import it, so the import graph never reaches them.
 - A changed file that is not a module selects the tests naming its file name.
-  A name several files share, such as `README.md`, counts only in a test naming its directory too or holding a relative path that resolves to it.
+  In this rule and the one above, a test names a file when its own text does, or the text of a module it imports by a relative path that itself imports `vitest`, such as `scripts/lib/relayFixture.mjs`.
+  Such a module is test support; a module the shipped scripts import does not import `vitest`, so a name there selects nothing.
+  A name several files share, such as `README.md`, counts only in a file naming its directory too or holding a relative path that resolves to it.
 - A change to a workspace's vitest config, a file that config names by path (a setup file, `distFreshness.mjs`), or its `package.json` runs that whole project.
   A change to the root `package.json` runs the script projects whole, since about twenty script tests read it.
   A change to the lockfile rebuilds every built package, since a bundle inlines third-party packages, and runs every project whole.

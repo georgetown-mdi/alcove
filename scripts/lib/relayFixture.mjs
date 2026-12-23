@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -207,6 +208,17 @@ export const fixtureHost = () => {
       runWith({}, "register-exchange.sh", args, input),
     revoke: (id) => runWith({}, "revoke-exchange.sh", [id]),
     sweep: () => runWith({}, "sweep-exchanges.sh", []),
+    // The sweep with Python's clock held at `seconds` since the epoch, so a
+    // test reaches a lapse without waiting for it.
+    sweepAt: (seconds) => {
+      const clock = join(root, "clock");
+      mkdirSync(clock, { recursive: true });
+      writeFileSync(
+        join(clock, "sitecustomize.py"),
+        `import time\ntime.time = lambda: ${seconds}\n`,
+      );
+      return runWith({ PYTHONPATH: clock }, "sweep-exchanges.sh", []);
+    },
     // Every run of the import is held to printing no key, on any path.
     importLegacy: (mapFile) => {
       const result = runWith(

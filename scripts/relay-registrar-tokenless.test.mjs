@@ -207,9 +207,7 @@ describe.skipIf(runningAsRoot)(
 
     it("keeps the fixed lapse through a renewal and a rotation under a proof, and the sweep revokes the row once it passes", async () => {
       const host = fixtureHost();
-      const { port } = await startOpenRegistrar(host, {
-        TOKENLESS_LIFETIME_SECONDS: 3,
-      });
+      const { port } = await startOpenRegistrar(host);
       const enrolled = await enrollWithoutToken(port, "exchange-1", KEY_A);
       expect(enrolled.status, enrolled.text).toBe(200);
       const { lapsesAt } = JSON.parse(enrolled.text);
@@ -230,16 +228,11 @@ describe.skipIf(runningAsRoot)(
         lapsesAt,
       });
       expect(host.mapping()).toMatchObject([{ id: "exchange-1", key: KEY_B }]);
-      const kept = host.sweep();
+      const lapse = Date.parse(lapsesAt) / 1000;
+      const kept = host.sweepAt(lapse - 1);
       expect(kept.status, kept.stderr).toBe(0);
       expect(host.mapping()).toHaveLength(1);
-      await new Promise((resolveWait) =>
-        setTimeout(
-          resolveWait,
-          Math.max(0, Date.parse(lapsesAt) - Date.now()) + 1100,
-        ),
-      );
-      const swept = host.sweep();
+      const swept = host.sweepAt(lapse);
       expect(swept.status, swept.stderr).toBe(0);
       expect(swept.stdout).toContain("revoked exchange exchange-1");
       expect(host.mapping()).toEqual([]);
