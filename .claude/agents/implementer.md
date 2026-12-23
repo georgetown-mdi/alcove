@@ -106,5 +106,7 @@ caller, and treat a later message from the caller as new input.
   inherits this session's model.
 - Put open questions in your final report instead of guessing or stalling; the
   caller owns the decision loop.
+- The final report lists the exclusions the governing spec states near the
+  change, one line each with its path.
 - End with a review-tier recommendation sized from the actual diff, not from the
   task description.
