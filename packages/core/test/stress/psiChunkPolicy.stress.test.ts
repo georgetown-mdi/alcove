@@ -41,21 +41,25 @@ describe.each([
   ["wasm", wasm],
   ["native addon", native],
 ])("the %s backend at the shipped chunk sizes", (_name, library) => {
-  test("a chunked round reproduces the single call byte for byte", async (ctx) => {
-    if (!library) {
-      ctx.skip();
-      return;
-    }
-    const processed = await expectChunkedRoundMatchesSingleCall({
-      library,
-      serverValues,
-      clientValues,
-    });
-    expect(processed).toStrictEqual({
-      createServerSetup: expectedCounts,
-      createClientRequest: expectedCounts,
-      processClientRequest: expectedCounts,
-      computeAssociationTable: expectedCounts,
-    });
-  }, TIMEOUT_MS);
+  test(
+    "a chunked round reproduces the single call byte for byte",
+    async (ctx) => {
+      if (!library) {
+        ctx.skip();
+        return;
+      }
+      const processed = await expectChunkedRoundMatchesSingleCall({
+        library,
+        serverValues,
+        clientValues,
+      });
+      expect(processed).toStrictEqual({
+        createServerSetup: expectedCounts,
+        createClientRequest: expectedCounts,
+        processClientRequest: expectedCounts,
+        computeAssociationTable: expectedCounts,
+      });
+    },
+    TIMEOUT_MS,
+  );
 });
