@@ -775,11 +775,9 @@ those two rows are not the highest-of-three peaks in the first table:
 The round at 7,700,000 with both parties on one macOS host
 ([PROTOCOL.md](PROTOCOL.md#the-receive-ceiling)) peaked at 12,180,897,792
 bytes (sender) and 13,268,779,008 (receiver), under both figures and not
-among the fitted points. The file-sync party's figure
-(`cliPartyNeedBytes`, `apps/cli/test/stress/completionRun.ts`: the CLI's round
-budget plus 754 bytes a record), at the budget of the P-256 suite these peaks
-were measured on, `271,000,000 + 1,176 * n` bytes, is 8% to 24% under every fitted receiver
-peak, and from 4.6% over to 3.3% under the fitted sender peaks.
+among the fitted points. A file-sync party's figure on the P-256 suite these
+peaks were measured on, the CLI's round budget of `271,000,000 + 1,176 * n`
+bytes plus 754 bytes a record, is 8% to 24% under every fitted receiver peak, and from 4.6% over to 3.3% under the fitted sender peaks.
 
 The role is decided at the terms exchange, after the gate: with equal record
 counts the inviter resolves as the PSI sender. Each run checks the role each
@@ -787,13 +785,12 @@ party logs against the one it was weighed at.
 
 **The CLI's own check.** The pre-contact check and the partner's-round check
 ([FILE_SYNC_MEMORY.md, Memory a PSI round needs](FILE_SYNC_MEMORY.md#memory-a-psi-round-needs))
-weigh the PSI round alone, `358,000,000 + 307 * n` bytes. The P-256 suite's
-round was 50% to 73% of every fitted WebRTC peak; no peak has been fitted on
-the P-384 suite. The check is a lower bound by its own statement, and
-it leaves out the main thread on every channel, so a WebRTC party it admits
-can still run out of memory on a host with less than the figures above. It
-stays a round-only figure: it also sizes the PSI worker's heap ceiling, and a
-file-sync party's main thread is outside it too.
+weigh the PSI round, `358,000,000 + 307 * n` bytes, and this party's input,
+1,060 bytes a record, a figure measured on a file-sync run
+([FILE_SYNC_MEMORY.md, The input beside the round](FILE_SYNC_MEMORY.md#the-input-beside-the-round)).
+No WebRTC peak has been fitted on the P-384 suite. The channel's own buffers,
+above, are outside the check, so a WebRTC party it admits can still run out of
+memory. The round's figure alone sizes the PSI worker's heap ceiling.
 
 ### A connection that ends during a round
 

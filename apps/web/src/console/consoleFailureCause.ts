@@ -25,6 +25,7 @@ import {
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
 } from "@alcove/core";
+import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
@@ -172,9 +173,22 @@ const consoleMemoryShortfall = (
   const moreMemory =
     "Run the console on a host with more memory, or with a larger docker " +
     "run --memory";
+  const largerHeap = (heapMiB: number): string =>
+    "Restart the console with a larger heap limit, by adding --env " +
+    `NODE_OPTIONS=--max-old-space-size=${heapMiB} ` +
+    "to your docker run command, then try again";
   switch (cause.check) {
     case "own-round":
-    case "partner-round":
+    case "partner-round": {
+      const raiseLimit =
+        cause.limitedBy === "heap"
+          ? largerHeap(roundHeapSuggestionMiB(cause))
+          : moreMemory;
+      return {
+        title: MEMORY_SHORTFALL_TITLE,
+        remedy: `${raiseLimit}, or ${memoryShortfallSplitStep(cause)}.`,
+      };
+    }
     case "single-pass-partner":
       return {
         title: MEMORY_SHORTFALL_TITLE,
@@ -183,10 +197,7 @@ const consoleMemoryShortfall = (
     case "own-values-heap":
       return {
         title: MEMORY_SHORTFALL_TITLE,
-        remedy:
-          "Restart the console with a larger heap limit, by adding --env " +
-          `NODE_OPTIONS=--max-old-space-size=${cause.suggestedHeapMiB} ` +
-          "to your docker run command, then try again.",
+        remedy: `${largerHeap(cause.suggestedHeapMiB)}.`,
       };
     case "partner-message":
       return { title: MEMORY_SHORTFALL_TITLE, remedy: `${moreMemory}.` };

@@ -520,6 +520,39 @@ describe("a console run that failed on a catalog cause", () => {
       );
   });
 
+  test("a round short of heap is told to raise the heap limit to its need", () => {
+    const short = {
+      kind: "memory-shortfall",
+      check: "own-round",
+      records: 70_000_000,
+      needBytes: 21_848_000_000,
+      availableBytes: 20_001_587_200,
+      limitedBy: "heap",
+    } as const satisfies FailureCause;
+    expect(consoleFailureForCause(short)?.message).toBe(
+      `${failureCauseSentence(short)} Restart the console with a larger heap ` +
+        "limit, by adding --env NODE_OPTIONS=--max-old-space-size=50736 to " +
+        "your docker run command, then try again, or split the input into " +
+        "smaller files and run one exchange for each.",
+    );
+  });
+
+  test("the heap figure also covers reading this party's records, as the CLI's does", () => {
+    // 30,000,000 records on a 64 GB host; apps/cli's failureRemedy test states
+    // the same figure for the same cause.
+    const short = {
+      kind: "memory-shortfall",
+      check: "own-round",
+      records: 30_000_000,
+      needBytes: 9_568_000_000,
+      availableBytes: 5_509_218_304,
+      limitedBy: "heap",
+    } as const satisfies FailureCause;
+    expect(consoleFailureForCause(short)?.message).toContain(
+      "NODE_OPTIONS=--max-old-space-size=21744 ",
+    );
+  });
+
   test("the heap remedy names the heap figure the cause states, with none of its own", () => {
     const remedy = (cause: FailureCause) =>
       consoleFailureForCause(cause)?.message;

@@ -791,11 +791,12 @@ async function runExchangeStage(params: {
             "cross-party host-key reconciliation was skipped for it",
         ),
       // The partner's round, weighed against this process's memory once the
-      // terms say how large it can be, as the pre-contact check weighs this
-      // party's own input.
+      // terms say how large it can be, beside this party's input, as the
+      // pre-contact check weighs its own round.
       checkPartnerRoundCapacity: (partnerRoundValues) => {
         checkPartnerRoundMemory({
           partnerRoundValues,
+          inputRecords: prepared.rowCount,
           allowShortfall: allowMemoryShortfall,
           readings: readMemory(psiEngineRunsInWorker()),
           onShortfallWarning: warnMemoryShortfall,
@@ -2122,8 +2123,9 @@ export interface RunProtocolOptions {
    */
   undeclaredColumnsWarned?: boolean;
   /**
-   * `--allow-memory-shortfall`: warn rather than refuse a run whose PSI round
-   * needs more memory than the process has ({@link checkRunMemoryBudget}).
+   * `--allow-memory-shortfall`: warn rather than refuse a run whose matching
+   * and input need more memory than the process has
+   * ({@link checkRunMemoryBudget}).
    */
   allowMemoryShortfall?: boolean;
   /**

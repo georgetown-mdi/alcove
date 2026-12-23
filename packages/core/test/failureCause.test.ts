@@ -451,6 +451,24 @@ const SAMPLES: {
     },
     {
       kind: "memory-shortfall",
+      check: "own-round",
+      records: 1_000_000,
+      needBytes: 1_465_000_000,
+      inputBytes: 800_000_000,
+      availableBytes: 1_000_000_000,
+      limitedBy: "host",
+    },
+    {
+      kind: "memory-shortfall",
+      check: "partner-round",
+      partnerValues: 1_000_000,
+      needBytes: 1_465_000_000,
+      inputBytes: 800_000_000,
+      availableBytes: 1_000_000_000,
+      limitedBy: "container",
+    },
+    {
+      kind: "memory-shortfall",
       check: "single-pass-partner",
       partnerRecords: 150_000,
       task: "masking-own-values",
@@ -863,8 +881,10 @@ describe("the failure-cause catalog", () => {
     expect(
       SAMPLES["memory-shortfall"].map((cause) => failureCauseSentence(cause)),
     ).toEqual([
-      "This run needs about 1.45 GB of memory for a PSI round over its 1,000,000 records, and this process has 1.00 GB (its container's memory limit), so nothing was sent.",
-      "Your partner's set for one linkage key can hold up to 1,000,000 values, a PSI round over that many needs about 1.45 GB of memory, and this process has 1.00 GB (the PSI engine's heap limit), so the exchange stopped before any linkage key was sent and told your partner.",
+      "This run needs about 1.45 GB of memory to match its 1,000,000 records, and this process has 1.00 GB (its container's memory limit), so nothing was sent.",
+      "Your partner's set for one linkage key can hold up to 1,000,000 values, matching that many needs about 1.45 GB of memory, and this process has 1.00 GB (the PSI engine's heap limit), so the exchange stopped before any linkage key was sent and told your partner.",
+      "This run needs about 0.67 GB of memory to match its 1,000,000 records, plus 0.80 GB to hold them as its input, 1.47 GB in all, and this process has 1.00 GB (this host's memory), so nothing was sent.",
+      "Your partner's set for one linkage key can hold up to 1,000,000 values, matching that many needs about 0.67 GB of memory, plus 0.80 GB to hold your own input, 1.47 GB in all, and this process has 1.00 GB (its container's memory limit), so the exchange stopped before any linkage key was sent and told your partner.",
       "Your partner declared 150,000 records, and masking your own values to answer your partner's request could take up to 2.65 GB of memory, but this machine has 2.00 GB available now, so the exchange stopped before any value was masked and told your partner.",
       "Your partner declared 150,000 records, and reading what they send could take up to 2.40 GB of memory, but this machine has 2.00 GB available now, so the exchange stopped before any value was masked and told your partner.",
       "Your partner declared 150,000 records, and reading and masking what they send could take up to 2.40 GB of memory, plus 0.30 GB for your own masked values, 2.70 GB in all, but this machine has 2.00 GB available now, so the exchange stopped before any value was masked and told your partner.",
@@ -888,6 +908,8 @@ describe("the failure-cause catalog", () => {
     const either =
       "split your input, or ask your partner to split theirs, into smaller files and run one exchange for each";
     expect(steps).toEqual([
+      own,
+      partner,
       own,
       partner,
       "split your input into smaller files and run one exchange for each",
@@ -1879,6 +1901,30 @@ describe("failureCauseFromUntrusted", () => {
         needBytes: 1_447_000_000,
         availableBytes: 1_000_000_000,
         limitedBy: "heap",
+      },
+    ],
+    [
+      "a memory shortfall whose input is over its whole need",
+      {
+        kind: "memory-shortfall",
+        check: "own-round",
+        records: 1_000_000,
+        needBytes: 1_447_000_000,
+        inputBytes: 1_447_000_001,
+        availableBytes: 1_000_000_000,
+        limitedBy: "host",
+      },
+    ],
+    [
+      "a memory shortfall whose input is not a whole number",
+      {
+        kind: "memory-shortfall",
+        check: "partner-round",
+        partnerValues: 1_000_000,
+        needBytes: 1_447_000_000,
+        inputBytes: "800000000",
+        availableBytes: 1_000_000_000,
+        limitedBy: "host",
       },
     ],
     [

@@ -1472,6 +1472,27 @@ test("handler: the memory check is decided before the first-round count", async 
       }),
     ]);
     expect(lines.at(-1)?.type).toBe("error");
+
+    // An input file over the memory the run has is refused before it is read,
+    // ahead of the check on the records read.
+    memory.mockClear();
+    const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
+    try {
+      const { value: refused, lines: refusal } = await captureFd3(() =>
+        handler({ ...args, "event-stream": true } as Arguments).then(
+          () => undefined,
+          (err: unknown) => err,
+        ),
+      );
+      expect(refused).toMatchObject({ message: "exit:64" });
+      expect(refusal.at(-1)).toMatchObject({
+        type: "error",
+        cause: { kind: "memory-shortfall", check: "own-round", records: 1 },
+      });
+    } finally {
+      limit.mockRestore();
+    }
+    expect(memory).not.toHaveBeenCalled();
   } finally {
     exitSpy.mockRestore();
     fs.rmSync(dir, { recursive: true, force: true });

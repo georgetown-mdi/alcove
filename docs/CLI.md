@@ -1804,15 +1804,15 @@ Follow [Compromise response](SECURITY_DESIGN.md#compromise-response).
 
 ## Memory for a large exchange
 
-Every exchange-running command (the quick exchange, `alcove exchange`, the online `alcove invite`, and an `alcove accept` that runs the exchange) logs one line before it contacts the server or your partner, stating the heap limits the matching and the input reading run under, the memory a matching round over your input needs, and the memory the run has. It is at `debug` when the run has enough and at `info` when it does not:
+Every exchange-running command (the quick exchange, `alcove exchange`, the online `alcove invite`, and an `alcove accept` that runs the exchange) logs one line before it contacts the server or your partner, stating the heap limits the matching and the input reading run under, the memory matching your input and holding it need, and the memory of the machine and the container. It is at `debug` when the run has enough and at `info` when it does not:
 
 ```text
-memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; a round over this run's 1,000,000 records needs about 0.67 GB, and this process has 5.51 GB (host memory 25.42 GB, no container memory limit)
+memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; matching this run's 1,000,000 records needs about 0.67 GB and holding them as its input about 1.06 GB, with host memory 25.42 GB and no container memory limit
 ```
 
-What the run has is the least of the matching's heap limit, the machine's memory, and the container's memory limit. The need includes a fixed 358 MB, so a container memory limit below about 359 MB refuses every run without `--allow-memory-shortfall`. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
+The run needs the two together: about 1.7 GB for an input of 1,000,000 records, and about 14 GB for 10,000,000. What it has is the lesser of the machine's memory and the container's memory limit, and a container memory limit under about 0.36 GB refuses every run without `--allow-memory-shortfall`. The matching alone is also held to the PSI engine's heap limit; where that limit is what is short, the refusal names the `NODE_OPTIONS` setting to use. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
 
-**When the need is over what the run has**, the run exits 64 before any network contact, naming both figures. To go ahead:
+**When the need is over what the run has**, the run exits 64 before any network contact, naming both. An input file is checked before its records are read into memory; input from stdin is checked once it has been read. To go ahead:
 
 - **Give the run more memory.** In a container, raise `docker run --memory` or remove it ([Giving a run more memory](DEPLOYMENT.md#giving-a-run-more-memory)).
 - **Split the input** and run one exchange per file.
@@ -1826,7 +1826,7 @@ What the run has is the least of the matching's heap limit, the machine's memory
 NODE_OPTIONS=--max-old-space-size=19075 alcove exchange input.csv ./results
 ```
 
-- **An input too large for the main thread's heap is refused** before it is read (exit 64), stating the record count and size, the heap needed, the limit, and the `NODE_OPTIONS` line to set. The check counts the file's lines; input from stdin is not checked and runs out of heap (exit 134) instead.
+- **An input too large for the main thread's heap is refused** before it is read (exit 64), stating the record count and size, the heap needed, the limit, and the `NODE_OPTIONS` line to set. Input from stdin is not checked and runs out of heap (exit 134) instead.
 - **A single-pass exchange checks the heap again** once it has gathered your distinct values, before it masks any, and stops (exit 64) with the `NODE_OPTIONS` line to set when the heap is too small. Your partner is told. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#the-main-threads-heap-from-the-values).
 - **A heap option you give is kept**, and the memory line states it.
 - **The figure assumes four columns a record**; an input with more or longer columns can run out of heap below the count the check admits.
@@ -1865,7 +1865,7 @@ Under `psi-c`, a line's figure is the values the round masks, not the matches.
 
 ### Machine-readable event stream
 
-`--event-stream` emits newline-delimited JSON on **file descriptor 3**, one event per line, for a supervising process that needs structured progress and outcome rather than log lines. It is available on every exchange-running command -- the quick exchange, `alcove exchange`, the online `alcove invite`/`accept`, and an [acceptance that runs the exchange itself](#accepting-and-running-a-webrtc-exchange) -- and is off by default. An `accept` that runs no exchange, on either form, writes nothing to fd 3 ([When an acceptance runs the exchange](#when-an-acceptance-runs-the-exchange)).
+`--event-stream` emits newline-delimited JSON on **file descriptor 3**, one event per line, for a supervising process that needs structured progress and outcome rather than log lines. It is available on every exchange-running command -- the quick exchange, `alcove exchange`, the online `alcove invite`/`accept`, and an [acceptance that runs the exchange itself](#accepting-and-running-a-webrtc-exchange) -- and is off by default. An `accept` that runs no exchange, on either form, writes nothing to fd 3 ([When an acceptance runs the exchange](#when-an-acceptance-runs-the-exchange)); one that would run it and finds, before reading the input file, that the run needs more memory than it has writes the `error` event. A refusal for the main thread's heap limit alone writes nothing.
 
 The events: a stage list up front; a stage event at each protocol step and a stage-end event with its duration; on a WebRTC run, a partner-progress event with the partner's progress through its current crypto operation while this party waits for it; a `warning` event per non-fatal warning, with a machine-readable `source` ([values](spec/CLI_EVENTS.md#warning-sources)); a metrics event (records processed, transport retries, reconnections); and exactly one terminal event, the last line:
 

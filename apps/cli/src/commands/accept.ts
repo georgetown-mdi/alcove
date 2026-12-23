@@ -8,6 +8,7 @@ import {
   CONNECTION_BLOCK_NOTICE,
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   disclosedColumnNames,
+  failureCauseOf,
   getLogger,
   InternalConsistencyError,
   parseExchangeSpec,
@@ -1771,6 +1772,7 @@ export async function validateAccept(params: {
     const rows = await loadInputRows(input, {
       allowStdin: consentToTerms,
       csvDelimiter,
+      runsExchange: run && !partnerSigns,
       allowMemoryShortfall: options.allowMemoryShortfall,
     });
     const dataSpec = acceptedDataSpec({
@@ -1991,6 +1993,11 @@ export async function validateAccept(params: {
       ? await loadInputRows(resolved.input, {
           allowStdin: consentToTerms,
           csvDelimiter,
+          runsExchange:
+            run &&
+            !partnerSigns &&
+            endpointRoleConnection.channel === "webrtc" &&
+            (!reuseExistingConfig || mayRunKept),
           allowMemoryShortfall: options.allowMemoryShortfall,
         })
       : undefined;
@@ -3236,7 +3243,9 @@ export async function handler(argv: Arguments): Promise<void> {
       // No event stream opens here: whether this acceptance runs an exchange
       // is known only once the invitation decodes, the input is read, and the
       // operator consents, so the stream opens at that decision below and an
-      // acceptance that stops writes nothing to fd 3.
+      // acceptance that stops writes nothing to fd 3. The exception is the
+      // pre-contact memory check's refusal, raised only for an acceptance
+      // that would run.
       const url = resolved.mode === "online" ? resolved.url : undefined;
       assertBootstrapUrlPasswordStorable(argv, url);
       warnIfCommandLineHoldsLiteralCredential(
@@ -3310,6 +3319,11 @@ export async function handler(argv: Arguments): Promise<void> {
               askIdentity: () => askIdentityAtPrompt(ACCEPT_IDENTITY_QUESTION),
             }
           : {}),
+      }).catch((error: unknown) => {
+        // The exit boundary writes the terminal event to the opened stream.
+        if (failureCauseOf(error)?.kind === "memory-shortfall")
+          openEventStream(options.eventStream);
+        throw error;
       });
       // The acceptor's own outbound-send set: the columns this party will disclose
       // to the partner for matched records, derived from its own resolved metadata

@@ -1,12 +1,31 @@
 import fs from "node:fs";
 import { getHeapStatistics } from "node:v8";
 
-import { formatCount, getLogger, UsageError } from "@alcove/core";
+import {
+  MAIN_THREAD_HEAP_BYTES_PER_RECORD,
+  suggestedHeapMiB,
+} from "@alcove/cli-contract";
+import {
+  formatCount,
+  getLogger,
+  memoryShortfallFinding,
+  streamCSVRows,
+  UsageError,
+} from "@alcove/core";
 
-import { IMAGE_HEAP_LIMIT_MIB } from "./psiMemoryBudget";
+import {
+  assessPsiMemory,
+  ownRoundShortfallCause,
+  ownRoundShortfallRefusal,
+  psiMemoryStatement,
+  readMemory,
+  type MemoryReadings,
+  type PsiMemoryAssessment,
+} from "./psiMemoryBudget";
+import { psiEngineRunsInWorker } from "./psiWorkerHost";
+import { openInputSource } from "./util/dataIo";
 
-/** Main-thread heap an input record takes, in bytes, through the first-round count. */
-export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 760;
+export { MAIN_THREAD_HEAP_BYTES_PER_RECORD };
 
 /** The smallest a CSV record can be on disk: one character and a line terminator. */
 const SMALLEST_RECORD_BYTES = 2;
@@ -20,14 +39,14 @@ export function mainThreadHeapNeedBytes(records: number): number {
 }
 
 /**
- * The records in the CSV file at `path`: its line count less the header,
- * counted without parsing. The parser takes one line ending from the start of
- * the file -- LF, CRLF, or CR -- and reads the others as text, so the line
- * count is the larger of the lines ended by an LF or a lone CR and the lines
- * ended by a CR. A quoted field holding a line break adds a line, so the count
- * is never below the parser's.
+ * The most records the CSV file at `path` can hold: its line count less the
+ * header, counted without parsing. The parser takes one line ending from the
+ * start of the file -- LF, CRLF, or CR -- and reads the others as text, so the
+ * line count is the larger of the lines ended by an LF or a lone CR and the
+ * lines ended by a CR. A line break in a quoted field and a blank line each add
+ * a line, so the count can be over the parser's and is never below it.
  */
-export async function countCsvRecords(path: string): Promise<number> {
+export async function maxCsvRecords(path: string): Promise<number> {
   let lfs = 0;
   let crs = 0;
   let loneCrs = 0;
@@ -60,11 +79,57 @@ export async function countCsvRecords(path: string): Promise<number> {
 }
 
 /**
- * The `--max-old-space-size` value, in MiB, to tell the operator: the one the
- * container images set, or more when the input needs more.
+ * The records the CLI's read yields from the CSV file at `path`, counted by the
+ * same parser one chunk at a time, so no row is kept; a quoted field that never
+ * closes is held as text to the end of the file. Rejects with the error the
+ * read itself raises where the file cannot be opened or parsed.
  */
-function suggestedHeapMiB(needBytes: number): number {
-  return Math.max(IMAGE_HEAP_LIMIT_MIB, Math.ceil(needBytes / 2 ** 20));
+export async function countCsvRecords(
+  path: string,
+  csvDelimiter?: string,
+): Promise<number> {
+  let records = 0;
+  await streamCSVRows(
+    openInputSource(path),
+    (rows) => {
+      records += rows.length;
+    },
+    undefined,
+    csvDelimiter,
+  );
+  return records;
+}
+
+/** The two counts the checks take of an input file, the quick one first. */
+export interface CsvRecordCounts {
+  /** {@link maxCsvRecords}: a file that fits by it is not counted again. */
+  most: (path: string) => Promise<number>;
+  /** {@link countCsvRecords}: the count a refusal is decided on and states. */
+  exact: (path: string) => Promise<number>;
+}
+
+/**
+ * The counts of files read under `csvDelimiter`, a comma when omitted. Each
+ * count of a path is taken once, so checks sharing the result read a file once
+ * for each.
+ */
+export function csvRecordCounts(csvDelimiter?: string): CsvRecordCounts {
+  const once = (
+    count: (path: string) => Promise<number>,
+  ): ((path: string) => Promise<number>) => {
+    const counted = new Map<string, Promise<number>>();
+    return (path) => {
+      const earlier = counted.get(path);
+      if (earlier !== undefined) return earlier;
+      const records = count(path);
+      counted.set(path, records);
+      return records;
+    };
+  };
+  return {
+    most: once(maxCsvRecords),
+    exact: once((path) => countCsvRecords(path, csvDelimiter)),
+  };
 }
 
 function gigabytes(bytes: number): string {
@@ -135,7 +200,9 @@ export function inputHeapShortfallOverrideNotice(
  * at once. `offerOverride: false` is for a command with no override flag.
  * Reads nothing for stdin (`-`), and leaves a path it cannot stat or read to
  * the read that reports it. Files too small to hold more records than the heap
- * admits are not counted.
+ * admits are not counted. The others are refused on `counts.exact`, taken only
+ * when `counts.most` does not fit; a file that count cannot parse is rejected
+ * with the read's own error.
  */
 export async function checkInputFitsMainThreadHeap(
   inputs: string | readonly string[],
@@ -143,10 +210,12 @@ export async function checkInputFitsMainThreadHeap(
     allowShortfall = false,
     offerOverride = true,
     heapLimitBytes = getHeapStatistics().heap_size_limit,
+    counts = csvRecordCounts(),
   }: {
     allowShortfall?: boolean;
     offerOverride?: boolean;
     heapLimitBytes?: number;
+    counts?: CsvRecordCounts;
   } = {},
 ): Promise<void> {
   const files: Array<{ path: string; bytes: number }> = [];
@@ -160,15 +229,19 @@ export async function checkInputFitsMainThreadHeap(
     }
   }
   const fileBytes = files.reduce((total, file) => total + file.bytes, 0);
-  const mostRecords = Math.floor(fileBytes / SMALLEST_RECORD_BYTES);
-  if (mainThreadHeapNeedBytes(mostRecords) <= heapLimitBytes) return;
-  let records = 0;
+  const fits = (records: number): boolean =>
+    mainThreadHeapNeedBytes(records) <= heapLimitBytes;
+  if (fits(Math.floor(fileBytes / SMALLEST_RECORD_BYTES))) return;
+  let mostRecords = 0;
   try {
-    for (const file of files) records += await countCsvRecords(file.path);
+    for (const file of files) mostRecords += await counts.most(file.path);
   } catch {
     return;
   }
-  if (mainThreadHeapNeedBytes(records) <= heapLimitBytes) return;
+  if (fits(mostRecords)) return;
+  let records = 0;
+  for (const file of files) records += await counts.exact(file.path);
+  if (fits(records)) return;
   const shortfall = {
     records,
     fileBytes,
@@ -180,4 +253,56 @@ export async function checkInputFitsMainThreadHeap(
     return;
   }
   throw new UsageError(inputHeapShortfallMessage(shortfall, { offerOverride }));
+}
+
+/**
+ * Refuse, before its rows are held, the CSV input at `path` of a run whose
+ * matching and input together need more memory than the process has, as
+ * `checkPsiMemoryBudget` does, or with `allowShortfall` log it and return.
+ * The counts are taken as {@link checkInputFitsMainThreadHeap} takes them.
+ * Reads nothing for stdin (`-`), and leaves a path it cannot stat or read, and
+ * a pipe, to the same check on the records read. A file too small to hold more
+ * records than fit is not counted.
+ */
+export async function checkInputFitsRunMemory(
+  path: string,
+  {
+    allowShortfall = false,
+    readings = readMemory(psiEngineRunsInWorker()),
+    counts = csvRecordCounts(),
+  }: {
+    allowShortfall?: boolean;
+    readings?: MemoryReadings;
+    counts?: CsvRecordCounts;
+  } = {},
+): Promise<void> {
+  if (path === "-") return;
+  const assess = (records: number): PsiMemoryAssessment =>
+    assessPsiMemory(
+      { roundElements: records, inputRecords: records },
+      readings,
+    );
+  const fits = ({ needBytes, availableBytes }: PsiMemoryAssessment): boolean =>
+    needBytes <= availableBytes;
+  try {
+    const stat = fs.statSync(path);
+    if (!stat.isFile()) return;
+    if (fits(assess(Math.floor(stat.size / SMALLEST_RECORD_BYTES)))) return;
+    if (fits(assess(await counts.most(path)))) return;
+  } catch {
+    return;
+  }
+  const assessment = assess(await counts.exact(path));
+  if (fits(assessment)) return;
+  const log = getLogger("input");
+  if (allowShortfall) {
+    log.info(
+      "running with --allow-memory-shortfall: " +
+        `${memoryShortfallFinding(ownRoundShortfallCause(assessment))}. ` +
+        "The run may run out of memory while it reads the input.",
+    );
+    return;
+  }
+  log.info(psiMemoryStatement(assessment));
+  throw ownRoundShortfallRefusal(assessment);
 }

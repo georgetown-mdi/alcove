@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import { expect, test } from "vitest";
 import {
   authenticateConnection,
@@ -60,7 +64,13 @@ import {
   renderFailureForOperator,
   withCommandsToCopy,
 } from "../../src/util/exit";
-import { IMAGE_HEAP_LIMIT_MIB } from "../../src/psiMemoryBudget";
+import { checkInputFitsMainThreadHeap } from "../../src/inputHeapCheck";
+import {
+  assessPsiMemory,
+  IMAGE_HEAP_LIMIT_MIB,
+  ownRoundShortfallCause,
+  PSI_HEAP_CEILING_MIB,
+} from "../../src/psiMemoryBudget";
 
 const MEMORY_SHORTFALLS = [
   {
@@ -78,6 +88,24 @@ const MEMORY_SHORTFALLS = [
     needBytes: 1_447_000_000,
     availableBytes: 1_000_000_000,
     limitedBy: "container",
+  },
+  {
+    kind: "memory-shortfall",
+    check: "own-round",
+    records: 10_000_000,
+    needBytes: 11_000_000_000,
+    inputBytes: 7_572_000_000,
+    availableBytes: 4_395_630_592,
+    limitedBy: "heap",
+  },
+  {
+    kind: "memory-shortfall",
+    check: "partner-round",
+    partnerValues: 16_000_000,
+    needBytes: 30_000_000_000,
+    inputBytes: 24_730_000_000,
+    availableBytes: 4_395_630_592,
+    limitedBy: "heap",
   },
   {
     kind: "memory-shortfall",
@@ -1495,6 +1523,12 @@ test("a memory shortfall states the step for each check, with whose input to spl
     "Run the exchange on a host with more memory, or with a larger docker " +
       "run --memory, or ask your partner to split their input into smaller " +
       `files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
+    `Set NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
+      "environment and run the exchange again, or split the input into " +
+      `smaller files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
+    "Set NODE_OPTIONS=--max-old-space-size=28611 in the environment and run " +
+      "the exchange again, or ask your partner to split their input into " +
+      `smaller files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
     "Run the exchange on a host with more memory, or split your input into " +
       `smaller files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
     "Run the exchange on a host with more memory, or ask your partner to " +
@@ -1550,4 +1584,47 @@ test("a last message the partner did not confirm asks to check with the partner,
       "Check with your partner that their exchange finished before either " +
         "of you relies on their copy.",
     );
+});
+
+test("the heap figure of a round's refusal is one the main thread's check then accepts", async () => {
+  // 30,000,000 records on a 64 GB host; apps/web's consoleFailureCause test
+  // states the same figure for the same cause.
+  const records = 30_000_000;
+  const cause = ownRoundShortfallCause(
+    assessPsiMemory(
+      { roundElements: records, inputRecords: records },
+      {
+        engineHeapLimitBytes: PSI_HEAP_CEILING_MIB * 2 ** 20,
+        engineInWorker: true,
+        mainThreadHeapLimitBytes: 4_395_630_592,
+        hostBytes: 64e9,
+        containerLimitBytes: undefined,
+      },
+    ),
+  );
+  expect(cause).toMatchObject({ limitedBy: "heap", needBytes: 9_568_000_000 });
+  expect(remedyForCause(cause)).toContain(
+    "NODE_OPTIONS=--max-old-space-size=21744 ",
+  );
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-heap-remedy-"));
+  try {
+    // Sparse, and large enough that the check counts it rather than admitting
+    // it on its size.
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(input, "");
+    fs.truncateSync(input, 100_000_000);
+    const check = (mib: number) =>
+      checkInputFitsMainThreadHeap(input, {
+        heapLimitBytes: mib * 2 ** 20,
+        counts: {
+          most: () => Promise.resolve(records),
+          exact: () => Promise.resolve(records),
+        },
+      });
+    await expect(check(21_744)).resolves.toBeUndefined();
+    await expect(check(IMAGE_HEAP_LIMIT_MIB)).rejects.toThrow("30,000,000");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

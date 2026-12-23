@@ -9,12 +9,13 @@
 # and the CLI's interrupt handling both depend on that.
 set -e
 
-# The heap limit, IMAGE_HEAP_LIMIT_MIB in apps/cli/src/psiMemoryBudget.ts, which
-# a unit test holds equal to this value; it reaches the CLI's main thread and
-# its PSI worker alike, and, for `serve`, each CLI process the console starts,
-# which it passes NODE_OPTIONS to. Set through
-# NODE_OPTIONS, ahead of any the container was started with, because a flag on
-# the command line would override an operator's own --max-old-space-size.
+# The heap limit, IMAGE_HEAP_LIMIT_MIB in
+# packages/cli-contract/src/failureCauses.ts, which a unit test holds equal to
+# this value; it reaches the CLI's main thread and its PSI worker alike, and,
+# for `serve`, each CLI process the console starts, which it passes
+# NODE_OPTIONS to. Set through NODE_OPTIONS, ahead of any the container was
+# started with, because a flag on the command line would override an
+# operator's own --max-old-space-size.
 export NODE_OPTIONS="--max-old-space-size=19075${NODE_OPTIONS:+ $NODE_OPTIONS}"
 
 if [ "$1" = "serve" ]; then

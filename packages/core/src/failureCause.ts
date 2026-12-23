@@ -471,7 +471,9 @@ export const SINGLE_PASS_MEMORY_TASKS = [
  *
  * - `own-round`: a PSI round over this party's `records`, before contact;
  * - `partner-round`: a PSI round over the `partnerValues` the partner's set
- *   for one linkage key can hold, after the terms exchange;
+ *   for one linkage key can hold, after the terms exchange. In both,
+ *   `inputBytes` is the part of `needBytes` that holds this party's input
+ *   beside the round, unset where the round alone is what does not fit;
  * - `single-pass-partner`: the `task` the partner's declared `partnerRecords`
  *   set a single-pass party, taking `taskBytes`, plus `ownMaskingBytes` where
  *   this party's own masked values add to it;
@@ -488,6 +490,7 @@ export type MemoryShortfallFailure =
       readonly check: "own-round";
       readonly records: number;
       readonly needBytes: number;
+      readonly inputBytes?: number;
       readonly availableBytes: number;
       readonly limitedBy: (typeof MEMORY_LIMITS)[number];
     }
@@ -495,6 +498,7 @@ export type MemoryShortfallFailure =
       readonly check: "partner-round";
       readonly partnerValues: number;
       readonly needBytes: number;
+      readonly inputBytes?: number;
       readonly availableBytes: number;
       readonly limitedBy: (typeof MEMORY_LIMITS)[number];
     }
@@ -1022,6 +1026,7 @@ function memoryShortfallFromUntrusted(
   switch (fields.check) {
     case "own-round":
     case "partner-round": {
+      const { inputBytes } = fields;
       const count =
         fields.check === "own-round" ? fields.records : fields.partnerValues;
       if (
@@ -1031,21 +1036,20 @@ function memoryShortfallFromUntrusted(
         !oneOf(MEMORY_LIMITS, limitedBy)
       )
         return undefined;
+      if (
+        inputBytes !== undefined &&
+        (!isWholeNumber(inputBytes) || inputBytes > needBytes)
+      )
+        return undefined;
+      const figures = {
+        needBytes,
+        ...(inputBytes !== undefined && { inputBytes }),
+        availableBytes,
+        limitedBy,
+      };
       return fields.check === "own-round"
-        ? {
-            check: "own-round",
-            records: count,
-            needBytes,
-            availableBytes,
-            limitedBy,
-          }
-        : {
-            check: "partner-round",
-            partnerValues: count,
-            needBytes,
-            availableBytes,
-            limitedBy,
-          };
+        ? { check: "own-round", records: count, ...figures }
+        : { check: "partner-round", partnerValues: count, ...figures };
     }
     case "single-pass-partner": {
       const { partnerRecords, task, taskBytes, ownMaskingBytes } = fields;
@@ -1798,6 +1802,25 @@ const SINGLE_PASS_MEMORY_TASK_WORDS: Record<
 };
 
 /**
+ * A round's need, `task` naming what it matches: the matching alone, or the
+ * matching, this party's input beside it (`inputWords`), and their sum as the
+ * two rounded figures add up.
+ */
+function roundNeedWords(
+  { needBytes, inputBytes = 0 }: { needBytes: number; inputBytes?: number },
+  task: string,
+  inputWords: string,
+): string {
+  const input = roundedToHundredthGigabyte(inputBytes);
+  if (input === 0) return `about ${gigabytes(needBytes)} of memory${task}`;
+  const matching = roundedToHundredthGigabyte(needBytes - inputBytes);
+  return (
+    `about ${gigabytes(matching)} of memory${task}, plus ` +
+    `${gigabytes(input)} ${inputWords}, ${gigabytes(matching + input)} in all`
+  );
+}
+
+/**
  * What a memory-shortfall cause found, as a clause starting in lower case:
  * the need and what the process has, with no word of what the run did next.
  * The run that goes ahead under the CLI's override states the same clause in
@@ -1809,17 +1832,21 @@ export function memoryShortfallFinding(
   switch (cause.check) {
     case "own-round":
       return (
-        `this run needs about ${gigabytes(cause.needBytes)} of memory for a ` +
-        `PSI round over its ${formatCount(cause.records)} records, and this ` +
-        `process has ${gigabytes(cause.availableBytes)} ` +
+        "this run needs " +
+        roundNeedWords(
+          cause,
+          ` to match its ${formatCount(cause.records)} records`,
+          "to hold them as its input",
+        ) +
+        `, and this process has ${gigabytes(cause.availableBytes)} ` +
         `(${MEMORY_LIMIT_NAMES[cause.limitedBy]})`
       );
     case "partner-round":
       return (
         "your partner's set for one linkage key can hold up to " +
-        `${formatCount(cause.partnerValues)} values, a PSI round over that ` +
-        `many needs about ${gigabytes(cause.needBytes)} of memory, and this ` +
-        `process has ${gigabytes(cause.availableBytes)} ` +
+        `${formatCount(cause.partnerValues)} values, matching that many ` +
+        `needs ${roundNeedWords(cause, "", "to hold your own input")}, and ` +
+        `this process has ${gigabytes(cause.availableBytes)} ` +
         `(${MEMORY_LIMIT_NAMES[cause.limitedBy]})`
       );
     case "single-pass-partner": {

@@ -482,7 +482,12 @@ async function prepareDataset(
 
   const { rawRows, columns, sanitizedColumnPositions } = await loadInputRows(
     input,
-    { allowStdin: true, csvDelimiter, allowMemoryShortfall },
+    {
+      allowStdin: true,
+      csvDelimiter,
+      runsExchange: true,
+      allowMemoryShortfall,
+    },
   );
   // The prepare resolves the metadata from this read's own columns, so it takes
   // this read's changed positions with them: a header the removal emptied is

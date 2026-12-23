@@ -6555,8 +6555,8 @@ test("preflightRun on a signed --no-record run emits the warning ahead of its ow
   expect(String(lines[3].message)).toContain("expired");
 });
 
-// A container limit of 1 GB, against which four million records -- about 1.59 GB
-// at the measured per-element cost -- are short.
+// A container limit of 1 GB, against which matching four million records, about
+// 1.59 GB at the measured per-element cost, is short before their input counts.
 const SHORT_MEMORY = {
   engineHeapLimitBytes: 20e9,
   engineInWorker: true,
@@ -6591,7 +6591,7 @@ test("preflightRun refuses a run short of memory before any file is written", as
       check: "own-round",
     });
     expect(renderFailureForOperator(refusal)).toMatch(
-      /needs about 1\.59 GB of memory .* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/s,
+      /needs about 1\.59 GB of memory .* to hold them as its input.* has 1\.00 GB \(its container's memory limit\).*--allow-memory-shortfall/s,
     );
   } finally {
     vi.mocked(fs.fstatSync).mockRestore();
