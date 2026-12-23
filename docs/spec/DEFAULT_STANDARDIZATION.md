@@ -2154,7 +2154,7 @@ whitespace.
 | ------------- | -------------------------- | ------ | ------------ |
 | `ssn` | `ssn`, `social`, `social_security`, `socialsecurity`, `soc_sec`, `socsec`, `social_sec`, `socialsec`, `soc_security`, `socsecurity`, `ssn_number`, `ssnnumber`, `ssn_no`, `ssnno`, `ssn_num`, `ssnnum`, `ssn_nbr`, `ssnnbr`, `ss_number`, `ssnumber`, `ss_no`, `ssno`, `ss_num`, `ssnum`, `ss_nbr`, `ssnbr`, `social_number`, `socialnumber`, `social_no`, `socialno`, `social_num`, `socialnum`, `social_nbr`, `socialnbr`, `social_security_number`, `social_securitynumber`, `socialsecurity_number`, `socialsecuritynumber`, `social_security_no`, `social_securityno`, `socialsecurity_no`, `socialsecurityno`, `social_security_num`, `social_securitynum`, `socialsecurity_num`, `socialsecuritynum`, `social_security_nbr`, `social_securitynbr`, `socialsecurity_nbr`, `socialsecuritynbr`, `soc_sec_number`, `soc_secnumber`, `socsec_number`, `socsecnumber`, `soc_sec_no`, `soc_secno`, `socsec_no`, `socsecno`, `soc_sec_num`, `soc_secnum`, `socsec_num`, `socsecnum`, `soc_sec_nbr`, `soc_secnbr`, `socsec_nbr`, `socsecnbr`, `social_sec_number`, `social_secnumber`, `socialsec_number`, `socialsecnumber`, `social_sec_no`, `social_secno`, `socialsec_no`, `socialsecno`, `social_sec_num`, `social_secnum`, `socialsec_num`, `socialsecnum`, `social_sec_nbr`, `social_secnbr`, `socialsec_nbr`, `socialsecnbr`, `soc_security_number`, `soc_securitynumber`, `socsecurity_number`, `socsecuritynumber`, `soc_security_no`, `soc_securityno`, `socsecurity_no`, `socsecurityno`, `soc_security_num`, `soc_securitynum`, `socsecurity_num`, `socsecuritynum`, `soc_security_nbr`, `soc_securitynbr`, `socsecurity_nbr`, `socsecuritynbr` | `linkage` | `false` |
 | `ssn4` | `ssn4` | `linkage` | `false` |
-| `common_id` | `cin`, `medicaid_id`, `medicaidid` | `linkage` | `false` |
+| `common_id` | `common_id`, `commonid`, `cin`, `medicaid_id`, `medicaidid` | `linkage` | `false` |
 | `first_name` | `first_name`, `firstname`, `fname` | `linkage` | `false` |
 | `last_name` | `last_name`, `lastname`, `lname` | `linkage` | `false` |
 | `date_of_birth` | `date_of_birth`, `dateofbirth`, `dob` | `linkage` | `false` |
@@ -2179,8 +2179,7 @@ The `ssn` and `phone_number` rows list each spelling with every `_` between
 its words either kept or dropped, so `SocialSecurity Number` and
 `HomePhone No` infer as well.
 
-A name such as `common_id` or `program_id` infers `identifier` by the `_id`
-rule below.
+A name such as `program_id` infers `identifier` by the `_id` rule below.
 
 Two rules sit outside the table, and only the second depends on the inference mode.
 Direct mode is a run on an input file with no invitation and no
@@ -2232,6 +2231,21 @@ A record number is often not unique to one record, so it never outranks an
 `identifier`-typed column of another kind. Every other `identifier`-typed column,
 whichever row typed it, infers nothing when declared-only, and `role: ignored`,
 `is_payload: false` in direct mode, so no `identifier`-typed column is sent in either mode.
+
+A common ID indexes the records where it is the input's only ID column.
+When no column has `role: identifier`, the input has exactly one ID column,
+that column is a `common_id` with `role: linkage`, and no linkage key of the
+run's terms reads it, the run gives it `role: identifier`.
+An ID column here is one of type `identifier` or `common_id`, as declared or,
+for an undeclared column, as its name infers.
+The column's `is_payload` does not change, so what the partner is sent does not
+depend on this rule.
+With two or more `common_id` columns and no `identifier`-typed one, no column
+indexes the records and the result numbers the rows.
+The rule applies in both modes and to a `metadata` block alike, since a
+configuration Alcove writes holds inferred metadata as a block.
+That written block keeps the column's `role: linkage`, so terms that later
+match on the column can.
 
 A column that ends the second pass with no role is undeclared, which only
 declared-only inference leaves: the inferred

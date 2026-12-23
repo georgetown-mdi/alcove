@@ -6,6 +6,7 @@ import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
+import { resolveExchangeInputs } from "@alcove/core/exchange";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
@@ -83,8 +84,35 @@ test("buildSaveSpec includes the connection, terms and metadata, omitting standa
 
   expect(spec.connection).toBe(connection);
   expect(spec.linkageTerms).toBe(linkageTerms);
-  expect(spec.metadata).toBe(metadata);
+  expect(spec.metadata).toEqual(metadata);
   expect(spec.standardization).toBeUndefined();
+});
+
+test("buildSaveSpec saves a common ID the run labelled its rows by as a column to match on", () => {
+  // Terms that come to match on the column would be refused if the saved file
+  // declared it the record identifier.
+  const terms = getDefaultLinkageTerms("Test Party");
+  const columns = ["first_name", "last_name", "dob", "Medicaid ID"];
+  const { metadata } = resolveExchangeInputs(
+    { linkageTerms: terms },
+    undefined,
+    columns,
+    [],
+    "direct",
+  );
+  const roleOf = (declared: PreparedExchange["metadata"] | undefined) =>
+    declared?.find((column) => column.name === "Medicaid ID")?.role;
+  expect(roleOf(metadata)).toBe("identifier");
+
+  const spec = buildSaveSpec(
+    { channel: "filedrop", path: "/mnt/share" },
+    preparedFrom(terms, metadata),
+  );
+
+  expect(roleOf(spec.metadata)).toBe("linkage");
+  expect(
+    roleOf(resolveExchangeInputs(spec, undefined, columns, []).metadata),
+  ).toBe("identifier");
 });
 
 test("buildSaveSpec records a filled receive list in the saved terms", () => {

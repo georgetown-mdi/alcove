@@ -69,6 +69,7 @@ export function MatchingSharingSection({
   onColumnType,
   onColumnDisclosure,
   ownColumns,
+  ownColumnsMetadata = metadata,
   onOwnColumns,
   matchingKey,
   onMatchingKey,
@@ -88,6 +89,9 @@ export function MatchingSharingSection({
    * partner alone. The control is then not rendered: there is nothing for the
    * choice to act on ({@link ownColumnsActionable}). */
   ownColumns: OwnColumnsChoice | undefined;
+  /** The metadata the own-columns control reads, where the run's differs from
+   * the grid's (`metadataLabelingRows`). */
+  ownColumnsMetadata?: Metadata;
   onOwnColumns: (choice: OwnColumnsChoice) => void;
   /** Whether this party's result file names the key each pair matched on, and
    * why these terms cannot write it, if they cannot
@@ -256,7 +260,7 @@ export function MatchingSharingSection({
       )}
       {ownColumns !== undefined && (
         <OwnColumnsChoiceField
-          metadata={metadata}
+          metadata={ownColumnsMetadata}
           choice={ownColumns}
           onChange={onOwnColumns}
         />

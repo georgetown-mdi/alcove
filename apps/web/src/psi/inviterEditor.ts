@@ -12,11 +12,15 @@ import {
   getDefaultLinkageTerms,
   precisionFloorLabel,
 } from "@alcove/core/defaults/builtInLinkageTerms";
-import { derivedFieldSteps } from "@alcove/core/standardization";
+import {
+  derivedFieldSteps,
+  withCommonIdAsRowLabel,
+} from "@alcove/core/standardization";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
 import {
+  buildAdvancedTerms,
   draftFromTerms,
   draftHasOfferedKeys,
   draftOffersBuiltInKeys,
@@ -753,6 +757,18 @@ export function editorWithRecommendedCleaning(
       ),
     },
   };
+}
+
+/** The draft's metadata as its run labels the result's rows: a common ID
+ * column that is the file's only ID and that no enabled key matches on is the
+ * record identifier there. */
+export function metadataLabelingRows(draft: AdvancedInviteDraft): Metadata {
+  return withCommonIdAsRowLabel(
+    draft.metadata,
+    draft.metadata.map((column) => column.name),
+    buildAdvancedTerms(draft),
+    draft.standardization,
+  );
 }
 
 /** The fields a key element may reference, in offer order -- the authored

@@ -1,0 +1,9 @@
+- `common_id` | `cin`, `medicaid_id`, `medicaidid` | `linkage` | `false` -> `common_id` | `common_id`, `commonid`, `cin`, `medicaid_id`, `medicaidid` | `linkage` | `false`
+- A name such as `common_id` or `program_id` infers `identifier` by the `_id` rule below. -> A name such as `program_id` infers `identifier` by the `_id` rule below.
+- - -> A common ID indexes the records where it is the input's only ID column.
+- - -> When no column has `role: identifier`, the input has exactly one ID column, that column is a `common_id` with `role: linkage`, and no linkage key of the run's terms reads it, the run gives it `role: identifier`.
+- - -> An ID column here is one of type `identifier` or `common_id`, as declared or, for an undeclared column, as its name infers.
+- - -> The column's `is_payload` does not change, so what the partner is sent does not depend on this rule.
+- - -> With two or more `common_id` columns and no `identifier`-typed one, no column indexes the records and the result numbers the rows.
+- - -> The rule applies in both modes and to a `metadata` block alike, since a configuration Alcove writes holds inferred metadata as a block.
+- - -> That written block keeps the column's `role: linkage`, so terms that later match on the column can.

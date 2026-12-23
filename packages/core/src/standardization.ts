@@ -55,8 +55,12 @@ import {
   swapPairFuzzyComparisonsDiffer,
   swapPairTransformsDiffer,
 } from "./linkageTermsPolicy.ts";
-import { isDisclosedToPartner } from "./config/metadata.ts";
-import type { ColumnMetadata } from "./config/metadata.ts";
+import {
+  inferMetadataForEveryColumn,
+  isDisclosedToPartner,
+  undeclaredColumnNames,
+} from "./config/metadata.ts";
+import type { ColumnMetadata, Metadata } from "./config/metadata.ts";
 import type { SemanticType } from "./config/semanticType.ts";
 import {
   SSN4_FROM_SSN_STEPS,
@@ -2547,6 +2551,46 @@ export function heldBackColumnNames(
       !matchedColumns.has(name)
     );
   });
+}
+
+/**
+ * `metadata` with the input's common ID column given `role: identifier`, so it
+ * labels this party's rows in the result, where it is the input's only ID
+ * column and no linkage key of `terms` reads it. Returned as it was otherwise:
+ * where a column already has the role, another column is an ID of either kind
+ * (`identifier` or `common_id`, by its declared type or, undeclared, by name),
+ * the terms match on the column, or it is not `role: linkage`.
+ *
+ * The column's `isPayload` is kept, so what the partner is sent does not
+ * depend on this.
+ */
+export function withCommonIdAsRowLabel(
+  metadata: Metadata,
+  inputColumns: ReadonlyArray<string>,
+  terms: LinkageTerms,
+  standardization: Standardization | undefined,
+): Metadata {
+  if (metadata.some((column) => column.role === "identifier")) return metadata;
+  // Inference refuses an empty name, which the run's intake has done already.
+  const undeclared = undeclaredColumnNames(inputColumns, metadata).filter(
+    (name) => name.length > 0,
+  );
+  const [commonId, ...otherIds] = [
+    ...metadata,
+    ...inferMetadataForEveryColumn(undeclared, []),
+  ].filter(({ type }) => type === "identifier" || type === "common_id");
+  if (
+    commonId?.type !== "common_id" ||
+    commonId.role !== "linkage" ||
+    otherIds.length > 0 ||
+    !inputColumns.includes(commonId.name)
+  )
+    return metadata;
+  const matched = matchedFieldColumns(metadata, terms, standardization);
+  if ([...matched.values()].includes(commonId.name)) return metadata;
+  return metadata.map((column) =>
+    column === commonId ? { ...column, role: "identifier" } : column,
+  );
 }
 
 /**

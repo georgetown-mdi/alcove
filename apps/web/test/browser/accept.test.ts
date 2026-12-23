@@ -1193,6 +1193,21 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     expect(start.element().getAttribute("aria-describedby")).toBeNull();
   });
 
+  test("a common ID that labels the result's rows is shown as the record identifier, not as matched on", async () => {
+    await reachColumns("first_name,last_name,Medicaid ID\nAlice,Smith,M1\n");
+    const useOf = (column: string) =>
+      page
+        .getByRole("combobox", {
+          name: `How column ${isolatedColumnName(column)} is used`,
+          exact: true,
+        })
+        .element() as HTMLInputElement;
+    expect(useOf("Medicaid ID").value).toBe(
+      "Unique record identifier - not sent",
+    );
+    expect(useOf("last_name").value).toBe("Used to match - not sent");
+  });
+
   test("Reset to defaults restores the file-derived defaults", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
     await expect

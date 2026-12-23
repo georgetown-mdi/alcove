@@ -18,9 +18,9 @@ import {
 import {
   assertCountOnlyTransmitsNoColumn,
   disclosedColumnNames,
+  inferMetadata,
 } from "@alcove/core/config/metadata";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { resolveExchangeInputs } from "@alcove/core/exchange";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
   certificateAuthorizesIdentity,
@@ -1029,12 +1029,7 @@ function acceptedDataSpec(params: {
   // Without the requested columns buildDataSpec lists: a listed column has
   // `role: payload`, which no standardization can bind to a linkage field.
   if (kept !== undefined && kept.metadata === undefined && rows !== undefined)
-    kept.metadata = resolveExchangeInputs(
-      kept,
-      myIdentity,
-      rows.columns,
-      rows.sanitizedColumnPositions,
-    ).metadata;
+    kept.metadata = inferMetadata(rows.columns, rows.sanitizedColumnPositions);
   const columnTypesToSet =
     rows !== undefined && !keepsConfiguration
       ? columnTypesLeftToDeclare(rows.columns, myTerms)

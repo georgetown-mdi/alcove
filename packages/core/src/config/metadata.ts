@@ -132,9 +132,10 @@ export function disclosedColumnNames(metadata: Metadata): Array<string> {
  * that role to the first identifier-typed column in header order, passing over
  * a record number while an id named otherwise follows ({@link inferMetadata}).
  * A common ID column is not identifier-typed, so one ahead of the identifier
- * is passed over too, and the statement says which kinds were. With none, the
- * result heads its first column `your_row` and writes each record's 0-based
- * row index there.
+ * is passed over too, and the statement says which kinds were. It takes the
+ * role only as the file's one ID column (`withCommonIdAsRowLabel`), so pass
+ * metadata that has been through that. With none, the result heads its first
+ * column `your_row` and writes each record's 0-based row index there.
  *
  * The column name is redacted and escaped here. Starts lowercase, for use
  * after a label.
@@ -346,8 +347,6 @@ export interface TypeMeta {
   aliases: Array<string>;
   role: ColumnRole;
   isPayload: boolean;
-  /** `false` where a column named as the type itself does not infer it. */
-  typeNameInfers?: false;
 }
 
 type TypeMetaMapped = Pick<TypeMeta, "type" | "role" | "isPayload">;
@@ -615,12 +614,9 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     isPayload: false,
   },
   { type: "ssn4", aliases: [], role: "linkage", isPayload: false },
-  // A column named `common_id` or `Common ID` infers `identifier`, as any
-  // other `_id` name does.
   {
     type: "common_id",
-    aliases: ["cin", "medicaid_id", "medicaidid"],
-    typeNameInfers: false,
+    aliases: ["commonid", "cin", "medicaid_id", "medicaidid"],
     role: "linkage",
     isPayload: false,
   },
@@ -721,9 +717,8 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
 
 /**
  * The lookup table of `types`, keyed by the {@link columnNameLookupKey} of each
- * alias, and of each type name its row does not exclude. Throws when two of
- * them share a key, even within one type, so no spelling is listed twice or
- * silently decided by list order.
+ * type name and alias. Throws when two of them share a key, even within one
+ * type, so no spelling is listed twice or silently decided by list order.
  *
  * @internal
  */
@@ -731,9 +726,8 @@ export function buildAliasTypeMetaMap(
   types: ReadonlyArray<TypeMeta>,
 ): Record<string, TypeMetaMapped> {
   const map: Record<string, TypeMetaMapped> = {};
-  for (const { type, aliases, role, isPayload, typeNameInfers } of types) {
-    const spellings = typeNameInfers === false ? aliases : [type, ...aliases];
-    for (const spelling of spellings) {
+  for (const { type, aliases, role, isPayload } of types) {
+    for (const spelling of [type, ...aliases]) {
       const key = columnNameLookupKey(spelling);
       if (Object.hasOwn(map, key))
         throw new Error(
@@ -851,6 +845,8 @@ export interface InferMetadataOptions {
  * record number is often not unique to one record, so it never outranks a
  * column recognized as an id by name. Every other identifier-typed column is
  * left out under `declaredOnly` and declared `role: ignored` under `direct`.
+ * With no identifier-typed column, the run may index by a common ID, once its
+ * terms are known (`withCommonIdAsRowLabel`).
  *
  * `sanitizedPositions` are the 1-based positions the CSV parse removed
  * control characters from, so the empty-name refusal below can name the removal

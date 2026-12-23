@@ -23,6 +23,7 @@ import {
   defaultPollingFrequencyMs,
 } from "@alcove/core/config/waitDefaults";
 import { commentBlock, commentKey } from "@alcove/core/config/yamlComments";
+import { withCommonIdAsRowLabel } from "@alcove/core/standardization";
 import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
@@ -552,10 +553,10 @@ export const INFERRED_SECTIONS_HINT = `# metadata and standardization are inferr
 /**
  * The comment written after an inferred metadata block naming the input
  * columns it does not declare, each as a commented entry that sends the
- * column once uncommented. `identifier` is the name of the block's
- * `role: identifier` column, if it declares one: without one the comment names
- * how to declare one, and with one it names how to use an identifier-typed
- * undeclared column instead.
+ * column once uncommented. `identifier` is the name of the column a run on the
+ * block takes as the record identifier, if it takes one: without one the
+ * comment names how to declare one, and with one it names how to use an
+ * identifier-typed undeclared column instead.
  */
 function undeclaredColumnsComment(
   undeclaredColumns: ReadonlyArray<string>,
@@ -644,13 +645,22 @@ export function renderConfigTemplate(
   annotateUnsetPayloadReceive(doc, data.linkageTerms);
   const metadataNode = doc.get("metadata", true);
   if (
+    data.metadata !== undefined &&
     data.undeclaredColumns !== undefined &&
     data.undeclaredColumns.length > 0 &&
     YAML.isSeq(metadataNode)
   )
     metadataNode.comment = undeclaredColumnsComment(
       data.undeclaredColumns,
-      data.metadata?.find((column) => column.role === "identifier")?.name,
+      withCommonIdAsRowLabel(
+        data.metadata,
+        [
+          ...data.metadata.map((column) => column.name),
+          ...data.undeclaredColumns,
+        ],
+        data.linkageTerms,
+        data.standardization,
+      ).find((column) => column.role === "identifier")?.name,
     );
 
   const sections = [doc.toString().trimEnd()];

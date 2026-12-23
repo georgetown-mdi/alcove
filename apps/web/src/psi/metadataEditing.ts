@@ -112,6 +112,25 @@ export function disclosureChoicesForType(
   return ["match", "match-sent", "payload", "ignored"];
 }
 
+/**
+ * The options the grid's use control offers for `column`. `labelsRows` marks a
+ * column with `role: linkage` that no linkage key reads and that the run
+ * labels the result's rows by: its two `match` choices are then worded as the
+ * record identifier it is, and the choices themselves do not change.
+ */
+export function disclosureOptions(
+  column: ColumnMetadata,
+  labelsRows: boolean,
+): Array<{ value: DisclosureChoice; label: string }> {
+  const worded: Partial<Record<DisclosureChoice, DisclosureChoice>> = labelsRows
+    ? { match: "identifier", "match-sent": "identifier-sent" }
+    : {};
+  return disclosureChoicesForType(column.type).map((choice) => ({
+    value: choice,
+    label: DISCLOSURE_LABELS[worded[choice] ?? choice],
+  }));
+}
+
 /** The collapsed disclosure choice a column currently sits at, read from its
  * `role`, and for a linkage or identifier column also from `isPayload`. A
  * `payload` or `ignored` column's `isPayload` is not consulted: after

@@ -163,6 +163,10 @@ describe("inferring common_id from a column name", () => {
     ["Medicaid.Id"],
     ["MedicaidID"],
     ["medicaidid"],
+    ["common_id"],
+    ["Common ID"],
+    ["COMMON-ID"],
+    ["CommonID"],
   ])("%j is matched on and not sent", (name) => {
     for (const mode of MODES)
       expect(inferred(name, mode)).toEqual({
@@ -181,6 +185,7 @@ describe("inferring common_id from a column name", () => {
     ["mother_cin"],
     ["cin_2"],
     ["medicaid_id_2"],
+    ["common_id_2"],
     ["medicaid"],
     ["C I N"],
   ])("%j is not recognized", (name) => {
@@ -191,8 +196,6 @@ describe("inferring common_id from a column name", () => {
   test.each([
     ["mother_medicaid_id"],
     ["cin_number"],
-    ["common_id"],
-    ["Common ID"],
     ["program_id"],
     ["client_number"],
   ])("%j infers the record identifier", (name) => {

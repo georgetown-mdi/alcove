@@ -21,6 +21,7 @@ import {
   acceptorInitialColumnsState,
   acceptorLaunchBlockedReason,
   acceptorLaunchPayload,
+  acceptorMetadataLabelingRows,
   acceptorOverlongDisclosedColumns,
   acceptorPartnerNote,
   acceptorPayloadDeclarationConflict,
@@ -1609,6 +1610,55 @@ describe("the invitation's declared payload set against the marks", () => {
     expect(acceptorWideningOfferSentence(terms, state.metadata)).toBe(
       ` To send them, set your record identifier to "${DISCLOSURE_LABELS["identifier-sent"]}", the column used to match to "${DISCLOSURE_LABELS["match-sent"]}", and the other column to "${DISCLOSURE_LABELS.payload}" below.`,
     );
+  });
+
+  test("the offer names a common ID that labels the rows in the grid's words, and changes its role in neither", () => {
+    const commonIdColumns = ["first_name", "last_name", "Medicaid ID"];
+    const terms: LinkageTerms = {
+      ...nameTerms,
+      payload: { receive: [{ name: "Medicaid ID" }] },
+    };
+    const { state, editorState } = editorFor(commonIdColumns, terms);
+    const labeling = acceptorMetadataLabelingRows(
+      commonIdColumns,
+      terms,
+      editorState,
+    );
+    expect(
+      labeling.map((column) => [column.name, disclosureOf(column)]),
+    ).toEqual([
+      ["first_name", "match"],
+      ["last_name", "match"],
+      ["Medicaid ID", "identifier"],
+    ]);
+    expect(acceptorDisclosedColumns(labeling)).toEqual([]);
+    expect(state.metadata.map((column) => column.role)).toEqual([
+      "linkage",
+      "linkage",
+      "linkage",
+    ]);
+    expect(acceptorWideningOfferSentence(terms, labeling)).toBe(
+      ` To send it, set it to "${DISCLOSURE_LABELS["identifier-sent"]}" below.`,
+    );
+  });
+
+  test("a common ID the agreed keys match on is not taken as the row label", () => {
+    const commonIdColumns = ["first_name", "last_name", "Medicaid ID"];
+    const terms: LinkageTerms = {
+      ...nameTerms,
+      linkageFields: [
+        ...nameTerms.linkageFields,
+        { name: "member", type: "common_id" },
+      ],
+      linkageKeys: [
+        ...nameTerms.linkageKeys,
+        { name: "member", elements: [{ field: "member" }] },
+      ],
+    };
+    const { editorState } = editorFor(commonIdColumns, terms);
+    expect(
+      acceptorMetadataLabelingRows(commonIdColumns, terms, editorState),
+    ).toBe(editorState.metadata);
   });
 
   test("a declaration naming the same held-but-unsent column twice widens it once", () => {

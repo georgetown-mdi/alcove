@@ -292,7 +292,7 @@ test("no alias table key is a key the identifier or record-number lists hold", (
       (key) =>
         key.endsWith("_id") && ALIAS_TYPE_META_MAP[key].type !== "identifier",
     ),
-  ).toEqual(["medicaid_id"]);
+  ).toEqual(["common_id", "medicaid_id"]);
 });
 
 // --- inferMetadata: MRN, run-together ids and record numbers ----------------

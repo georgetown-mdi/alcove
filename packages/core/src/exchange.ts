@@ -29,6 +29,7 @@ import {
   declaredKeyWidth,
   localFanOutFactor,
   roundKeyIterable,
+  withCommonIdAsRowLabel,
 } from "./standardization.ts";
 import {
   assertKeyConditionsAdmitted,
@@ -581,6 +582,11 @@ export function resolveLinkageCardinality(
  * no invitation or configuration, and the `declaredOnly` default for every
  * other exchange. It does not apply to a spec that holds a `metadata` block.
  *
+ * A common ID column that is the input's only ID, and that the terms do not
+ * match on, is returned as the record identifier
+ * ({@link withCommonIdAsRowLabel}), whether the metadata is the spec's or
+ * inferred: a configuration Alcove wrote holds inferred metadata as its own.
+ *
  * Also resolves the input columns the metadata does not declare
  * ({@link undeclaredColumnNames}), which the run does not send, and refuses
  * metadata that declares a sent column the input does not hold
@@ -605,12 +611,17 @@ export function resolveExchangeInputs(
       mode: inferenceMode,
     });
   assertDeclaredPayloadColumnsPresent(metadata, columnNames);
+  const linkageTerms =
+    exchangeDataSpec.linkageTerms ?? getDefaultLinkageTerms(identity, metadata);
   return {
-    metadata,
+    metadata: withCommonIdAsRowLabel(
+      metadata,
+      columnNames,
+      linkageTerms,
+      exchangeDataSpec.standardization,
+    ),
     metadataInferred,
-    linkageTerms:
-      exchangeDataSpec.linkageTerms ??
-      getDefaultLinkageTerms(identity, metadata),
+    linkageTerms,
     undeclaredColumns: undeclaredColumnNames(columnNames, metadata),
   };
 }
