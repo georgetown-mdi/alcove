@@ -174,9 +174,9 @@ export function sessionRecoveredEphemeralNotice(sessionsLost: number): string {
     "operation cap cut it. The rendezvous case needs nothing from you: the " +
     "re-dial is this mode working and the exchange survives the cap. These " +
     "re-dials are not charged against max_reconnect_attempts. If every " +
-    "attempt to reconnect fails while this run waits on the partner, for as " +
-    "long as the inactivity limit (inactivity_timeout_ms, one hour unless " +
-    "you set it), the exchange ends."
+    "attempt to reconnect fails while this run waits for a message from the " +
+    "partner, for as long as the inactivity limit (inactivity_timeout_ms, " +
+    "one hour unless you set it), the exchange ends."
   );
 }
 
