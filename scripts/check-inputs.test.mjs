@@ -277,38 +277,41 @@ describe("the inputs each check declares", () => {
     );
   });
 
-  it.each(Object.entries(READ_RUNS))("cover what %s reads", (script, run) => {
-    const record = recordReads(run);
-    const reads = repositoryReads(record);
-    const check = declared(script);
-    if (run.skip === "parse") {
-      // Such a run may fail, having parsed nothing, so its reaching the end is
-      // read from its having read every input.
-      const { inputs } = CHECK_INPUTS[script](ROOT);
+  it.each(Object.entries(READ_RUNS))(
+    "cover what %s reads",
+    async (script, run) => {
+      const record = recordReads(run);
+      const reads = repositoryReads(record);
+      const check = declared(script);
+      if (run.skip === "parse") {
+        // Such a run may fail, having parsed nothing, so its reaching the end is
+        // read from its having read every input.
+        const { inputs } = await CHECK_INPUTS[script](ROOT);
+        expect(
+          inputs.filter(
+            (input) =>
+              ![...reads.contents, ...reads.names].some((path) =>
+                posix.matchesGlob(path, input),
+              ),
+          ),
+          `${script} declares inputs it did not read, or stopped early:\n${record.stderr}`,
+        ).toEqual([]);
+      } else {
+        expect(record.status, record.stderr).toBe(0);
+      }
+      const excused = Object.keys(UNDECLARED[script] ?? {});
+      const undeclared = undeclaredReads(reads, check);
       expect(
-        inputs.filter(
-          (input) =>
-            ![...reads.contents, ...reads.names].some((path) =>
-              posix.matchesGlob(path, input),
-            ),
+        undeclared.filter(
+          (path) => !excused.some((dir) => path.startsWith(`${dir}/`)),
         ),
-        `${script} declares inputs it did not read, or stopped early:\n${record.stderr}`,
+        `${script} reads these paths and does not declare them, so check:changed would skip it for a change to one. Add them to the inputs its script exports.`,
       ).toEqual([]);
-    } else {
-      expect(record.status, record.stderr).toBe(0);
-    }
-    const excused = Object.keys(UNDECLARED[script] ?? {});
-    const undeclared = undeclaredReads(reads, check);
-    expect(
-      undeclared.filter(
-        (path) => !excused.some((dir) => path.startsWith(`${dir}/`)),
-      ),
-      `${script} reads these paths and does not declare them, so check:changed would skip it for a change to one. Add them to the inputs its script exports.`,
-    ).toEqual([]);
-    for (const dir of excused)
-      expect(
-        undeclared.some((path) => path.startsWith(`${dir}/`)),
-        `${script} no longer reads ${dir}: delete its UNDECLARED entry`,
-      ).toBe(true);
-  });
+      for (const dir of excused)
+        expect(
+          undeclared.some((path) => path.startsWith(`${dir}/`)),
+          `${script} no longer reads ${dir}: delete its UNDECLARED entry`,
+        ).toBe(true);
+    },
+  );
 });

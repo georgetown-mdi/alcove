@@ -1188,6 +1188,7 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
   tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
 - A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that ([The declared inputs](#the-declared-inputs)).
+  One whose script throws as it loads, or whose inputs cannot be computed, runs, as when a folder it lists has been renamed.
   `test:scripts` is replaced by the script-project selection above.
 
 ### The declared inputs
@@ -1206,7 +1207,7 @@ Running each check whole costs about 85 CPU-seconds, so each runs by one of thre
 
 - The check itself.
 - The check with the TypeScript parser returning an empty file (`parse`). A read that depends on what a file holds, such as an import followed from it, is missed.
-- A program making the check's reads. bundle-notices loads each bundle's config and builds nothing. deploy-trigger-graph does not build either: the check itself fails on a bundled source its filter does not cover. config-integrity runs neither `tsc` nor `vitest list`. vectors imports each generator, which runs it, with its writes under the working directory dropped. web-config-native-load loads only the real config.
+- A program making the check's reads. bundle-notices loads each bundle's config and builds nothing. deploy-trigger-graph does not build either: the check itself fails on a bundled source its filter does not cover. config-integrity runs neither `tsc` nor `vitest list`, so what only they read is neither declared nor seen: a tsconfig reached by an array or package `extends`, the PostCSS config, and the test modules `apps/web/vite.config.ts` imports by a computed path under vitest. vectors imports each generator, which runs it, with its writes under the working directory dropped. web-config-native-load loads only the real config.
 
 routetree runs `vitest list --filesOnly`, so its reads of test files are declared and not recorded.
 No route sees a native addon's reads, the bundler's and its resolver's among them.

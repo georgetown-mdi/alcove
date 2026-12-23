@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   ALWAYS,
@@ -1077,6 +1077,31 @@ describe("the facts read from this repository", () => {
         'import type * as x from "./x.ts";\nimport { y } from "./y.ts";\nexport type { Z } from "./z.ts";\n',
       ),
     ).toEqual(["a/y.ts"]);
+  });
+});
+
+describe("a check script that throws as it loads", () => {
+  it("leaves the plan made, that check running and the others selected", async () => {
+    const script = "check:webrtc-provider-options-unread";
+    vi.doMock("./check-webrtc-provider-options-unread.mjs", () => {
+      throw new Error("ENOENT: apps/web/src/psi/managed");
+    });
+    try {
+      const real = await repositoryFacts(ROOT);
+      const { checks } = planChecks({ paths: ["docs/CLI.md"] }, real);
+      expect(
+        checks.run.find((entry) => entry.check.script === script)?.reason,
+      ).toBe(ALWAYS);
+      expect(
+        checks.run.find((entry) => entry.check.script === "check:guide-labels")
+          ?.reason,
+      ).toBe("docs/CLI.md is one of its inputs");
+      expect(checks.skipped.map((entry) => entry.script)).toContain(
+        "check:alert-roles",
+      );
+    } finally {
+      vi.doUnmock("./check-webrtc-provider-options-unread.mjs");
+    }
   });
 });
 

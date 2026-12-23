@@ -26,21 +26,6 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
-import { alertRolesInputs } from "./check-alert-roles.mjs";
-import { bundleNoticesInputs } from "./check-bundle-notices.mjs";
-import { configIntegrityInputs } from "./check-config-integrity.mjs";
-import { cryptoClaimsInputs } from "./check-crypto-claims.mjs";
-import { deployTriggerInputs } from "./check-deploy-trigger-graph.mjs";
-import { egressClaimsInputs } from "./check-egress-claims.mjs";
-import { guideLabelsInputs } from "./check-guide-labels.mjs";
-import { initTemplateInputs } from "./check-init-template-coverage.mjs";
-import { internalFaultThrowsInputs } from "./check-internal-fault-throws.mjs";
-import { routeTreeInputs } from "./check-routetree-fresh.mjs";
-import { runFailureSinkInputs } from "./check-run-failure-sink.mjs";
-import { vectorsInputs } from "./check-vectors-generators.mjs";
-import { webConfigImageLoadInputs } from "./check-web-config-image-load.mjs";
-import { webConfigNativeLoadInputs } from "./check-web-config-native-load.mjs";
-import { webrtcProviderOptionsInputs } from "./check-webrtc-provider-options-unread.mjs";
 import {
   TYPECHECK_PROJECTS,
   cachePaths,
@@ -96,27 +81,56 @@ export function matchesProject(path, dir, { include, exclude }) {
 }
 
 /**
- * The checks that say what they read, by script, each to the function in its
- * own script returning `inputs` (paths and globs; a path's relative imports
- * count too), `addedOrDeletedInputs` and `newPackageImports`. Held to what each
- * check reads by scripts/check-inputs.test.mjs.
+ * The checks that say what they read, by script, each to a call of the function
+ * in its own script returning `inputs` (paths and globs; a path's relative
+ * imports count too), `addedOrDeletedInputs` and `newPackageImports`. Each
+ * imports its script when called: a check script may read the tree as it loads,
+ * so a static import of one that throws would stop the whole run. Held to what
+ * each check reads by scripts/check-inputs.test.mjs.
  */
 export const CHECK_INPUTS = {
-  "check:config-integrity": configIntegrityInputs,
-  "check:bundle-notices": bundleNoticesInputs,
-  "check:routetree": routeTreeInputs,
-  "check:deploy-trigger-graph": deployTriggerInputs,
-  "check:crypto-claims": cryptoClaimsInputs,
-  "check:vectors": vectorsInputs,
-  "check:guide-labels": guideLabelsInputs,
-  "check:egress-claims": egressClaimsInputs,
-  "check:run-failure-sink": runFailureSinkInputs,
-  "check:internal-fault-throws": internalFaultThrowsInputs,
-  "check:web-config-native-load": webConfigNativeLoadInputs,
-  "check:web-config-image-load": webConfigImageLoadInputs,
-  "check:alert-roles": alertRolesInputs,
-  "check:webrtc-provider-options-unread": webrtcProviderOptionsInputs,
-  "check:init-template-coverage": initTemplateInputs,
+  "check:config-integrity": async (root) =>
+    (await import("./check-config-integrity.mjs")).configIntegrityInputs(root),
+  "check:bundle-notices": async (root) =>
+    (await import("./check-bundle-notices.mjs")).bundleNoticesInputs(root),
+  "check:routetree": async (root) =>
+    (await import("./check-routetree-fresh.mjs")).routeTreeInputs(root),
+  "check:deploy-trigger-graph": async (root) =>
+    (await import("./check-deploy-trigger-graph.mjs")).deployTriggerInputs(
+      root,
+    ),
+  "check:crypto-claims": async (root) =>
+    (await import("./check-crypto-claims.mjs")).cryptoClaimsInputs(root),
+  "check:vectors": async (root) =>
+    (await import("./check-vectors-generators.mjs")).vectorsInputs(root),
+  "check:guide-labels": async (root) =>
+    (await import("./check-guide-labels.mjs")).guideLabelsInputs(root),
+  "check:egress-claims": async (root) =>
+    (await import("./check-egress-claims.mjs")).egressClaimsInputs(root),
+  "check:run-failure-sink": async (root) =>
+    (await import("./check-run-failure-sink.mjs")).runFailureSinkInputs(root),
+  "check:internal-fault-throws": async (root) =>
+    (
+      await import("./check-internal-fault-throws.mjs")
+    ).internalFaultThrowsInputs(root),
+  "check:web-config-native-load": async (root) =>
+    (
+      await import("./check-web-config-native-load.mjs")
+    ).webConfigNativeLoadInputs(root),
+  "check:web-config-image-load": async (root) =>
+    (
+      await import("./check-web-config-image-load.mjs")
+    ).webConfigImageLoadInputs(root),
+  "check:alert-roles": async (root) =>
+    (await import("./check-alert-roles.mjs")).alertRolesInputs(root),
+  "check:webrtc-provider-options-unread": async (root) =>
+    (
+      await import("./check-webrtc-provider-options-unread.mjs")
+    ).webrtcProviderOptionsInputs(root),
+  "check:init-template-coverage": async (root) =>
+    (await import("./check-init-template-coverage.mjs")).initTemplateInputs(
+      root,
+    ),
 };
 
 /** The check:all entries the test selection below replaces, with why. */
@@ -354,8 +368,9 @@ export async function checksWithInputs(root, { read, exists }) {
     try {
       declared = (await CHECK_INPUTS[check.script]?.(root)) ?? {};
     } catch {
-      // A check whose inputs cannot be read, as when a config it loads is
-      // broken, declares none and so runs.
+      // A check whose script does not load or whose inputs cannot be computed,
+      // as when a folder it lists or a config it loads is gone or broken,
+      // declares none and so runs.
     }
     checks.push({
       ...check,
