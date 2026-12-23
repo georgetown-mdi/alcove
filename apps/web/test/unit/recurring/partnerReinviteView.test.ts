@@ -23,7 +23,7 @@ import {
   STOP_RUN_AND_TAKE_REINVITE_LABEL,
 } from "@recurring/managedRunHolder";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { holdsPartnerSigningPin } from "@psi/managed/managedReinviteAccept";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 

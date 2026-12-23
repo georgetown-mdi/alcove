@@ -43,11 +43,9 @@ import type {
   TurnProviderErrors,
   TurnProviderText,
 } from "./managedConnectionSettingsModel";
-import type {
-  ManagedExchangeLocalEdits,
-  ManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
 import type { DefaultRelayBuild } from "@utils/clientConfig";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /**
  * A saved exchange's Connection settings: the coordination server its runs

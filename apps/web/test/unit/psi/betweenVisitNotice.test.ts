@@ -10,7 +10,7 @@ import {
   SINGLE_COLUMN_DELIMITER_REMEDY,
 } from "@psi/managed/managedFailureCopy";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
 
 import { managedRunTierFailure } from "@recurring/managedRunLaunchModel";

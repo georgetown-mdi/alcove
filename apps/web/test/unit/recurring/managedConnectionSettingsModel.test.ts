@@ -11,7 +11,7 @@ import {
   turnProviderRead,
   withTurnProvider,
 } from "@recurring/managedConnectionSettingsModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import type { WebRTCExchangeLocator } from "@alcove/core";
 

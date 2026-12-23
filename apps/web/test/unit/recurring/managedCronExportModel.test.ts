@@ -26,16 +26,16 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
+import {
   managedRelayUrlHold,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { relayUrlHoldMessage } from "@recurring/managedConnectionSettingsModel";
 
 import type { ExchangeLocator, WebRTCExchangeLocator } from "@alcove/core";
-import type {
-  NewManagedExchange,
-  RunnableManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ScheduledRunLines } from "@recurring/managedCronExportModel";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture

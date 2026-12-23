@@ -35,21 +35,24 @@ import {
 import {
   applyManagedExchangeCommandLinePair,
   applyManagedExchangeImportReplace,
-  applyManagedExchangeLocalEdits,
+} from "@psi/managed/managedRecordImport";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchange,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
+import {
+  runnableManagedExchange,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
+import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 
 import type {
   ManagedExchangeRecord,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type {
@@ -59,6 +62,7 @@ import type {
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { FormatMigrations } from "@alcove/core";
 import type { ManagedPairImportDeps } from "@psi/managed/managedExchangeImport";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // The key leg of the command-line import: an alcove.yaml read with the
 // .alcove.key beside it installs a runnable record, the key file is validated

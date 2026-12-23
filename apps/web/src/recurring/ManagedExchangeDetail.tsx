@@ -19,13 +19,15 @@ import {
   MAX_RECENT_RUNS,
   managedOwnRelayRead,
   runnableManagedExchange,
-  takesPartnerInvitationInPlace,
-  takesPartnerReinvite,
 } from "@psi/managed/managedExchangeRecord";
 import {
   storedWorkingDirectoryUsable,
   workingDirectoryGrantSupported,
 } from "@psi/managed/managedWorkingDirectory";
+import {
+  takesPartnerInvitationInPlace,
+  takesPartnerReinvite,
+} from "@psi/managed/managedRecordReinvite";
 
 import { AsyncConfirmButton } from "@components/AsyncConfirmButton";
 import { CopyableCode } from "@components/CopyableCode";
@@ -131,7 +133,6 @@ import { useInputFileModifiedAt } from "./useInputFileModifiedAt";
 import { useLocalFieldsDraft } from "./useLocalFieldsDraft";
 
 import type {
-  ManagedExchangeLocalEdits,
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
 } from "@psi/managed/managedExchangeRecord";
@@ -143,6 +144,7 @@ import type { ConfigRow } from "./managedDetailModel";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { DisclosureFact } from "./disclosureAccountingModel";
 import type { FormatMigrationError } from "@alcove/core";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedReinviteFailureAlert } from "./managedRunRecoveryModel";
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedRunSurfaceHost } from "./useManagedRunSurface";

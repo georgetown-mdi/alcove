@@ -31,7 +31,6 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import {
   MANAGED_EXCHANGE_SCHEMA_VERSION,
-  composeManagedExchangeFile,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -43,14 +42,13 @@ import {
   markManagedExchangeBackedUp,
 } from "@psi/managed/managedLocalState";
 import { SavedExchanges } from "@recurring/SavedExchanges";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateLabel } from "@psi/formatting";
 
 import { createAppMount } from "./renderApp";
 
-import type {
-  NewManagedExchange,
-  RunnableManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
  * record here is created with a shared secret, and the export, hand-off, and run

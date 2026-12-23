@@ -64,15 +64,15 @@ import { OwnRelaySchema } from "../transport/ownRelaySetting";
 
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
-  buildManagedExchangeRecord,
   keyPairFieldsSchema,
   lastRunSchema,
   parseManagedExchangeRecord,
-  raisedStandingCondition,
   scheduleSchema,
   standingConditionSchema,
   tokenMaxAgeDaysSchema,
 } from "./managedExchangeRecord";
+import { buildManagedExchangeRecord } from "./managedRecordBuild";
+import { raisedStandingCondition } from "./managedRecordLastRun";
 import { refuseDocumentNotHeld } from "./managedCommandLineImport";
 
 import type {

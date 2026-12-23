@@ -48,10 +48,10 @@ import { refusedSignalingEndpointField } from "../transport/signalingAddress";
 import {
   managedAllowedRelays,
   managedOwnRelayRead,
-  offeredManagedPreviousSecret,
 } from "./managedExchangeRecord";
 import { CHANGE_SAVED_SERVER_REMEDY } from "./managedFailureCopy";
 import { getManagedTurnProviderToken } from "./managedTurnProviderToken";
+import { offeredManagedPreviousSecret } from "./managedRecordRotation";
 
 import type { DefaultRelayDependencies } from "../transport/defaultRelay";
 import type { ExchangeRelayCheckSubject } from "../transport/exchangeRelayCheck";

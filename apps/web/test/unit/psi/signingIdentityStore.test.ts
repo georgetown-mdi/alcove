@@ -58,7 +58,7 @@ import {
   getManagedExchange,
   runTransaction,
 } from "@psi/managed/managedExchangeStore";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 

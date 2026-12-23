@@ -18,16 +18,14 @@ import {
   webrtcLocatorFromEndpoint,
 } from "@exchange/manageOfferModel";
 import {
-  buildManagedExchangeRecord,
-  parseManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
-import {
   composeConfigDocument,
   composeSftpConfigDocument,
 } from "@jobs/intentConfig";
 import { authoringStateFromDocument } from "@console/loadedConfig";
+import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 import { disclosedDocument } from "@jobs/configLoad";
 import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
+import { parseManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 
 import {

@@ -44,10 +44,8 @@ import {
   CREDENTIAL_FILE_FIELD_SPELLINGS,
 } from "@jobContract/connectionPathFields";
 
-import {
-  DOCUMENT_PARTS_THIS_APP_DOES_NOT_RUN,
-  composeManagedExchangeFile,
-} from "./managedExchangeRecord";
+import { DOCUMENT_PARTS_THIS_APP_DOES_NOT_RUN } from "./managedExchangeRecord";
+import { composeManagedExchangeFile } from "./managedRecordBuild";
 
 import type {
   ConnectionConfig,
@@ -56,7 +54,7 @@ import type {
   HttpAuth,
   SFTPConnectionConfig,
 } from "@alcove/core";
-import type { ManagedExchangeFileComposition } from "./managedExchangeRecord";
+import type { ManagedExchangeFileComposition } from "./managedRecordBuild";
 
 /** A channel a credential-free locator exists for: every channel the shared
  * exchange-file schema names. */

@@ -37,10 +37,6 @@ import {
 } from "@psi/managed/managedFailureCopy";
 
 import {
-  NO_STANDING_CONDITION,
-  applyManagedExchangeLastRun,
-} from "@psi/managed/managedExchangeRecord";
-import {
   RotationPersistError,
   missedRun,
   storageFailureRun,
@@ -56,7 +52,9 @@ import { ManagedInputError } from "@psi/managed/managedInputGuard";
 import { ManagedRelayRegistrationError } from "@psi/managed/managedRelayRegistration";
 import { ManagedRunStoppedError } from "@psi/managed/managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
+import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
+import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
 
 import {
   HandlePermissionError,

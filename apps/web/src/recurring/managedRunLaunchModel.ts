@@ -106,15 +106,15 @@ import {
   storageReach,
 } from "@psi/managed/managedFailureTiers";
 import {
-  managedSigningFingerprint,
   partnerCertificateTrust,
   replacedPartnerCertificateOn,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
+import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 
 import {
   HandlePermissionError,

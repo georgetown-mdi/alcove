@@ -37,7 +37,7 @@ import {
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
 import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 
 import {
@@ -46,7 +46,7 @@ import {
 } from "../utils/disclosureFixtures";
 
 import type { ExchangeRecord } from "@alcove/core";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /**
  * The note of a run whose disclosure record never reached the accounting, driven

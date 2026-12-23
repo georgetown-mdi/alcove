@@ -14,12 +14,12 @@ import {
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createAppMount } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // A managed re-run is a live two-party session with no resumption, and the
 // app-shell update notice renders its Reload button above every route -- so the

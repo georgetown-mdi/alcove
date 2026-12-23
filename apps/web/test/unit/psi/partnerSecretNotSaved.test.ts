@@ -9,10 +9,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   NO_STANDING_CONDITION,
-  applyManagedExchangeLastRun,
-  applyManagedExchangeReinviteRotation,
   lastRunSchema,
-  raisedStandingCondition,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -23,6 +20,10 @@ import {
   PartnerSecretNotSavedError,
   withPartnerSecretNotSaved,
 } from "@psi/partnerSecretNotSaved";
+import {
+  applyManagedExchangeLastRun,
+  raisedStandingCondition,
+} from "@psi/managed/managedRecordLastRun";
 import {
   benignRerunOutcome,
   rerunFailureLastRun,
@@ -42,6 +43,7 @@ import {
   runHistoryEntries,
 } from "@recurring/managedDetailModel";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
+import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeConfirmationMessage } from "@psi/managed/managedFailureConfirmation";
 import { dateTimeLabel } from "@psi/formatting";

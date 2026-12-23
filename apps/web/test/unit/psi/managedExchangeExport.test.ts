@@ -7,8 +7,6 @@ import {
 
 import {
   ManagedRelayUrlHeldError,
-  buildManagedExchangeRecord,
-  composeManagedExchangeFile,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -17,6 +15,10 @@ import {
   exportManagedCronFiles,
   managedBackupFileName,
 } from "@psi/managed/managedExchangeExport";
+import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
 import { importManagedExchangeArtifact } from "@psi/managed/managedExchangeArtifact";
 
 import {

@@ -35,11 +35,9 @@ import type {
   SFTPEndpoint,
   WebRTCEndpoint,
 } from "@alcove/core";
-import type {
-  ManagedExchangeAcceptedReinviteRotation,
-  RunnableManagedExchangeRecord,
-} from "./managedExchangeRecord";
+import type { ManagedExchangeAcceptedReinviteRotation } from "./managedRecordReinvite";
 import type { ManagedReinviteCheckedTerms } from "./managedExchangeStore";
+import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 
 /** Why an invitation is not taken into the record but accepted as a new
  * exchange: it names another channel, or its terms differ from the
@@ -252,7 +250,7 @@ function partnerPinRotation(
 
 /**
  * Read `token` against `record`, an acceptor-side record that runs here
- * (`takesPartnerInvitationInPlace`, ./managedExchangeRecord.ts), at `now`:
+ * (`takesPartnerInvitationInPlace`, ./managedRecordReinvite.ts), at `now`:
  * expired, a new exchange, refused for the files its inviter keeps, a change
  * of the partner's signing fingerprint to confirm, or taken, with the
  * rotation the record writes. `confirmedSigningChange` is the change the

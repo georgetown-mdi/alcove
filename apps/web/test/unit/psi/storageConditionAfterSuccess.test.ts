@@ -4,15 +4,15 @@ import { ConnectionError } from "@alcove/core";
 import {
   applyManagedExchangeCompromiseResponse,
   applyManagedExchangeLastRun,
-  applyManagedExchangeScheduleAdvance,
   raisedStandingCondition,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordLastRun";
 import {
   classifyManagedRunFailure,
   managedRunFailureFromRecord,
   managedRunReinvites,
 } from "@recurring/managedRunLaunchModel";
 import { STORAGE_FAILURE_TITLE } from "@psi/managed/managedFailureCopy";
+import { applyManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeConfirmationMessage } from "@psi/managed/managedFailureConfirmation";
 import { dateTimeLabel } from "@psi/formatting";

@@ -24,7 +24,7 @@ import {
 
 import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
-import { recentRunsOf } from "@psi/managed/managedExchangeRecord";
+import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
 import { tooLargeFailureClause } from "@psi/managed/managedFailureCopy";
 

@@ -30,19 +30,19 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  parseManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import { RAN_ELSEWHERE_IMPORT_REMEDY } from "@psi/managed/managedFailureCopy";
 import { dateTimeLabel } from "@psi/formatting";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
+import { parseManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 import type {
   ManagedExchangeLastRun,
   ManagedExchangeSchedule,
   ManagedExchangeSide,
   ManagedHeldAppUpdate,
-  NewManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WebRTCExchangeLocator } from "@alcove/core";
 
 // The pure derivation behind the managed exchange detail view, tested in Node: the

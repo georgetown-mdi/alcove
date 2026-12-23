@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
 
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { managedRunRelayPlan } from "@psi/managed/managedRendezvous";
 
 const DEFAULT_TURN = "turns:turn.example.org:443?transport=tcp";

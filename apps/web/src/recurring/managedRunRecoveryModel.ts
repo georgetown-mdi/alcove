@@ -1,5 +1,5 @@
 import { CHANGE_SAVED_SERVER_REMEDY } from "@psi/managed/managedFailureCopy";
-import { standingCompromiseResponse } from "@psi/managed/managedExchangeRecord";
+import { standingCompromiseResponse } from "@psi/managed/managedRecordLastRun";
 
 import { managedRunReinvites } from "./managedRunLaunchModel";
 

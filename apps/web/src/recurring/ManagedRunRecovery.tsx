@@ -17,7 +17,7 @@ import {
 import {
   ManagedPartnerCertificateRefusalChangedError,
   recordedPartnerCertificateTrust,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordPartnerCertificate";
 import {
   REFUSED_PARTNER_CERTIFICATE_CHANGED_STEP,
   REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE,

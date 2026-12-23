@@ -13,12 +13,6 @@ import {
   beginManagedRendezvous,
 } from "@psi/managed/managedRendezvous";
 import {
-  applyManagedExchangeLocalEdits,
-  applyManagedExchangeReinviteRotation,
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
-import {
   canReinviteFromRecord,
   composeManagedReinvite,
 } from "@psi/managed/managedReinvite";
@@ -28,7 +22,11 @@ import {
   reinviteManagedExchange,
 } from "@psi/managed/managedReinviteDriver";
 import { NoSignalingAddressError } from "@psi/invitation";
+import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { reinviteLocation } from "@psi/invitationLocation";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 

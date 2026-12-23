@@ -45,7 +45,7 @@ each optional key only where the caller supplied a value, and returns what
 `ExchangeSpecSchema` (`packages/core/src/config/exchangeSpec.ts`) -- the schema
 both applications share -- parsed rather than what it was handed. That single
 assembly rule, and not the mint, is what more than one artifact rests on: the
-web app's managed-record composer (`apps/web/src/psi/managed/managedExchangeRecord.ts`)
+web app's managed-record composer (`apps/web/src/psi/managed/managedRecordBuild.ts`)
 assembles the exchange document it persists through the same function. So the
 downloadable file and the browser-persisted record cannot become two shapes of
 one exchange, and the guarantees below hold for both. The output is `snake_case` on disk, the

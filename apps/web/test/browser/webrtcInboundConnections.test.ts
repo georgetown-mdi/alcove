@@ -16,15 +16,13 @@ import {
   clearManagedExchanges,
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
-import {
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { boundPeerSignaling } from "@psi/transport/signalingBounds";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { openPeerMessageConnection } from "@psi/transport/peerMessageConnection";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 
 import { canReachServer } from "../utils/pspiFixtures.js";

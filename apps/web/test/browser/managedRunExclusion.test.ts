@@ -16,7 +16,7 @@ import {
   listReadableManagedExchanges,
   persistManagedExchangeScheduleAdvance,
 } from "@psi/managed/managedExchangeStore";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { listReadableManagedLocalState } from "@psi/managed/managedLocalState";
 import { runManagedRerun } from "@psi/managed/managedRun";
 import { tickManagedSchedules } from "@psi/managed/managedScheduleRunner";

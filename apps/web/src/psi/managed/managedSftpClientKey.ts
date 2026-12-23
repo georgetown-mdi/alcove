@@ -29,16 +29,14 @@ import {
   runTransaction,
 } from "./managedExchangeStore";
 import {
-  buildManagedExchangeRecord,
   managedSftpRunTarget,
   safeParseManagedExchangeRecord,
   storedRecordAheadOfThisBuild,
 } from "./managedExchangeRecord";
+import { buildManagedExchangeRecord } from "./managedRecordBuild";
 
-import type {
-  ManagedExchangeRecord,
-  NewManagedExchange,
-} from "./managedExchangeRecord";
+import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { NewManagedExchange } from "./managedRecordBuild";
 
 /** A saved SFTP exchange and the public half of its client key. */
 export interface SavedManagedSftpExchange {

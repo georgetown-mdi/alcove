@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { Alert } from "@mantine/core";
 
-import { ManagedReplacedFingerprintChangedError } from "@psi/managed/managedExchangeRecord";
+import { ManagedReplacedFingerprintChangedError } from "@psi/managed/managedRecordPartnerCertificate";
 import { removeManagedExchangeReplacedFingerprint } from "@psi/managed/managedExchangeStore";
 
 import { AsyncConfirmButton } from "@components/AsyncConfirmButton";

@@ -17,17 +17,17 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
-  applyManagedExchangeSentColumns,
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   clearManagedExchanges,
   createManagedExchange,
   getManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
+import { applyManagedExchangeSentColumns } from "@psi/managed/managedRecordTerms";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
   DOWNLOAD_TERMS_UPDATE_FILE_LABEL,
@@ -56,11 +56,9 @@ import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { holdRunLockElsewhere } from "./runLockReadings";
 
-import type {
-  NewManagedExchange,
-  RunnableManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
 import type { Metadata } from "@alcove/core";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 const LINKAGE_COLUMNS = ["first_name", "last_name", "dob", "ssn"];
 

@@ -42,9 +42,7 @@ import {
   MAX_RECENT_RUNS,
   MAX_SCHEDULE_INTERVAL_DAYS,
   NO_STANDING_CONDITION,
-  composeManagedExchangeFile,
   runnableManagedExchangeOrRefuse,
-  standingCompromiseResponse,
 } from "@psi/managed/managedExchangeRecord";
 import {
   appendDisclosureRecordToStore,
@@ -58,6 +56,8 @@ import {
   recordParkedResultsRefusal,
   recordResultsWrittenToFolder,
 } from "@psi/parkedResultsStore";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { standingCompromiseResponse } from "@psi/managed/managedRecordLastRun";
 
 import {
   PARKED_RESULTS_RETENTION_DAYS,
@@ -85,9 +85,9 @@ import type { ExchangeRecord, WebRTCExchangeLocator } from "@alcove/core";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
  * record here is created with a shared secret, and the export, hand-off, and run

@@ -7,14 +7,14 @@
 
 import {
   answersRotationInFlight,
-  offeredManagedPreviousSecret,
   raisedStandingCondition,
   recentRunsOf,
   runHoldsSecretVerdict,
   runSucceededSince,
   runSucceededWithNoVerdictSince,
-} from "./managedExchangeRecord";
+} from "./managedRecordLastRun";
 import { managedExchangeLapsed } from "./managedExpiry";
+import { offeredManagedPreviousSecret } from "./managedRecordRotation";
 
 import type {
   ManagedExchangeRecord,

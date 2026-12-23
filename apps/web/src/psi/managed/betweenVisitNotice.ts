@@ -89,11 +89,13 @@ import {
 import {
   managedSigningFingerprint,
   parseStoredInstant,
+} from "./managedExchangeRecord";
+import {
   recordedPartnerCertificateTrust,
   replacedPartnerCertificateOn,
-  standingCompromiseResponse,
   trustablePartnerCertificate,
-} from "./managedExchangeRecord";
+} from "./managedRecordPartnerCertificate";
+import { standingCompromiseResponse } from "./managedRecordLastRun";
 
 import type {
   ManagedExchangeRecord,

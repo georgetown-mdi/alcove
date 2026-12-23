@@ -26,12 +26,14 @@ import {
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
   ManagedRelayUrlHeldError,
-  buildManagedExchangeRecord,
-  composeManagedExchangeFile,
   managedRelayUrlHold,
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
+import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
 import {
   composeManagedDocument,
   webrtcLocatorFromEndpoint,
@@ -47,9 +49,9 @@ import type {
 } from "@alcove/core";
 import type {
   ManagedExchangeSide,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
  * here is built with a shared secret, and the export paths take the record type

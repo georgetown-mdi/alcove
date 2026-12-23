@@ -21,14 +21,14 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { automaticBackupOnMarker } from "@psi/managed/managedBackupState";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { getManagedLocalState } from "@psi/managed/managedLocalState";
 import { importManagedExchangeArtifact } from "@psi/managed/managedExchangeArtifact";
 import { managedBackupFileName } from "@psi/managed/managedExchangeExport";
 import { runResultsFileName } from "@psi/parkedResults";
 import { writeResultsToWorkingDirectory } from "@psi/managed/managedWorkingDirectory";
 
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WebRTCExchangeLocator } from "@alcove/core";
 
 // The platform half of the working-folder grant, exercised against real Chromium:

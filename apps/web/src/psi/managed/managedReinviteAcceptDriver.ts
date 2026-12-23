@@ -36,12 +36,10 @@ import {
   partnerReinviteMatchesRecord,
   readPartnerReinvite,
 } from "./managedReinviteAccept";
-import {
-  runnableManagedExchangeOrRefuse,
-  standingCompromiseResponse,
-  takesPartnerInvitationInPlace,
-} from "./managedExchangeRecord";
 import { registerReinvitedManagedRelayKey } from "./managedRelayRegistration";
+import { runnableManagedExchangeOrRefuse } from "./managedExchangeRecord";
+import { standingCompromiseResponse } from "./managedRecordLastRun";
+import { takesPartnerInvitationInPlace } from "./managedRecordReinvite";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
 import type { Displayable, InvitationToken } from "@alcove/core";

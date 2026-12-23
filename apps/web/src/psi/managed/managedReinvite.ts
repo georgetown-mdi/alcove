@@ -84,11 +84,11 @@ import type {
 } from "@alcove/core";
 import type {
   ManagedExchangeRecord,
-  ManagedExchangeReinviteRotation,
-  ManagedExchangeRotation,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { DefaultRelaySetting } from "@utils/clientConfig";
+import type { ManagedExchangeReinviteRotation } from "./managedRecordReinvite";
+import type { ManagedExchangeRotation } from "./managedRecordRotation";
 import type { RelayUrls } from "../transport/ownRelaySetting";
 
 /**

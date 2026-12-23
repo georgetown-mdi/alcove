@@ -22,14 +22,16 @@ import { resetDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { routeConfirmationReply } from "@psi/managed/managedFailureConfirmation";
 
 import {
-  ManagedPartnerCertificateRefusalChangedError,
   matchingKeyTurnedOffBy,
   matchingKeyTurnedOffByWrite,
+} from "@psi/managed/managedRecordTerms";
+import {
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { MANAGED_EXCHANGE_ARTIFACT_MIME } from "@psi/managed/managedExchangeArtifact";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
+import { ManagedPartnerCertificateRefusalChangedError } from "@psi/managed/managedRecordPartnerCertificate";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
@@ -82,7 +84,6 @@ import {
 import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
 
 import type {
-  ManagedExchangeLocalEdits,
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
@@ -90,6 +91,7 @@ import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserH
 import type { DivergentPartnerCertificate } from "@alcove/core";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedCompromiseGate } from "./managedRunRecoveryModel";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedRunSurfaceState } from "./managedRunSurfaceModel";

@@ -30,7 +30,7 @@ import {
   managedRunHolderCanBeStopped,
 } from "@recurring/managedRunHolder";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { dateTimeLabel } from "@psi/formatting";
 import { holdsPartnerSigningPin } from "@psi/managed/managedReinviteAccept";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";

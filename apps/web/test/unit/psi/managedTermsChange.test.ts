@@ -35,10 +35,12 @@ import {
 } from "@psi/managed/managedTermsProposal";
 import {
   applyManagedExchangeTermsChange,
+  matchingKeyTurnedOffByWrite,
+} from "@psi/managed/managedRecordTerms";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  matchingKeyTurnedOffByWrite,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   clearManagedExchangeTermsProposal,
   getManagedLocalState,

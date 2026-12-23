@@ -31,14 +31,12 @@ import {
   recordManagedExchangeCompromiseResponse,
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
-import {
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_FILE_EMPTY } from "@exchange/invitationFile";
 import { PartnerReinvite } from "@recurring/PartnerReinvite";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { failedRun } from "@psi/managed/managedRunRotate";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { acceptorTerms } from "./acceptFixtures";
@@ -49,7 +47,7 @@ import type {
   SFTPEndpoint,
   WebRTCEndpoint,
 } from "@alcove/core";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),

@@ -28,8 +28,7 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   createManagedSftpExchange,
   ensureManagedSftpClientKey,
@@ -43,12 +42,13 @@ import {
 import { connectBrowserSsh } from "@psi/transport/browserSsh/browserSshClient";
 import { importManagedExchangeFile } from "@psi/managed/managedExchangeImport";
 import { openManagedSftpRunConnection } from "@psi/managed/managedSftpRun";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import type {
   SshTarget,
   SshTargetOptions,
 } from "../devServer/sshTargetCommands";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /**
  * An SFTP exchange's client key in Chromium's IndexedDB, where the store

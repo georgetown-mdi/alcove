@@ -18,15 +18,15 @@ import {
 import {
   applyManagedExchangeAcceptedReinvite,
   applyManagedExchangeReinviteRotation,
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
   takesPartnerReinvite,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordReinvite";
 import {
   canReinviteFromRecord,
   composeManagedReinvite,
 } from "@psi/managed/managedReinvite";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { readPartnerReinvite } from "@psi/managed/managedReinviteAccept";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";

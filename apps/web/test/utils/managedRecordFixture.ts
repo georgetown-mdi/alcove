@@ -6,8 +6,8 @@ import {
   NO_HELD_APP_UPDATE,
   NO_SIGNING_IDENTITY,
   NO_STANDING_CONDITION,
-  composeManagedExchangeFile,
 } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 

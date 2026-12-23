@@ -50,17 +50,14 @@ import {
   waitForIncomingConnection,
 } from "../../../src/psi/transport/waitForConnection.js";
 import {
-  applyManagedExchangeLocalEdits,
-  applyManagedExchangeTrustedPartnerCertificate,
-  buildManagedExchangeRecord,
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "../../../src/psi/managed/managedExchangeRecord.js";
-import {
   assertManagedRendezvousPossible,
   beginManagedRendezvous,
   managedRunRelayPlan,
 } from "../../../src/psi/managed/managedRendezvous.js";
+import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "../../../src/psi/managed/managedRecordBuild.js";
 import {
   classifyManagedRunFailure,
   managedRunRetryable,
@@ -78,6 +75,8 @@ import {
 import { ManagedSigningIdentityMissingError } from "../../../src/psi/managed/managedSigningIdentity.js";
 import { ProviderTurnMintError } from "../../../src/psi/transport/providerTurn.js";
 import { appendDisclosureRecordToStore } from "../../../src/psi/disclosureAccountingStore.js";
+import { applyManagedExchangeLocalEdits } from "../../../src/psi/managed/managedRecordLocalEdits.js";
+import { applyManagedExchangeTrustedPartnerCertificate } from "../../../src/psi/managed/managedRecordPartnerCertificate.js";
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 import { buildRunOutputs } from "../../../src/psi/runOutputs.js";
 import { defaultRelayNotEnrolledNotice } from "../../../src/psi/transport/defaultRelayRefusal.js";
@@ -89,6 +88,7 @@ import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessag
 import { parkWebSocketRelayConnection } from "../../../src/psi/transport/websocketRelayConnection.js";
 import { partnerChannelRefusal } from "../../../src/psi/transport/partnerChannel.js";
 import { runManagedRerun } from "../../../src/psi/managed/managedRun.js";
+import { runnableManagedExchangeOrRefuse } from "../../../src/psi/managed/managedExchangeRecord.js";
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
 
 import {

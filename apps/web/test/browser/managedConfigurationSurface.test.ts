@@ -27,13 +27,13 @@ import {
 import { CRON_EXPORT_CONFIG_FILE_NAME } from "@psi/managed/managedCronExport";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { createAppMount } from "./renderApp";
 
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // A configuration-only exchange against real Chromium and the real store: what an
 // imported command-line configuration offers in place of a run, that the Run

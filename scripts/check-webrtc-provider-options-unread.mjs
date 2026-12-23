@@ -11,8 +11,10 @@
 // live in core, each checked to exist; and WEB_FILES, rendezvous.ts,
 // managedRendezvous.ts and peerMessageConnection.ts plus every local module they
 // import statically, one hop out, checked against their import statements
-// through `ts.resolveModuleName`. A file outside these lists is unexamined, not
-// cleared. Fails on drift in either list, and on a property access, a literal
+// through `ts.resolveModuleName`; and MANAGED_RECORD_FILES, the writes of the
+// saved exchange record that those imports do not reach, each checked to exist.
+// A file outside these lists is unexamined, not cleared. Fails on drift in the
+// CLI or web list, and on a property access, a literal
 // bracket access or a destructured key naming `providerOptions` or
 // `provider_options`. A mention in a comment or string is not a read; a computed
 // key and a renamed re-export are not seen. Exit 0 clean, 1 on a finding. Why
@@ -75,6 +77,7 @@ export const WEB_FILES = [
   "apps/web/src/psi/transport/peerLogging.ts",
   "apps/web/src/psi/transport/partnerChannel.ts",
   "apps/web/src/psi/managed/managedExchangeRecord.ts",
+  "apps/web/src/psi/managed/managedRecordRotation.ts",
   "apps/web/src/psi/managed/managedFailureCopy.ts",
   "apps/web/src/psi/transport/boundedReassembly.ts",
   "apps/web/src/psi/transport/iterativePacking.ts",
@@ -93,6 +96,21 @@ export const WEB_FILES = [
   "apps/web/src/psi/managed/managedTurnProviderToken.ts",
   "apps/web/src/utils/diagnostics.ts",
   "apps/web/src/utils/clientConfig.ts",
+];
+
+/** The files of the saved exchange record's writes that are not in WEB_FILES,
+ * each of which must exist. */
+export const MANAGED_RECORD_FILES = [
+  "apps/web/src/psi/managed/managedRecordBuild.ts",
+  "apps/web/src/psi/managed/managedRecordConnection.ts",
+  "apps/web/src/psi/managed/managedRecordImport.ts",
+  "apps/web/src/psi/managed/managedRecordLastRun.ts",
+  "apps/web/src/psi/managed/managedRecordLocalEdits.ts",
+  "apps/web/src/psi/managed/managedRecordPartnerCertificate.ts",
+  "apps/web/src/psi/managed/managedRecordReinvite.ts",
+  "apps/web/src/psi/managed/managedRecordRelayRegistration.ts",
+  "apps/web/src/psi/managed/managedRecordSchedule.ts",
+  "apps/web/src/psi/managed/managedRecordTerms.ts",
 ];
 
 /** The property/key names a read is watched for, in both spellings. */
@@ -269,7 +287,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
 
   const scanned = [];
-  for (const file of [...CLI_FILES, ...CORE_FILES, ...WEB_FILES]) {
+  for (const file of [
+    ...CLI_FILES,
+    ...CORE_FILES,
+    ...WEB_FILES,
+    ...MANAGED_RECORD_FILES,
+  ]) {
     let source;
     try {
       source = readSource(file);

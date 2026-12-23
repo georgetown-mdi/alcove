@@ -9,8 +9,7 @@ import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
 import {
   ManagedPartnerCertificateRefusalChangedError,
   ManagedReplacedFingerprintChangedError,
-  composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordPartnerCertificate";
 import {
   createManagedExchange,
   getManagedExchange,
@@ -22,6 +21,7 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import { composeManagedCronExportConfig } from "@psi/managed/managedCronExport";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
@@ -565,8 +565,8 @@ describe("persistManagedRunPartnerSigningPin", () => {
     expect(
       callersOf("applyManagedExchangeReplacedFingerprintRemoval("),
     ).toEqual([
-      "psi/managed/managedExchangeRecord.ts",
       "psi/managed/managedExchangeStore.ts",
+      "psi/managed/managedRecordPartnerCertificate.ts",
     ]);
     expect(
       occurrencesIn(

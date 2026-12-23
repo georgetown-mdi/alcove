@@ -34,26 +34,24 @@ import {
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 import {
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-  standingCompromiseResponse,
-} from "@psi/managed/managedExchangeRecord";
-import {
   getManagedLocalState,
   markManagedExchangeImported,
 } from "@psi/managed/managedLocalState";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { failedRun } from "@psi/managed/managedRunRotate";
 import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { relayRegistrationPendingLine } from "@recurring/savedExchangesModel";
 import { runManagedExchange } from "@psi/managed/managedExchangeRun";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+import { standingCompromiseResponse } from "@psi/managed/managedRecordLastRun";
 
 import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
 import { expectConsole } from "./expectedConsole";
 
 import type { RelayRegistrar, WebRTCExchangeLocator } from "@alcove/core";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // The fast re-invite recovery, driven against the real store: a re-invite rotates the
 // stored secret, drops the consumed failure bookkeeping, clears the restore markers,

@@ -2,7 +2,7 @@
  * The IndexedDB-backed store for managed (recurring) exchange records,
  * origin-isolated by IndexedDB's same-origin model. A thin platform layer over
  * the pure record schema in {@link ./managedExchangeRecord.ts}: every record
- * written or read here is built or re-validated there. The whole exchange --
+ * written or read here is validated against it. The whole exchange --
  * record, secret, working-folder grant, schedule, and run
  * bookkeeping -- is one object under one key, so a delete removes it entirely;
  * there is no separate secret-only retirement (see
@@ -27,43 +27,56 @@ import {
 } from "./managedExchangeLock";
 import {
   applyManagedExchangeAcceptedReinvite,
+  applyManagedExchangeReinviteRotation,
+} from "./managedRecordReinvite";
+import {
   applyManagedExchangeCommandLinePair,
-  applyManagedExchangeCompromiseResponse,
-  applyManagedExchangeHostKeyPin,
   applyManagedExchangeImportReplace,
+} from "./managedRecordImport";
+import {
+  applyManagedExchangeCompromiseResponse,
   applyManagedExchangeLastRun,
+  applyManagedExchangeStandingConditionCleared,
+  standingCompromiseResponse,
+} from "./managedRecordLastRun";
+import {
   applyManagedExchangeLocalEdits,
+  applyManagedExchangeWorkingDirectory,
+} from "./managedRecordLocalEdits";
+import {
   applyManagedExchangePartnerCertificateMove,
   applyManagedExchangePartnerSigningPin,
-  applyManagedExchangePayloadReceiveFill,
-  applyManagedExchangePreviousSecretDropped,
-  applyManagedExchangeReinviteRotation,
-  applyManagedExchangeRelayRegistrar,
-  applyManagedExchangeRelayRegistrationConfirmed,
   applyManagedExchangeReplacedFingerprintRemoval,
+  applyManagedExchangeTrustedPartnerCertificate,
+} from "./managedRecordPartnerCertificate";
+import {
+  applyManagedExchangePayloadReceiveFill,
+  applyManagedExchangeSentColumns,
+  applyManagedExchangeTermsChange,
+} from "./managedRecordTerms";
+import {
+  applyManagedExchangePreviousSecretDropped,
   applyManagedExchangeRotation,
   applyManagedExchangeRotationInFlight,
   applyManagedExchangeRotationInFlightCleared,
-  applyManagedExchangeScheduleAdvance,
-  applyManagedExchangeSentColumns,
-  applyManagedExchangeStandingConditionCleared,
-  applyManagedExchangeTermsChange,
-  applyManagedExchangeTrustedPartnerCertificate,
-  applyManagedExchangeWorkingDirectory,
-  buildManagedExchangeRecord,
+} from "./managedRecordRotation";
+import {
+  applyManagedExchangeRelayRegistrar,
+  applyManagedExchangeRelayRegistrationConfirmed,
+} from "./managedRecordRelayRegistration";
+import {
+  decideCommandLinePairTarget,
+  managedStoredCopy,
+} from "./managedPairRecognition";
+import {
   diagnoseManagedExchangeRecord,
   managedSftpRunTarget,
   parseManagedExchangeRecord,
   partitionReadableManagedExchanges,
   runnableManagedExchangeOrRefuse,
   safeParseManagedExchangeRecord,
-  standingCompromiseResponse,
   storedRecordAheadOfThisBuild,
 } from "./managedExchangeRecord";
-import {
-  decideCommandLinePairTarget,
-  managedStoredCopy,
-} from "./managedPairRecognition";
 import {
   findRecordsByTermsAndSide,
   sameAgreedTermsAndSide,
@@ -73,7 +86,10 @@ import {
   parseManagedLocalStateOfKey,
   storableManagedLocalState,
 } from "./managedLocalStateShape";
+import { applyManagedExchangeHostKeyPin } from "./managedRecordConnection";
+import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import { automaticBackupOnMarker } from "./managedBackupState";
+import { buildManagedExchangeRecord } from "./managedRecordBuild";
 import { foldElapsedWindowsUnderResponse } from "./managedSchedule";
 
 import type {
@@ -92,26 +108,30 @@ import type {
 } from "./managedBackupState";
 import type {
   ManagedExchangeAcceptedReinviteRotation,
+  ManagedExchangeReinviteRotation,
+} from "./managedRecordReinvite";
+import type {
   ManagedExchangeDiagnosticEssentials,
   ManagedExchangeLastRun,
-  ManagedExchangeLocalEdits,
   ManagedExchangeReadableRecords,
   ManagedExchangeRecord,
-  ManagedExchangeReinviteRotation,
-  ManagedExchangeRunRotation,
-  ManagedExchangeScheduleAdvance,
-  ManagedImportSource,
-  ManagedTermsChangeWrite,
-  NewManagedExchange,
-  RetiredSecret,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type {
+  ManagedExchangeRunRotation,
+  RetiredSecret,
+} from "./managedRecordRotation";
 import type {
   ManagedPairImportOptions,
   ManagedPairTarget,
   ManagedStoredCopy,
 } from "./managedPairRecognition";
+import type { ManagedExchangeLocalEdits } from "./managedRecordLocalEdits";
+import type { ManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
+import type { ManagedImportSource } from "./managedRecordImport";
 import type { ManagedLocalState } from "./managedLocalStateShape";
+import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
+import type { NewManagedExchange } from "./managedRecordBuild";
 
 /** The IndexedDB database name, under the app's origin. */
 export const MANAGED_EXCHANGE_DB_NAME = "alcove-managed-exchanges";

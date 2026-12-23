@@ -19,7 +19,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "@recurring/managedCronExportModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { runResultsFileName } from "@psi/parkedResults";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -29,7 +29,7 @@ import { holdRunLockElsewhere } from "./runLockReadings";
 
 import type * as WorkingDirectory from "@psi/managed/managedWorkingDirectory";
 
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunResultsFolderWrite } from "@psi/managed/managedWorkingDirectory";
 
 // An attended run of a recurring exchange writes its results into the working

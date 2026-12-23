@@ -13,7 +13,7 @@ import {
   clearManagedExchanges,
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { BackupPanel } from "@recurring/ManagedRunSections";
 import { MANAGED_BACKUP_SECTION_ID } from "@recurring/managedSectionIds";

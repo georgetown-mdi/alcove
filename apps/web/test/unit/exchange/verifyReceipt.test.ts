@@ -50,11 +50,10 @@ import {
   verifySignedRecord,
 } from "@exchange/verifyReceiptModel";
 import {
-  applyManagedExchangeReplacedFingerprintRemoval,
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
-import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
+import { applyManagedExchangeReplacedFingerprintRemoval } from "@psi/managed/managedRecordPartnerCertificate";
 
 import type {
   DualSignedRecord,
@@ -66,6 +65,7 @@ import type {
   SigningIdentity,
   VerificationKeys,
 } from "@alcove/core";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 import type {
   AssociationTable,

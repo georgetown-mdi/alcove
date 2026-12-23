@@ -8,7 +8,7 @@ import { page } from "vitest/browser";
 import { createElement } from "react";
 
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { useDelimiterRecheck } from "@recurring/useDelimiterRecheck";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";

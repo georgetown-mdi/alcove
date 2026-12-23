@@ -35,7 +35,7 @@ import {
 import {
   raisedStandingCondition,
   standingConditionClearedBySuccess,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordLastRun";
 
 import { dateTimeLabel } from "@psi/formatting";
 

@@ -15,10 +15,8 @@ import {
   SFTP_PRIVATE_KEY_PLACEHOLDER,
   composeManagedCronExport,
 } from "@psi/managed/managedCronExport";
-import {
-  buildManagedExchangeRecord,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { spawnExchangeJob } from "@jobs/cliDriver";
 
 import { cliEntry } from "./cliParty";

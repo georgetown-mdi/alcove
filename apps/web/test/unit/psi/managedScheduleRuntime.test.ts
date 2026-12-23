@@ -19,7 +19,7 @@ import { signReceiptContent } from "@alcove/core/testing";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-} from "../../../src/psi/managed/managedExchangeRecord.js";
+} from "../../../src/psi/managed/managedRecordBuild.js";
 import { importManagedExchangeArtifact } from "../../../src/psi/managed/managedExchangeArtifact.js";
 
 import {

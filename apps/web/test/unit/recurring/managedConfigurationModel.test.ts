@@ -16,7 +16,7 @@ import {
   heldSettingsNotice,
   sftpCredentialNote,
 } from "@recurring/managedConfigurationModel";
-import { buildManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 import { showsReceiptSetting } from "@recurring/managedReceiptSettingModel";
 
 import type {

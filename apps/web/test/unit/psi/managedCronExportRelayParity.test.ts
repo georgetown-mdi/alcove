@@ -11,7 +11,7 @@ import { generateSharedSecret, parseSensitiveYaml } from "@alcove/core";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import { composeManagedCronExportConfig } from "@psi/managed/managedCronExport";
 
 // The web half of the set in `@alcove/core/testing`; its module header states the design.

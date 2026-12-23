@@ -17,7 +17,7 @@ import {
 import { MANAGED_BACKUP_SECTION_ID } from "@recurring/managedSectionIds";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "@recurring/managedCronExportModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { getManagedLocalState } from "@psi/managed/managedLocalState";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -25,7 +25,7 @@ import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { captureDownloads } from "./captureDownloads";
 import { holdRunLockElsewhere } from "./runLockReadings";
 
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // Both exports -- the backup and the command-line files -- follow one rule while a
 // run of the exchange is in flight: each stays offered and downloads, with a note

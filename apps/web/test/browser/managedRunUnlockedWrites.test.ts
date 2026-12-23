@@ -29,10 +29,6 @@ import {
   persistManagedRunTermsChange,
 } from "@psi/managed/managedExchangeStore";
 import {
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
-import {
   enrollManagedRelayRegistrar,
   stopManagedRelayRegistration,
 } from "@psi/managed/managedRelayRegistration";
@@ -45,19 +41,21 @@ import {
   managedWindowRunStage,
   stopWaitingManagedWindowRun,
 } from "@psi/managed/managedWindowRuns";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { runManagedExchange } from "@psi/managed/managedExchangeRun";
 import { runManagedRerun } from "@psi/managed/managedRun";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
 import type { LinkageTerms, RelayRegistrar } from "@alcove/core";
 import type {
   ManagedExchangeRecord,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { ManagedRunRecordExpectation } from "@psi/managed/managedExchangeStore";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // A run holds the exchange's lock. The terms writes take none, so each is
 // usable while a run is in flight, and the run's own terms writes compare the
