@@ -1666,7 +1666,8 @@ jobs:
           set -euo pipefail
           # Built on the image loaded above, whose Alpine base has the apk and
           # node the endpoints need, so this job pulls nothing from Docker Hub.
-          # Root, since sshd and the resolver bind ports below 1024.
+          # Root, since the loaded image runs as uid 1000 and the installs below
+          # and sshd's host keys need it.
           cat >"$RUNNER_TEMP/endpoint.Dockerfile" <<DOCKERFILE
           FROM $ALCOVE_IMAGE
           USER root
