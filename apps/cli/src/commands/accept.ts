@@ -3243,8 +3243,9 @@ export async function handler(argv: Arguments): Promise<void> {
       // No event stream opens here: whether this acceptance runs an exchange
       // is known only once the invitation decodes, the input is read, and the
       // operator consents, so the stream opens at that decision below and an
-      // acceptance that stops writes nothing to fd 3. The exception is a
-      // memory refusal, raised only for an acceptance that would run.
+      // acceptance that stops writes nothing to fd 3. The exception is the
+      // pre-contact memory check's refusal, raised only for an acceptance
+      // that would run.
       const url = resolved.mode === "online" ? resolved.url : undefined;
       assertBootstrapUrlPasswordStorable(argv, url);
       warnIfCommandLineHoldsLiteralCredential(
