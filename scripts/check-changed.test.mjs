@@ -15,7 +15,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   ALWAYS,
-  CACHE_DIR,
   CHECK_INPUTS,
   REPLACED_CHECKS,
   addedPackageImports,
@@ -295,25 +294,57 @@ describe("the format, lint and typecheck steps", () => {
     ]);
   });
 
-  it("build the cache paths and the commands from the plan", () => {
-    const commands = planCommands(plan(["apps/cli/src/main.ts"]), "/repo");
-    expect(commands.find((step) => step.script === "format").command).toEqual(
+  it("build the commands from the plan, each with its cache", () => {
+    const caches = {
+      prettier: () => "c/prettier",
+      eslint: (part) => `c/${part}.json`,
+      tsc: (name) => `c/${name}.tsbuildinfo`,
+    };
+    const commands = planCommands(
+      plan(["apps/cli/src/main.ts", "apps/web/src/page.tsx"]),
+      "/repo",
+      caches,
+    );
+    const byScript = (script) =>
+      commands.find((step) => step.script === script);
+    expect(byScript("format").command).toEqual(
       expect.arrayContaining(["--write", "--cache", "apps/cli/src/main.ts"]),
     );
-    expect(commands.find((step) => step.script === "lint").command).toEqual(
-      expect.arrayContaining(["--cache", `${CACHE_DIR}/eslint/`]),
+    expect(byScript("lint rest").command).toEqual(
+      expect.arrayContaining(["c/rest.json", "apps/cli/src/main.ts"]),
     );
-    expect(
-      commands.find((step) => step.script.startsWith("typecheck")).command,
-    ).toEqual([
+    expect(byScript("lint rest").command).not.toContain(
+      "apps/web/src/page.tsx",
+    );
+    expect(byScript("lint web").command).toEqual(
+      expect.arrayContaining(["c/web.json", "apps/web/src/page.tsx"]),
+    );
+    // Changed files alone do not make a cache worth sharing.
+    expect(byScript("lint web").publish).toBeUndefined();
+    const typecheck = byScript("typecheck apps/cli/tsconfig.test.json");
+    expect(typecheck.command).toEqual([
       "npx",
       "tsc",
       "-p",
       "apps/cli/tsconfig.test.json",
       "--incremental",
       "--tsBuildInfoFile",
-      `${CACHE_DIR}/tsc/apps-cli-tsconfig.test.json.tsbuildinfo`,
+      "c/apps/cli/tsconfig.test.json.tsbuildinfo",
     ]);
+    expect(typecheck.publish()).toBe(
+      "c/apps/cli/tsconfig.test.json.tsbuildinfo",
+    );
+  });
+
+  it("share the lint caches of a whole-tree lint", () => {
+    const commands = planCommands(plan(["package.json"]), "/repo", {
+      eslint: (part) => `c/${part}.json`,
+    });
+    expect(
+      commands
+        .filter((step) => step.script?.startsWith("lint"))
+        .map((step) => step.publish()),
+    ).toEqual(["c/rest.json", "c/web.json"]);
   });
 });
 

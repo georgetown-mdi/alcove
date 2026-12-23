@@ -7,13 +7,20 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import {
+  CACHE_DIR,
+  SHARED_DIR,
+  cachePaths,
+} from "../../scripts/lib/checkCaches.mjs";
 
 // worktree-init.sh decides what it does from what git and npm report, and CLAUDE.md
 // determines a question about an external tool by driving the tool. So each case here
@@ -24,9 +31,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // registry. Nothing here touches this repository or its worktrees.
 
 const SCRIPT = fileURLToPath(new URL("./worktree-init.sh", import.meta.url));
-const DRIFT_CHECK = fileURLToPath(
-  new URL("../../scripts/check-node-modules-drift.mjs", import.meta.url),
-);
+// What the script runs from scripts/, for the fixture revisions that run it.
+const HELPERS = [
+  "check-node-modules-drift.mjs",
+  "worktree-seed.mjs",
+  "lib/checkCaches.mjs",
+  "lib/distFreshness.mjs",
+];
 const SCRIPT_IN_TREE = ".claude/scripts/worktree-init.sh";
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -168,11 +179,10 @@ function pushScriptRevisions(name, scriptText) {
   git(["checkout", "-q", "main"], seed);
   git(["checkout", "-q", "-b", name], seed);
   mkdirSync(join(seed, ".claude", "scripts"), { recursive: true });
-  mkdirSync(join(seed, "scripts"), { recursive: true });
-  copyFileSync(
-    DRIFT_CHECK,
-    join(seed, "scripts", "check-node-modules-drift.mjs"),
-  );
+  mkdirSync(join(seed, "scripts", "lib"), { recursive: true });
+  for (const helper of HELPERS) {
+    copyFileSync(join(REPO, "scripts", helper), join(seed, "scripts", helper));
+  }
   writeFileSync(
     join(seed, SCRIPT_IN_TREE),
     revisionCopy(scriptText, 200, `${name} started-on marker`),
@@ -272,12 +282,15 @@ beforeAll(() => {
   seed = join(root, "seed");
   mkdirSync(join(seed, "packages", "core"), { recursive: true });
   writeRootManifest(seed, "1.0.0");
+  mkdirSync(join(seed, "packages", "core", "src"), { recursive: true });
+  writeFileSync(join(seed, "packages", "core", "src", "main.txt"), "one\n");
   writeFileSync(
     join(seed, "packages", "core", "package.json"),
     JSON.stringify({
       name: "@fixture/core",
       version: "0.0.0",
       private: true,
+      exports: { ".": "./dist/built.txt" },
       scripts: {
         // The build records which pass of the script reached it, which is the
         // only place the handover after a re-point shows from outside.
@@ -292,6 +305,7 @@ beforeAll(() => {
       name: "@fixture/cli-contract",
       version: "0.0.0",
       private: true,
+      exports: { ".": "./dist/built.txt" },
       scripts: {
         build: `node -e "const fs=require('node:fs');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/built.txt','built')"`,
       },
@@ -364,6 +378,12 @@ beforeAll(() => {
 
 afterAll(() => {
   if (root) rmSync(root, { recursive: true, force: true });
+});
+
+// Each case starts with nothing shared, so what one builds is not what the next
+// one copies.
+beforeEach(() => {
+  rmSync(join(primary, SHARED_DIR), { recursive: true, force: true });
 });
 
 describe("the base a worktree starts on", () => {
@@ -746,5 +766,108 @@ describe("a re-point that replaces the script the shell is running", () => {
       git(["rev-parse", "origin/swap-scriptless"], primary),
     );
     expect(existsSync(join(tree, SCRIPT_IN_TREE))).toBe(false);
+  }, 180_000);
+});
+
+describe("what a new tree takes from the primary's shared copy", () => {
+  const built = (tree, name) =>
+    readFileSync(join(tree, "packages", name, "dist", "built.txt"), "utf8");
+  const provisioned = (name) => {
+    const tree = worktree(name, "origin/staging");
+    const result = runInit(tree);
+    expect(result.status, result.output).toBe(0);
+    return { tree, ...result };
+  };
+  const bothBuilt = (output) => {
+    expect(output).toContain("building @alcove/core ...");
+    expect(output).toContain("building @alcove/cli-contract ...");
+    expect(output).not.toContain("copied @alcove/core's dist");
+  };
+
+  it("builds both packages and copies no cache when nothing is shared", () => {
+    const { output } = provisioned("nothing-shared");
+
+    bothBuilt(output);
+    expect(output).toContain("0 lint and typecheck cache(s) copied");
+  }, 180_000);
+
+  it("copies the dist a build from the same inputs shared", () => {
+    const first = provisioned("first-build");
+    writeFileSync(
+      join(first.tree, "packages", "core", "dist", "built.txt"),
+      "edited after it was shared",
+    );
+
+    const { tree, output } = provisioned("second-copy");
+
+    expect(output).toContain("copied @alcove/core's dist");
+    expect(output).toContain("copied @alcove/cli-contract's dist");
+    expect(output).not.toContain("building");
+    expect(built(tree, "core")).toBe("built in the first pass");
+  }, 180_000);
+
+  it("builds where the shared dist is from other sources", () => {
+    provisioned("older-sources");
+    const tree = worktree("newer-sources", "origin/staging");
+    writeFileSync(join(tree, "packages", "core", "src", "main.txt"), "two\n");
+    commitAll(tree, "Change a core source");
+
+    const { status, output } = runInit(tree);
+
+    expect(status).toBe(0);
+    expect(output).toContain("building @alcove/core ...");
+    expect(output).not.toContain("copied @alcove/core's dist");
+  }, 180_000);
+
+  it("copies nothing from a primary whose own dist is stale", () => {
+    const dist = join(primary, "packages", "core", "dist");
+    mkdirSync(dist, { recursive: true });
+    writeFileSync(join(dist, "built.txt"), "the primary's stale dist");
+    try {
+      const { tree, output } = provisioned("stale-primary");
+
+      bothBuilt(output);
+      expect(built(tree, "core")).toBe("built in the first pass");
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it("copies a shared cache with its paths moved to the new tree", () => {
+    const tree = worktree("seeded-cache", "origin/staging");
+    expect(runInit(tree).status).toBe(0);
+    const path = cachePaths(tree).eslint("rest");
+    const from = "/elsewhere/tree";
+    const shared = join(primary, SHARED_DIR, path.slice(CACHE_DIR.length + 1));
+    mkdirSync(dirname(shared), { recursive: true });
+    writeFileSync(
+      shared,
+      JSON.stringify({ from, path, content: `["${from}/README.md"]` }),
+    );
+
+    const { status, output } = runInit(tree);
+
+    expect(status).toBe(0);
+    expect(output).toContain("1 lint and typecheck cache(s) copied");
+    expect(readFileSync(join(tree, path), "utf8")).toBe(
+      `["${realpathSync(tree)}/README.md"]`,
+    );
+    expect(lstatSync(join(tree, path)).isSymbolicLink()).toBe(false);
+  }, 180_000);
+
+  it("links none of the primary's cache directories", () => {
+    for (const name of [".cache", ".vite", ".vitest-cache"]) {
+      mkdirSync(join(primary, "node_modules", name), { recursive: true });
+    }
+
+    const { tree } = provisioned("no-linked-caches");
+
+    for (const name of [".vite", ".vitest-cache"]) {
+      expect(existsSync(join(tree, "node_modules", name)), name).toBe(false);
+    }
+    expect(
+      existsSync(join(tree, "node_modules", ".cache")) &&
+        lstatSync(join(tree, "node_modules", ".cache")).isSymbolicLink(),
+    ).toBe(false);
   }, 180_000);
 });

@@ -53,8 +53,15 @@
 # ../../packages/core) is copied verbatim, so it resolves to the worktree's own
 # packages/core -- the worktree builds and tests its own core while sharing every
 # external dep. npm does not hoist everything (apps/web keeps its own @mantine), so
-# each workspace's own node_modules is mirrored too. Build caches are skipped so the
-# worktree starts cold. Idempotent: safe to re-run (it refreshes the core and cli-contract builds).
+# each workspace's own node_modules is mirrored too. Cache directories are never
+# linked, so two trees do not write one file. Idempotent: safe to re-run.
+#
+# A new tree takes what it can from the shared copy in the primary checkout
+# (scripts/worktree-seed.mjs): a core or cli-contract dist built from
+# byte-identical inputs, and the eslint and tsc caches. Prettier's cache and
+# vitest's module cache are keyed by absolute path and would not hit, so neither
+# is copied. What is measured and who fills the copy:
+# docs/notes/repo-check-scripts.md, Check caches.
 #
 # Sharing an install means inheriting its state, so what is mirrored is checked
 # against the worktree's own package-lock.json before anything is built: a primary
@@ -75,6 +82,7 @@ shopt -s dotglob nullglob
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 DRIFT_CHECK="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scripts/check-node-modules-drift.mjs"
+SEED="${DRIFT_CHECK%/*}/worktree-seed.mjs"
 WORKTREE="$(git rev-parse --show-toplevel)"
 PRIMARY="$(cd "$(dirname "$(git rev-parse --git-common-dir)")" && pwd)"
 BASE_REF="${ALCOVE_WORKTREE_BASE_REF:-origin/staging}"
@@ -157,7 +165,7 @@ mirror_node_modules() {
   mkdir -p "$dest"
   for entry in "$src"/*; do
     name="$(basename "$entry")"
-    case "$name" in .vite | .vite-temp | .cache) continue ;; esac
+    case "$name" in .vite | .vite-temp | .vitest-cache | .cache) continue ;; esac
     target="$dest/$name"
     if [ -e "$target" ] || [ -L "$target" ]; then continue; fi
     if [ -L "$entry" ]; then
@@ -234,12 +242,11 @@ elif [ "$check_status" -ne 0 ]; then
   install_from_lockfile
 fi
 
-echo "worktree-init: building @alcove/core ..."
-npm run build -w packages/core >/dev/null
-# The CLI imports @alcove/cli-contract from its built dist/, as the apps do core,
-# and that build reads core's declarations, so it follows core.
-echo "worktree-init: building @alcove/cli-contract ..."
-npm run build -w packages/cli-contract >/dev/null
+# The CLI imports @alcove/cli-contract from its built dist/, as the apps do core.
+node "$SEED" "$WORKTREE" dists
+# After the builds: the type-aware lint cache is named by the built declarations.
+node "$SEED" "$WORKTREE" caches ||
+  echo "worktree-init: no cache was copied, so the first lint and typecheck here run cold." >&2
 echo "worktree-init: done. @alcove/core and @alcove/cli-contract resolve to $WORKTREE/packages."
 # Last, so a caller that keeps only the tail of this output still sees it.
 if [ "$check_status" -eq 1 ]; then

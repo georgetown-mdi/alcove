@@ -4,8 +4,8 @@
 // origin/staging) and HEAD against the working tree, plus untracked files. In
 // order it rebuilds every built package whose dist is older than its sources,
 // whether or not the diff touches them; formats, lints and typechecks the
-// changed files and the tsc projects owning them (each with a cache under
-// node_modules/.cache/check-changed); runs the check:all checks the diff
+// changed files and the tsc projects owning them (with the caches in
+// scripts/lib/checkCaches.mjs); runs the check:all checks the diff
 // reaches; and runs the changed test files, those importing a changed file
 // directly, and those the selection rules add. A test the change reaches only
 // through another module, a built package included, is left to CI.
@@ -27,6 +27,15 @@ import ts from "typescript";
 
 import { bundleNoticesInputs } from "./check-bundle-notices.mjs";
 import { configIntegrityInputs } from "./check-config-integrity.mjs";
+import {
+  TYPECHECK_PROJECTS,
+  cachePaths,
+  eslintCommand,
+  lintParts,
+  prettierCommand,
+  publishCache,
+  typecheckCommand,
+} from "./lib/checkCaches.mjs";
 import {
   DEFAULT_BASE,
   MissingBaseError,
@@ -82,9 +91,6 @@ export const REPLACED_CHECKS = {
 
 /** The reason given for a check that declares no inputs. */
 export const ALWAYS = "declares no inputs, so always runs";
-
-/** Where the format, lint and typecheck caches live. */
-export const CACHE_DIR = "node_modules/.cache/check-changed";
 
 const LOCKFILE = "package-lock.json";
 const MODULE_EXTENSIONS = [
@@ -364,12 +370,6 @@ export async function repositoryFacts(root = repositoryRoot()) {
     unitWorkspaces.push({ dir, config, unit });
   }
 
-  const typecheck = scripts.typecheck.split("&&").map((part) => {
-    const command = part.trim().split(/\s+/);
-    const tsconfig = command[command.indexOf("-p") + 1];
-    return { name: tsconfig, dir: posix.dirname(tsconfig), command };
-  });
-
   const builtPackages = BUILT_PACKAGES.map((pkg) =>
     builtPackageFacts(root, pkg),
   );
@@ -429,7 +429,7 @@ export async function repositoryFacts(root = repositoryRoot()) {
       ),
       config: "vitest.config.mts",
     },
-    typecheck,
+    typecheck: TYPECHECK_PROJECTS,
     builtPackages,
     eslintConfigs: files
       .filter((path) => ESLINT_CONFIG.test(path))
@@ -948,55 +948,61 @@ export function formatPlan(plan, source) {
   return lines.join("\n");
 }
 
-const slug = (path) => path.replace(/[^\w.-]+/g, "-");
+// A step whose command is built when it is first read, after the steps before
+// it: a cache is named by the files the build and format steps write.
+function cachedStep(script, command, publish) {
+  let built;
+  return {
+    script,
+    get command() {
+      return (built ??= command());
+    },
+    ...(publish && { publish }),
+  };
+}
 
-/** The plan as commands, each `{script, command, cwd}`, in run order. */
-export function planCommands(plan, root) {
+/**
+ * The plan as commands, each `{script, command, cwd}`, in run order. A step
+ * holding `publish` covers a whole tree or tsc project, so the cache it wrote,
+ * which `publish` names, is the one new worktrees take.
+ */
+export function planCommands(plan, root, caches = cachePaths(root)) {
   const steps = [];
   const at = (path) => resolve(root, path);
   for (const build of plan.builds)
     steps.push({ script: `build ${build.name}`, command: build.command });
   if (plan.format.scope !== "none") {
-    steps.push({
-      script: "format",
-      command: [
-        "npx",
-        "prettier",
-        "--write",
-        "--list-different",
-        "--ignore-unknown",
-        "--cache",
-        "--cache-location",
-        `${CACHE_DIR}/prettier`,
-        ...(plan.format.scope === "all" ? ["."] : plan.format.files),
-      ],
-    });
+    const targets = plan.format.scope === "all" ? ["."] : plan.format.files;
+    steps.push(
+      cachedStep("format", () =>
+        prettierCommand(caches, targets, [
+          "--write",
+          "--list-different",
+          "--ignore-unknown",
+        ]),
+      ),
+    );
   }
   if (plan.lint.scope !== "none") {
-    steps.push({
-      script: "lint",
-      command: [
-        "npx",
-        "eslint",
-        "--no-warn-ignored",
-        "--cache",
-        "--cache-location",
-        `${CACHE_DIR}/eslint/`,
-        ...(plan.lint.scope === "all" ? ["."] : plan.lint.files),
-      ],
-    });
+    const whole = plan.lint.scope === "all";
+    for (const part of lintParts(whole ? null : plan.lint.files)) {
+      steps.push(
+        cachedStep(
+          `lint ${part.part}`,
+          () => eslintCommand(caches, part, ["--no-warn-ignored"]),
+          whole && (() => caches.eslint(part.part)),
+        ),
+      );
+    }
   }
   for (const project of plan.typecheck.run) {
-    steps.push({
-      script: `typecheck ${project.name}`,
-      command: [
-        "npx",
-        ...project.command,
-        "--incremental",
-        "--tsBuildInfoFile",
-        `${CACHE_DIR}/tsc/${slug(project.name)}.tsbuildinfo`,
-      ],
-    });
+    steps.push(
+      cachedStep(
+        `typecheck ${project.name}`,
+        () => typecheckCommand(caches, project),
+        () => caches.tsc(project.name),
+      ),
+    );
   }
   steps.push({ checks: plan.checks.run.map(({ check }) => check) });
   for (const tests of plan.tests.run) {
@@ -1130,6 +1136,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     console.log(`\n[check:changed] ${step.script}: ${step.command.join(" ")}`);
     results.push(await runCheck(step, step.cwd ?? root));
+    if (step.publish) publishCache(root, step.publish());
   }
   const summary = summarize(
     results,
