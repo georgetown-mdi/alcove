@@ -176,6 +176,12 @@ installer's default, v3.0.6, is not the version these runs measured. The
 procedure and its failure path are in
 [RELEASES.md](../RELEASES.md#the-docker-hub-copy).
 
+Docker Hub can answer "no signatures found" for a signature just pushed. In one
+release the reads came 3.1 to 11.6 seconds after the push, and one at 3.9
+seconds failed; a read of that signature about 50 seconds later passed. The
+verify steps therefore try that answer again, in six tries that wait 50 seconds
+in all.
+
 ## What this does not settle
 
 **The GitHub Container Registry.** The image leg ran against `registry:2`, and

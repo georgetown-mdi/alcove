@@ -1168,10 +1168,8 @@ jobs:
       # `npm run check:release-signing`.
       #
       # Docker Hub can answer "no signatures found" for a signature just
-      # pushed, so that answer alone is tried again. In one release the reads
-      # came 3.1 to 11.6 seconds after the push and one at 3.9 seconds failed;
-      # a read of that signature about 50 seconds later passed, so six tries
-      # wait 50 seconds in all.
+      # pushed, so that answer alone is tried again. The measured delay is in
+      # docs/notes/cosign-keyless-signing.md.
       - name: Verify each signature on Docker Hub
         env:
           DEFAULT_DIGEST: ${{ needs.publish.outputs.digest }}
@@ -1279,7 +1277,8 @@ jobs:
           set -euo pipefail
           cosign sign --yes "${CHART_DOCKERHUB_REPOSITORY}@${CHART_DIGEST}"
 
-      # Tried again on the answer the images' verify step above tries again on.
+      # Retries "no signatures found" alone, as the images' verify step above
+      # does.
       - name: Verify the chart's signature on Docker Hub
         env:
           CHART_DIGEST: ${{ needs.chart.outputs.digest }}
