@@ -12,31 +12,12 @@ import { isBuiltin } from "node:module";
 
 import commonjs from "@rollup/plugin-commonjs";
 import { nodeResolve } from "@rollup/plugin-node-resolve";
-import ts from "typescript";
 
 import { bundleNotices, chunkNotices } from "./bundleNotices.mjs";
+import { transpileTypeScript } from "./transpileTypeScript.mjs";
 
 /** The third-party packages a service's file may hold. */
 export const BUNDLED_PACKAGES = ["ws"];
-
-// Each TypeScript module is transpiled on its own, as tsx and vitest do; `npm
-// run typecheck` is what checks the types.
-const transpileTypeScript = {
-  name: "transpile-typescript",
-  transform(code, id) {
-    if (!id.endsWith(".ts")) return null;
-    const { outputText } = ts.transpileModule(code, {
-      fileName: id,
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        target: ts.ScriptTarget.ES2022,
-        verbatimModuleSyntax: true,
-        allowImportingTsExtensions: true,
-      },
-    });
-    return { code: outputText, map: null };
-  },
-};
 
 // Rollup only warns on an import it cannot resolve, and the file then fails at
 // start.

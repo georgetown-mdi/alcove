@@ -72,10 +72,7 @@ export default defineConfig({
     // instead of letting the run report failures that belong to the build. The
     // reporter names every skipped test at the end of the run, so a leg that
     // quietly stopped running is visible rather than folded into a count.
-    globalSetup: [
-      "../../scripts/lib/realTmpdir.mjs",
-      "../../scripts/lib/distFreshness.mjs",
-    ],
+    globalSetup: ["../../scripts/lib/realTmpdir.mjs"],
     reporters: [
       "default",
       "../../scripts/lib/skippedLegReporter.mjs",

@@ -24,12 +24,12 @@
 # in order and a failed step ends the action, so an install or a build that
 # failed never reaches its save.
 name: "Setup"
-description: "Set up Node, install dependencies, and build @alcove/core and @alcove/cli-contract"
+description: "Set up Node and install dependencies"
 
 inputs:
   cache:
     description: >-
-      Whether to restore node_modules and packages/core/dist from actions/cache.
+      Whether to restore node_modules from actions/cache.
       Pass "false" for a clean install and build against the lockfile alone.
     default: "true"
     required: false
@@ -108,30 +108,19 @@ runs:
       #     then reinstalls the OLD bytes and exits 0 (only a cold cache reaches
       #     the tarball and fails EINTEGRITY). Hashing the tarball is what makes
       #     a re-vendor a new key.
-      #
-      # The core build key adds what rollup reads to produce dist/: the sources,
-      # its config with the notice plugin it imports, and the tsconfig chain.
-      # packages/core/package.json is already in the install key, and the
-      # toolchain is the installed tree that key covers. packages/core/test is
-      # absent -- the build does not type-check (`noCheck` in rollup.config.ts),
-      # so a type error there changes neither dist/ nor the build's failure
-      # surface, and `npm run typecheck` is what holds it.
       env:
         RUNNER_OS: ${{ runner.os }}
         RUNNER_ARCH: ${{ runner.arch }}
         INSTALL_HASH: ${{ hashFiles('package-lock.json', 'package.json', 'apps/*/package.json', 'packages/*/package.json', 'lib/*.tgz') }}
-        CORE_HASH: ${{ hashFiles('packages/core/src/**', 'packages/core/rollup.config.ts', 'scripts/lib/bundleNotices.mjs', 'packages/core/tsconfig.json', 'packages/core/tsconfig.rollup.json', 'tsconfig.base.json') }}
       # hashFiles yields an empty string when a pattern set matches nothing, which
       # would silently drop the term it stands for out of the key, so fail here
       # instead of caching under a key that binds less than it reads.
       run: |
         test -n "$INSTALL_HASH"
-        test -n "$CORE_HASH"
         os_release="$(. /etc/os-release && echo "$ID$VERSION_ID")"
         test -n "$os_release"
         install="npm-install-$RUNNER_OS-$os_release-$RUNNER_ARCH-node$(node -p 'process.versions.node')-$INSTALL_HASH"
         echo "install=$install" >> "$GITHUB_OUTPUT"
-        echo "core=$install-core-$CORE_HASH" >> "$GITHUB_OUTPUT"
       shell: bash
     - name: Restore the installed dependency tree
       id: install-cache
@@ -178,35 +167,3 @@ runs:
           apps/*/node_modules
           packages/*/node_modules
         key: ${{ steps.cache-keys.outputs.install }}
-    - name: Restore the @alcove/core build
-      id: core-cache
-      if: inputs.cache != 'false' && runner.os == 'Linux'
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        # Kept identical to the save step's path below: actions/cache derives
-        # the cache version from the path list, so a restore list that
-        # diverged from save's would never see what save wrote under this key.
-        path: packages/core/dist
-        key: ${{ steps.cache-keys.outputs.core }}
-    - name: Build core
-      if: steps.core-cache.outputs.cache-hit != 'true'
-      run: npm run build -w packages/core
-      shell: bash
-    # A restored dist keeps the build-time mtimes the apps' freshness guard
-    # reads as stale, so every file is re-stamped.
-    - name: Restamp the restored core build
-      if: steps.core-cache.outputs.cache-hit == 'true'
-      run: find packages/core/dist -type f -exec touch {} +
-      shell: bash
-    - name: Save the @alcove/core build
-      if: inputs.cache != 'false' && runner.os == 'Linux' && steps.core-cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        # Kept identical to the restore step's path above, for the same
-        # cache-version reason.
-        path: packages/core/dist
-        key: ${{ steps.cache-keys.outputs.core }}
-    # A tsc build of a few files, so it takes no cache of its own.
-    - name: Build the CLI contract
-      run: npm run build -w packages/cli-contract
-      shell: bash

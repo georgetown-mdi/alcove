@@ -53,7 +53,7 @@ export const LINT_CONFIG_INPUTS = [
 
 /**
  * Where the sources of the type-aware directories' TypeScript programs live,
- * besides node_modules and the built declarations: the type-aware cache is
+ * besides node_modules: the type-aware cache is
  * named by their content too.
  */
 export const WEB_TYPE_INPUTS = [
@@ -63,6 +63,7 @@ export const WEB_TYPE_INPUTS = [
   "scripts/lib/bundleNotices.d.mts",
   "scripts/lib/distFreshness.d.mts",
   "tsconfig.base.json",
+  "tsconfig.library.json",
   "tsconfig.json",
 ];
 
@@ -89,7 +90,6 @@ export const INSTALL_INPUTS = [
   "package-lock.json",
   "node_modules/.package-lock.json",
 ];
-const DECLARATION = /\.d\.[cm]?ts$/;
 const TYPE_INPUT = /\.(?:[cm]?[jt]sx?|json)$/;
 // The shared and the stale local copies kept of each cache.
 const KEPT = 3;
@@ -123,25 +123,12 @@ export function digestOf(root, files) {
   return hash.digest("hex").slice(0, 16);
 }
 
-/** The declaration files of every built workspace package. */
-export function builtDeclarations(root) {
-  let packages;
-  try {
-    packages = readdirSync(join(root, "packages"));
-  } catch {
-    return [];
-  }
-  return packages
-    .flatMap((name) => filesUnder(root, `packages/${name}/dist`))
-    .filter((file) => DECLARATION.test(file));
-}
-
 const lintConfigFiles = (root) =>
   LINT_CONFIG_INPUTS.flatMap((path) => filesUnder(root, path));
 
 /** The files whose content the type-aware lint results can depend on. */
 export function webTypeFiles(root) {
-  const listed = execFileSync(
+  return execFileSync(
     "git",
     [
       "ls-files",
@@ -156,7 +143,6 @@ export function webTypeFiles(root) {
   )
     .split("\0")
     .filter((file) => TYPE_INPUT.test(file));
-  return [...listed, ...builtDeclarations(root)];
 }
 
 const modified = (path) => {

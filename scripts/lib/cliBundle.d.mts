@@ -1,4 +1,4 @@
-// Types for cliBundle.mjs, which apps/cli/rollup.config.ts imports.
+// Types for cliBundle.mjs.
 
 export interface WorkspacePackage {
   name: string;

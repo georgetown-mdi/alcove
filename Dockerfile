@@ -33,22 +33,20 @@ COPY lib lib
 RUN --mount=type=cache,target=/root/.npm \
   npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web -w apps/console
 
-COPY tsconfig.base.json tsconfig.json ./
+COPY tsconfig.base.json tsconfig.library.json tsconfig.json ./
 # The plugins that write the license text of each package the core and CLI
 # builds and the console server and browser builds inline, and the module that
 # reads from the manifests which packages the CLI build inlines.
-COPY scripts/lib/bundleNotices.mjs scripts/lib/bundleNotices.d.mts scripts/lib/cliBundle.mjs scripts/lib/cliBundle.d.mts scripts/lib/
-COPY packages/core/*.ts packages/core/tsconfig.json packages/core/tsconfig.rollup.json packages/core/
+COPY scripts/lib/bundleNotices.mjs scripts/lib/bundleNotices.d.mts scripts/lib/cliBundle.mjs scripts/lib/cliBundle.d.mts scripts/lib/transpileTypeScript.mjs scripts/lib/
+COPY packages/core/tsconfig.json packages/core/
 COPY packages/core/src packages/core/src/
-COPY packages/cli-contract/tsconfig.json packages/cli-contract/tsconfig.build.json packages/cli-contract/
+COPY packages/cli-contract/tsconfig.json packages/cli-contract/
 COPY packages/cli-contract/src packages/cli-contract/src/
-COPY apps/cli/tsconfig.json apps/cli/tsconfig.rollup.json apps/cli/*.ts apps/cli/
+COPY apps/cli/tsconfig.json apps/cli/rollup.config.mjs apps/cli/
 COPY apps/cli/src apps/cli/src/
-# @alcove/core and @alcove/cli-contract must be built before the CLI and the web
-# build, which bundle them from their built dist/ (file: workspace dependencies).
-RUN npm run build -w packages/core \
-  && npm run build -w packages/cli-contract \
-  && npm run build -w apps/cli
+# The CLI and the web build bundle @alcove/core and @alcove/cli-contract from
+# their source (file: workspace dependencies), so neither has a build step.
+RUN npm run build -w apps/cli
 
 # apps/web build inputs: the console build's config, the vite config it
 # takes its aliases from and the module graph guard it installs, the postcss

@@ -1,28 +1,9 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "../../tsconfig.library.json",
   "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts"],
-  "exclude": ["node_modules"],
   "compilerOptions": {
-    "module": "esnext",
-    "lib": ["ES2022"],
-
-    /* Bundler mode: the package ships TypeScript source, which the web app's
-       vite passes transform and the standalone entry runs under tsx, so
-       nothing here emits. */
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
-    "noEmit": true,
-    "isolatedModules": true,
-
-    /* Linting */
-    "skipLibCheck": true,
-    "strict": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true,
-    "noUncheckedSideEffectImports": true,
-    "strictNullChecks": true,
-    "forceConsistentCasingInFileNames": true
+    /* src/contrib, taken from the PeerJS server, declares enums. Nothing runs
+       this package by Node's type stripping: tsx or a build transforms it. */
+    "erasableSyntaxOnly": false
   }
 }

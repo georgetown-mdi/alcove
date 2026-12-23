@@ -433,7 +433,6 @@ export default defineConfig((configEnv) => {
       // running is visible rather than folded into a count.
       globalSetup: [
         "../../scripts/lib/realTmpdir.mjs",
-        "../../scripts/lib/distFreshness.mjs",
         "./test/requireTestPrerequisites.ts",
       ],
       reporters: [

@@ -1,7 +1,7 @@
 // The license notices of the third-party packages a bundle inlines. For the
 // server bundles the `bundleNotices()` plugin writes them as a comment at the
 // head of each chunk; Rollup and Rolldown (under Vite) both run it, from
-// packages/core/rollup.config.ts, apps/cli/rollup.config.ts,
+// apps/cli/rollup.config.mjs,
 // scripts/lib/serviceBundle.mjs and apps/console/vite.config.ts. For the browser
 // builds, apps/web/vite.console.config.ts and apps/web/vite.hosted.config.ts,
 // the `bundleNoticesFile()` plugins write them to one file beside the page, so
@@ -14,8 +14,8 @@
 // plugin's comment brings in the packages that comment lists, which is how
 // what core's dist inlines reaches the bundles built from it.
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 /** The comment line that lists a chunk's packages by name, as JSON. Rolldown
  * strips the leading blank of a comment line, so it is matched trimmed. */
@@ -42,44 +42,12 @@ export function packageDirOf(id) {
   return join(path.slice(0, end), ...segments.slice(0, depth));
 }
 
-/** The package names a file's leading notice comment lists, or none. */
-export function listedPackages(path) {
-  if (!/\.[cm]?js$/.test(path) || !existsSync(path)) return [];
-  const text = readFileSync(path, "utf8");
-  if (!text.startsWith(COMMENT_OPEN)) return [];
-  const end = text.indexOf("*/");
-  const line = text
-    .slice(0, end)
-    .split("\n")
-    .map((l) => l.trimStart())
-    .find((l) => l.startsWith(PACKAGE_LIST_PREFIX));
-  return line ? JSON.parse(line.slice(PACKAGE_LIST_PREFIX.length)) : [];
-}
-
-/** The directory Node resolves package `name` to from `fromDir`. */
-function resolvePackageDir(name, fromDir) {
-  for (let dir = fromDir; ; dir = dirname(dir)) {
-    const candidate = join(dir, "node_modules", name);
-    if (existsSync(join(candidate, "package.json"))) return candidate;
-    if (dirname(dir) === dir) {
-      throw new Error(`${name} is not installed above ${fromDir}`);
-    }
-  }
-}
-
 /** The package directories the modules of one chunk inline. */
 export function inlinedPackageDirs(moduleIds) {
   const dirs = new Set();
   for (const id of moduleIds) {
     const dir = packageDirOf(id);
-    if (dir) {
-      dirs.add(dir);
-      continue;
-    }
-    const path = modulePath(id);
-    for (const name of listedPackages(path)) {
-      dirs.add(resolvePackageDir(name, dirname(path)));
-    }
+    if (dir) dirs.add(dir);
   }
   return [...dirs];
 }

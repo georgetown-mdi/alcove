@@ -21,7 +21,7 @@ DEFAULT_FROM="https://github.com/georgetown-mdi/alcove"
 # The workspaces `node apps/cli/dist/index.js` needs built, dependencies
 # first. host-build.test.mjs fails when apps/cli gains a workspace dependency
 # this list does not build ahead of it.
-WORKSPACES="packages/core packages/cli-contract apps/cli"
+WORKSPACES="apps/cli"
 
 usage() {
   cat <<'EOF'

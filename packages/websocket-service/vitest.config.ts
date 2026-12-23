@@ -6,10 +6,7 @@ export default defineConfig({
     // built dist, and no `pretest` rebuilds it: the guard fails the run before
     // any test when that dist is missing or older than core's sources. The
     // certificate guard fails a CI run in which the HTTPS legs would skip.
-    globalSetup: [
-      "../../scripts/lib/coreDistFreshness.mjs",
-      "./test/requireLoopbackTlsCert.ts",
-    ],
+    globalSetup: ["./test/requireLoopbackTlsCert.ts"],
     reporters: [
       "default",
       "../../scripts/lib/skippedLegReporter.mjs",

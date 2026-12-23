@@ -2,7 +2,6 @@
 // distinct-value index table, in both the forms a sender ships. From the repo
 // root:
 //
-//   npm run build -w packages/core   # the generator imports the built dist below
 //   node packages/core/test/vectors/generate-index-table-vectors.mjs > \
 //     packages/core/test/vectors/index-table-vectors.json
 //   npm run format                   # apply the repo's JSON layout
@@ -56,7 +55,7 @@ import {
   encodeSinglePassReplyTail,
   getSortedDistinctValueIndices,
   singlePassReplyParts,
-} from "../../dist/testing.esm.js";
+} from "../../src/testing.ts";
 
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const fromHex = (text) => Uint8Array.from(Buffer.from(text, "hex"));

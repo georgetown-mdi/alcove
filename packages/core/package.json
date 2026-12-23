@@ -6,47 +6,20 @@
   "author": "Vincent Dorie <vdorie@gmail.com>",
   "private": true,
   "type": "module",
-  "main": "./dist/core.cjs",
-  "module": "./dist/core.esm.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    ".": {
-      "import": "./dist/core.esm.js",
-      "require": "./dist/core.cjs",
-      "types": "./dist/index.d.ts"
-    },
-    "./testing": {
-      "import": "./dist/testing.esm.js",
-      "require": "./dist/testing.cjs",
-      "types": "./dist/testing.d.ts"
-    },
-    "./untrusted-text": {
-      "import": "./dist/untrusted-text.esm.js",
-      "require": "./dist/untrusted-text.cjs",
-      "types": "./dist/untrusted-text.d.ts"
-    },
-    "./websocket-relay": {
-      "import": "./dist/websocket-relay.esm.js",
-      "require": "./dist/websocket-relay.cjs",
-      "types": "./dist/websocket-relay.d.ts"
-    }
+    ".": "./src/main.ts",
+    "./testing": "./src/testing.ts",
+    "./untrusted-text": "./src/untrustedText.ts",
+    "./websocket-relay": "./src/websocketRelay.ts"
   },
   "scripts": {
-    "build": "rollup -c rollup.config.ts",
-    "clean": "rimraf dist",
-    "dev": "rollup -c rollup.config.ts -w",
-    "pretest": "npm run build",
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
     "test:corpus": "vitest run --project corpus",
     "test:stress": "vitest run --project stress",
     "fuzz:psi": "node test/fuzz/psiReaders.ts",
-    "precoverage": "npm run build",
     "coverage": "vitest run --project unit --project corpus --coverage"
   },
-  "files": [
-    "dist"
-  ],
   "dependencies": {
     "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.6.tgz",
     "canonicalize": "^5.1.0",
@@ -61,13 +34,7 @@
   },
   "devDependencies": {
     "@alcove/testkit": "file:../../packages/testkit",
-    "@rollup/plugin-node-resolve": "^16.1.0",
-    "@rollup/plugin-typescript": "^12.4.0",
     "@types/papaparse": "^5.5.3",
-    "rimraf": "^6.1.5",
-    "rollup": "^4.71.0",
-    "rollup-plugin-dts": "^6.5.1",
-    "tslib": "^2.9.1",
     "tsx": "^4.23.16",
     "vitest": "^5.0.5"
   }

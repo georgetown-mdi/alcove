@@ -2,8 +2,8 @@
 // from the package.json files: a dependency on a folder of this repository is
 // a workspace the bundle inlines, and every other dependency, of the CLI or of
 // a workspace it inlines, stays external and is installed beside the bundle,
-// though the bundle still carries what core's dist already inlines.
-// apps/cli/rollup.config.ts builds with this and scripts/stage-runtime.mjs
+// but for INLINED_PACKAGES.
+// apps/cli/rollup.config.mjs builds with this and scripts/stage-runtime.mjs
 // stages the runtime with it. Imports only Node's own modules: the image
 // builders copy it alone.
 
@@ -13,6 +13,15 @@ import { join, posix } from "node:path";
 
 /** The CLI's workspace folder, relative to the repository root. */
 export const CLI_WORKSPACE = "apps/cli";
+
+/**
+ * The third-party packages the bundle carries. Node loads canonicalize, a
+ * CommonJS package, for a `require` of it as a module namespace, which the
+ * bundle's own import would call as a function and fail:
+ * docs/spec/THIRD_PARTY_CODE.md, "Inlined dependencies and their remediation
+ * path".
+ */
+export const INLINED_PACKAGES = ["canonicalize"];
 
 // A `file:` dependency on a folder, not on a vendored tarball.
 const FOLDER_SPEC = /^file:(?!.*\.tgz$)/;
@@ -24,7 +33,7 @@ const readManifest = (root, dir) =>
  * The packages the CLI's bundle is built from, in the checkout at `root`:
  * `cli`, its own workspace; `workspaces`, those it inlines; and `external`,
  * the third-party dependencies of all of those, sorted, which the install must
- * hold. The bundle still carries any that core's dist inlines.
+ * hold. {@link INLINED_PACKAGES} are not among them.
  */
 export function cliBundlePackages(root) {
   const workspaces = new Map();
@@ -33,7 +42,7 @@ export function cliBundlePackages(root) {
     const manifest = readManifest(root, dir);
     for (const [name, spec] of Object.entries(manifest.dependencies ?? {})) {
       if (!FOLDER_SPEC.test(spec)) {
-        external.add(name);
+        if (!INLINED_PACKAGES.includes(name)) external.add(name);
       } else if (!workspaces.has(name)) {
         const target = posix.join(dir, spec.replace(FOLDER_SPEC, ""));
         workspaces.set(name, { name, dir: target });

@@ -2,7 +2,6 @@
 // envelope puts on the wire, captured off a real exchangeTerms run. From the repo
 // root:
 //
-//   npm run build -w packages/core   # the generator imports the built dist below
 //   node packages/core/test/vectors/generate-terms-envelope-vectors.mjs > \
 //     packages/core/test/vectors/terms-envelope-vectors.json
 //   npm run format                   # apply the repo's JSON layout
@@ -45,7 +44,7 @@ import {
   createMessagePipe,
   exchangeTerms,
   sendTermsAbort,
-} from "../../dist/testing.esm.js";
+} from "../../src/testing.ts";
 
 // A compatible pair of minimal terms: two linkage keys, so the effective key
 // count the envelope holds is clearly the key count rather than colliding with

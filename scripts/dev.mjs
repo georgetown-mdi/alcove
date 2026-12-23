@@ -1,19 +1,11 @@
 #!/usr/bin/env node
-// Root dev loop: keep packages/core's dist in step with its sources for the
-// duration of a web dev session, and run the signaling broker the hosted dev
-// server forwards its /api/ to.
-//
-// The apps consume @alcove/core from its built dist/, never from its TypeScript
-// sources, so an edit to core is invisible to a running dev server until someone
-// remembers `npm run build -w packages/core`. Nothing reports that: the app goes
-// on serving the previous build, and the only symptom is behavior that does not
-// match the source in front of you. This brings dist up to date, then runs
-// core's rollup watcher alongside the web dev server so every later edit
-// rebuilds, and takes the whole loop down as soon as either side exits.
+// Root dev loop: the app's dev server, which serves the workspace packages from
+// their source, and beside it the signaling broker the hosted dev server
+// forwards its /api/ to.
 //
 // For an app script in CLI_APP_SCRIPTS the app's server runs the built CLI,
-// whose bundle holds core and cli-contract, so the loop brings cli-contract and
-// the CLI up to date and watches both the same way.
+// whose bundle holds its own copy of the packages, so the loop brings the
+// bundle up to date and rebuilds it on every later edit.
 //
 // Teardown holds for every signal in TEARDOWN_SIGNALS, whether it reaches the
 // whole process group (a terminal Ctrl-C) or this process alone (`pkill -f
@@ -22,10 +14,9 @@
 // during the initial build ends the loop there rather than starting the
 // watchers, and the loop exits with the signal's conventional code.
 //
-// Bringing dist up to date BEFORE the dev server starts is the part that
-// matters: rollup's watcher rebuilds asynchronously, so a dev server racing it
-// would resolve whatever dist happened to be on disk at startup -- the stale
-// build this exists to prevent.
+// The bundle is brought up to date BEFORE the dev server starts: rollup's
+// watcher rebuilds asynchronously, so a server racing it would run whatever
+// bundle happened to be on disk at startup.
 //
 // For an app script in SIGNALING_APP_SCRIPTS the loop also starts the
 // standalone broker on a free loopback port, waits for its readiness endpoint,
@@ -35,10 +26,10 @@
 // Usage: node scripts/dev.mjs [web-script]   (default: dev)
 
 import { spawn } from "node:child_process";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { constants } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
@@ -47,11 +38,7 @@ import {
 } from "@alcove/peerjs-broker/standaloneOptions";
 
 import { DEV_SIGNALING_PORT_ENV } from "../apps/web/src/utils/devSignalingPort.ts";
-import {
-  CLI_BUNDLE,
-  CLI_CONTRACT_PACKAGE,
-  describeDistStaleness,
-} from "./lib/distFreshness.mjs";
+import { CLI_BUNDLE, describeDistStaleness } from "./lib/distFreshness.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -61,9 +48,6 @@ export const APP_WORKSPACE = "apps/web";
 
 /** The workspace whose dev server CLI_APP_SCRIPTS start. */
 export const CONSOLE_WORKSPACE = "apps/console";
-
-/** The workspace whose build output the app consumes. */
-export const CORE_WORKSPACE = "packages/core";
 
 /** The app script run when none is named. */
 export const DEFAULT_APP_SCRIPT = "dev";
@@ -79,18 +63,8 @@ export const SIGNALING_APP_SCRIPTS = ["dev"];
 /** The app scripts whose server runs the built CLI, all of them the console's. */
 export const CLI_APP_SCRIPTS = ["dev:console"];
 
-/**
- * What those scripts need beside core, in build order. Each workspace's build
- * script takes `watchArgs` to rebuild on change.
- */
-export const CLI_BUILDS = [
-  {
-    workspace: "packages/cli-contract",
-    pkg: CLI_CONTRACT_PACKAGE,
-    watchArgs: ["--watch", "--preserveWatchOutput"],
-  },
-  { workspace: "apps/cli", pkg: CLI_BUNDLE, watchArgs: ["--watch"] },
-];
+/** The workspace whose build those scripts need, and rebuild on change. */
+export const CLI_WORKSPACE = "apps/cli";
 
 /** Longest the loop waits for the broker's readiness endpoint to answer. */
 export const SIGNALING_READY_TIMEOUT_MS = 30_000;
@@ -162,60 +136,6 @@ export function appScriptNames(root = repoRoot) {
   );
 }
 
-// The inputs rollup reads for core's build, alongside its src tree.
-const CORE_BUILD_FILES = ["package.json", "rollup.config.ts", "tsconfig.json"];
-
-/** The newest mtime among `paths`, skipping any that do not exist. */
-function newestMtime(paths) {
-  let newest = -Infinity;
-  for (const path of paths) {
-    try {
-      newest = Math.max(newest, statSync(path).mtimeMs);
-    } catch {
-      continue;
-    }
-  }
-  return newest;
-}
-
-/** Every regular file under `dir`, or an empty array when it does not exist. */
-function filesUnder(dir) {
-  try {
-    return readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => join(entry.parentPath ?? dir, entry.name));
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Whether core's dist is at least as new as every source its build reads.
- *
- * Only an optimization, and a cheap one by design: a false verdict costs a
- * redundant build, and a true verdict that is wrong is corrected within seconds
- * by the watcher's first pass, which rebuilds unconditionally. What it buys is
- * that the common warm start does not pay a full core build before the dev
- * server comes up.
- */
-export function coreBuildIsCurrent(root = repoRoot) {
-  const core = resolve(root, CORE_WORKSPACE);
-  const dist = filesUnder(join(core, "dist"));
-  if (dist.length === 0) return false;
-
-  const sources = [
-    ...filesUnder(join(core, "src")),
-    ...CORE_BUILD_FILES.map((name) => join(core, name)),
-    resolve(root, "tsconfig.base.json"),
-    resolve(root, "package-lock.json"),
-  ];
-  const oldestBuilt = dist.reduce(
-    (oldest, path) => Math.min(oldest, statSync(path).mtimeMs),
-    Infinity,
-  );
-  return oldestBuilt >= newestMtime(sources);
-}
-
 /** A port the operating system reports free on the loopback interface. */
 export function freeLoopbackPort() {
   return new Promise((resolvePort, reject) => {
@@ -249,43 +169,32 @@ export async function signalingBrokerAnswers(port) {
 }
 
 /**
- * Bring up to date core's dist, and the CLI_BUILDS when the app script runs the
- * CLI, then run their watchers, the signaling broker when the app script needs
- * one, and the app's dev server until one of them exits, and resolve to the
- * loop's exit code.
+ * Bring the CLI's bundle up to date and watch it when the app script runs the
+ * CLI, then run the signaling broker when the app script needs one, and the
+ * app's dev server, until one of them exits, and resolve to the loop's exit
+ * code.
  *
  * `runToCompletion` runs one npm invocation and resolves to its exit code;
  * `startWatcher` starts a long-running one, with extra environment variables,
  * and returns `{ kill, exited }`; `pickSignalingPort` resolves to the port the
  * broker binds; `waitForSignaling` resolves to whether the broker on that port
  * answered; `teardownSignal` reports the teardown signal that has arrived,
- * or null. They and the currency checks are injected so the ordering and the
+ * or null. They and the currency check are injected so the ordering and the
  * teardown this function owns are exercisable without spawning a dev server.
  */
 export async function runDevLoop({
   appScript,
-  isCoreBuildCurrent,
-  isBuildCurrent = (pkg) => describeDistStaleness(pkg) === null,
+  isCliCurrent = () => describeDistStaleness(CLI_BUNDLE) === null,
   runToCompletion,
   startWatcher,
   pickSignalingPort = freeLoopbackPort,
   waitForSignaling = signalingBrokerAnswers,
   teardownSignal = () => null,
 }) {
-  const cliBuilds = CLI_APP_SCRIPTS.includes(appScript) ? CLI_BUILDS : [];
-  const builds = [
-    { workspace: CORE_WORKSPACE, isCurrent: isCoreBuildCurrent },
-    ...cliBuilds.map(({ workspace, pkg }) => ({
-      workspace,
-      isCurrent: () => isBuildCurrent(pkg),
-    })),
-  ];
-  // Each check runs after the builds before it, whose output it may read.
-  for (const { workspace, isCurrent } of builds) {
-    if (isCurrent()) continue;
-    const built = await runToCompletion(["run", "build", "-w", workspace]);
+  const runsCli = CLI_APP_SCRIPTS.includes(appScript);
+  if (runsCli && !isCliCurrent()) {
+    const built = await runToCompletion(["run", "build", "-w", CLI_WORKSPACE]);
     if (built !== 0) return built;
-    if (teardownSignal() !== null) break;
   }
 
   // The signal that tore the build down reaches nothing started after it, so
@@ -299,10 +208,10 @@ export async function runDevLoop({
     ? String(await pickSignalingPort())
     : undefined;
 
-  const watchers = [startWatcher(["run", "dev", "-w", CORE_WORKSPACE], {})];
-  for (const { workspace, watchArgs } of cliBuilds) {
+  const watchers = [];
+  if (runsCli) {
     watchers.push(
-      startWatcher(["run", "build", "-w", workspace, "--", ...watchArgs], {}),
+      startWatcher(["run", "build", "-w", CLI_WORKSPACE, "--", "--watch"], {}),
     );
   }
   const stopAll = async () => {
@@ -451,7 +360,6 @@ async function main() {
 
   const code = await runDevLoop({
     appScript,
-    isCoreBuildCurrent: () => coreBuildIsCurrent(),
     runToCompletion: (args) => teardown.track(startProcess(args)).exited,
     startWatcher: (args, env) => teardown.track(startProcess(args, env)),
     teardownSignal: teardown.signal,

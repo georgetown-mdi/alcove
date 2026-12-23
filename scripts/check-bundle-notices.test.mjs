@@ -81,14 +81,6 @@ beforeAll(() => {
     "bare.js",
     'import { bare } from "./node_modules/bare/index.js"; console.log(bare);',
   );
-  // A built file whose own build inlined `licensed` and wrote its comment,
-  // with a stand-in text so only a read of the installed package yields the
-  // real one.
-  put(
-    "dist/lib.js",
-    `${noticeComment([{ name: "licensed", version: "1.0.0", license: "MIT", texts: ["stand-in"] }])}\nexport function lib() { return 2; }\n`,
-  );
-  put("viaDist.js", 'import { lib } from "./dist/lib.js"; console.log(lib);');
   pkg("node_modules/workeronly", "workeronly", { LICENSE: WORKER_TEXT });
   pkg("node_modules/react-remove-scroll-bar", "react-remove-scroll-bar", {});
   put(
@@ -98,9 +90,9 @@ beforeAll(() => {
   put(
     "web/main.js",
     [
-      'import { lib } from "../dist/lib.js";',
+      'import { licensed } from "../node_modules/licensed/index.js";',
       'import { react_remove_scroll_bar } from "../node_modules/react-remove-scroll-bar/index.js";',
-      "console.log(lib, react_remove_scroll_bar);",
+      "console.log(licensed, react_remove_scroll_bar);",
       'new Worker(new URL("./worker.js", import.meta.url), { type: "module" });',
     ].join("\n"),
   );
@@ -152,11 +144,6 @@ describe("bundleNotices", () => {
     expect(missingNotices([chunk])).toEqual([]);
   });
 
-  it("carries what a built file it inlines lists in its own comment", async () => {
-    const chunk = await chunkOf("viaDist.js", [bundleNotices()]);
-    expect(chunk.code).toContain(MIT_TEXT);
-  });
-
   it("fails the build for an inlined package that ships no license file", async () => {
     await expect(chunkOf("bare.js", [bundleNotices()])).rejects.toThrow(
       /bare@1\.0\.0 .* ships no license file/,
@@ -179,17 +166,6 @@ describe("missingNotices", () => {
     expect(gaps.join("\n")).toMatch(/inlines @scope\/pkg 1\.0\.0/);
   });
 
-  it("names a package an upstream build inlined into a module of the chunk", async () => {
-    const chunk = await chunkOf("viaDist.js", []);
-    const upstream = new Map([
-      [join(root, "dist/lib.js"), [join(root, "node_modules/licensed")]],
-    ]);
-    const stripped = { ...chunk, code: "export const lib = 2;" };
-    expect(missingNotices([stripped], upstream)).toEqual([
-      expect.stringMatching(/inlines licensed 1\.0\.0/),
-    ]);
-  });
-
   it("names a package a client chunk inlines once per notices file that lacks it", async () => {
     const chunk = await chunkOf("two.js", []);
     const noticesPath = join(root, NOTICES_FILE);
@@ -206,7 +182,7 @@ describe("missingNotices", () => {
 });
 
 describe("bundleNoticesFile", () => {
-  it("writes one file with the notices of the page, its workers, and what a built file it inlines lists", async () => {
+  it("writes one file with the notices of the page and its workers", async () => {
     const text = await clientNotices();
     expect(text).toContain(MIT_TEXT);
     expect(text).toContain(WORKER_TEXT);
@@ -215,23 +191,6 @@ describe("bundleNoticesFile", () => {
     );
     expect(text).toContain(
       'Bundled packages: ["licensed","react-remove-scroll-bar","workeronly"]',
-    );
-  });
-});
-
-describe("coreUpstream", () => {
-  it("names a file missing from core's dist instead of throwing", () => {
-    const missing = join(root, "dist/absent.esm.js");
-    expect(coreUpstream([{ path: missing, moduleIds: [] }])).toEqual({
-      missing,
-    });
-  });
-
-  it("maps each present file's real path to what its build inlined", () => {
-    const path = join(root, "dist/lib.js");
-    const id = join(root, "node_modules/licensed/index.js");
-    expect(coreUpstream([{ path, moduleIds: [id] }]).upstream).toEqual(
-      new Map([[path, [join(root, "node_modules/licensed")]]]),
     );
   });
 });

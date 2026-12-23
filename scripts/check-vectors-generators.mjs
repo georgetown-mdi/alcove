@@ -28,8 +28,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { builtPackageInputs, filesIn } from "./lib/checkInputs.mjs";
-import { CORE_PACKAGE, describeDistStaleness } from "./lib/distFreshness.mjs";
+import { filesIn, packageSourceInputs } from "./lib/checkInputs.mjs";
 import {
   firstDifference,
   withRestoreOnSignal,
@@ -67,13 +66,11 @@ export const GENERATED_VECTORS = [
     vectors: "exchange-record-vectors.json",
     generator: "generate-exchange-record-vectors.mjs",
     writes: "file",
-    needsCoreDist: true,
   },
   {
     vectors: "index-table-vectors.json",
     generator: "generate-index-table-vectors.mjs",
     writes: "stdout",
-    needsCoreDist: true,
   },
   {
     vectors: "kex-vectors.json",
@@ -94,7 +91,6 @@ export const GENERATED_VECTORS = [
     vectors: "psi-intersection-vectors.json",
     generator: "generate-psi-intersection-vectors.mjs",
     writes: "file",
-    needsCoreDist: true,
   },
   {
     vectors: "psi-p384-masking-vectors.json",
@@ -120,7 +116,6 @@ export const GENERATED_VECTORS = [
     vectors: "signed-receipt-vectors.json",
     generator: "generate-signed-receipt-vectors.mjs",
     writes: "file",
-    needsCoreDist: true,
     excusedKeys: EXCUSED_OPENSSL_KEYS,
     excuse: EXCUSE_OPENSSL,
   },
@@ -128,7 +123,6 @@ export const GENERATED_VECTORS = [
     vectors: "signing-cert-vectors.json",
     generator: "generate-signing-cert-vectors.mjs",
     writes: "file",
-    needsCoreDist: true,
     excusedKeys: EXCUSED_OPENSSL_KEYS,
     excuse: EXCUSE_OPENSSL,
   },
@@ -136,7 +130,6 @@ export const GENERATED_VECTORS = [
     vectors: "terms-envelope-vectors.json",
     generator: "generate-terms-envelope-vectors.mjs",
     writes: "stdout",
-    needsCoreDist: true,
   },
   {
     vectors: "transform-regex-divergent-vectors.json",
@@ -188,7 +181,7 @@ export const vectorsInputs = () => ({
     ...GENERATED_VECTORS.map(
       ({ generator }) => `${VECTORS_DIRECTORY}/${generator}`,
     ),
-    ...builtPackageInputs(CORE_PACKAGE),
+    ...packageSourceInputs("packages/core"),
   ],
 });
 
@@ -307,7 +300,6 @@ export async function checkVectorsGenerators({
   ungenerated = UNGENERATED_VECTORS,
   runGenerator = spawnGenerator,
   format = formatWithPrettier,
-  coreDistStaleness = (dir) => describeDistStaleness({ ...CORE_PACKAGE, dir }),
 } = {}) {
   const dir = resolve(root, directory);
   const coverage = classifyDirectory(
@@ -318,20 +310,13 @@ export async function checkVectorsGenerators({
   );
 
   const results = [];
-  const staleness = generated.some((entry) => entry.needsCoreDist)
-    ? coreDistStaleness(resolve(root, "packages/core"))
-    : null;
-
-  if (staleness === null) {
-    for (const entry of generated) {
-      results.push(
-        await compareOne({ dir, directory, root, entry, runGenerator, format }),
-      );
-    }
+  for (const entry of generated) {
+    results.push(
+      await compareOne({ dir, directory, root, entry, runGenerator, format }),
+    );
   }
 
   const ok =
-    staleness === null &&
     coverage.unclassified.length === 0 &&
     coverage.missing.length === 0 &&
     results.every((result) => result.status === "reproduces");
@@ -339,14 +324,12 @@ export async function checkVectorsGenerators({
   return {
     ok,
     coverage,
-    staleness,
     results,
     ungenerated,
     verifiers,
     report: formatReport({
       ok,
       coverage,
-      staleness,
       results,
       ungenerated,
       verifiers,
@@ -512,21 +495,6 @@ function formatReport({
   lines.push("", "Verifier, not a generator:");
   for (const entry of verifiers) {
     lines.push(`  ${entry.script} -- ${entry.reason}`);
-  }
-
-  if (staleness !== null) {
-    lines.push(
-      "",
-      staleness.kind === "missing"
-        ? `packages/core has no built dist (${staleness.missing.join(", ")} missing).`
-        : `packages/core's built dist is older than its sources (${staleness.source.path} is newer than ${staleness.dist.path}).`,
-      `${generated
-        .filter((entry) => entry.needsCoreDist)
-        .map((entry) => entry.generator)
-        .join(
-          ", ",
-        )} import that dist, so regenerating against it would compare the committed vectors with yesterday's library. Build first:\n\n  ${CORE_PACKAGE.buildCommand}`,
-    );
   }
 
   if (coverage.unclassified.length > 0) {

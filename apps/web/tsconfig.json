@@ -13,7 +13,6 @@
     "public/serviceWorker.js"
   ],
   "exclude": ["node_modules"],
-  "references": [{ "path": "../../packages/core" }],
   "compilerOptions": {
     "jsx": "react-jsx",
     "module": "esnext",

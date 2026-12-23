@@ -65,6 +65,7 @@ jobs:
             scripts/lib/cliBundle.mjs
             package-lock.json
             tsconfig.base.json
+            tsconfig.library.json
             .github/actions/setup/**
             .github/actions/path-scope/**
             .github/actions/test-durations/**

@@ -64,7 +64,8 @@ export function reviewOfToken(token: InvitationToken): ReviewedInvitation {
     connectionEndpoint = { ...endpoint, relay };
   } else connectionEndpoint = endpoint;
   return {
-    linkageTerms,
+    // The terms type a transform param as unknown; a decoded token holds JSON.
+    linkageTerms: linkageTerms as ReviewedInvitation["linkageTerms"],
     ...(token.expires !== undefined ? { expires: token.expires } : {}),
     ...(token.inviterRetainsFiles !== undefined
       ? { inviterRetainsFiles: token.inviterRetainsFiles }

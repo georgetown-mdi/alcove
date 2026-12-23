@@ -18,7 +18,7 @@ The console is NOT a store of named connections, a recurring-exchange or schedul
 
 ## Commands
 
-Rebuild core after any change to it (`npm run build -w packages/core`): the apps import its built `dist/`. Only CI runs the app tests a core change reaches. Single-file runs and the rest: `CONTRIBUTING.md`, Testing.
+The apps import every package as TypeScript source, so none is built; the CLI bundle holds a copy (`npm run build -w apps/cli`). Only CI runs the app tests a core change reaches. Single-file runs and the rest: `CONTRIBUTING.md`, Testing.
 
 ## GitHub project items
 

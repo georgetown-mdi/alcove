@@ -7,31 +7,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./config-paths": {
-      "types": "./dist/configPaths.d.ts",
-      "default": "./dist/configPaths.js"
-    },
-    "./signing-identity-location": {
-      "types": "./dist/signingIdentityLocation.d.ts",
-      "default": "./dist/signingIdentityLocation.js"
-    },
-    "./test-support": {
-      "types": "./dist/testSupport.d.ts",
-      "default": "./dist/testSupport.js"
-    }
+    ".": "./src/index.ts",
+    "./config-paths": "./src/configPaths.ts",
+    "./signing-identity-location": "./src/signingIdentityLocation.ts",
+    "./test-support": "./src/testSupport.ts"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit"
   },
-  "files": [
-    "dist"
-  ],
   "dependencies": {
     "@alcove/core": "file:../../packages/core"
   }

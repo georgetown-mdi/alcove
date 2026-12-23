@@ -9,7 +9,6 @@ export interface PackageNotice {
 
 export const PACKAGE_LIST_PREFIX: string;
 export function packageDirOf(id: string): string | null;
-export function listedPackages(path: string): string[];
 export function inlinedPackageDirs(moduleIds: readonly string[]): string[];
 export function chunkNotices(moduleIds: readonly string[]): PackageNotice[];
 export function packageNotice(dir: string): PackageNotice;

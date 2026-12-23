@@ -25,11 +25,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  builtPackageInputs,
+  packageSourceInputs,
   filesIn,
   workspaceFiles,
 } from "./lib/checkInputs.mjs";
-import { CORE_PACKAGE } from "./lib/distFreshness.mjs";
 import {
   firstDifferingLine,
   withRestoreOnSignal,
@@ -81,7 +80,7 @@ export const routeTreeInputs = async (root) => {
         "apps/web/src/routes",
         ...SOURCE_PACKAGES.map((name) => `packages/${name}/src`),
       ]),
-      ...builtPackageInputs(CORE_PACKAGE),
+      ...packageSourceInputs("packages/core"),
       ...workspaceFiles(root, "package.json"),
       ...workspaceFiles(root, "tsconfig*.json"),
     ],

@@ -1,0 +1,26 @@
+{
+  // What every package under packages/ is checked with. Each ships TypeScript
+  // source: Node strips the types, and the apps' builds and vitest transform it,
+  // so nothing emits, every relative import names its .ts file, and only syntax
+  // that erases to JavaScript is allowed. DOM is here because a package's
+  // program holds core's source, which runs in the browser as well as in Node.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noEmit": true,
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "strictNullChecks": true,
+    "forceConsistentCasingInFileNames": true
+  }
+}

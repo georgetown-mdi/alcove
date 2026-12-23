@@ -23,7 +23,6 @@ const BACKEND_AGNOSTIC =
   "npm run test:integration:backend-agnostic -w apps/cli";
 const INTEROP = "npm run test:interop -w apps/web -w apps/console";
 const WEB_BROWSER = "npm run test:integration:browser -w apps/web";
-const BUILD_CORE = "npm run build -w packages/core";
 const BUILD_CLI = "npm run build -w apps/cli";
 
 const legCommands = (plan) =>
@@ -38,16 +37,15 @@ describe("the plan for each path class, read from the live workflows", () => {
     expect(commands).toContain(INTEROP);
     expect(commands).not.toContain(WEB_BROWSER);
     expect(plan.builds).toContain(BUILD_CLI);
-    expect(plan.builds).not.toContain(BUILD_CORE);
   });
 
-  it("runs both apps' suites and rebuilds core for a core exchange change", () => {
+  it("runs both apps' suites and builds the CLI for a core exchange change", () => {
     const plan = requiredPlan(ROOT, ["packages/core/src/exchange/run.ts"]);
     const commands = legCommands(plan);
 
     expect(commands).toContain(BACKEND_AGNOSTIC);
     expect(commands).toContain(WEB_BROWSER);
-    expect(plan.builds[0]).toBe(BUILD_CORE);
+    expect(plan.builds).toContain(BUILD_CLI);
   });
 
   it("runs the web integration and browser suite, after the web build, for web source", () => {
@@ -83,12 +81,6 @@ describe("the plan for each path class, read from the live workflows", () => {
     expect(commands.filter((command) => command.includes("--shard"))).toEqual(
       [],
     );
-  });
-
-  it("rebuilds the CLI contract for a change to its sources", () => {
-    const plan = requiredPlan(ROOT, ["packages/cli-contract/src/events.ts"]);
-
-    expect(plan.builds).toContain("npm run build -w packages/cli-contract");
   });
 
   it("names only the gates for documentation and markdown under a scoped root", () => {

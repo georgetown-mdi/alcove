@@ -16,7 +16,6 @@ import {
   changedPaths,
   matchPaths,
 } from "./lib/changedPaths.mjs";
-import { BUILT_PACKAGES } from "./lib/distFreshness.mjs";
 import {
   PATH_SCOPE_ACTION,
   WORKFLOW_DIR,
@@ -221,20 +220,9 @@ const usesPathScope = (document) =>
  * What `paths` require, as `{builds, workflows, gates}`. `workflows` has one
  * entry per path-scoped workflow the paths touch, each `{path, name, legs,
  * ciOnly}`; a leg whose command an earlier workflow already listed is left out.
- * `packages` are the built packages whose sources trigger a build.
  */
-export function requiredPlan(root, paths, packages = BUILT_PACKAGES) {
+export function requiredPlan(root, paths) {
   const builds = [];
-  for (const pkg of packages) {
-    const dir = relative(root, pkg.dir).split("\\").join("/");
-    const pathspecs = pkg.sources.flatMap((source) => [
-      `:(glob)${dir}/${source}`,
-      `:(glob)${dir}/${source}/**`,
-    ]);
-    if (matchPaths(root, paths, pathspecs).length > 0)
-      builds.push(pkg.buildCommand);
-  }
-
   const listed = new Set();
   const workflows = [];
   for (const path of workflowFiles(root)) {

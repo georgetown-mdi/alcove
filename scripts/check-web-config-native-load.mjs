@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { builtPackageInputs } from "./lib/checkInputs.mjs";
+import { packageSourceInputs } from "./lib/checkInputs.mjs";
 import {
   CHILD_FLAG,
   LOAD_STATUSES,
@@ -27,7 +27,6 @@ import {
   loadThroughVite,
   runChildLoad,
 } from "./lib/configLoadHarness.mjs";
-import { CORE_PACKAGE } from "./lib/distFreshness.mjs";
 
 /** The config this check guards, relative to the repository root. */
 export const WEB_CONFIG = "apps/web/vite.config.ts";
@@ -38,7 +37,7 @@ export const webConfigNativeLoadInputs = () => ({
     WEB_CONFIG,
     "apps/web/package.json",
     "packages/*/package.json",
-    ...builtPackageInputs(CORE_PACKAGE),
+    ...packageSourceInputs("packages/core"),
   ],
 });
 

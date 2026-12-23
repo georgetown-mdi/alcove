@@ -102,6 +102,7 @@ jobs:
             lib/**
             package-lock.json
             tsconfig.base.json
+            tsconfig.library.json
             apps/web/**
             apps/console/**
             packages/**

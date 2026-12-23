@@ -342,31 +342,6 @@ describe("the check against injected generators", () => {
     expect(result.ok).toBe(false);
     expect(result.coverage.missing).toEqual(["gone-vectors.json"]);
   });
-
-  it("does not run the generators at all when the core dist is stale", async () => {
-    const result = await run({
-      generated: [{ ...writtenEntry, needsCoreDist: true }],
-      coreDistStaleness: () => ({
-        kind: "stale",
-        source: { path: "src/main.ts", mtimeMs: 2 },
-        dist: { path: "dist/core.esm.js", mtimeMs: 1 },
-      }),
-    });
-    expect(result.ok).toBe(false);
-    expect(ran).toEqual([]);
-    expect(result.report).toContain("npm run build -w packages/core");
-  });
-
-  it("does not consult the core dist when no generator needs it", async () => {
-    let consulted = false;
-    await run({
-      coreDistStaleness: () => {
-        consulted = true;
-        return null;
-      },
-    });
-    expect(consulted).toBe(false);
-  });
 });
 
 describe("excused values", () => {

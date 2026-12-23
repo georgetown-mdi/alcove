@@ -21,17 +21,16 @@ COPY lib lib
 RUN --mount=type=cache,target=/root/.npm \
   npm ci -w packages/core -w packages/sftp-relay
 
-COPY tsconfig.base.json tsconfig.json ./
+COPY tsconfig.base.json tsconfig.library.json tsconfig.json ./
 # The relay's build configuration, and the plugin that heads each chunk of the
 # core and relay builds with the license text of each package the chunk inlines.
-COPY scripts/lib/bundleNotices.mjs scripts/lib/serviceBundle.mjs scripts/lib/
-COPY packages/core/*.ts packages/core/tsconfig.json packages/core/tsconfig.rollup.json packages/core/
+COPY scripts/lib/bundleNotices.mjs scripts/lib/serviceBundle.mjs scripts/lib/transpileTypeScript.mjs scripts/lib/
+COPY packages/core/tsconfig.json packages/core/
 COPY packages/core/src packages/core/src/
 COPY packages/websocket-service/src packages/websocket-service/src/
 COPY packages/sftp-relay/rollup.config.mjs packages/sftp-relay/
 COPY packages/sftp-relay/src packages/sftp-relay/src/
-RUN npm run build -w packages/core \
-  && npm run build -w packages/sftp-relay
+RUN npm run build -w packages/sftp-relay
 
 FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
 

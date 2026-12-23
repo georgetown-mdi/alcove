@@ -198,8 +198,6 @@ describe("host-build.sh without Docker", () => {
     const printed = printedAs(dir);
     expect(calls()).toEqual([
       `npm ci --no-audit --no-fund @ ${printed}`,
-      `npm run build -w packages/core @ ${printed}`,
-      `npm run build -w packages/cli-contract @ ${printed}`,
       `npm run build -w apps/cli @ ${printed}`,
     ]);
     expect(result.stdout.trim().split("\n").at(-1)).toBe(

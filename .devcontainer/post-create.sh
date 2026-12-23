@@ -27,13 +27,6 @@ fi
 # reproducible, lockfile-faithful install for the from-scratch volume.
 npm ci
 
-# Build @alcove/core so the apps resolve it immediately: they import it from its
-# built dist/, which is gitignored and lives on the bind-mounted tree (not the
-# node_modules volume), so a fresh container would otherwise see it unbuilt.
-npm run build -w packages/core
-# The CLI reads @alcove/cli-contract from its built dist/ the same way.
-npm run build -w packages/cli-contract
-
 # Apply the tracked Claude user settings template beside this script to this
 # container's settings.json: prompt-free operation (`bypassPermissions` -- the
 # container's egress firewall plus the checked-in deny-list and protected-branch

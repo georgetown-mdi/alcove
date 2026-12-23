@@ -242,10 +242,7 @@ elif [ "$check_status" -ne 0 ]; then
   install_from_lockfile
 fi
 
-# The CLI imports @alcove/cli-contract from its built dist/, as the apps do core.
-node "$SEED" "$WORKTREE" dists
-# After the builds: the type-aware lint cache is named by the built declarations.
-node "$SEED" "$WORKTREE" caches ||
+node "$SEED" "$WORKTREE" ||
   echo "worktree-init: no cache was copied, so the first lint and typecheck here run cold." >&2
 echo "worktree-init: done. @alcove/core and @alcove/cli-contract resolve to $WORKTREE/packages."
 # Last, so a caller that keeps only the tail of this output still sees it.

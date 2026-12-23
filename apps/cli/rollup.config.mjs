@@ -4,7 +4,6 @@ import { defineConfig } from "rollup";
 import resolve from "@rollup/plugin-node-resolve";
 import commonjs from "@rollup/plugin-commonjs";
 import json from "@rollup/plugin-json";
-import typescript from "@rollup/plugin-typescript";
 
 import { bundleNotices } from "../../scripts/lib/bundleNotices.mjs";
 import {
@@ -12,26 +11,27 @@ import {
   isImportOf,
   refuseUninstalledImports,
 } from "../../scripts/lib/cliBundle.mjs";
+import { transpileTypeScript } from "../../scripts/lib/transpileTypeScript.mjs";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
-// The workspace packages the CLI depends on are bundled from their built dist/,
-// with whatever core's build already inlined there. Every other third-party
+// The workspace packages the CLI depends on are bundled from their source, and
+// with them the packages INLINED_PACKAGES names. Every other third-party
 // package stays external, any subpath of one included:
 // the native PSI addon (@openmined/psi.js/psi_native_node.js) finds its
 // prebuilds/ relative to the installed package, which bundling would break.
 const { external: externalPackages } = cliBundlePackages(repoRoot);
-const external = (id: string): boolean => isImportOf(externalPackages, id);
+const external = (id) => isImportOf(externalPackages, id);
 
 // Fresh plugin instances per output so the two builds do not share plugin state.
 const plugins = () => [
   resolve({
     preferBuiltins: true, // let Node built-ins (fs, path, etc.) be external
+    extensions: [".ts", ".mjs", ".js", ".json"],
   }),
+  transpileTypeScript,
   commonjs(),
   json(),
-  // tsconfig.rollup.json: see docs/notes/core-dist-cache-buildinfo.md.
-  typescript({ tsconfig: "./tsconfig.rollup.json" }),
   refuseUninstalledImports(externalPackages),
   bundleNotices(),
 ];

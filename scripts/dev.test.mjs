@@ -12,16 +12,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   APP_WORKSPACE,
-  CONSOLE_WORKSPACE,
   BROKER_WORKSPACE,
   CLI_APP_SCRIPTS,
-  CLI_BUILDS,
-  CORE_WORKSPACE,
+  CLI_WORKSPACE,
+  CONSOLE_WORKSPACE,
   DEFAULT_APP_SCRIPT,
   SIGNALING_APP_SCRIPTS,
   TEARDOWN_SIGNALS,
   appScriptNames,
-  coreBuildIsCurrent,
   createTeardown,
   freeLoopbackPort,
   parseAppScript,
@@ -31,8 +29,8 @@ import {
 import { DEV_SIGNALING_PORT_ENV } from "../apps/web/src/utils/devSignalingPort.ts";
 
 // Coverage of the root dev loop's two critical properties, neither of which
-// a passing dev session would report: core's dist is current BEFORE the dev
-// server starts (a server that races the watcher resolves whatever dist happened
+// a passing dev session would report: the CLI's bundle is current BEFORE the
+// console starts (a server that races the watcher runs whatever bundle happened
 // to be on disk, which is the stale build the loop exists to prevent), and one
 // side exiting takes the others down (a surviving rollup watcher, broker or dev
 // server holds the port and the file watches after the loop is gone).
@@ -43,363 +41,139 @@ import { DEV_SIGNALING_PORT_ENV } from "../apps/web/src/utils/devSignalingPort.t
 /** The port the fakes below hand the loop for the signaling broker. */
 const PICKED_PORT = 45_678;
 
-/** The watchers the console's app script needs beside core's, in order. */
-const CLI_WATCHERS = [
-  [
-    "run",
-    "build",
-    "-w",
-    "packages/cli-contract",
-    "--",
-    "--watch",
-    "--preserveWatchOutput",
-  ],
-  ["run", "build", "-w", "apps/cli", "--", "--watch"],
-];
+const CLI_BUILD = ["run", "build", "-w", CLI_WORKSPACE];
+const CLI_WATCHER = [...CLI_BUILD, "--", "--watch"];
 
-/** Recording process-control fakes for runDevLoop. `watcherCount` is how many
- * watchers the loop starts for the app script the test names. */
+/** Recording process-control fakes for runDevLoop, which every app script here
+ * makes start two watchers. */
 function harness({
   buildCode = 0,
-  buildIsCurrent = false,
-  cliBuildsAreCurrent = false,
-  watcherCount = 3,
+  cliIsCurrent = false,
   signalingAnswers = Promise.resolve(true),
+  teardownSignal = () => null,
 } = {}) {
   const order = [];
   const watchers = [];
-  let allStarted;
-  const started = new Promise((r) => {
-    allStarted = r;
-  });
-
-  const isCoreBuildCurrent = () => buildIsCurrent;
-  const isBuildCurrent = () => cliBuildsAreCurrent;
-
-  const runToCompletion = async (args) => {
-    order.push(["run-to-completion", args]);
-    return buildCode;
-  };
-
-  const startWatcher = (args, env) => {
-    order.push(["watcher", args]);
-    let settle;
-    const watcher = {
-      args,
-      env,
-      killed: [],
-      exited: new Promise((r) => {
-        settle = r;
-      }),
-      kill: (signal) => {
-        watcher.killed.push(signal);
-        settle(143);
-      },
-      exit: (code) => settle(code),
-    };
-    watchers.push(watcher);
-    if (watchers.length === watcherCount) allStarted();
-    return watcher;
-  };
-
-  return {
-    order,
-    watchers,
-    started,
-    isCoreBuildCurrent,
-    isBuildCurrent,
-    runToCompletion,
-    startWatcher,
+  const { promise: started, resolve: allStarted } = Promise.withResolvers();
+  const controls = {
+    isCliCurrent: () => cliIsCurrent,
+    runToCompletion: async (args) => {
+      order.push(["run-to-completion", args]);
+      return buildCode;
+    },
+    startWatcher: (args, env) => {
+      order.push(["watcher", args]);
+      const { promise: exited, resolve: exit } = Promise.withResolvers();
+      const watcher = {
+        args,
+        env,
+        killed: [],
+        exited,
+        exit,
+        kill: (signal) => {
+          watcher.killed.push(signal);
+          exit(143);
+        },
+      };
+      watchers.push(watcher);
+      if (watchers.length === 2) allStarted();
+      return watcher;
+    },
     pickSignalingPort: async () => PICKED_PORT,
     waitForSignaling: (port) => {
       order.push(["wait-for-signaling", port]);
       return signalingAnswers;
     },
+    teardownSignal,
   };
-}
-
-// Start the loop and resolve once every watcher is running. The loop promise is
-// returned boxed: `await` on a bare promise return value would unwrap it, and the
-// loop does not settle until a watcher exits.
-async function startedLoop(harnessState, appScript = "dev") {
-  const loop = runDevLoop({
-    appScript,
-    isCoreBuildCurrent: harnessState.isCoreBuildCurrent,
-    isBuildCurrent: harnessState.isBuildCurrent,
-    runToCompletion: harnessState.runToCompletion,
-    startWatcher: harnessState.startWatcher,
-    pickSignalingPort: harnessState.pickSignalingPort,
-    waitForSignaling: harnessState.waitForSignaling,
-  });
-  await harnessState.started;
-  return { loop };
-}
-
-/** A packages/core layout under a throwaway root, with the given mtimes. */
-function coreTree({ sourceMtime, distMtime }) {
-  const root = mkdtempSync(join(tmpdir(), "alcove-dev-"));
-  const core = join(root, CORE_WORKSPACE);
-  mkdirSync(join(core, "src"), { recursive: true });
-  writeFileSync(join(core, "src", "main.ts"), "export const a = 1;\n");
-  utimesSync(join(core, "src", "main.ts"), sourceMtime, sourceMtime);
-  if (distMtime !== undefined) {
-    mkdirSync(join(core, "dist"), { recursive: true });
-    writeFileSync(join(core, "dist", "core.esm.js"), "export const a = 1;\n");
-    utimesSync(join(core, "dist", "core.esm.js"), distMtime, distMtime);
-  }
-  return root;
+  return { order, watchers, started, controls };
 }
 
 describe("the root dev loop", () => {
-  it("builds core before starting anything long-running", async () => {
+  it("builds nothing for the web app, and starts it once the broker answers", async () => {
     const h = harness();
-    const { loop } = await startedLoop(h);
-    h.watchers[2].exit(0);
-    await loop;
+    const loop = runDevLoop({ appScript: DEFAULT_APP_SCRIPT, ...h.controls });
+    await h.started;
+    h.watchers[1].exit(0);
 
-    expect(h.order.map(([kind]) => kind)).toEqual([
-      "run-to-completion",
-      "watcher",
-      "watcher",
-      "wait-for-signaling",
-      "watcher",
-    ]);
-    expect(h.order[0][1]).toEqual(["run", "build", "-w", CORE_WORKSPACE]);
-  });
-
-  it("skips the build when core's dist is already current", async () => {
-    const h = harness({ buildIsCurrent: true });
-    const { loop } = await startedLoop(h);
-    h.watchers[2].exit(0);
-    await loop;
-
-    expect(h.order.map(([kind]) => kind)).toEqual([
-      "watcher",
-      "watcher",
-      "wait-for-signaling",
-      "watcher",
-    ]);
-  });
-
-  it("starts the broker on the picked port and hands that port to the dev server", async () => {
-    const h = harness();
-    const { loop } = await startedLoop(h, DEFAULT_APP_SCRIPT);
-    h.watchers[2].exit(0);
-    await loop;
-
+    expect(await loop).toBe(0);
     expect(SIGNALING_APP_SCRIPTS).toContain(DEFAULT_APP_SCRIPT);
-    expect(h.order).toContainEqual(["wait-for-signaling", String(PICKED_PORT)]);
-    expect(h.watchers.map((w) => [w.args, w.env])).toEqual([
-      [["run", "dev", "-w", CORE_WORKSPACE], {}],
-      [
-        [
-          "run",
-          "start",
-          "-w",
-          BROKER_WORKSPACE,
-          "--",
-          "--port",
-          String(PICKED_PORT),
-          "--host",
-          "127.0.0.1",
-        ],
-        {},
-      ],
-      [
-        ["run", DEFAULT_APP_SCRIPT, "-w", APP_WORKSPACE],
-        { [DEV_SIGNALING_PORT_ENV]: String(PICKED_PORT) },
-      ],
+    expect(h.order.map(([kind]) => kind)).toEqual([
+      "watcher",
+      "wait-for-signaling",
+      "watcher",
     ]);
+    expect(h.watchers[0].args).toEqual(
+      expect.arrayContaining([BROKER_WORKSPACE, String(PICKED_PORT)]),
+    );
+    expect(h.watchers[1].args).toEqual([
+      "run",
+      DEFAULT_APP_SCRIPT,
+      "-w",
+      APP_WORKSPACE,
+    ]);
+    expect(h.watchers[1].env).toEqual({
+      [DEV_SIGNALING_PORT_ENV]: String(PICKED_PORT),
+    });
   });
 
-  it("starts no broker for the console's app script", async () => {
-    const h = harness({ watcherCount: 4 });
-    const { loop } = await startedLoop(h, "dev:console");
-    h.watchers[3].exit(0);
-    await loop;
-
-    expect(SIGNALING_APP_SCRIPTS).not.toContain("dev:console");
-    expect(h.watchers.map((w) => [w.args, w.env])).toEqual([
-      [["run", "dev", "-w", CORE_WORKSPACE], {}],
-      ...CLI_WATCHERS.map((args) => [args, {}]),
-      [["run", "dev:console", "-w", CONSOLE_WORKSPACE], {}],
-    ]);
-  });
-
-  it("builds core, cli-contract and the CLI before the console starts", async () => {
-    const h = harness({ watcherCount: 4 });
-    const { loop } = await startedLoop(h, "dev:console");
-    h.watchers[3].exit(0);
+  it.each([
+    ["builds a stale CLI before", false, [["run-to-completion", CLI_BUILD]]],
+    ["does not build a current CLI before", true, []],
+  ])("%s the console starts, and watches it", async (_what, current, built) => {
+    const h = harness({ cliIsCurrent: current });
+    const loop = runDevLoop({ appScript: "dev:console", ...h.controls });
+    await h.started;
+    h.watchers[1].exit(0);
     await loop;
 
     expect(CLI_APP_SCRIPTS).toEqual(["dev:console"]);
-    expect(h.order.slice(0, 3)).toEqual(
-      [CORE_WORKSPACE, "packages/cli-contract", "apps/cli"].map((workspace) => [
-        "run-to-completion",
-        ["run", "build", "-w", workspace],
-      ]),
-    );
-    expect(h.order.slice(3).map(([kind]) => kind)).not.toContain(
-      "run-to-completion",
-    );
+    expect(h.order).toEqual([
+      ...built,
+      ["watcher", CLI_WATCHER],
+      ["watcher", ["run", "dev:console", "-w", CONSOLE_WORKSPACE]],
+    ]);
   });
 
-  it("builds nothing for the console when every dist is current", async () => {
-    const h = harness({
-      buildIsCurrent: true,
-      cliBuildsAreCurrent: true,
-      watcherCount: 4,
-    });
-    const { loop } = await startedLoop(h, "dev:console");
-    h.watchers[3].exit(0);
-    await loop;
-
-    expect(h.order.map(([kind]) => kind)).not.toContain("run-to-completion");
-  });
-
-  it("starts nothing when a build the console needs fails", async () => {
-    const h = harness({ buildIsCurrent: true, buildCode: 2 });
-    await expect(
-      runDevLoop({
-        appScript: "dev:console",
-        isCoreBuildCurrent: h.isCoreBuildCurrent,
-        isBuildCurrent: h.isBuildCurrent,
-        runToCompletion: h.runToCompletion,
-        startWatcher: h.startWatcher,
-      }),
-    ).resolves.toBe(2);
-    expect(h.order).toHaveLength(1);
-  });
-
-  it("starts no further build once a signal arrives during one", async () => {
-    const h = harness();
-    await expect(
-      runDevLoop({
-        appScript: "dev:console",
-        isCoreBuildCurrent: h.isCoreBuildCurrent,
-        isBuildCurrent: h.isBuildCurrent,
-        runToCompletion: h.runToCompletion,
-        startWatcher: h.startWatcher,
-        teardownSignal: () => "SIGINT",
-      }),
-    ).resolves.toBe(130);
-    expect(h.order).toHaveLength(1);
-  });
-
-  it("takes the console down when the CLI watcher exits", async () => {
-    const h = harness({ watcherCount: 4 });
-    const { loop } = await startedLoop(h, "dev:console");
-    h.watchers[2].exit(9);
-
-    expect(await loop).toBe(9);
-    for (const index of [0, 1, 3])
-      expect(h.watchers[index].killed).toEqual(["SIGTERM"]);
-  });
-
-  it("watches workspaces whose build script takes the watch flag", () => {
-    for (const { workspace } of CLI_BUILDS) {
-      const { scripts } = JSON.parse(
-        readFileSync(
-          join(import.meta.dirname, "..", workspace, "package.json"),
-          "utf8",
-        ),
-      );
-      expect(scripts.build).toMatch(/^(rollup|tsc) /);
+  it("starts nothing when the CLI build fails, or a signal ends it", async () => {
+    for (const [options, code] of [
+      [{ buildCode: 3 }, 3],
+      [{ teardownSignal: () => "SIGTERM" }, 143],
+    ]) {
+      const h = harness(options);
+      expect(
+        await runDevLoop({ appScript: "dev:console", ...h.controls }),
+      ).toBe(code);
+      expect(h.watchers).toEqual([]);
     }
   });
 
-  it("starts nothing long-running when the core build fails", async () => {
-    const h = harness({ buildCode: 1 });
-    await expect(
-      runDevLoop({
-        appScript: "dev",
-        isCoreBuildCurrent: h.isCoreBuildCurrent,
-        runToCompletion: h.runToCompletion,
-        startWatcher: h.startWatcher,
-        pickSignalingPort: h.pickSignalingPort,
-      }),
-    ).resolves.toBe(1);
-    expect(h.watchers).toHaveLength(0);
-  });
+  it.each(["dev", "dev:console"])(
+    "takes %s's other side down when either exits",
+    async (appScript) => {
+      for (const first of [0, 1]) {
+        const h = harness();
+        const loop = runDevLoop({ appScript, ...h.controls });
+        await h.started;
+        h.watchers[first].exit(7);
+        expect(await loop).toBe(7);
+        expect(h.watchers[1 - first].killed).toEqual(["SIGTERM"]);
+      }
+    },
+  );
 
-  it("starts nothing long-running when a signal ends the build", async () => {
-    const h = harness();
-    await expect(
-      runDevLoop({
-        appScript: "dev",
-        isCoreBuildCurrent: h.isCoreBuildCurrent,
-        runToCompletion: h.runToCompletion,
-        startWatcher: h.startWatcher,
-        pickSignalingPort: h.pickSignalingPort,
-        teardownSignal: () => "SIGINT",
-      }),
-    ).resolves.toBe(130);
-    expect(h.watchers).toHaveLength(0);
-  });
+  it("starts no app server when the broker never answers or exits first", async () => {
+    const silent = harness({ signalingAnswers: Promise.resolve(false) });
+    expect(await runDevLoop({ appScript: "dev", ...silent.controls })).toBe(1);
+    expect(silent.watchers).toHaveLength(1);
+    expect(silent.watchers[0].killed).toEqual(["SIGTERM"]);
 
-  it("takes down the broker and the app server when the core watcher exits", async () => {
-    const h = harness();
-    const { loop } = await startedLoop(h);
-    h.watchers[0].exit(7);
-
-    expect(await loop).toBe(7);
-    expect(h.watchers[1].killed).toEqual(["SIGTERM"]);
-    expect(h.watchers[2].killed).toEqual(["SIGTERM"]);
-  });
-
-  it("takes down the core watcher and the app server when the broker exits", async () => {
-    const h = harness();
-    const { loop } = await startedLoop(h);
-    h.watchers[1].exit(69);
-
-    expect(await loop).toBe(69);
-    expect(h.watchers[0].killed).toEqual(["SIGTERM"]);
-    expect(h.watchers[2].killed).toEqual(["SIGTERM"]);
-  });
-
-  it("takes down the core watcher and the broker when the app server exits", async () => {
-    const h = harness();
-    const { loop } = await startedLoop(h);
-    h.watchers[2].exit(3);
-
-    expect(await loop).toBe(3);
-    expect(h.watchers[0].killed).toEqual(["SIGTERM"]);
-    expect(h.watchers[1].killed).toEqual(["SIGTERM"]);
-  });
-
-  it("starts no app server and stops the rest when the broker never answers", async () => {
-    const h = harness({ signalingAnswers: Promise.resolve(false) });
-    const loop = runDevLoop({
-      appScript: "dev",
-      isCoreBuildCurrent: h.isCoreBuildCurrent,
-      runToCompletion: h.runToCompletion,
-      startWatcher: h.startWatcher,
-      pickSignalingPort: h.pickSignalingPort,
-      waitForSignaling: h.waitForSignaling,
-    });
-
-    expect(await loop).toBe(1);
-    expect(h.watchers).toHaveLength(2);
-    expect(h.watchers[0].killed).toEqual(["SIGTERM"]);
-    expect(h.watchers[1].killed).toEqual(["SIGTERM"]);
-  });
-
-  it("starts no app server when the broker exits before it answers", async () => {
-    const h = harness({ signalingAnswers: new Promise(() => {}) });
-    const loop = runDevLoop({
-      appScript: "dev",
-      isCoreBuildCurrent: h.isCoreBuildCurrent,
-      runToCompletion: h.runToCompletion,
-      startWatcher: h.startWatcher,
-      pickSignalingPort: h.pickSignalingPort,
-      waitForSignaling: h.waitForSignaling,
-    });
-    await new Promise((resolveTick) => setImmediate(resolveTick));
-    h.watchers[1].exit(69);
-
-    expect(await loop).toBe(69);
-    expect(h.watchers).toHaveLength(2);
-    expect(h.watchers[0].killed).toEqual(["SIGTERM"]);
+    const gone = harness({ signalingAnswers: new Promise(() => {}) });
+    const loop = runDevLoop({ appScript: "dev", ...gone.controls });
+    await new Promise((resolveSoon) => setTimeout(resolveSoon, 0));
+    gone.watchers[0].exit(5);
+    expect(await loop).toBe(5);
+    expect(gone.watchers).toHaveLength(1);
   });
 });
 
@@ -413,28 +187,6 @@ describe("the signaling port the dev loop hands the dev server", () => {
       server.listen(port, "127.0.0.1", resolveListen);
     });
     await new Promise((resolveClose) => server.close(resolveClose));
-  });
-});
-
-describe("core's build currency", () => {
-  it("is false when there is no dist at all", () => {
-    expect(coreBuildIsCurrent(coreTree({ sourceMtime: 1000 }))).toBe(false);
-  });
-
-  it("is false when a source is newer than the build", () => {
-    expect(
-      coreBuildIsCurrent(coreTree({ sourceMtime: 2000, distMtime: 1000 })),
-    ).toBe(false);
-  });
-
-  it("is true when the build is newer than every source", () => {
-    expect(
-      coreBuildIsCurrent(coreTree({ sourceMtime: 1000, distMtime: 2000 })),
-    ).toBe(true);
-  });
-
-  it("reads the checked-out tree without throwing", () => {
-    expect(typeof coreBuildIsCurrent()).toBe("boolean");
   });
 });
 
@@ -526,7 +278,7 @@ describe.skipIf(ON_WINDOWS)("a child of the dev loop", () => {
 // build's own result cannot say whether dist was brought up to date. Starting
 // the watchers on it brings rollup and the dev server up for a session already
 // being torn down, and they outlive the loop that started them.
-describe.skipIf(ON_WINDOWS)("a teardown signal during the core build", () => {
+describe.skipIf(ON_WINDOWS)("a teardown signal during the CLI build", () => {
   const leaves = [];
 
   afterEach(() => {
@@ -542,8 +294,8 @@ describe.skipIf(ON_WINDOWS)("a teardown signal during the core build", () => {
     const started = [];
 
     const loop = runDevLoop({
-      appScript: "dev",
-      isCoreBuildCurrent: () => false,
+      appScript: "dev:console",
+      isCliCurrent: () => false,
       runToCompletion: () =>
         teardown.track(startProcess(["--prefix", root, "run", "build"])).exited,
       startWatcher: (args) => {
@@ -554,7 +306,7 @@ describe.skipIf(ON_WINDOWS)("a teardown signal during the core build", () => {
       teardownSignal: teardown.signal,
     });
 
-    await until(() => existsSync(pidFile), 60_000, "the core build to start");
+    await until(() => existsSync(pidFile), 60_000, "the CLI build to start");
     const build = Number(readFileSync(pidFile, "utf8"));
     leaves.push(build);
     await new Promise((resume) => setTimeout(resume, 800));
