@@ -39,7 +39,7 @@ Two parties upgrade on their own schedules, so no release asks them to upgrade t
 Releases below 1.0.0 carry no compatibility promise and partners upgrade together; the compatibility policy binds from 1.0.0. Below 1.0.0 a wire-format change takes no `PROTOCOL_VERSION` bump, with one exception: protocol version 2, P-384 masking with packed PSI sets, is a wire-incompatible change made as a flag day. A build offers version 2 alone, so a build of an earlier release cannot exchange with it, and both parties update ([PROTOCOL.md](spec/PROTOCOL.md#protocol-version-reconcile-at-the-terms-exchange)). Two rules bind earlier:
 
 - **Record formats.** From 0.9.0, its first prerelease included, a record-format change bumps its version and adds a migration step ([Reset the exchange-record format at 0.9.0](#reset-the-exchange-record-format-at-090)). For the saved exchange a browser stores, that includes a new value in a field it already holds ([version rule](spec/MANAGED_EXCHANGE_RECORD.md#versioning-a-stored-record-is-migrated-on-read)).
-- **`alcove.yaml` and the key file.** Every build from 0.9.0-beta.1 on reads each `alcove.yaml` and key file as any served build from 0.9.0-beta.1 on wrote it, where a served build is an image a release shipped or a page production served. A change a served build would refuse or misread moves that file's version, `format_version` or the key file's `version`, with a migration step ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#reading-what-a-shipped-build-wrote)); the first such move is `alcove.yaml` `format_version` 2 ([The format version](spec/EXCHANGE_FILE.md#the-format-version)). Each release adds the two files as its CLI writes them under `packages/core/test/config/fixtures/shipped/` ([step 5](#5-run-the-full-test-suite)), which `shippedStoredFormats.test.ts` reads at every build, beside the files the production page wrote.
+- **`alcove.yaml` and the key file.** Every build from 0.9.0-beta.1 on reads each `alcove.yaml` and key file as any served build from 0.9.0-beta.1 on wrote it, where a served build is an image a release shipped or a page production served. A change a served build would refuse or misread moves that file's version, `format_version` or the key file's `version`, with a migration step ([EXCHANGE_FILE.md](spec/EXCHANGE_FILE.md#reading-what-a-shipped-build-wrote)); the first such move is `alcove.yaml` `format_version` 2 ([The format version](spec/EXCHANGE_FILE.md#the-format-version)). Each release adds the two files as its CLI writes them under `packages/core/test/config/fixtures/shipped/` ([step 5](#5-add-the-releases-stored-files)), which `shippedStoredFormats.test.ts` reads at every build, beside the files the production page wrote.
 
 Alcove has one product version, held in `apps/cli/package.json`, the canonical release version:
 
@@ -231,9 +231,13 @@ The Main Target Guard check (`.github/workflows/main_target_guard.yaml`) fails a
 
 Work through these steps for every release. Steps marked with `[CI]` are automated; the remainder require a maintainer. Once the release is out, the [post-release checks](#the-post-release-checks) verify what a partner or a cluster verifies: the automated ones run when step 8's release run completes, before step 10, and the manual ones follow step 10.
 
+**Before the cut.** When the release adds a publish target, the maintainer creates the target's Docker Hub repository by hand in the `gumdi` organization ([The Docker Hub copy](#the-docker-hub-copy)). Where the target's ghcr.io package already exists, the maintainer also checks that its settings grant this repository the Write role under "Manage Actions access"; a package the release creates is checked in [step 8](#8-build-and-publish-the-container-image-ci). Only a release that changes an image's user or networking takes a host check: before the tag, the maintainer runs that image on a host, outside CI, and checks the change there. The release workflow's own image checks, the vulnerability scan and the FIPS probe, do not run an image as an operator does.
+
+**What runs side by side.** Steps 1 and 2 on the release branch run beside step 3's changelog edit and step 4's dependency checks. Step 5 starts once any change step 4 calls for is on the branch, and can also run beside step 3. Step 10's release body is drafted while step 8's release run builds. The rest follow in order.
+
 ### 1. Prepare the release branch
 
-Cut it from `staging`, which its pull request goes back into (step 6):
+Cut it from `staging`, which its pull request goes back into (step 6), once the release's last code change has merged. Do not wait for the changelog edit:
 
 ```sh
 git checkout staging
@@ -287,7 +291,9 @@ Six internal literals are development counters until `0.9.0`, cycled freely: a r
 
 ### 3. Update CHANGELOG.md
 
-Rename the `[Unreleased]` section to `[X.Y.Z] - YYYY-MM-DD`, or `[X.Y.Z-beta.N] - YYYY-MM-DD` (`-rc.N` likewise) for a prerelease. The release pull request writes the date itself, not a placeholder: step 7 tags that pull request's own squash commit, so a date filled in by a later commit is not in the release. Open a new empty `[Unreleased]` section above it. Security fixes must be called out in a `### Security` subsection. The `[Unreleased]` entries should already be reader-facing one-liners (see [CONTRIBUTING.md](../CONTRIBUTING.md), Changelog); tighten or drop any that drifted before cutting the release. Confirm the section names each change since the last release to a default standardization pipeline and to what a transform regular expression means, and add any that is missing: no handshake check reports a divergence between two releases in either (see the [compatibility policy](#compatibility-policy)).
+Edit the entries on the release branch, or in a pull request of their own into `staging` while the release branch is prepared; in that case, rebase the release branch onto `staging` once it merges. The `[Unreleased]` entries should already be reader-facing one-liners (see [CONTRIBUTING.md](../CONTRIBUTING.md), Changelog); tighten or drop any that drifted. Security fixes must be called out in a `### Security` subsection. Confirm the section names each change since the last release to a default standardization pipeline and to what a transform regular expression means, and add any that is missing: no handshake check reports a divergence between two releases in either (see the [compatibility policy](#compatibility-policy)).
+
+Then, on the release branch, rename the section to `[X.Y.Z] - YYYY-MM-DD`, or `[X.Y.Z-beta.N] - YYYY-MM-DD` (`-rc.N` likewise) for a prerelease, and open a new empty `[Unreleased]` section above it. The release pull request writes the date itself, not a placeholder: step 7 tags that pull request's own squash commit, so a date filled in by a later commit is not in the release.
 
 ### 4. Review and audit dependencies
 
@@ -312,17 +318,18 @@ Then re-check what no Dependabot pull request moves: the pins whose route is sch
 - **The PSI re-vendor token.** `psi_revendor.yaml` pushes its branch and opens the re-vendor pull request with the `ALCOVE_REVENDOR_TOKEN` Actions secret, a fine-grained token limited to this repository with Contents and Pull requests write. It expires on 2027-11-11. Before then, create its replacement with the same scope and set it as the secret's new value; once it lapses, the next engine Release fails the workflow's push step.
 - **The engine's upstreams.** Read upstream `OpenMined/PSI` for security fixes since the import points [THIRD_PARTY_CODE.md](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon) records, and port any that applies to `engine/` by hand.
 
-### 5. Run the full test suite
+### 5. Add the release's stored files
 
-Run what CI gates, rather than a copy of it that drifts. Everything these run must pass on the release branch before it merges:
-
-- **The release's stored files.** Build the CLI from the release branch's head, which is the code step 7 tags, and add the `alcove.yaml` and key files it writes, with their expected values, under `packages/core/test/config/fixtures/shipped/vX.Y.Z/`, as that directory's README states. Do it on the release branch once its code is final, not after the tag: the release heading step 3 writes makes `shippedStoredFormats.test.ts` fail, naming the version, until the directory exists, and the core unit suite runs on the release pull request and in the tag's `web` job before anything is published.
-- **Static checks.** `.github/workflows/static_checks.yaml` is the source of truth for typecheck, format, lint, the link and claim checks, the script suite, and the production dependency audit. Run its steps from the repository root: `npm run typecheck`, `npm run lint`, `npm run formatcheck`, `npm run check:all`, and `npm run audit:production`.
-- **The CLI and browser suites.** `.github/workflows/cli_build_and_test.yaml` -- the CLI's pull-request gate, with its unit and SFTP integration suites -- and `.github/workflows/web_build_and_test.yaml`, with the browser integration suite, run on the release pull request into `staging` (step 6); step 2's `package-lock.json` change puts that pull request in both workflows' scope. Each suite's command is the `command` of its leg in the workflow's `suite` matrix. To run the suites before the pull request, push the branch and run `gh workflow run release.yaml --ref release/vX.Y.Z`: its `cli` job runs `cli_build_and_test.yaml` whole and its `web` job runs `web_build_and_test.yaml` whole, the ship gate a tag runs ([The test suites](#the-test-suites)).
+Build the CLI from the release branch's head, which is the code step 7 tags, and add the `alcove.yaml` and key files it writes, with their expected values, under `packages/core/test/config/fixtures/shipped/vX.Y.Z/`, as that directory's README states. Do it once the branch's code is final, and again if a later commit or rebase changes the CLI or a package it uses. If such a change merges into `staging` before the release pull request does, rebase the branch onto it first: step 7 tags the commit on `staging`, which holds that change too. Do not leave it until after the tag: the release heading step 3 writes makes `shippedStoredFormats.test.ts` fail, naming the version, until the directory exists.
 
 ### 6. Open and merge the release PR
 
-Open a pull request from `release/vX.Y.Z` into `staging`. The PR title should be `Release vX.Y.Z`. Include a summary of changes (copy from CHANGELOG). Require at least one review, then squash-merge it like any other pull request into `staging`.
+Open a pull request from `release/vX.Y.Z` into `staging`. The PR title should be `Release vX.Y.Z`. Include a summary of changes (copy from CHANGELOG). Its CI runs the checks and suites, so do not run them locally first:
+
+- `static_checks.yaml`: typecheck, lint, the format check, every check in `npm run check:all`, the script suite included, and the production dependency audit.
+- `cli_build_and_test.yaml` and `web_build_and_test.yaml`: the unit suites, core's included, and the SFTP, WebRTC and browser integration suites. Step 2's `package-lock.json` change puts the pull request in both workflows' scope.
+
+Everything these run must pass before it merges. Require at least one review, then squash-merge it like any other pull request into `staging`.
 
 Then promote the release's squash commit to `main`: `main` fast-forwards onto that commit itself, not onto `staging`'s tip when another pull request has merged into `staging` after it, so `main`'s tip is the release commit.
 
@@ -343,7 +350,7 @@ A [prerelease](#prereleases) is tagged the same way, signed, from `main`'s tip: 
 
 ### 8. Build and publish the container image `[CI]`
 
-The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which builds the two multi-platform Alcove images and pushes them to the GitHub Container Registry, signs each with Cosign, attests each one's build provenance (see [Build provenance](#build-provenance)), and then stamps and attaches the launchers (see [Stamped launchers](#stamped-launchers)) with the SBOM, and copies the images to Docker Hub and signs and attests them there (see [The Docker Hub copy](#the-docker-hub-copy) below). The FIPS variant's three tags are the default image's three with `-fips` appended, derived from the pushed tag in the workflow itself. A prerelease tag runs the same workflow, but each image gets its exact version tag and no `X.Y` tag, and `latest` or `latest-fips` only before the first final release ([Prereleases](#prereleases)). The ghcr.io push authenticates with the workflow's own `GITHUB_TOKEN` under `packages: write`, so no ghcr.io secret is configured; the package's settings on ghcr.io must grant this repository the Write role under "Manage Actions access", which the maintainer sets once. The Dockerfile's `org.opencontainers.image.source` label does not grant that access: for an organization package it is metadata only.
+The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which builds the two multi-platform Alcove images and pushes them to the GitHub Container Registry, signs each with Cosign, attests each one's build provenance (see [Build provenance](#build-provenance)), and then stamps and attaches the launchers (see [Stamped launchers](#stamped-launchers)) with the SBOM, and copies the images to Docker Hub and signs and attests them there (see [The Docker Hub copy](#the-docker-hub-copy) below). The FIPS variant's three tags are the default image's three with `-fips` appended, derived from the pushed tag in the workflow itself. A prerelease tag runs the same workflow, but each image gets its exact version tag and no `X.Y` tag, and `latest` or `latest-fips` only before the first final release ([Prereleases](#prereleases)). The ghcr.io push authenticates with the workflow's own `GITHUB_TOKEN` under `packages: write`, so no ghcr.io secret is configured; each package's settings on ghcr.io must grant this repository the Write role under "Manage Actions access", which the maintainer sets once. The Dockerfile's `org.opencontainers.image.source` label does not grant that access: for an organization package it is metadata only.
 
 **The jobs that make the images.** Each waits on the ones before it:
 
@@ -352,12 +359,13 @@ The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which
 3. `scan` scans each of those six builds by the digest `build` reports, and runs the FIPS probe in the FIPS variant's two, each on a runner of the build's architecture. It builds nothing and can only read the repository.
 4. `publish` merges each image's two builds into one index holding both platforms and the build provenance BuildKit attached to each. It then signs, verifies and attests every index by digest, and only then gives any image a tag. It builds nothing and checks out nothing, and of these four jobs it alone holds the signing identity. It also waits on the `sbom` job (**The SBOM**, below).
 
+**A package the release creates.** A new image package is first pushed by the `build` job, and a new chart package by the `chart` job. After that push, check that the package is public and grants this repository the Write role under "Manage Actions access". The `scan` job starts as soon as `build` finishes and pulls with no login, so a scan of a package that is not public fails: make the package public, then re-run the failed jobs. A chart package must be public when the release run completes, since the [release verification](#the-release-verification) then reads it with no login.
+
 **The SFTP relay image.** The same jobs build the SFTP relay's image (`packages/sftp-relay/Dockerfile`) for both platforms beside the two Alcove images:
 
 - It is pushed to a package of its own, `ghcr.io/georgetown-mdi/alcove-sftp-relay`, and scanned there with them.
 - It is signed, verified and attested the same way, and tagged under the default image's tags.
 - It is copied to Docker Hub with them, as `docker.io/gumdi/alcove-sftp-relay` ([The Docker Hub copy](#the-docker-hub-copy)).
-- Its package on ghcr.io needs the same Write role for this repository under "Manage Actions access" as the `alcove` package.
 
 **The Helm chart.** Once the publish job has finished, the `chart` job publishes the chart in `charts/alcove`:
 
@@ -365,10 +373,7 @@ The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which
 2. It pushes the package to `ghcr.io/georgetown-mdi/alcove-chart` with `helm push`, under the same `GITHUB_TOKEN` as the images.
 3. It signs the pushed chart by the digest `helm push` reports, keylessly under the same release identity as the images, and verifies the signature with the command under [Helm chart](#helm-chart).
 
-The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-chart`, checks that Docker Hub reports the digest signed on ghcr.io, and signs and verifies it there ([The Docker Hub copy](#the-docker-hub-copy)). The chart has no build provenance attestation, and `helm install` does not check the signature: verify it before installing.
-
-- **Repository setup:** the chart's ghcr.io package, `alcove-chart`, is created by the first release that pushes it. Before publishing that release, check that the package is public and grants this repository the Write role under "Manage Actions access", as the `alcove` package does.
-- A failure in the `chart` job leaves the images published and signed, and the `dockerhub` job, which needs it, does not run. Re-run the failed jobs once the cause is fixed: the chart job pushes the same version again.
+The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-chart`, checks that Docker Hub reports the digest signed on ghcr.io, and signs and verifies it there ([The Docker Hub copy](#the-docker-hub-copy)). The chart has no build provenance attestation, and `helm install` does not check the signature: verify it before installing. A failure in the `chart` job leaves the images published and signed, and the `dockerhub` job, which needs it, does not run. Re-run the failed jobs once the cause is fixed: the chart job pushes the same version again.
 
 **The SBOM.** The `sbom` job waits on no other job, and the `publish` job waits on it. It writes the [SBOM](#software-bill-of-materials-sbom) from a clean install of the tag's lockfile and reports its SHA-256, and the `launchers` job attaches the file only when it matches.
 
@@ -419,13 +424,7 @@ A dry run packages and pushes no Helm chart. Two tests stand in for it before a 
 
 What only a release shows: that ghcr.io and Docker Hub accept the push and the signature, that ghcr.io accepts an image and an index pushed by digest alone, that the scan and the FIPS probe can read an image from ghcr.io by that digest on a runner of each architecture, and that Docker Hub reports the same digest.
 
-`scripts/release-dry-run.test.mjs` also checks the SFTP relay image's part of the release:
-
-- it is built from `packages/sftp-relay/Dockerfile`, whose every base is pinned by digest, for both platforms, and scanned in the `scan` job;
-- it is tagged in `ghcr.io/georgetown-mdi/alcove-sftp-relay` under the default image's tag rules;
-- it is signed by its digest, verified there with the published command, and then attested on ghcr.io, before it is tagged;
-- its digest is a publish job output, which the `dockerhub` job copies to `docker.io/gumdi/alcove-sftp-relay` under the default image's tag rules, then signs, attests, and verifies there;
-- this document's verification commands name its package on both registries.
+`scripts/release-dry-run.test.mjs` also checks the SFTP relay image's part of the release: it is built for both platforms from `packages/sftp-relay/Dockerfile`, whose every base is pinned by digest, scanned, signed by its digest, verified and attested before it is tagged, then copied to Docker Hub by that digest and signed, attested and verified there, under the default image's tag rules on both. It also checks that this document's verification commands name its package on both registries.
 
 If you must build and push by hand -- for a workflow outage or a local test -- follow the multi-platform buildx instructions in `apps/cli/README.md` (creating `multiarch-builder` and running `docker buildx build --push` from the repository root; the variant adds `-f Dockerfile.fips` and the `-fips` tags). A hand-built push bypasses the [image vulnerability scan](#image-vulnerability-scan) and Cosign: scan the image yourself before pushing it, at the threshold the workflow sets, and expect a hand-pushed tag to fail the verification commands below.
 
@@ -515,7 +514,11 @@ Do not publish the release until the file is right. If it is missing, re-run as 
 
 ### 10. Publish the GitHub Release
 
-Step 8 leaves a draft release for tag `vX.Y.Z` with the stamped launchers, the setup scripts and the SBOM. Open it, copy the CHANGELOG section for this version as the release body, record the three image digests from step 8 in the release notes -- the default image's, the FIPS variant's and the SFTP relay image's, each beside its tag -- and publish. Publish only once the `dockerhub` job and the [release verification](#the-release-verification) have passed. Each image's digest is the same on ghcr.io and on Docker Hub, as that job's summary shows, so each is recorded once and names the image on both registries: at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove` for the two Alcove images, and at `ghcr.io/georgetown-mdi/alcove-sftp-relay` and `docker.io/gumdi/alcove-sftp-relay` for the SFTP relay image. Leave the launcher and setup-script assets in place: they are the copy an operator downloads. A hotfix on an older release line is published with "Set as the latest release" unticked. A prerelease's draft is created marked "Set as a pre-release" and not as the latest release; publish it with both left as they are.
+While step 8's run builds, draft the release body: the CHANGELOG section for this version, and the tag of each of the three images -- the default image, the FIPS variant and the SFTP relay image -- with room for its digest.
+
+Step 8 leaves a draft release for tag `vX.Y.Z` with the stamped launchers, the setup scripts and the SBOM. Publish it only once the `dockerhub` job and the [release verification](#the-release-verification) have passed.
+
+Fill in the three digests from the `dockerhub` job's summary, set the body on the draft release, and publish. Each image's digest is the same on both registries, so it is recorded once and names the image on both: at `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove` for the two Alcove images, and at `ghcr.io/georgetown-mdi/alcove-sftp-relay` and `docker.io/gumdi/alcove-sftp-relay` for the SFTP relay image. Leave the launcher and setup-script assets in place: they are the copy an operator downloads. A hotfix on an older release line is published with "Set as the latest release" unticked. A prerelease's draft is created marked "Set as a pre-release" and not as the latest release; publish it with both left as they are.
 
 ### 11. Publish the project site
 
@@ -614,12 +617,12 @@ An older-line hotfix never reaches `main`: its tag holds it, and step 12 brings 
 
 1. Branch from the older line's release tag: `git checkout -b release/vX.Y.Z+1 vX.Y.Z`.
 2. Apply the fix with a minimal, focused commit.
-3. Take steps 2 through 5 on that branch, incrementing only the PATCH component. Everything step 5 runs must pass before the tag.
+3. Take steps 2 through 5 on that branch, incrementing only the PATCH component. No pull request's CI runs on it, so run what step 6's would from the repository root: `npm run typecheck`, `npm run lint`, `npm run formatcheck`, `npm run check:all`, `npm run audit:production`, and, once the branch is pushed, step 8's dry run, which runs every suite. A leg's `command` run by hand leaves out the builds and settings its workflow gives it. Everything must pass before the tag.
 4. In place of steps 6 and 7, tag the branch's tip, signed as step 7 signs, and push the tag: `git tag -s vX.Y.Z+1 -m "Alcove vX.Y.Z+1"` and `git push origin vX.Y.Z+1`.
 5. Take steps 8 through 10, leaving "Set as the latest release" unticked in step 10.
 6. Take step 12. Skip step 11: the site publishes from `main`, which the hotfix does not reach.
 
-**What CI runs on the branch.** The pull-request triggers of the gating workflows (`static_checks.yaml`, `cli_build_and_test.yaml`, `web_build_and_test.yaml`, `codeql.yaml`, `dependency_review.yaml`, `native_alpine.yaml`) name `main` and `staging` as the base, and their push triggers name only `main` or `staging`, so none runs on a `release/` branch that has no pull request into either. Step 5's local run is the gate. The tag push runs `release.yaml` on its `v[0-9]+.[0-9]+.[0-9]+` trigger, with its test suites and the scans of step 8 ahead of any publish. Its dry run (step 8) can be dispatched from the branch once the branch is pushed.
+**What CI runs on the branch.** The pull-request triggers of the gating workflows (`static_checks.yaml`, `cli_build_and_test.yaml`, `web_build_and_test.yaml`, `codeql.yaml`, `dependency_review.yaml`, `native_alpine.yaml`) name `main` and `staging` as the base, and their push triggers name only `main` or `staging`, so none runs on a `release/` branch that has no pull request into either. Item 3's run is the gate. The tag push runs `release.yaml` on its `v[0-9]+.[0-9]+.[0-9]+` trigger, with its test suites and the scans of step 8 ahead of any publish.
 
 An older-line hotfix publishes its signed `X.Y.Z` and `X.Y` images on both registries, the GitHub Release with its launchers, and the hosted app's signed manifest. It does not move `latest` or `latest-fips` and does not deploy the hosted app, so those tags, production, and the repository's Latest release keep the newest release.
 

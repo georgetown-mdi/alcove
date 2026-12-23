@@ -15,7 +15,7 @@ The test also reads the release headings of `CHANGELOG.md`,
 and fails for each release from `0.9.0-beta.1` on that has no directory here.
 To add a release:
 
-1. Build the CLI from the release branch's head, which is the code the release tags ([RELEASES.md](../../../../../../docs/RELEASES.md#5-run-the-full-test-suite)).
+1. Build the CLI from the release branch's head, which is the code the release tags ([RELEASES.md](../../../../../../docs/RELEASES.md#5-add-the-releases-stored-files)).
 2. Run it as the section below does for `v0.9.0-beta.1`, and copy the files it writes into `v<version>/`, replacing secrets and the scratch folder as that section states.
 3. Run `npx vitest run --root packages/core test/config/shippedStoredFormats.test.ts` outside CI, which writes the missing expected files and compares the rest, and check that each field the release wrote appears in the new ones with the value it wrote.
    Never add `-u`, which rewrites the earlier releases' expected files to match the current build. In CI a missing expected file fails the test.
