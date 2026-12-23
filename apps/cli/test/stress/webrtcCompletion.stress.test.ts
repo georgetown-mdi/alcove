@@ -67,6 +67,9 @@ import type { PartyRun } from "./completionRun";
 //   default).
 // - ALCOVE_STRESS_COMPLETION_CLI_ARGS adds arguments, separated by whitespace,
 //   to each party's command line.
+// - ALCOVE_STRESS_COMPLETION_LAUNCHER names a command, split on whitespace,
+//   each party starts under, as `systemd-run --user --scope -p MemoryMax=4G`
+//   gives each a memory limit of its own.
 // - ALCOVE_STRESS_COMPLETION_LOG_DIR, a directory the test creates, keeps each
 //   party's log there as it runs (party-<name>.log), each time its event loop
 //   ran over a second late (loop-lag-<name>.log), its memory sampled every
