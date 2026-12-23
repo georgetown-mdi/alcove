@@ -28,6 +28,13 @@ function stopChild(child: ChildProcess): Promise<void> {
   });
 }
 
+const trackedChildren = new Set<ChildProcess>();
+
+// One listener for every child: one each passes Node's listener limit.
+process.once("exit", () => {
+  for (const child of trackedChildren) child.kill("SIGKILL");
+});
+
 /**
  * Take responsibility for `child`, returning the handle that stops it.
  *
@@ -36,12 +43,9 @@ function stopChild(child: ChildProcess): Promise<void> {
  * reaper, not the teardown, which is the returned handle. Idempotent.
  */
 export function trackChild(child: ChildProcess): () => Promise<void> {
-  const reap = (): void => {
-    child.kill("SIGKILL");
-  };
-  process.once("exit", reap);
+  trackedChildren.add(child);
   return () => {
-    process.removeListener("exit", reap);
+    trackedChildren.delete(child);
     return stopChild(child);
   };
 }

@@ -6,6 +6,7 @@
 # digest the default image pins (Dockerfile); the docker ecosystem entry for
 # /packages/sftp-relay in .github/dependabot.yml raises a bump of this copy.
 FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS builder
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 
 WORKDIR /build
 

@@ -10,6 +10,13 @@ behind them: the integration-test backends and profiles, the console sentinel,
 the browser-suite plumbing, where a test goes, where shared test material
 lives, and the coverage and mutation-testing rationale.
 
+## Console output from passing tests
+
+The core, CLI, and web suites, and every run started from the repository root, print a test's console output only when the test fails (`silent: "passed-only"`).
+The core and CLI `test:stress` scripts and the web `test:live-webrtc` script pass `--silent=false`, so their output prints for passing tests too.
+For any other run, add `--silent=false` to see it for passing tests.
+A CLI test that runs a command writes the CLI's log lines straight to stderr, and those print either way.
+
 ## Integration tests
 
 Must pass before a PR merges to `main` or `staging`.

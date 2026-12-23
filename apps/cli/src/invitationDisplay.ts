@@ -31,7 +31,7 @@ import {
   KEPT_BY_ALLOWED_RELAYS,
   LEFT_OUT_BY_ALLOWED_RELAYS,
 } from "./allowedRelays";
-import { linkageStrategyNote } from "./onlineBootstrap";
+import { linkageStrategyNote } from "./linkageStrategyNote";
 import { partnerCommandBlock } from "./partnerCommandLines";
 import type { EndpointDirectories } from "./onlineBootstrap";
 import { logFileSeparateFromStderr } from "./util/logging";
