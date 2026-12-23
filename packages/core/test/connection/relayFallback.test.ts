@@ -40,6 +40,8 @@ interface RaceConnection {
  * side has started and the partner's start has arrived on a pairing.
  */
 class FakeRelay implements ParkedRelay {
+  readonly url: string;
+
   paired = false;
   partnerStarted = false;
   failure: ConnectionError | undefined;
@@ -59,7 +61,9 @@ class FakeRelay implements ParkedRelay {
       }
     | undefined;
 
-  constructor(readonly url: string) {}
+  constructor(url: string) {
+    this.url = url;
+  }
 
   onChange(listener: () => void): () => void {
     const call = (): void => listener();

@@ -432,6 +432,8 @@ export interface MessageLoopDeps {
  * @internal
  */
 export class FileSyncMessageLoop {
+  private readonly deps: MessageLoopDeps;
+
   // Per-session send-sequence counter. Public because FileSyncConnection exposes
   // it through a delegating seq getter/setter that tests read and write; every
   // other counter is reached only through this class. Advanced (in send()) only
@@ -495,7 +497,9 @@ export class FileSyncMessageLoop {
   // can warn again.
   private warnedUnexpectedFiles = new Set<string>();
 
-  constructor(private readonly deps: MessageLoopDeps) {}
+  constructor(deps: MessageLoopDeps) {
+    this.deps = deps;
+  }
 
   // A failure to consume a refused message's file is only warned of, so the
   // run still ends with the refusal: it neither replaces the refusal nor, in

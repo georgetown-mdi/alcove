@@ -11,6 +11,7 @@
     "lib": ["ES2022"],
     "verbatimModuleSyntax": true,
     "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
     "noEmit": true,
 
     /* Linting */

@@ -913,7 +913,11 @@ export interface RendezvousDeps {
  * @internal
  */
 export class FileSyncRendezvous {
-  constructor(private readonly deps: RendezvousDeps) {}
+  private readonly deps: RendezvousDeps;
+
+  constructor(deps: RendezvousDeps) {
+    this.deps = deps;
+  }
 
   // Set by run(): the versions this party's hello offers on a run with no key
   // exchange (undefined on any other run, whose hello offers none), and what

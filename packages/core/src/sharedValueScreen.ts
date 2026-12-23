@@ -81,7 +81,11 @@ export interface DroppedSharedValues {
 
 // The distinct persons holding one value, once it has more than one.
 class SeveralHolders {
-  constructor(readonly persons: PersonComponents[]) {}
+  readonly persons: PersonComponents[];
+
+  constructor(persons: PersonComponents[]) {
+    this.persons = persons;
+  }
 }
 
 /**

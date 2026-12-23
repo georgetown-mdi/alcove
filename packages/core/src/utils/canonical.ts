@@ -50,10 +50,13 @@ export type CanonicalValue =
  * {@link canonicalString} and {@link canonicalBytes} refuse it.
  */
 export class CanonicalArraySource {
-  constructor(
-    readonly length: number,
-    readonly element: (index: number) => unknown,
-  ) {}
+  readonly length: number;
+  readonly element: (index: number) => unknown;
+
+  constructor(length: number, element: (index: number) => unknown) {
+    this.length = length;
+    this.element = element;
+  }
 }
 
 /**

@@ -142,6 +142,9 @@ export function raceWebRtcAgainstRelays<Connection>(
 }
 
 class FallbackRace<Connection> {
+  private readonly race: RelayFallbackRace<Connection>;
+  private readonly adapter: RelayFallbackAdapter<Connection>;
+
   readonly outcome: Promise<RelayFallbackOutcome<Connection>>;
 
   private settled = false;
@@ -163,9 +166,12 @@ class FallbackRace<Connection> {
     );
 
   constructor(
-    private readonly race: RelayFallbackRace<Connection>,
-    private readonly adapter: RelayFallbackAdapter<Connection>,
+    race: RelayFallbackRace<Connection>,
+    adapter: RelayFallbackAdapter<Connection>,
   ) {
+    this.race = race;
+    this.adapter = adapter;
+
     this.outcome = new Promise((resolve, reject) => {
       this.resolve = resolve;
       this.reject = reject;

@@ -293,9 +293,13 @@ export function chunkPacked(
  * PeerJS applies per page.
  */
 export class PeerJsFrameEncoder {
+  private readonly chunkMtu: number;
+
   private nextMessageId = FIRST_MESSAGE_ID;
 
-  constructor(private readonly chunkMtu: number = PEERJS_CHUNK_MTU) {}
+  constructor(chunkMtu: number = PEERJS_CHUNK_MTU) {
+    this.chunkMtu = chunkMtu;
+  }
 
   /** The datagrams for one application frame, in send order. */
   encode(value: unknown): Array<Uint8Array> {

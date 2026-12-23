@@ -55,14 +55,17 @@ function pointAt(set: Uint8Array, index: number): string {
 }
 
 class SetupOrderUncheckedEngine implements PsiEngine {
+  private readonly library: PackedEngine;
+  private readonly clientKey: Uint8Array;
+
   private readonly inner: InProcessPsiEngine;
   private heldSetup: Uint8Array | undefined;
   private setupPieces: Array<Uint8Array> = [];
 
-  constructor(
-    private readonly library: PackedEngine,
-    private readonly clientKey: Uint8Array,
-  ) {
+  constructor(library: PackedEngine, clientKey: Uint8Array) {
+    this.library = library;
+    this.clientKey = clientKey;
+
     this.inner = new InProcessPsiEngine(
       library,
       "joiner",

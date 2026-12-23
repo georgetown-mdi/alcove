@@ -156,6 +156,8 @@ interface AbortMarkerDeps {
  * @internal
  */
 export class AbortMarkerSubsystem {
+  private readonly deps: AbortMarkerDeps;
+
   // Authenticated cross-party abort state, armed by arm() post-handshake (the
   // only point with a session key) and cleared with the handshake identity it
   // derives from (clear(), at close() and the rendezvous recovery sites). The
@@ -177,7 +179,9 @@ export class AbortMarkerSubsystem {
   private resolveAbortDecision: ((d: "write" | "seal") => void) | undefined;
   private abortDecisionResolved = false;
 
-  constructor(private readonly deps: AbortMarkerDeps) {}
+  constructor(deps: AbortMarkerDeps) {
+    this.deps = deps;
+  }
 
   // True once arm() has run (derived, not stored): only an armed connection
   // writes or verifies abort markers. Read by the orchestrator's catch gate and

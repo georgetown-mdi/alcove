@@ -19,6 +19,13 @@ type BlobByteSource = {
 
 type Listener = (arg?: unknown) => void;
 
+interface TextSourceDriver {
+  start: (sink: DecodedCSVTextSource) => void;
+  pause: () => void;
+  resume: () => void;
+  release: () => void;
+}
+
 /**
  * A CSV source decoded to text as one UTF-8 stream, in the `Readable` shape
  * PapaParse drives with its stream reader (`readable`, `read`, `on`, `pause`,
@@ -39,6 +46,8 @@ type Listener = (arg?: unknown) => void;
  * single-line byte ceiling.
  */
 export class DecodedCSVTextSource {
+  private readonly driver: TextSourceDriver;
+
   /** Read by PapaParse to select its stream reader. */
   readonly readable = true;
   private readonly listeners = new Map<string, Set<Listener>>();
@@ -47,14 +56,9 @@ export class DecodedCSVTextSource {
   private started = false;
   private released = false;
 
-  constructor(
-    private readonly driver: {
-      start: (sink: DecodedCSVTextSource) => void;
-      pause: () => void;
-      resume: () => void;
-      release: () => void;
-    },
-  ) {}
+  constructor(driver: TextSourceDriver) {
+    this.driver = driver;
+  }
 
   /** Part of the `Readable` shape PapaParse checks for; data arrives by event. */
   read(): null {

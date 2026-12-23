@@ -111,6 +111,8 @@ interface HostKeyRefusal {
  * @internal
  */
 export class SftpSession {
+  private readonly deps: SftpSessionDeps;
+
   // The host key the SFTP server presented on this connection, recorded by the
   // enforcing host-key verifier when its pin check passed (the only success
   // path that reaches a real, authenticated session). Read post-handshake by the
@@ -124,7 +126,9 @@ export class SftpSession {
   // session.
   observedHostKey: PresentedHostKey | undefined;
 
-  constructor(private readonly deps: SftpSessionDeps) {}
+  constructor(deps: SftpSessionDeps) {
+    this.deps = deps;
+  }
 
   /**
    * Build the ssh2-sftp-client connect options for an sftp config, EXCEPT the

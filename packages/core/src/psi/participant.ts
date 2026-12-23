@@ -123,14 +123,16 @@ const SETUP_HAND_OFF_PIECE_BYTES = 16_777_216;
 /**
  * How far along one step of an exchange is, for a progress display. The list of
  * steps belongs to the surface showing it -- each labels its own stages with one
- * of these states -- so this enum is the shared vocabulary, not a stage model.
+ * of these states -- so these states are the shared vocabulary, not a stage
+ * model.
  */
-export enum ProcessState {
-  BeforeStart,
-  Waiting,
-  Working,
-  Done,
-}
+export const ProcessState = {
+  BeforeStart: 0,
+  Waiting: 1,
+  Working: 2,
+  Done: 3,
+} as const;
+export type ProcessState = (typeof ProcessState)[keyof typeof ProcessState];
 
 /**
  * Which crypto operation a {@link PsiProgress} report describes, named by the

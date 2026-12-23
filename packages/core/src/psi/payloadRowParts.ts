@@ -203,14 +203,17 @@ interface RowSegment {
  * at. A value becomes a string only when its row is read.
  */
 export class ReceivedPayloadRows {
+  /** How many values each row holds. */
+  readonly width: number;
+  private readonly segments: ReadonlyArray<RowSegment>;
+
   /** How many rows there are. */
   readonly length: number;
 
-  private constructor(
-    /** How many values each row holds. */
-    readonly width: number,
-    private readonly segments: ReadonlyArray<RowSegment>,
-  ) {
+  private constructor(width: number, segments: ReadonlyArray<RowSegment>) {
+    this.width = width;
+    this.segments = segments;
+
     const last = segments[segments.length - 1];
     this.length =
       last === undefined ? 0 : last.firstRow + last.rowStarts.length;

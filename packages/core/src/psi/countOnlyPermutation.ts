@@ -311,6 +311,9 @@ function compareElementsAt(bytes: Uint8Array, a: number, b: number): number {
  * @internal
  */
 export class PermutedCountReplay {
+  readonly slots: number;
+  readonly pseudonyms: number;
+
   #leftSlots: Uint8Array | undefined;
   #leftPseudonyms: Uint8Array | undefined;
   // The 1-based round that last paired each slot and pseudonym, to refuse a
@@ -320,10 +323,10 @@ export class PermutedCountReplay {
   private rounds = 0;
   private counted = 0;
 
-  constructor(
-    readonly slots: number,
-    readonly pseudonyms: number,
-  ) {
+  constructor(slots: number, pseudonyms: number) {
+    this.slots = slots;
+    this.pseudonyms = pseudonyms;
+
     this.#leftSlots = new Uint8Array(slots);
     this.#leftPseudonyms = new Uint8Array(pseudonyms);
     this.#slotRound = new Int32Array(slots);

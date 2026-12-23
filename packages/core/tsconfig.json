@@ -12,6 +12,7 @@
     "moduleResolution": "bundler",
     "verbatimModuleSyntax": true,
     "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
 
     "composite": true,
     "outDir": "dist",
