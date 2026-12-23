@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { deriveAcceptedLinkageTerms } from "../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
 import { transformRefusalIn } from "../src/linkageSatisfiability";
 import { runPipeline } from "../src/standardization";
 import { UsageError } from "../src/errors";

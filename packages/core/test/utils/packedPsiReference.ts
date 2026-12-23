@@ -6,7 +6,7 @@ import type {
 } from "@openmined/psi.js/packed";
 
 import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
+import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine";
 
 // Each PSI operation as one engine call over a whole set under a known key:
 // the reference a test compares Alcove's chunked, sharded or streamed engine

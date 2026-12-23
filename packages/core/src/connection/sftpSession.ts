@@ -39,7 +39,7 @@ import {
   SFTP_PROVIDER_OPTIONS_ALLOWLIST,
   SFTP_ALGORITHMS_ALLOWED_SUBKEYS,
 } from "./sftpConnect";
-import type { PresentedHostKey } from "./sftpConnect";
+import type { PresentedHostKey } from "../utils/sshHostKey";
 import type { FileTransportClient } from "./fileSyncConnection";
 
 // The connection primitives the subsystem borrows from FileSyncConnection,

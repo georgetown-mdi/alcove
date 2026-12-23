@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { prepareForExchange } from "../src/exchange";
-import { deriveAcceptedLinkageTerms } from "../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
 import { assertLinkageTermsSatisfiable } from "../src/linkageSatisfiability";
 import { LinkageTermsUnsatisfiableError } from "../src/errors";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema";

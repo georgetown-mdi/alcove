@@ -22,7 +22,7 @@ import {
   StandardizationTermsError,
   UsageError,
 } from "../../src/errors";
-import { singlePassDatasetExceedsCap } from "../../src/psi/singlePassSizing";
+import { singlePassDatasetExceedsCap } from "../../src/singlePassSize";
 import {
   failureCauseOf,
   singlePassOverLimitRemedy,

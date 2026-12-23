@@ -21,7 +21,7 @@ import {
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
-} from "../../src/connection/fileSyncConnection";
+} from "../../src/config/waitDefaults";
 import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms";
 
 /** The placeholder connection block an offline `alcove invite` writes. */

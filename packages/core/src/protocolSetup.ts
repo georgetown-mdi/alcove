@@ -4,7 +4,7 @@ import { maxCodeUnits } from "./utils/maxCodeUnits";
 import type { HandshakeRole } from "./connection/handshakeRole";
 import type { PsiRole } from "./exchange/psiRole";
 import type { LinkageTerms, Output } from "./config/linkageTermsSchema";
-import type { PresentedHostKey } from "./connection/fileSyncConnection";
+import type { PresentedHostKey } from "./utils/sshHostKey";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
@@ -680,7 +680,7 @@ export interface TermsExchangeResult {
    * payload" (do not withhold), so a missing advertisement never blinds a
    * helper that needs its table. Consumed only by that gate (see
    * {@link resolveRole}'s caller in exchange.ts and
-   * `withholdsSenderAssociationTable` in link.ts); never affects agreement.
+   * `withholdsSenderAssociationTable` in linkageTermsPolicy.ts); never affects agreement.
    */
   partnerDisclosesPayload: boolean | undefined;
   /**

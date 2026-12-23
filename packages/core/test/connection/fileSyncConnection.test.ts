@@ -2,13 +2,15 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   CONNECTION_CLOSE_TIMEOUT_MS,
-  DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
-  DEFAULT_SFTP_POLLING_FREQUENCY_MS,
-  defaultPollingFrequencyMs,
   FileSyncConnection,
   normalizeFiledropPath,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
 } from "../../src/connection/fileSyncConnection";
+import {
+  DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
+  DEFAULT_SFTP_POLLING_FREQUENCY_MS,
+  defaultPollingFrequencyMs,
+} from "../../src/config/waitDefaults";
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_OBJECT,

@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../src/exchange";
-import { deriveAcceptedLinkageTerms } from "../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
 import { createMessagePipe } from "../src/connection/messageConnection";
 import {
   assertPayloadMatchesAgreedSend,

@@ -25,7 +25,7 @@ import { toBase64Url, fromBase64Url, bytesEqual } from "../utils/crypto";
 import { parseBoundedJson } from "../utils/boundedJson";
 import { unrefTimer } from "../utils/promise";
 import { TransportOperationStalledError, UsageError } from "../errors";
-import { ABORT_TOKEN_BYTES } from "../auth";
+import { ABORT_TOKEN_BYTES } from "./frameSize";
 import { sizedControlName } from "./fileSyncNames";
 import { joinFileSyncPath } from "./fileSyncPath";
 import type { FileInfo, FileTransportClient } from "./fileSyncConnection";

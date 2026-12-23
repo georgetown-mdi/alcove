@@ -2,6 +2,7 @@ import { hkdfDerive, fromBase64Url } from "./utils/crypto.js";
 import { runKex, supportedVersions, type ImplementedKexSuite } from "./kex.js";
 import type { NegotiatedVersions, SupportedVersions } from "./versionHello.js";
 
+import { ABORT_TOKEN_BYTES } from "./connection/frameSize.js";
 import type { HandshakeRole } from "./connection/handshakeRole.js";
 import type { NextSecretInputs } from "./nextSecret.js";
 import {
@@ -143,12 +144,6 @@ export const ABORT_TOKEN_ROLES = Object.freeze([
 
 /** An abort-token role. One of the fixed {@link ABORT_TOKEN_ROLES}. */
 type AbortTokenRole = (typeof ABORT_TOKEN_ROLES)[number];
-
-/**
- * The byte length of every abort token {@link deriveAbortToken} returns, which
- * fixes the byte count an abort marker's name states.
- */
-export const ABORT_TOKEN_BYTES = 32;
 
 /**
  * Derive a 32-byte per-direction abort token from the session key using HKDF,

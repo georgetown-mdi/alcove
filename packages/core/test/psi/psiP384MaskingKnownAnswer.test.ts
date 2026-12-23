@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine, PackedKey } from "@openmined/psi.js/packed";
 
-import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
+import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 import { maskedSet, reMaskedSet } from "../utils/packedPsiReference";
 import {

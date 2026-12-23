@@ -37,7 +37,7 @@ import {
   defaultStepsForType,
   getDefaultStandardization,
 } from "../src/defaults/builtInStandardization";
-import { deriveAcceptedLinkageTerms } from "../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
 import { runPipeline } from "../src/standardization";
 import { snakeizeKeys } from "../src/utils/camelizeKeys";
 

@@ -508,7 +508,7 @@ Each of these refusals is a terminal `security` failure (`the peer sent a WebRTC
 So every frame admitted after the key exchange decodes to one binary value, and the retention envelope above (_The envelope these rules leave_) applies only to the frames before it.
 
 **Frames before the key exchange.**
-Until `requireBinaryFrames`, both transports and both WebSocket relay transports hold a frame that is not binary to `KEX_MESSAGE_MAX_BYTES`, 4,096 bytes (`packages/core/src/kex.ts`).
+Until `requireBinaryFrames`, both transports and both WebSocket relay transports hold a frame that is not binary to `KEX_MESSAGE_MAX_BYTES`, 4,096 bytes (`packages/core/src/connection/frameSize.ts`).
 After the wire-byte cap and before the scan, they refuse a datagram or a reassembled frame larger than that unless it takes one of the shapes listed above for a frame after the key exchange.
 A binary value at the root and a chunk envelope over a binary slice stay admitted up to the wire-byte cap: the partner's first AEAD frame can arrive before this side calls `requireBinaryFrames`.
 The key-exchange messages are the only frames a sender sends then that are not binary, and the largest packed is 3,753 bytes, message 2 on suite 4 with its hello at the hello's limit ([KEY_EXCHANGE.md, Suite 4](KEY_EXCHANGE.md#suite-4-p-256-ecdh-with-ml-kem-1024), "Message sizes and the message cap"); `packages/core/test/kex.test.ts` pins the packed size of each message under the cap.

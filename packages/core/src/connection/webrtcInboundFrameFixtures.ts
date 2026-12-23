@@ -24,7 +24,7 @@
 
 import { pack, unpack } from "peerjs-js-binarypack";
 
-import { KEX_MESSAGE_MAX_BYTES } from "../kex.js";
+import { KEX_MESSAGE_MAX_BYTES } from "./frameSize.js";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_WEBRTC_REASSEMBLY_DEPTH,

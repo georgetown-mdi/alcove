@@ -140,3 +140,23 @@ export async function matchHostKeyFingerprint(
  * @internal The bounded key type, for operator-facing messages.
  */
 export { keyTypeFromBlob };
+
+/**
+ * The host key a server presented on the SFTP channel, as observed by
+ * {@link SftpSession.probeHostKeyFingerprint}. Both fields are public: the CLI
+ * shows them on a first-use trust prompt and persists `fingerprint` as the pin.
+ */
+export interface PresentedHostKey {
+  /**
+   * OpenSSH SHA256 fingerprint of the presented key, e.g. `SHA256:abc...xyz`,
+   * byte-identical to what `ssh-keygen -lf` prints and what
+   * `connection.server.host_key_fingerprint` pins.
+   */
+  fingerprint: string;
+  /**
+   * SSH key-type string, e.g. `ssh-ed25519`, as {@link keyTypeFromBlob} returned
+   * it. Unsanitized, and a partner-advertised value is only length-bounded
+   * (`protocolSetup.ts`): show it only through an escaping sink.
+   */
+  keyType: string;
+}

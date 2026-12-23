@@ -8,6 +8,7 @@ import {
   inferMetadataForEveryColumn,
   UNDECLARED_COLUMNS_LISTED_MAX,
   undeclaredColumnNames,
+  termsStatingDeclaredPayloadSend,
 } from "../../src/config/metadata";
 import { OperatorConfigError, UsageError } from "../../src/errors";
 import {
@@ -19,7 +20,6 @@ import {
   buildOutputTable,
   preparePayload,
   termsAsTheRunStatedThem,
-  termsStatingDeclaredPayloadSend,
 } from "../../src/payloadExchange";
 import {
   heldBackColumnNames,

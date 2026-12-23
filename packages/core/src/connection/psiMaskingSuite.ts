@@ -1,5 +1,3 @@
-import type { PackedSuites } from "@openmined/psi.js/packed";
-
 /**
  * The properties of a PSI masking suite that fix the size of a PSI set on the
  * wire. Every PSI element size, set bound and set ceiling is derived from the
@@ -46,10 +44,3 @@ export const PSI_MASKING_SUITE: PsiMaskingSuite = Object.freeze({
   setMaxFramingBytes: 0,
   requestFramingBytes: 0,
 });
-
-/**
- * The vendored engine's identifier for {@link PSI_MASKING_SUITE}. The engine
- * bundles export its suite table as a type only, so the literal is held to
- * that type here.
- */
-export const PSI_ENGINE_SUITE: (typeof PackedSuites)["P384"]["id"] = 0;

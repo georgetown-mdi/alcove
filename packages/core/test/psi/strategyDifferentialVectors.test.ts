@@ -11,7 +11,7 @@ vi.mock("../../src/linkageTermsPolicy", async (importOriginal) => {
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
-import type { LinkageCardinality } from "../../src/psi/link";
+import type { LinkageCardinality } from "../../src/linkageTermsPolicy";
 import type { AssociationTable } from "../../src/psi/associationTable";
 import { sortAssociationTable } from "../../src/testing";
 import { mirrorCardinality, type Column } from "../utils/candidateSetBounds";

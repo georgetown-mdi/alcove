@@ -2,10 +2,8 @@ import { RE2JS } from "re2js";
 import { ZodError } from "zod";
 import { describe, expect, test, vi } from "vitest";
 
-import {
-  deriveAcceptedLinkageTerms,
-  validateCompatibility,
-} from "../../src/linkageTermsNegotiation";
+import { validateCompatibility } from "../../src/linkageTermsNegotiation";
+import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms";
 import {
   parseLinkageTerms,
   referencedLinkageFieldNames,

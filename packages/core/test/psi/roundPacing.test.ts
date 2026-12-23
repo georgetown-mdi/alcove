@@ -28,7 +28,7 @@ import { sortAssociationTable } from "../../src/testing";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
 import { fanOutFreeBounds } from "../utils/singlePassBounds";
 
-import type { KeyCandidates } from "../../src/standardization";
+import type { KeyCandidates } from "../../src/fanOutFunctions";
 
 // A cascade round is built and resolved on an open connection, on the thread
 // whose event loop answers the transport's liveness checks. These hold the

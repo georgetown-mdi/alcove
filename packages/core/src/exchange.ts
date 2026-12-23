@@ -6,6 +6,7 @@ import {
   isDisclosedToPartner,
   linkageDateOfBirthColumn,
   undeclaredColumnNames,
+  termsStatingDeclaredPayloadSend,
 } from "./config/metadata.js";
 import {
   assertBothSidedDeduplicateImplemented,
@@ -15,6 +16,7 @@ import {
   resolvedMatchingFromTerms,
   runsSinglePassLink,
   termsResolveCandidateSets,
+  withholdsSenderAssociationTable,
 } from "./linkageTermsPolicy.js";
 import { getDefaultLinkageTerms } from "./defaults/builtInLinkageTerms.js";
 import { quoteTermsValue } from "./config/compatibilityMessage.js";
@@ -57,7 +59,11 @@ import {
   sendAbort,
 } from "./partnerAbortFrame.js";
 import type { PsiProgressReporter } from "./psi/participant.js";
-import type { PsiEngine, PsiEngineMode } from "./psi/psiEngine.js";
+import type {
+  PackedEngine,
+  PsiEngine,
+  PsiEngineMode,
+} from "./psi/psiEngine.js";
 import {
   exchangeTerms,
   exchangeBootstrapSecret,
@@ -68,13 +74,14 @@ import { reconcileHostKeyFingerprints } from "./hostKeyReconciliation.js";
 import {
   refuseSinglePassOverCeiling,
   singlePassMessageInParts,
-  withholdsSenderAssociationTable,
 } from "./psi/link.js";
 import { psiSetPartPayloadBytes } from "./psi/psiSetParts.js";
-import type { LinkageCardinality } from "./psi/link.js";
+import type {
+  LinkageCardinality,
+  ResolvedMatching,
+} from "./linkageTermsPolicy.js";
 import type { EntityClusterSummary } from "./psi/entityClosure.js";
 import type { ResolvedRunShape } from "./pairTableProjection.js";
-import type { ResolvedMatching } from "./linkageTermsPolicy.js";
 import {
   MAX_DERIVED_FRAME_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
@@ -82,13 +89,12 @@ import {
 import {
   partyFansOut,
   psiElementBounds,
-  singlePassDatasetExceedsCap,
   singlePassIrreducibleReplyBytes,
   singlePassReplyByteCap,
   singlePassRequestByteCap,
   singlePassValueSlotCeiling,
-  valueSlots,
 } from "./psi/singlePassSizing.js";
+import { singlePassDatasetExceedsCap, valueSlots } from "./singlePassSize.js";
 import { failureCauseSentence, markFailureCause } from "./failureCause.js";
 import type { InboundPsiFrameUse } from "./connection/inboundFrameMemory.js";
 import {
@@ -99,7 +105,6 @@ import {
   assertNoPayloadReceived,
   assertPayloadMatchesAgreedSend,
   assertPayloadRowsMatchPairedRows,
-  termsStatingDeclaredPayloadSend,
 } from "./payloadExchange.js";
 import type { PayloadWireMessage } from "./payloadExchange.js";
 import {
@@ -133,8 +138,7 @@ import type { AssociationTable } from "./psi/associationTable.js";
 import type { PsiRole } from "./exchange/psiRole.js";
 import type { Algorithm } from "./config/algorithm.js";
 import type { MessageConnection } from "./connection/messageConnection.js";
-import type { PresentedHostKey } from "./connection/fileSyncConnection.js";
-import type { PackedEngine } from "@openmined/psi.js/packed";
+import type { PresentedHostKey } from "./utils/sshHostKey.js";
 import type { ExchangeSpec } from "./config/exchangeSpec.js";
 import type { PartnerPayload } from "./payloadExchange.js";
 import type { BuiltExchangeRecord } from "./records/exchangeRecord.js";

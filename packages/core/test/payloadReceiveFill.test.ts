@@ -7,7 +7,7 @@ import {
   prepareForExchange,
   runExchange,
 } from "../src/exchange";
-import { termsStatingDeclaredPayloadSend } from "../src/payloadExchange";
+import { termsStatingDeclaredPayloadSend } from "../src/config/metadata";
 import { computeTermsHash } from "../src/records/exchangeRecord";
 import {
   computeCertificateFingerprint,

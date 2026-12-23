@@ -37,7 +37,7 @@ export interface ResolvedRunShape extends ResolvedMatching {
   readonly localExpectsOutput: boolean;
   /**
    * Whether this run withholds the partner's half of the association table
-   * (`withholdsSenderAssociationTable`, link.ts): the single-pass case where the
+   * (`withholdsSenderAssociationTable`, linkageTermsPolicy.ts): the single-pass case where the
    * partner is the sender, expects no output and discloses no payload. False
    * under the cascade.
    */

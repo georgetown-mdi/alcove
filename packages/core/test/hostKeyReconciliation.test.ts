@@ -14,7 +14,7 @@ import {
 import { keyTypeFromBlob } from "../src/utils/sshHostKey";
 import { runExchange } from "../src/exchange";
 import { createMessagePipe } from "../src/connection/messageConnection";
-import type { PresentedHostKey } from "../src/connection/fileSyncConnection";
+import type { PresentedHostKey } from "../src/utils/sshHostKey";
 import { prepared } from "./utils/support";
 
 // Cross-party reconciliation of the SFTP host-key fingerprint. Each party

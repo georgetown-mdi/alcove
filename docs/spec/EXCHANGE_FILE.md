@@ -669,7 +669,7 @@ that passes.
 
 A party states, in the terms it sends at every terms exchange, the columns its
 metadata discloses (`termsStatingDeclaredPayloadSend`,
-`packages/core/src/payloadExchange.ts`), whether its terms leave `payload.send`
+`packages/core/src/config/metadata.ts`), whether its terms leave `payload.send`
 unset or name other columns in it; a present `send` naming exactly those
 columns, an explicit empty list included, is sent as authored. A count-only (`psi-c`) document and a party with `output.share_with_partner:
 false` state nothing, since no payload moves to the partner under either. The

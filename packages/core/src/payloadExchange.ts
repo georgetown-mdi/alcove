@@ -7,6 +7,8 @@ import {
   inferMetadata,
   overlongDisclosedColumnPositions,
   ownResultColumnNames,
+  payloadSendStatedFromMetadata,
+  termsStatingDeclaredPayloadSend,
 } from "./config/metadata.js";
 import type {
   LinkageTerms,
@@ -35,6 +37,7 @@ import {
 } from "./psi/payloadRowParts.js";
 import { ShardedMap } from "./psi/shardedMap.js";
 import { CanonicalArraySource } from "./utils/canonical.js";
+import { distinctMatchedRows } from "./utils/distinctValues.js";
 import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.js";
 import { loneSurrogateIndex } from "./utils/wellFormedString.js";
 import {
@@ -146,34 +149,6 @@ export type PayloadWireMessage =
     };
 
 /**
- * The local rows a payload frame holds for a matched table: each distinct
- * matched row once, in first-occurrence order.
- *
- * A payload row is addressed by the SENDER's own row index, so a frame
- * holds one row per matched RECORD however many pairs that record stands
- * in. Under a deduplicating cardinality the local half of the association
- * table repeats a row -- several of the partner's records link to one of this
- * party's (see {@link AssociationTable}) -- and emitting one payload row per
- * PAIR would repeat an index, which the receiver's parse refuses as a
- * malformed frame, and would put one record's values in the committed
- * payload several times.
- *
- * The re-supply path reproduces this same selection from the retained result
- * file (`reconstructCommittedData`, recordVerification.ts), so a sender
- * reopens its own payload commitment from its own retained files; both sides
- * read this one definition rather than restating it.
- */
-export function distinctMatchedRows(
-  matchedRows: ReadonlyArray<number>,
-): number[] {
-  const seen = new ShardedMap<number, true>();
-  const distinct: number[] = [];
-  for (const row of matchedRows)
-    if (seen.setIfAbsent(row, true) === undefined) distinct.push(row);
-  return distinct;
-}
-
-/**
  * Prepares the payload message to send after PSI linkage.
  *
  * Gathers all `isPayload` columns from the matched rows -- each row
@@ -204,50 +179,6 @@ export function preparePayload(
   });
 
   return { hasData: true, columns, rowIndices, rows };
-}
-
-/**
- * `terms` as this party states them to the partner at the terms exchange:
- * `payload.send` is stated as the columns `metadata` discloses
- * (`isDisclosedToPartner`), so the partner's `payload.receive` is compared
- * against, or filled from, the set this party sends. A present `send` naming
- * exactly those columns is kept as authored, descriptions and order included;
- * one naming any other set is replaced by the disclosed columns, each keeping
- * the description the authored list gave it, and the partner sees the change
- * at the terms exchange. Terms under which no payload moves to the partner
- * state nothing: a count-only (`psi-c`) document, or `output.shareWithPartner`
- * false.
- */
-export function termsStatingDeclaredPayloadSend(
-  terms: LinkageTerms,
-  metadata: Metadata,
-): LinkageTerms {
-  if (!payloadSendStatedFromMetadata(terms)) return terms;
-  const disclosed = disclosedColumnNames(metadata);
-  const authored = terms.payload?.send;
-  if (
-    authored !== undefined &&
-    authored.length === disclosed.length &&
-    new Set([...authored.map(({ name }) => name), ...disclosed]).size ===
-      disclosed.length
-  )
-    return terms;
-  const authoredByName = new Map(
-    (authored ?? []).map((column) => [column.name, column]),
-  );
-  return {
-    ...terms,
-    payload: {
-      ...terms.payload,
-      send: disclosed.map((name) => authoredByName.get(name) ?? { name }),
-    },
-  };
-}
-
-/** Whether the terms exchange states `terms`' send set from the metadata
- * ({@link termsStatingDeclaredPayloadSend}) rather than sending it as written. */
-function payloadSendStatedFromMetadata(terms: LinkageTerms): boolean {
-  return terms.algorithm !== "psi-c" && terms.output.shareWithPartner;
 }
 
 /**

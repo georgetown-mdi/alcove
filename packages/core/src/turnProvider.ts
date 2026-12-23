@@ -9,6 +9,7 @@ import type {
   TurnProviderEntry,
   WebRTCConnectionConfig,
 } from "./config/connection.js";
+import { TURN_KEY_REFUSED_STATUSES } from "./config/turnProviders.js";
 import { RELAY_CREDENTIAL_MAX_TTL_SECONDS } from "./relayCredential.js";
 import { readBoundedJsonBody } from "./utils/boundedJsonBody.js";
 import type { FailureCauseOfKind } from "./failureCause.js";
@@ -20,14 +21,6 @@ import type { FailureCauseOfKind } from "./failureCause.js";
  * reads a file or holds the token past the call: the caller passes the entry
  * with its token already read, and no outcome repeats it.
  */
-
-/** Each provider as an operator-facing message names it. */
-export const TURN_PROVIDER_NAMES: Readonly<
-  Record<TurnProviderEntry["provider"], string>
-> = { cloudflare: "Cloudflare" };
-
-/** The HTTP statuses with which a TURN provider refuses the key id or its API token. */
-export const TURN_KEY_REFUSED_STATUSES = [401, 403, 404] as const;
 
 /** The host Cloudflare's TURN servers answer on, and the one name kept. */
 export const CLOUDFLARE_TURN_HOST = "turn.cloudflare.com";

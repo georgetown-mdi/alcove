@@ -20,7 +20,7 @@ import {
 } from "../src/errors";
 import { isPartnerProtocolRefusal, olderVersionOf } from "../src/failureClass";
 import type { LinkageTerms, Output } from "../src/config/linkageTermsSchema";
-import type { PresentedHostKey } from "../src/connection/fileSyncConnection";
+import type { PresentedHostKey } from "../src/utils/sshHostKey";
 import type { PsiRole } from "../src/exchange/psiRole";
 
 import {

@@ -11,9 +11,9 @@ import {
 import {
   decodeRaggedIndexTable,
   linkViaSinglePassPSI,
-  type LinkageCardinality,
   type SinglePassSessionBounds,
 } from "../src/psi/link";
+import type { LinkageCardinality } from "../src/linkageTermsPolicy";
 import {
   declaredEffectiveKeyCount,
   FAN_OUT_CANDIDATES_PER_ELEMENT,

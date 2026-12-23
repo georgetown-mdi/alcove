@@ -13,6 +13,7 @@ import { OperatorConfigError, UsageError } from "../errors.js";
 import { SEMANTIC_TYPES } from "./semanticType";
 import { COUNT_ONLY_SHAPE_REFUSALS } from "../linkageTermsPolicy.js";
 import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.js";
+import type { LinkageTerms } from "./linkageTermsSchema.js";
 import { safeParseCamelized } from "./safeParseCamelized.js";
 import { droppedSettingIssues } from "./unreadKeys.js";
 
@@ -1057,4 +1058,48 @@ export function assertDeclaredPayloadColumnsPresent(
       `Add ${plural ? "them" : "it"} to the input file, or set ` +
       `is_payload: false on ${plural ? "their metadata entries" : "its metadata entry"}.`,
   );
+}
+
+/**
+ * `terms` as this party states them to the partner at the terms exchange:
+ * `payload.send` is stated as the columns `metadata` discloses
+ * (`isDisclosedToPartner`), so the partner's `payload.receive` is compared
+ * against, or filled from, the set this party sends. A present `send` naming
+ * exactly those columns is kept as authored, descriptions and order included;
+ * one naming any other set is replaced by the disclosed columns, each keeping
+ * the description the authored list gave it, and the partner sees the change
+ * at the terms exchange. Terms under which no payload moves to the partner
+ * state nothing: a count-only (`psi-c`) document, or `output.shareWithPartner`
+ * false.
+ */
+export function termsStatingDeclaredPayloadSend(
+  terms: LinkageTerms,
+  metadata: Metadata,
+): LinkageTerms {
+  if (!payloadSendStatedFromMetadata(terms)) return terms;
+  const disclosed = disclosedColumnNames(metadata);
+  const authored = terms.payload?.send;
+  if (
+    authored !== undefined &&
+    authored.length === disclosed.length &&
+    new Set([...authored.map(({ name }) => name), ...disclosed]).size ===
+      disclosed.length
+  )
+    return terms;
+  const authoredByName = new Map(
+    (authored ?? []).map((column) => [column.name, column]),
+  );
+  return {
+    ...terms,
+    payload: {
+      ...terms.payload,
+      send: disclosed.map((name) => authoredByName.get(name) ?? { name }),
+    },
+  };
+}
+
+/** Whether the terms exchange states `terms`' send set from the metadata
+ * ({@link termsStatingDeclaredPayloadSend}) rather than sending it as written. */
+export function payloadSendStatedFromMetadata(terms: LinkageTerms): boolean {
+  return terms.algorithm !== "psi-c" && terms.output.shareWithPartner;
 }

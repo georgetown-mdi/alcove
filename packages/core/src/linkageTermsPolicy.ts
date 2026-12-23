@@ -17,7 +17,6 @@ import type {
   LinkageTerms,
   PayloadColumn,
 } from "./config/linkageTermsSchema.js";
-import type { LinkageCardinality } from "./psi/link.js";
 
 /**
  * Which count-only shape rule a `psi-c` terms document breaks. The rule on
@@ -432,4 +431,38 @@ export function swapPairFuzzyComparisonsDiffer(key: LinkageKey): boolean {
     paired !== undefined &&
     paired[0].generateFuzzyComparisons !== paired[1].generateFuzzyComparisons
   );
+}
+
+/**
+ * The matching cardinality ONE party runs, as that party resolves it from the two
+ * agreed `deduplicate` settings (`resolveLinkageCardinality`, exchange.ts).
+ *
+ * The label is read from the resolving party's own side, so the two parties of one
+ * deduplicating exchange hold mirror labels for the single mirrored procedure they
+ * run: the declaring "many" party resolves `many-to-one` and its partner
+ * `one-to-many` (docs/spec/DEDUPLICATING_MATCHES.md, Deduplicating cardinalities).
+ */
+export type LinkageCardinality =
+  "one-to-one" | "one-to-many" | "many-to-one" | "many-to-many";
+
+/**
+ * Whether the single-pass receiver withholds the sender's association-table
+ * half ({@link linkViaSinglePassPSI}'s message 3) entirely, never sending it
+ * empty: exactly when the sender is a non-receiving helper (`expectsOutput:
+ * false`) that also discloses no payload.
+ *
+ * Stated limit: a sender advertising `disclosesPayload` false while its
+ * metadata discloses a column, against a receiver declaring no
+ * `payload.receive` at all, leaves the receiver suppressing the frame and the
+ * sender awaiting it until the peer-inactivity budget runs out.
+ *
+ * The rule, how both parties derive it, and the limit: docs/spec/PROTOCOL.md,
+ * Withholding the sender's table from a blind helper. The deduplicating
+ * cardinalities are pinned in link.test.ts.
+ */
+export function withholdsSenderAssociationTable(
+  senderExpectsOutput: boolean,
+  senderDisclosesPayload: boolean,
+): boolean {
+  return !senderExpectsOutput && !senderDisclosesPayload;
 }

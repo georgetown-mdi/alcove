@@ -6,7 +6,6 @@ import type { PSIParticipant } from "../../src/psi/participant";
 import {
   linkViaPSI,
   linkViaSinglePassPSI,
-  withholdsSenderAssociationTable,
   exchangeMappedElements,
   mappedElementEntryBytes,
   mappedElementSource,
@@ -19,9 +18,14 @@ import {
   encodeSinglePassReply,
   decodeSinglePassReply,
   getDistinctValuesAndIndices,
-  type LinkageCardinality,
   type SinglePassSessionBounds,
 } from "../../src/psi/link";
+import {
+  withholdsSenderAssociationTable,
+  type LinkageCardinality,
+  candidateSetIsImplementedForStrategy,
+  CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY,
+} from "../../src/linkageTermsPolicy";
 import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds";
 import {
   binaryPackByteStringLength,
@@ -29,10 +33,6 @@ import {
 } from "../../src/connection/webrtcOutboundBound";
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions";
 import { type LinkageStrategy } from "../../src/config/linkageTermsSchema";
-import {
-  candidateSetIsImplementedForStrategy,
-  CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY,
-} from "../../src/linkageTermsPolicy";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_FRAME_SIZE_BYTES,
@@ -43,11 +43,13 @@ import {
 } from "../../src/failureCause";
 import { formatCount } from "../../src/utils/formatCount";
 import {
-  singlePassCeilingBreach,
-  singlePassDatasetExceedsCap,
   singlePassReplyByteCap,
   singlePassRequestByteCap,
 } from "../../src/psi/singlePassSizing";
+import {
+  singlePassCeilingBreach,
+  singlePassDatasetExceedsCap,
+} from "../../src/singlePassSize";
 import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection";
 
 import {

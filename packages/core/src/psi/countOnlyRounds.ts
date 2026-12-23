@@ -7,17 +7,18 @@ import {
   type MessageConnection,
 } from "../connection/messageConnection";
 import { InternalConsistencyError } from "../errors";
-import { declaredFanOutFunction, declaredKeyWidth } from "../fanOutFunctions";
+import {
+  declaredFanOutFunction,
+  declaredKeyWidth,
+  fanOutReachedMatchingRefusal,
+  type KeyCandidates,
+} from "../fanOutFunctions";
 import {
   expandsOnReceiverOnly,
   fuzzyCandidateCeiling,
 } from "../fuzzyComparisons";
 import { elementValueWidthBound } from "../keyElementWidth";
 import { linkageRounds } from "../linkageKeyCondition";
-import {
-  fanOutReachedMatchingRefusal,
-  type KeyCandidates,
-} from "../standardization";
 import { DistinctValues } from "../utils/distinctValues";
 import { EventLoopPacer, PACED_STRETCH_RECORDS } from "../utils/eventLoop";
 import { drawBlockOrders, HeldPermutation } from "./countOnlyPermutation";

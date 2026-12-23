@@ -7,7 +7,7 @@ import {
 } from "../../src/psi/link";
 import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "../../src/psi/shardedMap";
 
-import type { KeyCandidates } from "../../src/standardization";
+import type { KeyCandidates } from "../../src/fanOutFunctions";
 
 // The round's deduplication stores its values in shards of at most
 // MAX_MAP_SHARD_ENTRIES, the entries one V8 Map holds. The shard bound is

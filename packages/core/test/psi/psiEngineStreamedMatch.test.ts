@@ -9,19 +9,19 @@ import type {
 } from "@openmined/psi.js/packed";
 
 import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { PSI_ENGINE_SUITE } from "../../src/connection/psiMaskingSuite";
+import {
+  PSI_ENGINE_SUITE,
+  InProcessPsiEngine,
+  setupNotStrictlyAscendingError,
+  setupNotWholePointsError,
+  type InProcessPsiEngineOptions,
+} from "../../src/psi/psiEngine";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
   ProtocolRefusalError,
 } from "../../src/errors";
 import { classifyFailure } from "../../src/failureClass";
-import {
-  InProcessPsiEngine,
-  setupNotStrictlyAscendingError,
-  setupNotWholePointsError,
-  type InProcessPsiEngineOptions,
-} from "../../src/psi/psiEngine";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
 import {
