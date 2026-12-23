@@ -3,8 +3,8 @@
 // cause alike. The web app's check of an exchange's relays words each cause
 // itself. Contract: docs/spec/CLI_DOCTOR.md, The relay check.
 
-import { partnerCommands, partnerCommandsInline } from "./partnerCommands";
-import type { PartnerCommandStep } from "./partnerCommands";
+import { partnerCommands, partnerCommandsInline } from "./partnerCommands.ts";
+import type { PartnerCommandStep } from "./partnerCommands.ts";
 
 /** A cause's meaning and the change that fixes it. */
 export interface RelayCheckWords {

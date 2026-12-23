@@ -1,16 +1,16 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
 import {
   InvitationLinkageTermsSchema,
   PARAMS_WIDTH_BOUND,
-} from "./linkageTermsSchema.js";
-import type { LinkageTerms } from "./linkageTermsSchema.js";
-import { camelizeKeys } from "../utils/camelizeKeys.js";
-import { redactAndFitUnescaped } from "../utils/sanitizeErrorForDisplay.js";
-import { DEFAULT_MAX_DISPLAY_LENGTH } from "../utils/sanitizeForDisplay.js";
-import { SHARED_SECRET_REGEX, relayLocatorSchema } from "./connection.js";
-import type { RelayLocator } from "./connection.js";
-import { FINGERPRINT_REGEX } from "./signing.js";
+} from "./linkageTermsSchema.ts";
+import type { LinkageTerms } from "./linkageTermsSchema.ts";
+import { camelizeKeys } from "../utils/camelizeKeys.ts";
+import { redactAndFitUnescaped } from "../utils/sanitizeErrorForDisplay.ts";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "../utils/sanitizeForDisplay.ts";
+import { SHARED_SECRET_REGEX, relayLocatorSchema } from "./connection.ts";
+import type { RelayLocator } from "./connection.ts";
+import { FINGERPRINT_REGEX } from "./signing.ts";
 import {
   directoryFormsAreExclusive,
   fileSyncDirectories,
@@ -18,12 +18,12 @@ import {
   splitDirectoriesAreWhole,
   splitDirectoriesDiffer,
   type FileSyncDirectories,
-} from "./fileSyncDirectories.js";
-import { DialPortSchema } from "./dialPort.js";
-import { parseBoundedJson } from "../utils/boundedJson.js";
-import { fromBase64Url, toBase64Url } from "../utils/crypto.js";
-import { UsageError } from "../errors.js";
-import { sftpRelayUrlSchema } from "./sftpRelayUrl.js";
+} from "./fileSyncDirectories.ts";
+import { DialPortSchema } from "./dialPort.ts";
+import { parseBoundedJson } from "../utils/boundedJson.ts";
+import { fromBase64Url, toBase64Url } from "../utils/crypto.ts";
+import { UsageError } from "../errors.ts";
+import { sftpRelayUrlSchema } from "./sftpRelayUrl.ts";
 import {
   declaredFormatVersion,
   droppedMemberIssues,
@@ -37,7 +37,7 @@ import {
   withoutOldDefaults,
   type FormatInfoBlock,
   type FormatVersionPolicy,
-} from "./formatVersion.js";
+} from "./formatVersion.ts";
 
 // --- Connection endpoint -----------------------------------------------------
 

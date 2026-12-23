@@ -1,4 +1,4 @@
-import type { PsiElementBounds } from "../../src/psi/singlePassSizing";
+import type { PsiElementBounds } from "../../src/psi/singlePassSizing.ts";
 
 /**
  * PSI element-count bounds that never reject, for unit tests exercising PSI

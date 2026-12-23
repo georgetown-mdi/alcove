@@ -3,12 +3,15 @@ import { describe, expect, test } from "vitest";
 import {
   compareTerms,
   termsAdoptingPartnerTerms,
-} from "../src/linkageTermsNegotiation";
-import { termsDeltaSections } from "../src/termsDeltaDisplay";
+} from "../src/linkageTermsNegotiation.ts";
+import { termsDeltaSections } from "../src/termsDeltaDisplay.ts";
 
-import type { LinkageTerms, Payload } from "../src/config/linkageTermsSchema";
-import type { TermsDelta } from "../src/linkageTermsNegotiation";
-import type { TermsDeltaSection } from "../src/termsDeltaDisplay";
+import type {
+  LinkageTerms,
+  Payload,
+} from "../src/config/linkageTermsSchema.ts";
+import type { TermsDelta } from "../src/linkageTermsNegotiation.ts";
+import type { TermsDeltaSection } from "../src/termsDeltaDisplay.ts";
 
 const NO_CHANGE: TermsDelta = {
   received: undefined,

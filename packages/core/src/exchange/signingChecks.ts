@@ -1,11 +1,11 @@
-import { OperatorConfigError, markStatesItsOwnNextStep } from "../errors.js";
-import { annotate, annotationKey, annotationOf } from "../failureAnnotation.js";
-import { reasonTermsCannotStateIdentity } from "../config/linkageTermsSchema.js";
-import { partnerPinIsPresent } from "../config/signing.js";
+import { OperatorConfigError, markStatesItsOwnNextStep } from "../errors.ts";
+import { annotate, annotationKey, annotationOf } from "../failureAnnotation.ts";
+import { reasonTermsCannotStateIdentity } from "../config/linkageTermsSchema.ts";
+import { partnerPinIsPresent } from "../config/signing.ts";
 import {
   partnerCommandsInline,
   partnerFingerprintCommands,
-} from "../partnerCommands.js";
+} from "../partnerCommands.ts";
 import {
   CERTIFICATE_DIVERGENCE_ABORT_REASON,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -17,8 +17,8 @@ import {
   UNNAMED_PARTY_ABORT_REASON,
   sendAbort,
   type AbortReasonAfterTerms,
-} from "../partnerAbortFrame.js";
-import { ReceiptVerificationError } from "../records/signedReceipt.js";
+} from "../partnerAbortFrame.ts";
+import { ReceiptVerificationError } from "../records/signedReceipt.ts";
 import {
   boundedWireCertificateSchema,
   certificateAuthorizesIdentity,
@@ -27,23 +27,23 @@ import {
   matchesPinnedFingerprint,
   verifyPartnerSuccession,
   withPartnerCertificateCondition,
-} from "../records/signingIdentity.js";
+} from "../records/signingIdentity.ts";
 
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
 import type {
   PartnerPredecessor,
   SigningConfig,
   SigningMode,
-} from "../config/signing.js";
-import type { MessageConnection } from "../connection/messageConnection.js";
-import type { MlDsa87Support } from "../records/mlDsa87.js";
+} from "../config/signing.ts";
+import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { MlDsa87Support } from "../records/mlDsa87.ts";
 import type {
   CertificateBody,
   PartnerCertificateCondition,
   SignatureCheck,
   SigningCertificate,
   SuccessionStatement,
-} from "../records/signingIdentity.js";
+} from "../records/signingIdentity.ts";
 
 // The receipt-signing checks an exchange applies: the config gates run before
 // it starts, the receipt bindings held at the terms exchange and again at the

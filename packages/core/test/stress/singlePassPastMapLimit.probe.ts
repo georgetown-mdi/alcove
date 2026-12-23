@@ -13,8 +13,8 @@ import {
   replaySinglePassCascade,
   roundValueFirstRows,
   type KeyCells,
-} from "../../src/psi/link";
-import { MAX_SINGLE_PASS_SET_ELEMENTS } from "../../src/connection/frameSize";
+} from "../../src/psi/link.ts";
+import { MAX_SINGLE_PASS_SET_ELEMENTS } from "../../src/connection/frameSize.ts";
 
 export const PROBE_CASES = [
   "distinctValues",

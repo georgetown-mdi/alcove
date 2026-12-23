@@ -4,11 +4,11 @@ import YAML from "yaml";
 import {
   MAX_NAME_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "../../src/config/linkageTermsSchema";
+} from "../../src/config/linkageTermsSchema.ts";
 import {
   safeParseStandardization,
   StandardizationSchema,
-} from "../../src/config/standardizationSchema";
+} from "../../src/config/standardizationSchema.ts";
 
 // --- StandardizationSchema ---------------------------------------------------
 

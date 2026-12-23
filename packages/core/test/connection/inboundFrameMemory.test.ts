@@ -13,11 +13,11 @@ import {
   webRtcMessageReadBytes,
   webRtcMessageSendBytes,
   webRtcSinglePassHandOffBytes,
-} from "../../src/connection/inboundFrameMemory";
+} from "../../src/connection/inboundFrameMemory.ts";
 import {
   CHUNKED_ENVELOPE_VERSION,
   SINGLE_CALL_ENVELOPE_VERSION,
-} from "../../src/connection/encryptedMessageConnection";
+} from "../../src/connection/encryptedMessageConnection.ts";
 
 // Each multiple is a measured figure, stated with its measurement in the
 // table of docs/spec/FILE_SYNC_MEMORY.md, "Memory an inbound frame takes", whose

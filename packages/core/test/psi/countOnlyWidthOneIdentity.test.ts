@@ -5,24 +5,24 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import type { CountOnlyRoundWidths } from "../../src/psi/countOnlyRounds";
-import { PSIParticipant } from "../../src/psi/participant";
-import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import type { CountOnlyRoundWidths } from "../../src/psi/countOnlyRounds.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   servePsiWorker,
   WorkerPsiEngine,
   type PsiWorkerHandle,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine";
+} from "../../src/psi/psiWorkerEngine.ts";
 import {
   ShardedPsiEngine,
   shardHelperMode,
-} from "../../src/psi/shardedPsiEngine";
-import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
+} from "../../src/psi/shardedPsiEngine.ts";
+import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 
 // A count-only exchange whose every round has width 1 in both roles sends the
 // frames and reaches the count the construction with one element per record

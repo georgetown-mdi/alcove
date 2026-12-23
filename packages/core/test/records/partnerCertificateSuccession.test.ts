@@ -2,27 +2,27 @@ import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { runExchange } from "../../src/exchange";
+import { runExchange } from "../../src/exchange.ts";
 import {
   divergentPartnerCertificate,
   partnerCertificateMoveUnrecordedMessage,
-} from "../../src/exchange/signingChecks";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { ReceiptVerificationError } from "../../src/records/signedReceipt";
-import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "../../src/partnerAbortFrame";
+} from "../../src/exchange/signingChecks.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { ReceiptVerificationError } from "../../src/records/signedReceipt.ts";
+import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "../../src/partnerAbortFrame.ts";
 import {
   computeCertificateFingerprint,
   createSuccessionStatement,
   generateSigningIdentity,
   partnerCertificateCondition,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
-import type { HandshakeRole } from "../../src/connection/handshakeRole";
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { PartnerCertificateMoveRecorder } from "../../src/exchange/signingChecks";
-import type { RunExchangeOptions } from "../../src/exchange";
-import { prepared } from "../utils/support";
+import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { PartnerCertificateMoveRecorder } from "../../src/exchange/signingChecks.ts";
+import type { RunExchangeOptions } from "../../src/exchange.ts";
+import { prepared } from "../utils/support.ts";
 
 // A partner that upgraded to a dual certificate presents the statement by
 // which its pinned certificate vouches for the new one, and the run takes the

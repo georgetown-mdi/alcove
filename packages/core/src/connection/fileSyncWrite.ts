@@ -2,15 +2,15 @@
 // name and renamed into place, or, with `writeWithoutRenaming` on, written to
 // the final name directly. docs/spec/FILE_SYNC.md, Writing without renaming.
 
-import { WRITE_WITHOUT_RENAMING_KEY } from "../config/connection";
+import { WRITE_WITHOUT_RENAMING_KEY } from "../config/connection.ts";
 import {
   TransportWriteIndeterminateError,
   UsageError,
   errorMessage,
   statesItsOwnNextStep,
-} from "../errors";
-import { redactPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay";
-import type { FileTransportClient } from "./fileSyncConnection";
+} from "../errors.ts";
+import { redactPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
+import type { FileTransportClient } from "./fileSyncConnection.ts";
 
 /**
  * The sentence a refused rename ends on when the caller supplies none: the

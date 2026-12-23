@@ -7,25 +7,25 @@
 // vitest applies to the whole module for the whole file.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("../src/standardization", async (importOriginal) => {
+vi.mock("../src/standardization.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../src/standardization")>();
+    await importOriginal<typeof import("../src/standardization.ts")>();
   return { ...actual, compileSteps: vi.fn(actual.compileSteps) };
 });
 
-import { compileSteps } from "../src/standardization";
+import { compileSteps } from "../src/standardization.ts";
 import {
   decideLinkageTermsVerdict,
   pipelineAlwaysDrops,
   pipelineCollapsesParsedDateToConstant,
-} from "../src/linkageSatisfiability";
-import { summarizeInvitation } from "../src/consent/invitationSummary";
-import { MAX_TRANSFORM_STEPS } from "../src/config/linkageTermsSchema";
+} from "../src/linkageSatisfiability.ts";
+import { summarizeInvitation } from "../src/consent/invitationSummary.ts";
+import { MAX_TRANSFORM_STEPS } from "../src/config/linkageTermsSchema.ts";
 import type {
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
+} from "../src/config/linkageTermsSchema.ts";
+import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 
 const compileStepsSpy = vi.mocked(compileSteps);
 

@@ -4,14 +4,17 @@ import {
   AbortMarkerSubsystem,
   abortMarkerBody,
   abortMarkerName,
-} from "../../src/connection/abortMarker";
+} from "../../src/connection/abortMarker.ts";
 import type {
   FileInfo,
   FileTransportClient,
-} from "../../src/connection/fileSyncConnection";
-import { TransportOperationStalledError, UsageError } from "../../src/errors";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto";
-import { capReadsAtMaxBytes } from "../utils/support";
+} from "../../src/connection/fileSyncConnection.ts";
+import {
+  TransportOperationStalledError,
+  UsageError,
+} from "../../src/errors.ts";
+import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
+import { capReadsAtMaxBytes } from "../utils/support.ts";
 
 // Direct unit tests of the subsystem with injected fakes: a pass-through budget,
 // a recording logger, and a client whose every method is a vi.fn(), so each

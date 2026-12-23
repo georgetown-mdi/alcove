@@ -8,18 +8,18 @@ import { describe, expect, test } from "vitest";
 import {
   FileSyncConnection,
   type FileTransportClient,
-} from "../../src/connection/fileSyncConnection";
-import { DEFAULT_RENAME_REFUSED_GUIDANCE } from "../../src/connection/fileSyncWrite";
-import { fromEventConnection } from "../../src/connection/messageConnection";
+} from "../../src/connection/fileSyncConnection.ts";
+import { DEFAULT_RENAME_REFUSED_GUIDANCE } from "../../src/connection/fileSyncWrite.ts";
+import { fromEventConnection } from "../../src/connection/messageConnection.ts";
 import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   causeChainSome,
   statesItsOwnNextStep,
-} from "../../src/errors";
-import { exchangePayloads } from "../../src/payloadExchange";
-import { makeMockClient } from "../utils/support";
-import { abortMarkerName } from "../../src/connection/abortMarker";
+} from "../../src/errors.ts";
+import { exchangePayloads } from "../../src/payloadExchange.ts";
+import { makeMockClient } from "../utils/support.ts";
+import { abortMarkerName } from "../../src/connection/abortMarker.ts";
 import {
   LOCK_HELLO_BODY,
   helloBodyFor,
@@ -27,7 +27,7 @@ import {
   joiningName,
   responsibleFilesOf,
   withCapturedLines,
-} from "../utils/fileSyncConnectionFixture";
+} from "../utils/fileSyncConnectionFixture.ts";
 
 const ID_A = "00000000-0000-4000-8000-000000000001";
 const ID_B = "ffffffff-ffff-4fff-bfff-ffffffffffff";

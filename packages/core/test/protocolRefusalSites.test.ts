@@ -10,9 +10,9 @@ import { librarySourceDirs } from "../../../scripts/lib/libraryPackages.mjs";
 import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
-} from "../src/errors";
-import { isPartnerProtocolRefusal } from "../src/failureClass";
-import { TermsChangeRefusedError } from "../src/protocolSetup";
+} from "../src/errors.ts";
+import { isPartnerProtocolRefusal } from "../src/failureClass.ts";
+import { TermsChangeRefusedError } from "../src/protocolSetup.ts";
 
 // Every construction of a ProtocolRefusalError or a subclass, keyed by file and
 // enclosing function, with the class each one raises. The class is the

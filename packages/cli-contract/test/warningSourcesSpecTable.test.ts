@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { expectSpecTableLists, specTableRows } from "../src/testSupport.js";
-import { WARNING_SOURCES } from "../src/warningSources.js";
+import { expectSpecTableLists, specTableRows } from "../src/testSupport.ts";
+import { WARNING_SOURCES } from "../src/warningSources.ts";
 
 const SPEC_PATH = fileURLToPath(
   new URL("../../../docs/spec/CLI_EVENTS.md", import.meta.url),

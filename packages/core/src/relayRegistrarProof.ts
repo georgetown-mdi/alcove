@@ -1,5 +1,5 @@
-import { enc, hkdfDerive, hmacSha256, sha256, toHex } from "./utils/crypto.js";
-import { InternalConsistencyError } from "./errors.js";
+import { enc, hkdfDerive, hmacSha256, sha256, toHex } from "./utils/crypto.ts";
+import { InternalConsistencyError } from "./errors.ts";
 
 /**
  * The `Authorization` scheme of a request to the relay registrar proving it

@@ -2,19 +2,19 @@ import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { runExchange } from "../../src/exchange";
+import { runExchange } from "../../src/exchange.ts";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   assertPartnerReadsLocalCertificate,
   divergentPartnerCertificate,
   divergentPartnerCertificateMessage,
   resolvePartnerCertificateOrAbort,
-} from "../../src/exchange/signingChecks";
-import { createMessagePipe } from "../../src/connection/messageConnection";
+} from "../../src/exchange/signingChecks.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import {
   ReceiptVerificationError,
   SIGNED_RECEIPT_V2_VERSION,
-} from "../../src/records/signedReceipt";
+} from "../../src/records/signedReceipt.ts";
 import {
   PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -23,22 +23,25 @@ import {
   PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   throwIfPartnerAbort,
-} from "../../src/partnerAbortFrame";
-import { PeerAbortError, statesItsOwnNextStep } from "../../src/errors";
-import { failureCauseOf, failureCauseSentence } from "../../src/failureCause";
+} from "../../src/partnerAbortFrame.ts";
+import { PeerAbortError, statesItsOwnNextStep } from "../../src/errors.ts";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "../../src/failureCause.ts";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
   partnerCertificateCondition,
-} from "../../src/records/signingIdentity";
-import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema";
+} from "../../src/records/signingIdentity.ts";
+import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema.ts";
 
-import type { HandshakeRole } from "../../src/connection/handshakeRole";
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { RunExchangeOptions } from "../../src/exchange";
-import type { PartnerCertificateRefusalKind } from "../../src/exchange/signingChecks";
-import { firstNameTerms, prepared } from "../utils/support";
+import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { RunExchangeOptions } from "../../src/exchange.ts";
+import type { PartnerCertificateRefusalKind } from "../../src/exchange/signingChecks.ts";
+import { firstNameTerms, prepared } from "../utils/support.ts";
 
 /** The step a first contact's check-failure message adds to the registered
  * literal, written out whole so a byte moving in core fails here. */

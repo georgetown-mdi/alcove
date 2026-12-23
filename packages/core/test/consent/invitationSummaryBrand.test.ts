@@ -8,15 +8,15 @@ import {
   RLO,
   hostileSource,
   hostileVariants,
-} from "../../src/consent/displayEscapingFixtures.js";
-import { summarizeInvitation } from "../../src/consent/invitationSummary.js";
-import { sanitizeForDisplay } from "../../src/utils/sanitizeForDisplay.js";
-import { declaredPositions } from "../utils/declaredPositions.js";
+} from "../../src/consent/displayEscapingFixtures.ts";
+import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
+import { sanitizeForDisplay } from "../../src/utils/sanitizeForDisplay.ts";
+import { declaredPositions } from "../utils/declaredPositions.ts";
 
 import type {
   InvitationLegalAgreementSummary,
   InvitationSummary,
-} from "../../src/consent/invitationSummary.js";
+} from "../../src/consent/invitationSummary.ts";
 
 /**
  * A linkage key's `id` holds the raw partner key name verbatim: it is the

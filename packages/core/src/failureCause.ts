@@ -9,15 +9,15 @@ import {
   TURN_PROVIDERS,
   TURN_KEY_REFUSED_STATUSES,
   TURN_PROVIDER_NAMES,
-} from "./config/turnProviders";
-import { ConnectionError, RoundSetLimitError } from "./errors";
-import { annotate, annotationKey, annotationOf } from "./failureAnnotation";
-import { formatCount } from "./utils/formatCount";
-import { singlePassCeilingBreach, valueSlots } from "./singlePassSize";
+} from "./config/turnProviders.ts";
+import { ConnectionError, RoundSetLimitError } from "./errors.ts";
+import { annotate, annotationKey, annotationOf } from "./failureAnnotation.ts";
+import { formatCount } from "./utils/formatCount.ts";
+import { singlePassCeilingBreach, valueSlots } from "./singlePassSize.ts";
 
-import type { TurnProviderEntry } from "./config/connection";
-import type { RoundSetLimitReason } from "./errors";
-import type { SinglePassPartySize } from "./singlePassSize";
+import type { TurnProviderEntry } from "./config/connection.ts";
+import type { RoundSetLimitReason } from "./errors.ts";
+import type { SinglePassPartySize } from "./singlePassSize.ts";
 
 /** Every {@link PartnerMeetingChannel}. */
 export const PARTNER_MEETING_CHANNELS = ["filedrop", "sftp", "webrtc"] as const;

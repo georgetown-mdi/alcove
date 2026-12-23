@@ -7,10 +7,10 @@ import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   termsUpdatePartnership,
-} from "../src/config/termsUpdate";
-import type { CommittedPayload } from "../src/records/exchangeRecord";
-import { buildReceiptContent } from "../src/records/signedReceipt";
-import { fromBase64Url, toBase64Url } from "../src/utils/crypto";
+} from "../src/config/termsUpdate.ts";
+import type { CommittedPayload } from "../src/records/exchangeRecord.ts";
+import { buildReceiptContent } from "../src/records/signedReceipt.ts";
+import { fromBase64Url, toBase64Url } from "../src/utils/crypto.ts";
 
 interface PayloadSide {
   payload: CommittedPayload;

@@ -3,8 +3,8 @@ import {
   annotationKey,
   annotationOf,
   findInCauseChain,
-} from "./failureAnnotation";
-import type { AnnotationReadOptions } from "./failureAnnotation";
+} from "./failureAnnotation.ts";
+import type { AnnotationReadOptions } from "./failureAnnotation.ts";
 
 /**
  * Classifies a terminal {@link ConnectionError}, with the CLI exit code in

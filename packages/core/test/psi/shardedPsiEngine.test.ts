@@ -4,27 +4,27 @@ import type { Mock } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   ShardStalledError,
-} from "../../src/errors";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+} from "../../src/errors.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   ShardedPsiEngine,
   shardHelperMode,
   shardStalledError,
-} from "../../src/psi/shardedPsiEngine";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+} from "../../src/psi/shardedPsiEngine.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {
   fixEveryPermutation,
   keyedEngine,
   MIN_SHARD_ELEMENTS,
   shardedEngine,
-} from "../utils/shardedPsiEngines";
+} from "../utils/shardedPsiEngines.ts";
 
-import type { PsiEngine, PsiEngineMode } from "../../src/psi/psiEngine";
+import type { PsiEngine, PsiEngineMode } from "../../src/psi/psiEngine.ts";
 
 // A sharded request or response goes on the wire as the bytes one engine
 // produces for the same key and values. The shard floor is set low so a unit

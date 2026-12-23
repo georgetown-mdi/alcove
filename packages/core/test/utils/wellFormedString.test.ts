@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { replaceLoneSurrogates } from "../../src/utils/wellFormedString";
+import { replaceLoneSurrogates } from "../../src/utils/wellFormedString.ts";
 
 describe("replaceLoneSurrogates", () => {
   test.each([

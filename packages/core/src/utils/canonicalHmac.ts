@@ -1,5 +1,5 @@
-import { writeCanonicalBytes } from "./canonical.js";
-import { hmacSha256 } from "./crypto.js";
+import { writeCanonicalBytes } from "./canonical.ts";
+import { hmacSha256 } from "./crypto.ts";
 
 const INITIAL_CAPACITY = 1 << 12;
 

@@ -1,18 +1,18 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
 
-import { camelizeKeys } from "../utils/camelizeKeys.js";
-import { annotate, annotationKey, annotationOf } from "../failureAnnotation.js";
-import { partnerPinIsPresent } from "../config/signing.js";
-import { MAX_TEXT_LENGTH } from "../config/linkageTermsSchema.js";
-import { canonicalBytes } from "../utils/canonical.js";
-import { loneSurrogateIndex } from "../utils/wellFormedString.js";
+import { camelizeKeys } from "../utils/camelizeKeys.ts";
+import { annotate, annotationKey, annotationOf } from "../failureAnnotation.ts";
+import { partnerPinIsPresent } from "../config/signing.ts";
+import { MAX_TEXT_LENGTH } from "../config/linkageTermsSchema.ts";
+import { canonicalBytes } from "../utils/canonical.ts";
+import { loneSurrogateIndex } from "../utils/wellFormedString.ts";
 import {
   bytesEqual,
   fromBase64Url,
   sha256,
   toBase64Url,
-} from "../utils/crypto.js";
+} from "../utils/crypto.ts";
 import {
   SigningError,
   assertP256SigningKey,
@@ -26,7 +26,7 @@ import {
   importPublicSigningKey,
   signWithP256,
   verifyWithP256,
-} from "./signingKeys.js";
+} from "./signingKeys.ts";
 import {
   RUNTIME_ML_DSA_87_SUPPORT,
   assertMlDsa87PublicKeyEncoding,
@@ -39,29 +39,29 @@ import {
   importMlDsa87PublicKey,
   signWithMlDsa87,
   verifyWithMlDsa87,
-} from "./mlDsa87.js";
+} from "./mlDsa87.ts";
 import {
   boundedBase64UrlSchema,
   boundedMlDsa87PublicKeySchema,
   boundedMlDsa87SignatureSchema,
-} from "./boundedBase64Url.js";
+} from "./boundedBase64Url.ts";
 import {
   migrateOnRead,
   readableFormatVersions,
-} from "../config/formatMigration.js";
+} from "../config/formatMigration.ts";
 import {
   signSuccessionStatement,
   verifySuccessionSignature,
-} from "./signingSuccession.js";
+} from "./signingSuccession.ts";
 
-import type { CanonicalValue } from "../utils/canonical.js";
-import type { FormatMigrations } from "../config/formatMigration.js";
+import type { CanonicalValue } from "../utils/canonical.ts";
+import type { FormatMigrations } from "../config/formatMigration.ts";
 import type {
   MlDsa87PrivateJwk,
   MlDsa87PublicJwk,
   MlDsa87Support,
-} from "./mlDsa87.js";
-import type { P256PrivateJwk, P256PublicJwk } from "./signingKeys.js";
+} from "./mlDsa87.ts";
+import type { P256PrivateJwk, P256PublicJwk } from "./signingKeys.ts";
 
 // The long-lived signing identity that backs certificate-mode exchange
 // receipts (Phase 2). Each party generates one keypair and one self-signed
@@ -81,9 +81,9 @@ import type { P256PrivateJwk, P256PublicJwk } from "./signingKeys.js";
 // Key handling, the signature encoding, and the algorithm parameters live in
 // signingKeys.ts, shared with signedReceipt.ts.
 
-export { SigningError } from "./signingKeys.js";
-export type { P256PrivateJwk } from "./signingKeys.js";
-export type { MlDsa87PrivateJwk, MlDsa87PublicJwk } from "./mlDsa87.js";
+export { SigningError } from "./signingKeys.ts";
+export type { P256PrivateJwk } from "./signingKeys.ts";
+export type { MlDsa87PrivateJwk, MlDsa87PublicJwk } from "./mlDsa87.ts";
 
 // --- Versions and domains ----------------------------------------------------
 

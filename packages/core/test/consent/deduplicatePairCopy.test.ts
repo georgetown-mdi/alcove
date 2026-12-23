@@ -9,7 +9,7 @@ import {
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
   DEDUPLICATE_PARTNER_DECLARED_WIDENING_NOTE,
   describeDeduplicatePair,
-} from "../../src/consent/consentFacts";
+} from "../../src/consent/consentFacts.ts";
 
 // The consent copy a seat where the accepting party sets its own `deduplicate`
 // renders: both parties' values and what that pair discloses, plus the direction

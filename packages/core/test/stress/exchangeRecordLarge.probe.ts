@@ -10,15 +10,15 @@ import { performance } from "node:perf_hooks";
 import {
   buildExchangeRecord,
   verifyRecordCommitments,
-} from "../../src/records/exchangeRecord";
-import { buildReceiptContent } from "../../src/records/signedReceipt";
-import { randomBytes } from "../../src/utils/crypto";
+} from "../../src/records/exchangeRecord.ts";
+import { buildReceiptContent } from "../../src/records/signedReceipt.ts";
+import { randomBytes } from "../../src/utils/crypto.ts";
 
 import type {
   CommittedPayload,
   ExchangeRecordInputs,
-} from "../../src/records/exchangeRecord";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+} from "../../src/records/exchangeRecord.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 export interface ProbeResult {
   readonly pairs: number;

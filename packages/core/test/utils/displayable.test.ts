@@ -3,9 +3,9 @@ import { describe, expect, test } from "vitest";
 import {
   displayText,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay";
+} from "../../src/utils/sanitizeForDisplay.ts";
 
-import type { Displayable } from "../../src/utils/sanitizeForDisplay";
+import type { Displayable } from "../../src/utils/sanitizeForDisplay.ts";
 
 // Stands in for any partner-controlled value: typed as the wide `string`, which
 // is what an un-sanitized value is typed as everywhere it is held. The

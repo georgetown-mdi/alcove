@@ -6,22 +6,25 @@ import {
   PAYLOAD_RECEIVE_NOT_ACCEPTED_REASON,
   prepareForExchange,
   runExchange,
-} from "../src/exchange";
-import { termsStatingDeclaredPayloadSend } from "../src/config/metadata";
-import { computeTermsHash } from "../src/records/exchangeRecord";
+} from "../src/exchange.ts";
+import { termsStatingDeclaredPayloadSend } from "../src/config/metadata.ts";
+import { computeTermsHash } from "../src/records/exchangeRecord.ts";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "../src/records/signingIdentity";
+} from "../src/records/signingIdentity.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection";
+} from "../src/connection/messageConnection.ts";
 
-import type { Metadata } from "../src/config/metadata";
-import type { LinkageTerms, Payload } from "../src/config/linkageTermsSchema";
-import type { ExchangeResult, RunExchangeOptions } from "../src/exchange";
+import type { Metadata } from "../src/config/metadata.ts";
+import type {
+  LinkageTerms,
+  Payload,
+} from "../src/config/linkageTermsSchema.ts";
+import type { ExchangeResult, RunExchangeOptions } from "../src/exchange.ts";
 
 // How a party's terms state its payload send set at the terms exchange, and how
 // a party whose terms leave payload.receive unset fills it from what the

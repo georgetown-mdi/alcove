@@ -1,8 +1,8 @@
-import { MAX_RECORD_COUNT } from "./connection/frameSize.js";
-import { InternalConsistencyError } from "./errors.js";
-import { formatCount } from "./utils/formatCount.js";
+import { MAX_RECORD_COUNT } from "./connection/frameSize.ts";
+import { InternalConsistencyError } from "./errors.ts";
+import { formatCount } from "./utils/formatCount.ts";
 
-import type { ResolvedMatching } from "./linkageTermsPolicy.js";
+import type { ResolvedMatching } from "./linkageTermsPolicy.ts";
 
 /**
  * What a run resolved to after the terms exchange and before the first round:

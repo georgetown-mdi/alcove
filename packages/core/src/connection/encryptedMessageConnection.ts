@@ -3,19 +3,22 @@ import {
   DeliveryUnconfirmedError,
   InternalConsistencyError,
   asConnectionError,
-} from "../errors";
-import { deriveAeadKey, type AuthResult } from "../auth";
-import { enc } from "../utils/crypto";
-import { type MessageConnection } from "./messageConnection";
-import { MAX_FRAME_SIZE_BYTES } from "./frameSize";
-import { binaryBytes } from "./binaryValue";
-import { fileSyncMessageFileBytes } from "./fileSyncOutboundBound";
+} from "../errors.ts";
+import { deriveAeadKey, type AuthResult } from "../auth.ts";
+import { enc } from "../utils/crypto.ts";
+import { type MessageConnection } from "./messageConnection.ts";
+import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
+import { binaryBytes } from "./binaryValue.ts";
+import { fileSyncMessageFileBytes } from "./fileSyncOutboundBound.ts";
 import {
   parseBoundedJson,
   JsonStructureBoundError,
-} from "../utils/boundedJson";
-import type { HandshakeRole } from "./handshakeRole";
-import { ENVELOPE_VERSION, OFFERED_ENVELOPE_VERSIONS } from "../versionHello";
+} from "../utils/boundedJson.ts";
+import type { HandshakeRole } from "./handshakeRole.ts";
+import {
+  ENVELOPE_VERSION,
+  OFFERED_ENVELOPE_VERSIONS,
+} from "../versionHello.ts";
 import {
   AEAD_CHUNK_PLAINTEXT_BYTES,
   CHUNKED_ENVELOPE_HEADER_BYTES,
@@ -25,7 +28,7 @@ import {
   chunkedEnvelopeBytes,
   decryptChunkedInPlace,
   encryptChunked,
-} from "./chunkedAead";
+} from "./chunkedAead.ts";
 
 // Leading byte of the binary AEAD envelope: the negotiated envelope version,
 // this build's latest by default. A frame whose first byte is not that

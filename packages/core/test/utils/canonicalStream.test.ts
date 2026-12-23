@@ -2,37 +2,37 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, test } from "vitest";
 
-import { ConnectionError } from "../../src/errors";
+import { ConnectionError } from "../../src/errors.ts";
 import {
   joinPayloadParts,
   toCommittedPayload,
-} from "../../src/payloadExchange";
+} from "../../src/payloadExchange.ts";
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListParts,
-} from "../../src/psi/matchedListParts";
+} from "../../src/psi/matchedListParts.ts";
 import {
   payloadRowsSource,
   readPayloadPartBody,
-} from "../../src/psi/payloadRowParts";
+} from "../../src/psi/payloadRowParts.ts";
 import {
   computeCommitment,
   type CommitmentName,
   type CommittedPayload,
-} from "../../src/records/exchangeRecord";
-import { buildReceiptContent } from "../../src/records/signedReceipt";
+} from "../../src/records/exchangeRecord.ts";
+import { buildReceiptContent } from "../../src/records/signedReceipt.ts";
 import {
   CanonicalArraySource,
   canonicalBytes,
   canonicalString,
   CanonicalEncodingError,
   writeCanonicalBytes,
-} from "../../src/utils/canonical";
+} from "../../src/utils/canonical.ts";
 import {
   canonicalBytesPastStringCap,
   canonicalHmacSha256,
-} from "../../src/utils/canonicalHmac";
-import { hkdfDerive, hmacSha256, toBase64Url } from "../../src/utils/crypto";
+} from "../../src/utils/canonicalHmac.ts";
+import { hkdfDerive, hmacSha256, toBase64Url } from "../../src/utils/crypto.ts";
 
 // The chunked encoder and the HMAC over it are held to the one-shot encoding:
 // every chunk sequence and the buffer built from it must equal the bytes

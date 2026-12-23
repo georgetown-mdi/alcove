@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import type { PSIParticipant } from "../../src/psi/participant";
+import type { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   linkViaPSI,
   linkViaSinglePassPSI,
@@ -19,50 +19,50 @@ import {
   decodeSinglePassReply,
   getDistinctValuesAndIndices,
   type SinglePassSessionBounds,
-} from "../../src/psi/link";
+} from "../../src/psi/link.ts";
 import {
   withholdsSenderAssociationTable,
   type LinkageCardinality,
   candidateSetIsImplementedForStrategy,
   CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY,
-} from "../../src/linkageTermsPolicy";
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds";
+} from "../../src/linkageTermsPolicy.ts";
+import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
-} from "../../src/connection/webrtcOutboundBound";
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions";
-import { type LinkageStrategy } from "../../src/config/linkageTermsSchema";
+} from "../../src/connection/webrtcOutboundBound.ts";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions.ts";
+import { type LinkageStrategy } from "../../src/config/linkageTermsSchema.ts";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_FRAME_SIZE_BYTES,
-} from "../../src/connection/frameSize";
+} from "../../src/connection/frameSize.ts";
 import {
   failureCauseOf,
   singlePassOverLimitRemedy,
-} from "../../src/failureCause";
-import { formatCount } from "../../src/utils/formatCount";
+} from "../../src/failureCause.ts";
+import { formatCount } from "../../src/utils/formatCount.ts";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../../src/psi/singlePassSizing";
+} from "../../src/psi/singlePassSizing.ts";
 import {
   singlePassCeilingBreach,
   singlePassDatasetExceedsCap,
-} from "../../src/singlePassSize";
-import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection";
+} from "../../src/singlePassSize.ts";
+import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection.ts";
 
 import {
   createMessagePipe,
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessage,
-} from "../../src/connection/fileSyncFraming";
-import { makeConnectedConn } from "../utils/fileSyncConnectionFixture";
-import type { AssociationTable } from "../../src/psi/associationTable";
+} from "../../src/connection/fileSyncFraming.ts";
+import { makeConnectedConn } from "../utils/fileSyncConnectionFixture.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import {
   InternalConsistencyError,
   ProtocolRefusalError,
@@ -71,27 +71,27 @@ import {
   RoundSetLimitError,
   statesItsOwnNextStep,
   PeerAbortError,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   ABORT_REASONS_AFTER_TERMS,
   MAX_ABORT_FRAME_AFTER_TERMS_BYTES,
   decisionOnlyAbortFrame,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-} from "../../src/partnerAbortFrame";
-import { sortAssociationTable } from "../../src/testing";
-import { ISSUES_URL } from "../../src/projectLinks";
-import { fanOutFreeBounds } from "../utils/singlePassBounds";
-import { partFrame, readPartFrame } from "../utils/matchedListPartFrames";
-import { sendMatchedList } from "../../src/psi/matchedListParts";
+} from "../../src/partnerAbortFrame.ts";
+import { sortAssociationTable } from "../../src/testing.ts";
+import { ISSUES_URL } from "../../src/projectLinks.ts";
+import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
+import { partFrame, readPartFrame } from "../utils/matchedListPartFrames.ts";
+import { sendMatchedList } from "../../src/psi/matchedListParts.ts";
 import {
   MAPPED_ELEMENT_LAYOUT,
   RESOLVED_TABLE_LAYOUT,
   RETURNED_ELEMENT_LAYOUT,
   receiveWordList,
-} from "../../src/psi/uint32ListParts";
-import { mirrorCardinality } from "../utils/candidateSetBounds";
-import { makeMockClient, makeParticipant } from "../utils/support";
+} from "../../src/psi/uint32ListParts.ts";
+import { mirrorCardinality } from "../utils/candidateSetBounds.ts";
+import { makeMockClient, makeParticipant } from "../utils/support.ts";
 
 const psiLibrary = await PSI();
 

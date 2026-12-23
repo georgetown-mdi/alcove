@@ -2,8 +2,8 @@ import { ZodError } from "zod";
 import type { z } from "zod";
 import { expect, test } from "vitest";
 
-import { FIRST_FORMAT_VERSION_POLICY } from "../../src/config/formatVersion";
-import type { FormatVersionPolicy } from "../../src/config/formatVersion";
+import { FIRST_FORMAT_VERSION_POLICY } from "../../src/config/formatVersion.ts";
+import type { FormatVersionPolicy } from "../../src/config/formatVersion.ts";
 
 import {
   encodeInvitation,
@@ -20,11 +20,11 @@ import {
   MAX_ENDPOINT_PATH_LENGTH,
   stripInvitationWhitespace,
   isNewerInvitationVersionError,
-} from "../../src/config/invitation";
+} from "../../src/config/invitation.ts";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "../../src/config/invitation";
+} from "../../src/config/invitation.ts";
 import {
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
@@ -32,30 +32,30 @@ import {
   MAX_DATE_FORMAT_LENGTH,
   MAX_TRANSFORM_PARAM_LENGTH,
   NAME_SHAPE_MESSAGE,
-} from "../../src/config/linkageTermsSchema";
-import { summarizeInvitation } from "../../src/consent/invitationSummary";
-import { UsageError } from "../../src/errors";
-import { NestingDepthExceededError } from "../../src/utils/camelizeKeys";
+} from "../../src/config/linkageTermsSchema.ts";
+import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
+import { UsageError } from "../../src/errors.ts";
+import { NestingDepthExceededError } from "../../src/utils/camelizeKeys.ts";
 import {
   describeDecodeError,
   rawDecodeErrorDescription,
-} from "../../src/utils/describeDecodeError";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
+} from "../../src/utils/describeDecodeError.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay";
+} from "../../src/utils/sanitizeForDisplay.ts";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,
-} from "../utils/oversizedPatterns";
+} from "../utils/oversizedPatterns.ts";
 import {
   encodeRawInvitation,
   encodeRawInvitationPayload,
   minimalSsnTerms,
-} from "../utils/support";
+} from "../utils/support.ts";
 
 // A SHARED_SECRET_REGEX-valid placeholder (43 base64url chars = 32 zero bytes).
 // InvitationTokenSchema enforces that shape, so test tokens hold a real one

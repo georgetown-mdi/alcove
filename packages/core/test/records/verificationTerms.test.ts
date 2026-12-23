@@ -1,14 +1,14 @@
 import { describe, expect, test } from "vitest";
 
-import { AGREED_TERMS_VERSION } from "../../src/records/agreedTerms";
-import { buildExchangeRecord } from "../../src/records/exchangeRecord";
-import { verifyExchangeRecord } from "../../src/records/recordVerification";
-import { verificationTerms } from "../../src/records/verificationTerms";
+import { AGREED_TERMS_VERSION } from "../../src/records/agreedTerms.ts";
+import { buildExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import { verifyExchangeRecord } from "../../src/records/recordVerification.ts";
+import { verificationTerms } from "../../src/records/verificationTerms.ts";
 
-import type { AgreedTerms } from "../../src/records/agreedTerms";
-import type { DualSignedRecord } from "../../src/records/signedReceipt";
-import type { ExchangeRecordInputs } from "../../src/records/exchangeRecord";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+import type { AgreedTerms } from "../../src/records/agreedTerms.ts";
+import type { DualSignedRecord } from "../../src/records/signedReceipt.ts";
+import type { ExchangeRecordInputs } from "../../src/records/exchangeRecord.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 const localTerms: LinkageTerms = {
   version: "1.0.0",

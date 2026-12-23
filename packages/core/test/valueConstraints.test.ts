@@ -1,8 +1,8 @@
 import { expect, test, describe, vi } from "vitest";
 
-vi.mock("../src/utils/linearRegex", async (importOriginal) => {
+vi.mock("../src/utils/linearRegex.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../src/utils/linearRegex")>();
+    await importOriginal<typeof import("../src/utils/linearRegex.ts")>();
   return {
     ...actual,
     compileLinearRegex: vi.fn(actual.compileLinearRegex),
@@ -13,26 +13,26 @@ vi.mock("../src/utils/linearRegex", async (importOriginal) => {
 import {
   checkValueConstraints,
   summarizeDatasetConstraintViolations,
-} from "../src/valueConstraints";
-import { buildStandardizedDataset } from "../src/standardization";
-import type { ColumnMetadata } from "../src/config/metadata";
-import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema";
+} from "../src/valueConstraints.ts";
+import { buildStandardizedDataset } from "../src/standardization.ts";
+import type { ColumnMetadata } from "../src/config/metadata.ts";
+import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type {
   LinkageField,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema";
+} from "../src/config/linkageTermsSchema.ts";
 import {
   allowedCharactersPattern,
   patternRefusal,
-} from "../src/config/transformRegexDialect";
+} from "../src/config/transformRegexDialect.ts";
 import {
   compileLinearRegex,
   inDialectWeightedSize,
-} from "../src/utils/linearRegex";
+} from "../src/utils/linearRegex.ts";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,
-} from "./utils/oversizedPatterns";
+} from "./utils/oversizedPatterns.ts";
 
 // --- checkValueConstraints ---------------------------------------------------
 

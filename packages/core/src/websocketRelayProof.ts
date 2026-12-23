@@ -1,8 +1,8 @@
-import { bytesEqual, enc, hkdfDerive, hmacSha256 } from "./utils/crypto.js";
-import { InternalConsistencyError } from "./errors.js";
-import { relayKeyBytes } from "./relayRegistrarProof.js";
-import { RENDEZVOUS_ROLES } from "./rendezvousRoles.js";
-import type { RendezvousRole } from "./rendezvousRoles.js";
+import { bytesEqual, enc, hkdfDerive, hmacSha256 } from "./utils/crypto.ts";
+import { InternalConsistencyError } from "./errors.ts";
+import { relayKeyBytes } from "./relayRegistrarProof.ts";
+import { RENDEZVOUS_ROLES } from "./rendezvousRoles.ts";
+import type { RendezvousRole } from "./rendezvousRoles.ts";
 
 const PROOF_KEY_INFO = "alcove-relay-websocket-v2:proof-key";
 const PROOF_MESSAGE_LABEL = "alcove-relay-websocket-v2:hello";

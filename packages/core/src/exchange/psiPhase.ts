@@ -1,37 +1,37 @@
 // The PSI phase of an exchange: the crypto engine and participant, the link
 // run the agreed terms select, and the teardown that disposes the engine.
-import { countOnlyWidthsOfRounds } from "../psi/countOnlyRounds.js";
-import { PSIParticipant } from "../psi/participant.js";
-import { InProcessPsiEngine } from "../psi/psiEngine.js";
-import { reportsCountToSender } from "../psi/countReport.js";
+import { countOnlyWidthsOfRounds } from "../psi/countOnlyRounds.ts";
+import { PSIParticipant } from "../psi/participant.ts";
+import { InProcessPsiEngine } from "../psi/psiEngine.ts";
+import { reportsCountToSender } from "../psi/countReport.ts";
 import {
   linkViaCountOnlyPSI,
   linkViaPSI,
   linkViaSinglePassPSI,
-} from "../psi/link.js";
-import { connectionEndReader } from "../connection/messageConnection.js";
-import { InternalConsistencyError } from "../errors.js";
-import { runsSinglePassLink } from "../linkageTermsPolicy.js";
-import { linkageRounds, roundMatchedKeyName } from "../linkageKeyCondition.js";
-import { getLogger } from "../utils/logger.js";
-import { sanitizeErrorForDisplay } from "../utils/sanitizeErrorForDisplay.js";
-import { operationPercentTracker } from "./stillWorking.js";
+} from "../psi/link.ts";
+import { connectionEndReader } from "../connection/messageConnection.ts";
+import { InternalConsistencyError } from "../errors.ts";
+import { runsSinglePassLink } from "../linkageTermsPolicy.ts";
+import { linkageRounds, roundMatchedKeyName } from "../linkageKeyCondition.ts";
+import { getLogger } from "../utils/logger.ts";
+import { sanitizeErrorForDisplay } from "../utils/sanitizeErrorForDisplay.ts";
+import { operationPercentTracker } from "./stillWorking.ts";
 
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
-import type { PsiElementBounds } from "../psi/singlePassSizing.js";
-import type { MessageConnection } from "../connection/messageConnection.js";
-import type { RunExchangeOptions } from "../exchange.js";
-import type { EntityClusterSummary } from "../psi/entityClosure.js";
-import type { SinglePassSessionBounds } from "../psi/link.js";
-import type { LinkageCardinality } from "../linkageTermsPolicy.js";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { PsiElementBounds } from "../psi/singlePassSizing.ts";
+import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { RunExchangeOptions } from "../exchange.ts";
+import type { EntityClusterSummary } from "../psi/entityClosure.ts";
+import type { SinglePassSessionBounds } from "../psi/link.ts";
+import type { LinkageCardinality } from "../linkageTermsPolicy.ts";
 import type {
   PackedEngine,
   PsiEngine,
   PsiEngineMode,
-} from "../psi/psiEngine.js";
-import type { StillWorkingLayer } from "./stillWorking.js";
-import type { StandardizedKeyIterable } from "../standardization.js";
-import type { AssociationTable } from "../psi/associationTable.js";
+} from "../psi/psiEngine.ts";
+import type { StillWorkingLayer } from "./stillWorking.ts";
+import type { StandardizedKeyIterable } from "../standardization.ts";
+import type { AssociationTable } from "../psi/associationTable.ts";
 
 /** The id a party's PSI participant and its messages name it by. */
 export function psiParticipantId(isReceiver: boolean): "client" | "server" {

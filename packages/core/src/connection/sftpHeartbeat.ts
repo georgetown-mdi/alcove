@@ -1,6 +1,6 @@
-import { unrefTimer } from "../utils/promise";
-import { sanitizeErrorForDisplay } from "../utils/sanitizeErrorForDisplay";
-import { SFTP_HEARTBEAT_INTERVAL_MS } from "./transportOperationBounds";
+import { unrefTimer } from "../utils/promise.ts";
+import { sanitizeErrorForDisplay } from "../utils/sanitizeErrorForDisplay.ts";
+import { SFTP_HEARTBEAT_INTERVAL_MS } from "./transportOperationBounds.ts";
 
 /**
  * Keeps an idle SFTP session alive past a server's idle timeout with a periodic

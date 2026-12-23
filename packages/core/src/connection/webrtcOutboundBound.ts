@@ -6,8 +6,8 @@
 import {
   MAX_WEBRTC_FRAME_BYTES,
   MIN_CHUNK_RESIDENT_BYTES,
-} from "./binaryPackBounds";
-import { PSI_MASKING_SUITE } from "./psiMaskingSuite";
+} from "./binaryPackBounds.ts";
+import { PSI_MASKING_SUITE } from "./psiMaskingSuite.ts";
 
 /**
  * Byte length past which PeerJS splits a packed message into chunks: the

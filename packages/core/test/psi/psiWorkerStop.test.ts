@@ -2,12 +2,12 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { PSIParticipant } from "../../src/psi/participant";
+import { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   InProcessPsiEngine,
   type InProcessPsiEngineOptions,
   type PsiEngineMode,
-} from "../../src/psi/psiEngine";
+} from "../../src/psi/psiEngine.ts";
 import {
   PsiOperationStoppedError,
   WorkerPsiEngine,
@@ -16,8 +16,8 @@ import {
   type PsiWorkerInit,
   type PsiWorkerRequest,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
+} from "../../src/psi/psiWorkerEngine.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
 // A stop requested while an operation runs takes effect at the next chunk or
 // response piece boundary, so at most one more library call runs after the

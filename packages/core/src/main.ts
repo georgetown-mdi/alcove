@@ -36,10 +36,14 @@ export {
   isSetTooLargeError,
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
-} from "./errors";
-export type { ConnectionErrorKind } from "./errors";
-export { annotate, annotationKey, annotationOf } from "./failureAnnotation";
-export { ISSUES_URL, PROJECT_SITE_URL, SOURCE_CODE_URL } from "./projectLinks";
+} from "./errors.ts";
+export type { ConnectionErrorKind } from "./errors.ts";
+export { annotate, annotationKey, annotationOf } from "./failureAnnotation.ts";
+export {
+  ISSUES_URL,
+  PROJECT_SITE_URL,
+  SOURCE_CODE_URL,
+} from "./projectLinks.ts";
 export {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
@@ -70,7 +74,7 @@ export {
   sshKeyExchangePrimitiveNames,
   turnCredentialNotMintedRemedy,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
-} from "./failureCause";
+} from "./failureCause.ts";
 export type {
   CoordinationServerConnectionFailure,
   MemoryShortfallFailure,
@@ -94,7 +98,7 @@ export type {
   SharedSecretUnusableFailure,
   SinglePassOverLimitFailure,
   UnreadMessagesOverLimitFailure,
-} from "./failureCause";
+} from "./failureCause.ts";
 export {
   classifyFailure,
   firstLinkBehindTransportWraps,
@@ -104,15 +108,15 @@ export {
   isShardStalled,
   isTrustBoundaryFailure,
   olderVersionOf,
-} from "./failureClass";
-export type { FailureClass } from "./failureClass";
-export type { OlderVersionSide } from "./errors";
-export { ProcessState } from "./psi/participant";
+} from "./failureClass.ts";
+export type { FailureClass } from "./failureClass.ts";
+export type { OlderVersionSide } from "./errors.ts";
+export { ProcessState } from "./psi/participant.ts";
 export type {
   PsiOperation,
   PsiProgress,
   PsiProgressReporter,
-} from "./psi/participant";
+} from "./psi/participant.ts";
 export {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -120,82 +124,85 @@ export {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   LOCAL_FAULT_ABORT_REASON,
-} from "./partnerAbortFrame";
-export { loadPsiBackend } from "./psi/psiBackend";
-export type { PsiBackendOptions, PsiBackendSelection } from "./psi/psiBackend";
-export { InProcessPsiEngine } from "./psi/psiEngine";
+} from "./partnerAbortFrame.ts";
+export { loadPsiBackend } from "./psi/psiBackend.ts";
+export type {
+  PsiBackendOptions,
+  PsiBackendSelection,
+} from "./psi/psiBackend.ts";
+export { InProcessPsiEngine } from "./psi/psiEngine.ts";
 export type {
   PsiEngine,
   PsiEngineMode,
   PsiFrameHandOff,
-} from "./psi/psiEngine";
+} from "./psi/psiEngine.ts";
 // Named because published signatures use them: the declaration chunk the entry
 // points share can refer only to a type one of them exports.
 export type {
   InProcessPsiEngineOptions,
   PermutedShardPrimary,
   PsiProcessedElementsReporter,
-} from "./psi/psiEngine";
-export { PSI_CHUNK_MAX_ELEMENTS } from "./psi/psiChunks";
+} from "./psi/psiEngine.ts";
+export { PSI_CHUNK_MAX_ELEMENTS } from "./psi/psiChunks.ts";
 export {
   ShardedPsiEngine,
   shardHelperMode,
   shardStalledError,
-} from "./psi/shardedPsiEngine";
-export type { ShardedPsiEngineOptions } from "./psi/shardedPsiEngine";
+} from "./psi/shardedPsiEngine.ts";
+export type { ShardedPsiEngineOptions } from "./psi/shardedPsiEngine.ts";
 export {
   WorkerPsiEngine,
   servePsiEngine,
   servePsiWorker,
-} from "./psi/psiWorkerEngine";
+} from "./psi/psiWorkerEngine.ts";
 export type {
   PsiWorkerHandle,
   PsiWorkerInit,
   PsiWorkerRequest,
   PsiWorkerResponse,
-} from "./psi/psiWorkerEngine";
-export { SINGLE_PASS_STAGE_IDS } from "./psi/link";
-export type { SinglePassStageId } from "./psi/link";
+} from "./psi/psiWorkerEngine.ts";
+export { SINGLE_PASS_STAGE_IDS } from "./psi/link.ts";
+export type { SinglePassStageId } from "./psi/link.ts";
 
-export { AlgorithmSchema } from "./config/algorithm";
-export { SEMANTIC_TYPES } from "./config/semanticType";
-export type { Algorithm } from "./config/algorithm";
-export type { HandshakeRole } from "./connection/handshakeRole";
-export type { SemanticType } from "./config/semanticType";
+export { AlgorithmSchema } from "./config/algorithm.ts";
+export { SEMANTIC_TYPES } from "./config/semanticType.ts";
+export type { Algorithm } from "./config/algorithm.ts";
+export type { HandshakeRole } from "./connection/handshakeRole.ts";
+export type { SemanticType } from "./config/semanticType.ts";
 export {
   FileSyncConnection,
   normalizeFiledropPath,
-} from "./connection/fileSyncConnection";
+} from "./connection/fileSyncConnection.ts";
 export {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   defaultPollingFrequencyMs,
-} from "./config/waitDefaults";
+} from "./config/waitDefaults.ts";
 export type {
   FileInfo,
   FileTransportClient,
   GetOptions,
   PutOptions,
   PutSource,
-} from "./connection/fileSyncConnection";
-export type { PresentedHostKey } from "./utils/sshHostKey";
+} from "./connection/fileSyncConnection.ts";
+export type { PresentedHostKey } from "./utils/sshHostKey.ts";
 // Named individually because a FileTransportClient implementation
 // outside this package needs it -- the CLI's SFTP adapter decides from it
 // whether a path handed to safeDelete is the protocol's own in-flight temp
 // write.
-export { isProtocolTempName } from "./connection/fileSyncNames";
+export { isProtocolTempName } from "./connection/fileSyncNames.ts";
 // The protocol filename grammar, named individually for the console's start-of-run
 // notice, which asks for a sweep only when the rendezvous folder holds a file the
 // entry guard would refuse over -- by the guard's own classification.
-export { isProtocolGrammarName } from "./connection/fileSyncNames";
+export { isProtocolGrammarName } from "./connection/fileSyncNames.ts";
 // The entry guard's own definition of a partner hello, named for the same
 // notice: the guard starts on one, so the notice does not count it.
-export { isPeerHelloName } from "./connection/fileSyncRendezvous";
+export { isPeerHelloName } from "./connection/fileSyncRendezvous.ts";
 // The file name byte limit, named individually for the CLI's directory-listing
 // guard, which bounds each listed name by it.
-export { MAX_FILE_NAME_BYTES } from "./connection/fileSyncRendezvous";
+export { MAX_FILE_NAME_BYTES } from "./connection/fileSyncRendezvous.ts";
 // The SFTP operation bounds' figures and refusal cause link, shared by the
 // CLI's SFTP adapter and the web app's browser SFTP transport.
 export {
@@ -205,48 +212,48 @@ export {
   SFTP_HEARTBEAT_INTERVAL_MS,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
-} from "./connection/transportOperationBounds";
+} from "./connection/transportOperationBounds.ts";
 // The idle-session keepalive both SFTP clients run.
-export { SftpHeartbeat } from "./connection/sftpHeartbeat";
+export { SftpHeartbeat } from "./connection/sftpHeartbeat.ts";
 export type {
   SftpHeartbeatLog,
   SftpHeartbeatOptions,
-} from "./connection/sftpHeartbeat";
+} from "./connection/sftpHeartbeat.ts";
 // The teardown notice's leftover-files clause. Published because both apps
 // outside this package handle it: the CLI writes the notice holding it, and the
 // console matches a run's stderr tail against it.
-export { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "./transportTeardownNotice";
+export { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "./transportTeardownNotice.ts";
 export {
   BROWSER_QUEUE_BYTE_CAPACITY,
   QueuedMessageConnection,
   fromEventConnection,
-} from "./connection/messageConnection";
+} from "./connection/messageConnection.ts";
 export type {
   InactivityLimitSource,
   MessageConnection,
-} from "./connection/messageConnection";
-export { EncryptedMessageConnection } from "./connection/encryptedMessageConnection";
+} from "./connection/messageConnection.ts";
+export { EncryptedMessageConnection } from "./connection/encryptedMessageConnection.ts";
 // Published for the apps' frame-size copy and for the tests that check the
 // bound against the real PeerJS packer; the reassembler applies them in core.
 export {
   MAX_WEBRTC_FRAME_BYTES,
   MAX_WEBRTC_STRING_BYTES,
   scanFrameStructure,
-} from "./connection/binaryPackBounds";
+} from "./connection/binaryPackBounds.ts";
 // The PSI set element ceilings the front ends size to: the CLI's heap ceiling
 // is the memory a round at the protocol's maximum needs, and a browser party
 // states its own lower receive ceiling on its connection.
 export {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
-} from "./connection/frameSize";
+} from "./connection/frameSize.ts";
 export {
   OLDER_PARTNER_AT_MATCHING_MESSAGE,
   PARTNER_PROGRESS_MIN_GAP_MS,
   STILL_WORKING_INTERVAL_MS,
-} from "./exchange/stillWorking";
-export { PARTNER_SILENCE_BOUND_MS } from "./config/waitDefaults";
-export type { PartnerProgressReporter } from "./exchange/stillWorking";
+} from "./exchange/stillWorking.ts";
+export { PARTNER_SILENCE_BOUND_MS } from "./config/waitDefaults.ts";
+export type { PartnerProgressReporter } from "./exchange/stillWorking.ts";
 // The measured memory an inbound frame takes, which the CLI weighs against the
 // memory its process has before each read and each hand-off to the PSI worker.
 export {
@@ -257,16 +264,16 @@ export {
   webRtcMessageSendBytes,
   webRtcSinglePassHandOffBytes,
   type InboundPsiFrameUse,
-} from "./connection/inboundFrameMemory";
-export type { InboundFrameMemoryCheck } from "./connection/fileSyncMessageLoop";
+} from "./connection/inboundFrameMemory.ts";
+export type { InboundFrameMemoryCheck } from "./connection/fileSyncMessageLoop.ts";
 // The send-side half of the same wire. Core's PeerJS framing below calls it,
 // and the web transport encodes its outbound frames outside this package
 // (apps/web/src/psi/transport/iterativePacking.ts), so one implementation
 // produces the bytes a partner's BinaryPack reads.
-export { encodeBinaryPackValue } from "./connection/binaryPackEncode";
+export { encodeBinaryPackValue } from "./connection/binaryPackEncode.ts";
 // The send-side check of the same bound. Core's PeerJS framing below chunks
 // at the same threshold the check charges for.
-export { PEERJS_CHUNK_MTU } from "./connection/webrtcOutboundBound";
+export { PEERJS_CHUNK_MTU } from "./connection/webrtcOutboundBound.ts";
 // The PeerJS DataConnection framing and the bounded inbound reassembler,
 // published for both apps' WebRTC transports: the web transport reads each
 // datagram PeerJS's data channel delivers through the reassembler
@@ -278,26 +285,26 @@ export {
   nonBinaryFrameError,
   packCloseSentinel,
   toFrameBytes,
-} from "./connection/peerjsWire";
+} from "./connection/peerjsWire.ts";
 // The brand check every receive path admits a frame as bytes by, the web
 // transport's delivered-frame check among them.
 export {
   binaryByteLength,
   binaryBytes,
   inheritsFromBinaryWithoutBeingBinary,
-} from "./connection/binaryValue";
+} from "./connection/binaryValue.ts";
 export {
   BoundedInboundFrames,
   reassembledFrameValue,
-} from "./connection/webrtcInboundBounds";
+} from "./connection/webrtcInboundBounds.ts";
 export type {
   InboundFrameLimits,
   InboundOutcome,
-} from "./connection/webrtcInboundBounds";
+} from "./connection/webrtcInboundBounds.ts";
 // The race from WebRTC to the WebSocket relay. Published because each app
 // races its own transports, outside this package, and the two parties must
 // follow one set of rules on the wire.
-export { raceWebRtcAgainstRelays } from "./connection/relayFallback";
+export { raceWebRtcAgainstRelays } from "./connection/relayFallback.ts";
 export type {
   ExchangePath,
   ParkedRelay,
@@ -305,7 +312,7 @@ export type {
   RelayFallbackOutcome,
   RelayFallbackRace,
   WebRtcPathFailure,
-} from "./connection/relayFallback";
+} from "./connection/relayFallback.ts";
 export {
   formatLogPrefix,
   getLogger,
@@ -313,38 +320,41 @@ export {
   setLogLevel,
   setDiagnosticSink,
   getDiagnosticSink,
-} from "./utils/logger";
-export type { DiagnosticSink } from "./utils/logger";
+} from "./utils/logger.ts";
+export type { DiagnosticSink } from "./utils/logger.ts";
 export {
   MAX_TIMER_MS,
   retryPromise,
   withTimeout,
   TimeoutError,
-} from "./utils/promise";
+} from "./utils/promise.ts";
 // The untrusted-JSON chokepoint. Published because a partner wire frame is
 // parsed outside this package too -- the CLI's WebRTC broker signaling client
 // reads JSON text off a socket the signaling server and the remote peer both
 // feed -- and that parse must be the same structurally-bounded one, not a second
 // implementation of it (CONTRIBUTING.md, Untrusted-JSON parsing).
-export { parseBoundedJson, JsonStructureBoundError } from "./utils/boundedJson";
-export { readBoundedJsonBody } from "./utils/boundedJsonBody";
-export type { BoundedJsonBodyResult } from "./utils/boundedJsonBody";
+export {
+  parseBoundedJson,
+  JsonStructureBoundError,
+} from "./utils/boundedJson.ts";
+export { readBoundedJsonBody } from "./utils/boundedJsonBody.ts";
+export type { BoundedJsonBodyResult } from "./utils/boundedJsonBody.ts";
 // The split-directory distinctness comparison. Published because the console
 // decides, ahead of a mint, whether the two rendezvous locators it would put on an
 // invitation endpoint are distinct -- and that verdict has to be the one core's own
 // endpoint and connection refines will reach, so the operator meets the name to set
 // rather than core's refusal at mint. Comparison only: never the path used on disk
 // (see the module header).
-export { pathsResolveToSameDir } from "./utils/pathCompare";
+export { pathsResolveToSameDir } from "./utils/pathCompare.ts";
 // @internal: the CLI config writer (saveConfig) delegates to this snakeize
 // direction so the read and write paths share one recurse-and-skip traversal;
 // not a stable public API (see the declaration's JSDoc).
-export { snakeizeKeys } from "./utils/camelizeKeys";
+export { snakeizeKeys } from "./utils/camelizeKeys.ts";
 // The scalar half of that direction, for a call site that names ONE key to
 // an operator: a schema error locates its field on the camelized shape, and
 // the operator is reading the snake_case document (see the declaration's
 // JSDoc).
-export { snakeizeKey } from "./utils/camelizeKeys";
+export { snakeizeKey } from "./utils/camelizeKeys.ts";
 // The camelize/snakeize depth and node-count bounds. The invitation decode path
 // normalizes transform.params through this bounded camelizeKeys chokepoint
 // (the camelize pre-pass in config/invitation.ts), so a pathologically deep
@@ -357,19 +367,19 @@ export {
   MAX_NESTING_DEPTH,
   NestingDepthExceededError,
   NodeCountExceededError,
-} from "./utils/camelizeKeys";
-export { canonicalString, CanonicalEncodingError } from "./utils/canonical";
+} from "./utils/camelizeKeys.ts";
+export { canonicalString, CanonicalEncodingError } from "./utils/canonical.ts";
 // The package's one reading of a well-formed UTF-16 string, shared so an editor
 // naming the fault before a parse, the terms schema, and the encoder that would
 // throw all refuse the same strings.
-export { loneSurrogateIndex } from "./utils/wellFormedString";
+export { loneSurrogateIndex } from "./utils/wellFormedString.ts";
 // The package's one counting unit for a string length bound, shared so a schema
 // the web app declares bounds a name the way the wire and the record do.
-export { maxCodeUnits } from "./utils/maxCodeUnits";
-export { MS_PER_DAY } from "./utils/msPerDay";
+export { maxCodeUnits } from "./utils/maxCodeUnits.ts";
+export { MS_PER_DAY } from "./utils/msPerDay.ts";
 // The one count formatter, so the CLI, the web app and this package group
 // digits identically and in ASCII.
-export { formatCount } from "./utils/formatCount";
+export { formatCount } from "./utils/formatCount.ts";
 export {
   sanitizeForDisplay,
   displayText,
@@ -382,8 +392,8 @@ export {
   DEFAULT_MAX_DISPLAY_LENGTH,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "./utils/sanitizeForDisplay";
-export type { Displayable } from "./utils/sanitizeForDisplay";
+} from "./utils/sanitizeForDisplay.ts";
+export type { Displayable } from "./utils/sanitizeForDisplay.ts";
 export {
   sanitizeErrorForDisplay,
   sanitizeErrorForDisplayWithStep,
@@ -400,7 +410,7 @@ export {
   createPrivateKeyStreamRedactor,
   holdsPrivateKeyMaterial,
   MAX_ERROR_CAUSE_DEPTH,
-} from "./utils/sanitizeErrorForDisplay";
+} from "./utils/sanitizeErrorForDisplay.ts";
 // The operator-origin mark and the partition it carries to the error
 // renderer: a fragment the operator supplied reaches them as they typed it,
 // while every span nobody marked keeps the escape.
@@ -408,8 +418,8 @@ export {
   operatorSuppliedText,
   messageWithOperatorText,
   keepOperatorSuppliedText,
-} from "./utils/operatorSuppliedText";
-export type { MessageWithOperatorText } from "./utils/operatorSuppliedText";
+} from "./utils/operatorSuppliedText.ts";
+export type { MessageWithOperatorText } from "./utils/operatorSuppliedText.ts";
 // The partner-origin brand and its ONE elimination. A consumer outside core
 // brands at its own decode chokepoint -- the read that takes bytes off a stream
 // somebody else fills -- and has no other way to put those bytes in a message.
@@ -417,8 +427,8 @@ export {
   partnerOriginText,
   errorWithPartnerCauseLinks,
   PARTNER_LABELLED_VALUE_BUDGET,
-} from "./utils/partnerOriginText";
-export type { PartnerOriginText } from "./utils/partnerOriginText";
+} from "./utils/partnerOriginText.ts";
+export type { PartnerOriginText } from "./utils/partnerOriginText.ts";
 // The delimiting grammar for a linkage-terms value named in an operator-facing
 // diagnostic. Exported because the CLI's reconcile refusal names the same
 // class of partner-chosen value in the same clause structure, and a second
@@ -429,22 +439,22 @@ export {
   quoteTermsValueList,
   bareTermsValue,
   compatibilityMessage,
-} from "./config/compatibilityMessage";
-export type { CompatibilityMessageFragment } from "./config/compatibilityMessage";
+} from "./config/compatibilityMessage.ts";
+export type { CompatibilityMessageFragment } from "./config/compatibilityMessage.ts";
 export {
   describeDecodeError,
   rawDecodeErrorDescription,
-} from "./utils/describeDecodeError";
+} from "./utils/describeDecodeError.ts";
 
 export {
   safeParseStandardization,
   safeParseStandardizationTheReaderWrote,
   StandardizationSchema,
-} from "./config/standardizationSchema";
+} from "./config/standardizationSchema.ts";
 export type {
   Standardization,
   StandardizationStep,
-} from "./config/standardizationSchema";
+} from "./config/standardizationSchema.ts";
 export {
   ALLOWED_RELAY_FORM,
   AllowedRelaySchema,
@@ -492,36 +502,36 @@ export {
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlSchema,
   withRetainModeImplications,
-} from "./config/connection";
-export { TURN_PROVIDERS } from "./config/turnProviders";
+} from "./config/connection.ts";
+export { TURN_PROVIDERS } from "./config/turnProviders.ts";
 export {
   PEER_ID_RANDOM_HEX_LENGTH,
   expandPeerIdTemplate,
   ownPeerIdPredicate,
   parsePeerIdTemplate,
-} from "./config/peerIdTemplate";
+} from "./config/peerIdTemplate.ts";
 export type {
   PeerIdField,
   PeerIdFieldSource,
   PeerIdParse,
   PeerIdPart,
-} from "./config/peerIdTemplate";
-export { newerFormatMemberMessage } from "./config/formatVersion";
+} from "./config/peerIdTemplate.ts";
+export { newerFormatMemberMessage } from "./config/formatVersion.ts";
 export type {
   FormatFeature,
   FormatInfoBlock,
   FormatVersionPolicy,
-} from "./config/formatVersion";
+} from "./config/formatVersion.ts";
 export {
   FormatMigrationError,
   declaresLaterFormatVersion,
   formatVersionFollows,
   migrateOnRead,
-} from "./config/formatMigration";
+} from "./config/formatMigration.ts";
 export type {
   FormatMigrationStep,
   FormatMigrations,
-} from "./config/formatMigration";
+} from "./config/formatMigration.ts";
 export {
   KEY_FILE_FIELD_SCHEMAS,
   KEY_FILE_MIGRATIONS,
@@ -532,8 +542,8 @@ export {
   keyFileUnreadFieldNames,
   rotatedKeyExpires,
   serializeKeyFile,
-} from "./config/keyFile";
-export type { KeyFile } from "./config/keyFile";
+} from "./config/keyFile.ts";
+export type { KeyFile } from "./config/keyFile.ts";
 export type {
   Authentication,
   ConnectionConfig,
@@ -550,9 +560,9 @@ export type {
   TurnEntry,
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "./config/connection";
+} from "./config/connection.ts";
 // Named for the same reason: ServerProvision's mode field is typed by it.
-export type { ServerProvisionMode } from "./config/connection";
+export type { ServerProvisionMode } from "./config/connection.ts";
 export {
   CONTACT_AND_LOCATION_FIELD_TYPES,
   DEFAULT_LINKAGE_RULE_SET,
@@ -565,47 +575,47 @@ export {
   linkageTermsFromRuleSet,
   precisionFloorLabel,
   precisionFloorSelectionStatement,
-} from "./defaults/builtInLinkageTerms";
+} from "./defaults/builtInLinkageTerms.ts";
 export type {
   BuiltInLinkageRuleSet,
   LinkageRuleBand,
   PrecisionBand,
   PrecisionFloor,
   PrecisionFloorSelection,
-} from "./defaults/builtInLinkageTerms";
-export { linkageKeyIsLessCertain } from "./consent/lessCertainKey";
+} from "./defaults/builtInLinkageTerms.ts";
+export { linkageKeyIsLessCertain } from "./consent/lessCertainKey.ts";
 export {
   linkageKeyOneFieldMark,
   oneFieldTermsMark,
-} from "./consent/oneFieldKey";
-export type { OneFieldKeyMark } from "./consent/oneFieldKey";
+} from "./consent/oneFieldKey.ts";
+export type { OneFieldKeyMark } from "./consent/oneFieldKey.ts";
 export {
   admitsMissingFieldConditionType,
   keyConditionRefusal,
-} from "./linkageKeyCondition";
-export type { KeyConditionRule } from "./linkageKeyCondition";
-export { getDefaultStandardization } from "./defaults/builtInStandardization";
-export { lastNameColumn } from "./personColumns";
+} from "./linkageKeyCondition.ts";
+export type { KeyConditionRule } from "./linkageKeyCondition.ts";
+export { getDefaultStandardization } from "./defaults/builtInStandardization.ts";
+export { lastNameColumn } from "./personColumns.ts";
 export {
   ExchangeSpecSchema,
   StoredRecordExchangeSpecSchema,
   atLowestExchangeFileVersion,
   parseExchangeSpec,
   safeParseExchangeSpec,
-} from "./config/exchangeSpec";
-export type { ExchangeSpec } from "./config/exchangeSpec";
+} from "./config/exchangeSpec.ts";
+export type { ExchangeSpec } from "./config/exchangeSpec.ts";
 export {
   MATCHING_KEY_CONFIG_REFUSALS,
   matchingKeyUnavailableReason,
-} from "./config/matchingKeyAvailability";
-export type { MatchingKeyUnavailableReason } from "./config/matchingKeyAvailability";
+} from "./config/matchingKeyAvailability.ts";
+export type { MatchingKeyUnavailableReason } from "./config/matchingKeyAvailability.ts";
 export {
   assertBothSidedDeduplicateImplemented,
   assertDeduplicateImplemented,
   countOnlyShapeViolation,
   runsSinglePassLink,
   swapPairTransformsDiffer,
-} from "./linkageTermsPolicy";
+} from "./linkageTermsPolicy.ts";
 export {
   LinkageStrategySchema,
   LinkageTermsSchema,
@@ -624,11 +634,11 @@ export {
   referencedLinkageFieldNames,
   safeParseLinkageTerms,
   safeParseLinkageTermsTheReaderWrote,
-} from "./config/linkageTermsSchema";
+} from "./config/linkageTermsSchema.ts";
 export {
   payloadReceiveFilledNotice,
   payloadReceiveFillsOnFirstRun,
-} from "./config/recurringTerms";
+} from "./config/recurringTerms.ts";
 export {
   AT_LEAST_TWO_CHARACTERS_LABEL,
   MAX_DISPLAYED_PARAMS,
@@ -638,40 +648,40 @@ export {
   PRIVATE_KEY_PARAM_NAME_MESSAGE,
   TRANSFORM_PARAM_COUNT_MESSAGE,
   isAtLeastTwoCharactersFilter,
-} from "./config/transformParamDisplay";
+} from "./config/transformParamDisplay.ts";
 export {
   changedPartnerBoundTerms,
   compareTerms,
   partnerBoundTerms,
   payloadWithoutColumnDescriptions,
   termsDeltaIsEmpty,
-} from "./linkageTermsNegotiation";
-export { deriveAcceptedLinkageTerms } from "./config/acceptedLinkageTerms";
+} from "./linkageTermsNegotiation.ts";
+export { deriveAcceptedLinkageTerms } from "./config/acceptedLinkageTerms.ts";
 export type {
   PartnerBoundTerms,
   PayloadColumnsChange,
   TermsDelta,
   PartnerDeduplicateChange,
-} from "./linkageTermsNegotiation";
+} from "./linkageTermsNegotiation.ts";
 export {
   TermsChangeRefusedError,
   breaksRoleTieOnIdentity,
   releasableTermsRotation,
   termsDifferenceLocalKeys,
   termsDifferenceRefusedBy,
-} from "./protocolSetup";
+} from "./protocolSetup.ts";
 export type {
   ReleasableTermsRotation,
   TermsChange,
   TermsDifferenceRefusedBy,
   TermsRotation,
-} from "./protocolSetup";
-export type { NextSecretInputs } from "./nextSecret";
-export { termsDeltaSections } from "./termsDeltaDisplay";
+} from "./protocolSetup.ts";
+export type { NextSecretInputs } from "./nextSecret.ts";
+export { termsDeltaSections } from "./termsDeltaDisplay.ts";
 export type {
   CountOnlyShapeViolation,
   ResolvedMatching,
-} from "./linkageTermsPolicy";
+} from "./linkageTermsPolicy.ts";
 export type {
   LinkageField,
   LinkageKey,
@@ -682,7 +692,7 @@ export type {
   Output,
   Payload,
   TransformStep,
-} from "./config/linkageTermsSchema";
+} from "./config/linkageTermsSchema.ts";
 export {
   INVITATION_ACCEPT_ROUTE_PATH,
   INVITATION_LIFETIME_SECONDS,
@@ -705,18 +715,18 @@ export {
   readInvitationText,
   stripInvitationWhitespace,
   WebRTCEndpointSchema,
-} from "./config/invitation";
+} from "./config/invitation.ts";
 export {
   DEMO_SITE_ORIGIN,
   REDIRECTED_DEMO_SITE_ORIGIN,
   isDemoSiteLinkOrigin,
-} from "./config/demoSiteLink";
+} from "./config/demoSiteLink.ts";
 export {
   MAX_SFTP_RELAY_URL_LENGTH,
   SftpRelayUrlError,
   sftpRelayUrlRefusal,
-} from "./config/sftpRelayUrl";
-export type { SftpRelayUrlProblem } from "./config/sftpRelayUrl";
+} from "./config/sftpRelayUrl.ts";
+export type { SftpRelayUrlProblem } from "./config/sftpRelayUrl.ts";
 export {
   MAX_ENCODED_TERMS_UPDATE_LENGTH,
   TERMS_UPDATE_NEWER_REMEDY,
@@ -724,12 +734,12 @@ export {
   decodeTermsUpdate,
   encodeTermsUpdate,
   termsUpdateFor,
-} from "./config/termsUpdate";
-export type { TermsUpdate, TermsUpdateCheck } from "./config/termsUpdate";
+} from "./config/termsUpdate.ts";
+export type { TermsUpdate, TermsUpdateCheck } from "./config/termsUpdate.ts";
 export {
   PLACEHOLDER_IDENTITY,
   unnamedPartyIdentity,
-} from "./config/partyIdentityLabel";
+} from "./config/partyIdentityLabel.ts";
 export type {
   ConnectionEndpoint,
   FileDropEndpoint,
@@ -738,17 +748,17 @@ export type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "./config/invitation";
+} from "./config/invitation.ts";
 export {
   PLACEHOLDER_SFTP_HOST,
   PLACEHOLDER_SSH_USERNAME,
   endpointFromConnection,
-} from "./config/endpointProducer";
+} from "./config/endpointProducer.ts";
 export {
   MAX_FOLDER_NAME_LENGTH,
   isBareFolderName,
   lastPathSegment,
-} from "./config/folderName";
+} from "./config/folderName.ts";
 export {
   SftpPortSchema,
   formatSftpUrl,
@@ -757,12 +767,12 @@ export {
   parseSftpServerAddress,
   parseSftpUrl,
   sftpUrlDirectoryFault,
-} from "./config/sftpUrl";
-export type { SftpUrlFields } from "./config/sftpUrl";
+} from "./config/sftpUrl.ts";
+export type { SftpUrlFields } from "./config/sftpUrl.ts";
 export {
   decodeUrlComponent,
   redactUrlCredentials,
-} from "./utils/urlComponents";
+} from "./utils/urlComponents.ts";
 export {
   callProvisionEndpoint,
   hostForAuthority,
@@ -772,31 +782,31 @@ export {
   requestProvisionedServerAddress,
   serverProvisionOf,
   withProvisionedServerAddress,
-} from "./config/serverProvision";
-export type { ProvisionedServerAddress } from "./config/serverProvision";
+} from "./config/serverProvision.ts";
+export type { ProvisionedServerAddress } from "./config/serverProvision.ts";
 export {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
   POLL_INTERVAL_LINES,
-} from "./config/connectionGuidance";
-export { commentBlock, commentKey } from "./config/yamlComments";
+} from "./config/connectionGuidance.ts";
+export { commentBlock, commentKey } from "./config/yamlComments.ts";
 export {
   annotateUnsetPayloadReceive,
   removeUnsetPayloadReceiveNote,
   serializeExchangeDocument,
-} from "./config/exchangeDocument";
+} from "./config/exchangeDocument.ts";
 export {
   assembleExchangeSpec,
   connectionFromLocator,
   mintExchangeFile,
   mintExchangeSpec,
-} from "./config/exchangeFile";
+} from "./config/exchangeFile.ts";
 export type {
   ExchangeFileConnection,
   ExchangeFileInput,
   ExchangeLocator,
   WebRTCExchangeLocator,
-} from "./config/exchangeFile";
+} from "./config/exchangeFile.ts";
 export {
   MetadataSchema,
   OwnColumnSelectionSchema,
@@ -816,34 +826,34 @@ export {
   safeParseMetadataTheReaderWrote,
   SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
   undeclaredColumnNames,
-} from "./config/metadata";
+} from "./config/metadata.ts";
 export type {
   ColumnMetadata,
   InferMetadataOptions,
   Metadata,
   MetadataInferenceMode,
   OwnColumnSelection,
-} from "./config/metadata";
+} from "./config/metadata.ts";
 export {
   FINGERPRINT_REGEX,
   partnerPinIsPresent,
   safeParsePartnerFingerprint,
   safeParsePartnerPredecessor,
   safeParseSigningConfig,
-} from "./config/signing";
-export type { PartnerPredecessor, SigningConfig } from "./config/signing";
+} from "./config/signing.ts";
+export type { PartnerPredecessor, SigningConfig } from "./config/signing.ts";
 export {
   DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
   DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
   DEFAULT_VAULT_KV_MOUNT,
   safeParseKeyStoreConfig,
-} from "./config/keyStore";
+} from "./config/keyStore.ts";
 export type {
   KeyStoreConfig,
   VaultKeyStoreConfig,
   VaultKubernetesAuth,
-} from "./config/keyStore";
-export { bytesEqual } from "./utils/crypto";
+} from "./config/keyStore.ts";
+export { bytesEqual } from "./utils/crypto.ts";
 export {
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
   MlDsa87SigningUnavailableError,
@@ -870,7 +880,7 @@ export {
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyPartnerSuccession,
-} from "./records/signingIdentity";
+} from "./records/signingIdentity.ts";
 export type {
   CertificateBody,
   DualSigningCertificate,
@@ -885,9 +895,9 @@ export type {
   SigningIdentityV2,
   SigningKeyHandle,
   SuccessionStatement,
-} from "./records/signingIdentity";
-export { RUNTIME_ML_DSA_87_SUPPORT } from "./records/mlDsa87";
-export type { MlDsa87Support } from "./records/mlDsa87";
+} from "./records/signingIdentity.ts";
+export { RUNTIME_ML_DSA_87_SUPPORT } from "./records/mlDsa87.ts";
+export type { MlDsa87Support } from "./records/mlDsa87.ts";
 export {
   derivedFieldSteps,
   FAN_OUT_FUNCTION_NAMES,
@@ -898,7 +908,7 @@ export {
   StandardizedField,
   runPipeline,
   termsDeclareCandidateSet,
-} from "./standardization";
+} from "./standardization.ts";
 export {
   assertFanOutImplemented,
   assertStandardizationMatchesTerms,
@@ -909,23 +919,23 @@ export {
   stepCanEmptyRealizedValue,
   summarizeLinkageShortfall,
   transformRefusalIn,
-} from "./linkageSatisfiability";
+} from "./linkageSatisfiability.ts";
 export {
   checkValueConstraints,
   summarizeDatasetConstraintViolations,
-} from "./valueConstraints";
+} from "./valueConstraints.ts";
 export type {
   FieldValue,
   PersonColumn,
   StandardizationFunctionDescriptor,
-} from "./standardization";
+} from "./standardization.ts";
 export type {
   GradedLinkageKey,
   LinkageKeyFitness,
   LinkageTermsStanding,
   LinkageTermsVerdict,
   TransformRefusal,
-} from "./linkageSatisfiability";
+} from "./linkageSatisfiability.ts";
 
 // The one display model both acceptance surfaces render the inviter's proposed
 // terms from -- the web consent screen and the CLI accept prompt -- so the
@@ -937,13 +947,13 @@ export {
   matchedFieldsWithColumns,
   summarizeInvitation,
   withholdsPartnerAssociationTable,
-} from "./consent/invitationSummary.js";
+} from "./consent/invitationSummary.ts";
 export type {
   InvitationConditionLine,
   InvitationKeySummary,
   MatchedFieldColumns,
   InvitationSummary,
-} from "./consent/invitationSummary.js";
+} from "./consent/invitationSummary.ts";
 // The classification and caveat copy that go with that display model: whether a
 // fact the acceptance surfaces state is enforced by the exchange or rests on the
 // partner's word, and the fixed sentences both surfaces render for it.
@@ -966,22 +976,22 @@ export {
   PROPOSED_NOT_APPLIED_NOTES,
   UNRECOGNIZED_TRANSFORM_NOTE,
   describeDeduplicatePair,
-} from "./consent/consentFacts.js";
-export type { ConsentFactId } from "./consent/consentFacts.js";
+} from "./consent/consentFacts.ts";
+export type { ConsentFactId } from "./consent/consentFacts.ts";
 // The count every acceptance surface paints a partner-declared name list under,
 // and the sentence a bounded list closes on: one cut and one wording across the
 // CLI accept prompt and the two web surfaces.
 export {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "./consent/declaredNameBound.js";
+} from "./consent/declaredNameBound.ts";
 export {
   CSV_LINE_BYTE_CEILING,
   loadCSVFile,
   streamCSVRows,
   readRowColumn,
   CsvLineByteCeilingError,
-} from "./file";
+} from "./file.ts";
 // The one accepted-value rule behind every CSV field delimiter Alcove reads or
 // writes with: the default, the reserved detect choice, the spelling resolver,
 // the choice predicate, the write-side resolution, the refusal the CLI flag and
@@ -995,20 +1005,20 @@ export {
   normalizeCsvDelimiter,
   resultCsvDelimiter,
   singleColumnDelimiterClause,
-} from "./csvDelimiter.js";
-export type { CSVRow } from "./file";
+} from "./csvDelimiter.ts";
+export type { CSVRow } from "./file.ts";
 // The text-direction controls no name may hold. Shared so the ingestion
 // boundary, the terms schema's name shape, and the surfaces mirroring the
 // identity rule agree on what a name and a recorded free-text value may contain.
-export { BIDI_CONTROL_PATTERN } from "./utils/nameControls.js";
-export { inferDateInputFormatFromSource } from "./inferDateInputFormat";
+export { BIDI_CONTROL_PATTERN } from "./utils/nameControls.ts";
+export { inferDateInputFormatFromSource } from "./inferDateInputFormat.ts";
 
 export {
   inferDateFormat,
   createDateFormatInferrer,
   columnValues,
-} from "./utils/date.js";
-export type { DateFormatInferrer } from "./utils/date.js";
+} from "./utils/date.ts";
+export type { DateFormatInferrer } from "./utils/date.ts";
 export {
   CONFIRMING_PROTOCOL_STAGE_ID,
   assertTermsRunnable,
@@ -1019,7 +1029,7 @@ export {
   resolveLinkageCardinality,
   runExchange,
   undeclaredColumnsForOwnResult,
-} from "./exchange";
+} from "./exchange.ts";
 export type {
   ExchangeBootstrapResult,
   ExchangeDataSpec,
@@ -1027,7 +1037,7 @@ export type {
   ExchangeStageDefinition,
   PayloadReceiveFillAnswer,
   PreparedExchange,
-} from "./exchange";
+} from "./exchange.ts";
 export {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
@@ -1037,7 +1047,7 @@ export {
   divergentPartnerCertificateMessage,
   partnerCertificateMoveUnrecordedMessage,
   replacedPartnerCertificateMessage,
-} from "./exchange/signingChecks";
+} from "./exchange/signingChecks.ts";
 export type {
   DivergentPartnerCertificate,
   PartnerCertificateMove,
@@ -1046,37 +1056,37 @@ export type {
   PartnerCertificatePinRecorder,
   PartnerCertificateRefusalKind,
   PinnedCertificateSelfSignature,
-} from "./exchange/signingChecks";
-export { assertFirstRoundWithinSetMaximum } from "./exchange/firstRoundCapacity";
-export { sendLocalFaultAbort } from "./partnerAbortFrame";
-export type { SinglePassPartnerSize } from "./exchange";
+} from "./exchange/signingChecks.ts";
+export { assertFirstRoundWithinSetMaximum } from "./exchange/firstRoundCapacity.ts";
+export { sendLocalFaultAbort } from "./partnerAbortFrame.ts";
+export type { SinglePassPartnerSize } from "./exchange.ts";
 export {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "./exchange/failureRecords";
+} from "./exchange/failureRecords.ts";
 export {
   describeResolvedMatching,
   describeResolvedRunShape,
   projectPairTable,
-} from "./pairTableProjection";
-export { describeEntityClusters } from "./entityClusterReport";
+} from "./pairTableProjection.ts";
+export { describeEntityClusters } from "./entityClusterReport.ts";
 export type {
   EntityClusterShape,
   EntityClusterSummary,
-} from "./psi/entityClosure";
+} from "./psi/entityClosure.ts";
 export {
   AGREED_TERMS_VERSION,
   MAX_AGREED_TERMS_FILE_BYTES,
   parseAgreedTerms,
   serializeAgreedTerms,
-} from "./records/agreedTerms";
-export type { AgreedTerms } from "./records/agreedTerms";
-export { verificationTerms } from "./records/verificationTerms";
+} from "./records/agreedTerms.ts";
+export type { AgreedTerms } from "./records/agreedTerms.ts";
+export { verificationTerms } from "./records/verificationTerms.ts";
 export type {
   AgreedTermsFileDifference,
   VerificationTerms,
   VerificationTermsSources,
-} from "./records/verificationTerms";
+} from "./records/verificationTerms.ts";
 export {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,
@@ -1087,20 +1097,20 @@ export {
   parseVerificationKeys,
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "./records/exchangeRecord";
-export { recordFileStamp } from "./records/recordFileStamp";
+} from "./records/exchangeRecord.ts";
+export { recordFileStamp } from "./records/recordFileStamp.ts";
 export type {
   BuiltExchangeRecord,
   CommitmentName,
   ExchangeRecord,
   ExchangeRecordOutcome,
   VerificationKeys,
-} from "./records/exchangeRecord";
+} from "./records/exchangeRecord.ts";
 export {
   UNNAMED_PARTY_LABEL,
   displayPartyIdentity,
   redactAndDisplayPartyIdentity,
-} from "./records/partyIdentityDisplay";
+} from "./records/partyIdentityDisplay.ts";
 export {
   ReceiptVerificationError,
   SIGNED_RECEIPT_MIGRATIONS,
@@ -1109,13 +1119,13 @@ export {
   parseDualSignedRecord,
   readDualSignedRecord,
   serializeDualSignedRecord,
-} from "./records/signedReceipt";
+} from "./records/signedReceipt.ts";
 export type {
   DualSignedRecord,
   ReadDualSignedRecord,
   SignedReceiptParty,
   SignedReceiptVersion,
-} from "./records/signedReceipt";
+} from "./records/signedReceipt.ts";
 export {
   deriveOurIdColumn,
   reconstructCommittedData,
@@ -1126,21 +1136,21 @@ export {
   resuppliedFilesAreFromAnotherRun,
   toRetainedResult,
   verifyExchangeRecord,
-} from "./records/recordVerification";
+} from "./records/recordVerification.ts";
 export type {
   CommitmentStatus,
   RecordVerificationReport,
   ResultSizeStatus,
   TermsHashStatus,
-} from "./records/recordVerification";
+} from "./records/recordVerification.ts";
 export {
   anchorsPhrase,
   decideSignedReceiptVerdict,
   partnerTermsForVerification,
   signedRecordExpectations,
   verifyDualSignedRecord,
-} from "./records/signedReceiptVerification";
-export { OWN_IDENTITY_UNMATCHED_SENTENCE } from "./receiptVerdictText";
+} from "./records/signedReceiptVerification.ts";
+export { OWN_IDENTITY_UNMATCHED_SENTENCE } from "./receiptVerdictText.ts";
 export type {
   AnchoredCertificateStatus,
   AssertedIdentityStatus,
@@ -1160,7 +1170,7 @@ export type {
   SignedReceiptVerdictRunBinding,
   SignedRecordExpectationSources,
   UnanchoredCertificateClause,
-} from "./records/signedReceiptVerification";
+} from "./records/signedReceiptVerification.ts";
 export {
   assertDisclosedNamesCarriable,
   assertPayloadSendDisclosed,
@@ -1168,17 +1178,17 @@ export {
   buildOutputTableRows,
   MATCHED_KEY_COLUMN,
   termsAsTheRunStatedThem,
-} from "./payloadExchange";
-export { termsStatingDeclaredPayloadSend } from "./config/metadata";
-export type { OutputTableRows } from "./payloadExchange";
+} from "./payloadExchange.ts";
+export { termsStatingDeclaredPayloadSend } from "./config/metadata.ts";
+export type { OutputTableRows } from "./payloadExchange.ts";
 export {
   authenticateConnection,
   assertSharedSecretReadyForHandshake,
   NEW_INVITATION_REMEDY,
   deriveAbortToken,
   offerablePrevious,
-} from "./auth";
-export type { AuthResult, HandshakeSecretKind, RotationState } from "./auth";
+} from "./auth.ts";
+export type { AuthResult, HandshakeSecretKind, RotationState } from "./auth.ts";
 // The versions a build offers in its key-exchange hello (with suite 4 where
 // the runtime has ML-KEM-1024, by detection), the most bytes a
 // key-exchange message holds, the message of a silent peer's handshake
@@ -1190,15 +1200,15 @@ export {
   detectSupportedVersions,
   isImplementedKexSuite,
   supportedVersions,
-} from "./kex";
-export { KEX_MESSAGE_MAX_BYTES } from "./connection/frameSize";
-export type { ImplementedKexSuite } from "./kex";
-export { noCommonVersionMessage } from "./versionHello";
+} from "./kex.ts";
+export { KEX_MESSAGE_MAX_BYTES } from "./connection/frameSize.ts";
+export type { ImplementedKexSuite } from "./kex.ts";
+export { noCommonVersionMessage } from "./versionHello.ts";
 export type {
   NegotiatedVersions,
   SupportedVersions,
   VersionLayer,
-} from "./versionHello";
+} from "./versionHello.ts";
 // The rotation history and the failures its proofs report, for an application
 // that keeps a previous secret and a history.
 export {
@@ -1206,31 +1216,31 @@ export {
   isHistoryVerifierOf,
   pruneRotationHistory,
   ROTATION_HISTORY_MAX_ENTRIES,
-} from "./rotationHistory";
-export type { RotationHistoryEntry } from "./rotationHistory";
-export { LocalCopyBehindError, PartnerCopyBehindError } from "./errors";
+} from "./rotationHistory.ts";
+export type { RotationHistoryEntry } from "./rotationHistory.ts";
+export { LocalCopyBehindError, PartnerCopyBehindError } from "./errors.ts";
 export {
   authorityMovingSignalingField,
   bareSignalingAuthority,
   deriveRendezvousPeerId,
   handshakeRoleForRendezvousRole,
   isBareSignalingHost,
-} from "./rendezvous";
-export type { RendezvousRole, SignalingLocationField } from "./rendezvous";
+} from "./rendezvous.ts";
+export type { RendezvousRole, SignalingLocationField } from "./rendezvous.ts";
 export {
   MAX_SIGNALING_SERVER_URL_LENGTH,
   SIGNALING_DISCOVERY_PATH,
   publishedSignalingServerURL,
   signalingDiscoveryDocumentSource,
   signalingServerFromDiscoveryDocument,
-} from "./signalingDiscovery";
+} from "./signalingDiscovery.ts";
 export {
   WEB_APP_ADDRESS_REFUSED,
   isWebAppAddress,
   resolveWebAppSignalingServer,
   webAppOrigin,
-} from "./webAppSignaling";
-export type { ResolveWebAppSignalingServerOptions } from "./webAppSignaling";
+} from "./webAppSignaling.ts";
+export type { ResolveWebAppSignalingServerOptions } from "./webAppSignaling.ts";
 export {
   allowedRelaysLeaveOutInvitationRelay,
   deriveRelayExchangeId,
@@ -1240,14 +1250,14 @@ export {
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
-} from "./relayCredential";
+} from "./relayCredential.ts";
 export type {
   RelayCredential,
   RunRelayConnection,
   RunRelaySelection,
   RunTurnServer,
   RunWebSocketRelay,
-} from "./relayCredential";
+} from "./relayCredential.ts";
 export {
   CLOUDFLARE_TURN_HOST,
   isKeptProviderTurnUrl,
@@ -1259,14 +1269,14 @@ export {
   TURN_PROVIDER_REQUEST_TIMEOUT_MS,
   turnProviderMintFailureCause,
   turnProviderMintRequest,
-} from "./turnProvider";
-export { TURN_PROVIDER_NAMES } from "./config/turnProviders";
+} from "./turnProvider.ts";
+export { TURN_PROVIDER_NAMES } from "./config/turnProviders.ts";
 export type {
   MintedTurnServer,
   TurnProviderMintOutcome,
   TurnProviderMintRequest,
   TurnProviderTransport,
-} from "./turnProvider";
+} from "./turnProvider.ts";
 export {
   INVITATION_RELAY_ENROLLMENT_WAIT_MS,
   invitationRelayEnrolledNotice,
@@ -1289,7 +1299,7 @@ export {
   WEBSOCKET_RELAY_CHECK_OUTCOMES,
   WEBSOCKET_RELAY_LINE_BELOW,
   webSocketRelayCheckId,
-} from "./relayCheck";
+} from "./relayCheck.ts";
 export type {
   RelayCheckContact,
   RelayCheckFields,
@@ -1301,7 +1311,7 @@ export type {
   RelayHostStatementEntry,
   RelayTransport,
   WebSocketRelayCheckOutcome,
-} from "./relayCheck";
+} from "./relayCheck.ts";
 export {
   INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
@@ -1315,11 +1325,11 @@ export {
   WEBSOCKET_RELAY_NOT_REACHED_MEANING,
   webSocketRelayRefusalWords,
   webSocketRelayUnexpectedMessageWords,
-} from "./relayCheckWords";
+} from "./relayCheckWords.ts";
 export type {
   RelayCheckWords,
   WebSocketRelayRefusalContext,
-} from "./relayCheckWords";
+} from "./relayCheckWords.ts";
 export {
   partnerCommandLead,
   partnerCommandsInline,
@@ -1327,8 +1337,8 @@ export {
   partnerFingerprintCommands,
   partnerTermsApplyCommands,
   partnerTermsUpdateCommands,
-} from "./partnerCommands";
-export type { PartnerCommand, PartnerCommandStep } from "./partnerCommands";
+} from "./partnerCommands.ts";
+export type { PartnerCommand, PartnerCommandStep } from "./partnerCommands.ts";
 export {
   enrollRelayKey,
   enrollRelayKeyWithinWait,
@@ -1342,7 +1352,7 @@ export {
   REMOVED_EXCHANGE_ID_TEXT,
   REMOVED_RELAY_KEY_TEXT,
   sendRelayRegistration,
-} from "./relayRegistrarClient";
+} from "./relayRegistrarClient.ts";
 export type {
   OtherRegistrarRequest,
   RelayEnrollmentAnswer,
@@ -1351,7 +1361,7 @@ export type {
   RelayRegistrarTransport,
   RelayRegistrationEnvironment,
   RelayRegistrationOutcome,
-} from "./relayRegistrarClient";
+} from "./relayRegistrarClient.ts";
 export {
   buildWebSocketRelayProof,
   checkWebSocketRelayProof,
@@ -1359,13 +1369,13 @@ export {
   parseWebSocketRelayProof,
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   WebSocketRelayProofRefusedError,
-} from "./websocketRelayProof";
+} from "./websocketRelayProof.ts";
 export type {
   BuildWebSocketRelayProofOptions,
   CheckWebSocketRelayProofOptions,
   WebSocketRelayProof,
   WebSocketRelayProofRefusal,
-} from "./websocketRelayProof";
+} from "./websocketRelayProof.ts";
 // The shared chokepoint for parsing config/credential documents that may hold
 // secrets, so a parse error never leaks source bytes. Consumed by the CLI (file
 // reads, via its thin re-export) and the web app (an imported linkage-terms
@@ -1377,5 +1387,8 @@ export {
   parseSensitiveJson,
   SensitiveYamlParseError,
   describeYamlSyntaxPosition,
-} from "./sensitiveFile";
-export type { SensitiveFileLabel, YamlSyntaxPosition } from "./sensitiveFile";
+} from "./sensitiveFile.ts";
+export type {
+  SensitiveFileLabel,
+  YamlSyntaxPosition,
+} from "./sensitiveFile.ts";

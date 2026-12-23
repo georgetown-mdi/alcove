@@ -6,17 +6,17 @@ import { describe, expect, test } from "vitest";
 import {
   CONSENT_FACTS,
   SELF_AUTHORED_EXCHANGE_FACTS,
-} from "../../src/consent/consentFacts.js";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.js";
-import { inferMetadata } from "../../src/config/metadata.js";
+} from "../../src/consent/consentFacts.ts";
+import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { inferMetadata } from "../../src/config/metadata.ts";
 import {
   summarizeInvitation,
   withholdsAcceptorAssociationTable,
   withholdsInviterAssociationTable,
   withholdsPartnerAssociationTable,
-} from "../../src/consent/invitationSummary.js";
+} from "../../src/consent/invitationSummary.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.js";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 // The two sentences a surface picks between for what a non-receiving partner
 // learns about its own records, and the verdict the pick reads. The claim is

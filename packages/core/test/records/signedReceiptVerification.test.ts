@@ -8,48 +8,48 @@ import {
   parseDualSignedRecord,
   signReceiptBlock,
   signReceiptContent,
-} from "../../src/records/signedReceipt";
+} from "../../src/records/signedReceipt.ts";
 import {
   anchorsPhrase,
   decideSignedReceiptVerdict,
   partnerTermsForVerification,
   signedRecordExpectations,
   verifyDualSignedRecord,
-} from "../../src/records/signedReceiptVerification";
+} from "../../src/records/signedReceiptVerification.ts";
 import {
   SALT_BYTES,
   buildExchangeRecord,
   computeTermsHash,
-} from "../../src/records/exchangeRecord";
+} from "../../src/records/exchangeRecord.ts";
 import {
   computeCertificateFingerprint,
   createSigningCertificate,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
 import type {
   DualSignedRecord,
   ReceiptContent,
   SignedReceiptParty,
-} from "../../src/records/signedReceipt";
+} from "../../src/records/signedReceipt.ts";
 import type {
   CertificateAnchorStatus,
   DualSignedRecordVerificationReport,
   SignedReceiptPartyReport,
   SignedReceiptVerdict,
-} from "../../src/records/signedReceiptVerification";
+} from "../../src/records/signedReceiptVerification.ts";
 import type {
   ExchangeRecord,
   ExchangeRecordInputs,
   ExchangeRecordRandomness,
-} from "../../src/records/exchangeRecord";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+} from "../../src/records/exchangeRecord.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import type {
   P256PrivateJwk,
   SigningKeyHandle,
-} from "../../src/records/signingIdentity";
-import type { HandshakeRole } from "../../src/connection/handshakeRole";
+} from "../../src/records/signingIdentity.ts";
+import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
 
 // The verification consumer for the dual-signed record: what a party (or an
 // auditor) can establish from the stored artifact alone, and what it cannot. The

@@ -5,7 +5,7 @@ import {
   MAX_INVITATION_LIFETIME_SECONDS,
   assertInvitationLifetimeSeconds,
   invitationExpires,
-} from "../../src/config/invitation";
+} from "../../src/config/invitation.ts";
 
 const MINTED_AT = Date.parse("2026-03-01T12:00:00.000Z");
 

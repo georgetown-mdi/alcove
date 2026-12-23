@@ -3,14 +3,14 @@ import {
   MAX_ERROR_CAUSE_DEPTH,
   redactPrivateKeyMaterial,
   renderedDisplayCostKeepingLineBreaks,
-} from "./sanitizeErrorForDisplay";
+} from "./sanitizeErrorForDisplay.ts";
 import {
   clipToRenderedCost,
   clipToRenderedCostKeepingEnd,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   replaceControlCharactersForDisplay,
-} from "./sanitizeForDisplay";
+} from "./sanitizeForDisplay.ts";
 
 declare const partnerOriginBrand: unique symbol;
 

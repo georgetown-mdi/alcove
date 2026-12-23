@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { formatCount } from "../../src/utils/formatCount";
+import { formatCount } from "../../src/utils/formatCount.ts";
 
 test("formatCount groups digits in threes with ASCII commas", () => {
   expect(formatCount(0)).toBe("0");

@@ -2,44 +2,44 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import type { PSIParticipant } from "../../src/psi/participant";
+import type { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   attributableRoundMatches,
   groupDuplicatesAndRemoveUndefineds,
   linkViaPSI,
   linkViaSinglePassPSI,
   removeDuplicatesAndUndefineds,
-} from "../../src/psi/link";
+} from "../../src/psi/link.ts";
 import {
   type LinkageCardinality,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
-} from "../../src/linkageTermsPolicy";
+} from "../../src/linkageTermsPolicy.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import type { AssociationTable } from "../../src/psi/associationTable";
+} from "../../src/connection/messageConnection.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
   ConnectionError,
   ProtocolRefusalError,
-} from "../../src/errors";
-import { classifyFailure } from "../../src/failureClass";
-import { candidatePositionCount } from "../../src/psi/roundGrouping";
-import { singlePassReplyByteCap } from "../../src/psi/singlePassSizing";
-import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts";
-import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner";
-import { fanOutFreeBounds } from "../utils/singlePassBounds";
-import { recordingConnection } from "../utils/recordingConnection";
+} from "../../src/errors.ts";
+import { classifyFailure } from "../../src/failureClass.ts";
+import { candidatePositionCount } from "../../src/psi/roundGrouping.ts";
+import { singlePassReplyByteCap } from "../../src/psi/singlePassSizing.ts";
+import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts.ts";
+import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner.ts";
+import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
+import { recordingConnection } from "../utils/recordingConnection.ts";
 import {
   partFrame,
   readPartFrame,
   receiveHandPlayedRoundTable,
   sendHandPlayedOriginalIndexList,
-} from "../utils/matchedListPartFrames";
-import { RETURNED_ELEMENT_LAYOUT } from "../../src/psi/uint32ListParts";
-import { mirrorCardinality } from "../utils/candidateSetBounds";
+} from "../utils/matchedListPartFrames.ts";
+import { RETURNED_ELEMENT_LAYOUT } from "../../src/psi/uint32ListParts.ts";
+import { mirrorCardinality } from "../utils/candidateSetBounds.ts";
 import {
   makeParticipant,
   runCascade,
@@ -48,7 +48,7 @@ import {
   type CascadeRunOptions,
   type Deviation,
   type Party,
-} from "../utils/support";
+} from "../utils/support.ts";
 
 // Deduplicating matching: a "many" party keeps a value several of its records
 // hold, contributes it once to the round, and attributes a match on it to every

@@ -9,9 +9,9 @@
 // the document through its own config loader. The set holds the inputs, the
 // documents and the expected answer only; each leg drives its own code.
 
-import type { LinkageTerms } from "./linkageTermsSchema.js";
-import type { RelayLocator, RelayRegistrar } from "./connection.js";
-import type { WebRTCEndpoint } from "./invitation.js";
+import type { LinkageTerms } from "./linkageTermsSchema.ts";
+import type { RelayLocator, RelayRegistrar } from "./connection.ts";
+import type { WebRTCEndpoint } from "./invitation.ts";
 
 /**
  * @internal

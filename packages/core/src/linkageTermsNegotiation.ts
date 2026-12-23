@@ -3,22 +3,22 @@
 // terms already parsed by the schema in config/linkageTermsSchema.ts -- and it
 // is driven by the exchange rather than by a document load.
 
-import { LinkageTermsSchema } from "./config/linkageTermsSchema.js";
-import { canonicalString, CanonicalEncodingError } from "./utils/canonical.js";
-import { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay.js";
+import { LinkageTermsSchema } from "./config/linkageTermsSchema.ts";
+import { canonicalString, CanonicalEncodingError } from "./utils/canonical.ts";
+import { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay.ts";
 import {
   bareTermsValue,
   compatibilityMessage,
   quoteTermsValue,
   quoteTermsValueList,
-} from "./config/compatibilityMessage.js";
-import type { CompatibilityMessageFragment } from "./config/compatibilityMessage.js";
+} from "./config/compatibilityMessage.ts";
+import type { CompatibilityMessageFragment } from "./config/compatibilityMessage.ts";
 import type {
   LinkageField,
   LinkageTerms,
   Payload,
   PayloadColumn,
-} from "./config/linkageTermsSchema.js";
+} from "./config/linkageTermsSchema.ts";
 
 // --- Compatibility -----------------------------------------------------------
 

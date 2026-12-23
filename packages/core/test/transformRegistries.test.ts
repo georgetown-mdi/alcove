@@ -3,22 +3,22 @@ import { describe, expect, test } from "vitest";
 import {
   REGEX_STEP_PATTERN_PARAM,
   regexStepPatternParam,
-} from "../src/config/transformRegexDialect";
+} from "../src/config/transformRegexDialect.ts";
 import {
   declaredTransformParamType,
   transformParamTypeRefusals,
-} from "../src/config/transformParamTypes";
-import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema";
+} from "../src/config/transformParamTypes.ts";
+import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import {
   summarizeInvitation,
   TRANSFORM_FUNCTION_GLOSSARY,
-} from "../src/consent/invitationSummary";
-import { UnknownStandardizationFunctionError } from "../src/errors";
-import { CONSENT_VERDICT_PARAM_NAMES } from "../src/linkageSatisfiability";
+} from "../src/consent/invitationSummary.ts";
+import { UnknownStandardizationFunctionError } from "../src/errors.ts";
+import { CONSENT_VERDICT_PARAM_NAMES } from "../src/linkageSatisfiability.ts";
 import {
   runPipeline,
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
-} from "../src/standardization";
+} from "../src/standardization.ts";
 
 // A transform step's `function` is free text a counterparty authors, and every
 // table below is keyed by one. Each is built with no prototype and frozen, so

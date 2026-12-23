@@ -7,22 +7,22 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { runExchange } from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
+import { runExchange } from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
 
 import type {
   ExchangeResult,
   RunExchangeOptions,
   SinglePassPartnerSize,
-} from "../src/exchange";
-import type { CSVRow } from "../src/file";
+} from "../src/exchange.ts";
+import type { CSVRow } from "../src/file.ts";
 import type {
   LinkageKey,
   LinkageStrategy,
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema";
-import { prepared } from "./utils/support";
+} from "../src/config/linkageTermsSchema.ts";
+import { prepared } from "./utils/support.ts";
 
 const psiLibrary = await PSI();
 

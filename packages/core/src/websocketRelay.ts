@@ -17,16 +17,16 @@ export {
   WebSocketRelayCloseCode,
   webSocketRelayCloseName,
   webSocketRelayRedialsOn,
-} from "./websocketRelayCloseCodes";
-export type { WebSocketRelayCloseName } from "./websocketRelayCloseCodes";
+} from "./websocketRelayCloseCodes.ts";
+export type { WebSocketRelayCloseName } from "./websocketRelayCloseCodes.ts";
 export {
   checkWebSocketRelayProof,
   deriveWebSocketRelayProofKey,
   parseWebSocketRelayProof,
   WebSocketRelayProofRefusedError,
-} from "./websocketRelayProof";
-export type { WebSocketRelayProof } from "./websocketRelayProof";
-export { EXCHANGE_ID_PATTERN } from "./relayRegistrarProof";
-export { RENDEZVOUS_ROLES } from "./rendezvousRoles";
-export type { RendezvousRole } from "./rendezvousRoles";
-export { parseBoundedJson } from "./utils/boundedJson";
+} from "./websocketRelayProof.ts";
+export type { WebSocketRelayProof } from "./websocketRelayProof.ts";
+export { EXCHANGE_ID_PATTERN } from "./relayRegistrarProof.ts";
+export { RENDEZVOUS_ROLES } from "./rendezvousRoles.ts";
+export type { RendezvousRole } from "./rendezvousRoles.ts";
+export { parseBoundedJson } from "./utils/boundedJson.ts";

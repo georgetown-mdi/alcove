@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
 import {
   ML_DSA_87_PUBLIC_KEY_BYTES,
   ML_DSA_87_SIGNATURE_BYTES,
-} from "./mlDsa87.js";
+} from "./mlDsa87.ts";
 
 /**
  * The length cap on a base64url crypto value a record file or a partner

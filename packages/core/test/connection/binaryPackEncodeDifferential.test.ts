@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { pack } from "peerjs-js-binarypack";
 
-import { encodeBinaryPackValue } from "../../src/connection/binaryPackEncode";
+import { encodeBinaryPackValue } from "../../src/connection/binaryPackEncode.ts";
 
 import type { Packable } from "peerjs-js-binarypack";
 

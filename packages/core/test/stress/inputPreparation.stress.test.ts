@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
+import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
 
-import type { PreparationProbeResult } from "./inputPreparation.probe";
-import { stressMemory } from "./stressMemory";
+import type { PreparationProbeResult } from "./inputPreparation.probe.ts";
+import { stressMemory } from "./stressMemory.ts";
 
 // The CLI's input preparation over 2^24 records, each with its own 9-digit
 // SSN, from reading the CSV to the first-round check: admitted at the per-set

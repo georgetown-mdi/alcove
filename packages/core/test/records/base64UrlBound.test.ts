@@ -6,22 +6,22 @@ import { z } from "zod";
 import {
   parseExchangeRecord,
   parseVerificationKeys,
-} from "../../src/records/exchangeRecord";
+} from "../../src/records/exchangeRecord.ts";
 import {
   SIGNED_RECEIPT_VERSION,
   parseDualSignedRecord,
-} from "../../src/records/signedReceipt";
+} from "../../src/records/signedReceipt.ts";
 import {
   SIGNING_CERTIFICATE_VERSION,
   SigningError,
   boundedWireCertificateSchema,
   parseCertificate,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
 import type {
   ExchangeRecord,
   VerificationKeys,
-} from "../../src/records/exchangeRecord";
+} from "../../src/records/exchangeRecord.ts";
 
 // Every base64url crypto value a record file or a partner frame holds is held
 // to 256 code units at parse, refused with Zod's own length issue. Each case

@@ -4,12 +4,12 @@ import {
   NAME_SHAPE_PATTERN,
   TEXT_CONTROL_CHAR_PATTERN,
   safeParseLinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import { MetadataSchema } from "../../src/config/metadata";
+} from "../../src/config/linkageTermsSchema.ts";
+import { MetadataSchema } from "../../src/config/metadata.ts";
 import {
   BIDI_CONTROL_PATTERN,
   stripNameControlChars,
-} from "../../src/utils/nameControls";
+} from "../../src/utils/nameControls.ts";
 
 // NAME_SHAPE_PATTERN is one anchored literal rather than a composition of the
 // two patterns it is the union of, so that union is measured here rather than

@@ -5,8 +5,8 @@ import PSI from "@openmined/psi.js";
 import {
   MAX_WEBRTC_FRAME_BYTES,
   MIN_CHUNK_RESIDENT_BYTES,
-} from "../../src/connection/binaryPackBounds";
-import { encodeBinaryPackValue } from "../../src/connection/binaryPackEncode";
+} from "../../src/connection/binaryPackBounds.ts";
+import { encodeBinaryPackValue } from "../../src/connection/binaryPackEncode.ts";
 import {
   PEERJS_CHUNK_MTU,
   PSI_ENCODED_ELEMENT_BYTES,
@@ -15,8 +15,8 @@ import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
   webrtcFrameReceiveCharge,
-} from "../../src/connection/webrtcOutboundBound";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+} from "../../src/connection/webrtcOutboundBound.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 
 const psiLibrary = await PSI();
 

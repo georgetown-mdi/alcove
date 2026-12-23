@@ -6,7 +6,7 @@ import {
   isWindowsDriveRelativePath,
   isWindowsRootRelativePath,
   unusablePathForm,
-} from "../src/windowsPathForms.js";
+} from "../src/windowsPathForms.ts";
 
 const SAMPLES = [
   "C:\\data\\in.csv",

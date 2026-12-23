@@ -5,13 +5,13 @@ import {
   NEWER_EXCHANGE_FILE_HINT,
   parseExchangeSpec,
   safeParseExchangeSpec,
-} from "../../src/config/exchangeSpec";
-import { UNALLOCATED_SERVER_HOST_MESSAGE } from "../../src/config/connection";
+} from "../../src/config/exchangeSpec.ts";
+import { UNALLOCATED_SERVER_HOST_MESSAGE } from "../../src/config/connection.ts";
 import {
   METADATA_NAME_SHAPE_MESSAGE,
   safeParseMetadataTheReaderWrote,
-} from "../../src/config/metadata";
-import { safeParseStandardizationTheReaderWrote } from "../../src/config/standardizationSchema";
+} from "../../src/config/metadata.ts";
+import { safeParseStandardizationTheReaderWrote } from "../../src/config/standardizationSchema.ts";
 import {
   MAX_PAYLOAD_ENTRIES,
   MAX_TEXT_LENGTH,
@@ -19,14 +19,14 @@ import {
   NAME_SHAPE_MESSAGE,
   payloadColumnWrittenIndexes,
   safeParseLinkageTermsTheReaderWrote,
-} from "../../src/config/linkageTermsSchema";
-import { unreadKeyIssues } from "../../src/config/unreadKeys";
+} from "../../src/config/linkageTermsSchema.ts";
+import { unreadKeyIssues } from "../../src/config/unreadKeys.ts";
 import {
   camelizeKeys,
   MAX_NESTING_DEPTH,
   MAX_NODE_COUNT,
-} from "../../src/utils/camelizeKeys";
-import { minimalSsnTerms } from "../utils/support";
+} from "../../src/utils/camelizeKeys.ts";
+import { minimalSsnTerms } from "../utils/support.ts";
 
 // Minimal valid components used as a base.
 const minimalConnection = {

@@ -2,10 +2,10 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { entityClusters } from "../../src/psi/entityClosure";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import type { Column } from "../utils/candidateSetBounds";
-import { runCascade, tablesOf } from "../utils/support";
+import { entityClusters } from "../../src/psi/entityClosure.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import type { Column } from "../utils/candidateSetBounds.ts";
+import { runCascade, tablesOf } from "../utils/support.ts";
 
 // A candidate set under `many-to-many`, held against a reference built from the
 // two parties' incidences: the oracle is correct by construction where

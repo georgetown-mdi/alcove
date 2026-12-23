@@ -1,12 +1,12 @@
 import {
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
-} from "./sanitizeErrorForDisplay";
+} from "./sanitizeErrorForDisplay.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
-} from "./sanitizeForDisplay";
-import type { Displayable } from "./sanitizeForDisplay";
+} from "./sanitizeForDisplay.ts";
+import type { Displayable } from "./sanitizeForDisplay.ts";
 
 /**
  * One Zod issue-path segment, or any other object key a message names, fitted to

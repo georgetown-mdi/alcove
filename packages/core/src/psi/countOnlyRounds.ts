@@ -5,27 +5,27 @@
 import {
   connectionEndReader,
   type MessageConnection,
-} from "../connection/messageConnection";
-import { InternalConsistencyError } from "../errors";
+} from "../connection/messageConnection.ts";
+import { InternalConsistencyError } from "../errors.ts";
 import {
   declaredFanOutFunction,
   declaredKeyWidth,
   fanOutReachedMatchingRefusal,
   type KeyCandidates,
-} from "../fanOutFunctions";
+} from "../fanOutFunctions.ts";
 import {
   expandsOnReceiverOnly,
   fuzzyCandidateCeiling,
-} from "../fuzzyComparisons";
-import { elementValueWidthBound } from "../keyElementWidth";
-import { linkageRounds } from "../linkageKeyCondition";
-import { DistinctValues } from "../utils/distinctValues";
-import { EventLoopPacer, PACED_STRETCH_RECORDS } from "../utils/eventLoop";
-import { drawBlockOrders, HeldPermutation } from "./countOnlyPermutation";
-import { MAX_MAP_SHARD_ENTRIES } from "./shardedMap";
+} from "../fuzzyComparisons.ts";
+import { elementValueWidthBound } from "../keyElementWidth.ts";
+import { linkageRounds } from "../linkageKeyCondition.ts";
+import { DistinctValues } from "../utils/distinctValues.ts";
+import { EventLoopPacer, PACED_STRETCH_RECORDS } from "../utils/eventLoop.ts";
+import { drawBlockOrders, HeldPermutation } from "./countOnlyPermutation.ts";
+import { MAX_MAP_SHARD_ENTRIES } from "./shardedMap.ts";
 
-import type { LinkageKey, LinkageTerms } from "../config/linkageTermsSchema";
-import type { PSIParticipant } from "./participant";
+import type { LinkageKey, LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { PSIParticipant } from "./participant.ts";
 
 const DUMMY_BYTES = 32;
 // The platform generator fills at most 65,536 bytes a call.

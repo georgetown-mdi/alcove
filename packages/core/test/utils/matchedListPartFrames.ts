@@ -11,13 +11,13 @@
 // here with DataView rather than by the module under test, and a value a word
 // cannot hold is written as `setUint32` truncates it.
 
-import { MATCHED_LIST_PART_HEADER_BYTES } from "../../src/psi/matchedListParts";
+import { MATCHED_LIST_PART_HEADER_BYTES } from "../../src/psi/matchedListParts.ts";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
   sendRoundGrouping,
   sendRoundIndexList,
-} from "../../src/psi/roundTableParts";
+} from "../../src/psi/roundTableParts.ts";
 import {
   INDEX_LIST_LAYOUT,
   MAPPED_ELEMENT_LAYOUT,
@@ -27,9 +27,9 @@ import {
   RETURNED_ELEMENT_LAYOUT,
   RUN_LENGTHS_LAYOUT,
   type WordListLayout,
-} from "../../src/psi/uint32ListParts";
+} from "../../src/psi/uint32ListParts.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 
 /** One part's header fields. */
 export interface PartHeader {

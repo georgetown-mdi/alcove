@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
-vi.mock("../../src/psi/roundResolution", async (importOriginal) =>
-  (await import("../utils/greedyRoundSweep")).withGreedySwitch(
+vi.mock("../../src/psi/roundResolution.ts", async (importOriginal) =>
+  (await import("../utils/greedyRoundSweep.ts")).withGreedySwitch(
     await importOriginal(),
   ),
 );
@@ -10,7 +10,7 @@ import {
   measureDifferential,
   RECORDS,
   withoutCollector,
-} from "../utils/largestPairingDifferential";
+} from "../utils/largestPairingDifferential.ts";
 
 // The single-pass half of the differential in largestPairingDifferential.test.ts.
 

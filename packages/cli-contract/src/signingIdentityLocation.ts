@@ -8,7 +8,7 @@ import { lstatSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 
-import { configFileFolder, pathInFolder } from "./configPaths.js";
+import { configFileFolder, pathInFolder } from "./configPaths.ts";
 
 /**
  * The environment variable the container images set to the folder they keep

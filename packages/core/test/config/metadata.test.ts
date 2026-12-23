@@ -13,12 +13,12 @@ import {
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
   safeParseMetadata,
   disclosedColumnNames,
-} from "../../src/config/metadata";
-import { UsageError } from "../../src/errors";
-import { buildOutputTable } from "../../src/payloadExchange";
+} from "../../src/config/metadata.ts";
+import { UsageError } from "../../src/errors.ts";
+import { buildOutputTable } from "../../src/payloadExchange.ts";
 
-import type { Metadata } from "../../src/config/metadata";
-import type { SemanticType } from "../../src/config/semanticType";
+import type { Metadata } from "../../src/config/metadata.ts";
+import type { SemanticType } from "../../src/config/semanticType.ts";
 
 // --- inferMetadata: linkage columns ------------------------------------------
 

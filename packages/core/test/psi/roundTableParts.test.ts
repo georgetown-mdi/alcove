@@ -3,20 +3,20 @@ import { expect, test } from "vitest";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize";
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds";
-import { webrtcFrameExceedsBound } from "../../src/connection/webrtcOutboundBound";
-import { binaryPackByteStringLength } from "../../src/connection/webrtcOutboundBound";
-import { ConnectionError, UsageError } from "../../src/errors";
-import { failureCauseOf } from "../../src/failureCause";
-import { PSI_SET_REFUSED_ABORT_REASON } from "../../src/partnerAbortFrame";
-import { matchedListParts } from "../../src/psi/matchedListParts";
-import { psiSetPartPayloadBytes } from "../../src/psi/psiSetParts";
-import { readPartnerRoundGrouping } from "../../src/psi/roundGrouping";
+} from "../../src/connection/frameSize.ts";
+import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
+import { webrtcFrameExceedsBound } from "../../src/connection/webrtcOutboundBound.ts";
+import { binaryPackByteStringLength } from "../../src/connection/webrtcOutboundBound.ts";
+import { ConnectionError, UsageError } from "../../src/errors.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
+import { PSI_SET_REFUSED_ABORT_REASON } from "../../src/partnerAbortFrame.ts";
+import { matchedListParts } from "../../src/psi/matchedListParts.ts";
+import { psiSetPartPayloadBytes } from "../../src/psi/psiSetParts.ts";
+import { readPartnerRoundGrouping } from "../../src/psi/roundGrouping.ts";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
@@ -24,16 +24,16 @@ import {
   roundGroupingSource,
   sendRoundGrouping,
   sendRoundIndexList,
-} from "../../src/psi/roundTableParts";
+} from "../../src/psi/roundTableParts.ts";
 import {
   OMITTED_GROUPING_LAYOUT,
   OWNER_LISTS_LAYOUT,
   RUN_LENGTHS_LAYOUT,
-} from "../../src/psi/uint32ListParts";
-import { partFrame, readPartFrame } from "../utils/matchedListPartFrames";
+} from "../../src/psi/uint32ListParts.ts";
+import { partFrame, readPartFrame } from "../utils/matchedListPartFrames.ts";
 
-import type { RoundGroupingField } from "../../src/psi/roundGrouping";
-import type { RoundGroupingSizeBounds } from "../../src/psi/roundTableParts";
+import type { RoundGroupingField } from "../../src/psi/roundGrouping.ts";
+import type { RoundGroupingSizeBounds } from "../../src/psi/roundTableParts.ts";
 
 // A cascade round's association table and original-index list, sent as
 // matched-record lists in parts on a WebRTC connection, and every part

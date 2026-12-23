@@ -1,4 +1,4 @@
-import { getLogger } from "./utils/logger.js";
+import { getLogger } from "./utils/logger.ts";
 import {
   assertCountOnlyTransmitsNoColumn,
   assertDeclaredPayloadColumnsPresent,
@@ -7,7 +7,7 @@ import {
   linkageDateOfBirthColumn,
   undeclaredColumnNames,
   termsStatingDeclaredPayloadSend,
-} from "./config/metadata.js";
+} from "./config/metadata.ts";
 import {
   assertBothSidedDeduplicateImplemented,
   assertCountOnlyTermsShape,
@@ -17,11 +17,11 @@ import {
   runsSinglePassLink,
   termsResolveCandidateSets,
   withholdsSenderAssociationTable,
-} from "./linkageTermsPolicy.js";
-import { getDefaultLinkageTerms } from "./defaults/builtInLinkageTerms.js";
-import { quoteTermsValue } from "./config/compatibilityMessage.js";
-import { getDefaultStandardization } from "./defaults/builtInStandardization.js";
-import { lastNameColumn, personColumns } from "./personColumns.js";
+} from "./linkageTermsPolicy.ts";
+import { getDefaultLinkageTerms } from "./defaults/builtInLinkageTerms.ts";
+import { quoteTermsValue } from "./config/compatibilityMessage.ts";
+import { getDefaultStandardization } from "./defaults/builtInStandardization.ts";
+import { lastNameColumn, personColumns } from "./personColumns.ts";
 import {
   buildStandardizedDataset,
   DEFAULT_DATE_INPUT_FORMAT,
@@ -29,25 +29,25 @@ import {
   declaredKeyWidth,
   localFanOutFactor,
   roundKeyIterable,
-} from "./standardization.js";
+} from "./standardization.ts";
 import {
   assertKeyConditionsAdmitted,
   linkageRounds,
-} from "./linkageKeyCondition.js";
+} from "./linkageKeyCondition.ts";
 import {
   assertFanOutImplemented,
   assertLinkageTermsSatisfiable,
   assertStandardizationMatchesTerms,
   assertTransformsCompile,
-} from "./linkageSatisfiability.js";
-import { columnValues, inferDateFormatWithCounts } from "./utils/date.js";
+} from "./linkageSatisfiability.ts";
+import { columnValues, inferDateFormatWithCounts } from "./utils/date.ts";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "./utils/sanitizeErrorForDisplay.js";
-import { rawDecodeErrorDescription } from "./utils/describeDecodeError.js";
-import { snakeizeKey } from "./utils/camelizeKeys.js";
-import type { CSVRow } from "./file.js";
+} from "./utils/sanitizeErrorForDisplay.ts";
+import { rawDecodeErrorDescription } from "./utils/describeDecodeError.ts";
+import { snakeizeKey } from "./utils/camelizeKeys.ts";
+import type { CSVRow } from "./file.ts";
 import {
   PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
@@ -57,35 +57,35 @@ import {
   TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON,
   afterFirstFrameNotAbort,
   sendAbort,
-} from "./partnerAbortFrame.js";
-import type { PsiProgressReporter } from "./psi/participant.js";
+} from "./partnerAbortFrame.ts";
+import type { PsiProgressReporter } from "./psi/participant.ts";
 import type {
   PackedEngine,
   PsiEngine,
   PsiEngineMode,
-} from "./psi/psiEngine.js";
+} from "./psi/psiEngine.ts";
 import {
   exchangeTerms,
   exchangeBootstrapSecret,
   resolveRole,
-} from "./protocolSetup.js";
-import type { TermsChange, TermsRotation } from "./protocolSetup.js";
-import { reconcileHostKeyFingerprints } from "./hostKeyReconciliation.js";
+} from "./protocolSetup.ts";
+import type { TermsChange, TermsRotation } from "./protocolSetup.ts";
+import { reconcileHostKeyFingerprints } from "./hostKeyReconciliation.ts";
 import {
   refuseSinglePassOverCeiling,
   singlePassMessageInParts,
-} from "./psi/link.js";
-import { psiSetPartPayloadBytes } from "./psi/psiSetParts.js";
+} from "./psi/link.ts";
+import { psiSetPartPayloadBytes } from "./psi/psiSetParts.ts";
 import type {
   LinkageCardinality,
   ResolvedMatching,
-} from "./linkageTermsPolicy.js";
-import type { EntityClusterSummary } from "./psi/entityClosure.js";
-import type { ResolvedRunShape } from "./pairTableProjection.js";
+} from "./linkageTermsPolicy.ts";
+import type { EntityClusterSummary } from "./psi/entityClosure.ts";
+import type { ResolvedRunShape } from "./pairTableProjection.ts";
 import {
   MAX_DERIVED_FRAME_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "./connection/frameSize.js";
+} from "./connection/frameSize.ts";
 import {
   partyFansOut,
   psiElementBounds,
@@ -93,10 +93,10 @@ import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
   singlePassValueSlotCeiling,
-} from "./psi/singlePassSizing.js";
-import { singlePassDatasetExceedsCap, valueSlots } from "./singlePassSize.js";
-import { failureCauseSentence, markFailureCause } from "./failureCause.js";
-import type { InboundPsiFrameUse } from "./connection/inboundFrameMemory.js";
+} from "./psi/singlePassSizing.ts";
+import { singlePassDatasetExceedsCap, valueSlots } from "./singlePassSize.ts";
+import { failureCauseSentence, markFailureCause } from "./failureCause.ts";
+import type { InboundPsiFrameUse } from "./connection/inboundFrameMemory.ts";
 import {
   preparePayload,
   exchangePayloads,
@@ -105,50 +105,50 @@ import {
   assertNoPayloadReceived,
   assertPayloadMatchesAgreedSend,
   assertPayloadRowsMatchPairedRows,
-} from "./payloadExchange.js";
-import type { PayloadWireMessage } from "./payloadExchange.js";
+} from "./payloadExchange.ts";
+import type { PayloadWireMessage } from "./payloadExchange.ts";
 import {
   payloadReceiveFill,
   termsResolvingChangedPayloadReceive,
-} from "./config/recurringTerms.js";
-import { computeTermsHash } from "./records/exchangeRecord.js";
+} from "./config/recurringTerms.ts";
+import { computeTermsHash } from "./records/exchangeRecord.ts";
 import {
   buildReceiptContent,
   deriveReceiptBinder,
   exchangeSignedReceipt,
-} from "./records/signedReceipt.js";
+} from "./records/signedReceipt.ts";
 import {
   InternalConsistencyError,
   OperatorConfigError,
   RoundCapacityError,
   UsageError,
   AlgorithmDivergenceError,
-} from "./errors.js";
+} from "./errors.ts";
 import type {
   Metadata,
   MetadataInferenceMode,
   OwnColumnSelection,
-} from "./config/metadata.js";
-import type { Standardization } from "./config/standardizationSchema.js";
-import { safeParseLinkageTerms } from "./config/linkageTermsSchema.js";
-import type { LinkageTerms } from "./config/linkageTermsSchema.js";
-import type { StandardizedDataset } from "./standardization.js";
-import type { HandshakeRole } from "./connection/handshakeRole.js";
-import type { AssociationTable } from "./psi/associationTable.js";
-import type { PsiRole } from "./exchange/psiRole.js";
-import type { Algorithm } from "./config/algorithm.js";
-import type { MessageConnection } from "./connection/messageConnection.js";
-import type { PresentedHostKey } from "./utils/sshHostKey.js";
-import type { ExchangeSpec } from "./config/exchangeSpec.js";
-import type { PartnerPayload } from "./payloadExchange.js";
-import type { BuiltExchangeRecord } from "./records/exchangeRecord.js";
-import type { SigningKeyHandle } from "./records/signingIdentity.js";
-import type { PartnerPredecessor, SigningConfig } from "./config/signing.js";
+} from "./config/metadata.ts";
+import type { Standardization } from "./config/standardizationSchema.ts";
+import { safeParseLinkageTerms } from "./config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "./config/linkageTermsSchema.ts";
+import type { StandardizedDataset } from "./standardization.ts";
+import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { AssociationTable } from "./psi/associationTable.ts";
+import type { PsiRole } from "./exchange/psiRole.ts";
+import type { Algorithm } from "./config/algorithm.ts";
+import type { MessageConnection } from "./connection/messageConnection.ts";
+import type { PresentedHostKey } from "./utils/sshHostKey.ts";
+import type { ExchangeSpec } from "./config/exchangeSpec.ts";
+import type { PartnerPayload } from "./payloadExchange.ts";
+import type { BuiltExchangeRecord } from "./records/exchangeRecord.ts";
+import type { SigningKeyHandle } from "./records/signingIdentity.ts";
+import type { PartnerPredecessor, SigningConfig } from "./config/signing.ts";
 import type {
   PartnerCertificateMoveRecorder,
   PartnerCertificateMoveUnrecordedNotice,
   PartnerCertificatePinRecorder,
-} from "./exchange/signingChecks.js";
+} from "./exchange/signingChecks.ts";
 import {
   assertCertificateModeNamesLocalParty,
   assertCertificateModePinsPartner,
@@ -157,30 +157,30 @@ import {
   assertSigningModeImplemented,
   partnerCertificateMoveUnrecordedMessage,
   resolvePartnerCertificateOrAbort,
-} from "./exchange/signingChecks.js";
-import { assertFirstRoundWithinPartnerCeiling } from "./exchange/firstRoundCapacity.js";
-import { carryingExchangeRecord } from "./exchange/failureRecords.js";
+} from "./exchange/signingChecks.ts";
+import { assertFirstRoundWithinPartnerCeiling } from "./exchange/firstRoundCapacity.ts";
+import { carryingExchangeRecord } from "./exchange/failureRecords.ts";
 import {
   assertPresentedDeduplicateOrAbort,
   resolvePayloadDisclosureOrAbort,
-} from "./exchange/termsRefusals.js";
-import { buildOwedExchangeRecord } from "./exchange/owedRecord.js";
-import { runPsiPhase } from "./exchange/psiPhase.js";
+} from "./exchange/termsRefusals.ts";
+import { buildOwedExchangeRecord } from "./exchange/owedRecord.ts";
+import { runPsiPhase } from "./exchange/psiPhase.ts";
 import {
   stillWorkingLayer,
   type PartnerProgressReporter,
-} from "./exchange/stillWorking.js";
+} from "./exchange/stillWorking.ts";
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "./records/signedReceipt.js";
+} from "./records/signedReceipt.ts";
 
 export {
   assertPresentedDeduplicateMatchesInvitation,
   resolveBothDirectionsDisclosePayload,
   resolveDirectionDisclosesPayload,
-} from "./exchange/termsRefusals.js";
-export type { PayloadDisclosureDirections } from "./exchange/termsRefusals.js";
+} from "./exchange/termsRefusals.ts";
+export type { PayloadDisclosureDirections } from "./exchange/termsRefusals.ts";
 
 type Prettify<T> = {
   [K in keyof T]: T[K];

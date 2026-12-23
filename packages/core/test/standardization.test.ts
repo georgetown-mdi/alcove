@@ -16,45 +16,48 @@ import {
   openTransformWorkMeter,
   transformWorkSpentDerivingKey,
   STANDARDIZATION_FUNCTION_NAMES,
-} from "../src/standardization";
+} from "../src/standardization.ts";
 import {
   fanOutReachedMatchingRefusal,
   isListedFanOutFunction,
   withNoListedFanOutFunctions,
-} from "../src/fanOutFunctions";
-import type { CompiledStep } from "../src/standardization";
-import * as standardizationModule from "../src/standardization";
+} from "../src/fanOutFunctions.ts";
+import type { CompiledStep } from "../src/standardization.ts";
+import * as standardizationModule from "../src/standardization.ts";
 import {
   ESC,
   PRINTABLE_ASCII,
   RLO,
-} from "../src/consent/displayEscapingFixtures";
-import { UnknownStandardizationFunctionError, UsageError } from "../src/errors";
-import * as linearRegex from "../src/utils/linearRegex";
-import { getLogger } from "../src/utils/logger";
-import { snakeizeKey } from "../src/utils/camelizeKeys";
-import { inferMetadata } from "../src/config/metadata";
-import type { ColumnMetadata } from "../src/config/metadata";
+} from "../src/consent/displayEscapingFixtures.ts";
+import {
+  UnknownStandardizationFunctionError,
+  UsageError,
+} from "../src/errors.ts";
+import * as linearRegex from "../src/utils/linearRegex.ts";
+import { getLogger } from "../src/utils/logger.ts";
+import { snakeizeKey } from "../src/utils/camelizeKeys.ts";
+import { inferMetadata } from "../src/config/metadata.ts";
+import type { ColumnMetadata } from "../src/config/metadata.ts";
 import {
   MAX_KEY_ELEMENTS,
   MAX_TRANSFORM_PARAM_LENGTH,
   MAX_TRANSFORM_STEPS,
   safeParseLinkageTerms,
-} from "../src/config/linkageTermsSchema";
+} from "../src/config/linkageTermsSchema.ts";
 import type {
   LinkageKey,
   LinkageKeyElement,
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema";
-import { withUnlistedFanOutFunctions } from "./utils/unlistedFanOut";
+} from "../src/config/linkageTermsSchema.ts";
+import { withUnlistedFanOutFunctions } from "./utils/unlistedFanOut.ts";
 import {
   CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY,
   candidateSetIsImplementedForStrategy,
   LINKAGE_CARDINALITIES,
   manyToManyIsImplementedForStrategy,
-} from "../src/linkageTermsPolicy";
-import type { LinkageStrategy } from "../src/config/linkageTermsSchema";
+} from "../src/linkageTermsPolicy.ts";
+import type { LinkageStrategy } from "../src/config/linkageTermsSchema.ts";
 
 const col = (name: string, type: ColumnMetadata["type"]): ColumnMetadata => ({
   name,

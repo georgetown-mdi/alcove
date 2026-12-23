@@ -6,17 +6,17 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
-import { failureCauseOf } from "../../src/failureCause";
-import { MAX_TIMEOUT_SECONDS } from "../../src/config/connection";
-import { messageLoopInternals } from "../utils/fileSyncConnectionFixture";
-import { makeMockClient } from "../utils/support";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
+import { MAX_TIMEOUT_SECONDS } from "../../src/config/connection.ts";
+import { messageLoopInternals } from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient } from "../utils/support.ts";
 
-import type { FileTransportClient } from "../../src/connection/fileSyncConnection";
+import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
-} from "../../src/config/connection";
+} from "../../src/config/connection.ts";
 
 const CEILING_MS = MAX_TIMEOUT_SECONDS * 1000;
 const BOUND_MS = 60_000;

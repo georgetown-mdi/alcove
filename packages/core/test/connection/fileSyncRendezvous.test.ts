@@ -14,12 +14,12 @@ import {
   type RendezvousDeps,
   type RendezvousOptions,
   type RendezvousScope,
-} from "../../src/connection/fileSyncRendezvous";
+} from "../../src/connection/fileSyncRendezvous.ts";
 import {
   HelloEnvelopeSchema,
   serializeEnvelope,
   type HelloVersions,
-} from "../../src/connection/controlEnvelope";
+} from "../../src/connection/controlEnvelope.ts";
 import {
   LOCK_SUFFIX,
   ackMarkerName,
@@ -29,30 +29,30 @@ import {
   parseSizedControlName,
   type AgreedHelloNames,
   sizedControlName,
-} from "../../src/connection/fileSyncNames";
+} from "../../src/connection/fileSyncNames.ts";
 import type {
   FileInfo,
   FileTransportClient,
-} from "../../src/connection/fileSyncConnection";
-import { messageFilename } from "../../src/connection/fileSyncMessageLoop";
-import { failureCauseOf } from "../../src/failureCause";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
-import type { HandshakeRole } from "../../src/connection/handshakeRole";
-import { getLoggerForVerbosity } from "../../src/utils/logger";
+} from "../../src/connection/fileSyncConnection.ts";
+import { messageFilename } from "../../src/connection/fileSyncMessageLoop.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
+import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import { getLoggerForVerbosity } from "../../src/utils/logger.ts";
 import {
   capReadsAtMaxBytes,
   makeMockClient,
   type ListScript,
   type MockClientOptions,
-} from "../utils/support";
+} from "../utils/support.ts";
 import {
   sanitizeForDisplay,
   DISPLAY_TRUNCATION_MARKER,
   DEFAULT_MAX_DISPLAY_LENGTH,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "../../src/utils/sanitizeForDisplay";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { cancellableDelay } from "../../src/connection/fileSyncConstants";
+} from "../../src/utils/sanitizeForDisplay.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { cancellableDelay } from "../../src/connection/fileSyncConstants.ts";
 import {
   UsageError,
   isPeerWaitTimeout,
@@ -60,7 +60,7 @@ import {
   ConnectionClosedError,
   FrameSizeExceededError,
   PartnerProtocolRefusalError,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 
 // A FileTransportClient stub whose only meaningful method is get(); every other
 // method rejects, so a test that reaches one is a bug in the gate under test.

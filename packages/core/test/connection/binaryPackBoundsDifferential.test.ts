@@ -7,11 +7,11 @@ import {
   MAX_WEBRTC_REASSEMBLY_DEPTH,
   MAX_WEBRTC_STRING_BYTES,
   scanFrameStructure,
-} from "../../src/connection/binaryPackBounds";
+} from "../../src/connection/binaryPackBounds.ts";
 
-import type { FrameStructureRefusal } from "../../src/connection/binaryPackBounds";
+import type { FrameStructureRefusal } from "../../src/connection/binaryPackBounds.ts";
 import type { Packable, Unpackable } from "peerjs-js-binarypack";
-import { mulberry32 } from "../utils/mulberry32";
+import { mulberry32 } from "../utils/mulberry32.ts";
 
 // The differential counterpart to binaryPackBounds.test.ts, which drives the scan
 // against hand-written fixtures. Here the oracle is the REAL peerjs-js-binarypack:

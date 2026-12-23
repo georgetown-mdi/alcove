@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
-import type { ProbeCase, ProbeResult } from "./matchedListParts.probe";
-import { stressMemory } from "./stressMemory";
+import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import type { ProbeCase, ProbeResult } from "./matchedListParts.probe.ts";
+import { stressMemory } from "./stressMemory.ts";
 
 // The lists naming matched records, exchanged over file-sync past 2^24
 // entries (docs/spec/LINKAGE_MESSAGES.md, A list of matched records is sent in

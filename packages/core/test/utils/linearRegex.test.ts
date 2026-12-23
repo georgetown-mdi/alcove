@@ -4,9 +4,9 @@ import {
   compileLinearRegex,
   patternConformsToDialect,
   patternWeightedSize,
-} from "../../src/utils/linearRegex";
-import type { ScanBudget } from "../../src/utils/linearRegex";
-import { runPipeline } from "../../src/standardization";
+} from "../../src/utils/linearRegex.ts";
+import type { ScanBudget } from "../../src/utils/linearRegex.ts";
+import { runPipeline } from "../../src/standardization.ts";
 
 // --- Engine operations -------------------------------------------------------
 

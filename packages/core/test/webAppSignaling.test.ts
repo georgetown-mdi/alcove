@@ -2,13 +2,13 @@ import { createServer } from "node:http";
 
 import { describe, expect, test } from "vitest";
 
-import { ConnectionError, UsageError } from "../src/errors";
-import { MAX_SIGNALING_DISCOVERY_BYTES } from "../src/signalingDiscovery";
+import { ConnectionError, UsageError } from "../src/errors.ts";
+import { MAX_SIGNALING_DISCOVERY_BYTES } from "../src/signalingDiscovery.ts";
 import {
   WEB_APP_ADDRESS_REFUSED,
   resolveWebAppSignalingServer,
   webAppOrigin,
-} from "../src/webAppSignaling";
+} from "../src/webAppSignaling.ts";
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";

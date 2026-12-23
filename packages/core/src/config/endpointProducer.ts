@@ -1,16 +1,16 @@
-import { UsageError } from "../errors.js";
+import { UsageError } from "../errors.ts";
 import {
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_ENDPOINT_PATH_LENGTH,
   relayLocatorFromOwnRelay,
-} from "./invitation.js";
-import type { ConnectionEndpoint } from "./invitation.js";
+} from "./invitation.ts";
+import type { ConnectionEndpoint } from "./invitation.ts";
 import {
   turnServerEntries,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "./connection.js";
-import type { ConnectionConfig } from "./connection.js";
+} from "./connection.ts";
+import type { ConnectionConfig } from "./connection.ts";
 
 /**
  * The connections {@link endpointFromConnection} produces a locator for.

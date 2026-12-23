@@ -1,4 +1,4 @@
-import type { SinglePassSessionBounds } from "../../src/psi/link";
+import type { SinglePassSessionBounds } from "../../src/psi/link.ts";
 
 /**
  * The session bounds a FAN-OUT-FREE single-pass exchange holds: every key has

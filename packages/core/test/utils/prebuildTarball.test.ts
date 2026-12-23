@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 
 import { afterEach, describe, expect, test } from "vitest";
 
-import { readTgz } from "./prebuildTarball";
+import { readTgz } from "./prebuildTarball.ts";
 
 // readTgz parses the vendored tarball, whose bytes a compromised re-vendor
 // controls -- the sha256 sidecar proves only that the bytes match what was

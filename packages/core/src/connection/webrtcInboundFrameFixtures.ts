@@ -24,16 +24,16 @@
 
 import { pack, unpack } from "peerjs-js-binarypack";
 
-import { KEX_MESSAGE_MAX_BYTES } from "./frameSize.js";
+import { KEX_MESSAGE_MAX_BYTES } from "./frameSize.ts";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_WEBRTC_REASSEMBLY_DEPTH,
   MAX_WEBRTC_STRING_BYTES,
   describeFrameStructureRefusal,
   scanFrameStructure,
-} from "./binaryPackBounds.js";
+} from "./binaryPackBounds.ts";
 
-import type { FrameStructureRefusal } from "./binaryPackBounds.js";
+import type { FrameStructureRefusal } from "./binaryPackBounds.ts";
 import type { Unpackable } from "peerjs-js-binarypack";
 
 /** The two limits `scanFrameStructure` measures a frame against. A fixture has

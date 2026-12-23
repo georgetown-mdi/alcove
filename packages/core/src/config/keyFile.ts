@@ -5,16 +5,16 @@
 
 import { z } from "zod";
 
-import { MS_PER_DAY } from "../utils/msPerDay";
-import { NEW_INVITATION_REMEDY } from "../auth";
-import { SHARED_SECRET_REGEX } from "./connection";
-import { migrateOnRead } from "./formatMigration";
+import { MS_PER_DAY } from "../utils/msPerDay.ts";
+import { NEW_INVITATION_REMEDY } from "../auth.ts";
+import { SHARED_SECRET_REGEX } from "./connection.ts";
+import { migrateOnRead } from "./formatMigration.ts";
 import {
   newerFormatMemberMessage,
   newerFormatVersionMessage,
-} from "./formatVersion";
-import type { FormatMigrations } from "./formatMigration";
-import type { RotationHistoryEntry } from "../rotationHistory";
+} from "./formatVersion.ts";
+import type { FormatMigrations } from "./formatMigration.ts";
+import type { RotationHistoryEntry } from "../rotationHistory.ts";
 
 /**
  * The highest key file format version this build reads: the file's `version`

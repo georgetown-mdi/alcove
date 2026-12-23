@@ -2,7 +2,7 @@ import {
   ConnectionError,
   asConnectionError,
   errorMessage,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -18,14 +18,14 @@ import {
   redactPrivateKeyMaterial,
   CAUSE_DEPTH_ELISION_MARKER,
   MAX_ERROR_CAUSE_DEPTH,
-} from "../../src/utils/sanitizeErrorForDisplay";
+} from "../../src/utils/sanitizeErrorForDisplay.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   controlCharacterMarker,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay";
+} from "../../src/utils/sanitizeForDisplay.ts";
 
 describe("sanitizeErrorForDisplayWithStep", () => {
   test("puts the step after the error's own message and before its cause chain", () => {

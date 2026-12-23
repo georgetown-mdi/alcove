@@ -2,24 +2,24 @@ import {
   cleanedTitles,
   DEFAULT_DATE_INPUT_FORMAT,
   resolveFieldColumns,
-} from "../standardization.js";
+} from "../standardization.ts";
 
 import type {
   NullIfLastName,
   Standardization,
   StandardizationStep,
-} from "../config/standardizationSchema.js";
-import type { ColumnMetadata } from "../config/metadata.js";
+} from "../config/standardizationSchema.ts";
+import type { ColumnMetadata } from "../config/metadata.ts";
 import type {
   LinkageField,
   LinkageTerms,
-} from "../config/linkageTermsSchema.js";
+} from "../config/linkageTermsSchema.ts";
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "../utils/frozenLookupTable.js";
-import { SSN4_STEPS, SSN_MAX_PEOPLE_PER_VALUE, SSN_STEPS } from "./ssnSteps.js";
-import { SECONDARY_UNIT_DESIGNATORS } from "./secondaryUnitDesignators.js";
+} from "../utils/frozenLookupTable.ts";
+import { SSN4_STEPS, SSN_MAX_PEOPLE_PER_VALUE, SSN_STEPS } from "./ssnSteps.ts";
+import { SECONDARY_UNIT_DESIGNATORS } from "./secondaryUnitDesignators.ts";
 
 // --- Step arrays -------------------------------------------------------------
 

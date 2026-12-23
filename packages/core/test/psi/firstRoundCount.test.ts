@@ -1,22 +1,22 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { RoundSetLimitError, UsageError } from "../../src/errors";
-import { prepareForExchange } from "../../src/exchange";
-import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity";
+import { RoundSetLimitError, UsageError } from "../../src/errors.ts";
+import { prepareForExchange } from "../../src/exchange.ts";
+import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
 import {
   failureCauseSentence,
   type RoundSetScope,
-} from "../../src/failureCause";
+} from "../../src/failureCause.ts";
 import {
   StandardizedDataset,
   StandardizedField,
   StandardizedKeyIterable,
-} from "../../src/standardization";
-import { getLogger } from "../../src/utils/logger";
+} from "../../src/standardization.ts";
+import { getLogger } from "../../src/utils/logger.ts";
 
-import type { CSVRow } from "../../src/file";
-import type { PsiProgress } from "../../src/psi/participant";
-import { distinctFirstName, preparedFirstNames } from "../utils/support";
+import type { CSVRow } from "../../src/file.ts";
+import type { PsiProgress } from "../../src/psi/participant.ts";
+import { distinctFirstName, preparedFirstNames } from "../utils/support.ts";
 
 // The first-round count reads the prepared dataset, before any connection.
 // The per-set maximum is lowered so the bound is reached with a few hundred

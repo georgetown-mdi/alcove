@@ -1,5 +1,5 @@
-import { decFatal } from "./crypto";
-import { exceedsJsonStructureBound } from "./jsonStructureBound";
+import { decFatal } from "./crypto.ts";
+import { exceedsJsonStructureBound } from "./jsonStructureBound.ts";
 
 // Structural bounds checked on every untrusted JSON body before JSON.parse: an
 // object wide enough or an array long enough drives JSON.parse into an engine

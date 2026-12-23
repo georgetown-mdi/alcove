@@ -7,10 +7,10 @@ import { describe, expect, test } from "vitest";
 
 import { librarySourceDirs } from "../../../scripts/lib/libraryPackages.mjs";
 
-import { ABORT_TOKEN_ROLES, AEAD_CONTEXTS } from "../src/auth";
-import { TERMS_UPDATE_DERIVATIONS } from "../src/config/termsUpdate";
-import { RENDEZVOUS_ROLES } from "../src/rendezvous";
-import { ROTATION_HISTORY_DERIVATIONS } from "../src/rotationHistory";
+import { ABORT_TOKEN_ROLES, AEAD_CONTEXTS } from "../src/auth.ts";
+import { TERMS_UPDATE_DERIVATIONS } from "../src/config/termsUpdate.ts";
+import { RENDEZVOUS_ROLES } from "../src/rendezvous.ts";
+import { ROTATION_HISTORY_DERIVATIONS } from "../src/rotationHistory.ts";
 
 // The domain-separation label space of docs/spec/KEY_EXCHANGE.md ("The
 // domain-separation label space"). The HKDF info strings are not

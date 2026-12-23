@@ -1,15 +1,15 @@
-import { InternalConsistencyError } from "../../src/errors";
-import { indexInSorted, sortedDistinct } from "../../src/psi/int32Groups";
-import type * as RoundResolution from "../../src/psi/roundResolution";
+import { InternalConsistencyError } from "../../src/errors.ts";
+import { indexInSorted, sortedDistinct } from "../../src/psi/int32Groups.ts";
+import type * as RoundResolution from "../../src/psi/roundResolution.ts";
 import type {
   ResolvedRound,
   RoundAcceptance,
-} from "../../src/psi/roundResolution";
+} from "../../src/psi/roundResolution.ts";
 import {
   PACED_STRETCH_RECORDS,
   runUnpaced,
   type PaceableSteps,
-} from "../../src/utils/eventLoop";
+} from "../../src/utils/eventLoop.ts";
 
 /**
  * The greedy sweep the one-to-one resolution is measured against, kept as a

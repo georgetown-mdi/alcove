@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { PartnerProtocolRefusalError } from "../../src/errors";
-import { PSIParticipant, type PsiSetCeilings } from "../../src/psi/participant";
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { PartnerProtocolRefusalError } from "../../src/errors.ts";
+import {
+  PSIParticipant,
+  type PsiSetCeilings,
+} from "../../src/psi/participant.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
-import type { PsiElementBounds } from "../../src/psi/singlePassSizing";
+import type { PsiElementBounds } from "../../src/psi/singlePassSizing.ts";
 
 // A single-pass setup or request arrives whole in its message, so the element
 // scan is the one check on its count: it is held to the least of the

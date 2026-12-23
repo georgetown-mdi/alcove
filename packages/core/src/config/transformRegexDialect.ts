@@ -1,14 +1,14 @@
-import type { LinkageTerms } from "./linkageTermsSchema.js";
-import type { TransformParamRefusalOptions } from "./transformParamTypes.js";
+import type { LinkageTerms } from "./linkageTermsSchema.ts";
+import type { TransformParamRefusalOptions } from "./transformParamTypes.ts";
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "../utils/frozenLookupTable.js";
+} from "../utils/frozenLookupTable.ts";
 import {
   compileLinearRegex,
   inDialectWeightedSize,
   MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE,
-} from "../utils/linearRegex.js";
+} from "../utils/linearRegex.ts";
 
 export { MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE };
 

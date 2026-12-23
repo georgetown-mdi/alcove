@@ -1,15 +1,15 @@
 import { expect, test } from "vitest";
 
-import { ConnectionError } from "../../src/errors";
-import { raceWebRtcAgainstRelays } from "../../src/connection/relayFallback";
+import { ConnectionError } from "../../src/errors.ts";
+import { raceWebRtcAgainstRelays } from "../../src/connection/relayFallback.ts";
 
 import type {
   ParkedRelay,
   RelayFallbackAdapter,
   WebRtcPathFailure,
-} from "../../src/connection/relayFallback";
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { RendezvousRole } from "../../src/rendezvousRoles";
+} from "../../src/connection/relayFallback.ts";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { RendezvousRole } from "../../src/rendezvousRoles.ts";
 
 // The fallback race over fake transports: where each role sends its start,
 // what sends it, which path wins, what is closed, and what the race hands its

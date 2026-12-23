@@ -11,16 +11,16 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { prepareForExchange, runExchange } from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
+import { prepareForExchange, runExchange } from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import {
   MAX_ROW_LINES_PER_KEY_ROUND,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
-} from "../src/standardization";
-import { getLogger } from "../src/utils/logger";
+} from "../src/standardization.ts";
+import { getLogger } from "../src/utils/logger.ts";
 
-import type { PsiEngine } from "../src/psi/psiEngine";
-import type { Output } from "../src/config/linkageTermsSchema";
+import type { PsiEngine } from "../src/psi/psiEngine.ts";
+import type { Output } from "../src/config/linkageTermsSchema.ts";
 
 const psiLibrary = await PSI();
 

@@ -4,11 +4,13 @@
   "exclude": ["node_modules", "dist"],
   "compilerOptions": {
     /* Node's own ESM resolution, so the emitted dist/ loads in Node and in
-       every bundler alike: relative imports name their .js file. */
+       every bundler alike: relative imports name their .ts file, and the
+       emitted JavaScript names the .js file beside it. */
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "lib": ["ES2022"],
     "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
     "noEmit": true,
 
     /* Linting */

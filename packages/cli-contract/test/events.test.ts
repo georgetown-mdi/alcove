@@ -5,7 +5,7 @@ import {
   isErrorEventPartnerCertificate,
   isEventType,
   isProgressPercent,
-} from "../src/events.js";
+} from "../src/events.ts";
 
 describe("isProgressPercent", () => {
   it("accepts an integer from 0 to 100", () => {

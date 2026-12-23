@@ -7,17 +7,20 @@ import {
   countOnlyRunAheadBytes,
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
-} from "../../src/connection/webrtcOutboundBound";
+} from "../../src/connection/webrtcOutboundBound.ts";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../../src/psi/singlePassSizing";
-import { ConnectionError, PartnerProtocolRefusalError } from "../../src/errors";
-import { failureCauseOf } from "../../src/failureCause";
+} from "../../src/psi/singlePassSizing.ts";
+import {
+  ConnectionError,
+  PartnerProtocolRefusalError,
+} from "../../src/errors.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
 import {
   decodeSinglePassReply,
   decodeSinglePassReplyTail,
@@ -28,17 +31,21 @@ import {
   singlePassReplyParts,
   singlePassReplyQueueBytes,
   SINGLE_PASS_REPLY_LENGTH_FIELDS_BYTES,
-} from "../../src/psi/link";
+} from "../../src/psi/link.ts";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetPartPayloadBytes,
   psiSetParts,
-} from "../../src/psi/psiSetParts";
-import { runExchange } from "../../src/exchange";
-import type { Output } from "../../src/config/linkageTermsSchema";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import { fanOutFreeBounds } from "../utils/singlePassBounds";
-import { distinctFirstName, makeParticipant, prepared } from "../utils/support";
+} from "../../src/psi/psiSetParts.ts";
+import { runExchange } from "../../src/exchange.ts";
+import type { Output } from "../../src/config/linkageTermsSchema.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
+import {
+  distinctFirstName,
+  makeParticipant,
+  prepared,
+} from "../utils/support.ts";
 
 const psiLibrary = await PSI();
 

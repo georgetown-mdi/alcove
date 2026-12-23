@@ -1,12 +1,12 @@
-import { defaultStepsForType } from "./defaults/builtInStandardization.js";
-import { columnValues, inferDateFormat } from "./utils/date.js";
+import { defaultStepsForType } from "./defaults/builtInStandardization.ts";
+import { columnValues, inferDateFormat } from "./utils/date.ts";
 
-import type { ColumnMetadata } from "./config/metadata.js";
-import type { LinkageTerms } from "./config/linkageTermsSchema.js";
-import type { Standardization } from "./config/standardizationSchema.js";
-import type { CSVRow } from "./file.js";
-import type { PersonColumn } from "./standardization.js";
-import type { SemanticType } from "./config/semanticType.js";
+import type { ColumnMetadata } from "./config/metadata.ts";
+import type { LinkageTerms } from "./config/linkageTermsSchema.ts";
+import type { Standardization } from "./config/standardizationSchema.ts";
+import type { CSVRow } from "./file.ts";
+import type { PersonColumn } from "./standardization.ts";
+import type { SemanticType } from "./config/semanticType.ts";
 
 const PERSON_COLUMN_TYPES: ReadonlyArray<SemanticType> = [
   "first_name",

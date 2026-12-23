@@ -1,9 +1,9 @@
 import * as z from "zod";
 
-import { recordCountField } from "../connection/frameSize";
-import { receiveAfterTerms } from "../partnerAbortFrame";
+import { recordCountField } from "../connection/frameSize.ts";
+import { receiveAfterTerms } from "../partnerAbortFrame.ts";
 
-import type { MessageConnection } from "../connection/messageConnection";
+import type { MessageConnection } from "../connection/messageConnection.ts";
 
 // The count-only round's report frame, over which the receiver reports its
 // tally to the sender. The bound the caller supplies as `maxCount`, and what

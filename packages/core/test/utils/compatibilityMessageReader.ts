@@ -1,4 +1,4 @@
-import { TERMS_VALUE_DELIMITER } from "../../src/config/compatibilityMessage";
+import { TERMS_VALUE_DELIMITER } from "../../src/config/compatibilityMessage.ts";
 
 /**
  * Walks a composed diagnostic under the grammar `quoteTermsValue` emits: a

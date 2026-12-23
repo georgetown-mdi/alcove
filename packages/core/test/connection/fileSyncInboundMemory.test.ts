@@ -5,22 +5,22 @@
 
 import { describe, expect, test } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
-import { fromEventConnection } from "../../src/connection/messageConnection";
-import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import { fromEventConnection } from "../../src/connection/messageConnection.ts";
+import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming.ts";
 import {
   CHUNKED_OPEN_PEAK_BYTES,
   INBOUND_FRAME_MEMORY_MULTIPLES,
   inboundPsiFramePeakBytes,
-} from "../../src/connection/inboundFrameMemory";
+} from "../../src/connection/inboundFrameMemory.ts";
 import {
   CHUNKED_ENVELOPE_VERSION,
   SINGLE_CALL_ENVELOPE_VERSION,
-} from "../../src/connection/encryptedMessageConnection";
-import { ConnectionError, UsageError } from "../../src/errors";
-import { makeMockClient } from "../utils/support";
+} from "../../src/connection/encryptedMessageConnection.ts";
+import { ConnectionError, UsageError } from "../../src/errors.ts";
+import { makeMockClient } from "../utils/support.ts";
 
-import type { InboundFrameMemoryCheck } from "../../src/connection/fileSyncMessageLoop";
+import type { InboundFrameMemoryCheck } from "../../src/connection/fileSyncMessageLoop.ts";
 
 const ID_A = "00000000-0000-4000-8000-000000000001";
 const ID_B = "ffffffff-ffff-4fff-bfff-ffffffffffff";

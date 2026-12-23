@@ -11,10 +11,10 @@ import {
   probeMlDsa87Verifying,
   signWithMlDsa87,
   verifyWithMlDsa87,
-} from "../../src/records/mlDsa87";
-import { ML_DSA_87_PROBE_VECTOR } from "../../src/records/mlDsa87ProbeVector";
-import { SigningError } from "../../src/records/signingKeys";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto";
+} from "../../src/records/mlDsa87.ts";
+import { ML_DSA_87_PROBE_VECTOR } from "../../src/records/mlDsa87ProbeVector.ts";
+import { SigningError } from "../../src/records/signingKeys.ts";
+import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
 
 const MESSAGE = new TextEncoder().encode("a fixed test message");
 
@@ -130,7 +130,7 @@ describe("the probes of 'Where a runtime offers ML-DSA-87'", () => {
   test("this process runs each probe once and keeps its outcome", async () => {
     const importKey = vi.spyOn(crypto.subtle, "importKey");
     const { RUNTIME_ML_DSA_87_SUPPORT } =
-      await import("../../src/records/mlDsa87");
+      await import("../../src/records/mlDsa87.ts");
     expect(await RUNTIME_ML_DSA_87_SUPPORT.verifies()).toBe(true);
     expect(importKey).toHaveBeenCalledTimes(1);
     expect(await RUNTIME_ML_DSA_87_SUPPORT.signs()).toBe(true);

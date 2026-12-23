@@ -1,6 +1,6 @@
 import { configDefaults, defineConfig } from "vitest/config";
 
-import { unitTestTimeoutMs } from "./vitest.config";
+import { unitTestTimeoutMs } from "./vitest.config.ts";
 
 // Vitest configuration for the mutation-testing leg ONLY
 // (scripts/stryker-security.mjs); no other run loads it. Two constraints force

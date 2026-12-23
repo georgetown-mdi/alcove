@@ -3,36 +3,36 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   assertIndexTableNamesEachPseudonym,
   assertResponseElementsDistinct,
   drawUniformPermutation,
   HeldPermutation,
   PermutedCountReplay,
-} from "../../src/psi/countOnlyPermutation";
+} from "../../src/psi/countOnlyPermutation.ts";
 import {
   InProcessPsiEngine,
   type InProcessPsiEngineOptions,
   type PsiEngine,
   type PsiEngineMode,
-} from "../../src/psi/psiEngine";
+} from "../../src/psi/psiEngine.ts";
 import {
   WorkerPsiEngine,
   servePsiWorker,
   type PsiWorkerHandle,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine";
+} from "../../src/psi/psiWorkerEngine.ts";
 import {
   ShardedPsiEngine,
   shardHelperMode,
-} from "../../src/psi/shardedPsiEngine";
-import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+} from "../../src/psi/shardedPsiEngine.ts";
+import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {
   curveRightHandSide,
   decodePoint,
@@ -40,7 +40,7 @@ import {
   isSquare,
   toFixedBytes,
   uncompressed,
-} from "./p384MaskingReference";
+} from "./p384MaskingReference.ts";
 
 // The count-only-permuted engine mode at the PsiEngine boundary
 // (docs/spec/PSI_C.md, PSI-C: the sender's permutation, the index table,

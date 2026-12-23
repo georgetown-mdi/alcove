@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import {
   MAX_WEBSOCKET_RELAY_URL_LENGTH,
   safeParseConnectionConfig,
-} from "../../src/config/connection";
+} from "../../src/config/connection.ts";
 
 const PASSWORD = "hunter2-not-a-real-password";
 

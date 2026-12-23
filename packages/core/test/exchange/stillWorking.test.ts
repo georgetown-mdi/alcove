@@ -7,23 +7,23 @@ import {
   PartnerProtocolRefusalError,
   PeerAbortError,
   statesItsOwnNextStep,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   createMessagePipe,
   QueuedMessageConnection,
   type MessageConnection,
   type TransportControls,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import {
   EncryptedMessageConnection,
   SINGLE_CALL_ENVELOPE_VERSION,
-} from "../../src/connection/encryptedMessageConnection";
-import { failureCauseOf } from "../../src/failureCause";
+} from "../../src/connection/encryptedMessageConnection.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
 import {
   isPartnerStopAtMatchingStart,
   olderVersionOf,
-} from "../../src/failureClass";
-import { runExchange, type RunExchangeOptions } from "../../src/exchange";
+} from "../../src/failureClass.ts";
+import { runExchange, type RunExchangeOptions } from "../../src/exchange.ts";
 import {
   connectionLayer,
   decisionOnlyAbortFrame,
@@ -31,8 +31,8 @@ import {
   receiveAfterTerms,
   sendLocalFaultAbort,
   throwIfPartnerAbort,
-} from "../../src/partnerAbortFrame";
-import { sendTermsAbort } from "../../src/protocolSetup";
+} from "../../src/partnerAbortFrame.ts";
+import { sendTermsAbort } from "../../src/protocolSetup.ts";
 import {
   OLDER_PARTNER_AT_MATCHING_MESSAGE,
   PARTNER_PROGRESS_MIN_GAP_MS,
@@ -42,19 +42,19 @@ import {
   operationPercentTracker,
   stillWorkingLayer,
   type StillWorkingLayer,
-} from "../../src/exchange/stillWorking";
-import { PARTNER_SILENCE_BOUND_MS } from "../../src/config/waitDefaults";
-import { runPsiPhase } from "../../src/exchange/psiPhase";
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
+} from "../../src/exchange/stillWorking.ts";
+import { PARTNER_SILENCE_BOUND_MS } from "../../src/config/waitDefaults.ts";
+import { runPsiPhase } from "../../src/exchange/psiPhase.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
 import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
-} from "../../src/psi/psiEngine";
-import { psiElementBounds } from "../../src/psi/singlePassSizing";
-import type { StandardizedKeyIterable } from "../../src/standardization";
-import type { PsiOperation, PsiProgress } from "../../src/psi/participant";
-import { prepared } from "../utils/support";
+} from "../../src/psi/psiEngine.ts";
+import { psiElementBounds } from "../../src/psi/singlePassSizing.ts";
+import type { StandardizedKeyIterable } from "../../src/standardization.ts";
+import type { PsiOperation, PsiProgress } from "../../src/psi/participant.ts";
+import { prepared } from "../utils/support.ts";
 
 const HOUR_MS = 3_600_000;
 // The relay's idle limit less its close drain.

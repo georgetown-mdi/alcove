@@ -1,17 +1,17 @@
 import { expect, test } from "vitest";
 
-import { resolveRoundCandidatePairs } from "../../src/psi/roundResolution";
-import { InternalConsistencyError } from "../../src/errors";
-import { runUnpaced } from "../../src/utils/eventLoop";
-import { greedyRoundSweep } from "../utils/greedyRoundSweep";
+import { resolveRoundCandidatePairs } from "../../src/psi/roundResolution.ts";
+import { InternalConsistencyError } from "../../src/errors.ts";
+import { runUnpaced } from "../../src/utils/eventLoop.ts";
+import { greedyRoundSweep } from "../utils/greedyRoundSweep.ts";
 import {
   canonicalOrder,
   firstLargestPairing,
   isPairingOf,
   largestPairingSize,
   type Pair,
-} from "../utils/largestPairingOracle";
-import { mulberry32 } from "../utils/mulberry32";
+} from "../utils/largestPairingOracle.ts";
+import { mulberry32 } from "../utils/mulberry32.ts";
 
 // The record-level resolution both strategies call, exercised on the exact
 // input it governs: a round's candidate pairs as each party's own record

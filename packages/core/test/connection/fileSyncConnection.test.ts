@@ -5,34 +5,34 @@ import {
   FileSyncConnection,
   normalizeFiledropPath,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-} from "../../src/connection/fileSyncConnection";
+} from "../../src/connection/fileSyncConnection.ts";
 import {
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   defaultPollingFrequencyMs,
-} from "../../src/config/waitDefaults";
+} from "../../src/config/waitDefaults.ts";
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_OBJECT,
   MESSAGE_TYPE_BINARY,
   MESSAGE_HEADER_BYTES,
-} from "../../src/connection/fileSyncFraming";
+} from "../../src/connection/fileSyncFraming.ts";
 import {
   ADVERTISE_HELLO_RETRY_ATTEMPTS,
   cancellableDelay,
-} from "../../src/connection/fileSyncConstants";
-import type { FileTransportClient } from "../../src/connection/fileSyncConnection";
+} from "../../src/connection/fileSyncConstants.ts";
+import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   CHUNKED_ENVELOPE_VERSION,
   EncryptedMessageConnection,
   MAX_AEAD_FRAME_BYTES,
   SINGLE_CALL_ENVELOPE_VERSION,
-} from "../../src/connection/encryptedMessageConnection";
+} from "../../src/connection/encryptedMessageConnection.ts";
 import type {
   SFTPConnectionConfig,
   FileDropConnectionConfig,
-} from "../../src/config/connection";
+} from "../../src/config/connection.ts";
 import {
   AuthenticationError,
   UsageError,
@@ -43,18 +43,18 @@ import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   ConnectionError,
-} from "../../src/errors";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
+} from "../../src/errors.ts";
+import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
 import {
   isHelloTempName,
   parseSizedControlName,
-} from "../../src/connection/fileSyncNames";
-import { abortMarkerName } from "../../src/connection/abortMarker";
-import { computeHostKeyFingerprint } from "../../src/utils/sshHostKey";
-import { sanitizeForDisplay } from "../../src/utils/sanitizeForDisplay";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { fromEventConnection } from "../../src/connection/messageConnection";
-import { withCapturedLogs } from "../../src/testing";
+} from "../../src/connection/fileSyncNames.ts";
+import { abortMarkerName } from "../../src/connection/abortMarker.ts";
+import { computeHostKeyFingerprint } from "../../src/utils/sshHostKey.ts";
+import { sanitizeForDisplay } from "../../src/utils/sanitizeForDisplay.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { fromEventConnection } from "../../src/connection/messageConnection.ts";
+import { withCapturedLogs } from "../../src/testing.ts";
 import logLibrary from "loglevel";
 import {
   driveUntilError,
@@ -71,8 +71,8 @@ import {
   runPoller,
   withCapturedLines,
   type ListingCounter,
-} from "../utils/fileSyncConnectionFixture";
-import { makeMockClient, type MockClientOptions } from "../utils/support";
+} from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient, type MockClientOptions } from "../utils/support.ts";
 
 function objectMessage(payload: unknown, seq = 0): Buffer {
   return serializeFileSyncMessage(

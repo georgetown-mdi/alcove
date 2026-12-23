@@ -16,25 +16,25 @@ import {
   runKex,
   supportedVersions,
   type MlKemTranscript,
-} from "../src/kex";
+} from "../src/kex.ts";
 import {
   encodeHello,
   helloPrologue,
   type SupportedVersions,
-} from "../src/versionHello";
-import { deriveNextSecret, importRotationValue } from "../src/nextSecret";
-import { wrapRotationValue } from "../src/nextSecret";
+} from "../src/versionHello.ts";
+import { deriveNextSecret, importRotationValue } from "../src/nextSecret.ts";
+import { wrapRotationValue } from "../src/nextSecret.ts";
 import {
   behindNotice,
   historyProof,
   historyVerifierBytes,
-} from "../src/rotationHistory";
-import { fromBase64Url, toBase64Url } from "../src/utils/crypto";
-import { AuthenticationError, type ConnectionError } from "../src/errors";
+} from "../src/rotationHistory.ts";
+import { fromBase64Url, toBase64Url } from "../src/utils/crypto.ts";
+import { AuthenticationError, type ConnectionError } from "../src/errors.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection";
+} from "../src/connection/messageConnection.ts";
 
 // Key-exchange suite 4, P-256 ECDH with ML-KEM-1024
 // (docs/spec/KEY_EXCHANGE.md, "Suite 4: P-256 ECDH with ML-KEM-1024"), on
@@ -625,7 +625,7 @@ describe("ML-KEM-1024 feature detection", () => {
       (algorithm as { name?: string }).name === "ML-KEM-1024"
         ? Promise.reject(new Error("NotSupportedError"))
         : generateKey(algorithm, extractable, usages)) as never);
-    const fresh = await import("../src/kex");
+    const fresh = await import("../src/kex.ts");
     expect((await fresh.detectSupportedVersions()).kex).toEqual([3]);
   });
 
@@ -642,8 +642,8 @@ describe("ML-KEM-1024 feature detection", () => {
         (algorithm as { name?: string }).name === "ML-KEM-1024"
           ? Promise.reject(new Error("NotSupportedError"))
           : generateKey(algorithm, extractable, usages)) as never);
-      const fresh = await import("../src/kex");
-      const freshErrors = await import("../src/errors");
+      const fresh = await import("../src/kex.ts");
+      const freshErrors = await import("../src/errors.ts");
       const [a] = createMessagePipe();
       const sent: unknown[] = [];
       a.send = (message) => {

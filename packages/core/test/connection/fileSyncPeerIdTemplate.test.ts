@@ -7,22 +7,22 @@ import { describe, expect, test } from "vitest";
 import {
   FileSyncConnection,
   type FileTransportClient,
-} from "../../src/connection/fileSyncConnection";
+} from "../../src/connection/fileSyncConnection.ts";
 import {
   MAX_PEER_ID_BYTES,
   safeParseFileSyncOptions,
   type FileSyncOptions,
-} from "../../src/config/connection";
-import type { PeerIdFieldSource } from "../../src/config/peerIdTemplate";
+} from "../../src/config/connection.ts";
+import type { PeerIdFieldSource } from "../../src/config/peerIdTemplate.ts";
 import {
   peerIdLengthRefusal,
   peerIdPrefixRefusal,
-} from "../../src/connection/fileSyncRendezvous";
-import { UsageError, isPeerWaitTimeout } from "../../src/errors";
-import { failureCauseOf } from "../../src/failureCause";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { helloName, joiningName } from "../utils/fileSyncConnectionFixture";
-import { makeMockClient } from "../utils/support";
+} from "../../src/connection/fileSyncRendezvous.ts";
+import { UsageError, isPeerWaitTimeout } from "../../src/errors.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { helloName, joiningName } from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient } from "../utils/support.ts";
 
 const DIR = "/test";
 const TEMPLATE = "site_%Y%m%d-%H%M%S-%K";

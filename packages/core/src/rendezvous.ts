@@ -1,9 +1,9 @@
-import { hkdfDerive, fromBase64Url, toHex } from "./utils/crypto.js";
-import { SHARED_SECRET_REGEX } from "./config/connection.js";
-import { InternalConsistencyError } from "./errors.js";
-import { RENDEZVOUS_ROLES } from "./rendezvousRoles.js";
-import type { RendezvousRole } from "./rendezvousRoles.js";
-import type { HandshakeRole } from "./connection/handshakeRole.js";
+import { hkdfDerive, fromBase64Url, toHex } from "./utils/crypto.ts";
+import { SHARED_SECRET_REGEX } from "./config/connection.ts";
+import { InternalConsistencyError } from "./errors.ts";
+import { RENDEZVOUS_ROLES } from "./rendezvousRoles.ts";
+import type { RendezvousRole } from "./rendezvousRoles.ts";
+import type { HandshakeRole } from "./connection/handshakeRole.ts";
 
 export { RENDEZVOUS_ROLES };
 export type { RendezvousRole };

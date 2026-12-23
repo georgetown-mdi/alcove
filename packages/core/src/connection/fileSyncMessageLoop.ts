@@ -18,9 +18,9 @@ import { v4 as uuidv4 } from "uuid";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay";
-import { parseBoundedJson } from "../utils/boundedJson";
-import type { getLoggerForVerbosity } from "../utils/logger";
+} from "../utils/sanitizeErrorForDisplay.ts";
+import { parseBoundedJson } from "../utils/boundedJson.ts";
+import type { getLoggerForVerbosity } from "../utils/logger.ts";
 import {
   ConnectionError,
   InternalConsistencyError,
@@ -33,13 +33,13 @@ import {
   TransportWriteIndeterminateError,
   errorMessage,
   markStatesItsOwnNextStep,
-} from "../errors";
-import { failureCauseSentence, markFailureCause } from "../failureCause";
-import type { FailureCauseOfKind } from "../failureCause";
-import { MAX_DERIVED_FRAME_BYTES, MAX_FRAME_SIZE_BYTES } from "./frameSize";
-import { inboundFrameReadBytes } from "./inboundFrameMemory";
-import { joinFileSyncPath } from "./fileSyncPath";
-import { renameOwnTemp } from "./fileSyncWrite";
+} from "../errors.ts";
+import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
+import type { FailureCauseOfKind } from "../failureCause.ts";
+import { MAX_DERIVED_FRAME_BYTES, MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
+import { inboundFrameReadBytes } from "./inboundFrameMemory.ts";
+import { joinFileSyncPath } from "./fileSyncPath.ts";
+import { renameOwnTemp } from "./fileSyncWrite.ts";
 import {
   MESSAGE_TYPE_OBJECT,
   MESSAGE_TYPE_BINARY,
@@ -50,9 +50,9 @@ import {
   serializeFileSyncMessageHeader,
   deserializeFileSyncMessage,
   IncompatibleEnvelopeVersionError,
-} from "./fileSyncFraming";
-import { OFFERED_ENVELOPE_VERSIONS } from "../versionHello";
-import type { DeserializedMessage } from "./fileSyncFraming";
+} from "./fileSyncFraming.ts";
+import { OFFERED_ENVELOPE_VERSIONS } from "../versionHello.ts";
+import type { DeserializedMessage } from "./fileSyncFraming.ts";
 import {
   LOCK_SUFFIX,
   isMessageName,
@@ -62,14 +62,14 @@ import {
   ackMarkerName,
   isProtocolTempName,
   type AgreedHelloNames,
-} from "./fileSyncNames";
-import { isExpectedAbortName } from "./abortMarker";
-import type { FileInfo, FileTransportClient } from "./fileSyncConnection";
+} from "./fileSyncNames.ts";
+import { isExpectedAbortName } from "./abortMarker.ts";
+import type { FileInfo, FileTransportClient } from "./fileSyncConnection.ts";
 import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
-} from "./namedCountRead";
-import { INACTIVITY_TIMEOUT_KEY } from "../config/connection";
+} from "./namedCountRead.ts";
+import { INACTIVITY_TIMEOUT_KEY } from "../config/connection.ts";
 
 // A message write the transport could not settle, and the refusal of the next
 // send() over the seq slot it spent: one `message-write-unconfirmed` cause,

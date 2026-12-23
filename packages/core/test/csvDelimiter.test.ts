@@ -12,19 +12,19 @@ import {
   normalizeCsvDelimiter,
   resultCsvDelimiter,
   singleColumnDelimiterClause,
-} from "../src/csvDelimiter";
+} from "../src/csvDelimiter.ts";
 import {
   CSV_LINE_BYTE_CEILING,
   CsvLineByteCeilingError,
   loadCSVColumnSample,
   loadCSVFile,
   streamCSVRows,
-} from "../src/file";
-import { buildOutputTable } from "../src/payloadExchange";
-import { safeParseExchangeSpec } from "../src/config/exchangeSpec";
-import type { CSVRow } from "../src/file";
-import type { Metadata } from "../src/config/metadata";
-import type { AssociationTable } from "../src/psi/associationTable";
+} from "../src/file.ts";
+import { buildOutputTable } from "../src/payloadExchange.ts";
+import { safeParseExchangeSpec } from "../src/config/exchangeSpec.ts";
+import type { CSVRow } from "../src/file.ts";
+import type { Metadata } from "../src/config/metadata.ts";
+import type { AssociationTable } from "../src/psi/associationTable.ts";
 
 /** A readable emitting `content` then EOF, standing in for a CSV file. */
 function streamOf(content: string): Readable {

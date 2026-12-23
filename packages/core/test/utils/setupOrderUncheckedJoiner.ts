@@ -1,13 +1,13 @@
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { PSIParticipant } from "../../src/psi/participant";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 
-import type { PsiEngine } from "../../src/psi/psiEngine";
-import { psiTestKey } from "./fixedKeyPsiLibrary";
-import { reMaskedSet } from "./packedPsiReference";
-import { UNBOUNDED_PSI_ELEMENTS } from "./psiElementBounds";
+import type { PsiEngine } from "../../src/psi/psiEngine.ts";
+import { psiTestKey } from "./fixedKeyPsiLibrary.ts";
+import { reMaskedSet } from "./packedPsiReference.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "./psiElementBounds.ts";
 
 // Every match refuses a partner setup that is not strictly ascending, so a
 // round against a partner contributing one value twice ends before the table

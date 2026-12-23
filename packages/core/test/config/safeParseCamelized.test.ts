@@ -6,19 +6,19 @@ import {
   MAX_NESTING_DEPTH,
   NodeCountExceededError,
   NestingDepthExceededError,
-} from "../../src/utils/camelizeKeys";
+} from "../../src/utils/camelizeKeys.ts";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import { safeParseExchangeSpec } from "../../src/config/exchangeSpec";
+} from "../../src/config/linkageTermsSchema.ts";
+import { safeParseExchangeSpec } from "../../src/config/exchangeSpec.ts";
 import {
   safeParseConnectionConfig,
   safeParseFileSyncOptions,
-} from "../../src/config/connection";
-import { safeParseSigningConfig } from "../../src/config/signing";
-import { safeParseMetadata } from "../../src/config/metadata";
-import { minimalSsnTerms } from "../utils/support";
+} from "../../src/config/connection.ts";
+import { safeParseSigningConfig } from "../../src/config/signing.ts";
+import { safeParseMetadata } from "../../src/config/metadata.ts";
+import { minimalSsnTerms } from "../utils/support.ts";
 
 // Every safeParseX config helper runs camelizeKeys before Zod's safeParse, so
 // a camelize structural bound (the depth bound or the node-count/width

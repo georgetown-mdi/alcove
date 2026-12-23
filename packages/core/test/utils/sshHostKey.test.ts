@@ -6,7 +6,7 @@ import {
   computeHostKeyFingerprint,
   keyTypeFromBlob,
   matchHostKeyFingerprint,
-} from "../../src/utils/sshHostKey";
+} from "../../src/utils/sshHostKey.ts";
 
 // Single-pin boolean form: wrap the pin in a one-element list for
 // matchHostKeyFingerprint, which returns the matched pin or undefined.

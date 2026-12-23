@@ -1,7 +1,7 @@
-import { annotate, annotationKey, annotationOf } from "../failureAnnotation.js";
-import { getLogger } from "../utils/logger.js";
+import { annotate, annotationKey, annotationOf } from "../failureAnnotation.ts";
+import { getLogger } from "../utils/logger.ts";
 
-import type { BuiltExchangeRecord } from "../records/exchangeRecord.js";
+import type { BuiltExchangeRecord } from "../records/exchangeRecord.ts";
 
 // The self-attested record a terminated run leaves on the error it throws, and
 // the accessors a caller reads it back with.

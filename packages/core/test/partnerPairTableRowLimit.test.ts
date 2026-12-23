@@ -8,16 +8,16 @@
 
 import { describe, expect, test } from "vitest";
 
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../src/connection/frameSize";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../src/connection/frameSize.ts";
 import {
   ConnectionError,
   statesItsOwnNextStep,
   UsageError,
-} from "../src/errors";
+} from "../src/errors.ts";
 import {
   assertPartnerPairTable,
   MAX_PARTNER_ROWS_OF_ONE_ROW,
-} from "../src/utils/partnerIndices";
+} from "../src/utils/partnerIndices.ts";
 
 const PARTICIPANT = "starter";
 

@@ -3,11 +3,11 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiChunks";
+import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiChunks.ts";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine";
-import type { WallsProbeResult } from "./psiRoundWalls.probe";
-import { stressMemory } from "./stressMemory";
+import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { WallsProbeResult } from "./psiRoundWalls.probe.ts";
+import { stressMemory } from "./stressMemory.ts";
 
 // A same-size round with both parties on the WebAssembly engine, each in its
 // own worker thread at Node's default heap limit, as a browser tab runs its

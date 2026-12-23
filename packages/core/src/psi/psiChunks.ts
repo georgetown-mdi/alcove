@@ -1,4 +1,4 @@
-import { InternalConsistencyError } from "../errors";
+import { InternalConsistencyError } from "../errors.ts";
 
 // Splitting one PSI crypto operation into chunks. The engine (psiEngine.ts)
 // uses it to report a processed count part-way through an operation the

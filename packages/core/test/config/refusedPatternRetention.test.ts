@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 
-import { STANDARDIZATION_FUNCTION_DESCRIPTORS } from "../../src/standardization";
-import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema";
+import { STANDARDIZATION_FUNCTION_DESCRIPTORS } from "../../src/standardization.ts";
+import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,
   oversizedTransformPattern,
-} from "../utils/oversizedPatterns";
+} from "../utils/oversizedPatterns.ts";
 
 // A pattern refused for size leaves nothing behind once the parse returns: the
 // compile cache keeps only a pattern within the weighted-size cap. Each pattern

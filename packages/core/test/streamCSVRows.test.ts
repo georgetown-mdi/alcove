@@ -7,8 +7,8 @@ import {
   CsvLineByteCeilingError,
   loadCSVFile,
   streamCSVRows,
-} from "../src/file";
-import type { CSVRow } from "../src/file";
+} from "../src/file.ts";
+import type { CSVRow } from "../src/file.ts";
 
 /** A readable emitting `content` then EOF, standing in for a CSV file/stream. */
 function streamOf(content: string): Readable {

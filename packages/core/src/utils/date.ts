@@ -1,7 +1,7 @@
-import { dateOfBirthParseSteps } from "../defaults/builtInStandardization.js";
-import { readRowColumn } from "../file.js";
-import type { CSVRow } from "../file.js";
-import { compileSteps, runCompiledPipeline } from "../standardization.js";
+import { dateOfBirthParseSteps } from "../defaults/builtInStandardization.ts";
+import { readRowColumn } from "../file.ts";
+import type { CSVRow } from "../file.ts";
+import { compileSteps, runCompiledPipeline } from "../standardization.ts";
 
 /**
  * Candidate date input formats tried by {@link inferDateFormat}, ordered from

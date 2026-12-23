@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { runPipeline } from "../src/standardization";
+import { runPipeline } from "../src/standardization.ts";
 import {
   DIRECTIONALS,
   STREET_SUFFIXES,
   uspsStreetName,
-} from "../src/uspsStreetName";
+} from "../src/uspsStreetName.ts";
 
 const step = [{ function: "usps_street_name" }];
 

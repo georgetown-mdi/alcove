@@ -2,12 +2,12 @@
 // admits, the refusals agreed terms are held to, and the rounds a conditioned
 // key runs as (docs/spec/PROTOCOL.md#keys-with-a-missing-field-condition).
 
-import { UsageError } from "./errors.js";
+import { UsageError } from "./errors.ts";
 import type {
   LinkageField,
   LinkageKey,
   LinkageTerms,
-} from "./config/linkageTermsSchema.js";
+} from "./config/linkageTermsSchema.ts";
 
 /** The linkage-field types a missing-field condition may name. */
 export type MissingFieldConditionType = "date_of_birth";

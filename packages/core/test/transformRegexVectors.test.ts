@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, test } from "vitest";
 
-import { runPipeline } from "../src/standardization";
-import type { FieldValue } from "../src/standardization";
+import { runPipeline } from "../src/standardization.ts";
+import type { FieldValue } from "../src/standardization.ts";
 
 // These vectors hold each step's JavaScript RegExp output
 // (generate-transform-regex-vectors.mjs); runPipeline must reproduce them

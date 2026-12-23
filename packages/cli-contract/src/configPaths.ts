@@ -11,9 +11,9 @@ import { lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 
-import { unusablePathForm } from "./windowsPathForms.js";
+import { unusablePathForm } from "./windowsPathForms.ts";
 
-export * from "./windowsPathForms.js";
+export * from "./windowsPathForms.ts";
 
 /**
  * `written` with a leading `~` expanded to the home directory, the rest

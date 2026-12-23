@@ -6,20 +6,20 @@ import {
   type MessageWithOperatorText,
   operatorSuppliedSpans,
   operatorSuppliedText,
-} from "../../src/utils/operatorSuppliedText";
+} from "../../src/utils/operatorSuppliedText.ts";
 import {
   keepFirstPartyLineBreaks,
   keepFirstPartyLinesWithOperatorText,
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay";
+} from "../../src/utils/sanitizeErrorForDisplay.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   operatorDisplayMarker,
   renderOperatorSuppliedText,
-} from "../../src/utils/sanitizeForDisplay";
-import { partnerOriginText } from "../../src/utils/partnerOriginText";
+} from "../../src/utils/sanitizeForDisplay.ts";
+import { partnerOriginText } from "../../src/utils/partnerOriginText.ts";
 
 // The fragment boundary the display escape is assigned to: bytes somebody else
 // chose are escaped, and bytes the operator supplied are rendered as they typed

@@ -19,29 +19,33 @@ import {
   signReceiptContent,
   signedReceiptVersionFor,
   verifyReceiptSignature,
-} from "../../src/records/signedReceipt";
-import { fromBase64Url, hkdfDerive, toBase64Url } from "../../src/utils/crypto";
+} from "../../src/records/signedReceipt.ts";
+import {
+  fromBase64Url,
+  hkdfDerive,
+  toBase64Url,
+} from "../../src/utils/crypto.ts";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity";
-import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { PeerAbortError, ConnectionError } from "../../src/errors";
-import { MAX_NODE_COUNT } from "../../src/utils/camelizeKeys";
+} from "../../src/records/signingIdentity.ts";
+import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { PeerAbortError, ConnectionError } from "../../src/errors.ts";
+import { MAX_NODE_COUNT } from "../../src/utils/camelizeKeys.ts";
 
 import type {
   DualSignedRecord,
   ReceiptContent,
   SignedReceiptExchangeInputs,
-} from "../../src/records/signedReceipt";
-import type { CommittedPayload } from "../../src/records/exchangeRecord";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+} from "../../src/records/signedReceipt.ts";
+import type { CommittedPayload } from "../../src/records/exchangeRecord.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import type {
   P256PrivateJwk,
   SigningKeyHandle,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
 // --- Fixtures ----------------------------------------------------------------
 

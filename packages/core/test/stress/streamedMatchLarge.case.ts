@@ -6,18 +6,18 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
-import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiChunks";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiChunks.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 
-import { stressMemory } from "./stressMemory";
+import { stressMemory } from "./stressMemory.ts";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine";
+import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
 import type {
   GenerateProbeResult,
   MatchBackend,
   MatchProbeResult,
-} from "./streamedMatchLarge.probe";
+} from "./streamedMatchLarge.probe.ts";
 
 // The joiner's streamed match at the per-set maximum, shared by the
 // WebAssembly and native-addon stress files: a setup and a response of

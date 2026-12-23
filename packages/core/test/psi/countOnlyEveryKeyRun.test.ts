@@ -6,34 +6,34 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../../src/connection/psiElementScan";
+} from "../../src/connection/psiElementScan.ts";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   PeerAbortError,
-} from "../../src/errors";
-import { HeldPermutation } from "../../src/psi/countOnlyPermutation";
+} from "../../src/errors.ts";
+import { HeldPermutation } from "../../src/psi/countOnlyPermutation.ts";
 import {
   CountOnlyDummies,
   countOnlyRoundElements,
   runCountOnlyRounds,
   type CountOnlyDeclaredCounts,
-} from "../../src/psi/countOnlyRounds";
-import { linkViaCountOnlyPSI } from "../../src/psi/link";
-import { PSIParticipant } from "../../src/psi/participant";
-import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine";
+} from "../../src/psi/countOnlyRounds.ts";
+import { linkViaCountOnlyPSI } from "../../src/psi/link.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   servePsiWorker,
   WorkerPsiEngine,
   type PsiWorkerHandle,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+} from "../../src/psi/psiWorkerEngine.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {
   FIXTURE_COUNT,
   RECEIVER,
@@ -43,7 +43,7 @@ import {
   referenceCount,
   roundsOf,
   type Records,
-} from "../utils/countOnlyEveryKey";
+} from "../utils/countOnlyEveryKey.ts";
 
 // The count-only construction over every agreed key, run between two
 // in-memory parties through linkViaCountOnlyPSI (docs/spec/PSI_C.md,

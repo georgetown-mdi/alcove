@@ -11,23 +11,23 @@
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../connection/frameSize";
-import { fileSyncMessageFileBytes } from "../connection/fileSyncOutboundBound";
+} from "../connection/frameSize.ts";
+import { fileSyncMessageFileBytes } from "../connection/fileSyncOutboundBound.ts";
 import {
   binaryPackByteStringLength,
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
   webrtcFrameExceedsBound,
-} from "../connection/webrtcOutboundBound";
-import { PartnerProtocolRefusalError, RoundCapacityError } from "../errors";
+} from "../connection/webrtcOutboundBound.ts";
+import { PartnerProtocolRefusalError, RoundCapacityError } from "../errors.ts";
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   sendAbort,
-} from "../partnerAbortFrame";
-import { receivePsiBinaryFrame } from "./psiBinaryFrame";
-import { asResponseLengthRefusal } from "./responseLengthRefusal";
+} from "../partnerAbortFrame.ts";
+import { receivePsiBinaryFrame } from "./psiBinaryFrame.ts";
+import { asResponseLengthRefusal } from "./responseLengthRefusal.ts";
 
-import type { MessageConnection } from "../connection/messageConnection";
+import type { MessageConnection } from "../connection/messageConnection.ts";
 
 /**
  * Bytes of the header every part of a PSI set begins with: the part's index

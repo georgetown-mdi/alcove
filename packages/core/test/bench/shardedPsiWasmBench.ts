@@ -5,18 +5,18 @@ import PSI from "@openmined/psi.js";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine";
-import { chunkRanges } from "../../src/psi/psiChunks";
-import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine.ts";
+import { chunkRanges } from "../../src/psi/psiChunks.ts";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import {
   maskedSet,
   reMaskedSet,
   referenceAssociationTable,
   referenceSetup,
-} from "../utils/packedPsiReference";
+} from "../utils/packedPsiReference.ts";
 
-import type { PsiChunkRange } from "../../src/psi/psiChunks";
+import type { PsiChunkRange } from "../../src/psi/psiChunks.ts";
 
 // Evaluation prototype for parallelizing the single-threaded WebAssembly PSI
 // engine by splitting the value set across worker_threads workers, each holding

@@ -3,10 +3,10 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { linkViaCountOnlyPSI } from "../../src/psi/link";
-import { PSIParticipant } from "../../src/psi/participant";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { linkViaCountOnlyPSI } from "../../src/psi/link.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   FIXTURE_COUNT,
   RECEIVER,
@@ -15,10 +15,10 @@ import {
   roundsOf,
   seededDraw,
   type Records,
-} from "../utils/countOnlyEveryKey";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { runCascade, tablesOf } from "../utils/support";
+} from "../utils/countOnlyEveryKey.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { runCascade, tablesOf } from "../utils/support.ts";
 
 // The count-only construction over every agreed key against a one-to-one
 // `psi` cascade over the same keys and data, two in-memory parties each

@@ -7,8 +7,8 @@ import {
   deriveRelayRegistrarProofKey,
   RELAY_REGISTRAR_PROOF_SCHEME,
   relayRegistrarAuthorization,
-} from "../src/relayRegistrarProof";
-import { toHex } from "../src/utils/crypto";
+} from "../src/relayRegistrarProof.ts";
+import { toHex } from "../src/utils/crypto.ts";
 
 const RELAY_CREDENTIALS = fileURLToPath(
   new URL("../../../docs/spec/RELAY_CREDENTIALS.md", import.meta.url),

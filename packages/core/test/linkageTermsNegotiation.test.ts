@@ -7,10 +7,10 @@ import {
   partnerBoundTerms,
   termsDeltaIsEmpty,
   validateCompatibility,
-} from "../src/linkageTermsNegotiation";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
-import type { PartnerBoundTerms } from "../src/linkageTermsNegotiation";
-import { canonicalString } from "../src/utils/canonical";
+} from "../src/linkageTermsNegotiation.ts";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
+import type { PartnerBoundTerms } from "../src/linkageTermsNegotiation.ts";
+import { canonicalString } from "../src/utils/canonical.ts";
 import {
   MAX_TEXT_LENGTH,
   PRIVATE_KEY_IDENTITY_MESSAGE,
@@ -18,26 +18,26 @@ import {
   TEXT_DIRECTION_MESSAGE,
   UNSAFE_INTEGER_MESSAGE,
   safeParseLinkageTerms,
-} from "../src/config/linkageTermsSchema";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import { payloadReceiveFillsOnFirstRun } from "../src/config/recurringTerms";
+} from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import { payloadReceiveFillsOnFirstRun } from "../src/config/recurringTerms.ts";
 import {
   assertPresentedDeduplicateMatchesInvitation,
   resolveLinkageCardinality,
-} from "../src/exchange";
-import { COUNT_ONLY_SHAPE_REFUSALS } from "../src/linkageTermsPolicy";
+} from "../src/exchange.ts";
+import { COUNT_ONLY_SHAPE_REFUSALS } from "../src/linkageTermsPolicy.ts";
 import {
   AcceptedTermsShapeError,
   UsageError,
   InvitationTermDivergenceError,
-} from "../src/errors";
+} from "../src/errors.ts";
 import {
   DISPLAY_TRUNCATION_MARKER,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   controlCharacterMarker,
   sanitizeForDisplay,
-} from "../src/utils/sanitizeForDisplay";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay";
+} from "../src/utils/sanitizeForDisplay.ts";
+import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
 
 // --- validateCompatibility ---------------------------------------------------
 

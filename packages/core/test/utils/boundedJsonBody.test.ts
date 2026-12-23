@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { readBoundedJsonBody } from "../../src/utils/boundedJsonBody";
+import { readBoundedJsonBody } from "../../src/utils/boundedJsonBody.ts";
 
 // What is pinned here is the read itself: the cap is enforced on the running
 // byte total rather than on a header, and an unreadable body never reaches a

@@ -6,7 +6,7 @@ import {
   withTimeout,
   retryPromise,
   unrefTimer,
-} from "../../src/utils/promise";
+} from "../../src/utils/promise.ts";
 
 describe("unrefTimer", () => {
   test("unrefs a Node timer and leaves a browser's numeric timer alone", () => {

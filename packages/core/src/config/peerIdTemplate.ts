@@ -2,7 +2,7 @@
 // a file-sync connection opens, so each run's id can differ while keeping the
 // text the operator wrote. Spec: docs/spec/FILE_SYNC_MODES.md, Per-run peer id.
 
-import { randomBytes, toHex } from "../utils/crypto.js";
+import { randomBytes, toHex } from "../utils/crypto.ts";
 
 /**
  * A `peer_id` field letter: `Y` the four-digit UTC year, `m` `d` `H` `M` `S`

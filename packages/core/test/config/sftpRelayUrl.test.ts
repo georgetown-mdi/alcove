@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { UsageError } from "../../src/errors";
+import { UsageError } from "../../src/errors.ts";
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
   SftpRelayUrlError,
   sftpRelayUrlRefusal,
-} from "../../src/config/sftpRelayUrl";
+} from "../../src/config/sftpRelayUrl.ts";
 
 const NAME = "the SFTP relay url";
 

@@ -1,28 +1,28 @@
 import { expect, test } from "vitest";
 
-import type { FileDropConnectionConfig } from "../../src/config/connection";
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
+import type { FileDropConnectionConfig } from "../../src/config/connection.ts";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import type {
   FileInfo,
   FileTransportClient,
-} from "../../src/connection/fileSyncConnection";
-import { messageFilename } from "../../src/connection/fileSyncMessageLoop";
-import { MAX_FILE_NAME_BYTES } from "../../src/connection/fileSyncRendezvous";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
+} from "../../src/connection/fileSyncConnection.ts";
+import { messageFilename } from "../../src/connection/fileSyncMessageLoop.ts";
+import { MAX_FILE_NAME_BYTES } from "../../src/connection/fileSyncRendezvous.ts";
+import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
 import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,
   TransportOperationStalledError,
   statesItsOwnNextStep,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
-} from "../../src/utils/sanitizeForDisplay";
+} from "../../src/utils/sanitizeForDisplay.ts";
 import {
   MAX_ERROR_CAUSE_DEPTH,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay";
+} from "../../src/utils/sanitizeErrorForDisplay.ts";
 
 // The renderer's own cause-link separator, read back out of a two-link render
 // rather than restated here, so splitting a rendered chain into its links cannot

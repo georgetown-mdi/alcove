@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import { prepareForExchange } from "../../src/exchange";
-import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair";
+import { prepareForExchange } from "../../src/exchange.ts";
+import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { PreparedExchange } from "../../src/exchange";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { PreparedExchange } from "../../src/exchange.ts";
 
 // A key with a missing-field condition under the every-key count-only
 // construction, run through the PSI phase both parties enter once the agreed

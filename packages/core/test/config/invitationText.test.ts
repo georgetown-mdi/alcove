@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   MAX_RAW_INVITATION_LENGTH,
   readInvitationText,
-} from "../../src/config/invitation";
+} from "../../src/config/invitation.ts";
 
 const CODE = "eyJ2ZXJzaW9uIjoiMSJ9-abc_DEF0123456789";
 const ORIGIN = "https://alcove.example.org";

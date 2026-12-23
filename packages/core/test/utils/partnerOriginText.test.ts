@@ -5,17 +5,17 @@ import {
   MAX_PARTNER_VALUES_SHOWN,
   partnerOriginText,
   partnerOriginTextList,
-} from "../../src/utils/partnerOriginText";
+} from "../../src/utils/partnerOriginText.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-} from "../../src/utils/sanitizeForDisplay";
+} from "../../src/utils/sanitizeForDisplay.ts";
 import {
   CAUSE_DEPTH_ELISION_MARKER,
   keepFirstPartyLineBreaks,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay";
+} from "../../src/utils/sanitizeErrorForDisplay.ts";
 
 const BEGIN_MARKER = "-----BEGIN OPENSSH PRIVATE KEY-----";
 const REDACTION = "[redacted private key]";

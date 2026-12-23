@@ -2,39 +2,42 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds";
+import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   CHUNKED_ENVELOPE_VERSION,
   aeadEnvelopeOverheadBytes,
   EncryptedMessageConnection,
-} from "../../src/connection/encryptedMessageConnection";
-import { fileSyncMessageFileBytes } from "../../src/connection/fileSyncOutboundBound";
+} from "../../src/connection/encryptedMessageConnection.ts";
+import { fileSyncMessageFileBytes } from "../../src/connection/fileSyncOutboundBound.ts";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+} from "../../src/connection/frameSize.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
-} from "../../src/connection/webrtcOutboundBound";
+} from "../../src/connection/webrtcOutboundBound.ts";
 import {
   PartnerProtocolRefusalError,
   PeerAbortError,
   ProtocolRefusalError,
   RoundCapacityError,
   RoundSetLimitError,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
-} from "../../src/partnerAbortFrame";
-import { PSIParticipant } from "../../src/psi/participant";
-import { failureCauseOf, failureCauseSentence } from "../../src/failureCause";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+} from "../../src/partnerAbortFrame.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "../../src/failureCause.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   partnerSetOverCeilingMessage,
   PSI_SET_PART_HEADER_BYTES,
@@ -43,17 +46,17 @@ import {
   psiSetParts,
   receivePsiSet,
   sendPsiSet,
-} from "../../src/psi/psiSetParts";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { readPartFrame } from "../utils/matchedListPartFrames";
+} from "../../src/psi/psiSetParts.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { readPartFrame } from "../utils/matchedListPartFrames.ts";
 
 import type {
   PackedEngine,
   PackedKey,
   PackedMatch,
 } from "@openmined/psi.js/packed";
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { PsiElementBounds } from "../../src/psi/singlePassSizing";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { PsiElementBounds } from "../../src/psi/singlePassSizing.ts";
 
 const psiLibrary = await PSI();
 

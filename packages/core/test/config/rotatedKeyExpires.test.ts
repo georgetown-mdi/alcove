@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { rotatedKeyExpires } from "../../src/config/keyFile";
-import { MS_PER_DAY } from "../../src/utils/msPerDay";
+import { rotatedKeyExpires } from "../../src/config/keyFile.ts";
+import { MS_PER_DAY } from "../../src/utils/msPerDay.ts";
 
 const ROTATED_AT = Date.parse("2026-03-01T12:00:00.000Z");
 

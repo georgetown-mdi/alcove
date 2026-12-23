@@ -8,25 +8,25 @@ import {
   hmacSha256,
   sha256,
   hkdfDerive,
-} from "./utils/crypto.js";
-import type { HandshakeRole } from "./connection/handshakeRole.js";
+} from "./utils/crypto.ts";
+import type { HandshakeRole } from "./connection/handshakeRole.ts";
 import {
   isReceiveDeadlineFailure,
   type MessageConnection,
-} from "./connection/messageConnection.js";
+} from "./connection/messageConnection.ts";
 import {
   AuthenticationError,
   InternalConsistencyError,
   LocalCopyBehindError,
   PartnerCopyBehindError,
   markPeerWaitTimeout,
-} from "./errors.js";
-import { markFailureCause } from "./failureCause.js";
+} from "./errors.ts";
+import { markFailureCause } from "./failureCause.ts";
 import {
   drawRotationValue,
   unwrapRotationValue,
   wrapRotationValue,
-} from "./nextSecret.js";
+} from "./nextSecret.ts";
 import {
   BEHIND_NOTICE_MAX_COUNT,
   behindNotice,
@@ -35,7 +35,7 @@ import {
   matchHistoryProof,
   type CheckedHistory,
   type HandshakeShares,
-} from "./rotationHistory.js";
+} from "./rotationHistory.ts";
 import {
   OFFERED_ENVELOPE_VERSIONS,
   OFFERED_PROTOCOL_VERSIONS,
@@ -48,7 +48,7 @@ import {
   type NegotiatedVersions,
   type ReceivedHello,
   type SupportedVersions,
-} from "./versionHello.js";
+} from "./versionHello.ts";
 
 // The authenticated key exchange that produces the exchange session key: an
 // ephemeral P-256 Diffie-Hellman pinned to the Noise NNpsk0 pattern plus an

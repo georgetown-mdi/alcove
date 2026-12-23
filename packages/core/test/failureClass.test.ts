@@ -9,7 +9,7 @@ import {
   PeerAbortError,
   ProtocolRefusalError,
   UsageError,
-} from "../src/errors";
+} from "../src/errors.ts";
 import {
   classifyFailure,
   firstLinkBehindTransportWraps,
@@ -18,15 +18,15 @@ import {
   isShardStalled,
   isTrustBoundaryFailure,
   type FailureClass,
-} from "../src/failureClass";
+} from "../src/failureClass.ts";
 import {
   LOCAL_FAULT_ABORT_REASON,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-} from "../src/partnerAbortFrame";
-import { shardStalledError } from "../src/psi/shardedPsiEngine";
-import { ReceiptVerificationError } from "../src/records/signedReceipt";
-import { MAX_ERROR_CAUSE_DEPTH } from "../src/utils/sanitizeErrorForDisplay";
+} from "../src/partnerAbortFrame.ts";
+import { shardStalledError } from "../src/psi/shardedPsiEngine.ts";
+import { ReceiptVerificationError } from "../src/records/signedReceipt.ts";
+import { MAX_ERROR_CAUSE_DEPTH } from "../src/utils/sanitizeErrorForDisplay.ts";
 
 function behindTransport(cause: unknown): ConnectionError {
   return new ConnectionError("the message send failed", "transport", {

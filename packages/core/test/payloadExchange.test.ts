@@ -8,40 +8,40 @@ import {
   assertNoPayloadReceived,
   joinPayloadParts,
   payloadRow,
-} from "../src/payloadExchange";
+} from "../src/payloadExchange.ts";
 import {
   termsStatingDeclaredPayloadSend,
   disclosedColumnNames,
-} from "../src/config/metadata";
-import { prepareForExchange } from "../src/exchange";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
-import { MAX_NAME_LENGTH } from "../src/config/linkageTermsSchema";
+} from "../src/config/metadata.ts";
+import { prepareForExchange } from "../src/exchange.ts";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
+import { MAX_NAME_LENGTH } from "../src/config/linkageTermsSchema.ts";
 import {
   ProtocolRefusalError,
   TransportWriteIndeterminateError,
   UsageError,
   ConnectionError,
-} from "../src/errors";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay";
-import { readMessage } from "./utils/compatibilityMessageReader";
+} from "../src/errors.ts";
+import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+import { readMessage } from "./utils/compatibilityMessageReader.ts";
 
-import type { CSVRow } from "../src/file";
-import type { Metadata } from "../src/config/metadata";
+import type { CSVRow } from "../src/file.ts";
+import type { Metadata } from "../src/config/metadata.ts";
 import type {
   LinkageTerms,
   Output,
   Payload,
-} from "../src/config/linkageTermsSchema";
-import type { PartnerPayload } from "../src/payloadExchange";
-import type { AssociationTable } from "../src/psi/associationTable";
+} from "../src/config/linkageTermsSchema.ts";
+import type { PartnerPayload } from "../src/payloadExchange.ts";
+import type { AssociationTable } from "../src/psi/associationTable.ts";
 
-import { createMessagePipe } from "../src/connection/messageConnection";
-import type { MessageConnection } from "../src/connection/messageConnection";
-import { partFrame, payloadBody } from "./utils/matchedListPartFrames";
-import { plainPayload } from "./utils/plainPayload";
-import { readPayloadPartBody } from "../src/psi/payloadRowParts";
-import { MESSAGE_HEADER_BYTES } from "../src/connection/fileSyncFraming";
-import { MATCHED_LIST_PART_HEADER_BYTES } from "../src/psi/matchedListParts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { partFrame, payloadBody } from "./utils/matchedListPartFrames.ts";
+import { plainPayload } from "./utils/plainPayload.ts";
+import { readPayloadPartBody } from "../src/psi/payloadRowParts.ts";
+import { MESSAGE_HEADER_BYTES } from "../src/connection/fileSyncFraming.ts";
+import { MATCHED_LIST_PART_HEADER_BYTES } from "../src/psi/matchedListParts.ts";
 
 // The most payload rows a test admits from its partner.
 const PAYLOAD_ROWS_ADMITTED = 1_000;

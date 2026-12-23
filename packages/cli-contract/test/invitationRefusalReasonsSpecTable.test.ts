@@ -2,8 +2,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, it } from "vitest";
 
-import { INVITATION_REFUSAL_REASONS } from "../src/invitationReview.js";
-import { expectSpecTableLists } from "../src/testSupport.js";
+import { INVITATION_REFUSAL_REASONS } from "../src/invitationReview.ts";
+import { expectSpecTableLists } from "../src/testSupport.ts";
 
 const SPEC_PATH = fileURLToPath(
   new URL("../../../docs/spec/CLI_EVENTS.md", import.meta.url),

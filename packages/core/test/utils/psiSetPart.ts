@@ -1,4 +1,4 @@
-import { psiSetParts } from "../../src/psi/psiSetParts";
+import { psiSetParts } from "../../src/psi/psiSetParts.ts";
 
 /**
  * A PSI set's bytes framed as the one part a round sends them in, for a test

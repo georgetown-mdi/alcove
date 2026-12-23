@@ -1,4 +1,4 @@
-import { DistinctValues } from "./utils/distinctValues.js";
+import { DistinctValues } from "./utils/distinctValues.ts";
 
 /**
  * One person field's cleaned values for one record: the value, the sorted

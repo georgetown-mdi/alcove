@@ -1,12 +1,12 @@
-import { canonicalBytes } from "../utils/canonical.js";
+import { canonicalBytes } from "../utils/canonical.ts";
 import {
   decodeEcdsaSignature,
   importPublicSigningKey,
   signWithP256,
   verifyWithP256,
-} from "./signingKeys.js";
+} from "./signingKeys.ts";
 
-import type { P256PublicJwk } from "./signingKeys.js";
+import type { P256PublicJwk } from "./signingKeys.ts";
 
 // The bytes a succession statement signs and the ECDSA signature over them.
 // The rules on which certificates a statement may join, and the checks a

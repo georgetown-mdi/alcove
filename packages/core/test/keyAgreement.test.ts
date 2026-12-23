@@ -11,18 +11,18 @@ import {
   supportedVersions,
   type KexCandidates,
   type KeyAgreementBlocks,
-} from "../src/kex";
-import { deriveNextSecret } from "../src/nextSecret";
-import { historyProof } from "../src/rotationHistory";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import { AuthenticationError } from "../src/errors";
-import { toBase64Url } from "../src/utils/crypto";
-import { encodeHello } from "../src/versionHello";
+} from "../src/kex.ts";
+import { deriveNextSecret } from "../src/nextSecret.ts";
+import { historyProof } from "../src/rotationHistory.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { AuthenticationError } from "../src/errors.ts";
+import { toBase64Url } from "../src/utils/crypto.ts";
+import { encodeHello } from "../src/versionHello.ts";
 
 // The hello runKex sends by default, which these hand-rolled peers send too.
 const HELLO_WIRE = toBase64Url(encodeHello(supportedVersions()));
 const SUITE = String(supportedVersions().kex[0]);
-import type { HandshakeRole } from "../src/connection/handshakeRole";
+import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 
 // The key-agreement derivation: the one HKDF call over Z, its FixedInfo layout,
 // and what reaches it and what it reaches (docs/spec/KEY_EXCHANGE.md, "The

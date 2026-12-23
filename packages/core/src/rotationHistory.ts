@@ -1,11 +1,11 @@
-import type { HandshakeRole } from "./connection/handshakeRole.js";
+import type { HandshakeRole } from "./connection/handshakeRole.ts";
 import {
   bytesEqual,
   fromBase64Url,
   hkdfDerive,
   hmacSha256,
   toBase64Url,
-} from "./utils/crypto.js";
+} from "./utils/crypto.ts";
 
 // The rotation history: a verifier per retired secret, and the proofs and
 // behind notices the key exchange makes under them when no secret matches.

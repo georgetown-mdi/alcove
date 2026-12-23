@@ -2,21 +2,21 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
-import { referencedLinkageFieldNames } from "../src/config/linkageTermsSchema";
-import { termsDeclareCandidateSet } from "../src/fanOutFunctions";
-import { entityClusters } from "../src/psi/entityClosure";
-import { runExchange } from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
+import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { referencedLinkageFieldNames } from "../src/config/linkageTermsSchema.ts";
+import { termsDeclareCandidateSet } from "../src/fanOutFunctions.ts";
+import { entityClusters } from "../src/psi/entityClosure.ts";
+import { runExchange } from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
 
-import type { ExchangeResult } from "../src/exchange";
+import type { ExchangeResult } from "../src/exchange.ts";
 import type {
   LinkageField,
   LinkageKey,
   LinkageKeyElement,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema";
-import { prepared } from "./utils/support";
+} from "../src/config/linkageTermsSchema.ts";
+import { prepared } from "./utils/support.ts";
 
 // The terms Alcove ships, driven through the exchange boundary: the fields
 // and keys getDefaultLinkageTerms emits, under the strategy it emits them

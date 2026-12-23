@@ -10,7 +10,7 @@ import {
   locateSigningIdentity,
   SIGNING_FOLDER_VARIABLE,
   SIGNING_IDENTITY_FILE_NAME,
-} from "../src/signingIdentityLocation.js";
+} from "../src/signingIdentityLocation.ts";
 
 let root: string;
 let home: string;

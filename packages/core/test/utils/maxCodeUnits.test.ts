@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { z } from "zod";
 
-import { maxCodeUnits } from "../../src/utils/maxCodeUnits";
+import { maxCodeUnits } from "../../src/utils/maxCodeUnits.ts";
 
 // U+1F600: one code POINT, two UTF-16 code units.
 const EMOJI = "\u{1F600}";

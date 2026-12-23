@@ -6,7 +6,10 @@ import {
   noBareStringLengthBound,
   noRegexInToMatchObject,
 } from "./eslint.boundaries.mjs";
-import { librarySourceDirs } from "./scripts/lib/libraryPackages.mjs";
+import {
+  libraryPackageDirs,
+  librarySourceDirs,
+} from "./scripts/lib/libraryPackages.mjs";
 
 const LIBRARY_SOURCES = librarySourceDirs().map((dir) => `${dir}/**/*.ts`);
 
@@ -264,6 +267,22 @@ const weriftStaticLoadBan = [
   'ExportAllDeclaration[source.value=/^werift(\\/.*)?$/][exportKind!="type"]',
 ].map((selector) => ({ selector, message: WERIFT_STATIC_LOAD_MESSAGE }));
 
+// The library packages and packages/cli-contract write a relative import as the
+// file it names, so Node can load their source without a build. No tsconfig
+// setting refuses a ".js" or a missing extension in all of them. Type imports
+// and the vi module calls are matched too; a template-literal specifier is not.
+const RELATIVE_WITHOUT_EXTENSION =
+  "[value=/^[.]/]:not([value=/[.](ts|mjs|json)$/])";
+const relativeImportWithoutExtension = [
+  `:matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression) > Literal.source${RELATIVE_WITHOUT_EXTENSION}`,
+  `TSImportType Literal${RELATIVE_WITHOUT_EXTENSION}`,
+  `CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock|unmock|doUnmock|importActual|importMock)$/] > Literal.arguments:first-child${RELATIVE_WITHOUT_EXTENSION}`,
+].map((selector) => ({
+  selector,
+  message:
+    'Name the file this relative import loads, with its .ts extension: "./errors.ts", or "./config/index.ts" for a directory.',
+}));
+
 // What every apps/cli/src file is held to, the re-export shim included.
 // Factored out because flat config REPLACES a rule's options rather than
 // merging them, so each of the narrower blocks below -- the tree minus the
@@ -384,6 +403,22 @@ export default tseslint.config(
         "error",
         ...noDisplayableAsErrorArgument,
         noRegexInToMatchObject,
+      ],
+    },
+  },
+  {
+    // The block above plus the relative-import extension rule. The two library
+    // src blocks below re-carry it, for the replace-not-merge reason.
+    // Coverage: scripts/eslint-relative-import-extension.test.mjs.
+    files: [...libraryPackageDirs(), "packages/cli-contract"].map(
+      (dir) => `${dir}/**/*.{ts,tsx}`,
+    ),
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...noDisplayableAsErrorArgument,
+        noRegexInToMatchObject,
+        ...relativeImportWithoutExtension,
       ],
     },
   },
@@ -528,6 +563,7 @@ export default tseslint.config(
         ...noRawErrorAtDisplaySink,
         ...noDisplayableAsErrorArgument,
         ...noBareStringLengthBound,
+        ...relativeImportWithoutExtension,
       ],
       // Close the named-import bypass (`import { parse } from "yaml"`); the
       // chokepoint imports the YAML default, so this never hits legitimate code.
@@ -578,6 +614,7 @@ export default tseslint.config(
         "error",
         ...noDisplayableAsErrorArgument,
         ...noBareStringLengthBound,
+        ...relativeImportWithoutExtension,
       ],
     },
   },

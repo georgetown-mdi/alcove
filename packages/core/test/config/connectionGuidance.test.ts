@@ -8,21 +8,21 @@ import {
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
-} from "../../src/config/connection";
+} from "../../src/config/connection.ts";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
-} from "../../src/config/connectionGuidance";
-import { serializeExchangeDocument as write } from "../../src/config/exchangeDocument";
-import { parseExchangeSpec } from "../../src/config/exchangeSpec";
-import type { ExchangeSpec } from "../../src/config/exchangeSpec";
+} from "../../src/config/connectionGuidance.ts";
+import { serializeExchangeDocument as write } from "../../src/config/exchangeDocument.ts";
+import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
+import type { ExchangeSpec } from "../../src/config/exchangeSpec.ts";
 import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
-} from "../../src/config/waitDefaults";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms";
+} from "../../src/config/waitDefaults.ts";
+import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
 
 /** The placeholder connection block an offline `alcove invite` writes. */
 function placeholderSpec(): ExchangeSpec {

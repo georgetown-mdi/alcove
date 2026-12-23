@@ -2,29 +2,32 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { prepareForExchange, runExchange } from "../src/exchange";
+import { prepareForExchange, runExchange } from "../src/exchange.ts";
 import {
   termsAdoptingPartnerTerms,
   termsReceivingPartnerSend,
   validateCompatibility,
-} from "../src/linkageTermsNegotiation";
+} from "../src/linkageTermsNegotiation.ts";
 import {
   TERMS_CHANGE_NOT_ACCEPTED_REASON,
   TermsChangeRefusedError,
   exchangeTerms,
   termsDifferenceRefusedBy,
-} from "../src/protocolSetup";
+} from "../src/protocolSetup.ts";
 import {
   ProtocolRefusalError,
   InvitationTermDivergenceError,
-} from "../src/errors";
-import { createMessagePipe } from "../src/connection/messageConnection";
+} from "../src/errors.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
 
-import type { Metadata } from "../src/config/metadata";
-import type { LinkageTerms, Payload } from "../src/config/linkageTermsSchema";
-import type { MessageConnection } from "../src/connection/messageConnection";
-import type { ExchangeResult, RunExchangeOptions } from "../src/exchange";
-import type { TermsChange } from "../src/protocolSetup";
+import type { Metadata } from "../src/config/metadata.ts";
+import type {
+  LinkageTerms,
+  Payload,
+} from "../src/config/linkageTermsSchema.ts";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import type { ExchangeResult, RunExchangeOptions } from "../src/exchange.ts";
+import type { TermsChange } from "../src/protocolSetup.ts";
 
 // A change to one party's terms between runs, met at the terms exchange: the
 // party whose terms changed runs, and its partner takes the change on or

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, test } from "vitest";
 
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions.ts";
 import {
   decodeFixedWidthIndexTable,
   decodeInt32LE,
@@ -15,10 +15,10 @@ import {
   encodeSinglePassReplyTail,
   getSortedDistinctValueIndices,
   singlePassReplyParts,
-} from "../../src/psi/link";
-import { receivePsiSet } from "../../src/psi/psiSetParts";
+} from "../../src/psi/link.ts";
+import { receivePsiSet } from "../../src/psi/psiSetParts.ts";
 
-import type { KeyCells, LocalKeyColumn } from "../../src/psi/link";
+import type { KeyCells, LocalKeyColumn } from "../../src/psi/link.ts";
 
 /**
  * Conformance replay of test/vectors/index-table-vectors.json: the wire

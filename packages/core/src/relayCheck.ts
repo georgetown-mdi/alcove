@@ -4,8 +4,8 @@
 // from the verdict's closed `--json` fields. Contract:
 // docs/spec/CLI_DOCTOR.md, The relay check.
 
-import type { WebRTCConnectionConfig } from "./config/connection.js";
-import { InternalConsistencyError } from "./errors.js";
+import type { WebRTCConnectionConfig } from "./config/connection.ts";
+import { InternalConsistencyError } from "./errors.ts";
 import {
   allowedRelaysLeaveOutInvitationRelay,
   runEnrollsAtInvitationRegistrar,
@@ -13,14 +13,14 @@ import {
   turnServerEnrollsAtInvitationRegistrar,
   webSocketRelayEnrollsAtInvitationRegistrar,
   webSocketRelayIsPartnersUnderInvitationExchangeId,
-} from "./relayCredential.js";
-import { WebSocketRelayCloseCode } from "./websocketRelayCloseCodes.js";
+} from "./relayCredential.ts";
+import { WebSocketRelayCloseCode } from "./websocketRelayCloseCodes.ts";
 import type {
   RunRelayConnection,
   RunTurnServer,
   RunWebSocketRelay,
-} from "./relayCredential.js";
-import type { WebSocketRelayCloseName } from "./websocketRelayCloseCodes.js";
+} from "./relayCredential.ts";
+import type { WebSocketRelayCloseName } from "./websocketRelayCloseCodes.ts";
 
 /**
  * The one bound on the relay request: a relay that has given no relay

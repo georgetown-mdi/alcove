@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import type { ProbeResult } from "./verifyReceiptLarge.probe";
-import { stressMemory } from "./stressMemory";
+import type { ProbeResult } from "./verifyReceiptLarge.probe.ts";
+import { stressMemory } from "./stressMemory.ts";
 
 // Opt-in: verifies a record from a re-supplied input of 2^24 + 2048 rows,
 // through an identifier column and through row indices; needs about 11 GiB.

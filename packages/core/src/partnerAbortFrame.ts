@@ -4,14 +4,14 @@
 import {
   OPTIONAL_CONNECTION_MEMBERS,
   parseOrProtocolError,
-} from "./connection/messageConnection";
-import { PeerAbortError } from "./errors";
-import { failureCauseSentence, markFailureCause } from "./failureCause";
+} from "./connection/messageConnection.ts";
+import { PeerAbortError } from "./errors.ts";
+import { failureCauseSentence, markFailureCause } from "./failureCause.ts";
 
 import type {
   MessageConnection,
   OptionalConnectionMember,
-} from "./connection/messageConnection";
+} from "./connection/messageConnection.ts";
 
 /**
  * The reason a party puts on the abort it sends the partner in place of a set

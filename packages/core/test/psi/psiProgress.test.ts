@@ -2,11 +2,11 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { PSIParticipant } from "../../src/psi/participant";
-import type { PsiProgress } from "../../src/psi/participant";
-import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import type { PsiProgress } from "../../src/psi/participant.ts";
+import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
 // What a progress display reads off a round: the element count each crypto
 // operation covers, and how long it ran. The counts are the whole point -- a

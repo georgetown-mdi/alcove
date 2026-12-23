@@ -5,26 +5,26 @@ import PSI from "@openmined/psi.js";
 // This corpus runs at the link boundary, below every terms-level refusal, with
 // the strategy allowlist held open so a fixture reads the resolution rather
 // than an entry (CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY, linkageTermsPolicy.ts).
-vi.mock("../../src/linkageTermsPolicy", async (importOriginal) => {
+vi.mock("../../src/linkageTermsPolicy.ts", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../../src/linkageTermsPolicy")>();
+    await importOriginal<typeof import("../../src/linkageTermsPolicy.ts")>();
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
-import { linkViaSinglePassPSI } from "../../src/psi/link";
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import { recordingConnection } from "../utils/recordingConnection";
+import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import { recordingConnection } from "../utils/recordingConnection.ts";
 import {
   candidateSetBounds,
   declaredKeyWidths,
   mirrorCardinality,
   type Column,
-} from "../utils/candidateSetBounds";
-import { readPartFrame } from "../utils/matchedListPartFrames";
-import { makeParticipant, runCascade, settleWithin } from "../utils/support";
-import { mulberry32 } from "../utils/mulberry32";
+} from "../utils/candidateSetBounds.ts";
+import { readPartFrame } from "../utils/matchedListPartFrames.ts";
+import { makeParticipant, runCascade, settleWithin } from "../utils/support.ts";
+import { mulberry32 } from "../utils/mulberry32.ts";
 
 // The conformance corpus over ragged and fanned-out inputs together that
 // docs/spec/FAN_OUT_CASCADE.md requires (What the cascade realization owes), asserting

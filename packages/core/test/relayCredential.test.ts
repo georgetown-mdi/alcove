@@ -10,11 +10,11 @@ import {
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
   webSocketRelayEnrollsAtInvitationRegistrar,
-} from "../src/relayCredential";
+} from "../src/relayCredential.ts";
 import {
   generateSharedSecret,
   RelayRegistrarSchema,
-} from "../src/config/connection";
+} from "../src/config/connection.ts";
 
 // Bytes 0x00..0x1f, base64url-encoded.
 const FIXED_SECRET = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";

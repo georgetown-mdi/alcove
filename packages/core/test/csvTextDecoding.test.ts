@@ -2,7 +2,11 @@ import { Readable } from "node:stream";
 
 import { describe, expect, test } from "vitest";
 
-import { loadCSVColumnSample, loadCSVFile, streamCSVRows } from "../src/file";
+import {
+  loadCSVColumnSample,
+  loadCSVFile,
+  streamCSVRows,
+} from "../src/file.ts";
 
 /** A readable emitting `bytes` in `pieceSize`-byte chunks, as a file read does. */
 function chunkedBytes(bytes: Uint8Array, pieceSize: number): Readable {

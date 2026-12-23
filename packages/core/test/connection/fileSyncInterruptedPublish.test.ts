@@ -5,20 +5,20 @@
 
 import { describe, expect, test } from "vitest";
 
-import type { FileTransportClient } from "../../src/connection/fileSyncConnection";
+import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
 import {
   ackMarkerName,
   isHelloTempName,
   LOCK_SUFFIX,
-} from "../../src/connection/fileSyncNames";
+} from "../../src/connection/fileSyncNames.ts";
 import {
   LOCK_HELLO_BODY,
   helloBodyFor,
   helloName,
   joiningName,
   makeConnectedConn,
-} from "../utils/fileSyncConnectionFixture";
-import { makeMockClient } from "../utils/support";
+} from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient } from "../utils/support.ts";
 
 const OWN_ID = "00000000-0000-4000-8000-000000000001";
 const PEER_ID = "ffffffff-ffff-4fff-bfff-ffffffffffff";

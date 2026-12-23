@@ -2,20 +2,20 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { reconcileHostKeyFingerprints } from "../src/hostKeyReconciliation";
-import { redactPrivateKeyMaterial } from "../src/utils/sanitizeErrorForDisplay";
+import { reconcileHostKeyFingerprints } from "../src/hostKeyReconciliation.ts";
+import { redactPrivateKeyMaterial } from "../src/utils/sanitizeErrorForDisplay.ts";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
   sanitizeForDisplay,
-} from "../src/utils/sanitizeForDisplay";
-import { keyTypeFromBlob } from "../src/utils/sshHostKey";
-import { runExchange } from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import type { PresentedHostKey } from "../src/utils/sshHostKey";
-import { prepared } from "./utils/support";
+} from "../src/utils/sanitizeForDisplay.ts";
+import { keyTypeFromBlob } from "../src/utils/sshHostKey.ts";
+import { runExchange } from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import type { PresentedHostKey } from "../src/utils/sshHostKey.ts";
+import { prepared } from "./utils/support.ts";
 
 // Cross-party reconciliation of the SFTP host-key fingerprint. Each party
 // advertises the host key it observed in the authenticated post-handshake

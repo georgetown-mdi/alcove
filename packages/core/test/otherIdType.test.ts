@@ -1,45 +1,45 @@
 import { ZodError } from "zod";
 import { describe, expect, test } from "vitest";
 
-import { generateSharedSecret } from "../src/config/connection";
-import { mintExchangeSpec } from "../src/config/exchangeFile";
+import { generateSharedSecret } from "../src/config/connection.ts";
+import { mintExchangeSpec } from "../src/config/exchangeFile.ts";
 import {
   EXCHANGE_FILE_VERSION_POLICY,
   parseExchangeSpec,
-} from "../src/config/exchangeSpec";
-import type { FormatVersionPolicy } from "../src/config/formatVersion";
+} from "../src/config/exchangeSpec.ts";
+import type { FormatVersionPolicy } from "../src/config/formatVersion.ts";
 import {
   decodeInvitation,
   encodeInvitation,
   INVITATION_VERSION_POLICY,
-} from "../src/config/invitation";
-import type { InvitationToken } from "../src/config/invitation";
-import { parseLinkageTerms } from "../src/config/linkageTermsSchema";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
+} from "../src/config/invitation.ts";
+import type { InvitationToken } from "../src/config/invitation.ts";
+import { parseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import {
   inferMetadata,
   inferMetadataForEveryColumn,
   SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
-} from "../src/config/metadata";
-import type { Metadata } from "../src/config/metadata";
+} from "../src/config/metadata.ts";
+import type { Metadata } from "../src/config/metadata.ts";
 import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   TERMS_UPDATE_VERSION_POLICY,
-} from "../src/config/termsUpdate";
-import { summarizeInvitation } from "../src/consent/invitationSummary";
-import { linkageKeyOneFieldMark } from "../src/consent/oneFieldKey";
+} from "../src/config/termsUpdate.ts";
+import { summarizeInvitation } from "../src/consent/invitationSummary.ts";
+import { linkageKeyOneFieldMark } from "../src/consent/oneFieldKey.ts";
 import {
   authoredLinkageFields,
   getDefaultLinkageTerms,
-} from "../src/defaults/builtInLinkageTerms";
+} from "../src/defaults/builtInLinkageTerms.ts";
 import {
   defaultStepsForType,
   getDefaultStandardization,
-} from "../src/defaults/builtInStandardization";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
-import { runPipeline } from "../src/standardization";
-import { snakeizeKeys } from "../src/utils/camelizeKeys";
+} from "../src/defaults/builtInStandardization.ts";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
+import { runPipeline } from "../src/standardization.ts";
+import { snakeizeKeys } from "../src/utils/camelizeKeys.ts";
 
 const SECRET = "A".repeat(43);
 

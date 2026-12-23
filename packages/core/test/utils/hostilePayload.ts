@@ -1,5 +1,5 @@
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import { partFrame, payloadPartBody } from "./matchedListPartFrames";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import { partFrame, payloadPartBody } from "./matchedListPartFrames.ts";
 
 /**
  * `conn` with this party's outbound payload frame swapped for `hostilePayload`

@@ -9,32 +9,32 @@ import {
   UNDECLARED_COLUMNS_LISTED_MAX,
   undeclaredColumnNames,
   termsStatingDeclaredPayloadSend,
-} from "../../src/config/metadata";
-import { OperatorConfigError, UsageError } from "../../src/errors";
+} from "../../src/config/metadata.ts";
+import { OperatorConfigError, UsageError } from "../../src/errors.ts";
 import {
   prepareForExchange,
   resolveExchangeInputs,
   undeclaredColumnsForOwnResult,
-} from "../../src/exchange";
+} from "../../src/exchange.ts";
 import {
   buildOutputTable,
   preparePayload,
   termsAsTheRunStatedThem,
-} from "../../src/payloadExchange";
+} from "../../src/payloadExchange.ts";
 import {
   heldBackColumnNames,
   matchedFieldColumns,
   resolveFieldColumns,
-} from "../../src/standardization";
+} from "../../src/standardization.ts";
 import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay";
+} from "../../src/utils/sanitizeForDisplay.ts";
 
-import type { Metadata } from "../../src/config/metadata";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { Standardization } from "../../src/config/standardizationSchema";
+import type { Metadata } from "../../src/config/metadata.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { Standardization } from "../../src/config/standardizationSchema.ts";
 
 const REMEDY = "To send one, declare it.";
 

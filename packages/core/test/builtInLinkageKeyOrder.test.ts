@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { DEFAULT_LINKAGE_RULE_SET } from "../src/defaults/builtInLinkageTerms";
+import { DEFAULT_LINKAGE_RULE_SET } from "../src/defaults/builtInLinkageTerms.ts";
 
 import type {
   LinkageField,
   LinkageKey,
-} from "../src/config/linkageTermsSchema";
+} from "../src/config/linkageTermsSchema.ts";
 
 const { linkageFields, linkageKeys } = DEFAULT_LINKAGE_RULE_SET;
 

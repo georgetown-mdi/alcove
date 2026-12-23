@@ -1,25 +1,25 @@
 import { describe, expect, test } from "vitest";
 
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
+import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 import {
   defaultStepsForType,
   getDefaultStandardization,
-} from "../src/defaults/builtInStandardization";
+} from "../src/defaults/builtInStandardization.ts";
 import {
   buildStandardizedDataset,
   derivedFieldSteps,
-} from "../src/standardization";
-import { personColumns } from "../src/personColumns";
-import { safeParseStandardization } from "../src/config/standardizationSchema";
+} from "../src/standardization.ts";
+import { personColumns } from "../src/personColumns.ts";
+import { safeParseStandardization } from "../src/config/standardizationSchema.ts";
 import {
   droppedSharedValues,
   moreDistinctPeopleThan,
-} from "../src/sharedValueScreen";
+} from "../src/sharedValueScreen.ts";
 
-import type { ColumnMetadata } from "../src/config/metadata";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { Standardization } from "../src/config/standardizationSchema";
-import type { CSVRow } from "../src/file";
+import type { ColumnMetadata } from "../src/config/metadata.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { Standardization } from "../src/config/standardizationSchema.ts";
+import type { CSVRow } from "../src/file.ts";
 
 const terms: LinkageTerms = {
   version: "1.0.0",

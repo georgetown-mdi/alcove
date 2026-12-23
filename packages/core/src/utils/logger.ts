@@ -1,6 +1,6 @@
 import logLibrary from "loglevel";
 
-import { redactPrivateKeyMaterial } from "./sanitizeErrorForDisplay";
+import { redactPrivateKeyMaterial } from "./sanitizeErrorForDisplay.ts";
 
 const { getLevel } = logLibrary;
 

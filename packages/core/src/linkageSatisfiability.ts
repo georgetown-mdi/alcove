@@ -9,27 +9,27 @@ import {
   OperatorConfigError,
   StandardizationTermsError,
   UsageError,
-} from "./errors.js";
-import { singleColumnDelimiterClause } from "./csvDelimiter.js";
-import { annotate, annotationKey, annotationOf } from "./failureAnnotation.js";
-import type { Standardization } from "./config/standardizationSchema.js";
+} from "./errors.ts";
+import { singleColumnDelimiterClause } from "./csvDelimiter.ts";
+import { annotate, annotationKey, annotationOf } from "./failureAnnotation.ts";
+import type { Standardization } from "./config/standardizationSchema.ts";
 import type {
   LinkageField,
   LinkageKey,
   LinkageTerms,
   TransformStep,
-} from "./config/linkageTermsSchema.js";
-import { inferMetadata } from "./config/metadata.js";
-import type { ColumnMetadata } from "./config/metadata.js";
-import { DEFAULT_DATE_OUTPUT_FORMAT } from "./keyElementWidth.js";
-import { declaredFanOutFunction } from "./fanOutFunctions.js";
+} from "./config/linkageTermsSchema.ts";
+import { inferMetadata } from "./config/metadata.ts";
+import type { ColumnMetadata } from "./config/metadata.ts";
+import { DEFAULT_DATE_OUTPUT_FORMAT } from "./keyElementWidth.ts";
+import { declaredFanOutFunction } from "./fanOutFunctions.ts";
 import {
   candidateSetIsImplementedForStrategy,
   countOnlyStandardizationFanOutMessage,
   termsCandidateSetRefusal,
-} from "./linkageTermsPolicy.js";
-import { frozenLookupTable } from "./utils/frozenLookupTable.js";
-import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.js";
+} from "./linkageTermsPolicy.ts";
+import { frozenLookupTable } from "./utils/frozenLookupTable.ts";
+import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.ts";
 import {
   applyStep,
   commitCompiledTransforms,
@@ -47,14 +47,14 @@ import {
   uncompilableStepLabel,
   valueOverCeiling,
   YEAR_FORMAT_TOKENS,
-} from "./standardization.js";
+} from "./standardization.ts";
 import type {
   CompiledStep,
   FieldValue,
   Params,
   PendingCompiledTransforms,
   TransformWorkMeter,
-} from "./standardization.js";
+} from "./standardization.ts";
 
 /**
  * Validate that every standardization output names a linkage field in `terms`

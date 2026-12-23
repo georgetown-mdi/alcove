@@ -16,10 +16,10 @@ import {
   trimPartialControlCharacterMarkerAtStart,
   DISPLAY_TRUNCATION_MARKER,
   DEFAULT_MAX_DISPLAY_LENGTH,
-} from "../../src/utils/sanitizeForDisplay";
-import { redactPrivateKeyMaterial } from "../../src/utils/sanitizeErrorForDisplay";
-import { operatorSuppliedText } from "../../src/utils/operatorSuppliedText";
-import { loneSurrogateIndex } from "../../src/utils/wellFormedString";
+} from "../../src/utils/sanitizeForDisplay.ts";
+import { redactPrivateKeyMaterial } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { operatorSuppliedText } from "../../src/utils/operatorSuppliedText.ts";
+import { loneSurrogateIndex } from "../../src/utils/wellFormedString.ts";
 
 describe("sanitizeForDisplay", () => {
   test("passes an ordinary ASCII value through unchanged", () => {

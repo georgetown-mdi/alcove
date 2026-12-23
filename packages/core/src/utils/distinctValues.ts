@@ -1,4 +1,4 @@
-import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "../psi/shardedMap";
+import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "../psi/shardedMap.ts";
 
 /**
  * How many values a per-record collection holds before it indexes them: below

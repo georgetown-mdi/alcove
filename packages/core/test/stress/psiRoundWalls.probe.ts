@@ -22,9 +22,9 @@ import {
   workerData,
 } from "node:worker_threads";
 
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine";
+import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
 
 /** One engine operation's figures, from the worker that ran it. */
 export interface WallsOperation {

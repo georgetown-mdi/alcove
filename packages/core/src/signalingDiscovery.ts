@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { authorityMovingSignalingField } from "./rendezvous.js";
-import { camelizeKeys } from "./utils/camelizeKeys.js";
-import { maxCodeUnits } from "./utils/maxCodeUnits.js";
+import { authorityMovingSignalingField } from "./rendezvous.ts";
+import { camelizeKeys } from "./utils/camelizeKeys.ts";
+import { maxCodeUnits } from "./utils/maxCodeUnits.ts";
 
 /**
  * The public path, at a web app's origin, of the document naming the

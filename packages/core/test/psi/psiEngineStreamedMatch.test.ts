@@ -8,28 +8,28 @@ import type {
   PackedMatchCounts,
 } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
 import {
   PSI_ENGINE_SUITE,
   InProcessPsiEngine,
   setupNotStrictlyAscendingError,
   setupNotWholePointsError,
   type InProcessPsiEngineOptions,
-} from "../../src/psi/psiEngine";
+} from "../../src/psi/psiEngine.ts";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
   ProtocolRefusalError,
-} from "../../src/errors";
-import { classifyFailure } from "../../src/failureClass";
-import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+} from "../../src/errors.ts";
+import { classifyFailure } from "../../src/failureClass.ts";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {
   maskedSet,
   reMaskedSet,
   referenceAssociationTable,
   referenceSetup,
-} from "../utils/packedPsiReference";
+} from "../utils/packedPsiReference.ts";
 
 // The streamed match against the engine's one-piece match, under one key on
 // both sides, on every backend the platform has: the setup fed in pieces cut

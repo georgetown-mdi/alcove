@@ -1,18 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { generateSharedSecret } from "../src/config/connection";
+import { generateSharedSecret } from "../src/config/connection.ts";
 import {
   TermsUpdateRefusedError,
   decodeTermsUpdate,
   encodeTermsUpdate,
-} from "../src/config/termsUpdate";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
+} from "../src/config/termsUpdate.ts";
+import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 
 const failure = vi.hoisted(() => ({ next: undefined as Error | undefined }));
 
-vi.mock("../src/utils/boundedJson", async (importOriginal) => {
+vi.mock("../src/utils/boundedJson.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../src/utils/boundedJson")>();
+    await importOriginal<typeof import("../src/utils/boundedJson.ts")>();
   return {
     ...actual,
     parseBoundedJson: (input: Uint8Array | string): unknown => {

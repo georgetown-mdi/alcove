@@ -2,41 +2,41 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { DEFAULT_LINKAGE_RULE_SET } from "../../src/defaults/builtInLinkageTerms";
-import { UsageError } from "../../src/errors";
-import { prepareForExchange } from "../../src/exchange";
-import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { DEFAULT_LINKAGE_RULE_SET } from "../../src/defaults/builtInLinkageTerms.ts";
+import { UsageError } from "../../src/errors.ts";
+import { prepareForExchange } from "../../src/exchange.ts";
+import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
 import {
   declaredFanOutFunction,
   declaredKeyWidth,
-} from "../../src/fanOutFunctions";
-import { expandsOnReceiverOnly } from "../../src/fuzzyComparisons";
+} from "../../src/fanOutFunctions.ts";
+import { expandsOnReceiverOnly } from "../../src/fuzzyComparisons.ts";
 import {
   countOnlyRoundWidths,
   countOnlyWidthsOfRounds,
-} from "../../src/psi/countOnlyRounds";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+} from "../../src/psi/countOnlyRounds.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   servePsiWorker,
   WorkerPsiEngine,
   type PsiWorkerHandle,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { maskedSet } from "../utils/packedPsiReference";
+} from "../../src/psi/psiWorkerEngine.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { maskedSet } from "../utils/packedPsiReference.ts";
 import {
   phaseResult,
   runPsiPhasePair,
   type EngineFor,
-} from "../utils/psiPhasePair";
+} from "../utils/psiPhasePair.ts";
 
 import type {
   LinkageKey,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import type { PreparedExchange } from "../../src/exchange";
-import type { PsiProgress } from "../../src/psi/participant";
+} from "../../src/config/linkageTermsSchema.ts";
+import type { PreparedExchange } from "../../src/exchange.ts";
+import type { PsiProgress } from "../../src/psi/participant.ts";
 
 // Count-only terms whose keys declare candidate sets -- a fuzzy comparison, a
 // fan-out -- beside a swapped key order, run through the PSI phase both parties enter

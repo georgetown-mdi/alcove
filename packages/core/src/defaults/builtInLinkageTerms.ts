@@ -1,4 +1,4 @@
-import { referencedLinkageFieldNames } from "../config/linkageTermsSchema";
+import { referencedLinkageFieldNames } from "../config/linkageTermsSchema.ts";
 import type {
   LinkageTerms,
   LinkageField,
@@ -6,18 +6,18 @@ import type {
   LinkageKeyCondition,
   LinkageKeyElement,
   TransformStep,
-} from "../config/linkageTermsSchema";
-import type { Metadata } from "../config/metadata";
-import { canonicalString } from "../utils/canonical";
+} from "../config/linkageTermsSchema.ts";
+import type { Metadata } from "../config/metadata.ts";
+import { canonicalString } from "../utils/canonical.ts";
 import {
   fieldSourceColumnTypes,
   fieldTypesSuppliedByDefault,
-} from "../standardization";
+} from "../standardization.ts";
 import type {
   Standardization,
   StandardizationTransformation,
-} from "../config/standardizationSchema";
-import type { SemanticType } from "../config/semanticType";
+} from "../config/standardizationSchema.ts";
+import type { SemanticType } from "../config/semanticType.ts";
 
 /**
  * The built-in linkage fields: the standardized form of each PII element the

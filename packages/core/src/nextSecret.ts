@@ -1,4 +1,4 @@
-import { enc, hkdfDerive, toBase64Url } from "./utils/crypto.js";
+import { enc, hkdfDerive, toBase64Url } from "./utils/crypto.ts";
 
 // The next shared secret, independent of the current one: each party draws a
 // 32-byte value, sends it AES-KW-wrapped under a key derived from the session

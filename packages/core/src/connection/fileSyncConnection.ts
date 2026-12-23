@@ -1,36 +1,36 @@
 import { default as EventEmitter } from "eventemitter3";
 import { v4 as uuidv4 } from "uuid";
 
-import { getLoggerForVerbosity } from "../utils/logger";
-import { pathsResolveToSameDir } from "../utils/pathCompare";
-import { unrefTimer } from "../utils/promise";
+import { getLoggerForVerbosity } from "../utils/logger.ts";
+import { pathsResolveToSameDir } from "../utils/pathCompare.ts";
+import { unrefTimer } from "../utils/promise.ts";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay";
+} from "../utils/sanitizeErrorForDisplay.ts";
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
   INACTIVITY_TIMEOUT_KEY,
-} from "../config/connection";
+} from "../config/connection.ts";
 import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   defaultPollingFrequencyMs,
-} from "../config/waitDefaults";
+} from "../config/waitDefaults.ts";
 import type {
   SFTPConnectionConfig,
   FileDropConnectionConfig,
-} from "../config/connection";
+} from "../config/connection.ts";
 import {
   SYSTEM_PEER_ID_FIELD_SOURCE,
   expandPeerIdTemplate,
   ownPeerIdPredicate,
   parsePeerIdTemplate,
   type PeerIdFieldSource,
-} from "../config/peerIdTemplate";
-import type { HandshakeRole } from "./handshakeRole";
+} from "../config/peerIdTemplate.ts";
+import type { HandshakeRole } from "./handshakeRole.ts";
 import {
   AuthenticationError,
   InternalConsistencyError,
@@ -39,30 +39,30 @@ import {
   TransportOperationStalledError,
   chainDetailCauses,
   errorMessage,
-} from "../errors";
-import { cancellableDelay } from "./fileSyncConstants";
-import { ackMarkerName, type AgreedHelloNames } from "./fileSyncNames";
+} from "../errors.ts";
+import { cancellableDelay } from "./fileSyncConstants.ts";
+import { ackMarkerName, type AgreedHelloNames } from "./fileSyncNames.ts";
 import {
   FileSyncMessageLoop,
   type InboundFrameMemoryCheck,
-} from "./fileSyncMessageLoop";
-import { MAX_FRAME_SIZE_BYTES } from "./frameSize";
-import { joinFileSyncPath } from "./fileSyncPath";
-import { renameOwnTemp } from "./fileSyncWrite";
-import type { PresentedHostKey } from "../utils/sshHostKey";
-import { AbortMarkerSubsystem } from "./abortMarker";
-import { SftpSession } from "./sftpSession";
+} from "./fileSyncMessageLoop.ts";
+import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
+import { joinFileSyncPath } from "./fileSyncPath.ts";
+import { renameOwnTemp } from "./fileSyncWrite.ts";
+import type { PresentedHostKey } from "../utils/sshHostKey.ts";
+import { AbortMarkerSubsystem } from "./abortMarker.ts";
+import { SftpSession } from "./sftpSession.ts";
 import {
   composeDirsDisplay,
   FileSyncRendezvous,
   type RendezvousScope,
   type RendezvousSelectedVersions,
-} from "./fileSyncRendezvous";
-import type { HelloVersions } from "./controlEnvelope";
+} from "./fileSyncRendezvous.ts";
+import type { HelloVersions } from "./controlEnvelope.ts";
 import {
   OFFERED_ENVELOPE_VERSIONS,
   OFFERED_PROTOCOL_VERSIONS,
-} from "../versionHello";
+} from "../versionHello.ts";
 
 /** The options of {@link FileSyncConnection.synchronize}. */
 export interface SynchronizeOptions {

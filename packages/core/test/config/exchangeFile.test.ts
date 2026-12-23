@@ -7,24 +7,24 @@ import {
   mintExchangeFile,
   mintExchangeSpec,
   connectionFromLocator,
-} from "../../src/config/exchangeFile";
+} from "../../src/config/exchangeFile.ts";
 import type {
   ExchangeFileInput,
   WebRTCExchangeLocator,
-} from "../../src/config/exchangeFile";
-import { PLACEHOLDER_SSH_USERNAME } from "../../src/config/endpointProducer";
+} from "../../src/config/exchangeFile.ts";
+import { PLACEHOLDER_SSH_USERNAME } from "../../src/config/endpointProducer.ts";
 import {
   atLowestExchangeFileVersion,
   parseExchangeSpec,
   safeParseExchangeSpec,
   ExchangeSpecSchema,
   type ExchangeSpec,
-} from "../../src/config/exchangeSpec";
-import { serializeExchangeDocument } from "../../src/config/exchangeDocument";
-import type { FormatVersionPolicy } from "../../src/config/formatVersion";
-import { camelizeKeys, snakeizeKeys } from "../../src/utils/camelizeKeys";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { FileSyncOptions } from "../../src/config/connection";
+} from "../../src/config/exchangeSpec.ts";
+import { serializeExchangeDocument } from "../../src/config/exchangeDocument.ts";
+import type { FormatVersionPolicy } from "../../src/config/formatVersion.ts";
+import { camelizeKeys, snakeizeKeys } from "../../src/utils/camelizeKeys.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { FileSyncOptions } from "../../src/config/connection.ts";
 
 // A minimal, valid set of linkage terms shared across cases -- the mint layer
 // puts these into the config verbatim; they are not the thing under test.

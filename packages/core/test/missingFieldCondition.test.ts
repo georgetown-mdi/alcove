@@ -5,40 +5,40 @@ import {
   prepareForExchange,
   runExchange,
   type ExchangeResult,
-} from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
+} from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import {
   LinkageTermsUnsatisfiableError,
   RoundSetLimitError,
-} from "../src/errors";
+} from "../src/errors.ts";
 import {
   assertFirstRoundWithinPartnerCeiling,
   assertFirstRoundWithinSetMaximum,
-} from "../src/exchange/firstRoundCapacity";
+} from "../src/exchange/firstRoundCapacity.ts";
 import {
   parseLinkageTerms,
   referencedLinkageFieldNames,
   safeParseLinkageTerms,
-} from "../src/config/linkageTermsSchema";
+} from "../src/config/linkageTermsSchema.ts";
 import {
   KEY_CONDITION_REFUSALS,
   linkageRounds,
   roundMatchedKeyName,
-} from "../src/linkageKeyCondition";
-import { validateCompatibility } from "../src/linkageTermsNegotiation";
-import { declaredEffectiveKeyCount } from "../src/fanOutFunctions";
-import { decideLinkageTermsVerdict } from "../src/linkageSatisfiability";
-import { isFillerDateOfBirth } from "../src/defaults/dateOfBirthFiller";
-import { getDefaultStandardization } from "../src/defaults/builtInStandardization";
-import { inferMetadata } from "../src/config/metadata";
+} from "../src/linkageKeyCondition.ts";
+import { validateCompatibility } from "../src/linkageTermsNegotiation.ts";
+import { declaredEffectiveKeyCount } from "../src/fanOutFunctions.ts";
+import { decideLinkageTermsVerdict } from "../src/linkageSatisfiability.ts";
+import { isFillerDateOfBirth } from "../src/defaults/dateOfBirthFiller.ts";
+import { getDefaultStandardization } from "../src/defaults/builtInStandardization.ts";
+import { inferMetadata } from "../src/config/metadata.ts";
 import {
   buildKeyStrings,
   buildStandardizedDataset,
-} from "../src/standardization";
+} from "../src/standardization.ts";
 import type {
   LinkageKey,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema";
+} from "../src/config/linkageTermsSchema.ts";
 
 const psiLibrary = await PSI();
 

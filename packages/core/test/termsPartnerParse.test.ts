@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
-import { prepareForExchange } from "../src/exchange";
-import { OperatorConfigError } from "../src/errors";
+import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { prepareForExchange } from "../src/exchange.ts";
+import { OperatorConfigError } from "../src/errors.ts";
 
-import type { Metadata } from "../src/config/metadata";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
+import type { Metadata } from "../src/config/metadata.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 
 // A column typed `identifier` is valid metadata, and a linkage field of that
 // type satisfies every local check, but the partner's parse of the terms

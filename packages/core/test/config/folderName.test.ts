@@ -4,7 +4,7 @@ import {
   MAX_FOLDER_NAME_LENGTH,
   isBareFolderName,
   lastPathSegment,
-} from "../../src/config/folderName";
+} from "../../src/config/folderName.ts";
 
 describe("isBareFolderName", () => {
   test.each(["agency-exchange", ".ssh", "a b", "x".repeat(255), "é"])(

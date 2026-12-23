@@ -6,17 +6,17 @@ import {
   parseLinkageTerms,
   safeParseLinkageTerms,
   safeParseLinkageTermsTheReaderWrote,
-} from "../../src/config/linkageTermsSchema";
-import { InvitationLinkageTermsSchema } from "../../src/config/invitation";
+} from "../../src/config/linkageTermsSchema.ts";
+import { InvitationLinkageTermsSchema } from "../../src/config/invitation.ts";
 import {
   parseExchangeSpec,
   safeParseExchangeSpec,
-} from "../../src/config/exchangeSpec";
-import { computeTermsHash } from "../../src/records/exchangeRecord";
+} from "../../src/config/exchangeSpec.ts";
+import { computeTermsHash } from "../../src/records/exchangeRecord.ts";
 import {
   camelizeKeys,
   KeyFoldCollisionError,
-} from "../../src/utils/camelizeKeys";
+} from "../../src/utils/camelizeKeys.ts";
 
 function dateTerms(identity: string, params: Record<string, unknown>) {
   return {

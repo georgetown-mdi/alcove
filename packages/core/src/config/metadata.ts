@@ -1,24 +1,24 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "../utils/sanitizeForDisplay.js";
+} from "../utils/sanitizeForDisplay.ts";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay.js";
+} from "../utils/sanitizeErrorForDisplay.ts";
 
-import { OperatorConfigError, UsageError } from "../errors.js";
-import { SEMANTIC_TYPES } from "./semanticType";
-import { COUNT_ONLY_SHAPE_REFUSALS } from "../linkageTermsPolicy.js";
-import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.js";
-import type { LinkageTerms } from "./linkageTermsSchema.js";
-import { safeParseCamelized } from "./safeParseCamelized.js";
-import { droppedSettingIssues } from "./unreadKeys.js";
+import { OperatorConfigError, UsageError } from "../errors.ts";
+import { SEMANTIC_TYPES } from "./semanticType.ts";
+import { COUNT_ONLY_SHAPE_REFUSALS } from "../linkageTermsPolicy.ts";
+import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.ts";
+import type { LinkageTerms } from "./linkageTermsSchema.ts";
+import { safeParseCamelized } from "./safeParseCamelized.ts";
+import { droppedSettingIssues } from "./unreadKeys.ts";
 
-import type { Algorithm } from "./algorithm";
-import type { SemanticType } from "./semanticType";
+import type { Algorithm } from "./algorithm.ts";
+import type { SemanticType } from "./semanticType.ts";
 
 // --- Metadata ----------------------------------------------------------------
 /**

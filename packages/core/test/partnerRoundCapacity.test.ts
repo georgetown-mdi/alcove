@@ -5,64 +5,64 @@ import PSI from "@openmined/psi.js";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../src/connection/frameSize";
+} from "../src/connection/frameSize.ts";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../src/psi/singlePassSizing";
-import { createMessagePipe } from "../src/connection/messageConnection";
+} from "../src/psi/singlePassSizing.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import {
   INBOUND_FRAME_MEMORY_MULTIPLES,
   inboundPsiFramePeakBytes,
-} from "../src/connection/inboundFrameMemory";
-import { InProcessPsiEngine } from "../src/psi/psiEngine";
-import { psiSetPartPayloadBytes } from "../src/psi/psiSetParts";
+} from "../src/connection/inboundFrameMemory.ts";
+import { InProcessPsiEngine } from "../src/psi/psiEngine.ts";
+import { psiSetPartPayloadBytes } from "../src/psi/psiSetParts.ts";
 import {
   PeerAbortError,
   RoundCapacityError,
   RoundSetLimitError,
   UsageError,
   statesItsOwnNextStep,
-} from "../src/errors";
+} from "../src/errors.ts";
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   partnerRoundValues,
   runExchange,
-} from "../src/exchange";
-import { assertFirstRoundWithinSetMaximum } from "../src/exchange/firstRoundCapacity";
+} from "../src/exchange.ts";
+import { assertFirstRoundWithinSetMaximum } from "../src/exchange/firstRoundCapacity.ts";
 import {
   failureCauseOf,
   failureCauseSentence,
   type RoundSetScope,
-} from "../src/failureCause";
+} from "../src/failureCause.ts";
 import {
   LOCAL_FAULT_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
   sendLocalFaultAbort,
-} from "../src/partnerAbortFrame";
+} from "../src/partnerAbortFrame.ts";
 
 import {
   buildKeyStrings,
   localFanOutFactor,
   StandardizedDataset,
   StandardizedField,
-} from "../src/standardization";
+} from "../src/standardization.ts";
 
-import type { MessageConnection } from "../src/connection/messageConnection";
-import type { CSVRow } from "../src/file";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import type { CSVRow } from "../src/file.ts";
 import type {
   LinkageKey,
   LinkageStrategy,
-} from "../src/config/linkageTermsSchema";
+} from "../src/config/linkageTermsSchema.ts";
 import type {
   PreparedExchange,
   RunExchangeOptions,
   SinglePassPartnerSize,
-} from "../src/exchange";
-import type { Algorithm } from "../src/config/algorithm";
-import { prepared } from "./utils/support";
+} from "../src/exchange.ts";
+import type { Algorithm } from "../src/config/algorithm.ts";
+import { prepared } from "./utils/support.ts";
 
 // The checks a party makes once the terms are exchanged and before any PSI set
 // moves: its own capacity against the partner's round (docs/spec/FILE_SYNC_MEMORY.md,
@@ -104,9 +104,9 @@ function roundOneSetOverMaximumAfterTermsMessage(
 const setMaximum = vi.hoisted(() => ({
   lowered: undefined as number | undefined,
 }));
-vi.mock("../src/connection/frameSize", async (importOriginal) => {
+vi.mock("../src/connection/frameSize.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../src/connection/frameSize")>();
+    await importOriginal<typeof import("../src/connection/frameSize.ts")>();
   return {
     ...actual,
     get MAX_PSI_DECODE_ELEMENTS() {

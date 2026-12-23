@@ -3,13 +3,13 @@ import { z } from "zod";
 import {
   boundedBase64UrlSchema,
   boundedMlDsa87SignatureSchema,
-} from "./boundedBase64Url.js";
-import { canonicalBytes } from "../utils/canonical.js";
-import { safeParseLinkageTerms } from "../config/linkageTermsSchema.js";
-import { migrateOnRead } from "../config/formatMigration.js";
-import { canonicalHmacSha256 } from "../utils/canonicalHmac.js";
-import { hkdfDerive, toBase64Url } from "../utils/crypto.js";
-import { receiveAfterTerms } from "../partnerAbortFrame.js";
+} from "./boundedBase64Url.ts";
+import { canonicalBytes } from "../utils/canonical.ts";
+import { safeParseLinkageTerms } from "../config/linkageTermsSchema.ts";
+import { migrateOnRead } from "../config/formatMigration.ts";
+import { canonicalHmacSha256 } from "../utils/canonicalHmac.ts";
+import { hkdfDerive, toBase64Url } from "../utils/crypto.ts";
+import { receiveAfterTerms } from "../partnerAbortFrame.ts";
 import {
   SIGNING_CERTIFICATE_VERSION,
   SigningError,
@@ -19,34 +19,34 @@ import {
   partnerCertificateCondition,
   verifyPresentedCertificate,
   withPartnerCertificateCondition,
-} from "./signingIdentity.js";
+} from "./signingIdentity.ts";
 import {
   decodeEcdsaSignature,
   importPublicSigningKey,
   signWithP256,
   verifyWithP256,
-} from "./signingKeys.js";
+} from "./signingKeys.ts";
 import {
   RUNTIME_ML_DSA_87_SUPPORT,
   decodeMlDsa87Signature,
   importMlDsa87PublicKey,
   signWithMlDsa87,
   verifyWithMlDsa87,
-} from "./mlDsa87.js";
+} from "./mlDsa87.ts";
 
-import type { HandshakeRole } from "../connection/handshakeRole.js";
-import type { MessageConnection } from "../connection/messageConnection.js";
-import type { CanonicalValue } from "../utils/canonical.js";
-import type { CommittedPayload } from "./exchangeRecord.js";
-import type { FormatMigrations } from "../config/formatMigration.js";
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
-import type { MlDsa87Support } from "./mlDsa87.js";
+import type { HandshakeRole } from "../connection/handshakeRole.ts";
+import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { CanonicalValue } from "../utils/canonical.ts";
+import type { CommittedPayload } from "./exchangeRecord.ts";
+import type { FormatMigrations } from "../config/formatMigration.ts";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { MlDsa87Support } from "./mlDsa87.ts";
 import type {
   SignatureCheck,
   SigningCertificate,
   SigningKeyHandle,
-} from "./signingIdentity.js";
-import { InternalConsistencyError, ConnectionError } from "../errors.js";
+} from "./signingIdentity.ts";
+import { InternalConsistencyError, ConnectionError } from "../errors.ts";
 
 // Certificate-backed signed exchange receipts (the sign/exchange step): both
 // parties sign one shared receipt content over signer-bound bytes and swap

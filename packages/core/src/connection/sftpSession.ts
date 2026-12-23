@@ -16,31 +16,31 @@
 // live in ./sftpConnect, and the fingerprint digest / set-membership match /
 // key-type decode live in utils/sshHostKey.ts.
 
-import { errorMessage } from "../errors";
-import type { getLoggerForVerbosity } from "../utils/logger";
+import { errorMessage } from "../errors.ts";
+import type { getLoggerForVerbosity } from "../utils/logger.ts";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay";
+} from "../utils/sanitizeErrorForDisplay.ts";
 import {
   computeHostKeyFingerprint,
   matchHostKeyFingerprint,
   keyTypeFromBlob,
-} from "../utils/sshHostKey";
+} from "../utils/sshHostKey.ts";
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
-} from "../config/connection";
-import type { SFTPConnectionConfig } from "../config/connection";
-import { sftpDialHost } from "../config/sftpUrl";
+} from "../config/connection.ts";
+import type { SFTPConnectionConfig } from "../config/connection.ts";
+import { sftpDialHost } from "../config/sftpUrl.ts";
 import {
   hostKeyBlob,
   settleVerify,
   SFTP_PROVIDER_OPTIONS_ALLOWLIST,
   SFTP_ALGORITHMS_ALLOWED_SUBKEYS,
-} from "./sftpConnect";
-import type { PresentedHostKey } from "../utils/sshHostKey";
-import type { FileTransportClient } from "./fileSyncConnection";
+} from "./sftpConnect.ts";
+import type { PresentedHostKey } from "../utils/sshHostKey.ts";
+import type { FileTransportClient } from "./fileSyncConnection.ts";
 
 // The connection primitives the subsystem borrows from FileSyncConnection,
 // injected rather than re-derived: `log` and `role` are read live (both are

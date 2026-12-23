@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { bytesEqual } from "../../src/utils/crypto";
+import { bytesEqual } from "../../src/utils/crypto.ts";
 
 test("bytesEqual returns true for equal arrays", () => {
   const a = new Uint8Array([1, 2, 3]);

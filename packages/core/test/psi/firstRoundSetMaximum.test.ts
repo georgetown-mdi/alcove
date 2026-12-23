@@ -1,36 +1,36 @@
 import { describe, expect, test } from "vitest";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
+import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
 import {
   RoundSetLimitError,
   UsageError,
   statesItsOwnNextStep,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   assertFirstRoundWithinSetMaximum,
   type FirstRoundCheckOptions,
-} from "../../src/exchange/firstRoundCapacity";
+} from "../../src/exchange/firstRoundCapacity.ts";
 import {
   failureCauseOf,
   failureCauseSentence,
   setOverLimitError,
   type FailureCauseOfKind,
   type RoundSetScope,
-} from "../../src/failureCause";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { DISPLAY_TRUNCATION_MARKER } from "../../src/utils/sanitizeForDisplay";
+} from "../../src/failureCause.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { DISPLAY_TRUNCATION_MARKER } from "../../src/utils/sanitizeForDisplay.ts";
 import {
   StandardizedDataset,
   StandardizedField,
-} from "../../src/standardization";
+} from "../../src/standardization.ts";
 
-import type { PreparedExchange } from "../../src/exchange";
-import type { CSVRow } from "../../src/file";
+import type { PreparedExchange } from "../../src/exchange.ts";
+import type { CSVRow } from "../../src/file.ts";
 import {
   distinctFirstName,
   prepared,
   preparedFirstNames,
-} from "../utils/support";
+} from "../utils/support.ts";
 
 // The first-round check every channel runs reads the prepared dataset,
 // before any connection. The per-set maximum is lowered so the boundary is

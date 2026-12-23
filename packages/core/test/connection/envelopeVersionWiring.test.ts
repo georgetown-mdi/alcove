@@ -1,21 +1,21 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
-import type { FileSyncMessageLoop } from "../../src/connection/fileSyncMessageLoop";
-import { isMessageName } from "../../src/connection/fileSyncNames";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import type { FileSyncMessageLoop } from "../../src/connection/fileSyncMessageLoop.ts";
+import { isMessageName } from "../../src/connection/fileSyncNames.ts";
 import {
   createMessagePipe,
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection";
-import { runKex, supportedVersions } from "../../src/kex";
+} from "../../src/connection/messageConnection.ts";
+import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
+import { runKex, supportedVersions } from "../../src/kex.ts";
 import {
   driveUntilError,
   makeRendezvousPair,
   runPoller,
-} from "../utils/fileSyncConnectionFixture";
-import { makeMockClient } from "../utils/support";
+} from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient } from "../utils/support.ts";
 
 // The envelope-version wiring from the key exchange to the file-sync frames,
 // driven at this build's envelope version 2. Each party's first frame and every

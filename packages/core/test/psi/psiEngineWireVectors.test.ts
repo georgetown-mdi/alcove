@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { PROTOCOL_VERSION } from "../../src/versionHello";
-import { expectWireVectorSet, WIRE_VECTORS } from "../utils/wireVectors";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
+import { expectWireVectorSet, WIRE_VECTORS } from "../utils/wireVectors.ts";
 
 // Byte-for-byte interop anchor between the engine's backends: Alcove's engine
 // over the vendored WebAssembly build must reproduce the bytes in

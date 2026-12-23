@@ -6,25 +6,25 @@ import {
   assertCountOnlyTermsShape,
   countOnlyShapeViolation,
   runsSinglePassLink,
-} from "../../src/linkageTermsPolicy";
-import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms";
+} from "../../src/linkageTermsPolicy.ts";
+import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+} from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import {
   assertCountOnlyTransmitsNoColumn,
   countOnlyTransmitsColumn,
-} from "../../src/config/metadata";
-import type { Metadata } from "../../src/config/metadata";
+} from "../../src/config/metadata.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "../../src/config/invitation";
-import { assertAlgorithmImplemented } from "../../src/exchange";
-import { UsageError } from "../../src/errors";
-import { encodeRawInvitation } from "../utils/support";
+} from "../../src/config/invitation.ts";
+import { assertAlgorithmImplemented } from "../../src/exchange.ts";
+import { UsageError } from "../../src/errors.ts";
+import { encodeRawInvitation } from "../utils/support.ts";
 
 // The count-only shape refusals (docs/spec/PSI_C.md, PSI-C) are enforced
 // at two points core owns -- every PARSE path (a partner's invitation is

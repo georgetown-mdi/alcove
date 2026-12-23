@@ -16,7 +16,7 @@ import {
   STANDARDIZATION_FUNCTION_NAMES,
   type CompiledStep,
   type FieldValue,
-} from "../src/standardization";
+} from "../src/standardization.ts";
 import {
   validateStandardizationAgainstTerms,
   assertFanOutImplemented,
@@ -40,7 +40,7 @@ import {
   parseDateInputDropsEveryRecord,
   transformRefusalIn,
   type LinkageTermsStanding,
-} from "../src/linkageSatisfiability";
+} from "../src/linkageSatisfiability.ts";
 import {
   ConnectionError,
   LinkageTermsUnsatisfiableError,
@@ -48,27 +48,27 @@ import {
   StandardizationTermsError,
   UnknownStandardizationFunctionError,
   UsageError,
-} from "../src/errors";
-import { CSV_DELIMITER_DETECT } from "../src/csvDelimiter";
-import { sanitizeForDisplay } from "../src/utils/sanitizeForDisplay";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay";
-import { inferMetadata } from "../src/config/metadata";
-import type { ColumnMetadata, Metadata } from "../src/config/metadata";
+} from "../src/errors.ts";
+import { CSV_DELIMITER_DETECT } from "../src/csvDelimiter.ts";
+import { sanitizeForDisplay } from "../src/utils/sanitizeForDisplay.ts";
+import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+import { inferMetadata } from "../src/config/metadata.ts";
+import type { ColumnMetadata, Metadata } from "../src/config/metadata.ts";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
   linkageTermsFromRuleSet,
-} from "../src/defaults/builtInLinkageTerms";
-import { getDefaultStandardization } from "../src/defaults/builtInStandardization";
+} from "../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultStandardization } from "../src/defaults/builtInStandardization.ts";
 import type {
   LinkageKey,
   LinkageKeyElement,
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema";
-import type { Standardization } from "../src/config/standardizationSchema";
-import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema";
-import { countOnlyStandardizationFanOutMessage } from "../src/linkageTermsPolicy";
+} from "../src/config/linkageTermsSchema.ts";
+import type { Standardization } from "../src/config/standardizationSchema.ts";
+import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import { countOnlyStandardizationFanOutMessage } from "../src/linkageTermsPolicy.ts";
 
 const col = (name: string, type: ColumnMetadata["type"]): ColumnMetadata => ({
   name,

@@ -12,17 +12,17 @@ import {
   peerIdFromControlName,
   sizedControlName,
   type SizedControlType,
-} from "../../src/connection/fileSyncNames";
+} from "../../src/connection/fileSyncNames.ts";
 import {
   MAX_MESSAGE_SEQ,
   messageFilename,
-} from "../../src/connection/fileSyncMessageLoop";
+} from "../../src/connection/fileSyncMessageLoop.ts";
 import {
   abortMarkerBody,
   abortMarkerName,
-} from "../../src/connection/abortMarker";
-import { helloEnvelope } from "../../src/connection/fileSyncRendezvous";
-import { serializeEnvelope } from "../../src/connection/controlEnvelope";
+} from "../../src/connection/abortMarker.ts";
+import { helloEnvelope } from "../../src/connection/fileSyncRendezvous.ts";
+import { serializeEnvelope } from "../../src/connection/controlEnvelope.ts";
 
 const TYPES: SizedControlType[] = ["hello", "joining", "abort"];
 

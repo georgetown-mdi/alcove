@@ -1,31 +1,31 @@
 import { describe, expect, test } from "vitest";
 
-import { resolvePartnerCertificateOrAbort } from "../../src/exchange/signingChecks";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms";
+import { resolvePartnerCertificateOrAbort } from "../../src/exchange/signingChecks.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
 import {
   ReceiptVerificationError,
   exchangeSignedReceipt,
-} from "../../src/records/signedReceipt";
+} from "../../src/records/signedReceipt.ts";
 import {
   computeCertificateFingerprint,
   createSuccessionStatement,
   generateSigningIdentity,
   partnerCertificateCondition,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
-import type { MlDsa87Support } from "../../src/records/mlDsa87";
+import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";
 import type {
   PartnerCertificateMove,
   PinnedCertificateSelfSignature,
-} from "../../src/exchange/signingChecks";
-import type { ReceiptContent } from "../../src/records/signedReceipt";
+} from "../../src/exchange/signingChecks.ts";
+import type { ReceiptContent } from "../../src/records/signedReceipt.ts";
 import type {
   DualSigningCertificate,
   SigningCertificate,
   SuccessionStatement,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
 // The terms exchange tells its caller how it checked the certificate a pin
 // now names, on a first contact and on a move, without changing what it

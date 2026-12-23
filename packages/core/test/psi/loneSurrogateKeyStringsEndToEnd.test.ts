@@ -3,20 +3,20 @@ import { beforeAll, describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import type { LinkageKey } from "../../src/config/linkageTermsSchema";
+import type { LinkageKey } from "../../src/config/linkageTermsSchema.ts";
 import {
   StandardizedDataset,
   StandardizedField,
   StandardizedKeyIterable,
-} from "../../src/standardization";
-import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+} from "../../src/standardization.ts";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {
   maskedSet,
   referenceAssociationTable,
   referenceSetup,
   reMaskedSet,
-} from "../utils/packedPsiReference";
+} from "../utils/packedPsiReference.ts";
 
 // A row holding a lone surrogate is read through the production key pipeline,
 // and the key strings it yields go to the WebAssembly and the N-API bindings

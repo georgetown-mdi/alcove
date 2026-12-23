@@ -1,9 +1,9 @@
-import { formatCount } from "./utils/formatCount.js";
+import { formatCount } from "./utils/formatCount.ts";
 
 import type {
   EntityClusterShape,
   EntityClusterSummary,
-} from "./psi/entityClosure.js";
+} from "./psi/entityClosure.ts";
 
 /**
  * How many cluster shapes {@link describeEntityClusters} names before it

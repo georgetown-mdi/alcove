@@ -1,8 +1,8 @@
 import { unpack } from "peerjs-js-binarypack";
 import { expect, test } from "vitest";
 
-import { ConnectionError } from "../../src/errors";
-import { KEX_MESSAGE_MAX_BYTES } from "../../src/connection/frameSize";
+import { ConnectionError } from "../../src/errors.ts";
+import { KEX_MESSAGE_MAX_BYTES } from "../../src/connection/frameSize.ts";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_CONCURRENT_REASSEMBLIES,
@@ -10,7 +10,7 @@ import {
   MAX_WEBRTC_REASSEMBLY_DEPTH,
   MAX_WEBRTC_STRING_BYTES,
   MIN_CHUNK_RESIDENT_BYTES,
-} from "../../src/connection/binaryPackBounds";
+} from "../../src/connection/binaryPackBounds.ts";
 import {
   PEERJS_CHUNK_MTU,
   PeerJsFrameEncoder,
@@ -18,9 +18,9 @@ import {
   packCloseSentinel,
   packValue,
   toFrameBytes,
-} from "../../src/connection/peerjsWire";
-import { BoundedInboundFrames } from "../../src/main";
-import { boundedInboundFramesWithBounds } from "../../src/testing";
+} from "../../src/connection/peerjsWire.ts";
+import { BoundedInboundFrames } from "../../src/main.ts";
+import { boundedInboundFramesWithBounds } from "../../src/testing.ts";
 
 /** One chunk envelope, built directly so a test can choose every field. */
 function chunk(

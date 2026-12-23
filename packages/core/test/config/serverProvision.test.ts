@@ -2,12 +2,12 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, test } from "vitest";
 
-import { UsageError, ConnectionError } from "../../src/errors";
-import type { ServerProvision } from "../../src/config/connection";
+import { UsageError, ConnectionError } from "../../src/errors.ts";
+import type { ServerProvision } from "../../src/config/connection.ts";
 import {
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_ENDPOINT_PATH_LENGTH,
-} from "../../src/config/invitation";
+} from "../../src/config/invitation.ts";
 import {
   DEFAULT_PROVISION_PORT,
   MAX_PROVISION_RESPONSE_BYTES,
@@ -17,8 +17,8 @@ import {
   requestProvisionedServerAddress,
   serverProvisionOf,
   withProvisionedServerAddress,
-} from "../../src/config/serverProvision";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
+} from "../../src/config/serverProvision.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
 
 const BEARER = "provision-bearer-0123";
 const PATH = "/wake/path-token-4567";

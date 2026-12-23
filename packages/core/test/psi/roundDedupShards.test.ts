@@ -4,10 +4,10 @@ import {
   groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
   RoundSetCounter,
-} from "../../src/psi/link";
-import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "../../src/psi/shardedMap";
+} from "../../src/psi/link.ts";
+import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "../../src/psi/shardedMap.ts";
 
-import type { KeyCandidates } from "../../src/fanOutFunctions";
+import type { KeyCandidates } from "../../src/fanOutFunctions.ts";
 
 // The round's deduplication stores its values in shards of at most
 // MAX_MAP_SHARD_ENTRIES, the entries one V8 Map holds. The shard bound is

@@ -1,10 +1,13 @@
 import { expect, test } from "vitest";
 
-import { buildOutputTable, MATCHED_KEY_COLUMN } from "../src/payloadExchange";
-import { InternalConsistencyError } from "../src/errors";
+import {
+  buildOutputTable,
+  MATCHED_KEY_COLUMN,
+} from "../src/payloadExchange.ts";
+import { InternalConsistencyError } from "../src/errors.ts";
 
-import type { Metadata } from "../src/config/metadata";
-import type { PartnerPayload } from "../src/payloadExchange";
+import type { Metadata } from "../src/config/metadata.ts";
+import type { PartnerPayload } from "../src/payloadExchange.ts";
 
 const metadata: Metadata = [
   { name: "ssn", type: "ssn", role: "linkage", isPayload: false },

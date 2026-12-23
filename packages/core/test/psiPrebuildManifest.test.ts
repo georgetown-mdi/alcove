@@ -7,7 +7,7 @@ import {
   compareVersion,
   maxGlibcFloor,
   readTgz,
-} from "./utils/prebuildTarball";
+} from "./utils/prebuildTarball.ts";
 
 // Guards the vendored @openmined/psi.js native prebuild tarball against
 // silent drift. The sha256 sidecar (verified in CI before npm ci) proves

@@ -1,32 +1,32 @@
-import { ConnectionError } from "../../src/errors";
+import { ConnectionError } from "../../src/errors.ts";
 import { describe, expect, test } from "vitest";
 
 import {
   buildReceiptContent,
   deriveReceiptBinder,
   exchangeSignedReceipt,
-} from "../../src/records/signedReceipt";
+} from "../../src/records/signedReceipt.ts";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   observedPartnerCertificateMismatch,
   signingKeyHandleFromIdentity,
   withPartnerCertificateCondition,
-} from "../../src/records/signingIdentity";
-import { buildExchangeRecord } from "../../src/records/exchangeRecord";
-import { assertNoPayloadReceived } from "../../src/payloadExchange";
-import { createMessagePipe } from "../../src/connection/messageConnection";
+} from "../../src/records/signingIdentity.ts";
+import { buildExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import { assertNoPayloadReceived } from "../../src/payloadExchange.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
-import type { SignedReceiptExchangeInputs } from "../../src/records/signedReceipt";
+import type { SignedReceiptExchangeInputs } from "../../src/records/signedReceipt.ts";
 import type {
   PartnerCertificateCondition,
   SigningIdentity,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 import type {
   CommittedPayload,
   ExchangeRecordInputs,
-} from "../../src/records/exchangeRecord";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+} from "../../src/records/exchangeRecord.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 // The record's certificate-mismatch marker, arm by arm. Every arm drives the
 // real check that refuses -- the signed-receipt swap for the certificate ones,

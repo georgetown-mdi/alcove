@@ -5,30 +5,30 @@ import PSI from "@openmined/psi.js";
 import {
   connectionEndReader,
   createMessagePipe,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import {
   buildRoundSet,
   groupDuplicatesAndRemoveUndefineds,
   linkViaPSI,
   removeDuplicatesAndUndefineds,
-} from "../../src/psi/link";
-import { PSIParticipant } from "../../src/psi/participant";
+} from "../../src/psi/link.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   resolveRoundCandidatePairs,
   roundCandidatePairSweep,
-} from "../../src/psi/roundResolution";
+} from "../../src/psi/roundResolution.ts";
 import {
   EVENT_LOOP_HOLD_MS,
   EventLoopPacer,
   PACED_STRETCH_RECORDS,
   runPaced,
   runUnpaced,
-} from "../../src/utils/eventLoop";
-import { sortAssociationTable } from "../../src/testing";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { fanOutFreeBounds } from "../utils/singlePassBounds";
+} from "../../src/utils/eventLoop.ts";
+import { sortAssociationTable } from "../../src/testing.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 
-import type { KeyCandidates } from "../../src/fanOutFunctions";
+import type { KeyCandidates } from "../../src/fanOutFunctions.ts";
 
 // A cascade round is built and resolved on an open connection, on the thread
 // whose event loop answers the transport's liveness checks. These hold the

@@ -4,11 +4,11 @@ import {
   ENTITY_CLUSTER_GUIDE_SHARE,
   ENTITY_CLUSTER_SHAPES_NAMED,
   describeEntityClusters,
-} from "../src/entityClusterReport";
+} from "../src/entityClusterReport.ts";
 import type {
   EntityClusterShape,
   EntityClusterSummary,
-} from "../src/psi/entityClosure";
+} from "../src/psi/entityClosure.ts";
 
 // The sentence a party reads off its own many-to-many result (docs/spec/DEDUPLICATING_MATCHES.md,
 // Choosing linkage keys under closure). The figures behind it are computed and

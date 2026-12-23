@@ -1,34 +1,34 @@
-import { MAX_PSI_DECODE_ELEMENTS } from "../connection/frameSize.js";
-import { RoundSetLimitError, UsageError } from "../errors.js";
-import { setOverLimitError, type RoundSetScope } from "../failureCause.js";
+import { MAX_PSI_DECODE_ELEMENTS } from "../connection/frameSize.ts";
+import { RoundSetLimitError, UsageError } from "../errors.ts";
+import { setOverLimitError, type RoundSetScope } from "../failureCause.ts";
 import {
   candidateSetIsImplementedForStrategy,
   runsSinglePassLink,
-} from "../linkageTermsPolicy.js";
+} from "../linkageTermsPolicy.ts";
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
-} from "../partnerAbortFrame.js";
+} from "../partnerAbortFrame.ts";
 import {
   candidatesWithinWidth,
   countOnlyWidthsOfRounds,
   type CountOnlyRoundWidths,
-} from "../psi/countOnlyRounds.js";
-import { RoundSetCounter, requireSingleCandidate } from "../psi/link.js";
+} from "../psi/countOnlyRounds.ts";
+import { RoundSetCounter, requireSingleCandidate } from "../psi/link.ts";
 import {
   declaredKeyWidth,
   localFanOutFactor,
   roundKeyIterable,
   termsDeclareCandidateSet,
-} from "../standardization.js";
-import { linkageRounds } from "../linkageKeyCondition.js";
-import { yieldToEventLoop } from "../utils/eventLoop.js";
+} from "../standardization.ts";
+import { linkageRounds } from "../linkageKeyCondition.ts";
+import { yieldToEventLoop } from "../utils/eventLoop.ts";
 
-import type { LinkageRound } from "../linkageKeyCondition.js";
-import type { MessageConnection } from "../connection/messageConnection.js";
-import type { PreparedExchange } from "../exchange.js";
-import type { PsiProgressReporter } from "../psi/participant.js";
+import type { LinkageRound } from "../linkageKeyCondition.ts";
+import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { PreparedExchange } from "../exchange.ts";
+import type { PsiProgressReporter } from "../psi/participant.ts";
 
 // The first-round capacity checks: the count of the values this party's first
 // round sends, held to one PSI set's maximum before contact and to the

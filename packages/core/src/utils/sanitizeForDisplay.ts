@@ -1,5 +1,5 @@
-import type { OperatorSuppliedText } from "./operatorSuppliedText";
-import { operatorSuppliedValue } from "./operatorSuppliedText";
+import type { OperatorSuppliedText } from "./operatorSuppliedText.ts";
+import { operatorSuppliedValue } from "./operatorSuppliedText.ts";
 
 declare const displayableBrand: unique symbol;
 

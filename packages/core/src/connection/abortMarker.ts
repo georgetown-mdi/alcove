@@ -16,23 +16,23 @@
 
 import { v4 as uuidv4 } from "uuid";
 
-import type { getLoggerForVerbosity } from "../utils/logger";
+import type { getLoggerForVerbosity } from "../utils/logger.ts";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay";
-import { toBase64Url, fromBase64Url, bytesEqual } from "../utils/crypto";
-import { parseBoundedJson } from "../utils/boundedJson";
-import { unrefTimer } from "../utils/promise";
-import { TransportOperationStalledError, UsageError } from "../errors";
-import { ABORT_TOKEN_BYTES } from "./frameSize";
-import { sizedControlName } from "./fileSyncNames";
-import { joinFileSyncPath } from "./fileSyncPath";
-import type { FileInfo, FileTransportClient } from "./fileSyncConnection";
+} from "../utils/sanitizeErrorForDisplay.ts";
+import { toBase64Url, fromBase64Url, bytesEqual } from "../utils/crypto.ts";
+import { parseBoundedJson } from "../utils/boundedJson.ts";
+import { unrefTimer } from "../utils/promise.ts";
+import { TransportOperationStalledError, UsageError } from "../errors.ts";
+import { ABORT_TOKEN_BYTES } from "./frameSize.ts";
+import { sizedControlName } from "./fileSyncNames.ts";
+import { joinFileSyncPath } from "./fileSyncPath.ts";
+import type { FileInfo, FileTransportClient } from "./fileSyncConnection.ts";
 import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
-} from "./namedCountRead";
+} from "./namedCountRead.ts";
 
 // The on-disk envelope: { version, token }. `version` is spelled out to match
 // the full-word control-body convention (locklessRendezvous / retainFiles).

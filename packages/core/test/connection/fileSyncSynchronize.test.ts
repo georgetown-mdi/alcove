@@ -3,11 +3,11 @@
 
 import { expect, test, vi } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import type {
   FileTransportClient,
   GetOptions,
-} from "../../src/connection/fileSyncConnection";
+} from "../../src/connection/fileSyncConnection.ts";
 import {
   UsageError,
   ConnectionClosedError,
@@ -15,11 +15,11 @@ import {
   TransportOperationStalledError,
   isPeerWaitTimeout,
   statesItsOwnNextStep,
-} from "../../src/errors";
-import { DISPLAY_TRUNCATION_MARKER } from "../../src/utils/sanitizeForDisplay";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { withCapturedLogs } from "../../src/testing";
-import { failureCauseOf } from "../../src/failureCause";
+} from "../../src/errors.ts";
+import { DISPLAY_TRUNCATION_MARKER } from "../../src/utils/sanitizeForDisplay.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { withCapturedLogs } from "../../src/testing.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
 import {
   makeConnectedConn,
   LOCK_HELLO_BODY,
@@ -31,17 +31,17 @@ import {
   makeRendezvousPair,
   stubListing,
   withCapturedLines,
-} from "../utils/fileSyncConnectionFixture";
-import { makeMockClient } from "../utils/support";
+} from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient } from "../utils/support.ts";
 import {
   HELLO_MAX_BYTES,
   peerIdLengthRefusal,
-} from "../../src/connection/fileSyncRendezvous";
+} from "../../src/connection/fileSyncRendezvous.ts";
 import {
   ackMarkerName,
   isHelloTempName,
   sizedControlName,
-} from "../../src/connection/fileSyncNames";
+} from "../../src/connection/fileSyncNames.ts";
 
 const LOCKLESS_HELLO_BODY = helloBodyFor({
   locklessRendezvous: true,

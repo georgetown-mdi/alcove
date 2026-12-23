@@ -1,5 +1,8 @@
-import { InternalConsistencyError } from "../errors";
-import { PACED_STRETCH_RECORDS, type PaceableSteps } from "../utils/eventLoop";
+import { InternalConsistencyError } from "../errors.ts";
+import {
+  PACED_STRETCH_RECORDS,
+  type PaceableSteps,
+} from "../utils/eventLoop.ts";
 
 // Typed-array lists, groupings and sorted lookups over a round's per-record
 // data, each keyed by a dense ordinal.

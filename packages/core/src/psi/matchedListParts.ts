@@ -12,17 +12,20 @@
 // entries can be is refused before its body is read. Each part's body is read
 // as the part arrives, so the receiver holds one unread part at a time
 // (docs/spec/LINKAGE_MESSAGES.md, "A list of matched records is sent in parts").
-import { ConnectionError, UsageError, chainDetailCauses } from "../errors";
-import { failureCauseSentence, markFailureCause } from "../failureCause";
-import { PSI_SET_REFUSED_ABORT_REASON, sendAbort } from "../partnerAbortFrame";
-import { receiveBinaryFrame } from "./psiBinaryFrame";
+import { ConnectionError, UsageError, chainDetailCauses } from "../errors.ts";
+import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
+import {
+  PSI_SET_REFUSED_ABORT_REASON,
+  sendAbort,
+} from "../partnerAbortFrame.ts";
+import { receiveBinaryFrame } from "./psiBinaryFrame.ts";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetPartPayloadBytes,
-} from "./psiSetParts";
+} from "./psiSetParts.ts";
 
-import type { MessageConnection } from "../connection/messageConnection";
-import type { FailureCauseOfKind } from "../failureCause";
+import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { FailureCauseOfKind } from "../failureCause.ts";
 
 /**
  * Bytes of the header every part of a matched-record list begins with: the

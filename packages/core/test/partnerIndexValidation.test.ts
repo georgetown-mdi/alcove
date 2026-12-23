@@ -1,4 +1,4 @@
-import { ConnectionError } from "../src/errors";
+import { ConnectionError } from "../src/errors.ts";
 import { expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
@@ -12,9 +12,9 @@ import PSI from "@openmined/psi.js";
 // their own run through withCandidateSetGate below.
 const candidateSetGate = vi.hoisted(() => ({ open: true }));
 
-vi.mock("../src/linkageTermsPolicy", async (importOriginal) => {
+vi.mock("../src/linkageTermsPolicy.ts", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../src/linkageTermsPolicy")>();
+    await importOriginal<typeof import("../src/linkageTermsPolicy.ts")>();
   return {
     ...original,
     candidateSetIsImplementedForStrategy: () => candidateSetGate.open,
@@ -33,18 +33,18 @@ async function withCandidateSetGate<T>(
   }
 }
 
-import { linkViaSinglePassPSI } from "../src/psi/link";
-import type { LinkageCardinality } from "../src/linkageTermsPolicy";
-import { readPartnerRoundGrouping } from "../src/psi/roundGrouping";
-import { MAX_RECORD_COUNT } from "../src/connection/frameSize";
-import { psiElementBounds } from "../src/psi/singlePassSizing";
+import { linkViaSinglePassPSI } from "../src/psi/link.ts";
+import type { LinkageCardinality } from "../src/linkageTermsPolicy.ts";
+import { readPartnerRoundGrouping } from "../src/psi/roundGrouping.ts";
+import { MAX_RECORD_COUNT } from "../src/connection/frameSize.ts";
+import { psiElementBounds } from "../src/psi/singlePassSizing.ts";
 import {
   assertPartnerIndices,
   resolveRunGroupedReturn,
-} from "../src/utils/partnerIndices";
-import { fanOutFreeBounds } from "./utils/singlePassBounds";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import type { AssociationTable } from "../src/psi/associationTable";
+} from "../src/utils/partnerIndices.ts";
+import { fanOutFreeBounds } from "./utils/singlePassBounds.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import type { AssociationTable } from "../src/psi/associationTable.ts";
 import {
   deviatingInbound,
   makeParticipant,
@@ -52,7 +52,7 @@ import {
   tablesOf,
   type Deviation,
   type Party,
-} from "./utils/support";
+} from "./utils/support.ts";
 
 // Every index list a party receives from its partner addresses rows or
 // per-round positions the RECEIVING party owns, so each is checked against that

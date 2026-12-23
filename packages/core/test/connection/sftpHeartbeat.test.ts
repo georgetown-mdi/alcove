@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { SftpHeartbeat } from "../../src/connection/sftpHeartbeat";
-import { SFTP_HEARTBEAT_INTERVAL_MS } from "../../src/connection/transportOperationBounds";
+import { SftpHeartbeat } from "../../src/connection/sftpHeartbeat.ts";
+import { SFTP_HEARTBEAT_INTERVAL_MS } from "../../src/connection/transportOperationBounds.ts";
 
 // The application-layer keepalive that defeats a server's SFTP-command idle
 // timeout. These pin the behaviors the SFTP clients rely on: it beats only after

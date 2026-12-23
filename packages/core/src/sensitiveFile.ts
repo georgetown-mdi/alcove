@@ -1,16 +1,16 @@
 import YAML, { type Document, type ErrorCode, YAMLParseError } from "yaml";
 
-import { UsageError } from "./errors.js";
+import { UsageError } from "./errors.ts";
 import {
   JsonStructureBoundError,
   parseBoundedJson,
-} from "./utils/boundedJson.js";
-import { mergeUntouchedLines } from "./utils/mergeUntouchedLines.js";
+} from "./utils/boundedJson.ts";
+import { mergeUntouchedLines } from "./utils/mergeUntouchedLines.ts";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   type MessageWithOperatorText,
-} from "./utils/operatorSuppliedText.js";
+} from "./utils/operatorSuppliedText.ts";
 
 // The single chokepoint for parsing documents that may hold secrets: the
 // operator's alcove.yaml (inline SFTP credentials), the .alcove.key shared

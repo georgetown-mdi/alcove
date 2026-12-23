@@ -5,19 +5,19 @@ import PSI from "@openmined/psi.js";
 import {
   exchangeBootstrapSecret,
   exchangeTerms,
-} from "../../src/protocolSetup";
-import { runExchange } from "../../src/exchange";
-import { SHARED_SECRET_REGEX } from "../../src/config/connection";
-import type { HandshakeRole } from "../../src/connection/handshakeRole";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { ExchangeResult } from "../../src/exchange";
+} from "../../src/protocolSetup.ts";
+import { runExchange } from "../../src/exchange.ts";
+import { SHARED_SECRET_REGEX } from "../../src/config/connection.ts";
+import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { ExchangeResult } from "../../src/exchange.ts";
 
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { recordingConnection } from "../utils/recordingConnection";
-import { prepared } from "../utils/support";
+} from "../../src/connection/messageConnection.ts";
+import { recordingConnection } from "../utils/recordingConnection.ts";
+import { prepared } from "../utils/support.ts";
 
 // --- Fixtures ----------------------------------------------------------------
 

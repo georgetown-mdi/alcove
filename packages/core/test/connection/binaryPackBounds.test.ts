@@ -10,10 +10,10 @@ import {
   MIN_CHUNK_RESIDENT_BYTES,
   describeFrameStructureRefusal,
   scanFrameStructure,
-} from "../../src/connection/binaryPackBounds";
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../../src/connection/frameSize";
+} from "../../src/connection/binaryPackBounds.ts";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../../src/connection/frameSize.ts";
 
-import type { FrameStructureRefusal } from "../../src/connection/binaryPackBounds";
+import type { FrameStructureRefusal } from "../../src/connection/binaryPackBounds.ts";
 import type { Packable, Unpackable } from "peerjs-js-binarypack";
 
 /** Whether the scan refuses `frame` under the given limits, for the tests that

@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import type { ProbeCase, ProbeResult } from "./singlePassPastMapLimit.probe";
-import { MAX_MAP_SHARD_ENTRIES } from "../../src/psi/shardedMap";
-import { stressMemory } from "./stressMemory";
+import type { ProbeCase, ProbeResult } from "./singlePassPastMapLimit.probe.ts";
+import { MAX_MAP_SHARD_ENTRIES } from "../../src/psi/shardedMap.ts";
+import { stressMemory } from "./stressMemory.ts";
 
 // The single-pass structures that hold one entry a distinct value or a row,
 // past the 2^24 entries one V8 Map holds: 2^24 + 1 of them, so the last opens

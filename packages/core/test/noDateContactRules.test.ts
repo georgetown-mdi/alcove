@@ -5,16 +5,16 @@ import {
   prepareForExchange,
   runExchange,
   type ExchangeResult,
-} from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import { inferMetadata } from "../src/config/metadata";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
-import { decideLinkageTermsVerdict } from "../src/linkageSatisfiability";
-import { validateCompatibility } from "../src/linkageTermsNegotiation";
-import { summarizeInvitation } from "../src/consent/invitationSummary";
-import { missingFieldConditionStatement } from "../src/consent/consentFacts";
+} from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { inferMetadata } from "../src/config/metadata.ts";
+import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { decideLinkageTermsVerdict } from "../src/linkageSatisfiability.ts";
+import { validateCompatibility } from "../src/linkageTermsNegotiation.ts";
+import { summarizeInvitation } from "../src/consent/invitationSummary.ts";
+import { missingFieldConditionStatement } from "../src/consent/consentFacts.ts";
 
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 
 // The built-in contact rules without a date of birth, run as the built-in
 // terms derive them: each under the missing-date condition, after the rules

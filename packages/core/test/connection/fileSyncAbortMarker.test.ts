@@ -1,33 +1,33 @@
 import { expect, test, vi } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
-import type { FileTransportClient } from "../../src/connection/fileSyncConnection";
-import type { FileDropConnectionConfig } from "../../src/config/connection";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
+import type { FileDropConnectionConfig } from "../../src/config/connection.ts";
 import {
   PeerAbortError,
   ConnectionError,
   UsageError,
   statesItsOwnNextStep,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_OBJECT,
-} from "../../src/connection/fileSyncFraming";
+} from "../../src/connection/fileSyncFraming.ts";
 import {
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import { exchangeTerms } from "../../src/protocolSetup";
-import { PROTOCOL_VERSION } from "../../src/versionHello";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { toBase64Url } from "../../src/utils/crypto";
+} from "../../src/connection/messageConnection.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import { exchangeTerms } from "../../src/protocolSetup.ts";
+import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { toBase64Url } from "../../src/utils/crypto.ts";
 import {
   abortMarkerBody,
   abortMarkerName,
-} from "../../src/connection/abortMarker";
-import { abortNameFor } from "../utils/fileSyncConnectionFixture";
-import { makeMockClient } from "../utils/support";
+} from "../../src/connection/abortMarker.ts";
+import { abortNameFor } from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient } from "../utils/support.ts";
 
 // Short marker-write / decision-grace budget mirrored from the production
 // constant ABORT_MARKER_WRITE_BUDGET_MS (module-private), referenced here so the

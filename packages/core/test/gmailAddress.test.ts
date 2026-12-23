@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { runPipeline } from "../src/standardization";
+import { runPipeline } from "../src/standardization.ts";
 
 const step = [{ function: "gmail_address" }];
 const run = (value: string) => runPipeline(value, step);

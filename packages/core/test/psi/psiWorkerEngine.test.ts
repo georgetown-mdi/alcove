@@ -3,39 +3,39 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSIParticipant } from "../../src/psi/participant";
-import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import type {
   InProcessPsiEngineOptions,
   PsiEngine,
   PsiEngineMode,
-} from "../../src/psi/psiEngine";
+} from "../../src/psi/psiEngine.ts";
 import {
   isPsiLibraryFailure,
   ConnectionError,
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
   ShardStalledError,
-} from "../../src/errors";
-import { shardStalledError } from "../../src/psi/shardedPsiEngine";
+} from "../../src/errors.ts";
+import { shardStalledError } from "../../src/psi/shardedPsiEngine.ts";
 import {
   WorkerPsiEngine,
   servePsiEngine,
   servePsiWorker,
   type PsiWorkerHandle,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine";
-import type { Config } from "../../src/psi/psiConfig";
-import { sortAssociationTable } from "../../src/testing";
-import { classifyFailure } from "../../src/failureClass";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { fanOutFreeBounds } from "../utils/singlePassBounds";
-import { repeatedSetupElement } from "../utils/psiChunkIdentity";
+} from "../../src/psi/psiWorkerEngine.ts";
+import type { Config } from "../../src/psi/psiConfig.ts";
+import { sortAssociationTable } from "../../src/testing.ts";
+import { classifyFailure } from "../../src/failureClass.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
+import { repeatedSetupElement } from "../utils/psiChunkIdentity.ts";
 
 const psiLibrary = await PSI();
 const nativeLibrary = await loadNativeAddonOrSkip();

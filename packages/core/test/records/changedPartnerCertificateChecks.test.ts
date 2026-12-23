@@ -2,31 +2,31 @@ import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { runExchange } from "../../src/exchange";
+import { runExchange } from "../../src/exchange.ts";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   REPLACED_PARTNER_CERTIFICATE_SENTENCE,
   divergentPartnerCertificate,
   divergentPartnerCertificateMessage,
   resolvePartnerCertificateOrAbort,
-} from "../../src/exchange/signingChecks";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { ReceiptVerificationError } from "../../src/records/signedReceipt";
+} from "../../src/exchange/signingChecks.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { ReceiptVerificationError } from "../../src/records/signedReceipt.ts";
 import {
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,
   PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
-} from "../../src/partnerAbortFrame";
+} from "../../src/partnerAbortFrame.ts";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   partnerCertificateCondition,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { SigningCertificate } from "../../src/records/signingIdentity";
-import { prepared } from "../utils/support";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { SigningCertificate } from "../../src/records/signingIdentity.ts";
+import { prepared } from "../utils/support.ts";
 
 // A partner presenting a certificate other than the pin on file is held to the
 // two checks a first contact applies before the refusal offers the step that

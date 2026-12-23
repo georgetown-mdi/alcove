@@ -4,15 +4,15 @@ import {
   displayPartyIdentity,
   redactAndDisplayPartyIdentity,
   UNNAMED_PARTY_LABEL,
-} from "../../src/records/partyIdentityDisplay";
-import { summarizeInvitation } from "../../src/consent/invitationSummary";
+} from "../../src/records/partyIdentityDisplay.ts";
+import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import {
   ESC,
   hostileTerms,
   RLO,
-} from "../../src/consent/displayEscapingFixtures";
+} from "../../src/consent/displayEscapingFixtures.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 /**
  * `linkage_terms.identity` is optional, so every surface that shows a

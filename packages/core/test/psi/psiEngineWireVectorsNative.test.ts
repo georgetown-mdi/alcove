@@ -2,8 +2,8 @@ import { beforeAll, describe, test } from "vitest";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { expectWireVectorSet, WIRE_VECTORS } from "../utils/wireVectors";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { expectWireVectorSet, WIRE_VECTORS } from "../utils/wireVectors.ts";
 
 // Native-addon counterpart to psiEngineWireVectors.test.ts: Alcove's engine
 // over the native N-API backend must reproduce the bytes in

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { runExchange } from "../../src/exchange";
+import { runExchange } from "../../src/exchange.ts";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   REPLACED_PARTNER_CERTIFICATE_SENTENCE,
@@ -10,27 +10,27 @@ import {
   divergentPartnerCertificateMessage,
   replacedPartnerCertificateMessage,
   resolvePartnerCertificateOrAbort,
-} from "../../src/exchange/signingChecks";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { ReceiptVerificationError } from "../../src/records/signedReceipt";
-import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "../../src/partnerAbortFrame";
-import { statesItsOwnNextStep } from "../../src/errors";
+} from "../../src/exchange/signingChecks.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { ReceiptVerificationError } from "../../src/records/signedReceipt.ts";
+import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "../../src/partnerAbortFrame.ts";
+import { statesItsOwnNextStep } from "../../src/errors.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay";
+} from "../../src/utils/sanitizeForDisplay.ts";
 import {
   computeCertificateFingerprint,
   createSuccessionStatement,
   generateSigningIdentity,
   partnerCertificateCondition,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity";
-import { prepared } from "../utils/support";
+} from "../../src/records/signingIdentity.ts";
+import { prepared } from "../utils/support.ts";
 
-import type { HandshakeRole } from "../../src/connection/handshakeRole";
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { PartnerPredecessor } from "../../src/config/signing";
+import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { PartnerPredecessor } from "../../src/config/signing.ts";
 
 // A partner that presents the certificate a verified succession replaced, the
 // one signing.partner_predecessor records, is refused as any certificate other
