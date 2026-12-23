@@ -35,7 +35,9 @@ import {
   OPEN_TERMS_UPDATE_FILE_LABEL,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
+  SENT_COLUMNS_CHECK_TEXT,
   SENT_COLUMNS_FAILURE_TEXT,
+  SENT_COLUMNS_REFUSED_TEXT,
   SENT_COLUMNS_SAVED_TEXT,
   TERMS_UPDATE_APPLIED_TEXT,
   TERMS_UPDATE_FILE_NOTE,
@@ -223,10 +225,7 @@ describe("changing a saved exchange's terms", () => {
 
     renderSection(
       runnableManagedExchangeOrRefuse(
-        applyManagedExchangeSentColumns(record, {
-          offered: ["notes", "county"],
-          sent: ["notes", "county"],
-        }),
+        applyManagedExchangeSentColumns(record, new Map([["county", true]])),
       ),
     );
     await expect.element(notes).toBeChecked();
@@ -313,7 +312,21 @@ describe("a save from a page older than the stored terms", () => {
   beforeEach(clearManagedExchanges);
   afterEach(clearManagedExchanges);
 
-  test("unticking a common ID the stored terms match on says the save failed and shows the stored choices", async () => {
+  /** The status lines shown, once a save's has rendered. */
+  async function statusLines(): Promise<Array<string>> {
+    const status = page.getByRole("status");
+    await expect.element(status.first()).toBeInTheDocument();
+    return status.elements().map((element) => element.textContent);
+  }
+
+  async function saveColumns(changed: string): Promise<void> {
+    await userEvent.click(page.getByRole("checkbox", { name: changed }));
+    await userEvent.click(
+      page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL }),
+    );
+  }
+
+  test("unticking a common ID the stored terms match on says the choice was not saved and shows the stored ones", async () => {
     const shown = runnableManagedExchangeOrRefuse(
       await createManagedExchange({
         ...savedExchange(),
@@ -353,25 +366,61 @@ describe("a save from a page older than the stored terms", () => {
     renderSection(shown, onChanged);
     await putManagedExchange(stored);
 
-    const memberId = page.getByRole("checkbox", { name: "Medicaid ID" });
-    await userEvent.click(memberId);
-    await expect.element(memberId).not.toBeChecked();
-    await userEvent.click(
-      page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL }),
-    );
+    await saveColumns("Medicaid ID");
 
-    await expect
-      .element(page.getByText(SENT_COLUMNS_FAILURE_TEXT))
-      .toBeInTheDocument();
-    expect(onChanged).toHaveBeenCalledTimes(1);
-    await expect.element(memberId).toBeChecked();
+    const memberId = page.getByRole("checkbox", { name: "Medicaid ID" });
     await expect.element(memberId).toBeDisabled();
-    await expect
-      .element(page.getByText(SENT_COLUMNS_SAVED_TEXT))
-      .not.toBeInTheDocument();
+    await expect.element(memberId).toBeChecked();
+    expect(await statusLines()).toEqual([
+      `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`,
+    ]);
+    expect(onChanged).toHaveBeenCalledTimes(1);
     expect((await getManagedExchange(shown.id))?.exchangeFile).toEqual(
       stored.exchangeFile,
     );
+
+    await userEvent.click(page.getByRole("checkbox", { name: "county" }));
+    await expect.element(page.getByRole("status")).not.toBeInTheDocument();
+  });
+
+  test("a save refused by terms that send no columns still says so once the columns are gone", async () => {
+    const shown = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(savedExchange()),
+    );
+    const { payload: _payload, ...terms } = shown.exchangeFile.linkageTerms;
+    const stored: RunnableManagedExchangeRecord = {
+      ...shown,
+      exchangeFile: {
+        ...shown.exchangeFile,
+        linkageTerms: {
+          ...terms,
+          output: { expectsOutput: true, shareWithPartner: false },
+        },
+      },
+    };
+    const onChanged = vi.fn(() => renderSection(stored, onChanged));
+    renderSection(shown, onChanged);
+    await putManagedExchange(stored);
+
+    await saveColumns("county");
+
+    await expect
+      .element(page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL }))
+      .not.toBeInTheDocument();
+    expect(await statusLines()).toEqual([SENT_COLUMNS_REFUSED_TEXT]);
+  });
+
+  test("a save that fails for another reason keeps the choice and reads nothing again", async () => {
+    const onChanged = vi.fn();
+    renderSection(savedRecord(), onChanged);
+
+    await saveColumns("county");
+
+    expect(await statusLines()).toEqual([SENT_COLUMNS_FAILURE_TEXT]);
+    await expect
+      .element(page.getByRole("checkbox", { name: "county" }))
+      .toBeChecked();
+    expect(onChanged).not.toHaveBeenCalled();
   });
 });
 
@@ -380,7 +429,9 @@ describe("applying a partner's terms update", () => {
   afterEach(clearManagedExchanges);
 
   /** Agency B, which accepted Agency A's terms while A sent only `notes`. */
-  async function storedAgencyB(): Promise<RunnableManagedExchangeRecord> {
+  async function storedAgencyB(
+    metadata: Metadata = inferMetadata(LINKAGE_COLUMNS, []),
+  ): Promise<RunnableManagedExchangeRecord> {
     const { linkageTerms } = await decodeTermsUpdate(
       CLI_TERMS_UPDATE,
       CLI_TERMS_UPDATE_SECRET,
@@ -399,7 +450,7 @@ describe("applying a partner's terms update", () => {
             { ...linkageTerms, payload: { send: [{ name: "notes" }] } },
             "Agency B",
           ),
-          metadata: inferMetadata(LINKAGE_COLUMNS, []),
+          metadata,
           expectedPartnerDeduplicate: false,
         }),
         side: "acceptor",
@@ -437,6 +488,34 @@ describe("applying a partner's terms update", () => {
         await getManagedExchange(record.id)
       )?.exchangeFile.linkageTerms.payload?.receive?.map(({ name }) => name),
     ).toEqual(["notes", "county"]);
+  });
+
+  test("applying an update clears a failed save of the columns", async () => {
+    const record = await storedAgencyB(METADATA);
+    renderSection(record);
+    await clearManagedExchanges();
+    await userEvent.click(page.getByRole("checkbox", { name: "county" }));
+    await userEvent.click(
+      page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL }),
+    );
+    const failure = page.getByText(SENT_COLUMNS_FAILURE_TEXT);
+    await expect.element(failure).toBeInTheDocument();
+
+    await putManagedExchange(record);
+    await userEvent.fill(
+      page.getByLabelText(TERMS_UPDATE_INPUT_LABEL),
+      CLI_TERMS_UPDATE,
+    );
+    await userEvent.click(
+      page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
+    );
+    await userEvent.click(
+      page.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL }),
+    );
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await expect.element(failure).not.toBeInTheDocument();
   });
 
   test("reads and applies an update while a run holds the lock", async () => {

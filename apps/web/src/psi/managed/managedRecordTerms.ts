@@ -3,13 +3,10 @@
  * terms, and the columns this party sends.
  */
 
-import {
-  isDisclosedToPartner,
-  termsStatingDeclaredPayloadSend,
-} from "@alcove/core/config/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { matchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import { termsStatingDeclaredPayloadSend } from "@alcove/core/config/metadata";
 import { withCommonIdAsRowLabel } from "@alcove/core/standardization";
 
 import { z } from "zod";
@@ -226,26 +223,6 @@ export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
   );
 }
 
-/** The document's columns whose send choice is offered
- * ({@link sentColumnChoiceOffered}), as {@link managedMetadataLabelingRows}
- * gives them. */
-export function managedOfferedSentColumns(
-  exchangeFile: ExchangeSpec,
-): Metadata {
-  return managedMetadataLabelingRows(exchangeFile).filter(
-    sentColumnChoiceOffered,
-  );
-}
-
-/** The operator's choice of the columns an exchange sends, by column name. */
-export interface ManagedSentColumnsChoice {
-  /** The columns whose choice the page offered
-   * ({@link managedOfferedSentColumns} of the record it showed). */
-  offered: ReadonlyArray<string>;
-  /** Those the operator chose to send. */
-  sent: ReadonlyArray<string>;
-}
-
 /**
  * The disclosure a stored column whose choice is offered takes when it is or
  * is not chosen to send: a record identifier keeps the role it is stored with,
@@ -263,22 +240,20 @@ function sentColumnDisclosure(
 }
 
 /**
- * Set which of the record's offered columns ({@link sentColumnChoiceOffered})
- * are sent to the partner: each named in `choice.sent` is sent, each other one
- * is not, and every other column is left as it is. The terms' `payload.send` is
- * restated from the edited metadata (`termsStatingDeclaredPayloadSend`), so
- * the next run and a terms update state the new set. The connection, secret,
- * and bookkeeping are untouched; the input record is not mutated.
+ * Set whether each column `changes` names is sent to the partner, leaving
+ * every other column as it is. The terms' `payload.send` is restated from the
+ * edited metadata (`termsStatingDeclaredPayloadSend`), so the next run and a
+ * terms update state the new set. The connection, secret, and bookkeeping are
+ * untouched; the input record is not mutated.
  *
  * @throws {UsageError} where the exchange offers no column choice
- *   ({@link managedSentColumnsEditable}), or does not offer a column
- *   `choice` sends, or one the page offered and `choice` leaves out that is
- *   still sent.
+ *   ({@link managedSentColumnsEditable}) or `changes` names a column it does
+ *   not offer ({@link sentColumnChoiceOffered}).
  * @throws {ZodError} if the resulting record is invalid.
  */
 export function applyManagedExchangeSentColumns(
   record: ManagedExchangeRecord,
-  choice: ManagedSentColumnsChoice,
+  changes: ReadonlyMap<string, boolean>,
 ): ManagedExchangeRecord {
   const current = record.exchangeFile;
   if (!managedSentColumnsEditable(current) || current.metadata === undefined)
@@ -287,36 +262,21 @@ export function applyManagedExchangeSentColumns(
         "column choice to change",
     );
   const offered = new Set(
-    managedOfferedSentColumns(current).map((column) => column.name),
+    managedMetadataLabelingRows(current)
+      .filter(sentColumnChoiceOffered)
+      .map((column) => column.name),
   );
-  if (choice.sent.some((name) => !offered.has(name)))
+  if ([...changes.keys()].some((name) => !offered.has(name)))
     throw new UsageError(
-      "a column chosen to send is one used to match, or one this exchange " +
-        "does not declare; reload the page and choose again",
+      "a changed column is one used to match, or one this exchange does not " +
+        "declare; reload the page and choose again",
     );
-  const chosen = new Set(choice.sent);
-  const offeredOnPage = new Set(choice.offered);
-  if (
-    current.metadata.some(
-      (column) =>
-        offeredOnPage.has(column.name) &&
-        !chosen.has(column.name) &&
-        !offered.has(column.name) &&
-        isDisclosedToPartner(column),
-    )
-  )
-    throw new UsageError(
-      "a column chosen not to send is one used to match, and is still sent; " +
-        "reload the page and choose again",
-    );
-  const metadata = current.metadata.map((column) =>
-    offered.has(column.name)
-      ? applyDisclosure(
-          column,
-          sentColumnDisclosure(column, chosen.has(column.name)),
-        )
-      : column,
-  );
+  const metadata = current.metadata.map((column) => {
+    const sent = changes.get(column.name);
+    return sent === undefined
+      ? column
+      : applyDisclosure(column, sentColumnDisclosure(column, sent));
+  });
   return parseManagedExchangeRecord({
     ...record,
     exchangeFile: {

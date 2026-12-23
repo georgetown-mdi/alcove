@@ -54,6 +54,15 @@ export const SENT_COLUMNS_FAILURE_TEXT =
   "The columns could not be saved, and the exchange was not changed. " +
   "Reload the page and try again.";
 
+/** What it says when the stored exchange, read again since, does not offer
+ * the choice. */
+export const SENT_COLUMNS_REFUSED_TEXT =
+  "This exchange changed after you opened this page, so your choice was not " +
+  "saved.";
+
+/** Follows {@link SENT_COLUMNS_REFUSED_TEXT} where the columns are shown. */
+export const SENT_COLUMNS_CHECK_TEXT = "Check the columns below.";
+
 export const SEND_TERMS_UPDATE_LABEL = "Send a terms update";
 
 export const SEND_TERMS_UPDATE_TEXT =

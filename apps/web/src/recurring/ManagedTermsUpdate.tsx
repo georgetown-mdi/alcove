@@ -28,7 +28,6 @@ import {
 } from "@psi/managed/managedTermsUpdate";
 import {
   managedMetadataLabelingRows,
-  managedOfferedSentColumns,
   managedSentColumnsEditable,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
@@ -56,8 +55,10 @@ import {
   SAVE_SENT_COLUMNS_LABEL,
   SEND_TERMS_UPDATE_LABEL,
   SEND_TERMS_UPDATE_TEXT,
+  SENT_COLUMNS_CHECK_TEXT,
   SENT_COLUMNS_FAILURE_TEXT,
   SENT_COLUMNS_LABEL,
+  SENT_COLUMNS_REFUSED_TEXT,
   SENT_COLUMNS_SAVED_TEXT,
   SENT_COLUMNS_TEXT,
   TERMS_UPDATE_COPY_HINT,
@@ -76,8 +77,12 @@ import {
   termsUpdateReadingText,
 } from "./managedTermsUpdateModel";
 
+import type { ColumnMetadata } from "@alcove/core/config/metadata";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+
+/** How the last save of the column choice ended. */
+type SentColumnsSave = "saved" | "refused" | "failed";
 
 /**
  * Changing a saved exchange's terms between runs: the columns this party
@@ -93,27 +98,27 @@ export function ManagedTermsUpdate({
   onChanged: () => void;
 }) {
   const refusal = managedTermsUpdateRefusal(record, Date.now());
-  const storedKey = sentColumnsKey(storedSentColumns(record));
-  const [savedKey, setSavedKey] = useState<string>();
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [save, setSave] = useState<SentColumnsSave>();
+  const columnsShown = managedSentColumnsEditable(record.exchangeFile);
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>{CHANGE_TERMS_TITLE}</h2>
-      {managedSentColumnsEditable(record.exchangeFile) && (
+      {(save === "refused" || save === "failed") && (
+        <p className={styles.small} role="status">
+          {save === "failed"
+            ? SENT_COLUMNS_FAILURE_TEXT
+            : columnsShown
+              ? `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`
+              : SENT_COLUMNS_REFUSED_TEXT}
+        </p>
+      )}
+      {columnsShown && (
         <SentColumnsEditor
-          key={sentColumnChoicesKey(record)}
+          key={JSON.stringify(managedMetadataLabelingRows(record.exchangeFile))}
           record={record}
-          saved={savedKey === storedKey}
-          saveFailed={saveFailed}
-          onSaved={(key) => {
-            setSavedKey(key);
-            onChanged();
-          }}
-          onSaveFailed={(error) => {
-            setSaveFailed(true);
-            if (error instanceof UsageError) onChanged();
-          }}
-          onSaveFailureCleared={() => setSaveFailed(false)}
+          saved={save === "saved"}
+          onSave={setSave}
+          onChanged={onChanged}
         />
       )}
       {refusal !== null ? (
@@ -121,93 +126,64 @@ export function ManagedTermsUpdate({
       ) : (
         <>
           <SendTermsUpdate record={record} />
-          <ApplyTermsUpdate record={record} onApplied={onChanged} />
+          <ApplyTermsUpdate
+            record={record}
+            onApplied={() => {
+              setSave(undefined);
+              onChanged();
+            }}
+          />
         </>
       )}
     </div>
   );
 }
 
-function sentColumnsKey(names: ReadonlyArray<string>): string {
-  return JSON.stringify(names);
-}
-
-function storedSentColumns(
-  record: RunnableManagedExchangeRecord,
-): Array<string> {
-  return managedOfferedSentColumns(record.exchangeFile)
-    .filter(isDisclosedToPartner)
-    .map((column) => column.name);
-}
-
-/** Each column's stored send choice, and whether it is offered. */
-function sentColumnChoicesKey(record: RunnableManagedExchangeRecord): string {
-  return JSON.stringify(
-    managedMetadataLabelingRows(record.exchangeFile).map((column) => [
-      column.name,
-      sentColumnChoiceOffered(column),
-      isDisclosedToPartner(column),
-    ]),
-  );
-}
-
 /**
- * The column choice, seeded from the stored set: the caller keys it on
- * {@link sentColumnChoicesKey}, so a re-read that changes the choices starts
- * them again. `saved` states the stored set is the one this page last saved.
- * The caller holds `saveFailed`, so the message stays beside the choices a
- * refused save reads again.
+ * The column choice, held as the changes made to the stored one: the caller
+ * keys it on the stored columns, so a re-read that changes them starts the
+ * choice again. `saved` states the last save went through; `onSave` is told
+ * how one ended, or `undefined` once a new choice or save replaces it.
  */
 function SentColumnsEditor({
   record,
   saved,
-  saveFailed,
-  onSaved,
-  onSaveFailed,
-  onSaveFailureCleared,
+  onSave,
+  onChanged,
 }: {
   record: RunnableManagedExchangeRecord;
   saved: boolean;
-  saveFailed: boolean;
-  onSaved: (key: string) => void;
-  onSaveFailed: (error: unknown) => void;
-  onSaveFailureCleared: () => void;
+  onSave: (save: SentColumnsSave | undefined) => void;
+  onChanged: () => void;
 }) {
   const columns = managedMetadataLabelingRows(record.exchangeFile);
-  const stored = storedSentColumns(record);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(stored));
+  const [changes, setChanges] = useState<ReadonlyMap<string, boolean>>(
+    new Map(),
+  );
   const [busy, setBusy] = useState(false);
-  const unchanged =
-    chosen.size === stored.length && stored.every((name) => chosen.has(name));
+  const unchanged = changes.size === 0;
   useAppShellUpdateHold(!unchanged, "edits");
-  const savedStatus = saved && unchanged ? SENT_COLUMNS_SAVED_TEXT : undefined;
-  const shownStatus = saveFailed ? SENT_COLUMNS_FAILURE_TEXT : savedStatus;
 
-  function toggle(name: string, sent: boolean): void {
-    const next = new Set(chosen);
-    if (sent) next.add(name);
-    else next.delete(name);
-    setChosen(next);
-    onSaveFailureCleared();
+  function toggle(column: ColumnMetadata, sent: boolean): void {
+    const next = new Map(changes);
+    if (sent === isDisclosedToPartner(column)) next.delete(column.name);
+    else next.set(column.name, sent);
+    setChanges(next);
+    onSave(undefined);
   }
 
   async function save(): Promise<void> {
     setBusy(true);
-    onSaveFailureCleared();
-    const sent = columns
-      .filter((column) => chosen.has(column.name))
-      .map((column) => column.name);
+    onSave(undefined);
     try {
-      await saveManagedSentColumns(record.id, {
-        offered: columns
-          .filter(sentColumnChoiceOffered)
-          .map((column) => column.name),
-        sent,
-      });
-      onSaved(sentColumnsKey(sent));
+      await saveManagedSentColumns(record.id, changes);
+      onSave("saved");
+      onChanged();
     } catch (error) {
       whenDiagnostic(() => console.error(error));
-      onSaveFailed(error);
+      const refused = error instanceof UsageError;
+      onSave(refused ? "refused" : "failed");
+      if (refused) onChanged();
     } finally {
       setBusy(false);
     }
@@ -224,10 +200,8 @@ function SentColumnsEditor({
               key={column.name}
               label={<ColumnName name={column.name} />}
               description={sentColumnNote(column)}
-              checked={chosen.has(column.name)}
-              onChange={(event) =>
-                toggle(column.name, event.currentTarget.checked)
-              }
+              checked={changes.get(column.name) ?? isDisclosedToPartner(column)}
+              onChange={(event) => toggle(column, event.currentTarget.checked)}
             />
           ) : (
             <Checkbox
@@ -250,9 +224,9 @@ function SentColumnsEditor({
       >
         {SAVE_SENT_COLUMNS_LABEL}
       </Button>
-      {shownStatus !== undefined && (
+      {saved && (
         <p className={styles.small} role="status">
-          {shownStatus}
+          {SENT_COLUMNS_SAVED_TEXT}
         </p>
       )}
     </fieldset>

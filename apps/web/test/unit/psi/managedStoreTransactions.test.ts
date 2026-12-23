@@ -93,7 +93,6 @@ import {
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelayRegistration";
 import { dateTimeLabel } from "@psi/formatting";
-import { managedOfferedSentColumns } from "@psi/managed/managedRecordTerms";
 
 import {
   PARTNER_REINVITE_TERMS_CHANGED,
@@ -342,11 +341,7 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
   {
     name: "persistManagedExchangeSentColumns",
     refused: on(RECORDS, "get"),
-    act: (record) =>
-      persistManagedExchangeSentColumns(record.id, {
-        offered: [],
-        sent: [],
-      }),
+    act: (record) => persistManagedExchangeSentColumns(record.id, new Map()),
   },
   {
     name: "recordManagedExchangeLastRun",
@@ -622,66 +617,56 @@ describe("a throw inside a transaction aborts it", () => {
     expect(fake.openConnections()).toBe(0);
   });
 
-  test("a sent-column save aborts where a column left unticked is matched on since the page was read and still sent", async () => {
-    const memberId = {
-      name: "Medicaid ID",
-      type: "common_id",
-      role: "linkage",
-      isPayload: true,
-    } as const;
+  test("a sent-column save aborts where the stored terms match on a changed column", async () => {
     const metadata: Metadata = [
       ...inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
-      { name: "notes", type: "other", role: "payload", isPayload: true },
-      memberId,
+      {
+        name: "Medicaid ID",
+        type: "common_id",
+        role: "linkage",
+        isPayload: true,
+      },
     ];
-    const shown = await createManagedExchange(
+    const { exchangeFile } = newExchange();
+    const { id } = await createManagedExchange(
       newExchange({
-        exchangeFile: composeManagedExchangeFile({
-          connection: {
-            channel: "webrtc",
-            host: "signaling.example.org",
-            port: 3000,
-            path: "/api/",
-          },
-          linkageTerms,
+        exchangeFile: {
+          ...exchangeFile,
           metadata,
-        }),
+          linkageTerms: {
+            ...linkageTerms,
+            linkageFields: [
+              ...linkageTerms.linkageFields,
+              { name: "member_number", type: "common_id" },
+            ],
+            linkageKeys: [
+              ...linkageTerms.linkageKeys,
+              { name: "member number", elements: [{ field: "member_number" }] },
+            ],
+          },
+        },
       }),
     );
-    const offered = managedOfferedSentColumns(shown.exchangeFile).map(
-      (column) => column.name,
-    );
-    expect(offered).toEqual(["notes", memberId.name]);
-    const terms = shown.exchangeFile.linkageTerms;
-    await putManagedExchange({
-      ...shown,
-      exchangeFile: {
-        ...shown.exchangeFile,
-        linkageTerms: {
-          ...terms,
-          linkageFields: [
-            ...terms.linkageFields,
-            { name: "member_number", type: "common_id" },
-          ],
-          linkageKeys: [
-            ...terms.linkageKeys,
-            { name: "member number", elements: [{ field: "member_number" }] },
-          ],
-        },
-      },
-    });
-    const before = storedRecord(shown.id);
+    const before = storedRecord(id);
 
     await expect(
-      persistManagedExchangeSentColumns(shown.id, {
-        offered,
-        sent: ["notes"],
-      }),
+      persistManagedExchangeSentColumns(id, new Map([["Medicaid ID", false]])),
     ).rejects.toThrow(UsageError);
 
     expect(fake.transactions.at(-1)?.outcome).toBe("abort");
-    expect(storedRecord(shown.id)).toEqual(before);
+    expect(storedRecord(id)).toEqual(before);
     expect(fake.openConnections()).toBe(0);
+  });
+
+  test("a sent-column save with no column changed writes nothing", async () => {
+    const record = await createRunnable();
+    fake.failRequests(
+      on(RECORDS, "put"),
+      new DOMException("the disk is full", "QuotaExceededError"),
+    );
+    await expect(
+      persistManagedExchangeSentColumns(record.id, new Map()),
+    ).resolves.toEqual(record);
   });
 
   test("a rotation to a malformed secret aborts and clears no sibling entry", async () => {

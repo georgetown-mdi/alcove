@@ -41,24 +41,23 @@ import type {
   TermsUpdateCheck,
 } from "@alcove/core/config/termsUpdate";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { ManagedSentColumnsChoice } from "./managedRecordTerms";
 import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /**
- * Save which of the exchange's offered columns it sends
+ * Save the columns whose sending the operator changed, each sent or not
  * (`applyManagedExchangeSentColumns`). Takes no lock: a run in flight runs the
  * terms it read when it took its lock, and the next run states the saved set.
  *
- * @throws {UsageError} where the stored exchange does not offer the choice;
+ * @throws {UsageError} where the stored exchange does not offer one of them;
  *   nothing is written.
  * @throws {ZodError} if the resulting record is invalid; nothing is written.
  */
 export async function saveManagedSentColumns(
   id: string,
-  choice: ManagedSentColumnsChoice,
+  changes: ReadonlyMap<string, boolean>,
 ): Promise<ManagedExchangeRecord> {
-  return persistManagedExchangeSentColumns(id, choice);
+  return persistManagedExchangeSentColumns(id, changes);
 }
 
 /** Why a terms update is not made from an exchange. */

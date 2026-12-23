@@ -124,14 +124,11 @@ import type {
   ManagedPairTarget,
   ManagedStoredCopy,
 } from "./managedPairRecognition";
-import type {
-  ManagedSentColumnsChoice,
-  ManagedTermsChangeWrite,
-} from "./managedRecordTerms";
 import type { ManagedExchangeLocalEdits } from "./managedRecordLocalEdits";
 import type { ManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import type { ManagedImportSource } from "./managedRecordImport";
 import type { ManagedLocalState } from "./managedLocalStateShape";
+import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
 import type { NewManagedExchange } from "./managedRecordBuild";
 
 /** The IndexedDB database name, under the app's origin. */
@@ -1557,22 +1554,24 @@ export async function persistManagedRunTermsChange(
 }
 
 /**
- * Record which of this party's own columns the stored exchange sends
+ * Record the columns whose sending the operator changed
  * ({@link applyManagedExchangeSentColumns}), inside one strict-durability
  * readwrite transaction, as {@link persistManagedExchangeTermsChange} does.
- * Takes no lock, as that write does not.
+ * Takes no lock, as that write does not. Empty `changes` write nothing.
  *
  * @throws {Error} if no record with `id` exists.
- * @throws {UsageError} where the stored exchange does not offer the choice;
+ * @throws {UsageError} where the stored exchange does not offer one of them;
  *   nothing is written.
  * @throws {ZodError} if the stored value or the resulting record is invalid.
  */
 export async function persistManagedExchangeSentColumns(
   id: string,
-  choice: ManagedSentColumnsChoice,
+  changes: ReadonlyMap<string, boolean>,
 ): Promise<ManagedExchangeRecord> {
   return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeSentColumns(existing, choice),
+    changes.size === 0
+      ? { unwritten: existing }
+      : applyManagedExchangeSentColumns(existing, changes),
   );
 }
 
