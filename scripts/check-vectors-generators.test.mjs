@@ -28,7 +28,7 @@ import { CHECKS } from "./run-checks.mjs";
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 // Nothing here runs the REAL generators, by design: the whole set of them is
-// ~1.7s of WASM, openssl, and core-dist work per invocation, and running them
+// ~1.7s of WASM, openssl, and core work per invocation, and running them
 // inside a parallel vitest worker would put that beside every other repo-script
 // suite for no signal this file cannot get from an injected runner. Their real
 // run has its own home -- the `Vectors against their generators` step in
@@ -177,7 +177,6 @@ describe("the check against injected generators", () => {
       verifiers: [],
       ungenerated: [],
       format: (text) => text,
-      coreDistStaleness: () => null,
       runGenerator: ({ generatorPath }) => {
         ran.push(generatorPath);
         if (generatorPath.endsWith("generate-written.mjs")) {
@@ -366,7 +365,6 @@ describe("excused values", () => {
       verifiers: [],
       ungenerated: [],
       format: (text) => text,
-      coreDistStaleness: () => null,
       runGenerator: () => produced,
     });
 
@@ -448,7 +446,6 @@ describe("an excused value recorded from the host", () => {
       verifiers: [],
       ungenerated: [],
       format: (text) => text,
-      coreDistStaleness: () => null,
       runGenerator: () => produced,
     });
 
@@ -513,7 +510,6 @@ describe("an entry excusing more than one key", () => {
       verifiers: [],
       ungenerated: [],
       format: (text) => text,
-      coreDistStaleness: () => null,
       runGenerator: () => produced,
     });
 

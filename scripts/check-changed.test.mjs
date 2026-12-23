@@ -846,7 +846,7 @@ describe("the arguments", () => {
 });
 
 describe("the facts read from this repository", () => {
-  it("finds the workspaces, the script projects, the tsc projects and the built packages", async () => {
+  it("finds the workspaces, the script projects and the tsc projects", async () => {
     const real = await repositoryFacts(ROOT);
     expect(real.unitWorkspaces.map((workspace) => workspace.dir)).toEqual(
       expect.arrayContaining(["packages/core", "apps/cli", "apps/web"]),
@@ -1136,7 +1136,7 @@ describe("the inputs the skippable checks derive", () => {
     );
   });
 
-  it("skip for a core source change what neither scans core nor loads its dist", () => {
+  it("skip for a core source change what neither scans core nor loads it", () => {
     expect(skipped("packages/core/src/main.ts")).toEqual(
       declaring([
         "check:alert-roles",

@@ -316,7 +316,7 @@ describe("host-build.sh clone and build", () => {
     expect(result.stdout).toContain(
       `host-build: DOCKER_DEFAULT_PLATFORM=linux/riscv64 is set in this shell; images build for ${HOST_PLATFORM}.`,
     );
-    expect(calls().slice(4)).toEqual([
+    expect(calls().slice(2)).toEqual([
       `docker buildx build -f Dockerfile.fips --platform ${HOST_PLATFORM} --progress=plain -t alcove:fips-probe --load . @ ${printedAs(dir)}`,
       `docker buildx build -f Dockerfile --platform ${HOST_PLATFORM} --progress=plain -t alcove:probe --load . @ ${printedAs(dir)}`,
     ]);
@@ -367,28 +367,26 @@ describe("host-build.sh clone and build", () => {
 });
 
 describe("host-build.sh workspace order", () => {
-  // The CLI fails at startup on a workspace dependency that was never built,
-  // so every @alcove/* package apps/cli depends on at runtime, and each of
-  // theirs, must be built before the package that needs it.
+  // A workspace dependency with a build of its own fails its dependents when it
+  // was never built, so each must be built before the package that needs it.
   const script = readFileSync(SCRIPT, "utf8");
   const order = /^WORKSPACES="([^"]+)"$/m.exec(script)[1].split(" ");
 
-  const workspaceDeps = (workspace) => {
-    const manifest = JSON.parse(
-      readFileSync(join(REPO, workspace, "package.json"), "utf8"),
-    );
-    return Object.entries(manifest.dependencies ?? {})
+  const manifestOf = (workspace) =>
+    JSON.parse(readFileSync(join(REPO, workspace, "package.json"), "utf8"));
+  const builtDeps = (workspace) =>
+    Object.entries(manifestOf(workspace).dependencies ?? {})
       .filter(
         ([name, spec]) =>
           name.startsWith("@alcove/") && spec.startsWith("file:"),
       )
-      .map(([, spec]) => join(workspace, spec.slice("file:".length)));
-  };
+      .map(([, spec]) => join(workspace, spec.slice("file:".length)))
+      .filter((dependency) => manifestOf(dependency).scripts?.build);
 
-  it("ends with apps/cli and builds every workspace dependency before its dependents", () => {
+  it("ends with apps/cli and builds every dependency that has a build before its dependents", () => {
     expect(order.at(-1)).toBe("apps/cli");
     for (const [index, workspace] of order.entries()) {
-      for (const dependency of workspaceDeps(workspace)) {
+      for (const dependency of builtDeps(workspace)) {
         expect(
           order.slice(0, index),
           `${workspace} needs ${dependency}`,

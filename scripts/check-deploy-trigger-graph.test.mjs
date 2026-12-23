@@ -182,7 +182,7 @@ describe("compiling a path filter", () => {
     ]);
     expect(filter.matches("packages/core/src/deep/a.ts")).toBe(true);
     expect(filter.matches("packages/core/tsconfig.json")).toBe(true);
-    expect(filter.matches("packages/core/tsconfig.rollup.json")).toBe(true);
+    expect(filter.matches("packages/core/tsconfig.build.json")).toBe(true);
     expect(filter.matches("packages/core/test/src/a.ts")).toBe(false);
     expect(filter.matches("packages/core/nested/tsconfig.json")).toBe(false);
     expect(filter.matches("packages/peerjs-broker/src/server.ts")).toBe(false);

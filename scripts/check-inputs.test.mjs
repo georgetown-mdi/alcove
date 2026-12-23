@@ -121,6 +121,10 @@ const UNDECLARED = {
   "check:config-integrity": {
     "packages/core": "loading a config runs core, and typecheck covers its use",
   },
+  "check:bundle-notices": {
+    "packages/core":
+      "loading a config runs core, whose packages reach a bundle by a new import, which newPackageImports covers",
+  },
 };
 
 let files;
@@ -193,8 +197,8 @@ function recordReads({ argv, skip = "" }) {
 
 /**
  * The repository paths a record holds: `contents`, the files whose text counts,
- * and `names`, those only looked up. `listed` is the folders listed. A built package's dist stands for its sources, and a
- * loaded module for the manifest Node reads its format from.
+ * and `names`, those only looked up. `listed` is the folders listed. A loaded
+ * module stands also for the manifest Node reads its format from.
  */
 function repositoryReads(record) {
   const contents = new Set();
