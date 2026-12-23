@@ -1,5 +1,5 @@
-// Every fuzz target, in the order the runner takes them. The core files their
-// `sources` name are the ones whose change runs the fuzzing in a pull request
+// Every fuzz target, in the order the runner takes them. A pull request that
+// changes a core file their `sources` name runs the fuzzing
 // (.github/workflows/psi_reader_fuzz.yaml).
 
 import { ENGINE_TARGETS } from "./engineTargets.ts";
