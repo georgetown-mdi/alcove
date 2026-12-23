@@ -18,17 +18,20 @@ updates:
       semver-major-days: 14
       semver-minor-days: 7
       semver-patch-days: 5
+    # Dependabot titles a grouped bump "Bump the <name> group with <N>
+    # updates", so a group's name is short enough for that to fit the title
+    # budget. .claude/scripts/prepare-dependabot-pr.test.mjs holds it to that.
     groups:
       # Cryptographic dependencies are grouped separately so they are reviewed
       # together and subject to the security review requirement in CONTRIBUTING.md.
-      cryptographic:
+      crypto:
         patterns:
           - "@openmined/psi.js"
           - "node-forge"
           - "ssh2"
           - "ssh2-sftp-client"
           - "@microsoft/dev-tunnels-ssh"
-      # The WebRTC stack is grouped (not batched into non-critical) so each
+      # The WebRTC stack is grouped (not batched into routine) so each
       # bump is checked against its checklist before it merges: the web
       # inbound bound drives peerjs internals, the CLI transport drives
       # werift's RTCPeerConnection and reads its SCTP send queues, and
@@ -42,13 +45,18 @@ updates:
           - "peerjs"
           - "peerjs-js-binarypack"
           - "werift"
-      # The @vitest/* plugins peer-pin the exact vitest version, so an
+      # The @vitest/* plugins peer-pin the exact vitest version, and vitest
+      # and @vitejs/plugin-react each peer on a range of vite majors, so an
       # ungrouped major bump arrives as several separate pull requests that
-      # each fail their own install and must be landed by hand. Grouped here,
-      # with no update-types restriction, so a major moves the whole set in
-      # one pull request.
-      vitest:
+      # each fail their own install and must be landed by hand. A vite bump
+      # apart from vitest can also leave two copies of vite installed, and
+      # vitest's type augmentation then misses the one apps/web uses. Grouped
+      # here, with no update-types restriction, so a major moves the whole set
+      # in one pull request.
+      vite:
         patterns:
+          - "vite"
+          - "@vitejs/plugin-react"
           - "vitest"
           - "@vitest/browser"
           - "@vitest/browser-playwright"
@@ -58,7 +66,7 @@ updates:
       # or its bump rides this batch and is skimmed as routine instead;
       # scripts/check-dependabot-pin-coverage.mjs holds that pairing rather than
       # this comment.
-      non-critical:
+      routine:
         update-types:
           - "minor"
           - "patch"
@@ -71,6 +79,8 @@ updates:
           - "peerjs"
           - "peerjs-js-binarypack"
           - "werift"
+          - "vite"
+          - "@vitejs/plugin-react"
           - "vitest"
           - "@vitest/browser"
           - "@vitest/browser-playwright"

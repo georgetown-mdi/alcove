@@ -331,7 +331,7 @@ Alcove is licensed under [Apache 2.0](LICENSE.md); add third-party dependencies 
 3. Prefer packages that are actively maintained and publish a security policy.
 4. If the package ships its own `NOTICE` file and is redistributed to end users, fold its attribution into the top-level [`NOTICE`](NOTICE).
 
-On a dependency-bump pull request, scope the review by the changed (`+`/`-`) manifest lines against this policy, and treat a green check on a PR opened days ago as stale until it is re-run against the current `staging` (`@dependabot rebase`).
+On a dependency-bump pull request, scope the review by the changed (`+`/`-`) manifest lines against this policy, and treat a green check on a PR opened days ago as stale until it is re-run against the current `staging` (`@dependabot rebase`). With the review done, `node .claude/scripts/prepare-dependabot-pr.mjs <number> --security <resolution> --apply` sets a title and checklist that `npm run check:pr-checklist` accepts.
 
 **Cryptographic dependencies** - `@openmined/psi.js` and any AEAD, key-agreement, or key-derivation library - require explicit security review and maintainer approval before merging. These libraries underpin the privacy and integrity guarantees of every exchange. Dependency upgrades driven by security advisories take priority over feature work.
 

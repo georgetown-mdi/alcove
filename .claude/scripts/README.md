@@ -64,6 +64,11 @@ push:
   title, whose budget
   [`squashSubjectBudget.mjs`](../../scripts/lib/squashSubjectBudget.mjs) holds
   for the PR checklist check and the PR-title hook
+- `prepare-dependabot-pr.mjs`, which gives a Dependabot pull request a title
+  that fits the budget and a body whose checklist passes
+  `scripts/check-pr-checklist.mjs`, with Dependabot's text below it. The
+  Security review resolution is a required argument. It prints the result, and
+  sets it with `--apply`
 - `verify-nonexecutable-delta.mjs`, which decides whether a review attestation
   survives a moved head; `verify-rebase-invariance.mjs`, which decides the same
   question for a head moved by a rebase; and `verify-additive-test-delta.mjs`,

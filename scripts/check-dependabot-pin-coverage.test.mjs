@@ -700,10 +700,10 @@ describe("the real repository configuration", () => {
   });
 
   it.each(["@openmined/psi.js", "node-forge", "ssh2"])(
-    "fails when %s is dropped from non-critical's exclude-patterns, and passes restored",
+    "fails when %s is dropped from routine's exclude-patterns, and passes restored",
     (name) => {
       const withoutExclusion = groups().map((candidate) =>
-        candidate.name === "non-critical"
+        candidate.name === "routine"
           ? {
               ...candidate,
               excludePatterns: candidate.excludePatterns.filter(
@@ -718,7 +718,7 @@ describe("the real repository configuration", () => {
         true,
       );
       expect(
-        violations.some((violation) => violation.includes('"non-critical"')),
+        violations.some((violation) => violation.includes('"routine"')),
       ).toBe(true);
       // Restoring the untouched real config -- groups() re-reads the file, so
       // withoutExclusion above never mutated it -- passes again.
@@ -726,17 +726,17 @@ describe("the real repository configuration", () => {
     },
   );
 
-  it("fails when a new name joins cryptographic's patterns with no matching exclusion", () => {
+  it("fails when a new name joins crypto's patterns with no matching exclusion", () => {
     const withNewPattern = groups().map((candidate) =>
-      candidate.name === "cryptographic"
+      candidate.name === "crypto"
         ? { ...candidate, patterns: [...candidate.patterns, "left-pad"] }
         : candidate,
     );
     const violations = groupExclusionViolations(withNewPattern);
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain("left-pad");
-    expect(violations[0]).toContain('npm group "cryptographic"');
-    expect(violations[0]).toContain('npm group "non-critical"');
+    expect(violations[0]).toContain('npm group "crypto"');
+    expect(violations[0]).toContain('npm group "routine"');
   });
 
   it("has a group that would swallow a checklist package, so the green above is not vacuous", () => {
@@ -756,9 +756,7 @@ describe("the real repository configuration", () => {
       (block) => block["package-ecosystem"] === "npm",
     );
     expect(npmBlock.groups["webrtc-stack"].patterns).toContain("werift");
-    expect(npmBlock.groups["non-critical"]["exclude-patterns"]).toContain(
-      "werift",
-    );
+    expect(npmBlock.groups.routine["exclude-patterns"]).toContain("werift");
   });
 
   it("enumerates the manifests npm itself recorded as this workspace's", () => {
