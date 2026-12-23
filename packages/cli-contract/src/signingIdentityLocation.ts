@@ -8,7 +8,7 @@ import { lstatSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 
-import { configFileFolder } from "./configPaths.js";
+import { configFileFolder, pathInFolder } from "./configPaths.js";
 
 /**
  * The environment variable the container images set to the folder they keep
@@ -63,17 +63,16 @@ export function defaultSigningFolder(
 ): DefaultSigningFolder {
   const environment = options.environment ?? process.env;
   const platform = options.platform ?? process.platform;
-  const paths = platform === "win32" ? path.win32 : path.posix;
   const inImage = nonEmpty(environment[SIGNING_FOLDER_VARIABLE]);
   if (inImage !== undefined) return { folder: inImage, inImage: true };
   const home = options.homeDirectory ?? homedir();
   if (platform === "win32") {
     const localAppData = nonEmpty(environment["LOCALAPPDATA"]);
     return {
-      folder: paths.join(
-        localAppData !== undefined && paths.isAbsolute(localAppData)
+      folder: path.win32.join(
+        localAppData !== undefined && path.win32.isAbsolute(localAppData)
           ? localAppData
-          : paths.join(home, "AppData", "Local"),
+          : path.win32.join(home, "AppData", "Local"),
         "alcove",
       ),
       inImage: false,
@@ -81,11 +80,12 @@ export function defaultSigningFolder(
   }
   const xdg = nonEmpty(environment["XDG_CONFIG_HOME"]);
   return {
-    folder: paths.join(
-      xdg !== undefined && paths.isAbsolute(xdg)
+    folder: pathInFolder(
+      xdg !== undefined && path.posix.isAbsolute(xdg)
         ? xdg
-        : paths.join(home, ".config"),
+        : pathInFolder(home, ".config", platform),
       "alcove",
+      platform,
     ),
     inImage: false,
   };
@@ -177,12 +177,10 @@ export function locateSigningIdentity(
       source: "configuration",
     };
   const folder = defaultSigningFolder(input);
-  const paths =
-    (input.platform ?? process.platform) === "win32" ? path.win32 : path.posix;
   const besideConfiguration =
     input.configFile === undefined
       ? undefined
-      : path.join(
+      : pathInFolder(
           configFileFolder(input.configFile),
           BESIDE_CONFIGURATION_IDENTITY_FILE_NAME,
         );
@@ -196,7 +194,11 @@ export function locateSigningIdentity(
           folder,
           unmountedFolder: folder.folder,
         };
-  const inFolder = paths.join(folder.folder, SIGNING_IDENTITY_FILE_NAME);
+  const inFolder = pathInFolder(
+    folder.folder,
+    SIGNING_IDENTITY_FILE_NAME,
+    input.platform,
+  );
   const besideFound =
     besideConfiguration !== undefined && entryAt(besideConfiguration)
       ? besideConfiguration

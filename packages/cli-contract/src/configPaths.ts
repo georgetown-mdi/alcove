@@ -58,6 +58,12 @@ function climbsAboveStart(text: string): boolean {
   return false;
 }
 
+/** `folder` and `name` joined as text with one separator, nothing collapsed. */
+function appendName(folder: string, name: string): string {
+  const separated = folder.endsWith("/") || folder.endsWith(path.sep);
+  return separated ? `${folder}${name}` : `${folder}${path.sep}${name}`;
+}
+
 /**
  * `relative` placed under `base`: resolved where neither holds a `..`
  * segment, which is exact there, else the two joined as text with nothing
@@ -66,8 +72,23 @@ function climbsAboveStart(text: string): boolean {
 function joinAsWritten(base: string, relative: string): string {
   if (!hasParentSegment(base) && !hasParentSegment(relative))
     return path.resolve(base, relative);
-  const separated = base.endsWith("/") || base.endsWith(path.sep);
-  return separated ? `${base}${relative}` : `${base}${path.sep}${relative}`;
+  return appendName(base, relative);
+}
+
+/**
+ * The file `name` in the folder `folder`. Off Windows a `..` in `folder` is
+ * left in place, since the system follows a link before it applies one;
+ * Windows applies it to the text first.
+ */
+export function pathInFolder(
+  folder: string,
+  name: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === "win32") return path.win32.join(folder, name);
+  return hasParentSegment(folder)
+    ? appendName(folder, name)
+    : path.posix.join(folder, name);
 }
 
 /**
@@ -114,9 +135,7 @@ export function settledPath(filePath: string): string {
  */
 export function besideFile(filePath: string, name: string): string {
   const folder = path.dirname(filePath);
-  if (folder === ".") return name;
-  const separated = folder.endsWith("/") || folder.endsWith(path.sep);
-  return separated ? `${folder}${name}` : `${folder}${path.sep}${name}`;
+  return folder === "." ? name : appendName(folder, name);
 }
 
 /**

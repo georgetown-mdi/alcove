@@ -543,6 +543,37 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
   },
 );
 
+// --- a .. after a parent the pre-flight creates ------------------------------
+
+// Concatenated, not path.join, which would apply the .. to the text.
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "tests the file a link names where the .. follows a missing folder",
+  () => {
+    const { log } = makeLogger();
+    const work = path.join(dir, "work");
+    const keys = path.join(dir, "keys");
+    fs.mkdirSync(work);
+    fs.mkdirSync(keys);
+    fs.writeFileSync(path.join(keys, "real.key"), "{}");
+    fs.symlinkSync(path.join(keys, "real.key"), path.join(work, "k"));
+    fs.chmodSync(keys, 0o500);
+    try {
+      expect(() => preflightKeyFilePath(`${work}/new/../k`, log)).toThrow(
+        "is not writable",
+      );
+    } finally {
+      fs.chmodSync(keys, 0o700);
+    }
+  },
+);
+
+test("refuses as a folder a key path naming one through a missing part", () => {
+  const { log } = makeLogger();
+  expect(() =>
+    preflightKeyFilePath(`${dir}${path.sep}new${path.sep}..`, log),
+  ).toThrow("exists but is not a regular file (directory");
+});
+
 // --- stale write-probe sweep -------------------------------------------------
 
 test("sweeps stale probe files but spares look-alike names", () => {

@@ -466,10 +466,14 @@ function urlNamesEndpointServer(
  * Whether `candidate` is `folder` or lies under it, compared by path text in
  * the form a run opens (backslashes folded), so a `\\host\share` text is the
  * network path the run reaches and not a name under the working directory.
+ * Off Windows a `candidate` holding a `..` is not within it: the system follows
+ * a link before a `..`, so the text does not say where such a path leads.
  */
 function isWithinFolder(folder: string, candidate: string): boolean {
   const onDisk = normalizeFiledropPath(candidate);
   if (!path.isAbsolute(onDisk)) return false;
+  if (process.platform !== "win32" && onDisk.split("/").includes(".."))
+    return false;
   const relative = path.relative(
     path.resolve(normalizeFiledropPath(folder)),
     path.resolve(onDisk),

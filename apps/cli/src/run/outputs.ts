@@ -1,5 +1,3 @@
-import path from "node:path";
-
 import {
   getLogger,
   runExchange,
@@ -18,6 +16,7 @@ import { writeExchangeRecord } from "../recordFile";
 import { resultFilePath, runArtifactFolder } from "../resultFile";
 import { writeDualSignedRecord } from "../receiptFile";
 import { writeOutput } from "../util/dataIo";
+import { pathForSystem } from "../util/realPath";
 import { withPersistenceLossExitCode } from "../util/exit";
 import { reportPersistenceLoss, type EventStreamEmitter } from "../eventStream";
 
@@ -175,7 +174,7 @@ export async function writeExchangeOutputs(params: {
             : {
                 kind: "file",
                 matchedRows: table.rowCount,
-                path: path.resolve(resultPath),
+                path: pathForSystem(resultPath),
               };
       }
     } catch (err) {
@@ -250,7 +249,7 @@ export async function writeExchangeOutputs(params: {
     } else
       record = {
         kind: "written",
-        path: path.resolve(written.paths.recordFilePath),
+        path: pathForSystem(written.paths.recordFilePath),
       };
   }
 

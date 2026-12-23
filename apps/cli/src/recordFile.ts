@@ -1,5 +1,4 @@
-import path from "node:path";
-
+import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import {
   getLogger,
   operatorSuppliedText,
@@ -26,7 +25,7 @@ export const DEFAULT_RECORD_BASENAME = "alcove-record";
  * `alcove-record-<time>.json`, with core's {@link recordFileStamp}.
  */
 export function recordFilePathIn(folder: string, createdAt: string): string {
-  return path.join(
+  return pathInFolder(
     folder,
     `${DEFAULT_RECORD_BASENAME}-${recordFileStamp(createdAt)}.json`,
   );

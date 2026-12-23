@@ -198,6 +198,26 @@ describe("alcove check, a configuration with no problems", () => {
     }
   });
 
+  test.skipIf(process.platform === "win32")(
+    "reads a --key-file with a .. after a linked folder through the link",
+    async () => {
+      const linked = path.join(dir, "a");
+      fs.mkdirSync(path.join(linked, "b"), { recursive: true });
+      fs.symlinkSync(path.join(linked, "b"), path.join(dir, "alias"));
+      fs.renameSync(
+        path.join(dir, ".alcove.key"),
+        path.join(linked, ".alcove.key"),
+      );
+      writeConfig(filedropConfig());
+      const { stdout } = await check(
+        "--json",
+        "--key-file",
+        `${dir}${path.sep}alias${path.sep}..${path.sep}.alcove.key`,
+      );
+      expect((JSON.parse(stdout) as CheckOutput).problems).toEqual([]);
+    },
+  );
+
   test("does not check a file a run with the other settings does not read", async () => {
     writeConfig({
       ...filedropConfig(),

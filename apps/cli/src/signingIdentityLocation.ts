@@ -1,4 +1,4 @@
-import { realpathSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -23,6 +23,7 @@ import type { MessageWithOperatorText } from "@alcove/core";
 import { expandTilde } from "./fileUtils";
 import { configFileArgument, shownPath } from "./util/commandLine";
 import { withCommandsToCopy } from "./util/exit";
+import { pathForSystem, systemRealPath } from "./util/realPath";
 
 const PATH_SEPARATORS = path.sep === "\\" ? /[\\/]+/ : /\/+/;
 
@@ -228,7 +229,7 @@ export function identityInSharedFolderError(
  * and repeated separators applied as written.
  */
 export function resolveNamedPath(named: string): string {
-  const absolute = path.isAbsolute(named) ? named : path.resolve(named);
+  const absolute = pathForSystem(named);
   const { root } = path.parse(absolute);
   const parts = absolute
     .slice(root.length)
@@ -237,7 +238,7 @@ export function resolveNamedPath(named: string): string {
   for (let existing = parts.length; existing >= 0; existing -= 1) {
     let base: string;
     try {
-      base = realpathSync(root + parts.slice(0, existing).join(path.sep));
+      base = systemRealPath(root + parts.slice(0, existing).join(path.sep));
     } catch {
       continue;
     }

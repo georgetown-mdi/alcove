@@ -12,6 +12,7 @@ import { saveKeyFile, type KeyFile } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
 import { captureStdio } from "../../loggingTestSupport";
+import { useOlderRealpathSync } from "../../olderRealpath";
 
 const LINKAGE_TERMS = {
   version: "1.0.0",
@@ -173,6 +174,29 @@ describe("alcove config move-key", () => {
   );
 
   test.skipIf(process.platform === "win32")(
+    "a key file link named with a .. through a linked folder has the file the system finds removed",
+    async () => {
+      const linked = path.join(dir, "a");
+      fs.mkdirSync(path.join(linked, "b"), { recursive: true });
+      fs.symlinkSync(path.join(linked, "b"), path.join(dir, "alias"));
+      const byTheText = keyFile;
+      const stored = path.join(linked, "stored.key");
+      saveKeyFile(stored, key);
+      fs.symlinkSync(stored, path.join(linked, ".alcove.key"));
+      keyFile = `${dir}${path.sep}alias${path.sep}..${path.sep}.alcove.key`;
+      stubFetch();
+      const restoreRealpath = useOlderRealpathSync();
+      try {
+        expect((await moveKey()).exit).toBe("");
+      } finally {
+        restoreRealpath();
+      }
+      expect(fs.existsSync(stored)).toBe(false);
+      expect(fs.existsSync(byTheText)).toBe(true);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
     "a link re-pointed after the second read has the file it named removed, and the second file left in place",
     async () => {
       const named = path.join(dir, "named-by-link");
@@ -205,17 +229,16 @@ describe("alcove config move-key", () => {
       const named = path.join(dir, "named-by-link");
       fs.renameSync(keyFile, named);
       fs.symlinkSync(named, keyFile);
-      const realpath = fs.realpathSync;
-      const resolving = vi.spyOn(fs, "realpathSync").mockImplementation(((
-        target: fs.PathLike,
-        ...rest: unknown[]
-      ) => {
-        if (target === keyFile)
-          throw Object.assign(new Error("no such file or directory"), {
-            code: "ENOENT",
-          });
-        return (realpath as (...args: unknown[]) => string)(target, ...rest);
-      }) as typeof fs.realpathSync);
+      const realpath = fs.realpathSync.native;
+      const resolving = vi
+        .spyOn(fs.realpathSync, "native")
+        .mockImplementation(((target: fs.PathLike, ...rest: unknown[]) => {
+          if (target === keyFile)
+            throw Object.assign(new Error("no such file or directory"), {
+              code: "ENOENT",
+            });
+          return (realpath as (...args: unknown[]) => string)(target, ...rest);
+        }) as typeof fs.realpathSync.native);
       const removing = vi.spyOn(fs, "rmSync");
       stubFetch();
       const { exit, stderr } = await moveKey();

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import {
   getLogger,
   keepOperatorSuppliedText,
@@ -11,6 +12,8 @@ import {
   redactAndRenderOperatorSuppliedText,
   UsageError,
 } from "@alcove/core";
+
+import { pathForSystem } from "./util/realPath";
 
 /** Basename stem of the result file a run names itself. */
 export const DEFAULT_RESULT_BASENAME = "alcove-results";
@@ -31,7 +34,7 @@ export function runArtifactFolder(output: string | undefined): string {
  * (docs/spec/EXCHANGE_RECORD.md, Result file name).
  */
 export function resultFilePath(folder: string, createdAt: string): string {
-  return path.join(
+  return pathInFolder(
     folder,
     `${DEFAULT_RESULT_BASENAME}-${recordFileStamp(createdAt)}.csv`,
   );
@@ -44,7 +47,7 @@ export function resultFilePath(folder: string, createdAt: string): string {
  * kept as written.
  */
 function canonicalPath(filePath: string): string {
-  const absolute = path.resolve(filePath);
+  const absolute = pathForSystem(filePath);
   try {
     return fs.realpathSync.native(absolute);
   } catch {
@@ -227,7 +230,7 @@ export function preflightOutputFolder(
       "The output argument names the folder the run writes its result, " +
         "record, and receipt in: name a folder (for example ./).",
     );
-  const probe = path.join(
+  const probe = pathInFolder(
     output,
     `.alcove-write-probe-${process.pid}-${crypto.randomUUID().slice(0, 8)}`,
   );

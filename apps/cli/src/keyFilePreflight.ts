@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import {
   getLogger,
   keepOperatorSuppliedText,
@@ -13,6 +14,7 @@ import {
 import { ownerOnlyTempPath, warnIfHardLinked } from "./fileUtils";
 import { classifyKeyPath } from "./keyPathClassification";
 import type { NotRegularEntry } from "./keyPathClassification";
+import { systemRealPath } from "./util/realPath";
 
 /** The consequence every pre-flight rejection states. */
 const FAILS_AFTER_KEY_EXCHANGE =
@@ -126,7 +128,7 @@ export function keyFileIsMountPoint(keyFilePath: string): boolean {
     return false;
   }
   const entry = path.join(
-    fs.realpathSync(path.dirname(keyFilePath)),
+    systemRealPath(path.dirname(keyFilePath)),
     path.basename(keyFilePath),
   );
   return mountPointsOf(mountinfo).has(entry);
@@ -163,14 +165,17 @@ export function keyFileIsMountPoint(keyFilePath: string): boolean {
  *
  * Side effect: creates the parent directory (recursively) when it does not yet
  * exist, mirroring {@link saveKeyFile}; the creation is logged and left in place
- * even if a subsequent handshake or exchange fails.
+ * even if a subsequent handshake or exchange fails. The checks then run once
+ * more, since a path such as `new/../key` names nothing until `new` exists.
  *
  * `log` receives the parent-directory-created notice; pass the same logger
  * `runProtocol` uses so the message holds the run's context.
+ * `afterCreatingParent` marks that second run; callers leave it unset.
  */
 export function preflightKeyFilePath(
   keyFilePath: string,
   log: ReturnType<typeof getLogger>,
+  afterCreatingParent = false,
 ): string {
   // A missing or whitespace-only keyFilePath would otherwise create a file
   // named " " in the current directory instead of failing clearly; trimming
@@ -261,6 +266,7 @@ export function preflightKeyFilePath(
         messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     }
+    if (!afterCreatingParent) return preflightKeyFilePath(kfp, log, true);
   }
   if (!parentStat.isDirectory())
     throw refusal(
@@ -298,7 +304,7 @@ export function preflightKeyFilePath(
     for (const entry of fs.readdirSync(parent)) {
       if (PROBE_NAME_RE.test(entry)) {
         try {
-          fs.unlinkSync(path.join(parent, entry));
+          fs.unlinkSync(pathInFolder(parent, entry));
         } catch {
           /* best-effort cleanup; ignore failures (e.g. ENOENT from a
            * concurrent run that just unlinked its own probe). */
@@ -312,7 +318,7 @@ export function preflightKeyFilePath(
   }
   const probeName =
     `.alcove-write-probe-${process.pid}-` + crypto.randomUUID().slice(0, 8);
-  const probePath = path.join(parent, probeName);
+  const probePath = pathInFolder(parent, probeName);
   let probeFd: number | undefined;
   try {
     probeFd = fs.openSync(

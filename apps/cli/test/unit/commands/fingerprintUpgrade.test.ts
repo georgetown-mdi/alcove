@@ -23,6 +23,7 @@ import {
   captureStdio,
   snapshotDiagnosticSinkAndLevel,
 } from "../../loggingTestSupport";
+import { useOlderRealpathSync } from "../../olderRealpath";
 
 // `alcove identity fingerprint` makes v2 identities, dual or ECDSA-only by the signing
 // probe, and `--upgrade` replaces a v1 or ECDSA-only identity with a dual
@@ -623,6 +624,33 @@ describe("--upgrade", () => {
       );
       expect(stderr).not.toContain("a link at that path names");
     });
+
+    test.skipIf(process.platform === "win32")(
+      "through a link whose target has a .. after a linked folder, names the folder the system writes into",
+      async () => {
+        const linked = path.join(dir, "a");
+        fs.mkdirSync(path.join(linked, "b"), { recursive: true });
+        fs.symlinkSync(path.join(linked, "b"), path.join(dir, "alias"));
+        await saveIdentity(path.join("a", "target.json"), await v1Identity());
+        const link = path.join(dir, "id.json");
+        fs.symlinkSync(`alias${path.sep}..${path.sep}target.json`, link);
+        const restoreRealpath = useOlderRealpathSync();
+        try {
+          const { stderr } = await run(
+            { "identity-file": link, upgrade: true },
+            SIGNS,
+            () => {
+              throw failure("EROFS", "EROFS: read-only file system");
+            },
+          );
+          expect(stderr).toContain(
+            `so ${fs.realpathSync.native(linked)} must be writable.`,
+          );
+        } finally {
+          restoreRealpath();
+        }
+      },
+    );
 
     test.skipIf(process.platform === "win32")(
       "after a permission error through a link, names the folder of the file the link names, and no other",

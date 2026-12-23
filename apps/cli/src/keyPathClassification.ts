@@ -1,5 +1,7 @@
 import fs from "node:fs";
 
+import { systemRealPath } from "./util/realPath";
+
 /** What a directory entry that is not a regular file is, in the words a refusal uses. */
 export type NotRegularEntry = "directory" | "non-regular filesystem entry";
 
@@ -62,7 +64,7 @@ export function classifyKeyPath(keyPath: string): KeyPathClassification {
   let target = keyPath;
   if (stat.isSymbolicLink()) {
     try {
-      target = fs.realpathSync(keyPath);
+      target = systemRealPath(keyPath);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "ENOENT") return { kind: "dangling-link", error };

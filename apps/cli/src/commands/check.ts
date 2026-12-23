@@ -100,6 +100,7 @@ import { PROCESS_RETURN_BUDGET_MS } from "../util/exitGate";
 import { singleValue } from "../util/flags";
 import { asciiSafeJsonText } from "../util/jsonLine";
 import { configureLogging, logLevelFlag } from "../util/logging";
+import { pathForSystem } from "../util/realPath";
 import {
   SERVICE_ACCOUNT_TOKEN_SETTING,
   serviceAccountTokenReference,
@@ -604,7 +605,7 @@ async function keyFileProblem(
 ): Promise<Checked> {
   if (spec.keyStore !== undefined)
     return { found: undefined, abandoned: false };
-  const checked = path.resolve(keyFile);
+  const checked = pathForSystem(keyFile);
   const found = (kind: CheckPathCauseKind, remedy: CheckRemedy): Checked => ({
     found: problem(KEY_SETTING, kind, checked, remedy),
     abandoned: false,

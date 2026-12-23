@@ -123,6 +123,7 @@ A relative path written in the configuration file is read from the folder holdin
 
 - **The folder.** The folder holding the configuration file as `--config-file` names it, a link to the file not followed. A relative `--config-file` is first made absolute against the working directory.
 - **A relative path.** It is joined to that folder as text, and the system resolves each `..` as it opens the file, so a link before a `..` is followed first.
+- **A file in a folder the operator named.** Off Windows, the CLI and `@alcove/cli-contract` add a file's name to such a folder without applying a `..` in it to the text (`pathInFolder`), so the file written, checked and reported is the one in the folder the system finds. Windows applies the `..` to the text first.
 - **A `~` path.** A leading `~` or `~/` expands to the home directory, and `~\` does on Windows. An absolute path is used as written.
 - **A setting the command does not read.** It is left as written and not checked, such as an SFTP credential a `--server-*` flag replaces for the run, or `signing.identity_file` where the mode signs with none.
 - **A working-directory conflict.** Where the working directory holds a file at a relative path that is not the file the folder gives, or the folder gives none, the command reads the folder's path and warns once, naming both.

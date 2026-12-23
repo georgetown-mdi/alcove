@@ -1,5 +1,4 @@
-import path from "node:path";
-
+import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import {
   getLogger,
   operatorSuppliedText,
@@ -27,7 +26,7 @@ export const DEFAULT_RECEIPT_BASENAME = "alcove-receipt";
  * exchange share it.
  */
 export function receiptFilePathIn(folder: string, createdAt: string): string {
-  return path.join(
+  return pathInFolder(
     folder,
     `${DEFAULT_RECEIPT_BASENAME}-${recordFileStamp(createdAt)}.json`,
   );
