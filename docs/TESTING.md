@@ -799,6 +799,14 @@ What it does not reach:
 - **A policy that denies the secret.** The denied read and write are the fake's answers.
 - **The write to a deleted secret.** The doctor's tests check what `sys/capabilities-self` states on a deleted secret, not which capability the KV version 2 engine checks when a run writes it.
 
+## Core corpus project
+
+Core's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. Its files are in `packages/core/test/corpus/`; the `unit` project leaves that folder out, so `npm test` does not run them. `npm run test:corpus -w packages/core` does. As with the stress files, the sweeps sit apart from the modules they exercise.
+
+CI runs the project on every pull request that changes `packages/core`, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, and the release's test job runs it too. `npm run coverage` and the mutation run include these files, and `npm run check:changed` runs one only when the diff changes it.
+
+Put a file in that folder when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's quick tests and checked-in vectors stay in `unit`, so a slow sweep in a module's test file moves to a file of its own.
+
 ## Core stress tier
 
 `npm run test:stress -w packages/core` runs `packages/core/test/stress/`, the large-input cases kept out of `npm run test` and run on a schedule by `.github/workflows/nightly_core_stress.yaml`, which gives each file a job and a hosted runner of its own, except six short files that share one. The three engine files that take from about 40 minutes to about three hours on a hosted runner (`psiRoundWalls`, `streamedMatchLarge`, `streamedMatchLargeNative`) run weekly, on Sunday, and every other file runs nightly; a manual dispatch runs either set or both, on the branch it is dispatched on. Stress files run one at a time, and a case that needs more memory than the machine has skips with a message naming the case, its need, and the memory it found: the free memory, or on macOS, whose free figure leaves out the cache it can reclaim, the available memory `memory_pressure` reports: free, inactive, and speculative pages.
@@ -974,8 +982,8 @@ beside the module it exercises rather than in a naming bucket of its own.
 
 A `.unit` / `.integration` / `.browser` suffix is never required to route a
 file: the directory it sits in already does. `packages/core/vitest.config.ts`
-(its `unit` project, around lines 26-35) and `apps/cli/vitest.config.mts`
-route every project by directory alone and define no suffix glob at all.
+and `apps/cli/vitest.config.mts` route every project by directory alone and
+define no suffix glob at all.
 `apps/web/vite.config.ts` (around lines 195-249) accepts a `*.unit.test.ts` /
 `*.integration.test.ts` / `*.browser.test.ts` suffix as an alternate match
 alongside its `test/unit/**`, `test/integration/**`, `test/browser/**` globs,
@@ -1197,7 +1205,7 @@ hand-written product code; the signaling broker is a workspace of
 its own (`packages/peerjs-broker`) and runs no coverage, so it sits outside
 every denominator.
 
-The report runs `core` unit, `cli` unit, integration, webrtc, and
+The report runs `core` unit and corpus, `cli` unit, integration, webrtc, and
 backend-agnostic (the SFTP adapter is exercised only by the integration
 suite, the WebRTC transport only by the webrtc suite, and the exchange
 and zero-setup command handlers only by the backend-agnostic suite, so

@@ -95,6 +95,7 @@ PSI_REQUIRE_NATIVE=1 npm run test   # the JavaScript tests, on both backends
 ```sh
 npm run test   # unit tests of core, cli-contract, the broker, the two relays, cli and web (not test:scripts); npm run check:changed runs the part nearest a diff
 npm test -w packages/core
+npm run test:corpus -w packages/core   # core's slow exhaustive sweeps, which npm test leaves to CI
 npm test -w packages/cli-contract
 npm test -w packages/peerjs-broker
 npm test -w packages/websocket-relay

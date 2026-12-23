@@ -2,17 +2,17 @@ import { beforeAll, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
-import { runExchange } from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
+import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms";
+import { runExchange } from "../../src/exchange";
+import { createMessagePipe } from "../../src/connection/messageConnection";
 
-import type { ExchangeResult } from "../src/exchange";
-import { prepared } from "./utils/support";
+import type { ExchangeResult } from "../../src/exchange";
+import { prepared } from "../utils/support";
 import {
   buildCorpus,
   CORPUS_COLUMNS,
   type Corpus,
-} from "./utils/linkageQualityCorpus";
+} from "../utils/linkageQualityCorpus";
 
 // The linkage-quality regression guard: the shipped default terms run end to
 // end over a synthetic corpus whose true pairs are known. Tier 1 pins what each

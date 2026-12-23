@@ -77,8 +77,8 @@ jobs:
       # sources: it uses the broad apps/web/** and packages/core/** globs so a
       # test-only PR (deleting or weakening assertions, or changing vitest
       # config) still runs the full suite, including the core tests on the
-      # `core` leg, while the deploy filter omits the test/** trees. The two
-      # lists cannot be one because of that difference.
+      # `core` and `core corpus` legs, while the deploy filter omits the
+      # test/** trees. The two lists cannot be one because of that difference.
       #
       # packages/peerjs-broker/** is here because the web dev loop and suites
       # run the standalone broker from that workspace,
@@ -231,7 +231,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # The four suites this gate runs share no mutable state, so they run as
+  # The suites this gate runs share no mutable state, so they run as
   # parallel legs of one matrix rather than as serial steps of one job, and the
   # gate's wall time is its slowest suite rather than their sum. Each leg is a
   # runner of its own, and within a leg each suite stands up everything it
@@ -271,6 +271,11 @@ jobs:
           # restamped its mtimes, so the rebuild would only repeat it.
           - suite: core
             command: npm run test:unit -w packages/core
+          # Core's slow, exhaustive sweeps, which the unit project leaves out
+          # (packages/core/vitest.config.ts): a leg of their own, so neither
+          # waits on the other.
+          - suite: core corpus
+            command: npm run test:corpus -w packages/core
           # Web unit tests run in the node environment against the already-built
           # @alcove/core -- no dev server, browser, or Docker (the integration
           # and browser projects are the ones that stand up a server), so the

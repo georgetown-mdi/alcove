@@ -31,6 +31,8 @@ jobs:
         run: npm run build -w apps/cli
       - name: Unit tests (core)
         run: npm test -w packages/core
+      - name: Corpus tests (core)
+        run: npm run test:corpus -w packages/core
       - name: Unit tests (CLI contract)
         run: npm test -w packages/cli-contract
       - name: Unit tests (CLI)

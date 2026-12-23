@@ -1,10 +1,10 @@
 import { configDefaults, defineConfig } from "vitest/config";
 
 /**
- * The unit project's per-test timeout, above vitest's 5 s default so a WASM
- * round or heap measurement still finishes when other suites share the
- * machine. vitest.stryker.config.ts applies it to the mutation leg's run of
- * the same tests.
+ * The unit and corpus projects' per-test timeout, above vitest's 5 s default
+ * so a WASM round or heap measurement still finishes when other suites share
+ * the machine. vitest.stryker.config.ts applies it to the mutation leg's run
+ * of the same tests.
  */
 export const unitTestTimeoutMs = 15_000;
 
@@ -47,10 +47,23 @@ export default defineConfig({
           // without a collector). It exposes `globalThis.gc` and changes no
           // collection behavior, so the rest of the project is unaffected.
           execArgv: ["--expose-gc"],
-          // Keep the stress tier out of the default run; it is opt-in via
-          // `npm run test:stress`. Extend (not replace) vitest's defaults so
-          // node_modules/dist stay excluded.
-          exclude: [...configDefaults.exclude, "test/stress/**"],
+          // Keep the stress tier and the corpus files out of the default run:
+          // `npm run test:stress` and `npm run test:corpus` run them. Extend
+          // (not replace) vitest's defaults so node_modules/dist stay excluded.
+          exclude: [
+            ...configDefaults.exclude,
+            "test/stress/**",
+            "test/corpus/**",
+          ],
+          testTimeout: unitTestTimeoutMs,
+        },
+      },
+      {
+        // Slow, exhaustive sweeps, run in CI and not by a default local run.
+        test: {
+          name: "corpus",
+          include: ["test/corpus/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+          execArgv: ["--expose-gc"],
           testTimeout: unitTestTimeoutMs,
         },
       },

@@ -1181,6 +1181,8 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
 - Only test files the workspace's `unit` project runs are selected, by the `include` and `exclude` globs of the `unit` project in the workspace's vitest config, which is loaded on each run.
   An integration, interop, browser or stress test that a rule above selects, or that changed itself, is listed under Skips, since `vitest run --project unit` would drop it.
   One that only imports a changed module is not listed.
+- A workspace's `corpus` project ([Core corpus project](../TESTING.md#core-corpus-project)) is left to CI, and listed under Skips when the diff reaches the workspace.
+  A file of it that the diff changes runs, in the `corpus` project.
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
   tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
 - A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that, of what a config among it imports, or of the scripts its own script imports.

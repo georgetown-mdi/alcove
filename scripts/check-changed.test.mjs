@@ -27,6 +27,7 @@ import {
   inUnitProject,
   isPackageSpecifier,
   isShippedSource,
+  matchesProject,
   moduleResolver,
   parseArguments,
   planChecks,
@@ -702,6 +703,65 @@ describe("the test files the rules add", () => {
   });
 });
 
+describe("a corpus project", () => {
+  const sweep = "packages/lib/test/corpus/sweep.test.ts";
+  const corpusPlan = (paths) => {
+    const fixture = facts({
+      ...TEXTS,
+      [sweep]: 'import { a } from "../../src/a";\n',
+    });
+    Object.assign(fixture.unitWorkspaces[0], {
+      unit: { include: ["test/**/*.test.ts"], exclude: ["test/corpus/**"] },
+      corpus: { include: ["test/corpus/**/*.test.ts"], exclude: [] },
+    });
+    return planChecks({ paths }, fixture);
+  };
+  const libRuns = (result) =>
+    result.tests.run.filter((run) => run.project === "packages/lib");
+  const corpusLine = /tests {6}packages\/lib: its corpus project, 1 test file/;
+
+  it("is left to CI and says so when the diff reaches its workspace", () => {
+    for (const path of [
+      "packages/lib/src/a.ts",
+      "packages/lib/vitest.config.ts",
+    ]) {
+      const result = corpusPlan([path]);
+      expect(libRuns(result).map((run) => run.files)).not.toContainEqual(
+        expect.arrayContaining([sweep]),
+      );
+      expect(libRuns(result).map((run) => run.projects)).toEqual([undefined]);
+      expect(formatPlan(result, "one path")).toMatch(corpusLine);
+    }
+    expect(formatPlan(corpusPlan(["docs/CLI.md"]), "one path")).not.toMatch(
+      /corpus/,
+    );
+  });
+
+  it("runs a file of it the diff changes, and not the workspace's whole unit project for it", () => {
+    const result = corpusPlan([sweep]);
+    expect(libRuns(result)).toMatchObject([
+      { projects: ["corpus"], scope: "files", files: [sweep] },
+    ]);
+    const text = formatPlan(result, "one path");
+    expect(text).toContain("1 test file(s) of the corpus project, because");
+    expect(text).not.toMatch(corpusLine);
+    expect(text).not.toMatch(/the unit project does not run/);
+    expect(
+      planCommands(result, "/repo").find(
+        (step) => step.script === "tests packages/lib (corpus)",
+      ).command,
+    ).toEqual([
+      "npx",
+      "vitest",
+      "run",
+      "--passWithNoTests",
+      "--project",
+      "corpus",
+      `/repo/${sweep}`,
+    ]);
+  });
+});
+
 describe("the checks", () => {
   it("always run a check declaring no inputs, and never the script tests the selection replaces", () => {
     const result = plan(["docs/UNNAMED.md"]);
@@ -941,31 +1001,34 @@ describe("the facts read from this repository", () => {
     expect(resolved('import "@alcove/core"; import "react";')).toEqual([]);
   });
 
-  it("predicts the files vitest lists for each workspace's unit project", async () => {
+  it("predicts the files vitest lists for each workspace's unit and corpus projects", async () => {
     const real = await repositoryFacts(ROOT);
     for (const workspace of real.unitWorkspaces) {
-      const listed = execFileSync(
-        "npx",
-        ["vitest", "list", "--project", "unit", "--filesOnly"],
-        {
-          cwd: resolve(ROOT, workspace.dir),
-          encoding: "utf8",
-          maxBuffer: 64 * 1024 * 1024,
-        },
-      )
-        .split("\n")
-        .filter((line) => line.startsWith("[unit] "))
-        .map((line) => `${workspace.dir}/${line.slice("[unit] ".length)}`)
-        .sort();
-      const predicted = real.files
-        .filter(
-          (path) =>
-            path.startsWith(`${workspace.dir}/`) &&
-            inUnitProject(path, workspace.dir, workspace.unit),
+      for (const name of workspace.corpus ? ["unit", "corpus"] : ["unit"]) {
+        const prefix = `[${name}] `;
+        const listed = execFileSync(
+          "npx",
+          ["vitest", "list", "--project", name, "--filesOnly"],
+          {
+            cwd: resolve(ROOT, workspace.dir),
+            encoding: "utf8",
+            maxBuffer: 64 * 1024 * 1024,
+          },
         )
-        .sort();
-      expect(listed.length, workspace.dir).toBeGreaterThan(0);
-      expect(predicted, workspace.dir).toEqual(listed);
+          .split("\n")
+          .filter((line) => line.startsWith(prefix))
+          .map((line) => `${workspace.dir}/${line.slice(prefix.length)}`)
+          .sort();
+        const predicted = real.files
+          .filter(
+            (path) =>
+              path.startsWith(`${workspace.dir}/`) &&
+              matchesProject(path, workspace.dir, workspace[name]),
+          )
+          .sort();
+        expect(listed.length, workspace.dir).toBeGreaterThan(0);
+        expect(predicted, workspace.dir).toEqual(listed);
+      }
     }
   }, 120_000);
 
