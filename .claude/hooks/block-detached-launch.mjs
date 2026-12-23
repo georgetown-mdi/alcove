@@ -11,16 +11,18 @@
 //   first word of a statement or pipe stage, after any reserved words (`do`,
 //   `if`), assignments, prefix words (`env -C DIR`, `exec`) and `timeout <N>`;
 // - in a subagent's call only, one with a non-empty `agent_id`, a backgrounding
-//   `&` after a command that no `timeout <N>` bounds, N not zero. A list
-//   (`a && b &`), a group (`(a; b) &`, `for ...; done &`) and a function the
-//   call itself defines are bounded when one statement in them is; that the
-//   others end is not checked.
+//   `&` after a list (`a && b | c &`) no command of which runs under a
+//   `timeout <N>`, N not a literal zero. That the list's other commands end is
+//   not checked. A loop, a `{ ...; }` group or a function call put in the
+//   background is refused whatever it holds, and a `( ... )` group unless its
+//   last list holds the `timeout`.
 //
 // Not a shell parser (see lib/shell.mjs): quoted text, a heredoc body and a
 // comment are not read, so a launch inside a `sh -c` script, an `eval` string,
-// or a script file is not seen, nor always one in a `$(...)`. Exit 0 allows the
-// call; exit 2 blocks it and feeds stderr back to Claude. An unexpected failure
-// allows (fail open). Rationale: docs/notes/agent-hooks-and-scripts.md.
+// or a script file is not seen, nor always one in a `$(...)`, nor one on the
+// line that opens a function (`f() { nohup x; }`). Exit 0 allows the call; exit
+// 2 blocks it and feeds stderr back to Claude. An unexpected failure allows
+// (fail open). Rationale: docs/notes/agent-hooks-and-scripts.md.
 //
 // Expiry: the fortnightly retro reviews this hook for removal, at the latest
 // the one before EXPIRES_ON.
@@ -49,40 +51,19 @@ const PREFIX_WORDS = new Set(
   ),
 );
 
-// Reserved words that open a group and those that close one. A loop is counted
-// from its `do`.
-const GROUP_OPENERS = new Set(["{", "do", "if", "case"]);
-const GROUP_CLOSERS = new Set(["}", "done", "fi", "esac"]);
-
-const QUOTED_SPAN = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
-
-const FUNCTION_DEFINITION =
-  /^\s*(?:function\s+([\w-]+)(?:\s*\(\))?|([\w-]+)\s*\(\))\s*(?=[{(]|$)/;
-
 // Operators that join a statement to the next in one list, which a `&` after
 // the last of them backgrounds whole.
 const JOINING_OPERATORS = new Set(["&&", "||", "|", "|&"]);
 
-// The command a statement runs, whether a non-zero `timeout` bounds it, how many
-// more groups it closes than it opens, and the function whose definition it
-// starts, if any.
-function readStatement({ text: written, terminator }) {
-  const definition = FUNCTION_DEFINITION.exec(written);
-  const defines = definition?.[1] ?? definition?.[2];
-  const text = written.slice(definition?.[0].length ?? 0);
-  const bare = text.replace(QUOTED_SPAN, "''");
-  let closes = bare.split(")").length - bare.split("(").length;
+// The command a statement runs, and whether a `timeout` bounds it.
+function readStatement({ text, terminator }) {
   let words = tokenize(text);
   while (words.length > 0) {
     if (words[0].startsWith("(") && words[0] !== "(") {
       words[0] = words[0].replace(/^\(+/, "");
-    } else if (LEADING_SHELL_WORDS.has(words[0])) {
-      if (GROUP_OPENERS.has(words[0])) closes -= 1;
-      words = words.slice(1);
-    } else break;
+    } else if (LEADING_SHELL_WORDS.has(words[0])) words = words.slice(1);
+    else break;
   }
-  if (GROUP_OPENERS.has(words[0])) closes -= 1;
-  if (GROUP_CLOSERS.has(words[0]?.replace(/\)+$/, ""))) closes += 1;
   let bounded = false;
   for (;;) {
     // `command -v nohup` looks a name up and runs nothing.
@@ -94,40 +75,22 @@ function readStatement({ text: written, terminator }) {
     words = words.slice(index);
     const wrapper = timeoutWrapper(words);
     if (wrapper === undefined) break;
-    if (wrapper.seconds > 0) bounded = true;
+    if (wrapper.seconds !== 0) bounded = true;
     words = words.slice(wrapper.commandIndex);
   }
-  const name = commandName(words[0] ?? "");
-  return { name, bounded, closes, defines, terminator };
+  return { name: commandName(words[0] ?? ""), bounded, terminator };
 }
 
-// The functions the command defines with a bounded statement in their body.
-function boundedFunctions(statements) {
-  const names = new Set();
-  for (const [start, { defines }] of statements.entries()) {
-    if (defines === undefined) continue;
-    let depth = 0;
-    for (const { bounded, closes } of statements.slice(start)) {
-      if (bounded) names.add(defines);
-      depth -= closes;
-      if (depth <= 0) break;
-    }
+// Whether the list the statement at `last` ends holds one a `timeout` bounds.
+function isListBounded(statements, last) {
+  let index = last;
+  while (
+    !statements[index].bounded &&
+    JOINING_OPERATORS.has(statements[index - 1]?.terminator)
+  ) {
+    index -= 1;
   }
-  return names;
-}
-
-// Whether the list or group the statement at `last` ends, walked back to its
-// first statement, holds one a `timeout` bounds.
-function isBoundedUpTo(statements, last, functions) {
-  let depth = 0;
-  for (let index = last; index >= 0; index--) {
-    const { bounded, closes, name } = statements[index];
-    if (bounded || functions.has(name)) return true;
-    depth += closes;
-    const joined = JOINING_OPERATORS.has(statements[index - 1]?.terminator);
-    if (depth < 0 || (depth === 0 && !joined)) return false;
-  }
-  return false;
+  return statements[index].bounded;
 }
 
 function refuse(happened, remedy) {
@@ -156,14 +119,14 @@ function main() {
   const inSubagent =
     typeof event.agent_id === "string" && event.agent_id !== "";
   if (!inSubagent) process.exit(0);
-  const functions = boundedFunctions(statements);
   const unbounded = statements.some(
     ({ terminator }, index) =>
-      terminator === "&" && !isBoundedUpTo(statements, index, functions),
+      terminator === "&" && !isListBounded(statements, index),
   );
   if (unbounded) {
     refuse(
-      "a command this subagent puts in the background with `&` has no `timeout <N>`",
+      "a command, group or loop this subagent puts in the background with `&` " +
+        "has no `timeout <N>` around it",
       "Bound it: `timeout 600 <command> &`, or `timeout 600 sh -c 'a & b & wait'`. " +
         "For a run past 30 minutes, use run_in_background: true with " +
         "`timeout 3600 <command>`.",

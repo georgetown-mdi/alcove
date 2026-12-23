@@ -140,6 +140,9 @@ describe("block-sleep-poll hook", () => {
       "until test -s out; do read -t 5 < /dev/zero; done",
       "until test -s out; do read -r -t 5 line < fifo; done",
       "while ! read -rt5 line; do echo waiting; done",
+      "until read -t 5 line; do echo waiting; done",
+      "while read -t 5 line || ! test -s out; do echo waiting; done",
+      "while read -t 0; do echo waiting; done",
       "until test -s out; do inotifywait -q -t 5 .; done",
       "while inotifywait -q log; do test -s out && break; done",
       "until test -s out; do timeout 5 cat /dev/zero > /dev/null; done",
@@ -177,6 +180,26 @@ describe("block-sleep-poll hook", () => {
       "while IFS= read -r line; do :; done < list",
       "while read -r n; do timeout 5 tail -f --pid=$n /dev/null; done < pids",
       "until test -s out; do tail -n 5 log; done",
+      'while read -t 5 line; do echo "$line"; done < fifo',
+      "while IFS= read -r -t 0.5 line <&3; do :; done",
+    ]);
+  });
+
+  it("judges a loop inside another loop by its own bound", () => {
+    for (const command of [
+      "while read -r p; do while kill -0 $p; do :; done; done < pids",
+      "while true; do until test -s out; do :; done; done",
+      "while read -r p; do while read -r q; do until test -s $q; do :; done; done < $p; done < list",
+      "while [ $((n+=1)) -lt 5 ]; do until test -s out; do sleep 2; done; done",
+    ]) {
+      const { status, stderr } = verdict(command);
+      expect(status, command).toBe(2);
+      expect(stderr, command).toContain("no upper bound");
+    }
+    expectAllowed([
+      "while read -r p; do while read -r q; do :; done < $p; done < list",
+      "while read -r p; do until test -s $p || [ $((n+=1)) -gt 80 ]; do sleep 2; done; done < list",
+      "timeout 600 sh -c 'while read -r p; do while kill -0 $p; do sleep 2; done; done < pids'",
     ]);
   });
 

@@ -113,7 +113,8 @@ export function peelHeredocs(command) {
 
 /**
  * Whether the `&` at `index` puts what precedes it in the background: not one
- * of an `&&`, a redirection (`2>&1`, `&>`, `<&3`) or a `|&` pipe.
+ * of an `&&`, a redirection (`2>&1`, `&>`, `<&3`) or a `|&` pipe. One inside
+ * arithmetic is not told apart here; `statementsOf` skips those spans.
  */
 export function isBackgroundAmpersand(text, index) {
   const before = text[index - 1];
@@ -134,13 +135,32 @@ function operatorAt(command, index) {
   return isBackgroundAmpersand(command, index) ? "&" : "";
 }
 
+// Where the arithmetic (`((...))`, or the same after a `$`) that opens at
+// `index` ends, or `index` when none opens there. As in bash, its two closing
+// parentheses stand together, which `((a); b)`, a group in a group, lacks.
+function arithmeticEnd(command, index) {
+  if (!command.startsWith("((", index)) return index;
+  let depth = 0;
+  let innerClosedAt = -1;
+  for (let at = index; at < command.length; at++) {
+    if (command[at] === "(") depth++;
+    else if (command[at] === ")") {
+      depth--;
+      if (depth === 1) innerClosedAt = at;
+      if (depth === 0) return innerClosedAt === at - 1 ? at + 1 : index;
+    }
+  }
+  return index;
+}
+
 /**
  * A command's statements, split on `;`, `&&`, `||`, a pipe, a backgrounding `&`
- * and a newline that stand outside quotes, so a quoted value spanning lines
- * stays one statement. A backslash before a newline joins the lines, and a `#`
- * that begins a word outside quotes starts a comment that runs to the end of the
- * line. Each statement states where it stands in the command (`from` up to
- * `to`) and the operator that ends it (`terminator`, "" at the command's end).
+ * and a newline that stand outside quotes and arithmetic, so a quoted value
+ * spanning lines stays one statement. A backslash before a newline joins the
+ * lines, and a `#` that begins a word outside quotes starts a comment that runs
+ * to the end of the line. Each statement states where it stands in the command
+ * (`from` up to `to`) and the operator that ends it (`terminator`, "" at the
+ * command's end).
  */
 export function statementsOf(command) {
   const statements = [];
@@ -157,7 +177,11 @@ export function statementsOf(command) {
   for (let index = 0; index < command.length; index++) {
     const character = command[index];
     const operator = open === null ? operatorAt(command, index) : "";
-    if (character === "\\" && open !== "'") {
+    const arithmeticTo = open === null ? arithmeticEnd(command, index) : index;
+    if (arithmeticTo > index) {
+      current += command.slice(index, arithmeticTo);
+      index = arithmeticTo - 1;
+    } else if (character === "\\" && open !== "'") {
       const escaped = command[index + 1] ?? "";
       current += escaped === "\n" ? " " : character + escaped;
       index++;
@@ -368,14 +392,16 @@ export const DURATION_UNIT_SECONDS = { "": 1, s: 1, m: 60, h: 3600, d: 86400 };
 // it (`-s KILL`, `--kill-after 5`).
 const TIMEOUT_VALUE_OPTIONS = new Set(["-s", "-k", "--signal", "--kill-after"]);
 const TIMEOUT_DURATION = /^(\d+(?:\.\d*)?|\.\d+)([smhd]?)$/;
+const VARIABLE_DURATION = /^\$(?:\w+|\{[^}]+\}[smhd]?)$/;
 
 /**
  * The seconds a `timeout` or `gtimeout` wrapper allows, given a segment's tokens
  * from that word on, and the index of the command it wraps: its options are
  * skipped, so a `-k` grace is not counted, and its duration is read in
- * `timeout`'s own units. Undefined when the tokens do not open with the wrapper,
- * no duration follows its options, or no command follows the duration. Zero is
- * returned as zero, for the caller to judge.
+ * `timeout`'s own units. A duration that is a variable (`$T`, `${T}s`) leaves the
+ * seconds undefined. The whole is undefined when the tokens do not open with the
+ * wrapper, no duration follows its options, or no command follows the duration.
+ * Zero is returned as zero, for the caller to judge.
  */
 export function timeoutWrapper(tokens) {
   if (tokens[0] !== "timeout" && tokens[0] !== "gtimeout") return undefined;
@@ -383,15 +409,18 @@ export function timeoutWrapper(tokens) {
   while (i < tokens.length && tokens[i].startsWith("-")) {
     i += TIMEOUT_VALUE_OPTIONS.has(tokens[i]) ? 2 : 1;
   }
-  const match = TIMEOUT_DURATION.exec(tokens[i] ?? "");
-  if (match === null || i + 1 >= tokens.length) return undefined;
-  return {
-    seconds: Number.parseFloat(match[1]) * DURATION_UNIT_SECONDS[match[2]],
-    commandIndex: i + 1,
-  };
+  if (i + 1 >= tokens.length) return undefined;
+  const commandIndex = i + 1;
+  if (VARIABLE_DURATION.test(tokens[i])) {
+    return { seconds: undefined, commandIndex };
+  }
+  const match = TIMEOUT_DURATION.exec(tokens[i]);
+  if (match === null) return undefined;
+  const seconds = Number.parseFloat(match[1]) * DURATION_UNIT_SECONDS[match[2]];
+  return { seconds, commandIndex };
 }
 
-/** The seconds of `timeoutWrapper` alone, undefined where it is. */
+/** The seconds of `timeoutWrapper` alone, undefined where either is. */
 export function timeoutWrapperSeconds(tokens) {
   return timeoutWrapper(tokens)?.seconds;
 }

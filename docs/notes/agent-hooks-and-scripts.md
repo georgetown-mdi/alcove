@@ -498,7 +498,7 @@ Another spun for about 6 hours 15 minutes after its agent had finished: the word
 So a `timeout` counts only when it encloses the loop.
 
 A `tail -f` outside a loop is left alone, since agents use `timeout 170 tail -f --pid=1 /dev/null` as an ordinary bounded pause.
-A loop on a plain `read` ends with its input and is not a wait.
+A loop on a plain `read` ends with its input and is not a wait, and `while read -t 5 line` ends when no line comes in time.
 Replayed over the 104,209 Bash calls of 2026-12-09 to 12-23 on one machine, the wider rule refused 11 calls the `sleep` rule alone had admitted, every one a loop with no bound.
 
 Not seen: a loop that waits by some other command, such as `timeout 5 true` beside a test, and a pipe from a followed file into `while read`.
@@ -584,7 +584,10 @@ The main session outlives its calls and uses `&` for a dev server it then querie
 A subagent ends, and what it left in the background may run on.
 A `timeout <N>` on the backgrounded command ends it either way, so that form is admitted.
 The rule asks for a wrapper even when the call ends in `wait`, since that wait has no bound of its own; `timeout 600 sh -c 'a & b & wait'` bounds the whole call.
-Of the 19 unbounded `&` calls in the replay below, 16 also call `wait`.
+Of the 28 `&` calls refused in the replay below, 25 also call `wait`.
+
+A loop, a brace group or a function call in the background is refused even with a `timeout` inside it.
+Following what such a group holds takes a shell parser, and `timeout 600 sh -c '...' &` bounds the same work whole.
 
 ### Why a hook of its own
 
@@ -593,13 +596,15 @@ This hook reads every call, the main session's included, and asks whether anythi
 
 ### What it refuses in practice
 
-Replayed over the same 104,209 calls, it refused 31: 12 for `nohup` or `disown`, 9 of them the main session's, and 19 for a subagent's unbounded `&`.
+Replayed over the same 104,209 calls, it refused 40: 12 for `nohup` or `disown`, 9 of them the main session's, and 28 for a subagent's `&`, of which 9 held a `timeout` inside a group or a function.
 Of 43 calls that named one of the three words, the 31 that only mentioned it, in a `grep` pattern, a heredoc or a note, were admitted.
 
 ### Stated limits
 
 - Quoted text is not read, so `bash -c 'nohup x'` and `sh -c 'x &'` pass, as do a launch in a script file or an `eval` string and some in a `$(...)`.
-- In a list, a group or a function, one bounded statement is enough: `npm run build && timeout 60 npm test &` passes though nothing bounds the build.
+- In a list, one bounded command is enough: `npm run build && timeout 60 npm test &` passes though nothing bounds the build.
+- A `timeout` whose duration is a variable counts, though the variable may hold 0.
+- A launch on the line that opens a function, `f() { nohup x; }`, is not seen.
 - A program that puts itself in the background is not seen.
 
 ## Pull-request check timing

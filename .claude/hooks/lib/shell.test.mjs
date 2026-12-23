@@ -267,6 +267,17 @@ describe("timeoutWrapper", () => {
     ).toEqual({ seconds: 600, commandIndex: 4 });
     expect(timeoutWrapper(["npm", "test"])).toBeUndefined();
   });
+
+  it("takes a variable as a duration of unknown seconds", () => {
+    for (const duration of ["$T", "${T}", "${T}s", "${T:-600}"]) {
+      const words = ["timeout", duration, "npm", "test"];
+      expect(timeoutWrapper(words), duration).toEqual({
+        seconds: undefined,
+        commandIndex: 2,
+      });
+    }
+    expect(timeoutWrapper(["timeout", "$T"])).toBeUndefined();
+  });
 });
 
 describe("isBackgroundAmpersand", () => {
@@ -310,6 +321,29 @@ describe("statementsOf", () => {
   it("leaves quoted, escaped, redirecting and commented operators alone", () => {
     expect(read("echo 'a & b; c' \"d | e\" f\\;g 2>&1 &> h # i & j")).toEqual([
       ["echo 'a & b; c' \"d | e\" f\\;g 2>&1 &> h", ""],
+    ]);
+  });
+
+  it("reads arithmetic as part of one statement", () => {
+    for (const command of [
+      "x=$(( a & b ))",
+      "(( n & 1 ))",
+      "x=$(((a & b) | c))",
+      "for ((i = 0; i < 3; i++))",
+    ]) {
+      expect(read(command)).toEqual([[command, ""]]);
+    }
+    expect(read("x=$((a & b)) & c")).toEqual([
+      ["x=$((a & b))", "&"],
+      ["c", ""],
+    ]);
+  });
+
+  it("splits a group that opens inside another group", () => {
+    expect(read("((a &); b)")).toEqual([
+      ["((a", "&"],
+      [")", ";"],
+      ["b)", ""],
     ]);
   });
 

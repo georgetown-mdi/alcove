@@ -12,10 +12,12 @@
 //   when a `timeout ... sh -c` wrapper encloses it, or when its condition or
 //   body does shell arithmetic (`$((n+=1))`, `((...))`, `let`, `expr`), reads
 //   `SECONDS`, or reads `date +%s`. A `timeout` before or after the loop, put
-//   in the background or not, is no bound on it. A `for` loop over a finite
-//   list is not read, nor, for the waits other than `sleep`, is a loop on a
-//   plain `read`, which ends with its input, or one in a comment, a heredoc or
-//   a quoted string that is not a `sh -c` script.
+//   in the background or not, is no bound on it, nor is an enclosing loop's
+//   counter. A `for` loop over a finite list is not read. For the waits other
+//   than `sleep`, neither is a loop on a plain `read`, which ends with its
+//   input; a `while` whose whole condition is a `read -t N`, N not zero, which
+//   ends when no line comes in time; or a loop in a comment, a heredoc or a
+//   quoted string that is not a `sh -c` script.
 // - An unbounded background command: split on `;`, `&&`, `||` and newline
 //   outside quotes, every element of a `run_in_background` call must be one
 //   of: setup (`cd DIR`, bare or exported assignments); a read-only pipeline
@@ -70,15 +72,18 @@ function nakedSleepSeconds(command) {
     : Number(match[1]) * DURATION_UNIT_SECONDS[match[2]];
 }
 
-// A loop's condition and body, split on the first `do` and the first `done`
-// after it; a nested loop ends its enclosing match early, which only narrows
-// what is refused.
+// A loop's keyword, condition and body, split on the first `do` and the first
+// `done` after it; a loop inside it ends the match early, so what follows the
+// inner loop is not read.
 const WAIT_LOOP =
-  /\b(?:until|while)\s([\s\S]*?)(?:;|\n)\s*do\s([\s\S]*?)(?:;|\n)?\s*\bdone\b/g;
+  /\b(until|while)\s([\s\S]*?)(?:;|\n)\s*do\s([\s\S]*?)(?:;|\n)?\s*\bdone\b/g;
 const SLEEPS = /\bsleep\b/;
 const WAITS_WITHOUT_SLEEP =
   /\btail\s(?:[^;&|\n]*\s)?(?:-[a-zA-Z0-9]*[fF]|--f)|\bread\s(?:[^;&|\n]*\s)?-[a-zA-Z]*t|\binotifywait\b|\bcat\s+\/dev\/(?:zero|u?random)\b/;
 const PLAIN_READ = /^(?:[A-Za-z_]\w*=\S*\s+)*read\b/;
+// `read -t 0` only asks whether input is waiting, so a loop on it can spin.
+const READ_TIMEOUT_ZERO = /\s-[a-zA-Z]*t\s*0[.0]*(?:\s|$)/;
+const LIST_OPERATOR = /(?<![<>])&|[;|\n]/;
 const NO_OP_BODY = /^\s*(?::|true)\s*$/;
 const COUNTS_OR_DEADLINE =
   /\$\(\(|\(\(|\blet\s|\bexpr\s|\bSECONDS\b|\bdate\s+['"]?\+%s\b/;
@@ -121,26 +126,46 @@ function runnableText(command) {
   );
 }
 
-// True when the text holds a loop that `waits` picks out by its condition and
-// body, with no timeout wrapper enclosing it and no counter or deadline inside.
-function hasUnboundedLoop(text, waits) {
+// Every loop in the text, those inside another loop included, and where each
+// starts.
+function* loopsIn(text, offset = 0) {
   for (const match of text.matchAll(WAIT_LOOP)) {
-    const [, condition, body] = match;
-    if (!waits(condition, body)) continue;
-    if (COUNTS_OR_DEADLINE.test(condition) || COUNTS_OR_DEADLINE.test(body)) {
-      continue;
-    }
-    if (insideTimeoutShell(text, match.index)) continue;
+    const [loop, keyword, condition, body] = match;
+    const index = offset + match.index;
+    yield { keyword, condition, body, index };
+    yield* loopsIn(loop.slice(keyword.length), index + keyword.length);
+  }
+}
+
+// True when the text holds a loop that `waits` picks out, with no timeout
+// wrapper enclosing it and no counter or deadline inside.
+function hasUnboundedLoop(text, waits) {
+  for (const loop of loopsIn(text)) {
+    if (!waits(loop)) continue;
+    if (COUNTS_OR_DEADLINE.test(loop.condition)) continue;
+    if (COUNTS_OR_DEADLINE.test(loop.body)) continue;
+    if (insideTimeoutShell(text, loop.index)) continue;
     return true;
   }
   return false;
 }
 
-function sleeps(condition, body) {
+function sleeps({ condition, body }) {
   return SLEEPS.test(condition) || SLEEPS.test(body);
 }
 
-function waitsWithoutSleep(condition, body) {
+// Whether a `while` loop's condition is one `read -t N` and nothing else.
+function endsWhenReadTimesOut(keyword, condition) {
+  return (
+    keyword === "while" &&
+    PLAIN_READ.test(condition) &&
+    !LIST_OPERATOR.test(condition) &&
+    !READ_TIMEOUT_ZERO.test(condition)
+  );
+}
+
+function waitsWithoutSleep({ keyword, condition, body }) {
+  if (endsWhenReadTimesOut(keyword, condition.trim())) return false;
   if (WAITS_WITHOUT_SLEEP.test(condition)) return true;
   if (PLAIN_READ.test(condition.trim())) return false;
   return WAITS_WITHOUT_SLEEP.test(body) || NO_OP_BODY.test(body);

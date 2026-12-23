@@ -115,10 +115,23 @@ describe("block-detached-launch hook", () => {
       "for w in a b; do npm test -w $w & done; wait",
       "until test -s out; do :; done & wait",
       "(cd apps/cli && npm test &)",
-      "run() { npm test; }; run & wait",
-      "run() { timeout 60 npm test; }; other & wait",
+      'timeout "$T" npm run lint & npm run typecheck & wait',
+      "x=$((a & b)); npm test &",
     ]) {
       expectRefused(subagent(command), command, "no `timeout <N>`");
+    }
+  });
+
+  it("blocks a subagent's backgrounded loop, brace group or function call with a timeout only inside", () => {
+    for (const command of [
+      "for w in a b; do timeout 600 npm test -w $w; done & wait",
+      "{ timeout 600 npm test; echo $?; } & wait",
+      "(timeout 600 npm test; echo $?) & wait",
+      "run() { timeout 60 npm test; }; run & wait",
+    ]) {
+      const result = subagent(command);
+      expectRefused(result, command, "no `timeout <N>` around it");
+      expect(result.stderr, command).toContain("timeout 600 sh -c '");
     }
   });
 
@@ -131,12 +144,11 @@ describe("block-detached-launch hook", () => {
       "gtimeout -k 5 600 npm test &",
       "cd apps/cli && timeout 600 npm test &",
       "timeout 600 npm test | tail -5 &",
-      "(cd apps/cli && timeout 600 npm test; echo $?) &",
-      "{ timeout 600 npm test; echo $?; } & wait",
+      "(cd apps/cli && timeout 600 npm test) &",
       "for w in a b; do timeout 600 npm test -w $w & done; wait",
-      "for w in a b; do timeout 600 npm test -w $w; done & wait",
-      'run() { timeout 60 npm test -w "$1" 2>&1 | tail -3; }\nrun a & run b & wait',
-      "function run { timeout 60 npm test; }; run & wait",
+      "timeout $T npm test &",
+      'timeout "$T" npm test & wait',
+      "timeout -k 5 ${T}s npm test &",
       "timeout 600 sh -c 'npm run lint & npm run typecheck & wait'",
     ]) {
       expect(subagent(command).status, command).toBe(0);
@@ -151,6 +163,8 @@ describe("block-detached-launch hook", () => {
       "npm test >& log",
       "npm test |& tail -5",
       "exec 3<&0",
+      "x=$((flags & 4)); echo $x",
+      "if (( n & 1 )); then echo odd; fi",
       "curl 'http://localhost/?a=1&b=2'",
       'echo "a & b"',
       "echo a \\& b",
