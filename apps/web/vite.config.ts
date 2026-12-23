@@ -441,6 +441,7 @@ export default defineConfig((configEnv) => {
         "../../scripts/lib/skippedLegReporter.mjs",
         "../../scripts/lib/jsonReportReporter.mjs",
       ],
+      silent: "passed-only",
       // Coverage is an informational REPORT, produced on demand by `npm run
       // coverage` (see package.json), never a gate: there is deliberately NO
       // `thresholds` line (see CONTRIBUTING.md, Coverage). The script runs the

@@ -134,6 +134,7 @@ import {
 } from "../connectionFromUrl";
 import { renderInvitationTermsDisclosure } from "../exchangeDisclosure";
 import { consentSurfaceSink } from "../invitationDisplay";
+import { linkageStrategyNote } from "../linkageStrategyNote";
 import { resolveWebAppSignalingServer } from "../webAppSignaling";
 import { withWebRTCPeerRole } from "../webrtcPeerRole";
 import {
@@ -170,7 +171,6 @@ import {
   parseLinkageStrategyFlag,
   prepareForOnlineExchange,
   runOnlineBootstrap,
-  linkageStrategyNote,
   type ResolvedDataSpec,
 } from "../onlineBootstrap";
 import {

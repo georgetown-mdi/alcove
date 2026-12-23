@@ -38,7 +38,7 @@ import {
   marked,
   type ConsentSurfaceSink,
 } from "./invitationDisplay";
-import { linkageStrategyNote } from "./onlineBootstrap";
+import { linkageStrategyNote } from "./linkageStrategyNote";
 import { logFileLinePattern, readLogFileTail } from "./util/logging";
 
 import type { ProtocolConnectionConfig } from "./protocol";

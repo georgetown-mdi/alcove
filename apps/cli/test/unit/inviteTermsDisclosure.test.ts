@@ -27,7 +27,7 @@ import {
   displayInvitation,
   ONE_FIELD_NOTE_LABEL,
 } from "../../src/invitationDisplay";
-import { singlePassDisclosureNotice } from "../../src/onlineBootstrap";
+import { singlePassDisclosureNotice } from "../../src/linkageStrategyNote";
 
 const HEADING = "What these terms disclose:";
 const STRATEGY_LINE_PREFIX = "  linkage strategy (enforced): ";

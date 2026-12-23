@@ -1,4 +1,4 @@
-import { seo } from "./seo";
+import { seo } from "./seo.ts";
 
 /** A `<meta>` or `<title>` entry, in the shape the router's `head` takes. */
 export type DocumentHeadMeta =

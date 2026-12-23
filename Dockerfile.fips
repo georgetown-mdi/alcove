@@ -87,6 +87,7 @@ ENV PATH=/opt/node/bin:$PATH
 RUN node --version && npm --version
 
 FROM nodebase AS builder
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 
 WORKDIR /build
 

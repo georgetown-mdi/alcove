@@ -84,13 +84,15 @@ import {
   looksLikeUrl,
   parseLinkageStrategyFlag,
   runOnlineBootstrap,
-  linkageStrategyNote,
-  singlePassDisclosureNotice,
   retainModeFlagsOverridden,
   warnSanitizedColumns,
   withEndpointSftpRelay,
   withInvitationRetainMode,
 } from "../../src/onlineBootstrap";
+import {
+  linkageStrategyNote,
+  singlePassDisclosureNotice,
+} from "../../src/linkageStrategyNote";
 import { markNoHealSaveFailure } from "../../src/protocol";
 import type { KeyStore } from "../../src/keyStore";
 import { openInputSource } from "../../src/util/dataIo";

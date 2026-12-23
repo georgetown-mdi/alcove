@@ -71,6 +71,9 @@ let fake: FakeIndexedDb;
 beforeEach(() => {
   fake = createFakeIndexedDb();
   vi.stubGlobal("indexedDB", fake.factory);
+  // Clearing the saved exchanges removes a stored value, and Node has no
+  // usable localStorage of its own.
+  vi.stubGlobal("localStorage", { removeItem: () => {} });
 });
 
 afterEach(() => {

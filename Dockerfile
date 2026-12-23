@@ -3,6 +3,7 @@
 # digest update, not an automatic float. See docs/spec/CONTAINER_IMAGES.md; the
 # bump procedure is in docs/spec/DEPENDENCY_PINS.md.
 FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS builder
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 
 WORKDIR /build
 
