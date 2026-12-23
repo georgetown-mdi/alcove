@@ -681,6 +681,7 @@ const brokerHost = ({
 // back to the directory it came from; `cp -a` keeps the nanosecond mtimes the
 // staleness rules compare.
 let installed;
+const installedBases = [];
 
 const copyTree = (from, to) => {
   rmSync(to, { recursive: true, force: true });
@@ -691,6 +692,7 @@ const copyTree = (from, to) => {
 const installedHost = () => {
   if (installed === undefined) {
     const base = mkdtempSync(join(tmpdir(), "broker-installed-"));
+    installedBases.push(base);
     const root = join(base, "host");
     mkdirSync(root);
     const host = brokerHost({ root });
@@ -706,8 +708,8 @@ const installedHost = () => {
 };
 
 afterAll(() => {
-  if (installed !== undefined) {
-    rmSync(installed.base, { recursive: true, force: true });
+  for (const base of installedBases) {
+    rmSync(base, { recursive: true, force: true });
   }
 });
 
