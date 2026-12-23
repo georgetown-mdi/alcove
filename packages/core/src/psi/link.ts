@@ -39,12 +39,14 @@ import {
 } from "../connection/frameSize";
 import {
   partyFansOut,
-  singlePassCeilingBreach,
   singlePassReplyByteCap,
   singlePassRequestByteCap,
+} from "./singlePassSizing";
+import {
+  singlePassCeilingBreach,
   valueSlots,
   type SinglePassPartySize,
-} from "./singlePassSizing";
+} from "../singlePassSize";
 import { failureCauseSentence, markFailureCause } from "../failureCause";
 import {
   assertRoundDiagonalClosure,

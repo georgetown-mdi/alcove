@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import {
   KEX_HANDSHAKE_TIMEOUT_MESSAGE,
-  KEX_MESSAGE_MAX_BYTES,
   runKex,
   computeKexKeys,
   deriveKeyAgreement,
@@ -16,6 +15,7 @@ import {
   supportedVersions,
   type KeyAgreementBlocks,
 } from "../src/kex";
+import { KEX_MESSAGE_MAX_BYTES } from "../src/connection/frameSize";
 import { encodeHello, helloPrologue } from "../src/versionHello";
 import {
   deriveNextSecret,

@@ -1,5 +1,5 @@
 import { ConnectionError } from "../errors";
-import { KEX_MESSAGE_MAX_BYTES } from "../kex";
+import { KEX_MESSAGE_MAX_BYTES } from "./frameSize";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_CONCURRENT_REASSEMBLIES,

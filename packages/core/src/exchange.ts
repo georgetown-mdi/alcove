@@ -82,13 +82,12 @@ import {
 import {
   partyFansOut,
   psiElementBounds,
-  singlePassDatasetExceedsCap,
   singlePassIrreducibleReplyBytes,
   singlePassReplyByteCap,
   singlePassRequestByteCap,
   singlePassValueSlotCeiling,
-  valueSlots,
 } from "./psi/singlePassSizing.js";
+import { singlePassDatasetExceedsCap, valueSlots } from "./singlePassSize.js";
 import { failureCauseSentence, markFailureCause } from "./failureCause.js";
 import type { InboundPsiFrameUse } from "./connection/inboundFrameMemory.js";
 import {

@@ -252,7 +252,7 @@ The three that turn on who ended the transport are classified before the close i
 
 ## Poll interval and step pace
 
-A party learns of the partner's file only by listing the directory, so every message waits for the partner's next poll. This section records what that costs one linking-key step and the defaults set from it, `defaultPollingFrequencyMs` in `packages/core/src/connection/fileSyncConnection.ts`.
+A party learns of the partner's file only by listing the directory, so every message waits for the partner's next poll. This section records what that costs one linking-key step and the defaults set from it, `defaultPollingFrequencyMs` in `packages/core/src/config/waitDefaults.ts`.
 
 ### The measurement
 

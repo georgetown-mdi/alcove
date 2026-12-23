@@ -163,14 +163,16 @@ export type { Algorithm } from "./config/algorithm";
 export type { HandshakeRole } from "./connection/handshakeRole";
 export type { SemanticType } from "./config/semanticType";
 export {
+  FileSyncConnection,
+  normalizeFiledropPath,
+} from "./connection/fileSyncConnection";
+export {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   defaultPollingFrequencyMs,
-  FileSyncConnection,
-  normalizeFiledropPath,
-} from "./connection/fileSyncConnection";
+} from "./config/waitDefaults";
 export type {
   FileInfo,
   FileTransportClient,
@@ -241,9 +243,9 @@ export {
 export {
   OLDER_PARTNER_AT_MATCHING_MESSAGE,
   PARTNER_PROGRESS_MIN_GAP_MS,
-  PARTNER_SILENCE_BOUND_MS,
   STILL_WORKING_INTERVAL_MS,
 } from "./exchange/stillWorking";
+export { PARTNER_SILENCE_BOUND_MS } from "./config/waitDefaults";
 export type { PartnerProgressReporter } from "./exchange/stillWorking";
 // The measured memory an inbound frame takes, which the CLI weighs against the
 // memory its process has before each read and each hand-off to the PSI worker.
@@ -482,7 +484,6 @@ export {
   safeParseConnectionRelayUrls,
   safeParseFileSyncOptions,
   statesServerHost,
-  TURN_PROVIDERS,
   TurnProviderKeyIdSchema,
   turnServerEntries,
   turnUrlIsAllowed,
@@ -492,6 +493,7 @@ export {
   webSocketRelayUrlSchema,
   withRetainModeImplications,
 } from "./config/connection";
+export { TURN_PROVIDERS } from "./config/turnProviders";
 export {
   PEER_ID_RANDOM_HEX_LENGTH,
   expandPeerIdTemplate,
@@ -1184,12 +1186,12 @@ export type { AuthResult, HandshakeSecretKind, RotationState } from "./auth";
 // some layer, and the line naming the suite a run negotiated.
 export {
   KEX_HANDSHAKE_TIMEOUT_MESSAGE,
-  KEX_MESSAGE_MAX_BYTES,
   describeKexSuite,
   detectSupportedVersions,
   isImplementedKexSuite,
   supportedVersions,
 } from "./kex";
+export { KEX_MESSAGE_MAX_BYTES } from "./connection/frameSize";
 export type { ImplementedKexSuite } from "./kex";
 export { noCommonVersionMessage } from "./versionHello";
 export type {
@@ -1254,11 +1256,11 @@ export {
   providerTurnEntryToMint,
   providerTurnServersFromAnswer,
   TURN_PROVIDER_MINT_HOSTS,
-  TURN_PROVIDER_NAMES,
   TURN_PROVIDER_REQUEST_TIMEOUT_MS,
   turnProviderMintFailureCause,
   turnProviderMintRequest,
 } from "./turnProvider";
+export { TURN_PROVIDER_NAMES } from "./config/turnProviders";
 export type {
   MintedTurnServer,
   TurnProviderMintOutcome,

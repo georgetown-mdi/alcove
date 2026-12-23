@@ -8,6 +8,7 @@ import {
   PartnerProtocolRefusalError,
   PeerAbortError,
 } from "../errors.js";
+import { PARTNER_SILENCE_BOUND_MS } from "../config/waitDefaults.js";
 import { failureCauseSentence, markFailureCause } from "../failureCause.js";
 import {
   connectionLayer,
@@ -25,13 +26,6 @@ import type { PsiProgressReporter } from "../psi/participant.js";
  * a real browser.
  */
 export const STILL_WORKING_INTERVAL_MS = 30_000;
-
-/**
- * How long a parked receive waits with nothing arriving from a partner that
- * has sent a still-working frame before the run ends. A working value not yet
- * measured in a real browser.
- */
-export const PARTNER_SILENCE_BOUND_MS = 120_000;
 
 /**
  * The least time between two deliveries of a partner's progress figure to the

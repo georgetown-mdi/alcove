@@ -13,6 +13,7 @@ import {
 import { maxCodeUnits } from "../utils/maxCodeUnits.js";
 import { boundedArray } from "../utils/boundedArray.js";
 import { MAX_TIMER_MS } from "../utils/promise.js";
+import { TURN_PROVIDERS } from "./turnProviders.js";
 import { DialPortSchema } from "./dialPort.js";
 import { SftpPortSchema } from "./sftpUrl.js";
 import { sftpRelayUrlSchema } from "./sftpRelayUrl.js";
@@ -500,9 +501,6 @@ interface TurnServer {
    */
   credentialType?: "password" | "hmac-sha1";
 }
-
-/** The relay providers a `turn` entry can mint its servers and credential from. */
-export const TURN_PROVIDERS = ["cloudflare"] as const;
 
 /**
  * A `turn` entry whose servers and credential each run mints from a relay
@@ -1305,7 +1303,7 @@ export interface FileSyncOptions extends SharedOptions {
    * positive integer: `0` is not "as fast as possible" but a `setTimeout(0)`
    * hot poll that busy-loops directory listings (a self-inflicted flood), so
    * the schema rejects it. When unset, the connection applies the channel's
-   * default, `defaultPollingFrequencyMs` in `fileSyncConnection.ts`: 5000 on
+   * default, `defaultPollingFrequencyMs` in `waitDefaults.ts`: 5000 on
    * `sftp`, 250 on `filedrop`.
    */
   pollIntervalMs?: number;

@@ -36,7 +36,6 @@ import { sendTermsAbort } from "../../src/protocolSetup";
 import {
   OLDER_PARTNER_AT_MATCHING_MESSAGE,
   PARTNER_PROGRESS_MIN_GAP_MS,
-  PARTNER_SILENCE_BOUND_MS,
   STILL_WORKING_FRAME,
   STILL_WORKING_INTERVAL_MS,
   isStillWorkingFrame,
@@ -44,6 +43,7 @@ import {
   stillWorkingLayer,
   type StillWorkingLayer,
 } from "../../src/exchange/stillWorking";
+import { PARTNER_SILENCE_BOUND_MS } from "../../src/config/waitDefaults";
 import { runPsiPhase } from "../../src/exchange/psiPhase";
 import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
 import {

@@ -43,11 +43,13 @@ import {
 } from "../../src/failureCause";
 import { formatCount } from "../../src/utils/formatCount";
 import {
-  singlePassCeilingBreach,
-  singlePassDatasetExceedsCap,
   singlePassReplyByteCap,
   singlePassRequestByteCap,
 } from "../../src/psi/singlePassSizing";
+import {
+  singlePassCeilingBreach,
+  singlePassDatasetExceedsCap,
+} from "../../src/singlePassSize";
 import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection";
 
 import {

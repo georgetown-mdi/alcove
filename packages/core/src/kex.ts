@@ -154,16 +154,6 @@ export const KEX_SUITES: readonly KexSuite[] = [
 ];
 
 /**
- * The most bytes a key-exchange message may hold as JSON. The largest is
- * message 2 with a hello at the hello's 1,024-byte limit: 1,683 bytes on
- * suite 3 and 3,774 on suite 4 (docs/spec/KEY_EXCHANGE.md, "Message sizes and
- * the message cap"). A file-sync run with a key exchange refuses a larger
- * JSON message before parsing it (docs/spec/PARSED_INPUT_BOUNDS.md,
- * "Per-message byte caps").
- */
-export const KEX_MESSAGE_MAX_BYTES = 4096;
-
-/**
  * The ids of the suites in `suites` a party offers: the approved ones alone
  * when `approvedOnly` is set, and one needing ML-KEM-1024 only where
  * `mlKem1024Available` is set.

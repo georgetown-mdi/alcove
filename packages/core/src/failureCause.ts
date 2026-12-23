@@ -5,16 +5,19 @@
 // that has no remedy for it. No flag, control or command name belongs here; a
 // remedy every app states alike, naming none, is here for the apps to share.
 
-import { TURN_PROVIDERS } from "./config/connection";
+import { TURN_PROVIDERS } from "./config/turnProviders";
 import { ConnectionError, RoundSetLimitError } from "./errors";
 import { annotate, annotationKey, annotationOf } from "./failureAnnotation";
 import { formatCount } from "./utils/formatCount";
-import { singlePassCeilingBreach, valueSlots } from "./psi/singlePassSizing";
-import { TURN_KEY_REFUSED_STATUSES, TURN_PROVIDER_NAMES } from "./turnProvider";
+import { singlePassCeilingBreach, valueSlots } from "./singlePassSize";
+import {
+  TURN_KEY_REFUSED_STATUSES,
+  TURN_PROVIDER_NAMES,
+} from "./config/turnProviders";
 
 import type { TurnProviderEntry } from "./config/connection";
 import type { RoundSetLimitReason } from "./errors";
-import type { SinglePassPartySize } from "./psi/singlePassSizing";
+import type { SinglePassPartySize } from "./singlePassSize";
 
 /** Every {@link PartnerMeetingChannel}. */
 export const PARTNER_MEETING_CHANNELS = ["filedrop", "sftp", "webrtc"] as const;

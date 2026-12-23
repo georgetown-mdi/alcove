@@ -64,7 +64,7 @@ export const BROWSER_PSI_SET_MAX_ELEMENTS = 8_388_608;
 /**
  * Upper bound on a decoded record count, enforced by `recordCountField`, so
  * the products in `singlePassDatasetExceedsCap` and `psiElementBounds`
- * (psi/singlePassSizing.ts) are exact integers by check (docs/spec/PROTOCOL.md,
+ * (singlePassSize.ts, psi/singlePassSizing.ts) are exact integers by check (docs/spec/PROTOCOL.md,
  * The exact-integer precision of the cell-count gate is a check).
  */
 export const MAX_RECORD_COUNT = 1_000_000_000_000;
@@ -80,3 +80,19 @@ export const recordCountField = z
   .int()
   .nonnegative()
   .max(MAX_RECORD_COUNT);
+
+/**
+ * The byte length of every abort token {@link deriveAbortToken} returns, which
+ * fixes the byte count an abort marker's name states.
+ */
+export const ABORT_TOKEN_BYTES = 32;
+
+/**
+ * The most bytes a key-exchange message may hold as JSON. The largest is
+ * message 2 with a hello at the hello's 1,024-byte limit: 1,683 bytes on
+ * suite 3 and 3,774 on suite 4 (docs/spec/KEY_EXCHANGE.md, "Message sizes and
+ * the message cap"). A file-sync run with a key exchange refuses a larger
+ * JSON message before parsing it (docs/spec/PARSED_INPUT_BOUNDS.md,
+ * "Per-message byte caps").
+ */
+export const KEX_MESSAGE_MAX_BYTES = 4096;

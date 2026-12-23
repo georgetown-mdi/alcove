@@ -2,7 +2,7 @@ import { unpack } from "peerjs-js-binarypack";
 import { expect, test } from "vitest";
 
 import { ConnectionError } from "../../src/errors";
-import { KEX_MESSAGE_MAX_BYTES } from "../../src/kex";
+import { KEX_MESSAGE_MAX_BYTES } from "../../src/connection/frameSize";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_CONCURRENT_REASSEMBLIES,
