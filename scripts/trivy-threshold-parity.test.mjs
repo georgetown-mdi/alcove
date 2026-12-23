@@ -51,15 +51,18 @@ const TRIVY_ACTION = "aquasecurity/trivy-action";
 // Inputs that name the site rather than the gate. `image-ref` is the image each
 // one reads; `format`, `output` and `limit-severities-for-sarif` are where the
 // findings go, which is SARIF for the legs that upload code-scanning alerts and
-// a table for the ones that report on a run summary. Adding an input here
-// exempts it from the comparison, so an entry is a decision that the input says
-// nothing about what the gate accepts -- `exit-code` is not one of them, a scan
-// that cannot fail being a different gate from one that can.
+// a table for the ones that report on a run summary. `cache` is where the
+// scanner and its database come from; release-dry-run.test.mjs holds the
+// release's value. Adding an input here exempts it from the comparison, so an
+// entry is a decision that the input says nothing about what the gate accepts
+// -- `exit-code` is not one of them, a scan that cannot fail being a different
+// gate from one that can.
 const PER_SITE_INPUTS = new Set([
   "image-ref",
   "format",
   "output",
   "limit-severities-for-sarif",
+  "cache",
 ]);
 
 // Inputs no invocation may leave to the action's default: each is part of what

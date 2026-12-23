@@ -211,7 +211,7 @@ Every release image is scanned for vulnerable packages before it is published. T
 
 The relay's published tag is read once a release tag's release workflow names the relay's package. Before that, no release has published it, and the run says so on its summary page and skips that scan. From then on, a run that cannot pull the tag fails. A weekly finding the default branch has already fixed but no release has shipped is remedied by cutting a release.
 
-**What it does not cover.** The release gate reads every image on both architectures. The pull-request and weekly scans read amd64 alone, so a vulnerability in an arm64 binary alone is first reported by a release, and one published after the release is not reported until the next one.
+**What it does not cover.** The release gate reads every image on both architectures. The pull-request and weekly scans read amd64 alone, so a vulnerability in an arm64 binary alone is first reported by a release, and one published after the release is not reported until the next one. No scan reads a published `-fips` tag after its release.
 
 ## A security update opened against main
 
