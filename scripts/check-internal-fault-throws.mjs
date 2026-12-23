@@ -40,6 +40,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+import { LIBRARY_LISTING, filesIn } from "./lib/checkInputs.mjs";
 import { librarySourceDirs } from "./lib/libraryPackages.mjs";
 import {
   descendants,
@@ -50,6 +51,12 @@ import {
 
 /** The trees this check reads, relative to the repository root. */
 export const GUARDED_TREES = [...librarySourceDirs(), "apps/cli/src"];
+
+/** What this check reads, for `npm run check:changed`. */
+export const internalFaultThrowsInputs = () => ({
+  ...LIBRARY_LISTING,
+  inputs: [...LIBRARY_LISTING.inputs, ...filesIn(GUARDED_TREES)],
+});
 
 const INTERNAL_ERROR_TEXT = /internal error/i;
 

@@ -38,6 +38,7 @@ import {
   packageNotice,
   shipsLicenseFile,
 } from "./lib/bundleNotices.mjs";
+import { workspaceFiles } from "./lib/checkInputs.mjs";
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -64,23 +65,21 @@ const NOTICE = "NOTICE";
 /**
  * What this check reads from the tree, relative to `root`, for `npm run
  * check:changed`. `inputs`: each bundle's config, the lockfile and the root and
- * workspace manifests `npm ls` and the bundlers resolve packages from, and
- * NOTICE. The packages a bundle inlines come from its module graph, which only
- * this check's own builds produce, so `newPackageImports` stands for them: a
- * diff adding a package import to workspace source.
+ * workspace manifests `npm ls` and the bundlers resolve packages from, the
+ * tsconfigs the builds compile under, and NOTICE. The packages a bundle inlines
+ * come from its module graph, which only this check's own builds produce, so
+ * `newPackageImports` stands for them: a diff adding a package import to
+ * workspace source.
  */
 export function bundleNoticesInputs(root = repoRoot) {
-  const { workspaces } = JSON.parse(
-    readFileSync(join(root, "package.json"), "utf8"),
-  );
   return {
     inputs: [
       ...Object.values(BUNDLES).map(
         ({ workspace, config }) => `${workspace}/${config}`,
       ),
       LOCKFILE,
-      "package.json",
-      ...workspaces.map((glob) => `${glob}/package.json`),
+      ...workspaceFiles(root, "package.json"),
+      ...workspaceFiles(root, "tsconfig*.json"),
       NOTICE,
     ],
     newPackageImports: true,

@@ -22,6 +22,7 @@
 import ts from "typescript";
 import { fileURLToPath } from "node:url";
 
+import { filesIn } from "./lib/checkInputs.mjs";
 import {
   descendants,
   exportsFunction,
@@ -31,6 +32,11 @@ import {
 
 /** The tree every scanned source is taken from. */
 export const WEB_SOURCE_DIR = "apps/web/src";
+
+/** What this check reads, for `npm run check:changed`. */
+export const runFailureSinkInputs = () => ({
+  inputs: filesIn([WEB_SOURCE_DIR]),
+});
 
 /**
  * The failure types the sinks below are the one render path for, each with the

@@ -28,6 +28,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+import { LIBRARY_LISTING, filesIn } from "./lib/checkInputs.mjs";
 import {
   libraryPackageNames,
   librarySourceDirs,
@@ -433,6 +434,16 @@ export function violationsOf(
   }
   return violations;
 }
+
+/** What this check reads, for `npm run check:changed`. */
+export const cryptoClaimsInputs = () => ({
+  ...LIBRARY_LISTING,
+  inputs: [
+    ...LIBRARY_LISTING.inputs,
+    ...filesIn(SCANNED_ROOTS),
+    ...SCANNED_FILES.filter(isJavaScriptFamily),
+  ],
+});
 
 /** The repository-relative files the check reads, sorted. */
 export function scannedFiles() {

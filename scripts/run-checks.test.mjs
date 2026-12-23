@@ -301,6 +301,7 @@ describe("the script tests against the shared paths", () => {
   const READERS = [
     "scripts/api-namespace-routes.test.mjs",
     "scripts/broker-core-reach.test.mjs",
+    "scripts/check-inputs.test.mjs",
     "scripts/check-protocol-version-bump.test.mjs",
     "scripts/check-vectors-generators.test.mjs",
     "scripts/engine-masking-vectors.test.mjs",

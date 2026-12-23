@@ -1187,13 +1187,32 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   A file of it that the diff changes runs, in the `corpus` project.
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
   tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
-- A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that, of what a config among it imports, or of the scripts its own script imports.
-  Each such script exports the list of what it reads.
-  bundle-notices builds its bundles from the config list it exports, but config-integrity's list is derived separately from the tsconfig `extends` chain and the vitest configs it loads, so a read outside a list is a miss, as listed below.
-  config-integrity (`configIntegrityInputs`) reads each guarded tsconfig and the tsconfigs it extends, and each vitest config a guarded run loads, from the tables it checks; a source file added to or deleted from a guarded `src` tree reaches it too, since it lists those trees.
-  bundle-notices (`bundleNoticesInputs`) reads the config of each bundle it builds, the lockfile, the root and workspace manifests, and `NOTICE`.
-  What a bundle inlines is known only from the bundler's module graph, which only the check's own in-memory builds produce, so a new package import in workspace source stands for it.
+- A `check:all` check runs unless its own script exports what it reads (`CHECK_INPUTS` in `scripts/check-changed.mjs`) and the diff touches none of that ([The declared inputs](#the-declared-inputs)).
   `test:scripts` is replaced by the script-project selection above.
+
+### The declared inputs
+
+Each declaring script exports paths and globs, built where it can from the constants the check itself reads.
+The modules a declared path imports by a relative path count with it, an extension or `index` left off included, as do the scripts the check's script imports, `package.json`, `.npmrc` and the lockfile.
+`addedOrDeletedInputs` names the folders where only an added or deleted file changes what a check reports.
+A check that loads core's dist declares what the dist is built from (`builtPackageInputs` in `scripts/lib/checkInputs.mjs`).
+`check:spec-citations`, `check:linkcheck` and `check:comment-narration` declare nothing, since they list the whole tree, and neither do the checks under half a CPU-second.
+What bundle-notices inlines is known only from the bundler's module graph, which only the check's own in-memory builds produce, so a new package import in workspace source stands for it.
+
+### How the inputs are held
+
+`scripts/check-inputs.test.mjs` runs each declaring check under `scripts/lib/readRecorder.mjs`, which records what a Node process and its children open, load, look up and list, and fails naming a path read and not declared.
+Running each check whole costs about 85 CPU-seconds, so each runs by one of three routes; the test took 21 CPU-seconds at load 5 and 29 at load 28 (2026-12-22, 10-CPU dev container).
+
+- The check itself.
+- The check with the TypeScript parser returning an empty file (`parse`). A read that depends on what a file holds, such as an import followed from it, is missed.
+- A program making the check's reads. bundle-notices loads each bundle's config and builds nothing. deploy-trigger-graph does not build either: the check itself fails on a bundled source its filter does not cover. config-integrity runs neither `tsc` nor `vitest list`. vectors imports each generator, which runs it, with its writes under the working directory dropped. web-config-native-load loads only the real config.
+
+routetree runs `vitest list --filesOnly`, so its reads of test files are declared and not recorded.
+No route sees a native addon's reads, the bundler's and its resolver's among them.
+The reads of core's dist by config-integrity and bundle-notices, and the CLI sources bundle-notices lists, are excused in the test (`UNDECLARED`).
+
+The test is selected like any script test, by a change to a declaring check, a module one imports, the recorder or `check-changed.mjs`; so also by a change to `run-checks.mjs` or `lib/checkCaches.mjs`, which `check-changed.mjs` imports.
 
 ### Which base, and when it runs
 
@@ -1235,12 +1254,12 @@ CI runs every check and every suite on the draft pull request, so each of these 
 - A test walking a tree other than a `src` root.
 - A type change that flips a type-aware lint rule on an unchanged file.
 - A spawned script two imports away from the changed module.
-- A check reading a file outside the list it exports: a module a config reaches by a computed path, a bundle that starts inlining a package when a change makes a module already importing it reachable, or a config-integrity project that loses its last test file.
+- A check reading a file outside the list it exports: a module a config reaches by a computed path, a bundle that starts inlining a package when a change makes a module already importing it reachable, a stylesheet, HTML template or PostCSS config that only bundle-notices' own builds read, or a config-integrity project that loses its last test file.
 
 ### What is kept by hand
 
 The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, and the tsc projects other than the library packages' (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
-Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the built packages and whether each dist is fresh, the scripts each check runs, and what the two skippable checks read.
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the built packages and whether each dist is fresh, the scripts each check runs, and most of each declared list, held by the test above.
 
 ## Check caches
 

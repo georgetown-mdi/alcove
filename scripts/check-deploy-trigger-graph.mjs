@@ -56,6 +56,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { filesIn, workspaceFiles } from "./lib/checkInputs.mjs";
 import { BUILD_OUTPUT } from "./lib/hostedBuild.mjs";
 import {
   WORKFLOW_DIR,
@@ -484,6 +485,23 @@ export function readTriggerPaths(workflow) {
   }
   return paths.map(String);
 }
+
+/**
+ * What this check reads, for `npm run check:changed`: the workflows, and the
+ * paths the deploy filter includes, its exclusions left out. The build reads
+ * nothing else while the check passes, so a build that starts to has a changed
+ * file among them.
+ */
+export const deployTriggerInputs = (root) => ({
+  inputs: [
+    ...filesIn([WORKFLOW_DIR]),
+    ...readTriggerPaths(workflowDocument(root, DEPLOY_WORKFLOW)).filter(
+      (pattern) => !pattern.startsWith("!"),
+    ),
+    ...workspaceFiles(root, "package.json"),
+    ...workspaceFiles(root, "tsconfig*.json"),
+  ],
+});
 
 /**
  * Compile a path filter (a deploy filter, or a pull-request path scope

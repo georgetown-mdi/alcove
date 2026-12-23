@@ -44,6 +44,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+import { LIBRARY_LISTING, filesIn } from "./lib/checkInputs.mjs";
 import { librarySourceDirs } from "./lib/libraryPackages.mjs";
 import { stripCodeSpans, stripFences } from "./lib/markdownFences.mjs";
 import {
@@ -371,6 +372,18 @@ export function includeFailures(root, pages) {
     }
   return failures;
 }
+
+/**
+ * What this check reads, for `npm run check:changed`. An include naming a file
+ * outside INCLUDE_DIRS is a read this list lacks.
+ */
+export const guideLabelsInputs = () => ({
+  ...LIBRARY_LISTING,
+  inputs: [
+    ...LIBRARY_LISTING.inputs,
+    ...filesIn([...LABEL_SOURCE_DIRS, ...INCLUDE_DIRS]),
+  ],
+});
 
 /** Read the guides and label sources under `root` and return the failures. */
 export function checkTree(root, notLabels = NOT_LABELS) {

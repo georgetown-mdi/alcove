@@ -34,6 +34,18 @@ export async function loadVitestConfig(root, path) {
 }
 
 /**
+ * The reporter files `config`, the config of the directory `dir`, names by a
+ * relative path, relative to the repository root. Vitest loads them itself, so
+ * no import of the config reaches them.
+ */
+export function reporterFiles(config, dir) {
+  return [config?.test?.reporters ?? []]
+    .flat()
+    .filter((entry) => typeof entry === "string" && entry.startsWith("."))
+    .map((entry) => posix.join(dir, entry));
+}
+
+/**
  * The `include` and `exclude` globs of the inline project named `name` in
  * `config`, relative to the config's directory, with vitest's defaults where
  * the project sets none; undefined when there is no such project.
