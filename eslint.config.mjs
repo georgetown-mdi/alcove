@@ -326,8 +326,9 @@ export default tseslint.config(
       "research/**",
       ".claude/worktrees/**",
       "**/.rollup.cache/**",
-      // The PSI engine, linted by its own eslint config.
-      "engine/**",
+      // The PSI engine's JavaScript: build and test tooling, and build output.
+      // The next block lints the engine's TypeScript.
+      "engine/**/*.{js,cjs,mjs}",
       // A checked-in Workflow script is a script BODY the harness runs with
       // `args`, `agent`, and `parallel` injected, ending in a top-level return
       // that no ES module parser accepts. Prettier formats these files; their
@@ -342,7 +343,11 @@ export default tseslint.config(
     // ESM extension for the reason its own header gives. A file matching no
     // block here is skipped by `eslint .` with a warning rather than an error,
     // so the extension has to be named or the config goes unlinted.
-    files: ["packages/**/*.{ts,tsx}", "apps/cli/**/*.{ts,tsx,mts}"],
+    files: [
+      "packages/**/*.{ts,tsx}",
+      "apps/cli/**/*.{ts,tsx,mts}",
+      "engine/private_set_intersection/javascript/{src,custom_types}/**/*.ts",
+    ],
     extends: tseslint.configs.recommended,
     rules: {
       "@typescript-eslint/no-unused-vars": [

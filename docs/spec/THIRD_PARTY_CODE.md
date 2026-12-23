@@ -122,7 +122,7 @@ The engine does not track upstream `OpenMined/PSI`: upstream is never merged, an
 | Dependabot version updates for the engine's npm tree and the workflow's actions, weekly, with a cooldown | `.github/dependabot.yml`, the `npm` block at `/engine` and the `github-actions` block |
 | Private vulnerability reporting | This repository's [SECURITY.md](../../SECURITY.md), which `engine/SECURITY.md` names |
 
-The root lint, format and Markdown link checks skip `engine/`, which has its own prettier, eslint and clang-format configurations. The Bazel version, the Bazel modules and the other build inputs Dependabot does not read move by hand ([DEPENDENCY_PINS.md](DEPENDENCY_PINS.md#every-pins-update-route)).
+The root lint covers the engine's TypeScript (`eslint.config.mjs`). The root format and Markdown link checks skip `engine/`, which has its own prettier and clang-format configurations. The Bazel version, the Bazel modules and the other build inputs Dependabot does not read move by hand ([DEPENDENCY_PINS.md](DEPENDENCY_PINS.md#every-pins-update-route)).
 
 **The release flow's controls.** `.github/workflows/psi_engine_release.yaml` holds the release flow: it builds the tarball through `.github/workflows/psi_engine_build.yaml`, attests its provenance, and releases it. It runs under this repository's controls over `engine/` above, and these. No CI job reads the repository settings among them; a maintainer reads each with the command shown, at each engine release.
 
