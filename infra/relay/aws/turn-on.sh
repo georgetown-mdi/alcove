@@ -18,11 +18,14 @@
 # where the server sent traffic in the last hour and that alarm is not already in
 # ALARM.
 #
-# Traffic sent in the minutes before an alarm acts is on top: about $4 at the
-# relays' own limits, and at the server's full speed $4.33 and $5.01 in two
-# measured runs, or about $18 with the worst timing, by arithmetic. A stopped
-# server's last figures never reach CloudWatch, so the cost printed here can be
-# low (infra/relay/PLAYBOOK.md, What it costs).
+# Traffic sent in the minutes before an alarm acts is on top: at the server's
+# full speed $4.33 and $5.01 in two measured runs, or about $18 with the worst
+# timing, by arithmetic. Relayed traffic alone adds about $4 at the relays' own
+# limits where the host has no daily traffic budget; with one, the relays pause
+# before an alarm acts. A pause outlasts a stop and a start, so the server can
+# start with its relays still paused (infra/relay/README.md, The traffic
+# budget). A stopped server's last figures never reach CloudWatch, so the cost
+# printed here can be low (infra/relay/PLAYBOOK.md, What it costs).
 #
 # The declared amount is the one-hour alarm's threshold, which nothing here
 # changes. AWS_PROFILE and AWS_REGION come from the environment. Needs the AWS

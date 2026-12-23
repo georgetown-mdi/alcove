@@ -19,6 +19,8 @@ Description=alcove WebSocket relay (loopback, behind the 443 front)
 Documentation=https://github.com/georgetown-mdi/alcove/blob/main/infra/relay/README.md
 After=network-online.target alcove-relay.service
 Wants=network-online.target
+# Paused at the daily traffic budget (README.md, The traffic budget).
+ConditionPathExists=!/var/lib/alcove-relay-budget/paused
 
 [Service]
 Type=simple

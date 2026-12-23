@@ -1,0 +1,52 @@
+# Counts what this host sends and pauses the relays at the daily traffic budget
+# (README.md, The traffic budget). install.sh installs it on every host and
+# enables it only where relay.env sets ALCOVE_RELAY_DAILY_BUDGET_GB.
+#
+# It runs as root because it stops and starts the relays through systemd, which
+# is as much as root can do. It reads its own count, the kernel's counters and
+# relay.env, and nothing a client sent. That root without a capability may
+# restart them is shown by its first run, which does so, and install.sh fails
+# where it could not.
+
+[Unit]
+Description=Pause the Alcove relays at the daily traffic budget
+Documentation=https://github.com/georgetown-mdi/alcove/blob/main/infra/relay/README.md
+
+[Service]
+EnvironmentFile=/etc/alcove-relay/relay.env
+ExecStart=/usr/bin/python3 -B /opt/alcove-relay/relay_budget.py run
+StandardInput=null
+StateDirectory=alcove-relay-budget
+StateDirectoryMode=0700
+Restart=always
+RestartSec=2
+# Never give up: a count that stops is a budget that stops.
+StartLimitIntervalSec=0
+
+# No private network: the counters are the host's own interfaces'.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

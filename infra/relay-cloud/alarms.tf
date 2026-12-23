@@ -127,6 +127,25 @@ resource "aws_cloudwatch_metric_alarm" "publisher_heartbeat" {
   alarm_actions       = [aws_sns_topic.alarms.arn]
 }
 
+# Fires when the relays pause at the daily traffic budget, and sends a second
+# notice when they start again. The publisher sends one datapoint at each
+# change, so missing data leaves the alarm as it was.
+resource "aws_cloudwatch_metric_alarm" "relays_paused" {
+  alarm_name          = "alcove-relay-relays-paused"
+  alarm_description   = "The relays paused because the server sent its daily traffic budget, so exchanges that need them fail until they start again. In the OK state, they have started again. ${local.playbook}"
+  namespace           = "Alcove/Relay"
+  metric_name         = "relays_paused"
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 1
+  datapoints_to_alarm = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  treat_missing_data  = "ignore"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  ok_actions          = [aws_sns_topic.alarms.arn]
+}
+
 # Each stops the server. An alarm acts only as it enters ALARM, so a server
 # started while the one-day alarm is still in ALARM is not stopped by it again:
 # infra/relay/aws/turn-on.sh raises that alarm's threshold before it starts the

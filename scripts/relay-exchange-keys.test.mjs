@@ -1165,6 +1165,26 @@ describe("render-config.sh and the secrets table", () => {
     expect(host.conf()).toContain(`static-auth-secret=${"c".repeat(64)}\n`);
     expect(host.conf()).toContain("userdb=/var/lib/coturn/turndb\n");
   });
+
+  it("has coturn answer STUN alone only while the relays are paused", () => {
+    const host = fixtureHost();
+    const renders = () => {
+      const result = host.render();
+      expect(result.status, result.stderr).toBe(0);
+      return { conf: host.conf(), stdout: result.stdout };
+    };
+    const open = renders();
+    expect(open.conf).not.toContain("stun-only");
+    expect(open.stdout).not.toContain("paused");
+    host.budget({ sent: 10, paused: true });
+    const paused = renders();
+    expect(paused.conf).toBe(`${open.conf}\nstun-only\n`);
+    expect(paused.stdout).toContain(
+      "STUN only: the relays are paused at the daily traffic budget",
+    );
+    host.budget({ sent: 5, paused: false });
+    expect(renders()).toEqual(open);
+  });
 });
 
 // install.sh fills these in when it renders the two units that run as the

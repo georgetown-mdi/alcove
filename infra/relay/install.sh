@@ -11,7 +11,8 @@
 # the scripts under /opt, obtains a certificate if none is present, renders
 # coturn's configuration, installs the units and the three timers, on Amazon
 # Linux 2023 the OS update timer too, where relay.env names a metrics region
-# the counts publisher's timer, and starts the relay, the front,
+# the counts publisher's timer, starts the traffic budget where relay.env sets
+# one, and starts the relay, the front,
 # the registrar where the host holds its token, and the WebSocket relay where
 # relay.env names it. It then runs verify.sh, which is the only step that says
 # whether the result carries an exchange.
@@ -94,6 +95,11 @@ if [ -n "$WEBSOCKET_NAME" ]; then
     || die "ALCOVE_RELAY_WEBSOCKET_NAME is set and alcove-relay-websocket.service runs /usr/local/bin/node, which this host does not have. Install Node there; see infra/broker/README.md, Install, step 1. Nothing was installed or restarted"
   [ -s "$NODE_TREE/services/websocket-relay.mjs" ] \
     || die "ALCOVE_RELAY_WEBSOCKET_NAME is set and $NODE_TREE has no services/websocket-relay.mjs, which alcove-relay-websocket.service runs. Unpack a commit's signed archive and link $NODE_TREE to it; see infra/broker/README.md, Install, steps 5 and 6. Nothing was installed or restarted"
+fi
+
+BUDGET_GB="${ALCOVE_RELAY_DAILY_BUDGET_GB:-}"
+if [ -n "$BUDGET_GB" ] && ! { [[ "$BUDGET_GB" =~ ^[0-9]+(\.[0-9]+)?$ ]] && [[ "$BUDGET_GB" =~ [1-9] ]]; }; then
+  die "ALCOVE_RELAY_DAILY_BUDGET_GB is '$BUDGET_GB' in $ENV_FILE. Set it to a number of GB above 0, such as 10, or leave it empty for no budget. Nothing was installed or restarted"
 fi
 
 # --- the swapfile -------------------------------------------------------------
@@ -332,7 +338,7 @@ install -m 755 "$HERE/render-config.sh" "$HERE/verify.sh" "$HERE/mint-credential
   "$HERE/register-exchange.sh" "$HERE/revoke-exchange.sh" "$HERE/sweep-exchanges.sh" \
   "$HERE/import-legacy-mapping.sh" "$HERE/registrar.py" "$HERE/stun-binding.py" \
   "$HERE/websocket-pair.py" "$HERE/websocket-address-limit.py" \
-  "$HERE/render-front.sh" "$LIBEXEC/"
+  "$HERE/relay_budget.py" "$HERE/render-front.sh" "$LIBEXEC/"
 install -m 644 "$HERE/turnserver.conf.tmpl" "$HERE/front.conf.tmpl" "$HERE/exchange-keys.sh" \
   "$HERE/relay_table.py" "$LIBEXEC/"
 install -m 755 "$HERE/aws/external-ip.sh" "$HERE/aws/publish-metrics.sh" "$LIBEXEC/aws/"
@@ -396,7 +402,7 @@ systemd-tmpfiles --create /etc/tmpfiles.d/alcove-maintenance.conf \
   || die "systemd-tmpfiles could not create /run/alcove-maintenance, the directory the daily units take their lock in; run systemd-tmpfiles --create /etc/tmpfiles.d/alcove-maintenance.conf to see why"
 install -m 644 "$HERE/certs/alcove-relay-cert.service" "$HERE/certs/alcove-relay-cert.timer" "$UNIT_DIR/"
 install -m 644 "$HERE/alcove-relay-verify.service" "$HERE/alcove-relay-verify.timer" "$UNIT_DIR/"
-install -m 644 "$HERE/alcove-relay-sweep.timer" "$UNIT_DIR/"
+install -m 644 "$HERE/alcove-relay-sweep.timer" "$HERE/alcove-relay-budget.service" "$UNIT_DIR/"
 install -m 644 "$HERE/aws/alcove-relay-metrics.service" "$HERE/aws/alcove-relay-metrics.timer" "$UNIT_DIR/"
 # The update unit passes --releasever=latest, a release name Amazon Linux 2023's
 # versioned repositories define, so it is installed only there; elsewhere the
@@ -469,6 +475,39 @@ if [ "$RUNTIME" = docker ]; then
   systemctl enable alcove-relay.service alcove-relay-front.service \
     || die "alcove-relay.service and alcove-relay-front.service could not be enabled; the relay would not come back after a reboot"
 fi
+
+# Before the relays, so they start as the budget leaves them. A first run has
+# the service restart coturn itself, and the wait for that ends the install where
+# the service cannot, which would otherwise show only at the first pause.
+RELAYS_PAUSED=0
+if [ -n "$BUDGET_GB" ]; then
+  systemctl enable alcove-relay-budget.service \
+    || die "alcove-relay-budget.service could not be enabled; the relays would have no traffic budget after a reboot"
+  # The setting may have changed since the last count, which made to look old
+  # leaves the wait below only the count the restarted service writes.
+  systemctl stop alcove-relay-budget.service \
+    || die "alcove-relay-budget.service did not stop; journalctl -u alcove-relay-budget.service"
+  touch -c -t 197001020000 /var/lib/alcove-relay-budget/count
+  systemctl start alcove-relay-budget.service \
+    || die "alcove-relay-budget.service did not start; journalctl -u alcove-relay-budget.service"
+  budget_deadline=$((SECONDS + 60))
+  while :; do
+    budget_status=0
+    budget_answer="$(/usr/bin/python3 -B "$LIBEXEC/relay_budget.py" status)" || budget_status=$?
+    [ "$budget_status" = 1 ] && [ "$SECONDS" -lt "$budget_deadline" ] || break
+    sleep 1
+  done
+  case "$budget_status" in
+    0) log "the daily traffic budget: $budget_answer" ;;
+    3) RELAYS_PAUSED=1; log "the daily traffic budget: $budget_answer" ;;
+    *) die "the daily traffic budget is not in force: $budget_answer. See journalctl -u alcove-relay-budget.service" ;;
+  esac
+else
+  systemctl disable --now alcove-relay-budget.service 2>/dev/null || true
+  rm -f /var/lib/alcove-relay-budget/count /var/lib/alcove-relay-budget/paused
+  log "ALCOVE_RELAY_DAILY_BUDGET_GB is unset in $ENV_FILE, so the relays have no daily traffic budget"
+fi
+
 # coturn first: on a host where an earlier install had coturn on 443, its
 # restart onto loopback frees the port the front then binds.
 systemctl restart alcove-relay.service \
@@ -519,6 +558,13 @@ if [ -n "$WEBSOCKET_NAME" ]; then
     || die "alcove-relay-websocket.service could not be enabled; the WebSocket relay would not come back after a reboot"
   systemctl restart alcove-relay-websocket.service \
     || die "alcove-relay-websocket.service did not start; journalctl -u alcove-relay-websocket.service"
+else
+  systemctl disable --now alcove-relay-websocket.service 2>/dev/null || true
+  log "ALCOVE_RELAY_WEBSOCKET_NAME is unset in $ENV_FILE, so the WebSocket relay is not running"
+fi
+if [ -n "$WEBSOCKET_NAME" ] && [ "$RELAYS_PAUSED" = 1 ]; then
+  log "the WebSocket relay is paused at the daily traffic budget, so it was not started"
+elif [ -n "$WEBSOCKET_NAME" ]; then
   # The relay answers a plain request on its path 404 once it listens. The
   # wait is bounded by elapsed time, each probe's own --max-time included, so
   # a relay that accepts and never answers ends it a few seconds past the
@@ -529,14 +575,17 @@ if [ -n "$WEBSOCKET_NAME" ]; then
   websocket_deadline=$((SECONDS + 120))
   while [ "$SECONDS" -lt "$websocket_deadline" ]; do
     [ "$(websocket_answer)" = 404 ] && { websocket_answered=1; break; }
+    # A pause can begin during the install, and the relay then does not start.
+    [ ! -e /var/lib/alcove-relay-budget/paused ] || break
     sleep 1
   done
-  [ "$websocket_answered" = 1 ] \
-    || die "the WebSocket relay did not answer on 127.0.0.1 port $WEBSOCKET_PORT within 120 s; journalctl -u alcove-relay-websocket.service"
-  log "alcove-relay-websocket.service started on 127.0.0.1 port $WEBSOCKET_PORT, and on 443 as wss://$WEBSOCKET_NAME/relay through the front"
-else
-  systemctl disable --now alcove-relay-websocket.service 2>/dev/null || true
-  log "ALCOVE_RELAY_WEBSOCKET_NAME is unset in $ENV_FILE, so the WebSocket relay is not running"
+  if [ "$websocket_answered" = 1 ]; then
+    log "alcove-relay-websocket.service started on 127.0.0.1 port $WEBSOCKET_PORT, and on 443 as wss://$WEBSOCKET_NAME/relay through the front"
+  elif [ -e /var/lib/alcove-relay-budget/paused ]; then
+    log "the WebSocket relay is paused at the daily traffic budget, so it was not started"
+  else
+    die "the WebSocket relay did not answer on 127.0.0.1 port $WEBSOCKET_PORT within 120 s; journalctl -u alcove-relay-websocket.service"
+  fi
 fi
 
 if [ "$SKIP_VERIFY" = 1 ]; then

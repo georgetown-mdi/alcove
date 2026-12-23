@@ -136,6 +136,8 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
   const countersFile = join(root, "registrar-counters");
   const websocketCountersFile = join(root, "websocket-counters");
   const stateFile = join(root, "state", "published");
+  const budgetState = join(root, "var/lib/alcove-relay-budget");
+  mkdirSync(budgetState, { recursive: true });
   const emptyBin = join(root, "empty-bin");
   mkdirSync(emptyBin);
   return {
@@ -146,6 +148,10 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
     makeWebsocketUnreadable: () => chmodSync(websocketCountersFile, 0o000),
     awsFails: (fails) =>
       fails ? writeFileSync(failFlag, "") : rmSync(failFlag, { force: true }),
+    pause: (paused) =>
+      paused
+        ? writeFileSync(join(budgetState, "paused"), "")
+        : rmSync(join(budgetState, "paused")),
     // The last heartbeat as published on an earlier UTC day.
     heartbeatYesterday: () =>
       writeFileSync(
@@ -168,6 +174,7 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
           ALCOVE_RELAY_COUNTERS_FILE: countersFile,
           ALCOVE_RELAY_WEBSOCKET_COUNTERS_FILE: websocketCountersFile,
           ALCOVE_RELAY_METRICS_STATE_FILE: stateFile,
+          ALCOVE_RELAY_BUDGET_ROOT: root,
         },
       });
       const awsCalls = existsSync(calls)
@@ -403,6 +410,80 @@ describe("publish-metrics.sh", () => {
     });
   });
 
+  describe("the relays' pause at the daily traffic budget", () => {
+    const call = (value) =>
+      "cloudwatch put-metric-data --region us-west-2 --namespace Alcove/Relay --metric-data " +
+      `MetricName=relays_paused,Value=${value},Unit=Count`;
+
+    it("is published once when it begins and once when it ends", () => {
+      const host = fixtureHost();
+      expect(host.run().awsCalls).toEqual([]);
+      host.pause(true);
+      const began = host.run();
+      expect(began.status, began.stderr).toBe(0);
+      expect(began.awsCalls).toEqual([call(1)]);
+      expect(began.stderr).toContain("published relays_paused=1");
+      expect(host.run().awsCalls).toEqual([]);
+      host.pause(false);
+      expect(host.run().awsCalls).toEqual([call(0)]);
+      expect(host.run().awsCalls).toEqual([]);
+    });
+
+    it("is published again by the next run after a failed publish", () => {
+      const host = fixtureHost();
+      host.pause(true);
+      host.awsFails(true);
+      const failed = host.run();
+      expect(failed.status).toBe(1);
+      expect(failed.stderr).toContain(
+        "the publish of relays_paused=1; the next run publishes it again",
+      );
+      host.awsFails(false);
+      expect(host.run().awsCalls).toEqual([call(1)]);
+    });
+
+    it("goes in a call of its own, before the counts", () => {
+      const host = fixtureHost();
+      host.write(counters(START, {}));
+      host.run();
+      host.write(counters(START, { busy_refusals: 1 }));
+      host.pause(true);
+      expect(host.run().awsCalls).toEqual([
+        call(1),
+        "cloudwatch put-metric-data --region us-west-2 --namespace Alcove/Relay --metric-data " +
+          "MetricName=busy_refusals,Value=1,Unit=Count",
+      ]);
+    });
+
+    it("reads the pause file relay_budget.py writes", () => {
+      const file = /^PAUSED_FILE = ROOT \+ "([^"]+)"$/m.exec(
+        read("infra/relay/relay_budget.py"),
+      )[1];
+      for (const script of ["aws/publish-metrics.sh", "render-config.sh"]) {
+        expect(read(`infra/relay/${script}`)).toContain(
+          `PAUSED_FILE="\${ALCOVE_RELAY_BUDGET_ROOT:-}${file}"\n`,
+        );
+      }
+    });
+
+    // One datapoint at each change is all the alarm gets, so one must be enough
+    // to change its state, and none must leave it alone.
+    it("sets and clears its alarm on one datapoint, notifying of both", () => {
+      const alarm = read("infra/relay-cloud/alarms.tf").match(
+        /^resource "aws_cloudwatch_metric_alarm" "relays_paused" \{\n([\s\S]*?)^\}/m,
+      )[1];
+      const argument = (name) =>
+        new RegExp(`^  ${name}\\s*= (.*)$`, "m").exec(alarm)[1];
+      expect(argument("alarm_name")).toBe('"alcove-relay-relays-paused"');
+      expect(argument("evaluation_periods")).toBe("1");
+      expect(argument("datapoints_to_alarm")).toBe("1");
+      expect(argument("comparison_operator")).toBe('"GreaterThanThreshold"');
+      expect(argument("threshold")).toBe("0");
+      expect(argument("treat_missing_data")).toBe('"ignore"');
+      expect(argument("ok_actions")).toBe(argument("alarm_actions"));
+    });
+  });
+
   it("publishes exactly the counts the registrar writes", () => {
     expect(COUNTS).toContain("client_cap_refusals");
     expect(COUNTS).toContain("tokenless_ceiling_refusals");
@@ -429,8 +510,12 @@ describe("publish-metrics.sh", () => {
     );
   });
 
-  it("is alarmed on exactly the counts the registrar and the WebSocket relay write, in the README and the relay root", () => {
-    const written = sortedNames([...COUNTS, ...WEBSOCKET_COUNTS]);
+  it("is alarmed on exactly the counts the registrar and the WebSocket relay write and the relays' pause, in the README and the relay root", () => {
+    const written = sortedNames([
+      ...COUNTS,
+      ...WEBSOCKET_COUNTS,
+      "relays_paused",
+    ]);
     expect(sortedNames(alarmedCounts("infra/relay/README.md"))).toEqual(
       written,
     );

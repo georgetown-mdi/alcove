@@ -23,6 +23,12 @@
 # publishes one heartbeat datapoint, in the same aws call as any rise; another
 # run where no count rose starts no aws process. --heartbeat publishes one
 # heartbeat and nothing else, recording nothing: install.sh's test publish.
+#
+# relays_paused is 1 while the relays are paused at the daily traffic budget and
+# 0 once they are not (README.md, The traffic budget). It is published in a call
+# of its own, once at each change, and again by the next run where that failed.
+# ALCOVE_RELAY_BUDGET_ROOT prefixes the pause file's path for
+# scripts/relay-metrics.test.mjs.
 set -euo pipefail
 
 ENV_FILE="${ALCOVE_RELAY_ENV_FILE:-/etc/alcove-relay/relay.env}"
@@ -30,6 +36,8 @@ COUNTERS_FILE="${ALCOVE_RELAY_COUNTERS_FILE:-/var/lib/alcove-relay/registrar-cou
 WEBSOCKET_COUNTERS_FILE="${ALCOVE_RELAY_WEBSOCKET_COUNTERS_FILE:-/var/lib/alcove-relay-websocket/counters}"
 STATE_FILE="${ALCOVE_RELAY_METRICS_STATE_FILE:-/var/lib/alcove-relay-metrics/published}"
 WEBSOCKET_STATE_FILE="$STATE_FILE-websocket"
+PAUSED_STATE_FILE="$STATE_FILE-relays-paused"
+PAUSED_FILE="${ALCOVE_RELAY_BUDGET_ROOT:-}/var/lib/alcove-relay-budget/paused"
 # The instance role's PutMetricData permission names this namespace
 # (aws/provision.md, The instance role).
 NAMESPACE=Alcove/Relay
@@ -62,6 +70,19 @@ if [ "$HEARTBEAT_ONLY" = 1 ]; then
     || die "CloudWatch refused or did not answer a test publish to $NAMESPACE in $ALCOVE_RELAY_METRICS_REGION; check the instance role's permission (aws/provision.md, The instance role)"
   printf 'publish-metrics: published a heartbeat to %s in %s\n' "$NAMESPACE" "$ALCOVE_RELAY_METRICS_REGION" >&2
   exit 0
+fi
+
+PAUSED=0
+[ ! -e "$PAUSED_FILE" ] || PAUSED=1
+PUBLISHED_PAUSED=0
+[ ! -f "$PAUSED_STATE_FILE" ] || PUBLISHED_PAUSED="$(cat "$PAUSED_STATE_FILE")"
+if [ "$PAUSED" != "$PUBLISHED_PAUSED" ]; then
+  aws cloudwatch put-metric-data --region "$ALCOVE_RELAY_METRICS_REGION" \
+    --namespace "$NAMESPACE" --metric-data "MetricName=relays_paused,Value=$PAUSED,Unit=Count" \
+    || die "CloudWatch refused or did not answer the publish of relays_paused=$PAUSED; the next run publishes it again"
+  mkdir -p "$(dirname "$PAUSED_STATE_FILE")"
+  printf '%s\n' "$PAUSED" > "$PAUSED_STATE_FILE"
+  note "published relays_paused=$PAUSED to $NAMESPACE in $ALCOVE_RELAY_METRICS_REGION"
 fi
 
 REGISTRAR_READ=1

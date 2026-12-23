@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -258,6 +259,23 @@ const fixtureRelay = ({ state = "running", bytes = 50e6 } = {}) => {
   return {
     stub,
     host,
+    // relay.env's budget, the script install.sh puts on the host, and the
+    // count it keeps, as text; null for none.
+    setBudget: (count) => {
+      writeFileSync(
+        join(host, "etc/alcove-relay/relay.env"),
+        "ALCOVE_RELAY_DAILY_BUDGET_GB=10\n",
+      );
+      mkdirSync(join(host, "opt/alcove-relay"), { recursive: true });
+      copyFileSync(
+        resolve(repoRoot, "infra/relay/relay_budget.py"),
+        join(host, "opt/alcove-relay/relay_budget.py"),
+      );
+      const state = join(host, "var/lib/alcove-relay-budget");
+      mkdirSync(state, { recursive: true });
+      if (count !== null) writeFileSync(join(state, "count"), count);
+      return state;
+    },
     flag: (name) => writeFileSync(join(stub, name), ""),
     // The host's reads that run out of time, as shell patterns.
     timeOut: (...patterns) =>
@@ -312,7 +330,9 @@ describe("diagnose.sh", () => {
       "alcove-relay\tactive, enabled at boot, since Sun 2026-12-20 10:00:00 UTC",
     );
     expect(stdout).toContain("alcove-host-pull\tdaily timer active");
+    expect(stdout).toContain("alcove-relay-budget\tactive, enabled at boot");
     expect(stdout).toContain("failed units: none");
+    expect(stdout).toContain("== Daily traffic budget\nnone is set\n");
 
     expect(stdout).toContain(
       "3 open in all, from 2 addresses\n" +
@@ -331,6 +351,46 @@ describe("diagnose.sh", () => {
     expect(stdout).toContain("curl\tport 443\t1");
     expect(stdout).toContain("turnserver\t1");
     expect(calls.length).toBeGreaterThan(4);
+  });
+
+  it("says how much of the daily traffic budget is spent and whether the relays are paused", () => {
+    const relay = fixtureRelay();
+    const now = Math.floor(Date.now() / 1000);
+    const state = relay.setBudget(
+      JSON.stringify({
+        boot_id: "boot-1",
+        counters: {},
+        buckets: { [now - (now % 300)]: 10.2e9 },
+        applied: true,
+        limit: 10e9,
+      }),
+    );
+    writeFileSync(join(state, "paused"), "");
+    const { status, stdout } = relay.run();
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain(
+      "== Daily traffic budget\n10.20 GB sent in 24 hours, of a budget of 10.00 GB; the relays are paused until that falls to 5.00 GB\n",
+    );
+  });
+
+  it("shows a budget that is not being kept as an answer, not as a failed read", () => {
+    const relay = fixtureRelay();
+    relay.setBudget(null);
+    const { status, stdout } = relay.run();
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain(
+      "== Daily traffic budget\nthe traffic count cannot be read (",
+    );
+  });
+
+  it("counts a budget that gave no answer as a failed read", () => {
+    const relay = fixtureRelay();
+    relay.setBudget(null);
+    relay.timeOut("python3 -B *");
+    const { status, stdout } = relay.run();
+    expect(status).toBe(1);
+    expect(stdout).toContain("NOT READ: the traffic budget took too long");
+    expect(stdout).toContain("\n1 of the steps above could not be read.\n");
   });
 
   it("says a cost under a cent is under a cent", () => {

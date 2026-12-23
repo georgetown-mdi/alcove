@@ -3,10 +3,15 @@
 Open this page when a relay alarm email or an AWS abuse notice arrives.
 
 One AWS server runs the relays and the coordination service for the hosted web
-application. It stops itself once it has sent about $1 of traffic in a day. The
-stop takes some minutes to act, so a fast flood costs more: about $4 through
-the relays, and at the server's full speed about $18 at worst
-([What it costs](#what-it-costs)). Take the time to look before you act.
+application. Two limits hold the cost without you:
+
+- **At 10 GB in 24 hours, $0.90, the relays pause.** Everything else keeps
+  running. A flood through the relays ends here.
+- **At 11 GB, about $1, the server stops itself.** The stop takes some minutes
+  to act, so a flood that does not use the relays costs more, about $18 at
+  worst ([What it costs](#what-it-costs)).
+
+Take the time to look before you act.
 
 ## First five minutes
 
@@ -24,6 +29,8 @@ the relays, and at the server's full speed about $18 at worst
    by. The newest five minutes jump around: one large exchange can make them
    look alarming. A quiet relay reads `under $0.01 a day`.
 4. **Find your row:**
+   - The email names `alcove-relay-relays-paused`:
+     [the relays paused themselves](#the-relays-paused-themselves).
    - The email names `alcove-relay-shutoff-day` or `alcove-relay-shutoff-hour`:
      [the server shut itself off](#the-server-shut-itself-off).
    - Anything else: [what you see, what it is, what to do](#what-you-see-what-it-is-what-to-do).
@@ -33,6 +40,50 @@ the relays, and at the server's full speed about $18 at worst
 With only a phone: if the cost is climbing and you cannot run anything, stop
 the server from the EC2 console ([response 6](#6-stop-the-server)). Do not
 start it from there.
+
+## The relays paused themselves
+
+**What it means.** The server sent 10 GB in 24 hours, its
+[traffic budget](README.md#the-traffic-budget), so it paused the relays. A
+second email comes when they start again.
+
+**What users see.** Exchanges that need a relay fail, and relayed exchanges in
+progress were cut. Exchanges that connect directly keep working.
+
+**What to do.** Usually nothing: the relays start again by themselves once the
+last 24 hours' traffic falls to 5 GB, about a day after a flood.
+
+- Run `diagnose.sh`. `Daily traffic budget` gives the count and what ends the
+  pause. `alcove-relay-websocket` reads `inactive`, which is expected.
+- Look at the hours that sent the most, and compare them with
+  [the table](#what-you-see-what-it-is-what-to-do). Ordinary use can do this: the
+  third of the largest exchanges in a day passes 10 GB.
+- **If the cost line is still high,** the traffic is not the relays'. Find its row
+  in the table before the server reaches 11 GB and stops itself.
+- **Anyone can do this on purpose,** and again when it ends, for under a dollar
+  of ours each time. [Turning enrollment without a token
+  off](#4-turn-enrollment-without-a-token-off) stops that, but takes the relays
+  from new browser runs for as long as it is off.
+
+### Resume the relays early
+
+Wait if you can. The one-day alarm still counts what was sent, so only about
+1 GB is left before it stops the whole server. If a relayed exchange cannot
+wait, [as root on the host](#a-root-shell-on-the-host):
+
+```sh
+systemctl stop alcove-relay-budget.service
+rm /var/lib/alcove-relay-budget/count
+systemctl start alcove-relay-budget.service
+```
+
+The count starts again at 0. Raising the budget does not do this: that ends a
+pause only at half the new figure.
+
+**Check:** within a minute `/opt/alcove-relay/relay_budget.py status` prints a
+count and no pause, and `systemctl is-active alcove-relay-websocket.service`
+says `active`. If it does not, run
+`systemctl start alcove-relay-websocket.service`.
 
 ## The server shut itself off
 
@@ -53,8 +104,10 @@ traffic while it is off.
   That is expected.
 - Look at the hours that sent the most, and at bytes out against bytes in.
   Compare them with [the table](#what-you-see-what-it-is-what-to-do).
-- About three and a half of the largest exchanges in one day are enough to trip
-  it, so this can be ordinary use.
+- The relays pause at 10 GB, so something else probably sent the rest: a flood
+  of STUN requests, or of the coordination service, or a program on the host.
+  Relayed traffic alone reaches 11 GB only if the budget was not in force or
+  someone resumed the relays early.
 
 **Turn it on** with the script, which tells you what it allows and asks first:
 
@@ -62,8 +115,10 @@ traffic while it is off.
 infra/relay/aws/turn-on.sh
 ```
 
-Run `diagnose.sh` again a few minutes later, when the host can answer. **A day
-later**, put the normal limit back:
+Run `diagnose.sh` again a few minutes later, when the host can answer. The
+relays may still be paused; they
+[start again by themselves](#the-relays-paused-themselves). **A day later**, put
+the normal limit back:
 
 ```sh
 infra/relay/aws/turn-on.sh --restore
@@ -81,7 +136,7 @@ and stops the server.
 **If it trips a second time,** leave it off until you know the cause.
 
 **After a flood, to bring back only the coordination service,** turn the server
-on, then run [response 5](#5-stop-the-relays-keep-the-coordination-service) at
+on. If `diagnose.sh` says the relays are paused, that is done. If not, run [response 5](#5-stop-the-relays-keep-the-coordination-service) at
 once.
 
 ## What it costs
@@ -95,15 +150,18 @@ Traffic out costs $0.09 a GB.
 | 5 | $10.80 |
 | 11 | $23.76 |
 
-- **The limit.** Abuse can cost about $1 before the server stops, plus whatever
+- **Through the relays,** abuse costs about $0.94 a day. They pause within
+  seconds of 10 GB, at about 10.5 GB. That is arithmetic, not a measurement.
+- **Any other way,** it costs about $1 before the server stops, plus whatever
   it sends in the minutes before the alarm acts. CloudWatch gets the traffic
   figures every five minutes.
-- **What an outsider can make the relays send** is held by their own limits:
+- **How fast the relays can send** is held by their own limits:
   80 MB a second through coturn
   ([webrtc-relay-deployment.md](../../docs/notes/webrtc-relay-deployment.md#aggregate-counters-and-the-egress-alarm-proposed))
   and 48 MB a second through the WebSocket relay
   ([WEBSOCKET_RELAY.md, Quotas](../../docs/spec/WEBSOCKET_RELAY.md#quotas)).
-  Together that is about 7.7 GB a minute, $0.69, so about $4 in six minutes.
+  Together that is about 7.7 GB a minute, $0.69, which fills the budget in
+  about 80 seconds. With no budget in force it is about $4 in six minutes.
   This is arithmetic, not a measurement.
 - **The server's full speed is higher.** Reaching it takes someone running code
   on the host, or a flood of some other kind. Measured 2026-12-20 over a
@@ -126,6 +184,7 @@ Traffic out costs $0.09 a GB.
 
 | What `diagnose.sh` shows | What it is | What to do |
 | --- | --- | --- |
+| `Daily traffic budget` says the relays are paused | The server sent 10 GB in 24 hours | [The relays paused themselves](#the-relays-paused-themselves), then the row below that fits the traffic |
 | Short bursts, about 3 bytes out for each byte in, many registrar 401s, no new keys | Web scanning | [Nothing](#1-nothing) |
 | Keys held or new keys, and bytes in about equal to bytes out | Ordinary heavy use | Do not block it. The largest measured exchange moves 4.5 GB, about $0.41. If it runs an hour, the cost line projects about $10 a day. Look again in an hour before you act |
 | The same shape, with new keys rising hour after hour and no matching use of the web application | Strangers using the relay | [Turn enrollment without a token off](#4-turn-enrollment-without-a-token-off). Block an address that stands out |
@@ -185,6 +244,17 @@ unless they say otherwise.
 - **`alcove-relay-network-out`.** One hour sent more than any hour of the month
   the threshold came from. Use the table. The relay logs no successful session
   and no byte count, so its journal cannot tie traffic to an exchange.
+- **`alcove-relay-relays-paused`.** See
+  [the relays paused themselves](#the-relays-paused-themselves). In the OK
+  state, they have started again. The email can come late: a notice that could
+  not be sent between 08:00 and 11:00 UTC waits until 11:00. A server replaced
+  during a pause leaves this alarm on until its own next pause ends. To clear
+  it, once `diagnose.sh` shows no pause:
+
+  ```sh
+  aws cloudwatch put-metric-data --region us-west-2 --namespace Alcove/Relay --metric-data MetricName=relays_paused,Value=0,Unit=Count
+  ```
+
 - **`alcove-relay-tokenless-enrollments`, and the refusal alarms
   `rate-limit`, `client-cap` and `tokenless-ceiling`.** Many new keys, or a
   client past a registrar limit. The registrar logs no address. An address that
@@ -242,7 +312,7 @@ Least disruptive first. Commands run
   4, 5, and their undo commands.
 - **On AWS, on a throwaway server:** the steps `turn-on.sh` takes. The script
   itself, with `--restore`, has run only against a stand-in for AWS.
-- **Not run:** `ip6tables`, the `tcpdump` command, the root shell commands, the
+- **Not run:** [resuming the relays early](#resume-the-relays-early), `ip6tables`, the `tcpdump` command, the root shell commands, the
   `aws ce` command, `aws ec2 stop-instances` as written in 6, the
   reboot from the EC2 console, and a block across a reboot of the host.
 
@@ -319,6 +389,10 @@ systemctl restart alcove-relay-registrar.service
 
 ### 5. Stop the relays, keep the coordination service
 
+Relayed traffic alone needs no stop: the relays pause at the traffic budget and
+STUN keeps running. Use this when `diagnose.sh` shows no budget in force, or to
+keep them off for longer.
+
 Between 08:00 and 11:00 UTC, first run
 `systemctl is-active alcove-host-pull.service`. If it says `activating`, a daily
 job is running, and stopping the relays during one has not been tested: wait
@@ -347,6 +421,9 @@ again, and the daily host pull enables and restarts all three. Leave
   systemctl enable --now alcove-relay.service alcove-relay-registrar.service alcove-relay-websocket.service
   systemctl enable --now alcove-relay-verify.timer alcove-host-pull.timer
   ```
+
+  During a pause this brings back STUN and the registrar, and the relays when
+  the pause ends.
 
 - **Lasts:** through a reboot and the daily jobs, until you undo it. Until then
   the host takes no new commits from `main`.
@@ -428,8 +505,9 @@ back early, which can stop the server.
 
 1. Undo every block and stop, and run the check for each.
 2. Run `turn-on.sh --restore` if you used `turn-on.sh` and a day has passed.
-3. Run `diagnose.sh` once more. Every service is `active`, and the cost is back
-   to normal.
+3. Run `diagnose.sh` once more. Every service is `active`, but for
+   `alcove-relay-websocket` while the relays are paused, and the cost is back to
+   normal.
 4. Record what happened, what it cost, and what would have made it quicker. Put
    it on the private project board, with no addresses.
 5. Correct this page where it was wrong or slow, including the list of what has
