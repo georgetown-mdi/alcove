@@ -53,6 +53,7 @@ export const WEB_TYPE_INPUTS = [
   ":(glob)packages/*/src/**",
   ":(glob)packages/*/package.json",
   "scripts/lib/bundleNotices.d.mts",
+  "scripts/lib/distFreshness.d.mts",
   "tsconfig.base.json",
   "tsconfig.json",
 ];
