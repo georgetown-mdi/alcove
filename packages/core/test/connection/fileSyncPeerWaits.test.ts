@@ -11,6 +11,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import { fromEventConnection } from "../../src/connection/messageConnection.ts";
 import { ConnectionError } from "../../src/errors.ts";
+import {
+  MESSAGE_TYPE_OBJECT,
+  serializeFileSyncMessage,
+} from "../../src/connection/fileSyncFraming.ts";
 import { failureCauseOf, markFailureCause } from "../../src/failureCause.ts";
 import {
   LOCAL_FAULT_ABORT_REASON,
@@ -413,7 +417,11 @@ describe("a server that stays unreachable between poll cycles", () => {
   // cycle-start reconnections resolve as `reachable` answers.
   async function startPolling(
     reachable: () => boolean,
-    options: { inactivityTimeoutMs?: number; pollIntervalMs?: number } = {},
+    options: {
+      inactivityTimeoutMs?: number;
+      messageWaitMs?: number;
+      pollIntervalMs?: number;
+    } = {},
   ): Promise<{
     conn: FileSyncConnection;
     messages: ReturnType<typeof fromEventConnection>;
@@ -434,8 +442,8 @@ describe("a server that stays unreachable between poll cycles", () => {
     });
     conn.peerId = "stub-peer";
     const messages = fromEventConnection(conn, {
-      inactivityTimeoutMs: options.inactivityTimeoutMs ?? HOUR_MS,
-      inactivityTimeoutIsDefault: options.inactivityTimeoutMs === undefined,
+      inactivityTimeoutMs: options.messageWaitMs ?? HOUR_MS,
+      inactivityTimeoutIsDefault: options.messageWaitMs === undefined,
     });
     messages.setPartnerStepWait?.(STEP_WAIT_MS);
     return { conn, messages, files };
@@ -493,6 +501,63 @@ describe("a server that stays unreachable between poll cycles", () => {
     expectUnreachable(failure(), "1 hour");
   });
 
+  describe.each(["receive", "send"] as const)(
+    "that nothing waited on for three hours",
+    (wait) => {
+      async function parkAfterStreak(up: () => boolean) {
+        const { conn, messages, files } = await startPolling(up);
+        const errors: unknown[] = [];
+        conn.on("error", (err) => errors.push(err));
+        conn.start();
+        await vi.advanceTimersByTimeAsync(3 * HOUR_MS);
+        expect(errors).toEqual([]);
+        const sentPath = `${DIRECTORY}/${conn.id}-99.json`;
+        if (wait === "receive") {
+          const received = messages.receive();
+          return {
+            files,
+            sentPath,
+            parked: received,
+            failure: track(received),
+          };
+        }
+        files.set(sentPath, Buffer.from("{}"));
+        messageLoopInternals(conn).lastSentFile = `${conn.id}-99.json`;
+        const sent = messages.send({ next: true });
+        return { files, sentPath, parked: sent, failure: track(sent) };
+      }
+
+      test(`gives a ${wait} parked after it the whole budget`, async () => {
+        const { failure } = await parkAfterStreak(() => false);
+        await vi.advanceTimersByTimeAsync(HOUR_MS - MINUTE_MS);
+        expect(failure()).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+        expectUnreachable(failure(), "1 hour");
+      });
+
+      test(`lets the ${wait} finish once the server is back`, async () => {
+        let up = false;
+        const { files, sentPath, parked, failure } = await parkAfterStreak(
+          () => up,
+        );
+        await vi.advanceTimersByTimeAsync(50 * MINUTE_MS);
+        up = true;
+        await vi.advanceTimersByTimeAsync(2 * HOUR_MS);
+        expect(failure()).toBeUndefined();
+        const message = serializeFileSyncMessage(
+          MESSAGE_TYPE_OBJECT,
+          0,
+          Buffer.from('{"n":1}'),
+        );
+        if (wait === "receive")
+          files.set(`${DIRECTORY}/stub-peer-${message.length}.json`, message);
+        else files.delete(sentPath);
+        await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+        expect(await parked).toEqual(wait === "receive" ? { n: 1 } : undefined);
+      });
+    },
+  );
+
   test("one failed reconnection does not end the run at a poll interval over the budget", async () => {
     const answers = [false];
     const { conn, messages } = await startPolling(
@@ -512,15 +577,16 @@ describe("a server that stays unreachable between poll cycles", () => {
   ])(
     "an inactivity_timeout_ms of %i is the limit where set",
     async (inactivityTimeoutMs, waited) => {
-      const { conn } = await startPolling(() => false, { inactivityTimeoutMs });
-      const errors: unknown[] = [];
-      conn.on("error", (err) => errors.push(err));
+      const { conn, messages } = await startPolling(() => false, {
+        inactivityTimeoutMs,
+        messageWaitMs: CEILING_MS,
+      });
+      const failure = track(messages.receive());
       conn.start();
       await vi.advanceTimersByTimeAsync(inactivityTimeoutMs - MINUTE_MS);
-      expect(errors).toEqual([]);
+      expect(failure()).toBeUndefined();
       await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
-      expect(errors).toHaveLength(1);
-      expectUnreachable(errors[0], waited);
+      expectUnreachable(failure(), waited);
     },
   );
 });

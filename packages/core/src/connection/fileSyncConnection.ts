@@ -346,7 +346,7 @@ export interface FileTransportClient {
    * of a cycle and before close()'s drain: resolves `true` once a session is
    * live, `false` on a transient re-dial failure (the cycle is skipped), and
    * rejects only on a fatal host-key or credential refusal. An unbroken run of
-   * `false` ends the exchange at the inactivity budget.
+   * `false` ends a waiting send or receive at the inactivity budget.
    */
   ensureConnected?: () => Promise<boolean>;
   /**
@@ -501,9 +501,12 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   /** Implements `Connection.setInboundQueueReader`. */
   setInboundQueueReader(
     queuedMessages: () => number,
-    receiveWaiting?: () => boolean,
+    receiveWaitingSinceMs?: () => number | undefined,
   ): void {
-    this.messageLoop.setInboundQueueReader(queuedMessages, receiveWaiting);
+    this.messageLoop.setInboundQueueReader(
+      queuedMessages,
+      receiveWaitingSinceMs,
+    );
   }
 
   /** Implements `Connection.markLastSentUnread`. */

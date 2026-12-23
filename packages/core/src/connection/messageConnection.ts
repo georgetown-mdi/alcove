@@ -307,11 +307,12 @@ export interface TransportControls {
    */
   queuedMessages: () => number;
   /**
-   * Whether a {@link MessageConnection.receive} is parked waiting for the
-   * next message, so a transport reading on its own schedule can tell the
-   * frame the consumer waits on from one it reads ahead.
+   * When the {@link MessageConnection.receive} waiting for the next message
+   * began to wait, by `Date.now()`; undefined while none waits. A transport
+   * reading on its own schedule tells the frame the consumer waits on from one
+   * it reads ahead by it, and times a lost server against it.
    */
-  receiveWaiting: () => boolean;
+  receiveWaitingSinceMs: () => number | undefined;
 }
 
 /**
@@ -367,6 +368,7 @@ interface Waiter {
   // Per-receive deadline override (see MessageConnection.receive). Combined
   // with the connection default via min() when arming the idle timer.
   timeoutMs?: number;
+  sinceMs: number;
 }
 
 // One in-flight send()'s liveness guard: the ref'd timer bounding its transport
@@ -589,7 +591,7 @@ export class QueuedMessageConnection
         this.armPartnerSilence();
       },
       queuedMessages: () => this.queue.length,
-      receiveWaiting: () => this.waiters.length > 0,
+      receiveWaitingSinceMs: () => this.waiters[0]?.sinceMs,
     });
     this.hooks.start?.();
   }
@@ -938,7 +940,12 @@ export class QueuedMessageConnection
         : Promise.reject(this.state.error);
     }
     return new Promise<unknown>((resolve, reject) => {
-      this.waiters.push({ resolve, reject, timeoutMs });
+      this.waiters.push({
+        resolve,
+        reject,
+        timeoutMs,
+        sinceMs: Date.now(),
+      });
       this.armIdle();
     });
   }
@@ -1140,7 +1147,7 @@ export function fromEventConnection(
       conn.on("error", onError);
       conn.setInboundQueueReader?.(
         controls.queuedMessages,
-        controls.receiveWaiting,
+        controls.receiveWaitingSinceMs,
       );
       // Each forwarded member the transport may implement, bound to `conn` so
       // it keeps its receiver through the hook; one the transport lacks leaves

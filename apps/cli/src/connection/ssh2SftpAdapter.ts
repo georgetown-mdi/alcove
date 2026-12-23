@@ -2798,7 +2798,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // transient dial failure returns false (skip the cycle), not a throw",
           // holds this arm, and ephemeralSessionExchange.test.ts drives the
           // consequence end to end. Nothing here bounds a streak that never
-          // resolves: core ends it at the inactivity budget
+          // resolves: core ends a wait on it at the inactivity budget
           // (docs/spec/SFTP_SESSION_RECOVERY.md, "What the accounting counts").
           this.lastCycleRedialFailure = error;
           this.log.info(
@@ -2841,8 +2841,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // (see sftpKexCapability).
   //
   // Bad credentials are caught at the initial connect() before any cycle; a
-  // mid-exchange credential rotation is transient here, and core ends the run
-  // of failed re-dials it causes at the inactivity budget.
+  // mid-exchange credential rotation is transient here, and core ends a wait
+  // on the failed re-dials it causes at the inactivity budget.
   private isFatalDialError(error: unknown): boolean {
     if (error instanceof Error && error.message.includes("Host denied"))
       return true;

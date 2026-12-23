@@ -249,9 +249,9 @@ describe("the recovered-session line, connection-per-poll", () => {
       "These re-dials are not charged against max_reconnect_attempts",
     );
     expect(message).toContain(
-      "If every attempt to reconnect fails for as long as the inactivity " +
-        "limit (inactivity_timeout_ms, one hour unless you set it), the " +
-        "exchange ends. The wait for a partner that is still computing can be " +
+      "If every attempt to reconnect fails while this run waits on the " +
+        "partner, for as long as the inactivity limit (inactivity_timeout_ms, " +
+        "one hour unless you set it), the exchange ends. The wait for a partner that is still computing can be " +
         "longer than that limit.",
     );
     expect(message).not.toContain("--connection-per-poll");
