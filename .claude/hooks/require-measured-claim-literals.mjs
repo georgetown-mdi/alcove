@@ -103,7 +103,8 @@ const collapse = (text) => text.replace(/\s+/g, " ").trim();
 
 /** What is wrong with a claim's citation at `ref`, or null. */
 function citationProblem(root, ref, tracked, citation) {
-  if (citation === null) return "does not end with a citation in the exact form below";
+  if (citation === null)
+    return "does not end with a citation in the exact form below";
   const { path, phrase } = citation;
   if (!/[A-Za-z0-9]/.test(phrase)) return "cites no phrase";
   if (!path.endsWith(".md")) return `cites '${path}', which is not a .md file`;
