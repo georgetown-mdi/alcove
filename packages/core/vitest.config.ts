@@ -17,6 +17,7 @@ export const corpusTestFiles = [
   "test/psi/cascadeCandidateSetCorpus.test.ts",
   "test/psi/largestPairingDifferential.test.ts",
   "test/psi/largestPairingDifferentialSinglePass.test.ts",
+  "test/psi/shardedPsiEngineDifferential.test.ts",
 ];
 
 export default defineConfig({

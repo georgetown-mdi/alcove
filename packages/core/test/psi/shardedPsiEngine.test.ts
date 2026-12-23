@@ -10,19 +10,19 @@ import {
   PartnerProtocolRefusalError,
   ShardStalledError,
 } from "../../src/errors";
-import {
-  drawUniformPermutation,
-  HeldPermutation,
-} from "../../src/psi/countOnlyPermutation";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine";
 import {
-  PSI_SHARD_MIN_ELEMENTS,
   ShardedPsiEngine,
   shardHelperMode,
   shardStalledError,
 } from "../../src/psi/shardedPsiEngine";
-import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import {
+  fixEveryPermutation,
+  keyedEngine,
+  MIN_SHARD_ELEMENTS,
+  shardedEngine,
+} from "../utils/shardedPsiEngines";
 
 import type { PsiEngine, PsiEngineMode } from "../../src/psi/psiEngine";
 
@@ -31,9 +31,6 @@ import type { PsiEngine, PsiEngineMode } from "../../src/psi/psiEngine";
 // run shards a set it can afford to mask.
 
 const TOTAL = 200;
-const MIN_SHARD_ELEMENTS = 40;
-const SERVER_KEY = psiTestKey(0x31);
-const CLIENT_KEY = psiTestKey(0x42);
 
 const serverValues = Array.from({ length: TOTAL }, (_, index) => `v-${index}`);
 // Repeats sit in different shards from their first occurrence, so a count-only
@@ -47,50 +44,7 @@ const clientValues = Array.from({ length: TOTAL }, (_, index) => {
 const wasm = await PSI();
 const native: PackedEngine | undefined = await loadNativeAddonOrSkip();
 
-function keyedEngine(
-  library: PackedEngine,
-  role: "starter" | "joiner",
-  mode: PsiEngineMode,
-): InProcessPsiEngine {
-  return new InProcessPsiEngine(library, role, role, mode, {
-    secretKey: role === "starter" ? SERVER_KEY : CLIENT_KEY,
-  });
-}
-
-function shardedEngine(
-  library: PackedEngine,
-  role: "starter" | "joiner",
-  mode: PsiEngineMode,
-  engines: number,
-  minShardElements = MIN_SHARD_ELEMENTS,
-): ShardedPsiEngine {
-  return new ShardedPsiEngine(
-    role,
-    mode,
-    keyedEngine(library, role, mode),
-    Array.from({ length: engines - 1 }, () =>
-      keyedEngine(library, role, shardHelperMode(mode)),
-    ),
-    { minShardElements },
-  );
-}
-
 afterEach(() => vi.restoreAllMocks());
-
-// Every permutation an engine draws is the one fixed for its size, so two
-// engines under the same key reorder under the same `pi` and `sigma`. Each
-// draw gets its own copy, which the engine zeroes when it is discarded.
-function fixEveryPermutation(): Mock<(size: number) => HeldPermutation> {
-  const fixed = new Map<number, Int32Array>();
-  return vi.spyOn(HeldPermutation, "draw").mockImplementation((size) => {
-    let order = fixed.get(size);
-    if (order === undefined) {
-      order = drawUniformPermutation(size);
-      fixed.set(size, order);
-    }
-    return new HeldPermutation(order.slice());
-  });
-}
 
 describe.each([
   ["wasm", wasm],
@@ -181,145 +135,6 @@ describe.each([
       sharded.dispose();
     }
   });
-});
-
-describe.each([
-  ["wasm", wasm],
-  ["native addon", native],
-])("the %s backend in a count-only-permuted round", (_name, library) => {
-  const mode: PsiEngineMode = "count-only-permuted";
-  // At the shipped floor, enough elements that every engine takes a part:
-  // 2,100 for one or two engines, 3,124 for three and 5,172 for five.
-  const elementsFor = (engines: number): number =>
-    Math.max(2, engines) * PSI_SHARD_MIN_ELEMENTS + 52;
-  // Every third receiver value is a sender value.
-  const permutedValues = (elements: number) => ({
-    sender: Array.from({ length: elements }, (_, index) => `s-${index}`),
-    receiver: Array.from({ length: elements }, (_, index) =>
-      index % 3 === 0 ? `s-${index}` : `r-${index}`,
-    ),
-    matches: Math.ceil(elements / 3),
-  });
-
-  test.for([1, 2, 3, 5])(
-    "across %i engines puts one engine's bytes on the wire under the same pi, and the receiver counts every match",
-    { timeout: 420_000 },
-    async (engines, ctx) => {
-      if (!library) {
-        ctx.skip();
-        return;
-      }
-      const draws = fixEveryPermutation();
-      const values = permutedValues(elementsFor(engines));
-      const single = {
-        starter: keyedEngine(library, "starter", mode),
-        joiner: keyedEngine(library, "joiner", mode),
-      };
-      const sharded = {
-        starter: shardedEngine(
-          library,
-          "starter",
-          mode,
-          engines,
-          PSI_SHARD_MIN_ELEMENTS,
-        ),
-        joiner: shardedEngine(
-          library,
-          "joiner",
-          mode,
-          engines,
-          PSI_SHARD_MIN_ELEMENTS,
-        ),
-      };
-      try {
-        const setup = await single.starter.createPermutedSetup(values.sender);
-        const request = await single.joiner.createClientRequest(
-          values.receiver,
-        );
-        const response = await single.starter.processClientRequest(
-          request,
-          values.receiver.length,
-        );
-
-        const drawsBefore = draws.mock.calls.length;
-        expect(
-          await sharded.starter.createPermutedSetup(values.sender),
-        ).toStrictEqual(setup);
-        expect(
-          await sharded.joiner.createClientRequest(values.receiver),
-        ).toEqual(request);
-        expect(
-          await sharded.starter.processClientRequest(
-            request,
-            values.receiver.length,
-          ),
-        ).toEqual(response);
-        // `sigma` and `pi`, each drawn once, on the primary.
-        expect(draws.mock.calls.length - drawsBefore).toBe(2);
-
-        await sharded.joiner.receiveServerSetup(setup.setup);
-        await sharded.joiner.receiveIndexTable(setup.indexTable);
-        await sharded.joiner.matchPermutedRound(response);
-        expect(await sharded.joiner.finishPermutedCount()).toBe(values.matches);
-      } finally {
-        for (const engine of [
-          single.starter,
-          single.joiner,
-          sharded.starter,
-          sharded.joiner,
-        ])
-          engine.dispose();
-      }
-    },
-  );
-
-  test("a second round reorders under the first round's pi, and a request of another size is refused", async (ctx) => {
-    if (!library) {
-      ctx.skip();
-      return;
-    }
-    const draws = fixEveryPermutation();
-    const values = permutedValues(elementsFor(3));
-    const single = keyedEngine(library, "starter", mode);
-    const sharded = shardedEngine(
-      library,
-      "starter",
-      mode,
-      3,
-      PSI_SHARD_MIN_ELEMENTS,
-    );
-    const joiner = keyedEngine(library, "joiner", mode);
-    const shorterJoiner = keyedEngine(library, "joiner", mode);
-    try {
-      let shardedDraws = 0;
-      for (const round of [0, 1]) {
-        const request = await joiner.createClientRequest(
-          values.receiver.map((value) => `${String(round)}:${value}`),
-        );
-        const expected = await single.processClientRequest(
-          request,
-          values.receiver.length,
-        );
-        const drawsBefore = draws.mock.calls.length;
-        expect(
-          await sharded.processClientRequest(request, values.receiver.length),
-        ).toEqual(expected);
-        shardedDraws += draws.mock.calls.length - drawsBefore;
-      }
-      expect(shardedDraws).toBe(1);
-      const shorter = await shorterJoiner.createClientRequest(
-        values.receiver.slice(1),
-      );
-      await expect(
-        sharded.processClientRequest(shorter, values.receiver.length - 1),
-      ).rejects.toThrow(
-        /has 3123 elements where the exchange's first had 3124/,
-      );
-    } finally {
-      for (const engine of [single, sharded, joiner, shorterJoiner])
-        engine.dispose();
-    }
-  }, 210_000);
 });
 
 describe("the sharded engine in the count-only-permuted mode", () => {

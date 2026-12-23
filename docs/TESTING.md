@@ -801,11 +801,11 @@ What it does not reach:
 
 ## Core corpus project
 
-Core's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, and the two halves of the largest-pairing differential. `corpusTestFiles` in `packages/core/vitest.config.ts` lists the files; the `unit` project leaves them out, so `npm test` does not run them. `npm run test:corpus -w packages/core` does.
+Core's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. `corpusTestFiles` in `packages/core/vitest.config.ts` lists the files; the `unit` project leaves them out, so `npm test` does not run them. `npm run test:corpus -w packages/core` does.
 
 CI runs the project on every pull request that changes `packages/core`, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, and the release's test job runs it too. `npm run coverage` and the mutation run take these files as before, and `npm run check:changed` runs one only when the diff changes it.
 
-Add a file here when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's own tests and checked-in vectors stay in `unit`.
+Add a file here when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's quick tests and checked-in vectors stay in `unit`, so a slow sweep in a module's test file moves to a file of its own.
 
 ## Core stress tier
 
