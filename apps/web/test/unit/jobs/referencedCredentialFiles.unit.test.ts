@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 
 import { referencedCredentialPaths } from "@jobs/referencedCredentialFiles";
-import { trackScratchDirs } from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import type { ExchangeSpec } from "@alcove/core";
 

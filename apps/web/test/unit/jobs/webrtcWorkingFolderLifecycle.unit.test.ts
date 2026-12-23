@@ -30,6 +30,8 @@ import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-comman
 import { partnerCertificatePinnedNotice } from "@jobs/partnerPinNotice";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   OTHER_ACCEPTED_INVITATION,
   OTHER_INVITATION_REFERENCE,
@@ -46,7 +48,6 @@ import {
   holdTestInvitation,
   inviteInputDir,
   testHeldInvitations,
-  trackScratchDirs,
   validWebrtcAcceptanceIntent,
   validWebrtcIntent,
 } from "../../utils/jobFixtures";

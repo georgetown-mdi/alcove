@@ -21,6 +21,8 @@ import {
   signingIdentityPath,
 } from "@jobs/signingIdentity";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
@@ -28,7 +30,6 @@ import {
   VALID_SHARED_SECRET,
   inviteInputDir,
   inviteStubEnv,
-  trackScratchDirs,
   validSftpIntent,
   validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";

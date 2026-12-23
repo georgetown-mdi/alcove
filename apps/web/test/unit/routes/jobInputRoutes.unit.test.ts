@@ -9,12 +9,14 @@ import { MAX_TRANSFORM_PATTERN_LENGTH } from "@alcove/core";
 
 import { MAX_COVERAGE_BODY_BYTES } from "@jobs/workInputs";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as CoverageRoute } from "../../../server/console/routes/inputs/coverage";
 import { route as InputsRoute } from "../../../server/console/routes/inputs/index";
 import { route as ProfileRoute } from "../../../server/console/routes/inputs/profile";
 import { route as SamplesRoute } from "../../../server/console/routes/inputs/samples";
 
-import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
+import { STUB_CLI_PATH } from "../../utils/jobFixtures";
 
 import type { Standardization } from "@alcove/core";
 

@@ -17,22 +17,23 @@ import { JobManager } from "@jobs/jobManager";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { disclosedDocument } from "@jobs/configLoad";
 
-import {
-  TEST_HOST_KEY_FINGERPRINT,
-  TEST_INVITE_INPUT_NAME,
-  TEST_SIGNALING_ADDRESS,
-  inviteInputDir,
-  trackScratchDirs,
-  validWebrtcIntent,
-  validWebrtcInvitationRequest,
-} from "../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
   cliEntry,
   expectCliSucceeded,
   invitationFrom,
   startCli,
-} from "./cliParty";
+} from "@alcove/testkit/cliParty";
+
+import {
+  TEST_HOST_KEY_FINGERPRINT,
+  TEST_INVITE_INPUT_NAME,
+  TEST_SIGNALING_ADDRESS,
+  inviteInputDir,
+  validWebrtcIntent,
+  validWebrtcInvitationRequest,
+} from "../utils/jobFixtures";
 
 import type { JobWebrtcInvitationRequest } from "@alcove/console-job-api/intentSchemas";
 

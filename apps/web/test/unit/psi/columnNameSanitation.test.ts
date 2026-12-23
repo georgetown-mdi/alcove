@@ -11,13 +11,14 @@ import { generateInvitation } from "@psi/invitation";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 import { profileJobInput } from "@jobs/workInputs";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   BLANK_HEADER_CELL_CSV,
   BLANK_HEADER_CELL_PROFILE,
   CONTROLS_ONLY_HEADER_CSV,
   CONTROLS_ONLY_HEADER_PROFILE,
 } from "../../utils/unnamedColumnProfiles";
-import { trackScratchDirs } from "../../utils/jobFixtures";
 
 /**
  * Every web intake seat reads its CSV through core's parse boundary, which

@@ -16,7 +16,7 @@ import { JobApiConfigError } from "@jobs/gate";
 import { bootSftpCredentialScratchDir } from "@jobs/index";
 import { useJobRendezvousProvisioning } from "@jobs/jobRendezvous";
 
-import { trackScratchDirs } from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 // The pasted-credential scratch directory is the ONLY at-rest home a pasted SFTP
 // credential ever has: a server-owned 0600 file at a container-internal path that

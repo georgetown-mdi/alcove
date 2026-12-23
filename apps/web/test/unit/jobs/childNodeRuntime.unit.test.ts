@@ -6,11 +6,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { runCapturedCliChild } from "@jobs/capturedCliChild";
 import { spawnExchangeJob } from "@jobs/cliDriver";
 
-import {
-  STUB_CLI_PATH,
-  awaitJobTerminalState,
-  trackScratchDirs,
-} from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { STUB_CLI_PATH, awaitJobTerminalState } from "../../utils/jobFixtures";
 
 // The heap ceiling docker-entrypoint.sh exports into NODE_OPTIONS before it
 // starts the console server.

@@ -23,10 +23,11 @@ import { termsApplyArgv, termsProposalDigest } from "@jobs/termsProposal";
 import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";

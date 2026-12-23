@@ -4,13 +4,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { NodeCountExceededError, UsageError } from "@alcove/core";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import { route as CreateRoute } from "../../../server/console/routes/index";
 
-import {
-  STUB_CLI_PATH,
-  tempDataRoot,
-  validIntent,
-} from "../../utils/jobFixtures";
+import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
 
 import type * as HandoffModule from "@jobs/handoff";
 import type { JobManager } from "@jobs/jobManager";

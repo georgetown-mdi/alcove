@@ -10,12 +10,13 @@ import { HeldCredentialServerChangedError, JobManager } from "@jobs/jobManager";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobApiConfigError } from "@jobs/gate";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
   VALID_SHARED_SECRET,
   inviteInputDir,
-  trackScratchDirs,
   validSftpIntent,
 } from "../../utils/jobFixtures";
 

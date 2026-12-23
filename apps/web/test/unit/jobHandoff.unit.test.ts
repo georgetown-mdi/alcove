@@ -33,16 +33,16 @@ import { JobManager } from "@jobs/jobManager";
 import { shellJoinCommand } from "@alcove/printed-run-commands/commandLineQuoting";
 import { unmountableBindPaths } from "@alcove/printed-run-commands/dockerRunCommand";
 
+import { tempDataRoot, trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as CreateRoute } from "../../server/console/routes/index";
 import { route as HandoffRoute } from "../../server/console/routes/$jobId/handoff";
 
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
-  tempDataRoot,
   testSftpServerEntry,
   testSplitSftpServerEntry,
-  trackScratchDirs,
   validInputFileIntent,
   validIntent,
   validSftpIntent,

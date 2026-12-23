@@ -17,10 +17,11 @@ import {
   reconcileProbeExit,
 } from "@jobs/sftpProbe";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
-  trackScratchDirs,
 } from "../../utils/jobFixtures";
 
 import type { SftpProbeResult } from "@jobs/sftpProbe";

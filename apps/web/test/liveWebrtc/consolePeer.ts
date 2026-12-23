@@ -8,6 +8,8 @@ import {
 import path from "node:path";
 import { tmpdir } from "node:os";
 
+import { cliEntry, pairsFromResultText } from "@alcove/testkit/cliParty";
+
 import {
   CONSOLE_BUILD_COMMAND,
   getFreePort,
@@ -17,7 +19,6 @@ import {
   stopProdServer,
   waitForRoot,
 } from "../integration/prodServer.ts";
-import { cliEntry, pairsFromResultText } from "../interop/cliParty.ts";
 
 import {
   CLI_PARTY_CSV,

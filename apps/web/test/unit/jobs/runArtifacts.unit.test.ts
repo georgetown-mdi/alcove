@@ -19,11 +19,12 @@ import { latestRunStampIn } from "@jobs/runArtifacts";
 import { outputFolderArgument } from "@jobs/cliDriver";
 import { readJobFolderContents } from "@jobs/jobFolder";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   TEST_RUN_CREATED_AT,
   TEST_RUN_STAMP,
-  trackScratchDirs,
   validIntent,
   validZeroSetupIntent,
 } from "../../utils/jobFixtures";

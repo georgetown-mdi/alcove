@@ -87,11 +87,12 @@ import { resolveWorkdirFile } from "@jobs/workdir";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 import { runArtifactPaths } from "@jobs/runArtifacts";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   fingerprintJsonLine,
   testSftpServerEntry,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
   validSftpIntent,

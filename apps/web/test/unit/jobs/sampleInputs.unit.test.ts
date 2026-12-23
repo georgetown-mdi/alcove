@@ -10,7 +10,7 @@ import {
   SAMPLE_INVITER_FILE_NAME,
   SAMPLE_PARTNER_FILE_NAME,
 } from "@alcove/sample-data/sampleData";
-import { trackScratchDirs } from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 const { scratchDir: tempDir, cleanup: removeScratchDirs } = trackScratchDirs();
 

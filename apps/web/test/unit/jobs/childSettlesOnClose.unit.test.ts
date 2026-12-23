@@ -7,11 +7,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { JobManager } from "@jobs/jobManager";
 import { runCapturedCliChild } from "@jobs/capturedCliChild";
 
-import {
-  STUB_CLI_PATH,
-  trackScratchDirs,
-  validIntent,
-} from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
 
 import type * as ChildProcessModule from "node:child_process";
 import type { ChildProcess } from "node:child_process";

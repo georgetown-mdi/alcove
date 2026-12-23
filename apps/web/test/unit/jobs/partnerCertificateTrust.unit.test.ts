@@ -11,12 +11,13 @@ import { snakeizeKeys } from "@alcove/core";
 import { JobManager } from "@jobs/jobManager";
 import { configSetArgv } from "@jobs/settingsChild";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as TrustRoute } from "../../../server/console/routes/$jobId/trust-partner-certificate";
 
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";

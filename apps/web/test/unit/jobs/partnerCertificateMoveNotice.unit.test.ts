@@ -11,6 +11,8 @@ import { JobManager } from "@jobs/jobManager";
 import { isRelayedInformationSource } from "@alcove/console-job-api/relayedNoticeSources";
 import { partnerCertificateMoveNotice } from "@jobs/partnerPinNotice";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   STUB_CONFIG_FILE_TOKEN,
@@ -18,7 +20,6 @@ import {
   TEST_SIGNALING_SERVER,
   VALID_SHARED_SECRET,
   inviteInputDir,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
   validWebrtcIntent,

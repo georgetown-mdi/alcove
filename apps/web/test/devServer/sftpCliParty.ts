@@ -3,7 +3,6 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 
-import { CLI_IDENTITY, CLI_PARTY_CSV } from "../liveWebrtc/legTypes.ts";
 import {
   cliEntry,
   cliIsBuilt,
@@ -14,7 +13,9 @@ import {
   resultFileIn,
   sharedSecretIn,
   startCli,
-} from "../interop/cliParty.ts";
+} from "@alcove/testkit/cliParty";
+
+import { CLI_IDENTITY, CLI_PARTY_CSV } from "../liveWebrtc/legTypes.ts";
 import { trackChild } from "../utils/childProcess.ts";
 
 import type { NativeSshdHandle } from "@alcove/testkit/nativeSshd";

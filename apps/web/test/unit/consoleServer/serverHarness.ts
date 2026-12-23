@@ -3,14 +3,14 @@ import net from "node:net";
 
 import { vi } from "vitest";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   createConsoleHandler,
   createConsoleServer,
   listenConsoleServer,
 } from "../../../server/console/app";
 import { jobRoutes } from "../../../server/console/routeTable";
-
-import { trackScratchDirs } from "../../utils/jobFixtures";
 
 import type { JobManager } from "@jobs/jobManager";
 import type { JobRouteDefinition } from "../../../server/console/jobRoute";

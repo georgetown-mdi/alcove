@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { spawnExchangeJob } from "@jobs/cliDriver";
 
-import { cliEntry } from "./cliParty";
+import { cliEntry } from "@alcove/testkit/cliParty";
 
 import type { JobTerminalState } from "@jobs/cliDriver";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";

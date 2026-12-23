@@ -24,6 +24,8 @@ import {
 } from "@jobs/signingIdentity";
 import { credentialReferencePath } from "@jobs/consoleOwnedFiles";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as FingerprintRoute } from "../../../server/console/routes/signing/fingerprint";
 import { route as JobsRoute } from "../../../server/console/routes/index";
 
@@ -31,7 +33,6 @@ import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
   fingerprintJsonLine,
-  trackScratchDirs,
   validIntent,
   validSftpIntent,
 } from "../../utils/jobFixtures";

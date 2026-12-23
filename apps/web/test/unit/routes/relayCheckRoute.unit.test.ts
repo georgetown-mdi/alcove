@@ -8,12 +8,13 @@ import { snakeizeKeys } from "@alcove/core";
 
 import { JobManager } from "@jobs/jobManager";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import { route as RelayCheckRoute } from "../../../server/console/routes/relay-check";
 
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  tempDataRoot,
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 

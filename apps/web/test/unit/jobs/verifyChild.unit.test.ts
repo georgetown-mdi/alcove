@@ -9,7 +9,9 @@ import {
   verifyReceiptArgv,
 } from "@jobs/verifyChild";
 
-import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { STUB_CLI_PATH } from "../../utils/jobFixtures";
 
 // The console verifies an exchange record through an `alcove receipt verify`
 // child: a fixed template whose client-derived values are each one

@@ -12,9 +12,11 @@ import {
 
 import { JobManager } from "@jobs/jobManager";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as ConfigRoute } from "../../../server/console/routes/config";
 
-import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
+import { STUB_CLI_PATH } from "../../utils/jobFixtures";
 
 // The mount load's route: the shared gate, the absent-file answer, the refusal
 // status, and that nothing it answers with holds a credential.

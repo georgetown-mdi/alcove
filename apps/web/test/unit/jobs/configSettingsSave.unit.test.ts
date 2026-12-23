@@ -20,6 +20,8 @@ import {
 import { configSetArgv, runConfigSetChild } from "@jobs/settingsChild";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
@@ -27,7 +29,6 @@ import {
   inviteInputDir,
   inviteStubEnv,
   testHeldInvitations,
-  trackScratchDirs,
   validFiledropAcceptanceIntent,
   validIntent,
   validLinkageTerms,

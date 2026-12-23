@@ -19,12 +19,13 @@ import {
   termsUpdateOf,
 } from "@jobs/termsUpdateChild";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   STUB_TERMS_UPDATE_FILE,
   VALID_SHARED_SECRET,
   termsUpdateJsonLine,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
   validWebrtcInvitationRequest,

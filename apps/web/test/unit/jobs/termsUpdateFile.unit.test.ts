@@ -12,7 +12,7 @@ import {
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { readTermsUpdateFile } from "@jobs/termsUpdateFile";
 
-import { trackScratchDirs } from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 

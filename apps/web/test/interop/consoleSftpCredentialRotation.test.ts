@@ -9,13 +9,13 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { JobManager } from "@jobs/jobManager";
 
+import { cliEntry } from "@alcove/testkit/cliParty";
+
 import {
   TEST_HOST_KEY_FINGERPRINT,
   validSftpIntent,
   validZeroSetupSftpIntent,
 } from "../utils/jobFixtures";
-
-import { cliEntry } from "./cliParty";
 
 import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";

@@ -6,9 +6,9 @@ import { getLogger } from "@alcove/core";
 
 import { resolveConsoleImage, warnConsoleImage } from "@jobs/consoleImage";
 
-import { route as ImageRoute } from "../../../server/console/routes/image";
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
 
-import { tempDataRoot } from "../../utils/jobFixtures";
+import { route as ImageRoute } from "../../../server/console/routes/image";
 
 type Handler = (ctx: {
   request: Request;

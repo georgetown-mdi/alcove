@@ -34,7 +34,9 @@ import { OWN_COLUMNS_DEFAULT } from "@psi/ownColumnsModel";
 
 import { RECEIPTS_DEFAULT, receiptsIntentFields } from "@psi/receiptsModel";
 
-import { tempDataRoot, validSftpIntent } from "../../utils/jobFixtures";
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
+import { validSftpIntent } from "../../utils/jobFixtures";
 
 import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
 

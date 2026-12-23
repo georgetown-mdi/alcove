@@ -8,13 +8,14 @@ import { partnerOriginText, snakeizeKeys } from "@alcove/core";
 
 import { ConsoleShuttingDownError, JobManager } from "@jobs/jobManager";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import { route as TermsUpdateRoute } from "../../../server/console/routes/config/terms-update";
 
 import {
   STUB_CLI_PATH,
   STUB_TERMS_UPDATE_FILE,
   VALID_SHARED_SECRET,
-  tempDataRoot,
   termsUpdateJsonLine,
   validLinkageTerms,
 } from "../../utils/jobFixtures";

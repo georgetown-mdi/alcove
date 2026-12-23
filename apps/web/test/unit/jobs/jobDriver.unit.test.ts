@@ -18,11 +18,12 @@ import {
   validateAndSanitizeEvent,
 } from "@jobs/cliDriver";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   awaitJobTerminalState,
   captureZeroSetupArgv,
-  trackScratchDirs,
 } from "../../utils/jobFixtures";
 
 describe("classifyExit maps CLI exit codes to terminal states", () => {

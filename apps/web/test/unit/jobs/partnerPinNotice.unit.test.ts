@@ -15,11 +15,12 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { composeConfigDocument } from "@jobs/intentConfig";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   STUB_CONFIG_FILE_TOKEN,
   awaitTerminalEmitted,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";

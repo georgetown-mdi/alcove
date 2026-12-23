@@ -10,13 +10,11 @@ import {
 import { JobManager } from "@jobs/jobManager";
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as EventsRoute } from "../../server/console/routes/$jobId/events";
 
-import {
-  STUB_CLI_PATH,
-  trackScratchDirs,
-  validIntent,
-} from "../utils/jobFixtures";
+import { STUB_CLI_PATH, validIntent } from "../utils/jobFixtures";
 
 // A manager-composed warning skips the relay's re-sanitization: the rendezvous
 // preflight names partner-chosen directory entries raw, so `JSON.stringify`

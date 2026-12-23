@@ -31,10 +31,11 @@ import {
   runRelayCheck,
 } from "@jobs/relayCheck";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";

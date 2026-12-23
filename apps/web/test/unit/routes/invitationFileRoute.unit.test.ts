@@ -49,15 +49,17 @@ import { consoleAcceptReview } from "@exchange/consoleAcceptReview";
 import { deepLinkFor } from "@psi/invitation";
 import { workingFolderExchangeFilePaths } from "@jobs/workingFolderExchangeFiles";
 
+import {
+  REVIEWED_INVITATION,
+  REVIEWED_TERMS,
+} from "@alcove/testkit/reviewedInvitation";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as InvitationFileRoute } from "../../../server/console/routes/invitation/file";
 import { route as InvitationHeldRoute } from "../../../server/console/routes/invitation/held";
 import { route as InvitationPasteRoute } from "../../../server/console/routes/invitation/paste";
 
-import {
-  REVIEWED_INVITATION,
-  REVIEWED_TERMS,
-} from "../../utils/reviewedInvitationFixture";
-import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
+import { STUB_CLI_PATH } from "../../utils/jobFixtures";
 
 import type * as CapturedCliChild from "@jobs/capturedCliChild";
 import type {

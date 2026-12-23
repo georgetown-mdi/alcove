@@ -28,7 +28,7 @@ import {
 } from "@jobs/workInputs";
 import { PREVIEW_SAMPLE_SIZE } from "@alcove/console-job-api/workInputResponses";
 import { sampleInputValues } from "@psi/columnSamples";
-import { trackScratchDirs } from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import type { Standardization } from "@alcove/core";
 

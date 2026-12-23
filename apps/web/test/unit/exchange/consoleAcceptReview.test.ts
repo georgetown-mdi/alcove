@@ -18,7 +18,7 @@ import {
 import {
   REVIEWED_INVITATION,
   REVIEWED_TERMS,
-} from "../../utils/reviewedInvitationFixture";
+} from "@alcove/testkit/reviewedInvitation";
 
 import type {
   HeldInvitationLookup,

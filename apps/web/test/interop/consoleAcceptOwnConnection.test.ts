@@ -17,13 +17,6 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 
 import {
-  TEST_HOST_KEY_FINGERPRINT,
-  awaitJobSucceeded,
-  validFiledropAcceptanceIntent,
-  validSftpAcceptanceIntent,
-} from "../utils/jobFixtures";
-
-import {
   cliEntry,
   expectCliSucceeded,
   fillInConnection,
@@ -32,7 +25,14 @@ import {
   pairsFromResultCsv,
   resultFileIn,
   startCli,
-} from "./cliParty";
+} from "@alcove/testkit/cliParty";
+
+import {
+  TEST_HOST_KEY_FINGERPRINT,
+  awaitJobSucceeded,
+  validFiledropAcceptanceIntent,
+  validSftpAcceptanceIntent,
+} from "../utils/jobFixtures";
 
 /**
  * A console acceptance runs the online form of the real `alcove accept` on

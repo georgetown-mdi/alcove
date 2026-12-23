@@ -10,12 +10,13 @@ import { ConsoleShuttingDownError, JobManager } from "@jobs/jobManager";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
 import { termsPreviewDigest } from "@jobs/pastedTermsApply";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import { route as ApplyTermsRoute } from "../../../server/console/routes/config/apply-terms";
 
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  tempDataRoot,
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 

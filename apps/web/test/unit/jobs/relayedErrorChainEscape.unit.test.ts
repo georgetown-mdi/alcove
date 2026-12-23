@@ -10,12 +10,13 @@ import {
 import { JobManager } from "@jobs/jobManager";
 import { sanitizedFailureMessage } from "@exchange/useInviterExchange";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as EventsRoute } from "../../../server/console/routes/$jobId/events";
 
 import {
   STUB_CLI_PATH,
   awaitTerminalEmitted,
-  trackScratchDirs,
   validIntent,
 } from "../../utils/jobFixtures";
 

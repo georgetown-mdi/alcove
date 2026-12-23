@@ -26,11 +26,12 @@ import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import { route as CreateRoute } from "../../../server/console/routes/index";
 import { route as InvitationRoute } from "../../../server/console/routes/invitation";
 
 import {
-  tempDataRoot,
   validIntent,
   validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";

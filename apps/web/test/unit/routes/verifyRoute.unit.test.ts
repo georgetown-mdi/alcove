@@ -7,12 +7,13 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { JobManager } from "@jobs/jobManager";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as VerifyRoute } from "../../../server/console/routes/verify";
 
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
-  trackScratchDirs,
 } from "../../utils/jobFixtures";
 
 // POST /api/jobs/verify runs `alcove receipt verify` over files the operator

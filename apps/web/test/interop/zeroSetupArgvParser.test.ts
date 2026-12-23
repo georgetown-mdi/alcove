@@ -33,6 +33,8 @@ import {
   zeroSetupSftpArgv,
 } from "@jobs/intentArgv";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   CHILD_EXIT_TIMEOUT_MS,
   RENDEZVOUS_URL,
@@ -40,7 +42,6 @@ import {
   captureExchangeArgv,
   captureZeroSetupArgv,
   testSplitSftpServerEntry,
-  trackScratchDirs,
 } from "../utils/jobFixtures";
 
 // The console's authoring cards and the CLI's own parser, met where they touch:

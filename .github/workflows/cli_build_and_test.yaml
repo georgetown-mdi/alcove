@@ -138,7 +138,7 @@ jobs:
           # as well as on the web app's own
           # (.github/workflows/web_build_and_test.yaml). It stands up no server
           # and no browser, and it spawns the CLI from apps/cli/dist
-          # (apps/web/test/interop/cliParty.ts), so this leg builds it.
+          # (packages/testkit/src/cliParty.ts), so this leg builds it.
           - suite: cross-runtime interop
             command: npm run test:interop -w apps/web
             build-cli: "true"

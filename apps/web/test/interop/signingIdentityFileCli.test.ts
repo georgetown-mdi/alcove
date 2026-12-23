@@ -18,11 +18,11 @@ import {
   loadSigningIdentityFile,
 } from "@psi/signingIdentityStore";
 
+import { expectCliSucceeded, startCli } from "@alcove/testkit/cliParty";
+
 import { createFakeIndexedDb } from "../utils/fakeIndexedDb";
 
-import { expectCliSucceeded, startCli } from "./cliParty";
-
-import type { CliRun } from "./cliParty";
+import type { CliRun } from "@alcove/testkit/cliParty";
 
 /**
  * A signing identity moved between the browser's store and the real `alcove`:

@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { JobManager } from "@jobs/jobManager";
 import { parseHandoff } from "@psi/managed/recurringHandoff";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import { route as HandoffRoute } from "../../../server/console/routes/$jobId/handoff";
 
-import { STUB_CLI_PATH, tempDataRoot } from "../../utils/jobFixtures";
+import { STUB_CLI_PATH } from "../../utils/jobFixtures";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 

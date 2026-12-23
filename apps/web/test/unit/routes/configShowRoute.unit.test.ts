@@ -8,9 +8,9 @@ import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { JobManager } from "@jobs/jobManager";
 import { configShowArgv } from "@jobs/configShowChild";
 
-import { route as ConfigShowRoute } from "../../../server/console/routes/config/show";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import { trackScratchDirs } from "../../utils/jobFixtures";
+import { route as ConfigShowRoute } from "../../../server/console/routes/config/show";
 
 import type { ConfigShowOutput } from "@alcove/cli-contract";
 

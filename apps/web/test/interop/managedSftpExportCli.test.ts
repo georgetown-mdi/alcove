@@ -19,7 +19,7 @@ import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { spawnExchangeJob } from "@jobs/cliDriver";
 
-import { cliEntry } from "./cliParty";
+import { cliEntry } from "@alcove/testkit/cliParty";
 
 import type { JobTerminalState } from "@jobs/cliDriver";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";

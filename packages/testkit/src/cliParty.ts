@@ -6,14 +6,14 @@ import { spawn } from "node:child_process";
 import { parseSensitiveJson } from "@alcove/core";
 
 /**
- * The built `alcove` entry this suite drives. The CLI is a separate workspace
- * apps/web may not import, so the interop party on that side of the wire is the
- * real command-line program, spawned exactly as the console's job driver spawns
- * it (apps/web/src/jobs/cliDriver.ts).
+ * The built `alcove` entry an app's suites drive. The CLI is a separate
+ * workspace no other app may import, so its party is the real command-line
+ * program, spawned exactly as the console's job driver spawns it
+ * (apps/console/src/jobs/cliDriver.ts).
  */
 export const cliEntry = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../apps/cli/dist/index.js",
+  "../../../apps/cli/dist/index.js",
 );
 
 /** Whether the CLI has been built; `npm run build -w apps/cli` produces it. */

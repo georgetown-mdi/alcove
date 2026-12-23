@@ -43,11 +43,12 @@ import { authoringStateFromDocument } from "@console/loadedConfig";
 import { fetchMountedConfiguration } from "@psi/jobClient/mountedConfigClient";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   VALID_SHARED_SECRET,
   acceptedConfigDocument,
   testSftpServerEntry,
-  trackScratchDirs,
   validSftpIntent,
   validWebrtcIntent,
 } from "../../utils/jobFixtures";

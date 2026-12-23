@@ -8,7 +8,7 @@ import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core";
 
 import { runInvitationReview } from "@jobs/invitationReview";
 
-import { trackScratchDirs } from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 // The review child's stdout is cut off at 16 times the longest raw invitation,
 // in UTF-16 code units; the stub below prints a valid review line of an exact

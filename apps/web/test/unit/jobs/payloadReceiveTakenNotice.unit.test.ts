@@ -24,13 +24,14 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as EventsRoute } from "../../../server/console/routes/$jobId/events";
 
 import {
   STUB_CLI_PATH,
   STUB_CONFIG_FILE_TOKEN,
   awaitTerminalEmitted,
-  trackScratchDirs,
   validIntent,
   validZeroSetupIntent,
 } from "../../utils/jobFixtures";

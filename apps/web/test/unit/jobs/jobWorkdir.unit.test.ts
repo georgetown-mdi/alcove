@@ -15,7 +15,7 @@ import {
   writeJobFile,
 } from "@jobs/workdir";
 
-import { tempDataRoot } from "../../utils/jobFixtures";
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
 
 const created: Array<string> = [];
 afterEach(() => {

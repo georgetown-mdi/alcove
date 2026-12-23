@@ -26,7 +26,7 @@ import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvous
 import {
   invitationReviewAnswer,
   isInvitationReviewUrl,
-} from "../utils/reviewedInvitationFixture";
+} from "@alcove/testkit/reviewedInvitation";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";

@@ -25,6 +25,8 @@ import { JobManager, SigningFingerprintBusyError } from "@jobs/jobManager";
 import { MAX_SIGNING_FINGERPRINT_BODY_BYTES } from "@jobs/routeSupport";
 import { SIGNING_CERTIFICATE_FILE_NAME } from "@jobs/signingIdentity";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as FingerprintRoute } from "../../../server/console/routes/signing/fingerprint";
 import { route as JobRoute } from "../../../server/console/routes/$jobId/index";
 import { route as ReceiptRoute } from "../../../server/console/routes/$jobId/receipt";
@@ -34,7 +36,6 @@ import {
   fingerprintJsonLine,
   multiChunkText,
   readBodyChunks,
-  trackScratchDirs,
   validIntent,
   validZeroSetupIntent,
 } from "../../utils/jobFixtures";

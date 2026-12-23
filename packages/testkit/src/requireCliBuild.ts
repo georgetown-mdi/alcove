@@ -1,6 +1,6 @@
-import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
+import { requireFreshCliBundle } from "../../../scripts/lib/distFreshness.mjs";
 
-import { cliEntry, cliIsBuilt } from "./cliParty";
+import { cliEntry, cliIsBuilt } from "./cliParty.ts";
 
 export const CLI_BUILD_COMMAND = "npm run build -w apps/cli";
 

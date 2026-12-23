@@ -28,10 +28,9 @@ import {
 import { JobApiConfigError } from "@jobs/gate";
 import { validateAuthoredSftpServer } from "@jobs/sftpServer";
 
-import {
-  TEST_HOST_KEY_FINGERPRINT,
-  trackScratchDirs,
-} from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { TEST_HOST_KEY_FINGERPRINT } from "../../utils/jobFixtures";
 
 const webRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

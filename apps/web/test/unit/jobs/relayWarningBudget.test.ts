@@ -20,11 +20,9 @@ import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { renderSseFrame } from "@jobs/sse";
 import { spawnExchangeJob } from "@jobs/cliDriver";
 
-import {
-  STUB_CLI_PATH,
-  awaitJobTerminalState,
-  trackScratchDirs,
-} from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { STUB_CLI_PATH, awaitJobTerminalState } from "../../utils/jobFixtures";
 
 import type { PresentedHostKey } from "@alcove/core";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";

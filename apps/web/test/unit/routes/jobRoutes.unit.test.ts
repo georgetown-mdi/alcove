@@ -25,6 +25,8 @@ import { formatFirstIssue, formatIssues } from "@jobs/schemaIssueMessage";
 import { JobManager } from "@jobs/jobManager";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 
+import { tempDataRoot, trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as CancelRoute } from "../../../server/console/routes/$jobId/cancel";
 import { route as CreateRoute } from "../../../server/console/routes/index";
 import { route as EventsRoute } from "../../../server/console/routes/$jobId/events";
@@ -50,8 +52,6 @@ import {
   composedServer,
   multiChunkText,
   readBodyChunks,
-  tempDataRoot,
-  trackScratchDirs,
   validInputFileIntent,
   validIntent,
   validSftpIntent,

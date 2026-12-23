@@ -14,12 +14,13 @@ import {
 import { JobManager } from "@jobs/jobManager";
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as EventsRoute } from "../../../server/console/routes/$jobId/events";
 
 import {
   STUB_CLI_PATH,
   awaitTerminalEmitted,
-  trackScratchDirs,
   validIntent,
 } from "../../utils/jobFixtures";
 

@@ -19,7 +19,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 import { spawnExchangeJob, spawnZeroSetupJob } from "@jobs/cliDriver";
 import { HeldInvitations } from "@jobs/heldInvitations";
 
-import { REVIEWED_INVITATION } from "./reviewedInvitationFixture";
+import { REVIEWED_INVITATION } from "@alcove/testkit/reviewedInvitation";
 
 import type { CliRunControls, JobTerminalState } from "@jobs/cliDriver";
 import type { ExchangeSpec, LinkageTerms, RelayLocator } from "@alcove/core";
@@ -85,13 +85,13 @@ export function termsUpdateJsonLine(
   })}\n`;
 }
 
-/** A base64url shared secret matching the CLI key-file shape (43 chars). */
 /** A run's `createdAt` for a test that stages its artifacts, and the stamp the
  * CLI names that run's files with. */
 export const TEST_RUN_CREATED_AT = "2026-07-08T14:32:00.000Z";
 export const TEST_RUN_STAMP = "2026-07-08T14-32-00-000Z";
 
-export const VALID_SHARED_SECRET = "A".repeat(42) + "A";
+/** A base64url shared secret matching the CLI key-file shape (43 chars). */
+export const VALID_SHARED_SECRET = "A".repeat(43);
 
 /** A complete, schema-valid linkage-terms document for job intents. */
 export function validLinkageTerms(): LinkageTerms {
@@ -424,14 +424,6 @@ export function validZeroSetupSftpIntent(
   };
 }
 
-/** A throwaway data-root directory path unique per call (not created here). */
-export function tempDataRoot(label: string): string {
-  return path.join(
-    process.env.TMPDIR ?? "/tmp",
-    `alcove-jobs-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-  );
-}
-
 /**
  * Text well past one file-stream read (64 KiB), made of distinct numbered lines
  * so a dropped, repeated, or reordered chunk changes it.
@@ -510,39 +502,6 @@ export const RENDEZVOUS_URL = "file:///srv/jobs/abc/rendezvous";
  * generous next to the stub's near-instant exit, and (for the interop suite)
  * the real built CLI's cold start. */
 export const CHILD_EXIT_TIMEOUT_MS = 60_000;
-
-/**
- * Tracks scratch directories created for one test file so each can be removed
- * once its test finishes. Returns the `scratchDir` helper to call per test and
- * the `cleanup` function to register on `afterEach`, kept separate from that
- * registration: a shared util that registers a vitest hook at import time is a
- * hidden side effect.
- */
-export function trackScratchDirs(): {
-  scratchDir: (label: string) => string;
-  cleanup: () => void;
-} {
-  const dirs: Array<string> = [];
-  return {
-    scratchDir(label: string): string {
-      const dir = tempDataRoot(label);
-      fs.mkdirSync(dir, { recursive: true });
-      dirs.push(dir);
-      return dir;
-    },
-    cleanup(): void {
-      for (const dir of dirs.splice(0)) {
-        // A test may leave its directory read-only, which would block removal.
-        try {
-          fs.chmodSync(dir, 0o700);
-        } catch {
-          // Best effort: the directory may be gone, and the removal below is forced.
-        }
-        fs.rmSync(dir, { recursive: true, force: true });
-      }
-    },
-  };
-}
 
 /**
  * Await the terminal state of a job spawned through a `cliDriver` entry point.

@@ -40,12 +40,6 @@ import { connectionTuningOptions } from "@console/connectionTuningModel";
 import { openMountedConfiguration } from "@jobs/configLoad";
 import { relayedTermsChangeOf } from "@psi/jobClient/serverJobExchangeDriver";
 
-import { route as ApplyPastedTermsRoute } from "../../server/console/routes/config/apply-terms";
-import { route as ApplyTermsRoute } from "../../server/console/routes/$jobId/apply-terms";
-import { route as PreviewPastedTermsRoute } from "../../server/console/routes/config/preview-terms";
-
-import { awaitJobSucceeded } from "../utils/jobFixtures";
-
 import {
   cliEntry,
   expectCliSucceeded,
@@ -54,9 +48,15 @@ import {
   pairsFromResultCsv,
   resultFileIn,
   startCli,
-} from "./cliParty";
+} from "@alcove/testkit/cliParty";
 
-import type { CliRun } from "./cliParty";
+import { route as ApplyPastedTermsRoute } from "../../server/console/routes/config/apply-terms";
+import { route as ApplyTermsRoute } from "../../server/console/routes/$jobId/apply-terms";
+import { route as PreviewPastedTermsRoute } from "../../server/console/routes/config/preview-terms";
+
+import { awaitJobSucceeded } from "../utils/jobFixtures";
+
+import type { CliRun } from "@alcove/testkit/cliParty";
 import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 import type { JobTermsApplyRequest } from "@alcove/console-job-api/termsUpdate";

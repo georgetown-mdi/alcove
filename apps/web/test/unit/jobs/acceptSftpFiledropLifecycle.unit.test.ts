@@ -13,6 +13,8 @@ import {
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { encodeInvitation } from "@alcove/core";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   TEST_ACCEPTED_INVITATION,
@@ -24,7 +26,6 @@ import {
   holdTestInvitation,
   inviteInputDir,
   testHeldInvitations,
-  trackScratchDirs,
   validFiledropAcceptanceIntent,
   validLinkageTerms,
   validSftpAcceptanceIntent,

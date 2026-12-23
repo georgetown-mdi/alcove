@@ -27,8 +27,6 @@ import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
 import { dockerRunArgv } from "@alcove/printed-run-commands/dockerRunCommand";
 
-import { awaitJobSucceeded } from "../utils/jobFixtures";
-
 import {
   cliEntry,
   expectCliSucceeded,
@@ -37,7 +35,9 @@ import {
   pairsFromResultCsv,
   sharedSecretIn,
   startCli,
-} from "./cliParty";
+} from "@alcove/testkit/cliParty";
+
+import { awaitJobSucceeded } from "../utils/jobFixtures";
 
 import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { ScheduledRunSource } from "@alcove/printed-run-commands/dockerRunCommand";

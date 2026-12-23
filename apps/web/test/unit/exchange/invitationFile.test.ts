@@ -33,7 +33,7 @@ import { MAX_INVITATION_FILE_BYTES } from "@alcove/console-job-api/invitationFil
 import { deepLinkFor } from "@psi/invitation";
 import { triggerBlobDownload } from "@components/blobDownload";
 
-import { REVIEWED_TERMS } from "../../utils/reviewedInvitationFixture";
+import { REVIEWED_TERMS } from "@alcove/testkit/reviewedInvitation";
 
 import type { InvitationReview } from "@exchange/invitationFile";
 

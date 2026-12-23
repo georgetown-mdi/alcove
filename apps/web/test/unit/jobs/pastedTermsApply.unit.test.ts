@@ -33,11 +33,12 @@ import {
 } from "@jobs/pastedTermsApply";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
   termsUpdateJsonLine,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";

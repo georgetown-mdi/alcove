@@ -15,10 +15,11 @@ import { JobManager } from "@jobs/jobManager";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";

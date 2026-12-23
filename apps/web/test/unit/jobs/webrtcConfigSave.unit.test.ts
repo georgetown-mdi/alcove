@@ -11,7 +11,9 @@ import { handBackSettings } from "@jobs/jobManager";
 import { jobConfigurationHandBackSchema } from "@alcove/console-job-api/intentSchemas";
 import { mountedConfigurationDocument } from "@jobs/configLoad";
 
-import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { STUB_CLI_PATH } from "../../utils/jobFixtures";
 
 import type { ExchangeSpec } from "@alcove/core";
 import type { JobConfigurationHandBack } from "@alcove/console-job-api/intentSchemas";

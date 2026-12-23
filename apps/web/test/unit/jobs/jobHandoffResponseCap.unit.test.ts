@@ -16,9 +16,10 @@ import { buildJobHandoff } from "@jobs/handoff";
 import { fetchRecurringHandoff } from "@psi/managed/recurringHandoff";
 import { jobJsonResponse } from "@jobs/gate";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
-  tempDataRoot,
   testSftpServerEntry,
   validIntent,
   validSftpIntent,

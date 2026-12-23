@@ -19,10 +19,11 @@ import {
 } from "@jobs/jobManager";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  trackScratchDirs,
   validIntent,
 } from "../../utils/jobFixtures";
 

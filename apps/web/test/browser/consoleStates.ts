@@ -22,7 +22,7 @@ import { RecoveredExchangePanel } from "@exchange/RecoveredExchangePanel";
 import {
   invitationReviewAnswer,
   isInvitationReviewUrl,
-} from "../utils/reviewedInvitationFixture";
+} from "@alcove/testkit/reviewedInvitation";
 
 import { acceptToken } from "./routeStates";
 import { mintedInvitationResponse } from "./consoleMint";

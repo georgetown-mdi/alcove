@@ -11,10 +11,12 @@ import {
 } from "@alcove/console-job-api/mountBrowsePurpose";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as FolderEntriesRoute } from "../../../server/console/routes/mounts/folder/entries";
 import { route as SecretsEntriesRoute } from "../../../server/console/routes/mounts/secrets/entries";
 
-import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
+import { STUB_CLI_PATH } from "../../utils/jobFixtures";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 

@@ -6,13 +6,11 @@ import { JobManager } from "@jobs/jobManager";
 import { SSE_KEEPALIVE_FRAME } from "@jobs/sse";
 import { createFetchJobApiClient } from "@psi/jobClient/serverJobExchangeDriver";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import { route as EventsRoute } from "../../../server/console/routes/$jobId/events";
 
-import {
-  STUB_CLI_PATH,
-  trackScratchDirs,
-  validIntent,
-} from "../../utils/jobFixtures";
+import { STUB_CLI_PATH, validIntent } from "../../utils/jobFixtures";
 
 import type { AddressInfo } from "node:net";
 import type { BufferedEvent } from "@jobs/jobManager";

@@ -17,7 +17,7 @@ import {
 import { acceptorKeptLaunchBlockedReason } from "@exchange/acceptorColumnsModel";
 import { consoleAcceptReview } from "@exchange/consoleAcceptReview";
 
-import { REVIEWED_TERMS } from "../../utils/reviewedInvitationFixture";
+import { REVIEWED_TERMS } from "@alcove/testkit/reviewedInvitation";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { KeptReviewLine } from "@exchange/keptConfigurationReviewModel";

@@ -8,7 +8,7 @@ import {
   resolveMountFile,
   resolveMountPath,
 } from "@jobs/mountBrowse";
-import { trackScratchDirs } from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 // The browse contract lists and resolves paths under a server-anchored mount
 // root, admitting dot-prefixed segments (SSH key material) but confining every

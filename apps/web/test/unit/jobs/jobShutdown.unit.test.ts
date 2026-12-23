@@ -14,6 +14,8 @@ import { JobManager } from "@jobs/jobManager";
 import { registerJobManagerShutdown } from "@jobs/index";
 import { runCapturedCliChild } from "@jobs/capturedCliChild";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   createCloseHooks,
   installGracefulShutdown,
@@ -22,7 +24,6 @@ import {
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  trackScratchDirs,
   validIntent,
   validLinkageTerms,
 } from "../../utils/jobFixtures";

@@ -14,7 +14,7 @@ import {
 } from "@jobs/workingFolderExchangeFiles";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
-import { tempDataRoot } from "../../utils/jobFixtures";
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
 
 const SECRET = "A".repeat(43);
 const CONFIG = "connection:\n  channel: webrtc\n";

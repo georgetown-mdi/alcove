@@ -10,6 +10,8 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { partnerCertificatePinnedNotice } from "@jobs/partnerPinNotice";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
@@ -21,7 +23,6 @@ import {
   inviteInputDir,
   inviteStubEnv,
   testHeldInvitations,
-  trackScratchDirs,
   validFiledropAcceptanceIntent,
   validIntent,
   validLinkageTerms,

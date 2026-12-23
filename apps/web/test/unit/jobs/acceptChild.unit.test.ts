@@ -10,10 +10,11 @@ import {
   runAcceptChild,
 } from "@jobs/acceptChild";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
-  trackScratchDirs,
 } from "../../utils/jobFixtures";
 
 import type { AcceptedConnection } from "@jobs/intentConfig";

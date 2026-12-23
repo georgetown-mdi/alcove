@@ -58,6 +58,8 @@ import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { failureFor } from "@exchange/useInviterExchange";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 
+import { tempDataRoot, trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   TEST_HOST_KEY_FINGERPRINT,
@@ -67,8 +69,6 @@ import {
   awaitTerminalEmitted,
   composedConnection,
   composedServer,
-  tempDataRoot,
-  trackScratchDirs,
   validInputFileIntent,
   validIntent,
   validLinkageTerms,

@@ -6,6 +6,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import { route as InvitationRoute } from "../../../server/console/routes/invitation";
 
 import {
@@ -13,7 +15,6 @@ import {
   TEST_SIGNALING_ADDRESS,
   inviteInputDir,
   inviteStubEnv,
-  tempDataRoot,
   validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
 

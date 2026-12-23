@@ -8,10 +8,11 @@ import { afterEach, expect, test } from "vitest";
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JobManager } from "@jobs/jobManager";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   awaitTerminalEmitted,
-  trackScratchDirs,
   validIntent,
 } from "../../utils/jobFixtures";
 

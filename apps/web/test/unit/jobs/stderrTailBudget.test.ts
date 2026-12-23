@@ -16,10 +16,11 @@ import { JobManager } from "@jobs/jobManager";
 import { failureFor } from "@exchange/useInviterExchange";
 import { renderSseFrame } from "@jobs/sse";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   awaitTerminalEmitted,
-  trackScratchDirs,
   validIntent,
 } from "../../utils/jobFixtures";
 

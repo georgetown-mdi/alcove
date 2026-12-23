@@ -5,7 +5,7 @@ import { reviewedInvitationTerms } from "@psi/reviewedInvitation";
 import {
   REVIEWED_INVITATION,
   REVIEWED_TERMS,
-} from "../../utils/reviewedInvitationFixture";
+} from "@alcove/testkit/reviewedInvitation";
 
 describe("reviewedInvitationTerms", () => {
   test("reads the terms, expiry and endpoint the CLI's review states", () => {

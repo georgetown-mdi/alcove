@@ -32,7 +32,7 @@ import {
   invitationFrom,
   pairsFromResultCsv,
   startCli,
-} from "./cliParty";
+} from "@alcove/testkit/cliParty";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 

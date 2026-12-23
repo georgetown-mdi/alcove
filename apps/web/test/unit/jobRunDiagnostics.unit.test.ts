@@ -30,10 +30,11 @@ import { failureFor } from "@exchange/useInviterExchange";
 import { outputFolderArgument } from "@jobs/cliDriver";
 import { resolveWorkdirFile } from "@jobs/workdir";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   captureExchangeArgv,
   captureZeroSetupArgv,
-  trackScratchDirs,
   validIntent,
 } from "../utils/jobFixtures";
 

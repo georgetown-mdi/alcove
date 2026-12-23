@@ -13,13 +13,14 @@ import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { termsPreviewDigest } from "@jobs/pastedTermsApply";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import { route as ApplyTermsRoute } from "../../../server/console/routes/config/apply-terms";
 import { route as PreviewTermsRoute } from "../../../server/console/routes/config/preview-terms";
 
 import {
   STUB_CLI_PATH,
   VALID_SHARED_SECRET,
-  tempDataRoot,
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 

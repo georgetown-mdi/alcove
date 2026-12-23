@@ -6,10 +6,9 @@ import { afterEach, describe, expect, test } from "vitest";
 import { JobApiConfigError } from "@jobs/gate";
 import { validateAuthoredSftpServer } from "@jobs/sftpServer";
 
-import {
-  TEST_HOST_KEY_FINGERPRINT,
-  trackScratchDirs,
-} from "../../utils/jobFixtures";
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
+import { TEST_HOST_KEY_FINGERPRINT } from "../../utils/jobFixtures";
 
 // validateAuthoredSftpServer is the gate between an operator's in-console
 // authoring request and the connection block the console later composes into

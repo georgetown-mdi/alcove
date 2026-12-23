@@ -20,6 +20,8 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
 
+import { tempDataRoot } from "@alcove/testkit/scratchDirs";
+
 import { route as CreateRoute } from "../../../server/console/routes/index";
 import { route as InvitationRoute } from "../../../server/console/routes/invitation";
 import { route as JobRoute } from "../../../server/console/routes/$jobId/index";
@@ -37,7 +39,6 @@ import {
   awaitChildSettled,
   inviteInputDir,
   inviteStubEnv,
-  tempDataRoot,
   testHeldInvitations,
   validWebrtcAcceptanceIntent,
   validWebrtcIntent,

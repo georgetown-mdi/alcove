@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "vitest";
 
+import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   CHILD_EXIT_TIMEOUT_MS,
   RENDEZVOUS_URL,
   captureZeroSetupArgv,
-  trackScratchDirs,
 } from "../utils/jobFixtures";
 
 // The console's argv builder, checked without a CLI process: whether a card

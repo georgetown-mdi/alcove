@@ -13,7 +13,7 @@ import {
 import {
   REVIEWED_INVITATION,
   REVIEWED_TERMS,
-} from "../../utils/reviewedInvitationFixture";
+} from "@alcove/testkit/reviewedInvitation";
 
 // The console's answer is re-validated on the way in, and anything malformed
 // is the client's `error`, never a throw or text the start page would take.

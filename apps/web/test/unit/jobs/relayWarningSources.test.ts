@@ -12,12 +12,12 @@ import {
 } from "@jobs/cliDriver";
 import { JobManager } from "@jobs/jobManager";
 
+import { tempDataRoot, trackScratchDirs } from "@alcove/testkit/scratchDirs";
+
 import {
   STUB_CLI_PATH,
   awaitJobTerminalState,
   awaitTerminalEmitted,
-  tempDataRoot,
-  trackScratchDirs,
   validIntent,
 } from "../../utils/jobFixtures";
 

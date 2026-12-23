@@ -32,6 +32,13 @@ import { buildRunOutputs } from "@psi/runOutputs";
 import { ownCertificateRefusalCopy } from "@exchange/partnerCertificateCopy";
 import { signedRunReceipt } from "@psi/signedRunReceipt";
 
+import {
+  expectCliSucceeded,
+  fillInFileDropConnection,
+  invitationFrom,
+  startCli,
+} from "@alcove/testkit/cliParty";
+
 import { createFakeIndexedDb } from "../utils/fakeIndexedDb";
 
 import {
@@ -39,15 +46,9 @@ import {
   inviteAsWebParty,
   runWebPartyExchange,
 } from "./webParty";
-import {
-  expectCliSucceeded,
-  fillInFileDropConnection,
-  invitationFrom,
-  startCli,
-} from "./cliParty";
 
 import type { WebPartyOutcome, WebPartySetup } from "./webParty";
-import type { CliRun } from "./cliParty";
+import type { CliRun } from "@alcove/testkit/cliParty";
 import type { ObjectUrls } from "@psi/runOutputs";
 
 /**
