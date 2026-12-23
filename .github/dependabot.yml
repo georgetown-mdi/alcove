@@ -195,9 +195,9 @@ updates:
       # ecosystems; the semver-*-days keys are supported for npm only.
       default-days: 7
 
-  # The BuildKit and QEMU emulator images the release and image smoke builds
-  # run. .github/builder-images/Dockerfile is their pins' home, since no
-  # Dependabot block reads the action inputs that pass them; a bump here fails
+  # The BuildKit image the release and image smoke builds run.
+  # .github/builder-images/Dockerfile is its pin's home, since no Dependabot
+  # block reads the action inputs that pass it; a bump here fails
   # scripts/dockerhub-login.test.mjs until the same pull request moves those
   # inputs by hand.
   - package-ecosystem: docker

@@ -28,7 +28,7 @@ import {
 //
 //   - the deployed sites are built from a clean install, not a restored
 //     actions/cache entry, off a pull request;
-//   - the release publish job's image builds read no shared layer cache;
+//   - the release's scan and push builds read no shared layer cache;
 //   - every remote action is pinned to a commit with its release tag beside it,
 //     and Dependabot holds back no within-major update of one;
 //   - each job taking a site from the web gate downloads it by the id its
@@ -102,19 +102,19 @@ describe("the deployed sites' builds", () => {
   });
 });
 
-describe("the release publish job's image builds", () => {
-  const publish = workflowDocument(repoRoot, RELEASE_WORKFLOW).jobs.publish;
-  const builds = stepsOf(publish).filter(
-    usesPrefix("docker/build-push-action@"),
+describe("the release's image builds", () => {
+  const jobs = Object.entries(
+    workflowDocument(repoRoot, RELEASE_WORKFLOW).jobs,
+  ).filter(([name]) => name !== "dry-run");
+  const builds = jobs.flatMap(([, job]) =>
+    stepsOf(job).filter(usesPrefix("docker/build-push-action@")),
   );
 
   it("finds the scan and push builds", () => {
     expect(builds.map((step) => step.id).sort()).toEqual([
-      "build",
-      "build_fips",
-      "build_sftp_relay",
       "default_build",
       "fips_build",
+      "push",
       "sftp_relay_build",
     ]);
   });

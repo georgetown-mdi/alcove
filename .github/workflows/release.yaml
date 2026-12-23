@@ -115,9 +115,10 @@ jobs:
 
   # The pushed tag must carry a good signature from a key in `allowed_signers`
   # as `main` holds it, never as the tag's own tree does, and must name the
-  # commit this run builds. Every job that publishes, signs or deploys needs
-  # publish, which needs this. No checkout and no repository code: the step
-  # fetches the two refs into an empty repository and runs git alone.
+  # commit this run builds. The build and publish jobs need this, and every
+  # other job that publishes, signs or deploys needs publish. No checkout and
+  # no repository code: the step fetches the two refs into an empty repository
+  # and runs git alone.
   verify-tag:
     name: Verify the tag's signature against main's signers
     if: ${{ github.event_name == 'push' }}
@@ -155,42 +156,28 @@ jobs:
           fi
           git -C "$repo" -c gpg.ssh.allowedSignersFile="$signers" verify-tag "$ALCOVE_TAG"
 
-  publish:
-    name: Publish Docker image
-    needs: [test, release-line, verify-tag]
+  # The checks and the tag names every image shares, decided once ahead of the
+  # scans and the builds. Apart from the scan job, so nothing the scanner runs
+  # beside can choose a published tag or label.
+  prepare:
+    name: Check the release and name its images
+    needs: [release-line, verify-tag]
     if: ${{ github.event_name == 'push' }}
     # Runs on Ubuntu 24.04; the dry-run job proves 26.04 before this moves.
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      # The OIDC token Sigstore signs against, for both the keyless cosign
-      # signature and the provenance attestation below.
-      id-token: write
-      # actions/attest-build-provenance's write to this repository's
-      # attestation store.
-      attestations: write
-      # The image push: the login step below authenticates to ghcr.io with
-      # this job's own token, so no long-lived registry credential is held.
-      # The Docker Hub copy runs in the dockerhub job, under a token of its own.
-      packages: write
-    env:
-      # A step's `if:` is not given the secrets context, so whether the Docker
-      # Hub token is set reaches the login step below through this.
-      DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     outputs:
-      # The manifest-list digest, carried to the launcher job so the reference it
-      # stamps and the reference cosign signs below are the same value. The
-      # launchers run the default image alone; the dockerhub job copies all
-      # three.
-      digest: ${{ steps.build.outputs.digest }}
-      fips_digest: ${{ steps.build_fips.outputs.digest }}
-      sftp_relay_digest: ${{ steps.build_sftp_relay.outputs.digest }}
+      labels: ${{ steps.meta.outputs.labels }}
+      tags: ${{ steps.meta.outputs.tags }}
+      fips_tags: ${{ steps.fips_meta.outputs.tags }}
+      sftp_relay_tags: ${{ steps.sftp_relay_meta.outputs.tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # This job builds the image from its own checkout rather than an artifact
-      # from the test job, so it must re-verify the vendored tarball here too;
-      # see .github/actions/setup for the same check ahead of the test job's build.
+      # Each job that builds an image does so from its own checkout, so each
+      # verifies the vendored tarball there; see .github/actions/setup for the
+      # same check ahead of the test job's build.
       - name: Verify vendored native tarball integrity
         run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
 
@@ -201,19 +188,19 @@ jobs:
         with:
           node-version: "26"
 
-      # The provenance half of the same pairing, for the same reason: this job
-      # bakes these bytes into the published image, so the engine build they came
-      # from is verified here and not only in the test job's setup prologue.
+      # The provenance half of the same pairing: the build job bakes these bytes
+      # into the published images, so the engine build they came from is
+      # verified here and not only in the test job's setup prologue.
       # The marker committed beside the tarball arms it: armed, a non-zero
-      # verifier exit fails the release ahead of every build and registry step
-      # below; disarmed, it warns and the sidecar baseline stands.
+      # verifier exit fails the release ahead of every image build and registry
+      # write; disarmed, it warns and the sidecar baseline stands.
       - name: Verify vendored native tarball provenance
         env:
           GH_TOKEN: ${{ github.token }}
         run: npm run check:prebuild-provenance
 
-      # Ahead of every build and push step below, because what it holds is a
-      # property of the image those steps publish: the tag they publish it under
+      # Ahead of every image build and push, because what it holds is a
+      # property of the image this release publishes: the tag it is published under
       # comes from the pushed git tag, while the accept kit inside it names the
       # version apps/cli/package.json carries at build time. A release whose two
       # disagree hands the partner a `docker run` line for a different build.
@@ -222,7 +209,91 @@ jobs:
           ALCOVE_TAG: ${{ github.ref_name }}
         run: npm run check:release-version
 
-      # The QEMU and builder images and the default image's base come from
+      # `latest` only when the release-line job's moves_latest answer is true:
+      # a release on the newest line, or a prerelease while no final release is
+      # published. The flavor turns off the action's own `latest` for a semver
+      # tag, so that answer is the only thing that adds it. `X.Y` only for a
+      # release, never a prerelease, stated here rather than left to the
+      # action's own rule.
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/georgetown-mdi/alcove
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.release-line.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ needs.release-line.outputs.moves_latest == 'true' }}
+
+      # The variant's tags: the default image's with `-fips` appended, so an
+      # operator with a FIPS obligation pulls the same version, major.minor or
+      # floating reference under a suffix that names the posture, and
+      # `latest-fips` whenever `latest` moves.
+      # Derived here rather than through a second metadata-action flavor, so what
+      # the tags are is read off this file rather than off an action's rule for
+      # which of them a suffix reaches. The `X.Y-fips` strip runs only when the
+      # release-line job reports a release, `v<major>.<minor>.<patch>`, where it
+      # is total; a prerelease is published under its exact version alone.
+      - name: Derive the FIPS variant's tags
+        id: fips_meta
+        env:
+          ALCOVE_TAG: ${{ github.ref_name }}
+          ALCOVE_MOVES_LATEST: ${{ needs.release-line.outputs.moves_latest }}
+          ALCOVE_PRERELEASE: ${{ needs.release-line.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          version="${ALCOVE_TAG#v}"
+          {
+            echo "tags<<ALCOVE_FIPS_TAGS"
+            echo "ghcr.io/georgetown-mdi/alcove:${version}-fips"
+            if [ "${ALCOVE_PRERELEASE}" = "false" ]; then
+              echo "ghcr.io/georgetown-mdi/alcove:${version%.*}-fips"
+            fi
+            if [ "${ALCOVE_MOVES_LATEST}" = "true" ]; then
+              echo "ghcr.io/georgetown-mdi/alcove:latest-fips"
+            fi
+            echo "ALCOVE_FIPS_TAGS"
+          } >>"$GITHUB_OUTPUT"
+
+      # The SFTP relay image's tags: the default image's, under the relay's
+      # own package.
+      - name: Extract the SFTP relay image's metadata
+        id: sftp_relay_meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/georgetown-mdi/alcove-sftp-relay
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.release-line.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ needs.release-line.outputs.moves_latest == 'true' }}
+
+  # The scan gate, ahead of every registry write on purpose: a release whose
+  # image carries a fixable HIGH or CRITICAL vulnerability in an OS or language
+  # package never reaches the registry at all, rather than being pushed and
+  # then withheld from signing. It holds read access to the repository alone,
+  # and the build job waits on it.
+  scan:
+    name: Scan the release images
+    needs: [prepare]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      # A step's `if:` is not given the secrets context, so whether the Docker
+      # Hub token is set reaches the login step below through this.
+      DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify vendored native tarball integrity
+        run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
+
+      # The builder image and the default image's base come from
       # Docker Hub, which limits anonymous pulls per source IP, and hosted
       # runners share theirs; the FIPS variant's base comes from ECR Public,
       # pulled anonymously. The token reads public images only and publishes
@@ -234,47 +305,29 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # The emulator image, pinned by digest
-      # where the action's default floats on `latest`. Dependabot moves the pin
-      # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until both of this workflow's QEMU steps pass its digest.
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
-
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
       # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until all four setup-buildx-action steps, in this workflow and in
-      # image_smoke.yaml, pass it.
+      # fails until every setup-buildx-action step, in this workflow and in
+      # image_smoke.yaml, passes it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
 
-      # The scan gate, ahead of every registry step below on purpose: a release
-      # whose image carries a fixable HIGH or CRITICAL vulnerability in an OS or
-      # language package never reaches the registry at all, rather than being pushed
-      # under `latest` and then withheld from signing. Nothing in this job has
-      # authenticated to the registry it publishes to yet when it runs. The
-      # publish sequence below holds the same property once the gate is past:
-      # each image is signed and attested immediately after its own push, so the
-      # window in which a published image is unsigned is that image's own signing
-      # step and nothing else -- never another artifact's build.
-      #
       # The scan needs an image to read, so this builds one single-arch and
       # loads it -- the same shape image_smoke.yaml uses for its pre-merge scan.
-      # It is not the published artifact: the build-and-push step below builds
-      # again from the same context, reusing this builder's own layer cache, and
-      # that build is what is signed and attested. Both resolve the same
-      # digest-pinned base and the same committed lockfile, so the package set
-      # scanned is the package set published; byte-identical images are not
-      # claimed and nothing here rests on that.
+      # It is not the published artifact: the build job builds again from the
+      # same commit on runners of its own, and those builds are what is signed
+      # and attested. Both resolve the same digest-pinned bases and the same
+      # committed lockfile. The default image's samba-client comes from the
+      # Alpine package index as each build finds it, so a package Alpine
+      # replaces between the two builds is scanned at its older version.
       #
-      # No build in this job reads or writes the GitHub Actions layer cache
-      # (type=gha), which other runs in the repository can write, so every
-      # image here is built from this checkout and the pinned bases alone.
+      # No image build in this job or the build job reads or writes the GitHub
+      # Actions layer cache (type=gha), which other runs in the repository can
+      # write, so every image is built from the checkout and the pinned bases
+      # alone.
       #
       # It reads amd64 while the release publishes amd64 and arm64. The base is
       # one multi-arch index digest and the two architectures resolve the same
@@ -294,12 +347,12 @@ jobs:
       # shared layer cache, and gated by the same scanner below.
       #
       # Keyed to the default build having run rather than to `!cancelled()`
-      # alone: a failure in an earlier gate -- the tarball integrity check, the
-      # version check, the buildx setup this step needs a builder from -- leaves
-      # default_build skipped, and this build skips with it instead of burning a
-      # two-architecture build and reporting a second, spurious failure beside
-      # the real one. A default build that ran and failed is the case the
-      # sibling should survive, so both of its outcomes let this one through.
+      # alone: a failure in an earlier step -- the tarball integrity check, the
+      # buildx setup this step needs a builder from -- leaves default_build
+      # skipped, and this build skips with it instead of reporting a second,
+      # spurious failure beside the real one. A default build that ran and
+      # failed is the case the sibling should survive, so both of its outcomes
+      # let this one through.
       - name: Build the FIPS variant image for scanning (amd64, load into local Docker)
         id: fips_build
         if: ${{ !cancelled() && (steps.default_build.outcome == 'success' || steps.default_build.outcome == 'failure') }}
@@ -330,8 +383,8 @@ jobs:
       # a lockfile resolved as long ago, can have acquired a vulnerability since
       # the pull request that set it.
       #
-      # One gate per published image, and all of them ahead of the login
-      # below, so a fixable HIGH or CRITICAL in any package closure stops the
+      # One gate per published image, and all of them ahead of the build
+      # job, so a fixable HIGH or CRITICAL in any package closure stops the
       # whole release rather than publishing the other artifacts and
       # withholding this one. Each scan is keyed to its own build, and the
       # variant's and the relay's builds run even after a default-build
@@ -436,7 +489,7 @@ jobs:
       # rather than assumed, and image_smoke.yaml measures a pull request's
       # build: without this step nothing measures the artifact a tag publishes.
       #
-      # Ahead of the login below for the reason the scans are: a candidate whose
+      # Ahead of the build job for the reason the scans are: a candidate whose
       # crypto is not served by the module stops the release here rather than
       # being published under `latest-fips` and then disowned.
       #
@@ -454,73 +507,136 @@ jobs:
           docker run --rm --entrypoint node \
             alcove:fips-release-candidate /app/fips-probe/image-engagement.mjs
 
-      # `latest` only when the release-line job's moves_latest answer is true:
-      # a release on the newest line, or a prerelease while no final release is
-      # published. The flavor turns off the action's own `latest` for a semver
-      # tag, so that answer is the only thing that adds it. `X.Y` only for a
-      # release, never a prerelease, stated here rather than left to the
-      # action's own rule.
-      - name: Extract image metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/georgetown-mdi/alcove
-          flavor: |
-            latest=false
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.release-line.outputs.prerelease == 'false' }}
-            type=raw,value=latest,enable=${{ needs.release-line.outputs.moves_latest == 'true' }}
+  # Each image, built for each architecture on a runner of that architecture
+  # and pushed by digest, under no tag. Waits on every gate, so a release one
+  # of them refuses pushes nothing; the publish job merges, signs and tags.
+  build:
+    name: Build the ${{ matrix.image }} image (${{ matrix.arch }})
+    needs: [test, verify-tag, prepare, scan]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      # The image push: the login step below authenticates to ghcr.io with
+      # this job's own token, so no long-lived registry credential is held.
+      packages: write
+    strategy:
+      # A failed leg stops the release at the publish job; the others still
+      # finish and report.
+      fail-fast: false
+      matrix:
+        image: [default, fips, sftp_relay]
+        arch: [amd64, arm64]
+        include:
+          - image: default
+            file: Dockerfile
+            repository: ghcr.io/georgetown-mdi/alcove
+          - image: fips
+            file: Dockerfile.fips
+            repository: ghcr.io/georgetown-mdi/alcove
+          - image: sftp_relay
+            file: packages/sftp-relay/Dockerfile
+            repository: ghcr.io/georgetown-mdi/alcove-sftp-relay
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      # A step's `if:` is not given the secrets context, so whether the Docker
+      # Hub token is set reaches the login step below through this.
+      DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+    # Each leg sets the one output named for it, and GitHub combines the
+    # differently named outputs of a matrix job's legs.
+    outputs:
+      default_amd64: ${{ steps.leg.outputs.default_amd64 }}
+      default_arm64: ${{ steps.leg.outputs.default_arm64 }}
+      fips_amd64: ${{ steps.leg.outputs.fips_amd64 }}
+      fips_arm64: ${{ steps.leg.outputs.fips_arm64 }}
+      sftp_relay_amd64: ${{ steps.leg.outputs.sftp_relay_amd64 }}
+      sftp_relay_arm64: ${{ steps.leg.outputs.sftp_relay_arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The variant's tags: the default image's with `-fips` appended, so an
-      # operator with a FIPS obligation pulls the same version, major.minor or
-      # floating reference under a suffix that names the posture, and
-      # `latest-fips` whenever `latest` moves.
-      # Derived here rather than through a second metadata-action flavor, so what
-      # the tags are is read off this file rather than off an action's rule for
-      # which of them a suffix reaches. The `X.Y-fips` strip runs only when the
-      # release-line job reports a release, `v<major>.<minor>.<patch>`, where it
-      # is total; a prerelease is published under its exact version alone.
-      - name: Derive the FIPS variant's tags
-        id: fips_meta
+      - name: Verify vendored native tarball integrity
+        run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
+
+      # The scan job's pull login, for the same images.
+      - name: Log in to Docker Hub
+        if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The BuildKit image, pinned by digest where the
+      # action's default floats on `buildx-stable-1`. Dependabot moves the pin
+      # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
+      # fails until every setup-buildx-action step, in this workflow and in
+      # image_smoke.yaml, passes it.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+
+      - name: Log in to the GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The digest names this architecture's image with the provenance
+      # attestation BuildKit makes for it. The default image and the FIPS
+      # variant share one set of labels, since both are built from this commit
+      # at this tag; the relay keeps the ones its Dockerfile sets.
+      - name: Build and push by digest
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ matrix.image != 'sftp_relay' && needs.prepare.outputs.labels || '' }}
+          outputs: type=image,name=${{ matrix.repository }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Report the digest under this leg's name
+        id: leg
         env:
-          ALCOVE_TAG: ${{ github.ref_name }}
-          ALCOVE_MOVES_LATEST: ${{ needs.release-line.outputs.moves_latest }}
-          ALCOVE_PRERELEASE: ${{ needs.release-line.outputs.prerelease }}
-        run: |
-          set -euo pipefail
-          version="${ALCOVE_TAG#v}"
-          {
-            echo "tags<<ALCOVE_FIPS_TAGS"
-            echo "ghcr.io/georgetown-mdi/alcove:${version}-fips"
-            if [ "${ALCOVE_PRERELEASE}" = "false" ]; then
-              echo "ghcr.io/georgetown-mdi/alcove:${version%.*}-fips"
-            fi
-            if [ "${ALCOVE_MOVES_LATEST}" = "true" ]; then
-              echo "ghcr.io/georgetown-mdi/alcove:latest-fips"
-            fi
-            echo "ALCOVE_FIPS_TAGS"
-          } >>"$GITHUB_OUTPUT"
+          LEG: ${{ matrix.image }}_${{ matrix.arch }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "${LEG}=${DIGEST}" >>"$GITHUB_OUTPUT"
 
-      # The SFTP relay image's tags: the default image's, under the relay's
-      # own package.
-      - name: Extract the SFTP relay image's metadata
-        id: sftp_relay_meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/georgetown-mdi/alcove-sftp-relay
-          flavor: |
-            latest=false
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.release-line.outputs.prerelease == 'false' }}
-            type=raw,value=latest,enable=${{ needs.release-line.outputs.moves_latest == 'true' }}
-
-      # Ahead of the first push rather than after the last one: every step after
-      # a failed step is skipped, so an installer that fails behind a push is a
-      # published image this job can no longer sign. Installing the tool while
-      # nothing is published yet turns that case into a release that publishes
-      # nothing at all.
+  # The one job that signs the images and names them with a tag. It checks out
+  # nothing and builds nothing: it takes the digests the build job pushed.
+  publish:
+    name: Publish the images
+    needs: [test, verify-tag, prepare, scan, build]
+    if: ${{ github.event_name == 'push' }}
+    # Runs on Ubuntu 24.04; the dry-run job proves 26.04 before this moves.
+    runs-on: ubuntu-24.04
+    permissions:
+      # The OIDC token Sigstore signs against, for both the keyless cosign
+      # signature and the provenance attestation below.
+      id-token: write
+      # actions/attest-build-provenance's write to this repository's
+      # attestation store.
+      attestations: write
+      # The index, signature and tag pushes: the login step below
+      # authenticates to ghcr.io with this job's own token, so no long-lived
+      # registry credential is held. The Docker Hub copy runs in the dockerhub
+      # job, under a token of its own.
+      packages: write
+    outputs:
+      # The manifest-list digest, carried to the launcher job so the reference it
+      # stamps and the reference cosign signs below are the same value. The
+      # launchers run the default image alone; the dockerhub job copies all
+      # three.
+      digest: ${{ steps.index.outputs.default_digest }}
+      fips_digest: ${{ steps.index.outputs.fips_digest }}
+      sftp_relay_digest: ${{ steps.index.outputs.sftp_relay_digest }}
+    steps:
+      # Ahead of this job's first push, so an installer that fails leaves no
+      # index in the registry that this job can no longer sign.
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         # One Cosign release for both jobs' signatures, the version the Docker
@@ -537,21 +653,62 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Each image is pushed, signed, verified and attested as a unit before the
-      # next one is built, so a failure in the variant's build cannot leave the
-      # default image published -- under `latest`, which this push moves when
-      # the release-line job says so -- and unsigned, which is the state
-      # docs/RELEASES.md's verification commands report as a release that cannot
-      # be trusted. `npm run check:release-signing` is what holds that ordering.
-      - name: Build and push
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+      # One index per image, holding each architecture's image and the
+      # provenance attestation made for it, pushed by digest under no tag. All
+      # three are read before any is signed, so an index missing an
+      # architecture or an attestation is never signed. The index is read from
+      # a dry run, whose bytes also give the digest the push must report.
+      - name: Merge each image's two builds into one index
+        id: index
+        env:
+          DEFAULT_AMD64: ${{ needs.build.outputs.default_amd64 }}
+          DEFAULT_ARM64: ${{ needs.build.outputs.default_arm64 }}
+          FIPS_AMD64: ${{ needs.build.outputs.fips_amd64 }}
+          FIPS_ARM64: ${{ needs.build.outputs.fips_arm64 }}
+          SFTP_RELAY_AMD64: ${{ needs.build.outputs.sftp_relay_amd64 }}
+          SFTP_RELAY_ARM64: ${{ needs.build.outputs.sftp_relay_arm64 }}
+        run: |
+          set -euo pipefail
+          merge() {
+            image="$1"
+            repository="$2"
+            sources=()
+            for leg in "amd64=$3" "arm64=$4"; do
+              digest="${leg#*=}"
+              if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+                echo "::error::The build job gave no digest for the ${image} image on ${leg%%=*}. Nothing was tagged. Use Re-run all jobs, not Re-run failed jobs: see docs/RELEASES.md, step 8." >&2
+                exit 1
+              fi
+              sources+=("${repository}@${digest}")
+            done
+
+            index="$(docker buildx imagetools create --dry-run "${sources[@]}")"
+            if ! jq -e '
+              def attests: .annotations["vnd.docker.reference.type"] == "attestation-manifest";
+              [.manifests[] | select(attests | not)] as $images
+              | [.manifests[] | select(attests)] as $attestations
+              | ([$images[].platform | "\(.os)/\(.architecture)"] | sort) == ["linux/amd64", "linux/arm64"]
+                and ([$attestations[].annotations["vnd.docker.reference.digest"]] | sort) == ([$images[].digest] | sort)
+            ' <<<"${index}" >/dev/null; then
+              echo "::error::The ${image} image's index does not hold exactly one linux/amd64 and one linux/arm64 image, each with its provenance attestation. Nothing was tagged. The index: ${index//$'\n'/ }" >&2
+              exit 1
+            fi
+
+            digest="sha256:$(printf '%s' "${index}" | sha256sum | cut -d ' ' -f 1)"
+            metadata="${RUNNER_TEMP}/${image}-index.json"
+            docker buildx imagetools create --metadata-file "${metadata}" \
+              --tag "${repository}@${digest}" "${sources[@]}"
+            pushed="$(jq -r '."containerimage.descriptor".digest' "${metadata}")"
+            if [ "${pushed}" != "${digest}" ]; then
+              echo "::error::The ${image} image's index was pushed as ${pushed}, not ${digest}, the index that was checked. Nothing was tagged." >&2
+              exit 1
+            fi
+            echo "${image}_digest=${digest}" >>"$GITHUB_OUTPUT"
+          }
+
+          merge default ghcr.io/georgetown-mdi/alcove "${DEFAULT_AMD64}" "${DEFAULT_ARM64}"
+          merge fips ghcr.io/georgetown-mdi/alcove "${FIPS_AMD64}" "${FIPS_ARM64}"
+          merge sftp_relay ghcr.io/georgetown-mdi/alcove-sftp-relay "${SFTP_RELAY_AMD64}" "${SFTP_RELAY_ARM64}"
 
       # Keyless: no key is passed, so Fulcio issues the signing certificate
       # against this job's OIDC identity and the signature is recorded in
@@ -569,7 +726,7 @@ jobs:
         run: |
           set -euo pipefail
           cosign sign --yes \
-            ghcr.io/georgetown-mdi/alcove@${{ steps.build.outputs.digest }}
+            ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.default_digest }}
 
       # The command docs/RELEASES.md publishes, run against the digest just
       # signed: a signature that command cannot verify fails the release here
@@ -584,7 +741,7 @@ jobs:
           cosign verify \
             --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            ghcr.io/georgetown-mdi/alcove@${{ steps.build.outputs.digest }}
+            ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.default_digest }}
 
       # Answers a different question from the signature above -- what the build
       # consumed, not that this manifest is what the release published -- so it
@@ -599,29 +756,15 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/georgetown-mdi/alcove
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ steps.index.outputs.default_digest }}
           push-to-registry: true
           create-storage-record: false
-
-      - name: Build and push the FIPS variant
-        id: build_fips
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: Dockerfile.fips
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.fips_meta.outputs.tags }}
-          # The same source, revision and version labels: both images are built
-          # from this checkout at this tag, so what the metadata step derived for
-          # one describes the other.
-          labels: ${{ steps.meta.outputs.labels }}
 
       - name: Sign the FIPS variant image
         run: |
           set -euo pipefail
           cosign sign --yes \
-            ghcr.io/georgetown-mdi/alcove@${{ steps.build_fips.outputs.digest }}
+            ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.fips_digest }}
 
       - name: Verify the FIPS variant's signature
         run: |
@@ -629,34 +772,21 @@ jobs:
           cosign verify \
             --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            ghcr.io/georgetown-mdi/alcove@${{ steps.build_fips.outputs.digest }}
+            ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.fips_digest }}
 
       - name: Attest the FIPS variant's build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/georgetown-mdi/alcove
-          subject-digest: ${{ steps.build_fips.outputs.digest }}
+          subject-digest: ${{ steps.index.outputs.fips_digest }}
           push-to-registry: true
           create-storage-record: false
-
-      # The SFTP relay's image, in a ghcr.io package of its own, signed,
-      # verified and attested under the same identity as the two above. It
-      # passes no labels, so the image keeps the ones its Dockerfile sets.
-      - name: Build and push the SFTP relay image
-        id: build_sftp_relay
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: packages/sftp-relay/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.sftp_relay_meta.outputs.tags }}
 
       - name: Sign the SFTP relay image
         run: |
           set -euo pipefail
           cosign sign --yes \
-            ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.build_sftp_relay.outputs.digest }}
+            ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.index.outputs.sftp_relay_digest }}
 
       - name: Verify the SFTP relay image's signature
         run: |
@@ -664,15 +794,43 @@ jobs:
           cosign verify \
             --certificate-identity-regexp '^https://github\.com/georgetown-mdi/alcove/\.github/workflows/release\.yaml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.build_sftp_relay.outputs.digest }}
+            ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.index.outputs.sftp_relay_digest }}
 
       - name: Attest the SFTP relay image's build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/georgetown-mdi/alcove-sftp-relay
-          subject-digest: ${{ steps.build_sftp_relay.outputs.digest }}
+          subject-digest: ${{ steps.index.outputs.sftp_relay_digest }}
           push-to-registry: true
           create-storage-record: false
+
+      # The first step that gives any image a name a user pulls, after every
+      # image is signed, verified and attested: `npm run check:release-signing`
+      # holds that order. A tag names the signed digest itself, and running the
+      # step again names the same one.
+      - name: Tag the signed images
+        env:
+          DEFAULT_TAGS: ${{ needs.prepare.outputs.tags }}
+          FIPS_TAGS: ${{ needs.prepare.outputs.fips_tags }}
+          SFTP_RELAY_TAGS: ${{ needs.prepare.outputs.sftp_relay_tags }}
+        run: |
+          set -euo pipefail
+          for tags in "${DEFAULT_TAGS}" "${FIPS_TAGS}" "${SFTP_RELAY_TAGS}"; do
+            if [ -z "${tags}" ]; then
+              echo "::error::The prepare job named no tag for one of the images. Nothing was tagged." >&2
+              exit 1
+            fi
+          done
+          tag_image() {
+            tag_args=()
+            while IFS= read -r tag; do
+              tag_args+=(--tag "${tag}")
+            done <<<"$2"
+            docker buildx imagetools create "${tag_args[@]}" "$1"
+          }
+          tag_image ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.default_digest }} "${DEFAULT_TAGS}"
+          tag_image ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.fips_digest }} "${FIPS_TAGS}"
+          tag_image ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.index.outputs.sftp_relay_digest }} "${SFTP_RELAY_TAGS}"
 
   # The host-side launchers and the Windows setup scripts are handed to an
   # operator as plaintext and pin the image by digest rather than by tag, so a
@@ -1606,14 +1764,30 @@ jobs:
           DEPLOYMENT_URL: ${{ needs.pages.outputs.demoUrl }}
         run: node scripts/check-served-security-txt.mjs
 
-  # A dispatch can come from any branch, so this job holds no write permission
-  # by design.
+  # The release's image builds on the same matrix, on Ubuntu 26.04. A dispatch
+  # can come from any branch, so this job holds no write permission by design.
   dry-run:
-    name: Build the release images without publishing
+    name: Build the ${{ matrix.image }} image without publishing (${{ matrix.arch }})
     if: ${{ github.event_name == 'workflow_dispatch' }}
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [default, fips, sftp_relay]
+        arch: [amd64, arm64]
+        include:
+          - image: default
+            file: Dockerfile
+          - image: fips
+            file: Dockerfile.fips
+          - image: sftp_relay
+            file: packages/sftp-relay/Dockerfile
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
     env:
       # A step's `if:` is not given the secrets context, so whether the Docker
       # Hub token is set reaches the login step below through this.
@@ -1634,7 +1808,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: npm run check:prebuild-provenance
 
-      # The publish job's pull login, for the same images. It publishes
+      # The build job's pull login, for the same images. It publishes
       # nothing: the token reads public images only.
       - name: Log in to Docker Hub
         if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
@@ -1643,50 +1817,23 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # The publish job's emulator pin; move the two together.
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
-
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
       # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until all four setup-buildx-action steps, in this workflow and in
-      # image_smoke.yaml, pass it.
+      # fails until every setup-buildx-action step, in this workflow and in
+      # image_smoke.yaml, passes it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
 
-      - name: Build the release image for both platforms
+      - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          file: ${{ matrix.file }}
+          platforms: linux/${{ matrix.arch }}
           push: false
           tags: alcove:dry-run
-          cache-from: type=gha,scope=dry-run
-          cache-to: type=gha,mode=max,scope=dry-run
-
-      - name: Build the FIPS variant for both platforms
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: Dockerfile.fips
-          platforms: linux/amd64,linux/arm64
-          push: false
-          tags: alcove:dry-run-fips
-          cache-from: type=gha,scope=dry-run-fips
-          cache-to: type=gha,mode=max,scope=dry-run-fips
-
-      - name: Build the SFTP relay image for both platforms
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: packages/sftp-relay/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: false
-          tags: alcove-sftp-relay:dry-run
-          cache-from: type=gha,scope=dry-run-sftp-relay
-          cache-to: type=gha,mode=max,scope=dry-run-sftp-relay
+          cache-from: type=gha,scope=dry-run-${{ matrix.image }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=dry-run-${{ matrix.image }}-${{ matrix.arch }}
