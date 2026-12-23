@@ -2565,9 +2565,10 @@ describe("a filedrop run that would publish the signing identity", () => {
     expect(alert.message).toBe(
       "The console did not start this exchange: a file at your signing " +
         "identity's path is in a folder the exchange shares with your " +
-        "partner, who could use it to sign receipts in your name. Move the " +
-        "file to your secrets folder and pick it under " +
-        '"Where your signing identity is kept", then run the exchange again.',
+        "partner, who could use a signing key there to sign receipts in your " +
+        "name. Share a folder that does not hold that file, then run the " +
+        "exchange again. The console guide shows how, under " +
+        '"Signing a receipt, and noting where the result is filed".',
     );
   });
 
@@ -2622,9 +2623,10 @@ describe("a filedrop run that would publish the signing identity", () => {
       "The console did not start this exchange: a file at the location you " +
         "picked for your signing identity, or at its default path in your " +
         "working folder, is in a folder the exchange shares with your " +
-        "partner, who could use it to sign receipts in your name. Move the " +
-        "file out of every folder you share with a partner, then run the " +
-        "exchange again.",
+        "partner, who could use a signing key there to sign receipts in your " +
+        "name. Move the file out of every folder you share with a partner. " +
+        "If you moved the one you picked, pick it again in its new place. " +
+        "Then run the exchange again.",
     );
   });
 
@@ -2644,7 +2646,9 @@ describe("a filedrop run that would publish the signing identity", () => {
         SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
       ),
     );
-    expect(alert.message).toContain("Move the file to your secrets folder");
+    expect(alert.message).toContain(
+      "Share a folder that does not hold that file",
+    );
     expect(alert.message).not.toMatch(/location you picked/);
     expect(alert.message).not.toMatch(/remove|delete/i);
   });

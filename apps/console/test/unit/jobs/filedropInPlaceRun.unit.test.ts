@@ -253,6 +253,28 @@ describe("the signing identity and the folders a shared-folder file names", () =
     expect(manager.occupiedSlotId()).toBeNull();
   });
 
+  test("runs once the refused file names a folder apart from the identity and is opened again", async () => {
+    const argvFile = path.join(scratchDir("filedrop-argv"), "argv.json");
+    const dataRoot = scratchDir("filedrop-folder");
+    const ownMount = scratchDir("own-mount");
+    writeIdentity(dataRoot);
+    const { manager } = opened(
+      failingRunEnv(argvFile),
+      operatorConfiguration({ path: dataRoot }),
+      { dataRoot, jobRendezvousDir: ownMount },
+    );
+    await expect(manager.createJob(openedRun)).rejects.toBeInstanceOf(
+      JobSigningIdentityExposedError,
+    );
+    fs.writeFileSync(
+      configPathIn(dataRoot),
+      operatorConfiguration({ path: ownMount }),
+    );
+    manager.openMountedConfiguration();
+    await exited(manager, await manager.createJob(openedRun));
+    expect(argvOf(argvFile)[2]).toBe("exchange");
+  });
+
   test("runs where only the console's own mount holds the identity", async () => {
     const argvFile = path.join(scratchDir("filedrop-argv"), "argv.json");
     const dataRoot = scratchDir("filedrop-folder");

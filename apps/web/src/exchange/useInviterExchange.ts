@@ -109,7 +109,6 @@ import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServe
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { RunRelayWatch } from "@psi/transport/runRelayWatch";
-import { SIGNING_IDENTITY_LOCATION_HEADING } from "@psi/receiptsModel";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
 import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
@@ -603,7 +602,9 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   // draft is in, so the copy is chosen here: naming a location the operator
   // never picked calls their only signing key a leftover and offers an action
   // they cannot take. Both claim presence alone -- the console reads the path
-  // and never the file. The layout is what has to change.
+  // and never the file. With no location picked, the shared folder is what
+  // changes, and how differs between a new run, an opened alcove.yaml and the
+  // native install, so the copy names the guide's section for the steps.
   [SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL]: ({ identityLocationPicked }) => ({
     category: "config",
     title: "This exchange shares your signing identity's folder",
@@ -611,14 +612,16 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       ? "The console did not start this exchange: a file at the location you " +
         "picked for your signing identity, or at its default path in your " +
         "working folder, is in a folder the exchange shares with your " +
-        "partner, who could use it to sign receipts in your name. Move the " +
-        "file out of every folder you share with a partner, then run the " +
-        "exchange again."
+        "partner, who could use a signing key there to sign receipts in your " +
+        "name. Move the file out of every folder you share with a partner. " +
+        "If you moved the one you picked, pick it again in its new place. " +
+        "Then run the exchange again."
       : "The console did not start this exchange: a file at your signing " +
         "identity's path is in a folder the exchange shares with your " +
-        "partner, who could use it to sign receipts in your name. Move the " +
-        "file to your secrets folder and pick it under " +
-        `"${SIGNING_IDENTITY_LOCATION_HEADING}", then run the exchange again.`,
+        "partner, who could use a signing key there to sign receipts in your " +
+        "name. Share a folder that does not hold that file, then run the " +
+        "exchange again. The console guide shows how, under " +
+        '"Signing a receipt, and noting where the result is filed".',
   }),
   // A direct sftp run refused over a remote directory its sftp:// URL cannot
   // state.
