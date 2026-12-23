@@ -138,7 +138,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.177.0"
+          wranglerVersion: "4.175.0"
           workingDirectory: scripts/wrangler
           command: pages deploy ${{ runner.temp }}/site --project-name=${{ vars.CLOUDFLARE_SITE_PAGES_PROJECT }} --branch=staging --commit-hash=${{ github.sha }}
 
