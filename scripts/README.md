@@ -31,6 +31,11 @@ check off it. Beside them:
   over the built image's tree and the lockfile's, to diff the two;
 - `wait-container-pair.mjs`, the container-pair wait that `image_smoke.yaml`'s
   exchange steps run under;
+- `signed-exchange-smoke.mjs`, the certificate-signed exchange
+  `image_smoke.yaml` runs between two containers of each image it builds;
+- `docker-hub-repositories.mjs`, the check that each Docker Hub repository a
+  release copies to exists and is public, which `image_smoke.yaml` runs on a
+  release pull request;
 - `read-ssh-client-offer.mjs`, the one-connection SSH listener whose read of
   the client's key-exchange offer `image_smoke.yaml`'s FIPS leg asserts on;
 - `kubernetes-example-check.mjs`, which `image_smoke.yaml` runs to apply the

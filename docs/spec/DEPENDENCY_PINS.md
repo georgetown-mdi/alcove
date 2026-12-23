@@ -83,10 +83,10 @@ section each row links.
 | TURN relay image | `infra/relay/Dockerfile` | The `coturn/coturn:4.19.2` index digest | automatic | The `docker` block at `/infra/relay`. |
 | Broker TLS front image | `infra/broker/Dockerfile` | The `nginx:1.31-alpine` index digest | automatic | The `docker` block at `/infra/broker`. |
 | Relay 443 front image | `infra/relay/front/Dockerfile` | The `nginx:1.31-alpine` index digest | automatic | The `docker` block at `/infra/relay/front`. |
-| BuildKit daemon image | The four `docker/setup-buildx-action` steps in `release.yaml` and `image_smoke.yaml` | The `moby/buildkit:v0.34.2` index digest in `driver-opts`, and in `scripts/builder-images/Dockerfile` | automatic | No Dependabot block reads an action input, so the `docker` block at `/scripts/builder-images` moves the Dockerfile's pin, and `scripts/dockerhub-login.test.mjs` fails until the same pull request moves the four inputs by hand. |
+| BuildKit daemon image | The five `docker/setup-buildx-action` steps in `release.yaml` and `image_smoke.yaml` | The `moby/buildkit:v0.34.2` index digest in `driver-opts`, and in `scripts/builder-images/Dockerfile` | automatic | No Dependabot block reads an action input, so the `docker` block at `/scripts/builder-images` moves the Dockerfile's pin, and `scripts/dockerhub-login.test.mjs` fails until the same pull request moves the five inputs by hand. |
 | Commit-pinned actions | Every remote action in `.github/workflows` and `.github/actions` | A commit, with its release tag in a trailing comment | automatic | The `github-actions` block at `/` and each composite action's directory, which has no ignore entry and groups every minor and patch action update into one weekly pull request, each major bump opening its own ([GitHub Action pins and the composite mirror](#github-action-pins-and-the-composite-mirror)). The composite occurrences follow the workflow pins, and one no workflow holds is moved in its own listed directory ([The composite mirror](#the-composite-mirror)). No step passes `trivy-action` a `version` input, so the Trivy release it installs is the one the pinned commit selects. |
 | Cosign release | The `cosign-release` input of two steps in `pages_deploy.yaml`, four in `release.yaml` and three in `verify-release.yaml` | `v3.1.6`, and the `ghcr.io/sigstore/cosign/cosign` tag in `scripts/tool-versions/Dockerfile` | automatic | No Dependabot block reads an action input, so the `docker` block at `/scripts/tool-versions` moves the Dockerfile's tag, and `scripts/tool-versions.test.mjs` fails until the same pull request moves the nine inputs by hand. `broker_core_build.yaml` passes no `cosign-release`, so its Cosign is the release the pinned installer selects. |
-| buildx | `BUILDX_VERSION` and `BUILDX_SHA256` of the `Install buildx` steps in the `publish` and `dockerhub` jobs of `release.yaml` and the `repo-guards` job of `static_checks.yaml` | `v0.39.1` with the sha256 of its `linux-amd64` binary, and the `docker/buildx-bin` tag, without the `v`, in `scripts/tool-versions/Dockerfile` | automatic | The same block and test as Cosign, moving the three versions by hand. The three sha256 values move by hand in the same pull request, taken from the new release's `checksums.txt`; the test holds them equal, and each step checks its download against its value before running it. Docker's reference does not say that `imagetools create --tag` takes `<repository>@<digest>`, the form the `publish` job pushes each index under, so `scripts/buildx-digest-push.test.mjs` runs that job's step with this release against a registry on loopback in `static_checks.yaml`, on the pull request that moves it. The four `docker/setup-buildx-action` steps pass no `version`, so their buildx is the runner image's. |
+| buildx | `BUILDX_VERSION` and `BUILDX_SHA256` of the `Install buildx` steps in the `publish` and `dockerhub` jobs of `release.yaml` and the `repo-guards` job of `static_checks.yaml` | `v0.39.1` with the sha256 of its `linux-amd64` binary, and the `docker/buildx-bin` tag, without the `v`, in `scripts/tool-versions/Dockerfile` | automatic | The same block and test as Cosign, moving the three versions by hand. The three sha256 values move by hand in the same pull request, taken from the new release's `checksums.txt`; the test holds them equal, and each step checks its download against its value before running it. Docker's reference does not say that `imagetools create --tag` takes `<repository>@<digest>`, the form the `publish` job pushes each index under, so `scripts/buildx-digest-push.test.mjs` runs that job's step with this release against a registry on loopback in `static_checks.yaml`, on the pull request that moves it. The five `docker/setup-buildx-action` steps pass no `version`, so their buildx is the runner image's. |
 | Python | The `actions/setup-python` step in `re2js_reference.yaml` | `python-version` `3.12.16`, and the `python` tag in `scripts/tool-versions/Dockerfile` | automatic | The same block and test, for patch releases on the 3.12 line. The block's `ignore` entry holds out minor and major releases, which move by hand. The comparison runs only on a pull request moving re2js, so it does not exercise a bump here. |
 | google-re2 | `scripts/re2-reference/requirements.txt`, which `scripts/compare-regex-with-re2.mjs` installs from | `google-re2==1.1.20251105` | automatic | The `pip` block at `/scripts/re2-reference`. As with Python, the comparison does not run on its pull request. |
 | Runner images | `runs-on` in `.github/workflows` | `ubuntu-26.04` on most jobs, `ubuntu-24.04` on eighteen | scheduled | No Dependabot ecosystem reads a runner label, so each release compares them with the runner images GitHub offers. |
@@ -792,15 +792,17 @@ off CI.
 
 One limit sits between a green run there and a bump being proved:
 
-- **The build is single-arch.** That workflow builds native `amd64` with no
-  QEMU, so on a pull request the release assertion speaks for the `amd64`
+- **A bump's pull request builds one architecture.** On it that workflow builds
+  native `amd64` with no QEMU, so the release assertion speaks for the `amd64`
   rootfs at the new digest and not for the `arm64` one. The release workflow's
   `workflow_dispatch` dry run builds both Dockerfiles for `amd64` and `arm64`
   without publishing, so dispatching it on the bump's branch runs the
-  release assertion and the build's other assertions on `arm64` before a tag.
-  The dry run is started by hand, so reading the other
+  release assertion and the build's other assertions on `arm64` before a tag,
+  and so does `gh workflow run image_smoke.yaml --ref <branch>`.
+  Both are started by hand, so reading the other
   architecture's release by hand, as above, stays the fallback; without
-  either, the assertion runs for `arm64` first in the tag's own arm64 build.
+  any of these, the assertion first runs for `arm64` on the release pull
+  request.
 
 ## Bumping the default base image
 
@@ -876,12 +878,14 @@ containment, the headless CLI invocation, a real file-drop exchange between
 two containers of the built image, and
 `scripts/assert-image-capabilities.mjs`'s walk of what the shipped setup
 scripts ask of the image. The FIPS section's
-single-arch limit applies here: the smoke build is amd64-only with
-no QEMU across the whole job matrix. The release
+single-arch limit applies here: on the bump's pull request the smoke build is
+amd64-only. The release
 workflow's `workflow_dispatch` dry run builds both Dockerfiles for `amd64`
 and `arm64`, running the build-time assertions on the arm64 image a bumped
-digest also includes before a tag. It is started by hand and runs no scan, so
-no automatic run reaches that image before the tag's own build. The tag's
+digest also includes before a tag, and `image_smoke.yaml` dispatched on the
+branch builds and runs that image. Both are started by hand and neither scans
+it, and the first automatic run to reach it is the release pull request's
+image smoke. The tag's
 `scan` job is the first to scan it, by the digest that build pushed, and a
 finding there stops the release before anything is signed or tagged.
 

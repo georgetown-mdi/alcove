@@ -6,9 +6,11 @@ name: Image Smoke
 # the sole pre-merge check that either image actually builds and that both of
 # its roles run: the headless CLI and the `serve` web console.
 #
-# It builds single-arch (native amd64, no QEMU) and loads each image into the
-# runner's Docker so it can run it -- faster and simpler than the release
-# workflow's per-architecture push and merge, since nothing is published here.
+# The smoke job builds single-arch (native amd64, no QEMU) and loads each image
+# into the runner's Docker so it can run it -- faster and simpler than the
+# release workflow's per-architecture push and merge, since nothing is published
+# here. A release's pull request and a dispatch also build and run both images
+# on arm64, and check the Docker Hub repositories the release copies to.
 #
 # The SFTP relay's image, which release.yaml also publishes at a version tag,
 # is built and smoked by a job of its own.
@@ -83,6 +85,7 @@ on:
       - "scripts/read-ssh-client-offer.mjs"
       # The smoke steps that run an exchange wait on its two halves through this.
       - "scripts/wait-container-pair.mjs"
+      - "scripts/signed-exchange-smoke.mjs"
       # The Kubernetes example job runs this check, which installs this chart.
       - "scripts/kubernetes-example-check.mjs"
       - "charts/**"
@@ -452,9 +455,8 @@ jobs:
       # linkage key, which is what keeps this to seconds; the strategy is a
       # consented disclosure tradeoff, and these are synthetic inputs.
       #
-      # Only the default leg runs this step. The variant's exchange below is a
-      # quick exchange, with no key exchange and no application AEAD, so the
-      # authenticated exchange here runs in the default image alone.
+      # Only the default leg runs this step. The signed exchange below is an
+      # authenticated exchange in both images.
       - name: Smoke the CLI role over a writable bind mount
         if: matrix.fips == 'false'
         run: |
@@ -854,9 +856,7 @@ jobs:
       # provider and then denies the quick exchange an algorithm it needs.
       #
       # A quick exchange has no shared secret, so it runs no key exchange and no
-      # application AEAD. No CI run takes an authenticated exchange end to end
-      # in this image; the engagement steps above call those primitives once
-      # each, outside an exchange.
+      # application AEAD. The signed exchange below runs both in this image.
       #
       # `--linkage-strategy single-pass` for the round count, not the strategy:
       # measured against this drop transport, the default cascade's twelve
@@ -1097,6 +1097,11 @@ jobs:
             refuse_created "signing-named-$uid"
             docker rm "signing-named-$uid" >/dev/null
           done
+
+      # Each party's signing identity is in the folder mounted at /run/signing,
+      # and no command names it. The arm64 job runs the same script.
+      - name: Run a certificate-signed exchange
+        run: node scripts/signed-exchange-smoke.mjs ${{ matrix.tag }}
 
       # Which packages the built image's /app/node_modules actually carries,
       # against the production resolution the builder installs. The freeze test
@@ -1353,6 +1358,134 @@ jobs:
           && (steps.image_scan_upload.outcome != 'success'
           || steps.vulnerability_scan.outcome == 'failure') }}
         run: cat trivy-image.sarif
+
+  # Both Alcove images on arm64, on a runner of that architecture. What it
+  # covers beside the smoke job is what the architecture can change: the build,
+  # the start of each role, the FIPS provider, and a signed exchange. The
+  # release's scan job reads the vulnerabilities of each arm64 image.
+  #
+  # A release's pull request runs it, ahead of the tag, and so does a dispatch,
+  # which is how a hotfix branch, having no pull request, gets it
+  # (docs/RELEASES.md). Every other pull request skips it.
+  arm64:
+    name: Build and smoke the ${{ matrix.variant }} image on arm64
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'pull_request'
+      && startsWith(github.head_ref, 'release/')) }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    env:
+      DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: default
+            dockerfile: Dockerfile
+            tag: alcove:smoke
+          - variant: fips
+            dockerfile: Dockerfile.fips
+            tag: alcove:fips-smoke
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Verify vendored native tarball integrity
+        run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
+
+      - uses: ./.github/actions/docker-hub-mirror
+      - name: Log in to Docker Hub
+        if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The BuildKit image the smoke job's builder runs, pinned as there.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      # No layer cache: a release's pull request has none of its own to read.
+      - name: Build image (arm64, load into local Docker)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          load: true
+          push: false
+          tags: ${{ matrix.tag }}
+
+      # The FIPS variant's entrypoint reports the provider on stderr, and
+      # writes "FIPS provider active" only when the engagement probe passed.
+      - name: Smoke the CLI role
+        run: |
+          set -euo pipefail
+          expected=$(node -p "require('./apps/cli/package.json').version")
+          reported=$(docker run --rm ${{ matrix.tag }} --version 2>entrypoint.err) || { cat entrypoint.err >&2; exit 1; }
+          cat entrypoint.err
+          echo "the image reports version $reported"
+          if [ "$reported" != "$expected" ]; then
+            echo "expected $expected, the version in apps/cli/package.json" >&2
+            exit 1
+          fi
+          if [ "${{ matrix.variant }}" = fips ]; then
+            grep -q 'FIPS provider active' entrypoint.err
+          fi
+
+      # As the smoke job's step of this name, which gives the reasons.
+      - name: Smoke the serve role
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/serve-smoke"
+          mkdir -p "$data"
+          sudo chown 1000:1000 "$data"
+          cid=$(docker run -d -p 127.0.0.1:3000:3000 \
+            --env JOB_DATA_ROOT=/data -v "$data":/data \
+            ${{ matrix.tag }} serve)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+              echo "server answered HTTP 200 on attempt $attempt"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "server did not answer HTTP 200 within the timeout" >&2
+          docker logs "$cid" || true
+          exit 1
+
+      - name: Run a certificate-signed exchange
+        run: node scripts/signed-exchange-smoke.mjs ${{ matrix.tag }}
+
+  # Each Docker Hub repository the release copies to is made by hand, and the
+  # copy runs after the images are published on ghcr.io, so a missing or
+  # private one is found here, ahead of the tag. It runs when the arm64 job does.
+  docker_hub_repositories:
+    name: Check the Docker Hub repositories a release copies to
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'pull_request'
+      && startsWith(github.head_ref, 'release/')) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Read each repository without credentials
+        run: node scripts/docker-hub-repositories.mjs
 
   # The SFTP relay's image (packages/sftp-relay/Dockerfile), which an SFTP
   # server's operator runs in front of that server (docs/DEPLOYMENT.md,

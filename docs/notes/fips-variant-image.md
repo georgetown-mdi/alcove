@@ -393,7 +393,8 @@ which is what puts its per-leg JSON transcript in the run log. The second is
 `webcrypto-probe.mjs` from `support/fips-probe/`, mounted rather than shipped,
 which adds the causal controls: breaking the provider and re-running the same
 call. The third runs a full two-party exchange between two containers of the
-image over a shared volume, which is the only end-to-end run either image gets.
+image over a shared volume. A certificate-signed exchange, which has the key
+exchange and the application AEAD a quick exchange lacks, runs in both images.
 
 The probe's product legs are what a "dispatches into the validated module"
 claim may name, and no more: AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256

@@ -171,7 +171,7 @@ describe("the image smoke's layer cache", () => {
   const builds = using(
     stepsOf("image_smoke.yaml"),
     "docker/build-push-action@",
-  );
+  ).filter((build) => build.with["cache-to"] !== undefined);
 
   it("is written by no pull request", () => {
     expect(builds.length).toBeGreaterThan(0);
