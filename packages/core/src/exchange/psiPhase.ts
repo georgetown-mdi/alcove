@@ -3,7 +3,7 @@
 import { countOnlyWidthsOfRounds } from "../psi/countOnlyRounds.js";
 import { PSIParticipant } from "../psi/participant.js";
 import { InProcessPsiEngine } from "../psi/psiEngine.js";
-import { reportsCountToSender } from "../protocolSetup.js";
+import { reportsCountToSender } from "../psi/countReport.js";
 import {
   linkViaCountOnlyPSI,
   linkViaPSI,

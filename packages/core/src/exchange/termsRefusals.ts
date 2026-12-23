@@ -6,8 +6,8 @@ import { declaresNoPayloadColumn } from "../linkageTermsPolicy.js";
 import {
   INVITATION_DEDUPLICATE_DIVERGENCE_ABORT_REASON,
   PAYLOAD_DISCLOSURE_DIVERGENCE_ABORT_REASON,
+  sendAbort,
 } from "../partnerAbortFrame.js";
-import { sendAbort } from "../protocolSetup.js";
 
 import type { LinkageTerms } from "../config/linkageTermsSchema.js";
 import type { MessageConnection } from "../connection/messageConnection.js";

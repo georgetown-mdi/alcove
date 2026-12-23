@@ -1,3 +1,5 @@
+import * as z from "zod";
+
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
@@ -60,10 +62,21 @@ export const MAX_SINGLE_PASS_SET_ELEMENTS = Math.floor(
 export const BROWSER_PSI_SET_MAX_ELEMENTS = 8_388_608;
 
 /**
- * Upper bound on a decoded record count, enforced by `recordCountField` in
- * protocolSetup.ts, so the products in `singlePassDatasetExceedsCap` and
- * `psiElementBounds` (psi/singlePassSizing.ts) are exact integers by check
- * (docs/spec/PROTOCOL.md, The exact-integer precision of the cell-count gate is
- * a check).
+ * Upper bound on a decoded record count, enforced by `recordCountField`, so
+ * the products in `singlePassDatasetExceedsCap` and `psiElementBounds`
+ * (psi/singlePassSizing.ts) are exact integers by check (docs/spec/PROTOCOL.md,
+ * The exact-integer precision of the cell-count gate is a check).
  */
 export const MAX_RECORD_COUNT = 1_000_000_000_000;
+
+// Each party's declared record count, which rides the terms-exchange envelope
+// and feeds the role decision and every derived single-pass bound
+// (docs/spec/PROTOCOL.md, "The counts ride the terms exchange"). The
+// `.max(MAX_RECORD_COUNT)` bound is what keeps those bounds' products exact,
+// not input hygiene, so it is not relaxed without re-deriving them.
+/** @internal exported for the record-count decode-bound test. */
+export const recordCountField = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(MAX_RECORD_COUNT);

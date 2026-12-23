@@ -20,8 +20,10 @@ import {
   webrtcFrameExceedsBound,
 } from "../connection/webrtcOutboundBound";
 import { PartnerProtocolRefusalError, RoundCapacityError } from "../errors";
-import { sendAbort } from "../protocolSetup";
-import { PARTNER_SET_OVER_CAPACITY_ABORT_REASON } from "../partnerAbortFrame";
+import {
+  PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
+  sendAbort,
+} from "../partnerAbortFrame";
 import { receivePsiBinaryFrame } from "./psiBinaryFrame";
 import { asResponseLengthRefusal } from "./responseLengthRefusal";
 

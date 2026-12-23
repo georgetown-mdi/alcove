@@ -14,8 +14,7 @@
 // (docs/spec/LINKAGE_MESSAGES.md, "A list of matched records is sent in parts").
 import { ConnectionError, UsageError, chainDetailCauses } from "../errors";
 import { failureCauseSentence, markFailureCause } from "../failureCause";
-import { PSI_SET_REFUSED_ABORT_REASON } from "../partnerAbortFrame";
-import { sendAbort } from "../protocolSetup";
+import { PSI_SET_REFUSED_ABORT_REASON, sendAbort } from "../partnerAbortFrame";
 import { receiveBinaryFrame } from "./psiBinaryFrame";
 import {
   PSI_SET_PART_HEADER_BYTES,

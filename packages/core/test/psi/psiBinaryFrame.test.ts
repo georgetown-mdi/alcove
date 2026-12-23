@@ -10,11 +10,13 @@ import {
   PeerAbortError,
   ConnectionError,
 } from "../../src/errors";
-import { PSI_SET_TOO_LARGE_ABORT_REASON } from "../../src/partnerAbortFrame";
+import {
+  PSI_SET_TOO_LARGE_ABORT_REASON,
+  sendAbort,
+} from "../../src/partnerAbortFrame";
 import { decodePsiBinaryFrame } from "../../src/psi/psiBinaryFrame";
 import { PsiOperationStoppedError } from "../../src/psi/psiWorkerEngine";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine";
-import { sendAbort } from "../../src/protocolSetup";
 import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
 import { maskedSet } from "../utils/packedPsiReference";

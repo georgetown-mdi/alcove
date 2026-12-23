@@ -10,7 +10,6 @@ import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
 } from "../src/psi/singlePassSizing";
-import { sendAbort, sendLocalFaultAbort } from "../src/protocolSetup";
 import { createMessagePipe } from "../src/connection/messageConnection";
 import {
   INBOUND_FRAME_MEMORY_MULTIPLES,
@@ -40,6 +39,8 @@ import {
   LOCAL_FAULT_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
+  sendAbort,
+  sendLocalFaultAbort,
 } from "../src/partnerAbortFrame";
 
 import {

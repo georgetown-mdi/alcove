@@ -23,10 +23,10 @@ import {
   PartnerProtocolRefusalError,
 } from "../errors";
 import { setOverLimitError } from "../failureCause";
-import { sendAbort } from "../protocolSetup";
 import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   receiveAfterTerms,
+  sendAbort,
 } from "../partnerAbortFrame";
 import {
   atWidth,

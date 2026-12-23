@@ -4,8 +4,10 @@
 // on the channel close instead (docs/spec/LINKAGE_MESSAGES.md, A response of another
 // element count is refused).
 import { annotate, annotationKey, annotationOf } from "../failureAnnotation";
-import { PSI_RESPONSE_LENGTH_ABORT_REASON } from "../partnerAbortFrame";
-import { sendAbort } from "../protocolSetup";
+import {
+  PSI_RESPONSE_LENGTH_ABORT_REASON,
+  sendAbort,
+} from "../partnerAbortFrame";
 
 import type { MessageConnection } from "../connection/messageConnection";
 import type { PartnerProtocolRefusalError } from "../errors";
