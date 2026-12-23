@@ -20,6 +20,7 @@ export default defineConfig({
       "./scripts/lib/skippedLegReporter.mjs",
       "./scripts/lib/jsonReportReporter.mjs",
     ],
+    silent: "passed-only",
     // .claude, .claude/scripts and .claude/hooks hold the statusline, the board
     // tooling and the session hooks -- plain .mjs scripts outside the workspaces,
     // each with its own vitest config. They are not in `npm test` (which fans out
