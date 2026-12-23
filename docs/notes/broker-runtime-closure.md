@@ -38,13 +38,13 @@ development and in tests.
 ## The modules it reads
 
 The broker imports each library module it calls by its path, and
-`BROKER_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists the ones it may, all in
-`@alcove/untrusted-text`: the two that escape untrusted text for an operator, and
-the one that parses untrusted JSON under structural bounds. ESLint refuses every
-other module of every library package, core's included. That refusal matches
-package names, so the rule in `eslint.declared-imports.mjs` also refuses the
-broker, the WebSocket service and both relays an import by a path into another
-workspace.
+`BROKER_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists the ones it may, all
+in `@alcove/untrusted-text`: the two that escape untrusted text for an operator,
+and the one that parses untrusted JSON under structural bounds. ESLint refuses
+a static import of every other module of every library package, core's included.
+That refusal matches package names, so the rule in `eslint.declared-imports.mjs`
+also refuses the broker, the WebSocket service and both relays an import by a
+path into another workspace.
 
 A module is only as narrow as what it imports, so what is held is the built file
 rather than the import list alone. `scripts/service-bundles.test.mjs` builds a
