@@ -19,7 +19,7 @@ The page's source is in [`apps/web`](../web/README.md), under `src/console/` and
 
 The packages `package.json` declares, Node's own modules, and its own files.
 The rule in `eslint.declared-imports.mjs`, at the repository root, refuses anything else, another app's source above all, and `scripts/eslint-declared-imports.test.mjs` tests it.
-Two files reach into `apps/web`: `src/server/dev.ts`, which starts the page's development build by path, and the tests in `test/serverAndPage/`, which check the server and the page together.
+Two places reach into `apps/web`: `src/server/dev.ts`, which starts the page's development build by path, and the tests in `test/serverAndPage/`, which check the server and the page together.
 
 ## Development
 

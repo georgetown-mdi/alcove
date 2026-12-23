@@ -67,10 +67,10 @@ async function syntaxHits(filePath, source) {
   );
 }
 
-// Two files the ban covers -- one in the browser-and-console tree, one in the
+// Two files the ban covers -- one in the web app's source tree, one in the
 // console server tree -- and a test file outside it: the web test tree parses
 // fixtures of its own and is not a trust boundary.
-const WEB_SRC = resolve(repoRoot, "apps/console/src/jobs/routeSupport.ts");
+const WEB_SRC = resolve(repoRoot, "apps/web/src/utils/clientConfig.ts");
 const WEB_SERVER = resolve(repoRoot, "apps/console/src/server/app.ts");
 const WEB_TEST = resolve(
   repoRoot,
