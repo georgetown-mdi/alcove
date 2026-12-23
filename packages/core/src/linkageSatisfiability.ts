@@ -466,8 +466,6 @@ const VALUE_PRESERVING_FUNCTION_NAMES: ReadonlySet<string> = new Set([
 /**
  * Whether `step` can leave a realized value empty: the position half of
  * {@link coalesceSubstitutesConstant}.
- *exported for the drift test that checks the classification
- * against the real functions.
  */
 export function stepCanEmptyRealizedValue(step: TransformStep): boolean {
   return !VALUE_PRESERVING_FUNCTION_NAMES.has(step.function);

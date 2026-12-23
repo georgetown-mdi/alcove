@@ -462,7 +462,8 @@ export function builtInRuleChoiceOf(
  * so cannot be compared. Every comparison here reads `null` as no match
  * rather than throwing: the built-in rules hold no such value, so nothing
  * incomparable is one of them.
- *exported for the web editor's key reconciliation, which
+ *
+ * Exported for the web editor's key reconciliation, which
  * matches a draft key to an offer under this same equality.
  */
 export function encodeForComparison(value: unknown): string | null {

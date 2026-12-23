@@ -235,7 +235,6 @@ export interface CSVParseMeta extends Papa.ParseMeta {
  * omits it. An own-property check, so a column named after an
  * `Object.prototype` member (`toString`, `constructor`, ...) never reads the
  * inherited function. Every by-name row read goes through here.
- *not a supported public entry point.
  */
 export function readRowColumn(row: CSVRow, column: string): string | undefined {
   return Object.hasOwn(row, column) ? row[column] : undefined;

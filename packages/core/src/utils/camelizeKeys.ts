@@ -130,7 +130,6 @@ export function camelizeKey(key: string): string {
  * Zod path segment as the file spells it. Exact only for lowercase-word keys:
  * an acronym (`URL`) renders `u_r_l`, which an operator's free-form `params`
  * key may hit.
- *
  */
 export function snakeizeKey(key: string): string {
   return key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
