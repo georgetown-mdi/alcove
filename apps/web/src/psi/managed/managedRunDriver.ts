@@ -448,7 +448,7 @@ export function runManagedExchangeInBrowser(
         // longer holds is named here rather than at the partner's refusal.
         const signer = await loadManagedSigner(current);
         // Loaded before any contact too, so a load that fails ends the run
-        // with neither party waiting and neither secret rotated.
+        // with neither secret rotated.
         const { library: psiLibrary } = await loadPsiBackend(
           { loadWasm: loadWebPsiEngine },
           { isNode: false },

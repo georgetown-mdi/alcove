@@ -521,6 +521,9 @@ export function useAcceptorExchange({
         { loadWasm: loadWebPsiEngine },
         { isNode: false },
       ).then((selection) => selection.library);
+      // A preparation that throws first never reaches the await below; this
+      // keeps a load rejecting after it from being an unhandled rejection.
+      void psi.catch(() => undefined);
 
       // The exchange runs on the invitation's terms (adopted with this party's
       // identity), with the confirm-columns edits threaded in locally -- the

@@ -84,10 +84,10 @@ const sideVector = (side: RendezvousRole) => {
 /**
  * A one-render harness for a React hook. The unit project runs on `node` with no
  * DOM to mount a component in, and these hooks need none: each starts its run
- * from an effect and reports through callbacks, never through a re-render, so a
- * single render plus a flush of the effects it queued reaches the whole path
- * under test. State written by the run goes into the slots below and is never
- * read back here -- the rendered surface is the browser project's subject.
+ * from an effect, so a single render plus a flush of the effects it queued
+ * reaches the whole path under test. State written by the run goes into the
+ * slots below, and `reread` reads it back; the rendered surface is the browser
+ * project's subject.
  *
  * Only the four hooks these two flows use are substituted; anything else falls
  * through to React's own, which has no dispatcher outside a renderer.
