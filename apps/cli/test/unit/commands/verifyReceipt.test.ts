@@ -1397,6 +1397,32 @@ describe("handler", () => {
       expect(stdout).toBe("");
     });
 
+    test("counts records under the delimiter given, not the lines of a quoted field", async () => {
+      const { recordPath } = await exchangeArtifacts();
+      const dir = tmp();
+      const inputFile = join(dir, "input.csv");
+      const resultFile = join(dir, "result.csv");
+      writeFileSync(inputFile, "id|note\n" + '1|"a\nb"\n'.repeat(3));
+      writeFileSync(resultFile, "id|note\n" + '1|"a\nb"\n');
+      const verify = (heapRecords: number): ReturnType<typeof runVerify> => {
+        heapLimit.bytes = mainThreadHeapNeedBytes(heapRecords);
+        return runVerify({
+          record: recordPath,
+          "input-file": inputFile,
+          "result-file": resultFile,
+          "csv-delimiter": "|",
+        });
+      };
+      try {
+        expect((await verify(4)).stderr).not.toContain("CSV files hold");
+        expect((await verify(3)).stderr).toContain(
+          "the 2 CSV files hold 4 records",
+        );
+      } finally {
+        heapLimit.bytes = undefined;
+      }
+    });
+
     test("reads an input and result file the heap holds together", async () => {
       const { stderr, exits } = await verifyOverHeapOf(3, 6, 3);
       expect(stderr).not.toContain("CSV files hold");

@@ -316,9 +316,10 @@ describe("validateAccept: an input over the run's memory", () => {
       });
       return {} as EventStreamEmitter;
     });
-    // A row the parse would refuse, so only a refusal ahead of it is memory.
-    const input = writeInput();
-    fs.appendFileSync(input, "one,field,too,many,for,the,header,at,all,x,y\n");
+    // The read refuses a file with no data rows, so only a refusal ahead of it
+    // is memory.
+    const input = path.join(dir, "header-only.csv");
+    fs.writeFileSync(input, "first_name,last_name\n");
     const flags = {
       "consent-to-terms": true,
       "event-stream": true,

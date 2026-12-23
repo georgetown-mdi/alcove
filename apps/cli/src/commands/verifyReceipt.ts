@@ -82,7 +82,10 @@ import {
 } from "../config";
 import { resolveConfigFilePath } from "../config/configFilePaths";
 import { expandTilde } from "../fileUtils";
-import { checkInputFitsMainThreadHeap } from "../inputHeapCheck";
+import {
+  checkInputFitsMainThreadHeap,
+  csvRecordCounts,
+} from "../inputHeapCheck";
 import {
   addCsvDelimiterOption,
   addLoggingOptions,
@@ -1460,7 +1463,7 @@ export async function handler(argv: Arguments): Promise<void> {
       const csvDelimiter = csvDelimiterArg ?? localSource?.csvDelimiter;
       await checkInputFitsMainThreadHeap(
         [inputFile, resultFile].filter((file) => file !== undefined),
-        { offerOverride: false },
+        { offerOverride: false, counts: csvRecordCounts(csvDelimiter) },
       );
       const inputParse =
         inputFile === undefined

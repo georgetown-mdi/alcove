@@ -89,7 +89,7 @@ import {
 import {
   checkInputFitsMainThreadHeap,
   checkInputFitsRunMemory,
-  countCsvRecords,
+  csvRecordCounts,
 } from "./inputHeapCheck";
 import { openInputSource } from "./util/dataIo";
 import { InputNotFoundError } from "./util/exit";
@@ -777,8 +777,8 @@ export { generateSharedSecret } from "@alcove/core";
  * read takes a comma.
  * `runsExchange` says the command goes on to run an exchange over these rows,
  * so an input file whose matching and rows together need more memory than the
- * process has is refused before it is read; the same check on the records read
- * (`checkRunMemoryBudget`) covers stdin.
+ * process has is refused before its rows are held; the same check on the
+ * records read (`checkRunMemoryBudget`) covers stdin.
  * `allowMemoryShortfall` is the run's `--allow-memory-shortfall`: an input
  * that check or the main thread's heap is estimated not to hold is read with
  * a warning rather than refused.
@@ -820,10 +820,9 @@ export async function loadInputRows(
   columns: string[];
   sanitizedColumnPositions: Array<number>;
 }> {
-  let counted: Promise<number> | undefined;
   const memoryCheck = {
     allowShortfall: allowMemoryShortfall,
-    countRecords: (path: string) => (counted ??= countCsvRecords(path)),
+    counts: csvRecordCounts(csvDelimiter),
   };
   if (runsExchange) await checkInputFitsRunMemory(input, memoryCheck);
   await checkInputFitsMainThreadHeap(input, memoryCheck);

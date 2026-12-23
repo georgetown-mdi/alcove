@@ -9,6 +9,7 @@ import {
   formatCount,
   getLogger,
   memoryShortfallFinding,
+  streamCSVRows,
   UsageError,
 } from "@alcove/core";
 
@@ -22,6 +23,7 @@ import {
   type PsiMemoryAssessment,
 } from "./psiMemoryBudget";
 import { psiEngineRunsInWorker } from "./psiWorkerHost";
+import { openInputSource } from "./util/dataIo";
 
 export { MAIN_THREAD_HEAP_BYTES_PER_RECORD };
 
@@ -37,14 +39,14 @@ export function mainThreadHeapNeedBytes(records: number): number {
 }
 
 /**
- * The records in the CSV file at `path`: its line count less the header,
- * counted without parsing. The parser takes one line ending from the start of
- * the file -- LF, CRLF, or CR -- and reads the others as text, so the line
- * count is the larger of the lines ended by an LF or a lone CR and the lines
- * ended by a CR. A quoted field holding a line break adds a line, so the count
- * is never below the parser's.
+ * The most records the CSV file at `path` can hold: its line count less the
+ * header, counted without parsing. The parser takes one line ending from the
+ * start of the file -- LF, CRLF, or CR -- and reads the others as text, so the
+ * line count is the larger of the lines ended by an LF or a lone CR and the
+ * lines ended by a CR. A line break in a quoted field and a blank line each add
+ * a line, so the count can be over the parser's and is never below it.
  */
-export async function countCsvRecords(path: string): Promise<number> {
+export async function maxCsvRecords(path: string): Promise<number> {
   let lfs = 0;
   let crs = 0;
   let loneCrs = 0;
@@ -74,6 +76,60 @@ export async function countCsvRecords(path: string): Promise<number> {
     crs + (lastByte === CR ? 0 : 1),
   );
   return Math.max(0, lines - 1);
+}
+
+/**
+ * The records the CLI's read yields from the CSV file at `path`, counted by the
+ * same parser one chunk at a time, so no row is kept; a quoted field that never
+ * closes is held as text to the end of the file. Rejects with the error the
+ * read itself raises where the file cannot be opened or parsed.
+ */
+export async function countCsvRecords(
+  path: string,
+  csvDelimiter?: string,
+): Promise<number> {
+  let records = 0;
+  await streamCSVRows(
+    openInputSource(path),
+    (rows) => {
+      records += rows.length;
+    },
+    undefined,
+    csvDelimiter,
+  );
+  return records;
+}
+
+/** The two counts the checks take of an input file, the quick one first. */
+export interface CsvRecordCounts {
+  /** {@link maxCsvRecords}: a file that fits by it is not counted again. */
+  most: (path: string) => Promise<number>;
+  /** {@link countCsvRecords}: the count a refusal is decided on and states. */
+  exact: (path: string) => Promise<number>;
+}
+
+/**
+ * The counts of files read under `csvDelimiter`, a comma when omitted. Each
+ * count of a path is taken once, so checks sharing the result read a file once
+ * for each.
+ */
+export function csvRecordCounts(csvDelimiter?: string): CsvRecordCounts {
+  const once = (
+    count: (path: string) => Promise<number>,
+  ): ((path: string) => Promise<number>) => {
+    const counted = new Map<string, Promise<number>>();
+    return (path) => {
+      const earlier = counted.get(path);
+      if (earlier !== undefined) return earlier;
+      const records = count(path);
+      counted.set(path, records);
+      return records;
+    };
+  };
+  return {
+    most: once(maxCsvRecords),
+    exact: once((path) => countCsvRecords(path, csvDelimiter)),
+  };
 }
 
 function gigabytes(bytes: number): string {
@@ -144,7 +200,9 @@ export function inputHeapShortfallOverrideNotice(
  * at once. `offerOverride: false` is for a command with no override flag.
  * Reads nothing for stdin (`-`), and leaves a path it cannot stat or read to
  * the read that reports it. Files too small to hold more records than the heap
- * admits are not counted; `countRecords` counts the others.
+ * admits are not counted. The others are refused on `counts.exact`, taken only
+ * when `counts.most` does not fit; a file that count cannot parse is rejected
+ * with the read's own error.
  */
 export async function checkInputFitsMainThreadHeap(
   inputs: string | readonly string[],
@@ -152,12 +210,12 @@ export async function checkInputFitsMainThreadHeap(
     allowShortfall = false,
     offerOverride = true,
     heapLimitBytes = getHeapStatistics().heap_size_limit,
-    countRecords = countCsvRecords,
+    counts = csvRecordCounts(),
   }: {
     allowShortfall?: boolean;
     offerOverride?: boolean;
     heapLimitBytes?: number;
-    countRecords?: (path: string) => Promise<number>;
+    counts?: CsvRecordCounts;
   } = {},
 ): Promise<void> {
   const files: Array<{ path: string; bytes: number }> = [];
@@ -171,15 +229,19 @@ export async function checkInputFitsMainThreadHeap(
     }
   }
   const fileBytes = files.reduce((total, file) => total + file.bytes, 0);
-  const mostRecords = Math.floor(fileBytes / SMALLEST_RECORD_BYTES);
-  if (mainThreadHeapNeedBytes(mostRecords) <= heapLimitBytes) return;
-  let records = 0;
+  const fits = (records: number): boolean =>
+    mainThreadHeapNeedBytes(records) <= heapLimitBytes;
+  if (fits(Math.floor(fileBytes / SMALLEST_RECORD_BYTES))) return;
+  let mostRecords = 0;
   try {
-    for (const file of files) records += await countRecords(file.path);
+    for (const file of files) mostRecords += await counts.most(file.path);
   } catch {
     return;
   }
-  if (mainThreadHeapNeedBytes(records) <= heapLimitBytes) return;
+  if (fits(mostRecords)) return;
+  let records = 0;
+  for (const file of files) records += await counts.exact(file.path);
+  if (fits(records)) return;
   const shortfall = {
     records,
     fileBytes,
@@ -194,25 +256,24 @@ export async function checkInputFitsMainThreadHeap(
 }
 
 /**
- * Refuse, before it is read, the CSV input at `path` of a run whose matching
- * and input together need more memory than the process has, as
+ * Refuse, before its rows are held, the CSV input at `path` of a run whose
+ * matching and input together need more memory than the process has, as
  * `checkPsiMemoryBudget` does, or with `allowShortfall` log it and return.
- * The need is taken from the counted records, never fewer than the read
- * parses, so an input holding line breaks inside quoted fields can be refused
- * though its records would fit. Reads nothing for stdin (`-`), and leaves a
- * path it cannot stat or read, and a pipe, to the same check on the records
- * read. A file too small to hold more records than fit is not counted.
+ * The counts are taken as {@link checkInputFitsMainThreadHeap} takes them.
+ * Reads nothing for stdin (`-`), and leaves a path it cannot stat or read, and
+ * a pipe, to the same check on the records read. A file too small to hold more
+ * records than fit is not counted.
  */
 export async function checkInputFitsRunMemory(
   path: string,
   {
     allowShortfall = false,
     readings = readMemory(psiEngineRunsInWorker()),
-    countRecords = countCsvRecords,
+    counts = csvRecordCounts(),
   }: {
     allowShortfall?: boolean;
     readings?: MemoryReadings;
-    countRecords?: (path: string) => Promise<number>;
+    counts?: CsvRecordCounts;
   } = {},
 ): Promise<void> {
   if (path === "-") return;
@@ -223,16 +284,15 @@ export async function checkInputFitsRunMemory(
     );
   const fits = ({ needBytes, availableBytes }: PsiMemoryAssessment): boolean =>
     needBytes <= availableBytes;
-  let records: number;
   try {
     const stat = fs.statSync(path);
     if (!stat.isFile()) return;
     if (fits(assess(Math.floor(stat.size / SMALLEST_RECORD_BYTES)))) return;
-    records = await countRecords(path);
+    if (fits(assess(await counts.most(path)))) return;
   } catch {
     return;
   }
-  const assessment = assess(records);
+  const assessment = assess(await counts.exact(path));
   if (fits(assessment)) return;
   const log = getLogger("input");
   if (allowShortfall) {

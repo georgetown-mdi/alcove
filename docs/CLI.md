@@ -1812,7 +1812,7 @@ memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, an
 
 The run needs the two together: about 1.7 GB for an input of 1,000,000 records, and about 14 GB for 10,000,000. What it has is the lesser of the machine's memory and the container's memory limit, and a container memory limit under about 0.36 GB refuses every run without `--allow-memory-shortfall`. The matching alone is also held to the PSI engine's heap limit; where that limit is what is short, the refusal names the `NODE_OPTIONS` setting to use. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
 
-**When the need is over what the run has**, the run exits 64 before any network contact, naming both. An input file is checked before it is read, on its line count, so one with line breaks inside its fields can be refused though its records would fit; input from stdin is checked once it has been read. To go ahead:
+**When the need is over what the run has**, the run exits 64 before any network contact, naming both. An input file is checked before its records are read into memory; input from stdin is checked once it has been read. To go ahead:
 
 - **Give the run more memory.** In a container, raise `docker run --memory` or remove it ([Giving a run more memory](DEPLOYMENT.md#giving-a-run-more-memory)).
 - **Split the input** and run one exchange per file.

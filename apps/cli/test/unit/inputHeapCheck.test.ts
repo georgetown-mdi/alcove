@@ -15,10 +15,12 @@ import {
   checkInputFitsMainThreadHeap,
   checkInputFitsRunMemory,
   countCsvRecords,
+  csvRecordCounts,
   inputHeapShortfallMessage,
   inputHeapShortfallOverrideNotice,
   MAIN_THREAD_HEAP_BYTES_PER_RECORD,
   mainThreadHeapNeedBytes,
+  maxCsvRecords,
 } from "../../src/inputHeapCheck";
 import { loadInputRows } from "../../src/onlineBootstrap";
 import {
@@ -70,10 +72,10 @@ function rows(count: number): string {
 
 describe("counting records", () => {
   it("counts the lines after the header, with or without a final newline", async () => {
-    expect(await countCsvRecords(writeCsv(rows(3)))).toBe(3);
-    expect(await countCsvRecords(writeCsv(rows(3).trimEnd()))).toBe(3);
-    expect(await countCsvRecords(writeCsv("id,ssn\n"))).toBe(0);
-    expect(await countCsvRecords(writeCsv(""))).toBe(0);
+    expect(await maxCsvRecords(writeCsv(rows(3)))).toBe(3);
+    expect(await maxCsvRecords(writeCsv(rows(3).trimEnd()))).toBe(3);
+    expect(await maxCsvRecords(writeCsv("id,ssn\n"))).toBe(0);
+    expect(await maxCsvRecords(writeCsv(""))).toBe(0);
   });
 
   it.each([
@@ -90,7 +92,7 @@ describe("counting records", () => {
         const file = writeCsv(body);
         const parsed = await loadCSVFile(openInputSource(file));
         expect(parsed.data).toHaveLength(records);
-        expect(await countCsvRecords(file)).toBeGreaterThanOrEqual(
+        expect(await maxCsvRecords(file)).toBeGreaterThanOrEqual(
           parsed.data.length,
         );
       }
@@ -105,22 +107,23 @@ describe("counting records", () => {
     const file = writeCsv(`${header}${pad}\r\ny\r\n`);
     const parsed = await loadCSVFile(openInputSource(file));
     expect(parsed.data).toHaveLength(3);
-    expect(await countCsvRecords(file)).toBe(3);
+    expect(await maxCsvRecords(file)).toBe(3);
   });
 
   // Each form, with how far the line count runs over the records the parser
-  // reads: never under, so a difference errs toward refusing.
+  // reads.
   it.each([
     ["a line break inside a quoted field", 'id,note\n1,"a\nb"\n2,c\n', 2, 1],
     ["a trailing blank line", "id,note\n1,a\n2,b\n\n", 2, 1],
     ["a byte-order mark", "\ufeffid,note\n1,a\n2,b\n", 2, 0],
   ])(
-    "counts %s at or over the records the parser reads",
+    "counts %s at or over the records the parser reads, and then exactly",
     async (_name, body, records, over) => {
       const file = writeCsv(body);
       const parsed = await loadCSVFile(openInputSource(file));
       expect(parsed.data).toHaveLength(records);
-      expect(await countCsvRecords(file)).toBe(records + over);
+      expect(await maxCsvRecords(file)).toBe(records + over);
+      expect(await countCsvRecords(file)).toBe(records);
     },
   );
 
@@ -128,7 +131,7 @@ describe("counting records", () => {
     const header = "id\r";
     const pad = "x".repeat(64 * 1024 - header.length - 1);
     const file = writeCsv(`${header}${pad}\ry\r`);
-    expect(await countCsvRecords(file)).toBe(2);
+    expect(await maxCsvRecords(file)).toBe(2);
   });
 });
 
@@ -170,6 +173,18 @@ describe("the main thread's heap check", () => {
     await expect(
       checkInputFitsMainThreadHeap([first, second], {
         heapLimitBytes: mainThreadHeapNeedBytes(11),
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("counts several files' records under the delimiter given", async () => {
+    const files = [1, 2].map(() =>
+      writeCsv("id;note\n" + '1;"a\nb"\n'.repeat(5)),
+    );
+    await expect(
+      checkInputFitsMainThreadHeap(files, {
+        heapLimitBytes: tenRecordHeap,
+        counts: csvRecordCounts(";"),
       }),
     ).resolves.toBeUndefined();
   });
@@ -287,12 +302,29 @@ describe("the run's memory check before the read", () => {
   });
 
   it("does not count a file too small to hold more records than fit", async () => {
-    const countRecords = vi.fn(countCsvRecords);
+    const counts = {
+      most: vi.fn(maxCsvRecords),
+      exact: vi.fn(countCsvRecords),
+    };
     await checkInputFitsRunMemory(writeCsv(rows(3)), {
       readings: hostOf(needBytes(1_000)),
-      countRecords,
+      counts,
     });
-    expect(countRecords).not.toHaveBeenCalled();
+    expect(counts.most).not.toHaveBeenCalled();
+    expect(counts.exact).not.toHaveBeenCalled();
+  });
+
+  it("does not parse a file whose line count fits", async () => {
+    const counts = {
+      most: vi.fn(maxCsvRecords),
+      exact: vi.fn(countCsvRecords),
+    };
+    await checkInputFitsRunMemory(writeCsv(rows(3)), {
+      readings: hostOf(needBytes(3)),
+      counts,
+    });
+    expect(counts.most).toHaveBeenCalledTimes(1);
+    expect(counts.exact).not.toHaveBeenCalled();
   });
 
   it("leaves stdin and a path it cannot stat to the read", async () => {
@@ -305,9 +337,107 @@ describe("the run's memory check before the read", () => {
 });
 
 describe("the CLI's input read", () => {
-  it("refuses 4,000,000 records in a 2 GB container before it parses them, for a command that runs an exchange", async () => {
-    const file = writeCsv("id\n" + "1\n".repeat(4_000_000));
-    const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(2e9);
+  const runNeedBytes = (records: number): number =>
+    psiRoundMemoryNeedBytes(records) + inputMemoryNeedBytes(records);
+
+  // Each a file of four records whose line count is over four.
+  const overcounted: Array<[string, string, string | undefined]> = [
+    [
+      "a line break inside a quoted field of every record",
+      "id,note\n" + '1,"a\nb"\n'.repeat(4),
+      undefined,
+    ],
+    [
+      "trailing blank lines",
+      "id,note\n" + "1,a\n".repeat(4) + "\n".repeat(4),
+      undefined,
+    ],
+    [
+      "quoted line breaks and another delimiter",
+      "id;note\n" + '1;"a\nb"\n'.repeat(4),
+      ";",
+    ],
+  ];
+
+  it.each(overcounted)(
+    "reads a file that fits by its records and not by its lines, with %s",
+    async (_name, body, csvDelimiter) => {
+      const file = writeCsv(body);
+      expect(await maxCsvRecords(file)).toBe(8);
+      const limit = vi
+        .spyOn(process, "constrainedMemory")
+        .mockReturnValue(runNeedBytes(4));
+      try {
+        const read = await loadInputRows(file, {
+          csvDelimiter,
+          runsExchange: true,
+        });
+        expect(read.rawRows).toHaveLength(4);
+      } finally {
+        limit.mockRestore();
+      }
+      heapLimit.bytes = mainThreadHeapNeedBytes(4);
+      try {
+        const read = await loadInputRows(file, { csvDelimiter });
+        expect(read.rawRows).toHaveLength(4);
+      } finally {
+        heapLimit.bytes = undefined;
+      }
+    },
+  );
+
+  it.each(overcounted)(
+    "refuses a file too large by its records with their true count, with %s",
+    async (_name, body, csvDelimiter) => {
+      const file = writeCsv(body);
+      const limit = vi
+        .spyOn(process, "constrainedMemory")
+        .mockReturnValue(runNeedBytes(3));
+      try {
+        const refusal: unknown = await loadInputRows(file, {
+          csvDelimiter,
+          runsExchange: true,
+        }).catch((error: unknown) => error);
+        expect((refusal as Error).message).toContain("its 4 records");
+        expect(failureCauseOf(refusal)).toMatchObject({
+          check: "own-round",
+          records: 4,
+          needBytes: runNeedBytes(4),
+        });
+      } finally {
+        limit.mockRestore();
+      }
+      heapLimit.bytes = mainThreadHeapNeedBytes(3);
+      try {
+        await expect(loadInputRows(file, { csvDelimiter })).rejects.toThrow(
+          "the CSV input holds 4 records",
+        );
+      } finally {
+        heapLimit.bytes = undefined;
+      }
+    },
+  );
+
+  it("raises the read's own error for an input over the heap that it cannot parse", async () => {
+    const file = writeCsv("id,note\n1,a\n2,b,c\n");
+    const fault: unknown = await loadInputRows(file).catch(
+      (error: unknown) => error,
+    );
+    heapLimit.bytes = 1;
+    try {
+      await expect(loadInputRows(file)).rejects.toEqual(fault);
+    } finally {
+      heapLimit.bytes = undefined;
+    }
+    expect(fault).toBeInstanceOf(UsageError);
+    expect((fault as Error).message).toContain(
+      "CSV parse failed at data row 2",
+    );
+  });
+
+  it("refuses 300,000 records in a 0.7 GB container before it holds them, for a command that runs an exchange", async () => {
+    const file = writeCsv("id\n" + "1\n".repeat(300_000));
+    const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(7e8);
     const read = vi.spyOn(fs, "createReadStream");
     try {
       const refusal: unknown = await loadInputRows(file, {
@@ -315,12 +445,12 @@ describe("the CLI's input read", () => {
       }).catch((error: unknown) => error);
       expect(failureCauseOf(refusal)).toMatchObject({
         check: "own-round",
-        records: 4_000_000,
-        availableBytes: 2e9,
+        records: 300_000,
+        availableBytes: 7e8,
         limitedBy: "container",
       });
-      // The count alone opened the file.
-      expect(read).toHaveBeenCalledTimes(1);
+      // The two counts alone opened the file.
+      expect(read).toHaveBeenCalledTimes(2);
     } finally {
       read.mockRestore();
       limit.mockRestore();

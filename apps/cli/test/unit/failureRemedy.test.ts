@@ -1617,7 +1617,10 @@ test("the heap figure of a round's refusal is one the main thread's check then a
     const check = (mib: number) =>
       checkInputFitsMainThreadHeap(input, {
         heapLimitBytes: mib * 2 ** 20,
-        countRecords: () => Promise.resolve(records),
+        counts: {
+          most: () => Promise.resolve(records),
+          exact: () => Promise.resolve(records),
+        },
       });
     await expect(check(21_744)).resolves.toBeUndefined();
     await expect(check(IMAGE_HEAP_LIMIT_MIB)).rejects.toThrow("30,000,000");
