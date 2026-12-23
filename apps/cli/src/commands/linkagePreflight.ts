@@ -10,7 +10,7 @@ import {
   MAX_ERROR_CAUSE_DEPTH,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-  SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
+  SEMANTIC_TYPES_DECLARED_IN_METADATA,
   singleColumnDelimiterClause,
   summarizeLinkageShortfall,
 } from "@alcove/core";
@@ -62,17 +62,16 @@ export interface LinkagePreflightMessaging {
 }
 
 /**
- * The remedy for a key over a field whose type no column name gives a column
- * ({@link SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS}): the same on every seat, since
+ * The remedy for a key over a field whose column the operator declares
+ * ({@link SEMANTIC_TYPES_DECLARED_IN_METADATA}): the same on every seat, since
  * the type is declared in the exchange's configuration wherever the terms came
  * from. The field names stand on the detail lines.
  */
 const DECLARE_COLUMN_TYPE_REMEDY =
-  `No column name gives a column the type ${[
-    ...SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
-  ].join(" or ")}, so declare the column's type in a metadata block of the ` +
-  "exchange's configuration, which then lists every column the exchange " +
-  `uses. See ${DECLARE_COLUMN_TYPE_DOC_URL}.`;
+  "In a metadata block of the exchange's configuration, give the column the " +
+  `type ${[...SEMANTIC_TYPES_DECLARED_IN_METADATA].join(" or ")} and the ` +
+  "role linkage. That block then lists every column the exchange uses. See " +
+  `${DECLARE_COLUMN_TYPE_DOC_URL}.`;
 
 /** `clause` as the start of a sentence. */
 function asSentence(clause: string): string {
@@ -219,11 +218,10 @@ export function checkLinkageSatisfiability(
     ),
   ];
 
-  // A missing column is fixed in the CSV, unless its type is one only a
-  // metadata block gives, and a dead key only in the terms.
+  // A missing column is fixed in the CSV, unless its type is one a metadata
+  // block declares, and a dead key only in the terms.
   const needsDeclaredType = (field: { type: SemanticType }, column?: string) =>
-    column === undefined &&
-    SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type);
+    column === undefined && SEMANTIC_TYPES_DECLARED_IN_METADATA.has(field.type);
   const blockingUnsatisfied = verdict.unsatisfiedFieldColumns.filter(
     ({ field }) => blockingFieldNames.has(field.name),
   );

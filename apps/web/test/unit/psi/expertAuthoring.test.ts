@@ -654,8 +654,8 @@ describe("a key over a street name, unit and city cleans as its partner does", (
   });
 });
 
-describe("a key over an Other ID cleans as its partner does", () => {
-  // Neither party's ID column is inferred: each operator chooses Other ID.
+describe("a key over a Common ID cleans as its partner does", () => {
+  // Neither party's ID column is inferred: each operator chooses Common ID.
   const INVITER_COLUMNS = ["first_name", "last_name", "dob", "member_number"];
   const INVITER_ROWS: Array<CSVRow> = [
     {
@@ -678,7 +678,7 @@ describe("a key over an Other ID cleans as its partner does", () => {
     );
     return setDraftMetadata(
       draft,
-      setColumnTypeForMatching(draft.metadata, "member_number", "other_id"),
+      setColumnTypeForMatching(draft.metadata, "member_number", "common_id"),
       INVITER_ROWS,
     );
   }
@@ -687,7 +687,7 @@ describe("a key over an Other ID cleans as its partner does", () => {
     return addElement(
       addKey({ ...retypedDraft(), keys: [] }, "last_name"),
       0,
-      "other_id",
+      "common_id",
     );
   }
 
@@ -696,10 +696,10 @@ describe("a key over an Other ID cleans as its partner does", () => {
     expect(draft.keys.length).toBeGreaterThan(0);
     for (const { key } of draft.keys)
       expect(key.elements.map((element) => element.field)).not.toContain(
-        "other_id",
+        "common_id",
       );
     expect(draft.standardization.map((t) => t.output)).not.toContain(
-      "other_id",
+      "common_id",
     );
   });
 
@@ -708,7 +708,7 @@ describe("a key over an Other ID cleans as its partner does", () => {
     const terms = buildAdvancedTerms(keyed);
     expect(safeParseLinkageTerms(terms).success).toBe(true);
     const stepsFor = (standardization: Standardization) =>
-      standardization.find((t) => t.output === "other_id")?.steps;
+      standardization.find((t) => t.output === "common_id")?.steps;
     const acceptorSteps = stepsFor(
       getDefaultStandardization(
         keyed.metadata,
@@ -726,7 +726,7 @@ describe("a key over an Other ID cleans as its partner does", () => {
     const acceptorMetadata = setColumnTypeForMatching(
       inferMetadata(ACCEPTOR_COLUMNS, []),
       "program_number",
-      "other_id",
+      "common_id",
     );
     const inviter = prepareForExchange(
       inviterExchangeDataSpec(terms, {
@@ -746,8 +746,10 @@ describe("a key over an Other ID cleans as its partner does", () => {
       ACCEPTOR_ROWS,
       ACCEPTOR_COLUMNS,
     );
-    const inviterValue = inviter.dataset.getField("other_id")?.get(0);
+    const inviterValue = inviter.dataset.getField("common_id")?.get(0);
     expect(inviterValue).toEqual(["AB1234"]);
-    expect(acceptor.dataset.getField("other_id")?.get(0)).toEqual(inviterValue);
+    expect(acceptor.dataset.getField("common_id")?.get(0)).toEqual(
+      inviterValue,
+    );
   });
 });

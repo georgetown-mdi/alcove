@@ -31,6 +31,7 @@ import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 import { useOnlineStatus } from "@components/useOnlineStatus";
 
 import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
+import { labelWithinSentence } from "@psi/metadataEditing";
 
 import styles from "@styles/app.module.css";
 
@@ -512,7 +513,7 @@ export function AcceptorColumnsStep({
                 <NativeSelect
                   key={type}
                   label={label}
-                  description={`No column is set to ${label.toLowerCase()} yet`}
+                  description={`No column is set to ${labelWithinSentence(label)} yet`}
                   value=""
                   data={[
                     { value: "", label: "Choose a column", disabled: true },

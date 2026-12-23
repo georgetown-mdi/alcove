@@ -2091,6 +2091,56 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
     expect(lines[keyIndex + 2]).toBe("      elements:");
   });
 
+  test("displayInvitation: names a common ID's own column escaped, and no other field's", () => {
+    const base = sampleToken(FUTURE());
+    const partnerFieldName = "partner case number";
+    const token = {
+      ...base,
+      linkageTerms: {
+        ...base.linkageTerms,
+        linkageFields: [
+          { name: partnerFieldName, type: "common_id" as const },
+          { name: "surname", type: "last_name" as const },
+        ],
+        linkageKeys: [
+          {
+            name: "ID and last name",
+            elements: [{ field: partnerFieldName }, { field: "surname" }],
+          },
+        ],
+      },
+    };
+    const matchedOn = (ownColumnByField?: ReadonlyMap<string, string>) => {
+      const lines: Array<string> = [];
+      displayInvitation({
+        token,
+        ownOutboundSend: [],
+        emit: (line) => lines.push(line),
+        promptFollows: true,
+        ...(ownColumnByField !== undefined && { ownColumnByField }),
+      });
+      expect(lines.join("\n")).not.toContain(partnerFieldName);
+      return lines.filter((line) => line.startsWith("  matched on ("));
+    };
+
+    const hostileColumn = `Medicaid${ESC}[2J\n${RLO}ID${BEL}`;
+    const [line, ...others] = matchedOn(
+      new Map([
+        [partnerFieldName, hostileColumn],
+        ["surname", "family_name"],
+      ]),
+    );
+    expect(others).toEqual([]);
+    expect(line).toBe(
+      "  matched on (enforced): " +
+        `common ID (${sanitizeForDisplay(hostileColumn)}), last name`,
+    );
+    expect(line).toMatch(PRINTABLE_ASCII);
+    expect(matchedOn()).toEqual([
+      "  matched on (enforced): common ID, last name",
+    ]);
+  });
+
   function lessCertainToken() {
     const token = sampleToken(FUTURE());
     return {

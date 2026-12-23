@@ -557,14 +557,14 @@ describe("acceptor quick-fix mapper", () => {
   });
 });
 
-describe("an Other ID field in the partner's terms", () => {
+describe("a Common ID field in the partner's terms", () => {
   // The inviter named its field member_number; the acceptor's column is
   // program_id, which inference makes the record identifier.
-  const otherIdTerms: LinkageTerms = {
+  const commonIdTerms: LinkageTerms = {
     ...nameTerms,
     linkageFields: [
       { name: "lastName", type: "last_name" },
-      { name: "member_number", type: "other_id" },
+      { name: "member_number", type: "common_id" },
     ],
     linkageKeys: [
       {
@@ -578,26 +578,30 @@ describe("an Other ID field in the partner's terms", () => {
     { last_name: "Smith", program_id: "ab-12 34" },
   ];
 
-  test("the mapper names the missing type as Other ID until a column is bound to it", () => {
+  test("the mapper names the missing type as Common ID until a column is bound to it", () => {
     const seed = acceptorInitialColumnsState(columns);
-    const before = acceptorColumnsEditorState(seed, otherIdTerms, fileRows);
-    expect(acceptorUnsatisfiedTypes(columns, otherIdTerms, before)).toEqual([
-      { type: "other_id", label: "Other ID" },
+    const before = acceptorColumnsEditorState(seed, commonIdTerms, fileRows);
+    expect(acceptorUnsatisfiedTypes(columns, commonIdTerms, before)).toEqual([
+      { type: "common_id", label: "Common ID" },
     ]);
-    expect(acceptorVerdict(columns, otherIdTerms, before).kind).toBe("blocked");
+    expect(acceptorVerdict(columns, commonIdTerms, before).kind).toBe(
+      "blocked",
+    );
     const bound = acceptorColumnsEditorState(
       {
         ...seed,
         metadata: setColumnTypeForMatching(
           seed.metadata,
           "program_id",
-          "other_id",
+          "common_id",
         ),
       },
-      otherIdTerms,
+      commonIdTerms,
       fileRows,
     );
-    expect(acceptorVerdict(columns, otherIdTerms, bound).kind).toBe("allClear");
+    expect(acceptorVerdict(columns, commonIdTerms, bound).kind).toBe(
+      "allClear",
+    );
   });
 
   test("the bound column is cleaned as the inviter cleans the field", () => {
@@ -608,10 +612,10 @@ describe("an Other ID field in the partner's terms", () => {
         metadata: setColumnTypeForMatching(
           seed.metadata,
           "program_id",
-          "other_id",
+          "common_id",
         ),
       },
-      deriveAcceptedLinkageTerms(otherIdTerms, "Acceptor"),
+      deriveAcceptedLinkageTerms(commonIdTerms, "Acceptor"),
       fileRows,
     );
     const field = standardization.find((t) => t.output === "member_number");

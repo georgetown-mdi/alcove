@@ -27,6 +27,7 @@ import {
   getDiagnosticSink,
   getLogger,
   inferMetadata,
+  LinkageTermsUnsatisfiableError,
   parseExchangeSpec,
   redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
@@ -84,6 +85,7 @@ import {
   resolveAcceptPositionals,
   validateAccept,
 } from "../../../src/commands/accept";
+import { prepareDataset } from "../../../src/commands/exchange";
 import { validateInvite } from "../../../src/commands/invite";
 import { INVITATION_BROKER_ADDRESS_REFUSED } from "../../../src/connection/webrtc/brokerClient";
 import { decodeAndValidateInvitation } from "../../../src/invitationDecode";
@@ -1034,10 +1036,10 @@ describe("linkage pre-flight (block vs warn)", () => {
     }
   });
 
-  test("validateAccept: a key over an other_id field says how to declare the column's type", async () => {
-    // No column name infers other_id, so no CSV satisfies this key on an
-    // acceptance given its input, and the CSV advice is replaced by the
-    // metadata sentence.
+  test("validateAccept: a key over a common_id field says how to declare the column's type", async () => {
+    // No column of this CSV is one a common_id is inferred from, so an
+    // acceptance given its input cannot satisfy this key, and the CSV advice
+    // is replaced by the metadata sentence.
     const options = testOptions();
     const input = writeInputCSV(["last_name", "member_number"]);
     const base = sampleToken(FUTURE());
@@ -1047,7 +1049,7 @@ describe("linkage pre-flight (block vs warn)", () => {
         ...base.linkageTerms,
         linkageFields: [
           { name: "last_name", type: "last_name" },
-          { name: "member_number", type: "other_id" },
+          { name: "member_number", type: "common_id" },
         ],
         linkageKeys: [
           {
@@ -1075,12 +1077,12 @@ describe("linkage pre-flight (block vs warn)", () => {
       expect(raised).toBeInstanceOf(UsageError);
       const rendered = sanitizeErrorForDisplay(raised);
       expect(rendered).toContain(
-        "this CSV has no column of type other_id for linkage field member_number",
+        "this CSV has no column of type common_id for linkage field member_number",
       );
       expect(rendered.split("\n")).toContain(
-        "To fix: no column name gives a column the type other_id, so " +
-          "declare the column's type in a metadata block of the exchange's " +
-          "configuration, which then lists every column the exchange uses. " +
+        "To fix: in a metadata block of the exchange's configuration, give " +
+          "the column the type common_id and the role linkage. That block " +
+          "then lists every column the exchange uses. " +
           "See https://alcoveproject.org/docs/CLI#declaring-a-columns-type. " +
           "Or ask your partner for an invitation with different linkage terms.",
       );
@@ -4929,6 +4931,243 @@ async function runOfflineAcceptCapturingStdio(params: {
     acceptLog.setLevel(priorLevel, false);
   }
 }
+
+describe("handler: the matched on line names the column a common ID reads", () => {
+  stdinIsTerminalForEachTest();
+
+  function commonIdTerms(identity: string): LinkageTerms {
+    return {
+      ...sampleTerms(identity),
+      linkageFields: [
+        { name: "partner case number", type: "common_id" },
+        { name: "last_name", type: "last_name" },
+      ],
+      linkageKeys: [
+        {
+          name: "ID and last name",
+          elements: [{ field: "partner case number" }, { field: "last_name" }],
+        },
+      ],
+    };
+  }
+
+  /** The matched on lines the operator saw before declining. */
+  async function matchedOnLines(params: {
+    header: string;
+    /** Defaults to the fixture's input file. */
+    positionals?: Array<string>;
+    prepare?: (configFile: string) => void;
+  }): Promise<Array<string>> {
+    const fixture = offlineAcceptFixture();
+    try {
+      const cells = params.header.split(",").map((_, index) => `A${index}`);
+      fs.writeFileSync(fixture.input, `${params.header}\n${cells.join(",")}\n`);
+      params.prepare?.(fixture.configFile);
+      const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+        encoded: await encodeInvitation({
+          ...sampleToken(FUTURE()),
+          linkageTerms: commonIdTerms("Inviter Org"),
+        }),
+        fixture,
+        ...(params.positionals !== undefined && {
+          positionals: params.positionals,
+        }),
+        onPrompt: () => false,
+      });
+      return stderrLines(stderrWrites).filter((line) =>
+        line.startsWith("  matched on ("),
+      );
+    } finally {
+      fs.rmSync(fixture.dir, { recursive: true, force: true });
+    }
+  }
+
+  test("handler: names the one column bound", async () => {
+    expect(await matchedOnLines({ header: "last_name,Medicaid ID" })).toEqual([
+      "  matched on (enforced): common ID (Medicaid ID), last name",
+    ]);
+  });
+
+  test("handler: names the first of two candidate columns", async () => {
+    expect(
+      await matchedOnLines({ header: "CIN,last_name,Medicaid ID" }),
+    ).toEqual(["  matched on (enforced): common ID (CIN), last name"]);
+    expect(
+      await matchedOnLines({ header: "Medicaid ID,last_name,CIN" }),
+    ).toEqual(["  matched on (enforced): common ID (Medicaid ID), last name"]);
+  });
+
+  test("handler: names the column a kept configuration's standardization binds", async () => {
+    expect(
+      await matchedOnLines({
+        header: "Medicaid ID,last_name,plan code",
+        prepare: (configFile) =>
+          saveConfig(configFile, {
+            connection: { channel: "filedrop", path: "/mnt/share" },
+            linkageTerms: commonIdTerms("Acceptor Org"),
+            standardization: [
+              { output: "partner case number", input: "plan code", steps: [] },
+            ],
+          }),
+      }),
+    ).toEqual(["  matched on (enforced): common ID (plan code), last name"]);
+  });
+
+  describe("a kept standardization with no metadata block", () => {
+    const CONNECTION = {
+      channel: "filedrop" as const,
+      path: platformAbsolutePath("/mnt/share"),
+    };
+
+    /** Accept over a kept configuration that binds the common ID to
+     * `plan code`, and prepare the same input as `alcove exchange` does. */
+    async function acceptAndPrepare(params: {
+      header: string;
+      online?: boolean;
+      requestedColumns?: Array<string>;
+    }) {
+      const fixture = offlineAcceptFixture();
+      const { configFile, keyFile, input, dir } = fixture;
+      const runMock = vi.mocked(runOnlineBootstrap);
+      runMock.mockResolvedValue({
+        outcome: "completed",
+        configWriteError: undefined,
+      });
+      try {
+        const cells = params.header.split(",").map((_, index) => `A${index}`);
+        fs.writeFileSync(input, `${params.header}\n${cells.join(",")}\n`);
+        const requested = params.requestedColumns?.map((name) => ({ name }));
+        const dataBlocks = {
+          linkageTerms: {
+            ...commonIdTerms("Agency B"),
+            ...(requested !== undefined && { payload: { send: requested } }),
+          },
+          standardization: [
+            { output: "partner case number", input: "plan code", steps: [] },
+          ],
+        };
+        saveConfig(configFile, { connection: CONNECTION, ...dataBlocks });
+        const invitation = await encodeInvitation({
+          ...sampleToken(FUTURE()),
+          linkageTerms: {
+            ...commonIdTerms("Inviter Org"),
+            ...(requested !== undefined && {
+              payload: { receive: requested },
+            }),
+          },
+        });
+        const settle = (work: Promise<unknown>): Promise<unknown> =>
+          work.then(
+            () => undefined,
+            (reason: unknown) => reason,
+          );
+        const exchangeError = await settle(
+          prepareDataset(
+            dataBlocks,
+            "Agency B",
+            input,
+            undefined,
+            CONNECTION,
+            undefined,
+            false,
+            undefined,
+            true,
+          ),
+        );
+        const acceptError = await settle(
+          validateAccept({
+            resolved: { mode: "offline", invitation, input },
+            options: testOptions({ configFile, keyFile }),
+            log: silentLog,
+          }),
+        );
+        if (acceptError !== undefined)
+          return { exchangeError, acceptError, matchedOn: [], run: undefined };
+        const { stderrWrites } = await runOfflineAcceptCapturingStdio({
+          encoded: invitation,
+          fixture,
+          ...(params.online === true && {
+            url: platformFileUrl("/mnt/share").href,
+          }),
+          onPrompt: () => true,
+        });
+        return {
+          exchangeError,
+          acceptError,
+          matchedOn: stderrLines(stderrWrites).filter((line) =>
+            line.startsWith("  matched on ("),
+          ),
+          run: runMock.mock.calls[0]?.[0],
+        };
+      } finally {
+        runMock.mockReset();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    const PLAN_CODE_LINE =
+      "  matched on (enforced): common ID (plan code), last name";
+
+    test("handler: an online acceptance runs on the column it names and displays it", async () => {
+      const { matchedOn, run } = await acceptAndPrepare({
+        header: "Medicaid ID,last_name,plan code",
+        online: true,
+      });
+      expect(matchedOn).toEqual([PLAN_CODE_LINE]);
+      expect(
+        run?.prepared.dataset.getField("partner case number")?.get(0),
+      ).toEqual(["A2"]);
+    });
+
+    test("handler: an offline acceptance refuses an input without the column it names, as alcove exchange does", async () => {
+      const { acceptError, exchangeError } = await acceptAndPrepare({
+        header: "last_name,Medicaid ID",
+      });
+      for (const error of [acceptError, exchangeError]) {
+        expect(error).toBeInstanceOf(LinkageTermsUnsatisfiableError);
+        expect(sanitizeErrorForDisplay(error)).toContain(
+          "this CSV has no column plan code, which linkage field " +
+            "partner case number (common_id) reads",
+        );
+      }
+    });
+
+    test.each([
+      { requested: "no column", requestedColumns: undefined },
+      { requested: "that column", requestedColumns: ["plan code"] },
+    ])(
+      "handler: an input only it can bind is accepted where the invitation requests $requested",
+      async ({ requestedColumns }) => {
+        const { acceptError, exchangeError, matchedOn } =
+          await acceptAndPrepare({
+            header: "last_name,plan code",
+            ...(requestedColumns !== undefined && { requestedColumns }),
+          });
+        expect(exchangeError).toBeUndefined();
+        expect(acceptError).toBeUndefined();
+        expect(matchedOn).toEqual([PLAN_CODE_LINE]);
+      },
+    );
+  });
+
+  test("handler: names no column where no input file is given, whatever a kept configuration declares", async () => {
+    const unnamed = ["  matched on (enforced): common ID, last name"];
+    const header = "Medicaid ID,last_name";
+    expect(await matchedOnLines({ header, positionals: [] })).toEqual(unnamed);
+    expect(
+      await matchedOnLines({
+        header,
+        positionals: [],
+        prepare: (configFile) =>
+          saveConfig(configFile, {
+            connection: { channel: "filedrop", path: "/mnt/share" },
+            linkageTerms: commonIdTerms("Acceptor Org"),
+            metadata: inferMetadata(["Medicaid ID", "last_name"], []),
+          }),
+      }),
+    ).toEqual(unnamed);
+  });
+});
 
 /** The line a declined confirmation leaves the operator with. */
 const DECLINE_LINE = "invitation declined; no files were written";

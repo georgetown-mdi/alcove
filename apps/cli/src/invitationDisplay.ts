@@ -11,6 +11,8 @@ import {
   InternalConsistencyError,
   LEGAL_AGREEMENT_FIELD_NOT_STATED,
   LESS_CERTAIN_KEY_COPY,
+  matchedFieldEntry,
+  matchedFieldsWithColumns,
   MAX_DECLARED_NAMES_SHOWN,
   ONE_FIELD_KEY_COPY,
   partnerTermsApplyCommands,
@@ -46,6 +48,7 @@ import type {
   Displayable,
   InvitationKeySummary,
   InvitationSummary,
+  LinkageTerms,
   getLogger,
 } from "@alcove/core";
 
@@ -685,6 +688,30 @@ function displayLinkageFields(
 }
 
 /**
+ * The entries of the matched on line, each common ID entry with the columns
+ * of this party's input its fields read. The partner's field name is not
+ * shown, so the column is what tells the operator which of their own IDs is
+ * compared. `columnByField` is the binding `matchedFieldColumns` returns.
+ */
+function matchedOnEntries(
+  linkageTerms: LinkageTerms,
+  columnByField: ReadonlyMap<string, string>,
+): Array<Displayable> {
+  const commonIdColumns = new Map<string, string>();
+  for (const { name, type } of linkageTerms.linkageFields) {
+    const column = columnByField.get(name);
+    if (type === "common_id" && column !== undefined)
+      commonIdColumns.set(name, column);
+  }
+  return matchedFieldsWithColumns(linkageTerms, commonIdColumns).map((entry) =>
+    matchedFieldEntry(
+      entry,
+      entry.columns.map((column) => redactAndSanitizeForDisplay(column)),
+    ),
+  );
+}
+
+/**
  * The count-only (`psi-c`) tier, printed beneath the algorithm line by the
  * accept display and by the run disclosure of `alcove exchange`, so an
  * operator reads the same facts whether the terms came from an invitation or
@@ -907,6 +934,10 @@ export function logDecisionFacts(
  * `keptRunWrites` is what a run from a kept configuration with no take
  * writes into it at first contact ({@link logKeptRunWrites}).
  *
+ * `ownColumnByField` is the column of this party's input each matched linkage
+ * field reads, by field name, present only where an input file was given
+ * ({@link matchedOnEntries}).
+ *
  * `ownSideGrouped` is set where the configuration the acceptance keeps groups
  * this party's own records, so the grouping note does not say they are
  * never grouped.
@@ -924,6 +955,7 @@ export function displayInvitation(params: {
   partnerSigns?: boolean;
   keptConfigurationTake?: KeptConfigurationTakeOnSurface;
   keptRunWrites?: KeptRunWritesOnSurface;
+  ownColumnByField?: ReadonlyMap<string, string>;
   ownSideGrouped?: boolean;
   beforeRepeatedFacts?: () => void;
 }): void {
@@ -940,6 +972,7 @@ export function displayInvitation(params: {
     partnerSigns = false,
     keptConfigurationTake,
     keptRunWrites,
+    ownColumnByField,
     ownSideGrouped = false,
     beforeRepeatedFacts,
   } = params;
@@ -1116,12 +1149,15 @@ export function displayInvitation(params: {
   // The fields the keys actually match on, one short line ahead of the two
   // long matching blocks, so the single fact consent most depends on stays
   // clear without scrolling back through the keys and their combinations.
-  // Each entry is a fixed compact label, so the joined line holds no
-  // partner text.
+  // Each entry is a fixed compact label, and for a common ID this party's
+  // own column name, so the joined line holds no partner text.
   if (summary.matchedFields.length > 0)
     emit(
       `  ${marked("matched on", "matchedFields")}: ` +
-        summary.matchedFields.join(", "),
+        (ownColumnByField === undefined
+          ? summary.matchedFields
+          : matchedOnEntries(token.linkageTerms, ownColumnByField)
+        ).join(", "),
     );
 
   if (summary.builtInRuleChoice !== undefined) {

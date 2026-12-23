@@ -807,7 +807,7 @@ invalidate it:
   `sftpRelay` of a configuration-only SFTP record's connection, which a v7 or
   v8 reader refuses or drops. v10 takes a literal of its own because it admits
   the `partner-channel-not-reliable` value of `lastRun.failureKind`, which a
-  v9 reader refuses, and the `other_id` type in its document's linkage terms or
+  v9 reader refuses, and the `common_id` type in its document's linkage terms or
   metadata, which a v9 reader refuses too. Such a reader names a v10 record
   as a newer version's rather than an unreadable one. Every literal before v4 is a development one with
   no step. Staging builds wrote `alcove-managed-exchange/v5` and
@@ -832,8 +832,8 @@ versions production has served. From that release on:
   only staging or a development build wrote takes them without a literal of
   its own.
 
-Production served v4 from that release and then v7, v8 and v9, and staging
-moved to v10, as The table above states. v9 also took the partner's replaced
+Production served v4 from that release, then v7, v8, v9 and v10.
+v9 also took the partner's replaced
 fingerprint in its document's signing block, with no literal of its own
 ([A partner pin a succession moves](#a-partner-pin-a-succession-moves)).
 

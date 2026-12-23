@@ -55,11 +55,11 @@ export type DisclosureChoice =
 export const SEMANTIC_TYPE_LABELS: Record<SemanticType, string> = {
   ssn: "Social Security number",
   ssn4: "Last 4 of Social Security number",
+  common_id: "Common ID",
   first_name: "First name",
   last_name: "Last name",
   date_of_birth: "Date of birth",
   identifier: "Unique record identifier",
-  other_id: "Other ID",
   phone_number: "Phone number",
   email_address: "Email address",
   street_number: "Street number",
@@ -71,6 +71,12 @@ export const SEMANTIC_TYPE_LABELS: Record<SemanticType, string> = {
   county: "County",
   other: "Other (not used for matching)",
 };
+
+/** `label` as written inside a sentence: lowercase, its all-capitals words
+ * such as `ID` and `ZIP` kept. */
+export function labelWithinSentence(label: string): string {
+  return label.replace(/[A-Z](?=[a-z])/g, (capital) => capital.toLowerCase());
+}
 
 /** `label` after the indefinite article it is read with. */
 export function withIndefiniteArticle(label: string): string {

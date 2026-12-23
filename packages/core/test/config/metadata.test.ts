@@ -285,12 +285,14 @@ test("no alias table key is a key the identifier or record-number lists hold", (
   const endsAsNoRecordNumber = (key: string) =>
     NOT_RECORD_NUMBER_LOOKUP_KEY_ENDINGS.some((ending) => key.endsWith(ending));
   expect([...tableKeys, ...listKeys].filter(endsAsNoRecordNumber)).toEqual([]);
+  // The table is looked up before the `_id` rule, so each of these is a name
+  // that rule does not read.
   expect(
     tableKeys.filter(
       (key) =>
         key.endsWith("_id") && ALIAS_TYPE_META_MAP[key].type !== "identifier",
     ),
-  ).toEqual([]);
+  ).toEqual(["medicaid_id"]);
 });
 
 // --- inferMetadata: MRN, run-together ids and record numbers ----------------
@@ -1523,6 +1525,27 @@ test("inferredRecordIdentifierStatement says a record number ahead of the identi
     ),
   ).toBe("case_number, the first id column in your file");
 });
+
+test.each([
+  [["client_id", "Medicaid ID"], "client_id", ""],
+  [["case_number", "client_id"], "client_id", " that is not a record number"],
+  [["Medicaid ID", "client_id"], "client_id", " that is not a common ID"],
+  [["CIN", "case_number"], "case_number", " that is not a common ID"],
+  [
+    ["Medicaid ID", "case_number", "client_id"],
+    "client_id",
+    " that is not a common ID or a record number",
+  ],
+])(
+  "inferredRecordIdentifierStatement says what kinds of column in %j were passed over",
+  (columns, expected, qualifier) => {
+    expect(
+      inferredRecordIdentifierStatement(
+        inferMetadata(columns, [], { mode: "direct" }),
+      ),
+    ).toBe(`${expected}, the first id column in your file${qualifier}`);
+  },
+);
 
 test("inferredRecordIdentifierStatement with no id column says the result numbers rows from 0", () => {
   const columns = ["ssn", "dob", "notes"];

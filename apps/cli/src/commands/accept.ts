@@ -11,6 +11,7 @@ import {
   failureCauseOf,
   getLogger,
   InternalConsistencyError,
+  matchedFieldColumns,
   parseExchangeSpec,
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -19,6 +20,7 @@ import {
   reasonTermsCannotStateIdentity,
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
+  resolveExchangeInputs,
   sanitizeErrorForDisplay,
   signingKeyHandleFromIdentity,
   turnUrlIsAllowed,
@@ -43,7 +45,6 @@ import type {
   ServerProvision,
   SigningConfig,
   SigningIdentity,
-  Standardization,
   WebRTCConnectionConfig,
 } from "@alcove/core";
 
@@ -946,17 +947,17 @@ function requestedColumnsNotSent(
 }
 
 /**
- * The data blocks of a kept configuration that governs what its exchanges
- * send: its `metadata` and `standardization`, where it declares a `metadata`
- * block. Undefined where it declares none, so the acceptance infers them from
- * its input as `alcove exchange` would.
+ * The data blocks a kept configuration declares, which govern what its
+ * exchanges match on and send. Undefined where it declares neither, so the
+ * acceptance infers both from its input.
  */
 function keptDataBlocks(
   kept: ExchangeSpec | undefined,
-): { metadata: Metadata; standardization?: Standardization } | undefined {
-  if (kept?.metadata === undefined) return undefined;
+): Pick<ExchangeSpec, "metadata" | "standardization"> | undefined {
+  if (kept?.metadata === undefined && kept?.standardization === undefined)
+    return undefined;
   return {
-    metadata: kept.metadata,
+    ...(kept.metadata !== undefined ? { metadata: kept.metadata } : {}),
     ...(kept.standardization !== undefined
       ? { standardization: kept.standardization }
       : {}),
@@ -966,10 +967,11 @@ function keptDataBlocks(
 /**
  * This party's data spec for an acceptance, for the URL-driven and offline
  * forms alike: the kept configuration's own data blocks where it declares
- * them, else the spec {@link buildDataSpec} infers from `rows` under the
- * invitation's terms, listing every requested column. An input is first
- * graded against those terms on the verdict the run boundary enforces, and a
- * requested column it lacks is refused.
+ * either, its metadata resolved from `rows` as `alcove exchange` resolves it
+ * where it declares none, else the spec {@link buildDataSpec} infers from
+ * `rows` under the invitation's terms, listing every requested column. An
+ * input is first graded against those terms on the verdict the run boundary
+ * enforces, and a requested column it lacks is refused.
  */
 function acceptedDataSpec(params: {
   myTerms: LinkageTerms;
@@ -987,25 +989,37 @@ function acceptedDataSpec(params: {
     requestedColumns,
     csvDelimiter,
   } = params;
+  const kept =
+    keptBlocks !== undefined
+      ? { linkageTerms: myTerms, ...keptBlocks }
+      : undefined;
+  // Without the requested columns buildDataSpec lists: a listed column has
+  // `role: payload`, which no standardization can bind to a linkage field.
+  if (kept !== undefined && kept.metadata === undefined && rows !== undefined)
+    kept.metadata = resolveExchangeInputs(
+      kept,
+      myIdentity,
+      rows.columns,
+      rows.sanitizedColumnPositions,
+    ).metadata;
   if (rows !== undefined) {
     checkLinkageSatisfiability(
       rows.columns,
       myTerms,
       INVITATION_PREFLIGHT_MESSAGING,
-      keptBlocks?.standardization,
-      keptBlocks?.metadata,
+      kept?.standardization,
+      kept?.metadata,
     );
     refuseRequestedColumnsTheInputLacks(requestedColumns, rows.columns);
   }
   return {
-    ...(keptBlocks !== undefined
-      ? { linkageTerms: myTerms, ...keptBlocks }
-      : buildDataSpec({
-          terms: myTerms,
-          identity: myIdentity,
-          rows,
-          listColumns: requestedColumns,
-        })),
+    ...(kept ??
+      buildDataSpec({
+        terms: myTerms,
+        identity: myIdentity,
+        rows,
+        listColumns: requestedColumns,
+      })),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
   };
 }
@@ -3344,6 +3358,14 @@ export async function handler(argv: Arguments): Promise<void> {
         ownMetadata !== undefined
           ? disclosedColumnNames(ownMetadata)
           : undefined;
+      const ownColumnByField =
+        ownMetadata !== undefined && resolved.input !== undefined
+          ? matchedFieldColumns(
+              ownMetadata,
+              ready.token.linkageTerms,
+              ready.dataSpec.standardization,
+            )
+          : undefined;
       // The coordination server this acceptance will dial itself, stated above
       // the terms and again in the question: on this path confirming is what
       // connects and transmits, and the locator is the invitation's rather than
@@ -3387,6 +3409,7 @@ export async function handler(argv: Arguments): Promise<void> {
         allowedRelays: ready.allowedRelays,
         pinReplacement: ready.pinReplacement,
         partnerSigns: ready.partnerSigns === true,
+        ...(ownColumnByField !== undefined && { ownColumnByField }),
         ownSideGrouped: ready.keptOwnDeduplicate === true,
         ...(keptConfigurationTake !== undefined
           ? {

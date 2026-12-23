@@ -11,7 +11,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Added
 
 - `alcove config show` prints each setting of a configuration with its value, where the value comes from, and any problem, and a `--json` form for a program. See `docs/CLI.md`.
-- A linkage field of type `other_id` (Other ID) matches on an identifier both partners hold, such as a program or client number, cleaned by default to its letters and digits in upper case. No column name infers it, and an earlier Alcove refuses an invitation, terms update or exchange file that uses it. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
+- A linkage field of type `common_id` (Common ID) matches on an ID number both partners hold. A column named `CIN` or `Medicaid ID` gets the type, so it is not picked as your record identifier. See `docs/EXCHANGE_REFERENCE.md`.
 - `alcove check` reports, before a run, each file or folder a configuration names that this machine cannot use, with the setting and what to do, and a `--json` form for a program. See `docs/CLI.md`.
 
 ### Changed

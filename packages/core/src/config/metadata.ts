@@ -131,8 +131,10 @@ export function disclosedColumnNames(metadata: Metadata): Array<string> {
  * first column takes its value from ({@link buildOutputTable}); inference gives
  * that role to the first identifier-typed column in header order, passing over
  * a record number while an id named otherwise follows ({@link inferMetadata}).
- * With none, the result heads its first column `your_row` and writes each
- * record's 0-based row index there.
+ * A common ID column is not identifier-typed, so one ahead of the identifier
+ * is passed over too, and the statement says which kinds were. With none, the
+ * result heads its first column `your_row` and writes each record's 0-based
+ * row index there.
  *
  * The column name is redacted and escaped here. Starts lowercase, for use
  * after a label.
@@ -146,14 +148,19 @@ export function inferredRecordIdentifierStatement(metadata: Metadata): string {
       "none found; the result's your_row column identifies your rows by " +
       "their position in the file, counting from 0"
     );
-  const passedOver = metadata
-    .slice(0, identifierIndex)
-    .some((column) => column.type === "identifier");
+  const earlier = metadata.slice(0, identifierIndex);
+  const passedOver = [
+    ...(earlier.some((column) => column.type === "common_id")
+      ? ["a common ID"]
+      : []),
+    ...(earlier.some((column) => column.type === "identifier")
+      ? ["a record number"]
+      : []),
+  ];
   return (
     `${redactAndSanitizeForDisplay(metadata[identifierIndex].name)}, ` +
-    (passedOver
-      ? "the first id column in your file that is not a record number"
-      : "the first id column in your file")
+    "the first id column in your file" +
+    (passedOver.length > 0 ? ` that is not ${passedOver.join(" or ")}` : "")
   );
 }
 
@@ -339,9 +346,11 @@ export interface TypeMeta {
   aliases: Array<string>;
   role: ColumnRole;
   isPayload: boolean;
+  /** `false` where a column named as the type itself does not infer it. */
+  typeNameInfers?: false;
 }
 
-type TypeMetaMapped = Omit<TypeMeta, "aliases">;
+type TypeMetaMapped = Pick<TypeMeta, "type" | "role" | "isPayload">;
 
 /**
  * The key a column name is looked up by in {@link ALIAS_TYPE_META_MAP}: the
@@ -606,6 +615,15 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
     isPayload: false,
   },
   { type: "ssn4", aliases: [], role: "linkage", isPayload: false },
+  // A column named `common_id` or `Common ID` infers `identifier`, as any
+  // other `_id` name does.
+  {
+    type: "common_id",
+    aliases: ["cin", "medicaid_id", "medicaidid"],
+    typeNameInfers: false,
+    role: "linkage",
+    isPayload: false,
+  },
   {
     type: "first_name",
     aliases: ["firstname", "fname"],
@@ -703,8 +721,9 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
 
 /**
  * The lookup table of `types`, keyed by the {@link columnNameLookupKey} of each
- * type name and alias. Throws when two of them share a key, even within one
- * type, so no spelling is listed twice or silently decided by list order.
+ * alias, and of each type name its row does not exclude. Throws when two of
+ * them share a key, even within one type, so no spelling is listed twice or
+ * silently decided by list order.
  *
  * @internal
  */
@@ -712,8 +731,9 @@ export function buildAliasTypeMetaMap(
   types: ReadonlyArray<TypeMeta>,
 ): Record<string, TypeMetaMapped> {
   const map: Record<string, TypeMetaMapped> = {};
-  for (const { type, aliases, role, isPayload } of types)
-    for (const spelling of [type, ...aliases]) {
+  for (const { type, aliases, role, isPayload, typeNameInfers } of types) {
+    const spellings = typeNameInfers === false ? aliases : [type, ...aliases];
+    for (const spelling of spellings) {
       const key = columnNameLookupKey(spelling);
       if (Object.hasOwn(map, key))
         throw new Error(
@@ -722,6 +742,7 @@ export function buildAliasTypeMetaMap(
         );
       map[key] = { type, role, isPayload };
     }
+  }
   return map;
 }
 
@@ -734,18 +755,12 @@ export const ALIAS_TYPE_META_MAP = buildAliasTypeMetaMap(
 );
 
 /**
- * The semantic types {@link inferMetadata} gives no column, whatever its name:
- * a column has one only where a `metadata` block declares it. `other` is the
- * type inference gives a column it does not recognize, so it is not listed.
+ * The semantic types whose missing column the operator supplies by declaring one
+ * in a `metadata` block: most IDs both parties hold go by names
+ * {@link inferMetadata} does not recognize.
  */
-export const SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS: ReadonlySet<SemanticType> =
-  new Set(
-    SEMANTIC_TYPES.filter(
-      (type) =>
-        type !== "other" &&
-        !DEFAULT_COLUMN_TYPES_AND_ALIASES.some((row) => row.type === type),
-    ),
-  );
+export const SEMANTIC_TYPES_DECLARED_IN_METADATA: ReadonlySet<SemanticType> =
+  new Set<SemanticType>(["common_id"]);
 
 /**
  * Refuse a header holding an empty (zero-length) column name, naming the cause

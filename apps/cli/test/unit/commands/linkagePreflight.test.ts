@@ -221,12 +221,12 @@ test("a column the configuration's metadata names and the CSV lacks is named, wi
   expect(links.join("\n")).not.toContain("\\x0a");
 });
 
-describe("a key over a type no column name infers", () => {
-  const otherIdTerms: LinkageTerms = {
+describe("a key over a type whose column is declared in metadata", () => {
+  const commonIdTerms: LinkageTerms = {
     ...dobTerms(),
     linkageFields: [
       { name: "dob", type: "date_of_birth" },
-      { name: "member_number", type: "other_id" },
+      { name: "member_number", type: "common_id" },
     ],
     linkageKeys: [
       {
@@ -235,10 +235,10 @@ describe("a key over a type no column name infers", () => {
       },
     ],
   };
-  const declareTypeSentence =
-    "no column name gives a column the type other_id, so declare the " +
-    "column's type in a metadata block of the exchange's configuration, " +
-    "which then lists every column the exchange uses. See " +
+  const declareTypeStep =
+    "in a metadata block of the exchange's configuration, give the column " +
+    "the type common_id and the role linkage. That block then lists every " +
+    "column the exchange uses. See " +
     "https://alcoveproject.org/docs/CLI#declaring-a-columns-type.";
   const remedyFor = (
     seat: LinkagePreflightMessaging,
@@ -249,7 +249,7 @@ describe("a key over a type no column name infers", () => {
     try {
       checkLinkageSatisfiability(
         columns,
-        otherIdTerms,
+        commonIdTerms,
         seat,
         undefined,
         metadata,
@@ -260,18 +260,18 @@ describe("a key over a type no column name infers", () => {
     return remedyOf(sanitizeErrorForDisplay(thrown).split("\ncaused by: "));
   };
 
-  test("the remedy is the one sentence, then the seat's own closing", () => {
+  test("the remedy is the declaration step, then the seat's own closing", () => {
     expect(remedyFor(messaging, ["dob"])).toBe(
-      `To fix: ${declareTypeSentence} Request a fresh invitation.`,
+      `To fix: ${declareTypeStep} Request a fresh invitation.`,
     );
     expect(remedyFor(mintMessaging, ["dob"])).toBe(
-      `To fix: ${declareTypeSentence} Then generate the invitation again.`,
+      `To fix: ${declareTypeStep} Then generate the invitation again.`,
     );
   });
 
-  test("a missing column of a type a name infers keeps the CSV advice after the sentence", () => {
+  test("a missing column of a type a name infers keeps the CSV advice after the step", () => {
     expect(remedyFor(messaging, ["notes"])).toBe(
-      `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
+      `To fix: ${declareTypeStep} Provide a CSV that covers the ` +
         `other required field types, ${messaging.blockRemedy}`,
     );
   });
@@ -291,10 +291,31 @@ describe("a key over a type no column name infers", () => {
         ],
       ),
     ).toBe(
-      `To fix: ${declareTypeSentence} Provide a CSV that covers the ` +
+      `To fix: ${declareTypeStep} Provide a CSV that covers the ` +
         `other required field types, ${messaging.blockRemedy}`,
     );
   });
+
+  test.each([["CIN"], ["Medicaid ID"]])(
+    "a CSV with a %s column the configuration does not match on is told the type and role",
+    (name) => {
+      expect(
+        remedyFor(
+          messaging,
+          ["DOB", name],
+          [
+            {
+              name: "DOB",
+              type: "date_of_birth",
+              role: "linkage",
+              isPayload: false,
+            },
+            { name, type: "common_id", role: "ignored", isPayload: false },
+          ],
+        ),
+      ).toBe(`To fix: ${declareTypeStep} Request a fresh invitation.`);
+    },
+  );
 
   test("a shortfall of inferable types only leaves the remedy as it was", () => {
     expect(
@@ -304,7 +325,7 @@ describe("a key over a type no column name infers", () => {
         [
           {
             name: "member_number",
-            type: "other_id",
+            type: "common_id",
             role: "linkage",
             isPayload: false,
           },

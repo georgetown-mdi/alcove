@@ -59,7 +59,7 @@ export const KEY_STORE_CHECK_DOC_URL = docsSectionUrl(
   "checking-the-vault-key-store",
 );
 
-/** The CLI guide's section on typing a column no column name gives a type. */
+/** The CLI guide's section on declaring a column's type in a metadata block. */
 export const DECLARE_COLUMN_TYPE_DOC_URL = docsSectionUrl(
   "CLI",
   "declaring-a-columns-type",

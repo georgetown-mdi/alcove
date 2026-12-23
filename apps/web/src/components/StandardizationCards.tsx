@@ -6,10 +6,13 @@ import { IconAlertCircle, IconPlus } from "@tabler/icons-react";
 import { fieldSourceColumnTypes } from "@alcove/core";
 
 import {
+  SEMANTIC_TYPE_LABELS,
+  labelWithinSentence,
+} from "@psi/metadataEditing";
+import {
   cleaningSettingsOf,
   lastNameCleaningSteps,
 } from "@psi/standardizationAuthoring";
-import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 
 import { CleaningSettingsEditor } from "@components/CleaningSettingsEditor";
 import { DisclosureSection } from "@components/DisclosureSection";
@@ -247,7 +250,8 @@ export function StandardizationCards({
               leftSection={<IconPlus size={14} aria-hidden />}
               onClick={() => onAddField?.(type)}
             >
-              Add another {SEMANTIC_TYPE_LABELS[type].toLowerCase()} field
+              Add another {labelWithinSentence(SEMANTIC_TYPE_LABELS[type])}{" "}
+              field
             </Button>
           ))}
         </Group>
