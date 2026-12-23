@@ -69,6 +69,85 @@ describe("the engine workflow's Bazel caches", () => {
       }
     },
   );
+
+  // What runner.arch holds on each runner label.
+  const archOf = {
+    "ubuntu-26.04": "X64",
+    "ubuntu-26.04-arm": "ARM64",
+    "macos-15": "ARM64",
+  };
+
+  it.each(["20261215.1.0", ""])(
+    "no leg's restore prefix matches another leg's key (image version '%s')",
+    (version) => {
+      const legs = ["core", "js"].flatMap((id) => {
+        const { steps, strategy } = jobs[id];
+        const [restore] = using(steps, "actions/cache/restore@");
+        return strategy.matrix.os.map((os) => {
+          expect(archOf).toHaveProperty([os]);
+          const render = (template) =>
+            template
+              .replaceAll("${{ matrix.os }}", os)
+              .replaceAll("${{ runner.arch }}", archOf[os])
+              .replaceAll("${{ steps.image.outputs.version }}", version)
+              .replace(/\$\{\{ hashFiles\([^)]*\) \}\}/, "hash");
+          const leg = {
+            name: `${id} ${os}`,
+            key: render(restore.with.key),
+            prefix: render(restore.with["restore-keys"]),
+          };
+          expect(`${leg.key}${leg.prefix}`).not.toContain("${{");
+          return leg;
+        });
+      });
+      for (const leg of legs) {
+        const matched = legs.filter((other) =>
+          other.key.startsWith(leg.prefix),
+        );
+        expect(matched.map((other) => other.name)).toEqual([leg.name]);
+      }
+    },
+  );
+
+  it.each(["core", "js"])(
+    "job %s names the runner image in the key and not in restore-keys",
+    (id) => {
+      const { steps } = jobs[id];
+      const [restore] = using(steps, "actions/cache/restore@");
+      const image = steps.find((step) => step.id === "image");
+      const version = "${{ steps.image.outputs.version }}";
+      expect(image.run).toBe(
+        'echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"',
+      );
+      expect(steps.indexOf(image)).toBeLessThan(steps.indexOf(restore));
+      expect(restore.with.key).toContain(
+        `${restore.with["restore-keys"]}${version}-`,
+      );
+      expect(restore.with["restore-keys"]).not.toContain(version);
+    },
+  );
+
+  it("job core builds what it tests, then saves, then tests", () => {
+    const { steps } = jobs.core;
+    const bazel = (command) => {
+      const [step, ...others] = steps.filter((candidate) =>
+        String(candidate.run ?? "").startsWith(`bazel ${command} `),
+      );
+      expect(others).toEqual([]);
+      return {
+        at: steps.indexOf(step),
+        args: step.run.trim().split(/\s+/).slice(2),
+      };
+    };
+    const build = bazel("build");
+    const test = bazel("test");
+    const [save] = using(steps, "actions/cache/save@");
+    expect(build.args).toEqual(
+      test.args.filter((arg) => arg !== "--test_output=errors"),
+    );
+    expect(build.at).toBeLessThan(steps.indexOf(save));
+    expect(steps.indexOf(save)).toBeLessThan(test.at);
+  });
 });
 
 describe("the engine build that ships", () => {

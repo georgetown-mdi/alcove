@@ -104,17 +104,23 @@ jobs:
           bazelrc: |
             build --incompatible_strict_action_env
             build --disk_cache=${{ runner.temp }}/bazel-disk
+      # The env context does not hold the runner's own variables. The image
+      # version is in the key, for its compiler, and not in restore-keys: a run
+      # on a new image restores the last entry and saves its own.
+      - name: Read the runner image version
+        id: image
+        run: echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Restore the compiled Bazel outputs
         id: disk-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/bazel-disk
-          key: engine-core-${{ matrix.os }}-${{ hashFiles('engine/.bazelrc', 'engine/.bazelversion', 'engine/MODULE.bazel', 'engine/MODULE.bazel.lock', 'engine/patches/**', 'engine/tools/**', 'engine/private_set_intersection/cpp/**', 'engine/private_set_intersection/napi/**', 'engine/private_set_intersection/javascript/cpp/**') }}
-          restore-keys: engine-core-${{ matrix.os }}-
-      - name: Run the C++ tests
+          key: engine-core-${{ matrix.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ hashFiles('engine/.bazelrc', 'engine/.bazelversion', 'engine/MODULE.bazel', 'engine/MODULE.bazel.lock', 'engine/patches/**', 'engine/tools/**', 'engine/private_set_intersection/cpp/**', 'engine/private_set_intersection/napi/**', 'engine/private_set_intersection/javascript/cpp/**') }}
+          restore-keys: engine-core-${{ matrix.os }}-${{ runner.arch }}-
+      - name: Build the C++ tests
         working-directory: engine
         run: >
-          bazel test --test_output=errors
+          bazel build
           //private_set_intersection/cpp/...
           //private_set_intersection/napi:packed_binding_test
       - name: Save the compiled Bazel outputs
@@ -123,6 +129,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/bazel-disk
           key: ${{ steps.disk-cache.outputs.cache-primary-key }}
+      - name: Run the C++ tests
+        working-directory: engine
+        run: >
+          bazel test --test_output=errors
+          //private_set_intersection/cpp/...
+          //private_set_intersection/napi:packed_binding_test
       - name: Check the Bazel lockfile is unchanged
         run: git diff --exit-code -- engine/MODULE.bazel.lock
       # clang-format 20 is the newest release on the runner image that leaves
@@ -165,13 +177,16 @@ jobs:
           bazelrc: |
             build --incompatible_strict_action_env
             build --disk_cache=${{ runner.temp }}/bazel-disk
+      - name: Read the runner image version
+        id: image
+        run: echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Restore the compiled Bazel outputs
         id: disk-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/bazel-disk
-          key: engine-js-${{ matrix.os }}-${{ hashFiles('engine/.bazelrc', 'engine/.bazelversion', 'engine/MODULE.bazel', 'engine/MODULE.bazel.lock', 'engine/patches/**', 'engine/tools/**', 'engine/private_set_intersection/cpp/**', 'engine/private_set_intersection/napi/**', 'engine/private_set_intersection/javascript/cpp/**') }}
-          restore-keys: engine-js-${{ matrix.os }}-
+          key: engine-js-${{ matrix.os }}-${{ runner.arch }}-${{ steps.image.outputs.version }}-${{ hashFiles('engine/.bazelrc', 'engine/.bazelversion', 'engine/MODULE.bazel', 'engine/MODULE.bazel.lock', 'engine/patches/**', 'engine/tools/**', 'engine/private_set_intersection/cpp/**', 'engine/private_set_intersection/napi/**', 'engine/private_set_intersection/javascript/cpp/**') }}
+          restore-keys: engine-js-${{ matrix.os }}-${{ runner.arch }}-
       - name: Install the engine's JavaScript toolchain
         working-directory: engine
         run: npm ci
