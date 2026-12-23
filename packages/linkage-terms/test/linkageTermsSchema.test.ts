@@ -1108,7 +1108,7 @@ test("a transform outside a swap pair is unaffected", () => {
 
 // --- Transform-regex dialect conformance -------------------------------------
 // Element-transform regex patterns are partner-controlled and run per row over
-// the full dataset, under the linear-time engine (internal/utils/linearRegex.ts), so they
+// the full dataset, under the linear-time engine (linearRegex.ts), so they
 // cannot backtrack catastrophically. The remaining validation control is dialect
 // conformance: a pattern the engine cannot compile (a backreference, lookaround,
 // or unsupported escape) is rejected before any execution. The check lives in

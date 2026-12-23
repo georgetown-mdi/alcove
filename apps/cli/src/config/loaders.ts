@@ -362,7 +362,7 @@ export function configLinkageSourceFrom(
   // Read through the entry point whose refusals address the party who WROTE
   // the document: this block is the operator's own, and the file is open to
   // them, so a mistyped text param names the remedy rather than the type
-  // alone (@alcove/core, transformParamTypes.ts).
+  // alone (@alcove/linkage-terms, transformParamTypes.ts).
   const result = safeParseLinkageTermsTheReaderWrote(rawTerms);
   if (!result.success)
     throw configFileRefusal(
