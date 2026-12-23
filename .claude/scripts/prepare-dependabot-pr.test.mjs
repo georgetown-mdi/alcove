@@ -111,6 +111,33 @@ describe("the prepared pull request", () => {
     expect(second.body).toBe(first.body.replace(HEAD.slice(0, 9), "fedcba987"));
   });
 
+  it("keeps the Docs and CHANGELOG.md resolutions its checklist holds", () => {
+    const docs = "docs/spec/DEPENDENCY_PINS.md names the new version";
+    const first = applied(pullRequest(), "--docs", docs);
+    const edited = first.body.replace(
+      "n/a: not a major feature or breaking change (a dependency bump)",
+      "added under Changed",
+    );
+    const head = { sha: `fedcba987${HEAD.slice(9)}` };
+    // A body edited in the browser comes back with CRLF endings.
+    const body = edited.replaceAll("\n", "\r\n");
+    const security = "read the eslint diff";
+    const second = applied(pullRequest({ body, head }), "--security", security);
+    expect(second.body).toBe(
+      edited.replace(HEAD.slice(0, 9), "fedcba987").replace(SECURITY, security),
+    );
+
+    const third = applied(
+      pullRequest({ ...second, head }),
+      "--docs",
+      "docs/RELEASES.md",
+    );
+    expect(third.body).toContain(" -- docs/RELEASES.md\n");
+    expect(third.body).not.toContain(docs);
+    expect(third.body).toContain(" -- added under Changed\n");
+    expect(third.body).toContain(` -- ${SECURITY}\n`);
+  });
+
   it("keeps a note written by hand under the checklist", () => {
     const body = applied(pullRequest()).body.replace(
       "\n\n## Dependabot",
@@ -247,11 +274,23 @@ describe("fitting a title Dependabot wrote", () => {
     ],
     [
       "Bump cloudflare/cloudflare from 5.29.0 to 5.30.0 in /infra/hosted",
-      "Bump cloudflare/cloudflare to 5.30.0",
+      "Bump cloudflare to 5.30.0 in /infra/hosted",
+    ],
+    [
+      "Bump library/nginx from `7fc0fb4` to `25a0ee1` in /infra/relay/front",
+      "Bump nginx to 25a0ee1 in relay/front",
     ],
     [
       "Bump library/nginx from `7fc0fb4` to `25a0ee1` in /infra/broker",
-      "Bump library/nginx from 7fc0fb4 to 25a0ee1",
+      "Bump nginx to 25a0ee1 in /infra/broker",
+    ],
+    [
+      "Bump node from `8996bb5` to `6bd9ab4`",
+      "Bump node from 8996bb5 to 6bd9ab4",
+    ],
+    [
+      "Bump node from `8996bb5` to `6bd9ab4` in /packages/sftp-relay",
+      "Bump node to 6bd9ab4 in sftp-relay",
     ],
     [
       "Bump @babel/plugin-transform-modules-commonjs from 7.29.7 to 8.1.5 in /engine",

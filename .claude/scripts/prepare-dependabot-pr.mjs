@@ -13,7 +13,10 @@
 //
 // The checklist lines come from .github/PULL_REQUEST_TEMPLATE.md, and
 // Dependabot's text stays below them. Run it again after a push: it replaces
-// the checklist at the top of the body and keeps the rest.
+// the checklist at the top of the body and keeps the rest. That checklist's
+// Docs and CHANGELOG.md resolutions are carried over, hand edits included,
+// unless `--docs` replaces the Docs one. The Security review line is always
+// written from `--security` and the current head.
 //
 // Exit 0 printed or applied, 1 refused or `gh` failed, 2 on a usage error.
 
@@ -33,7 +36,8 @@ import {
 export const USAGE =
   "usage: node .claude/scripts/prepare-dependabot-pr.mjs <number> --security <text> [--docs <text>] [--title <text>] [--apply]\n" +
   '  --security  how the Security review line is resolved: the review done, or "n/a: <reason>"\n' +
-  '  --docs      how the Docs line is resolved, when "no documented behavior changed" is not true\n' +
+  '  --docs      how the Docs line is resolved, when "no documented behavior changed" is not true.\n' +
+  "              Without it, the one in the body's checklist is kept; CHANGELOG.md's is always kept\n" +
   "  --title     the title to set, when the one chosen from Dependabot's does not serve\n" +
   "  --apply     set the title and body; without it they are only printed";
 
@@ -62,6 +66,15 @@ const GROUPED =
 const SINGLE = /^Bump (\S+) from (\S+) to (\S+)(?: (?:in|across) .+)?$/;
 const DIRECTORY = / in (\/\S+)$/;
 
+/** `directory`, then each shorter run of its last segments. */
+function pathEndings(directory) {
+  const segments = directory.split("/").filter(Boolean);
+  return [
+    directory,
+    ...segments.slice(1).map((_, index) => segments.slice(index + 1).join("/")),
+  ];
+}
+
 /** Shorter forms of a title Dependabot wrote, the most informative first. */
 function shorterTitles(title) {
   const grouped = GROUPED.exec(title);
@@ -78,6 +91,11 @@ function shorterTitles(title) {
   const directory = DIRECTORY.exec(title)?.[1];
   const shortName = name.split("/").at(-1);
   return [
+    ...(directory === undefined
+      ? []
+      : pathEndings(directory).map(
+          (ending) => `Bump ${shortName} to ${to} in ${ending}`,
+        )),
     ...(directory === undefined
       ? []
       : [`Bump ${name} to ${to} in ${directory}`]),
@@ -105,6 +123,12 @@ export function fittingTitle(title, number) {
 
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 
+/** The REQUIRED_LINES name of the checklist line labelled `label`. */
+const requiredName = (label) =>
+  REQUIRED_LINES.find(({ prefix }) =>
+    label.replaceAll("`", "").startsWith(prefix),
+  )?.name;
+
 /**
  * The template's Checklist section with every line checked and resolved.
  * `resolutions` maps a REQUIRED_LINES name to its clause. Throws on a template
@@ -115,10 +139,7 @@ export function resolvedChecklist(template, resolutions, sha) {
   const lines = section.split("\n").filter((line) => line.startsWith("- [ ] "));
   const resolved = lines.map((line) => {
     const label = line.slice("- [ ] ".length).split(" -- ")[0];
-    const required = REQUIRED_LINES.find(({ prefix }) =>
-      label.replaceAll("`", "").startsWith(prefix),
-    );
-    const resolution = resolutions[required?.name];
+    const resolution = resolutions[requiredName(label)];
     if (resolution === undefined) {
       throw new Error(
         `the pull request template has a checklist line this script does not resolve: "${label}". Add its resolution to .claude/scripts/prepare-dependabot-pr.mjs.`,
@@ -129,22 +150,42 @@ export function resolvedChecklist(template, resolutions, sha) {
   return ["## Checklist", "", ...resolved].join("\n");
 }
 
-/** What stays below the checklist: the body, less a checklist it opens with. */
-function textBelowChecklist(body) {
+/**
+ * The lines of the checklist `body` opens with, none when it opens otherwise,
+ * and the text that stays below it.
+ */
+function splitBody(body) {
   const lines = body.replace(/\r\n?/g, "\n").trim().split("\n");
   if (lines[0].trim() !== "## Checklist") {
-    return `${DESCRIPTION_HEADING}\n\n${lines.join("\n")}`;
+    return {
+      checklist: [],
+      below: `${DESCRIPTION_HEADING}\n\n${lines.join("\n")}`,
+    };
   }
-  const end = lines.findIndex(
+  const found = lines.findIndex(
     (line, index) =>
       index > 0 && line.trim() !== "" && !/^- \[[ xX]\] /.test(line),
   );
-  return end === -1 ? "" : lines.slice(end).join("\n");
+  const end = found === -1 ? lines.length : found;
+  return {
+    checklist: lines.slice(0, end),
+    below: lines.slice(end).join("\n"),
+  };
+}
+
+/** The resolutions in the checklist `body` opens with, by REQUIRED_LINES name. */
+function writtenResolutions(body) {
+  return Object.fromEntries(
+    splitBody(body).checklist.flatMap((line) => {
+      const item = /^- \[[ xX]\] (.*?)\s--\s+(\S.*)$/.exec(line);
+      return item === null ? [] : [[requiredName(item[1]), item[2]]];
+    }),
+  );
 }
 
 /** The checklist above the pull request's own text, within BODY_LIMIT. */
 export function preparedBody(checklist, body) {
-  const whole = `${checklist}\n\n${textBelowChecklist(body)}`;
+  const whole = `${checklist}\n\n${splitBody(body).below}`;
   if (whole.length <= BODY_LIMIT) return whole;
   const room = whole.slice(0, BODY_LIMIT - CUT_NOTE.length);
   return room.slice(0, room.lastIndexOf("\n")) + CUT_NOTE;
@@ -173,11 +214,12 @@ export function prepare(json, template, { security, docs, title }) {
       `no shorter form of "${pr.title}" fits the title budget. Pass one with --title.`,
     );
   }
+  const written = writtenResolutions(pr.body);
   const checklist = resolvedChecklist(
     template,
     {
-      Docs: docs ?? DOCS_DEFAULT,
-      Changelog: CHANGELOG_RESOLUTION,
+      Docs: docs ?? written.Docs ?? DOCS_DEFAULT,
+      Changelog: written.Changelog ?? CHANGELOG_RESOLUTION,
       "Security review": security,
     },
     pr.headSha.slice(0, 9),
