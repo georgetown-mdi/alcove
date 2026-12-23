@@ -715,10 +715,8 @@ test("an own relay that refuses the proof as not enrolled points at alcove relay
       "alcove",
       "relay",
       "enroll",
-      "--config-file",
-      configFile,
-      "--key-file",
-      keyFile,
+      `--config-file=${configFile}`,
+      `--key-file=${keyFile}`,
     ],
   });
 });
@@ -747,10 +745,8 @@ test("a relay holding another key points at replacing it", async () => {
       "relay",
       "enroll",
       "--replace-relay-key",
-      "--config-file",
-      configFile,
-      "--key-file",
-      keyFile,
+      `--config-file=${configFile}`,
+      `--key-file=${keyFile}`,
     ],
   });
 });

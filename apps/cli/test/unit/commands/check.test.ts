@@ -130,8 +130,7 @@ async function check(...args: string[]): Promise<{
   try {
     await buildCli([
       "check",
-      "--config-file",
-      configFile,
+      `--config-file=${configFile}`,
       ...args,
     ]).parseAsync();
   } catch (err) {
@@ -531,8 +530,7 @@ function fingerprintCommand(...flags: string[]): CheckRemedy {
       "alcove",
       "identity",
       "fingerprint",
-      "--config-file",
-      configFile,
+      `--config-file=${configFile}`,
       ...flags,
     ],
   };
@@ -588,7 +586,7 @@ const IDENTITY_CASES: Array<{
       writeIdentity(file, { ...identity, version: `${IDENTITY_FAMILY}v0` }),
     kind: "identityFormatOlder",
     remedy: () =>
-      fingerprintCommand("--force", "--identity", LINKAGE_TERMS.identity),
+      fingerprintCommand("--force", `--identity=${LINKAGE_TERMS.identity}`),
     line: (file) =>
       `The signing identity at ${file} is in an older format this version of Alcove cannot use.`,
   },
@@ -598,7 +596,7 @@ const IDENTITY_CASES: Array<{
       writeIdentity(file, { ...identity, version: SIGNING_IDENTITY_VERSION }),
     kind: "identityFormatOlder",
     remedy: () =>
-      fingerprintCommand("--force", "--identity", LINKAGE_TERMS.identity),
+      fingerprintCommand("--force", `--identity=${LINKAGE_TERMS.identity}`),
     line: (file) =>
       `The signing identity at ${file} is in an older format this version of Alcove cannot use.`,
   },
@@ -626,7 +624,7 @@ const IDENTITY_CASES: Array<{
       ),
     kind: "identityNameDiffers",
     remedy: () =>
-      fingerprintCommand("--force", "--identity", LINKAGE_TERMS.identity),
+      fingerprintCommand("--force", `--identity=${LINKAGE_TERMS.identity}`),
     line: (file) =>
       `The signing identity at ${file} is bound to a name other than linkage_terms.identity, so your partner would refuse it.`,
   },
@@ -703,13 +701,49 @@ describe("alcove check, the signing identity", () => {
       });
       const found = await onlyProblem();
       expect(found.remedy).toEqual(
-        fingerprintCommand("--force", "--identity", termsIdentity),
+        fingerprintCommand("--force", `--identity=${termsIdentity}`),
       );
       expect((await check()).stdout.split("\n")[2]).toBe(
-        `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)} --force --identity '${termsIdentity}'`,
+        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity='${termsIdentity}'`,
       );
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
+    });
+
+    test("passes a path and a name beginning with '-' as one argument each", async () => {
+      const termsIdentity = "-Test Party";
+      writeIdentity(path.join(dir, "identity.json"), {
+        ...(await generateSigningIdentity(termsIdentity, { format: "v2" })),
+        version: `${IDENTITY_FAMILY}v0`,
+      });
+      const cwd = process.cwd();
+      try {
+        process.chdir(dir);
+        configFile = "-alcove.yaml";
+        writeConfig({
+          ...certificateConfig("./identity.json"),
+          linkage_terms: { ...LINKAGE_TERMS, identity: termsIdentity },
+        });
+        const found = await onlyProblem();
+        expect(found.remedy).toEqual({
+          kind: "runCommand",
+          command: [
+            "alcove",
+            "identity",
+            "fingerprint",
+            "--config-file=-alcove.yaml",
+            "--force",
+            "--identity=-Test Party",
+          ],
+        });
+        expect((await check()).stdout.split("\n")[2]).toBe(
+          "    To fix, run alcove identity fingerprint --config-file=-alcove.yaml --force --identity='-Test Party'",
+        );
+        await runRemedy(found.remedy);
+        expect((await checkJson()).problems).toEqual([]);
+      } finally {
+        process.chdir(cwd);
+      }
     });
 
     describe("under terms that name no identity", () => {
@@ -732,7 +766,7 @@ describe("alcove check, the signing identity", () => {
           expect(found.remedy).toEqual(fingerprintCommand("--force"));
           const lines = (await check()).stdout.split("\n");
           expect(lines.slice(2, 4)).toEqual([
-            `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)} --force`,
+            `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force`,
             "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
           ]);
           await runRemedy(found.remedy);
@@ -757,7 +791,7 @@ describe("alcove check, the signing identity", () => {
         });
         const lines = (await check()).stdout.split("\n");
         expect(lines.slice(2)).toEqual([
-          `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)} --force --identity followed by your name, organization, and contact.`,
+          `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --force --identity followed by your name, organization, and contact.`,
           "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
           "",
         ]);
@@ -819,11 +853,34 @@ describe("alcove check, the signing identity", () => {
         remedy: fingerprintCommand(),
       });
       expect((await check()).stdout.split("\n").slice(2)).toEqual([
-        `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)}`,
+        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)}`,
         "",
       ]);
       await runRemedy(found.remedy);
       expect((await checkJson()).problems).toEqual([]);
+    });
+
+    test("gives a missing identity's command a path beginning with '-' that runs as written", async () => {
+      const cwd = process.cwd();
+      try {
+        process.chdir(dir);
+        configFile = "-alcove.yaml";
+        writeConfig(defaultLocationConfig());
+        const found = await onlyProblem();
+        expect(found.remedy).toEqual({
+          kind: "runCommand",
+          command: [
+            "alcove",
+            "identity",
+            "fingerprint",
+            "--config-file=-alcove.yaml",
+          ],
+        });
+        await runRemedy(found.remedy);
+        expect((await checkJson()).problems).toEqual([]);
+      } finally {
+        process.chdir(cwd);
+      }
     });
 
     test("asks for a name, in words, for a missing identity under terms that name none", async () => {
@@ -836,7 +893,7 @@ describe("alcove check, the signing identity", () => {
         remedy: { kind: "nameIdentity" },
       });
       expect((await check()).stdout.split("\n").slice(2)).toEqual([
-        `    To fix, run alcove identity fingerprint --config-file ${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
+        `    To fix, run alcove identity fingerprint --config-file=${pathAsShellWord(configFile)} --identity followed by your name, organization, and contact.`,
         "",
       ]);
     });
@@ -1094,7 +1151,7 @@ describe("alcove check's report", () => {
       "fileMissing",
       { kind: "nameIdentity" },
       [
-        "    To fix, run alcove identity fingerprint --config-file alcove.yaml --identity followed by your name, organization, and contact.",
+        "    To fix, run alcove identity fingerprint --config-file=alcove.yaml --identity followed by your name, organization, and contact.",
       ],
     ],
     [
@@ -1102,7 +1159,7 @@ describe("alcove check's report", () => {
       "identityFormatOlder",
       { kind: "nameIdentity" },
       [
-        "    To fix, run alcove identity fingerprint --config-file alcove.yaml --force --identity followed by your name, organization, and contact.",
+        "    To fix, run alcove identity fingerprint --config-file=alcove.yaml --force --identity followed by your name, organization, and contact.",
         "    --force makes a new key, and partners who saved the old fingerprint must trust the new one.",
       ],
     ],

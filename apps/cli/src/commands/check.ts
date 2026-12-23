@@ -93,7 +93,7 @@ import {
   signingIdentityRefusalReason,
 } from "../signingIdentityFile";
 import { settleWithinCeiling } from "../util/ceiling";
-import { shownCommandArgument, shownPath } from "../util/commandLine";
+import { shownCommandWord, shownPath } from "../util/commandLine";
 import { runOrExit } from "../util/exit";
 import { PROCESS_RETURN_BUDGET_MS } from "../util/exitGate";
 import { singleValue } from "../util/flags";
@@ -363,14 +363,13 @@ function identityCommand(
       "alcove",
       "identity",
       "fingerprint",
-      "--config-file",
-      configFile,
+      `--config-file=${configFile}`,
       ...(replacing
         ? [
             "--force",
             ...(termsIdentity === undefined || termsIdentity.length === 0
               ? []
-              : ["--identity", termsIdentity]),
+              : [`--identity=${termsIdentity}`]),
           ]
         : []),
     ],
@@ -942,15 +941,15 @@ function remedyText(
   switch (remedy.kind) {
     case "nameIdentity":
       return (
-        "run alcove identity fingerprint --config-file " +
-        `${shownCommandArgument(configFile)}` +
+        "run alcove identity fingerprint " +
+        shownCommandWord(`--config-file=${configFile}`) +
         `${cause.kind === "fileMissing" ? "" : " --force"} --identity followed ` +
         "by your name, organization, and contact."
       );
     case "changeSetting":
       return `set ${sanitizeForDisplay(remedy.setting)} in the config file.`;
     case "runCommand":
-      return `run ${remedy.command.map(shownCommandArgument).join(" ")}`;
+      return `run ${remedy.command.map(shownCommandWord).join(" ")}`;
     case "askPartner":
       return (
         `ask your partner about ${sanitizeForDisplay(remedy.setting)}, ` +

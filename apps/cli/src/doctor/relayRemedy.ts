@@ -115,10 +115,8 @@ function relayEnrollRemedy(
       "relay",
       "enroll",
       ...(replaceRelayKey ? ["--replace-relay-key"] : []),
-      "--config-file",
-      files.configFile,
-      "--key-file",
-      files.keyFile,
+      `--config-file=${files.configFile}`,
+      `--key-file=${files.keyFile}`,
     ],
   };
 }

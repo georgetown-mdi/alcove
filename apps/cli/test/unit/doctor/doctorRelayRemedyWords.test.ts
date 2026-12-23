@@ -87,7 +87,9 @@ const KIND_WORDS: Readonly<
   ],
   runCommand: (remedy) => {
     if (remedy.kind !== "runCommand") return [];
-    const end = remedy.command.indexOf("--config-file");
+    const end = remedy.command.findIndex((word) =>
+      word.startsWith("--config-file="),
+    );
     return [remedy.command.slice(0, end).join(" ")];
   },
   askPartner: () => ["your partner"],

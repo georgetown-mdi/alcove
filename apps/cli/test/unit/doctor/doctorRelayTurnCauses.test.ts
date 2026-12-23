@@ -299,10 +299,8 @@ describe("a refused credential, error code 401", () => {
           "alcove",
           "relay",
           "enroll",
-          "--config-file",
-          configFile,
-          "--key-file",
-          keyFile,
+          `--config-file=${configFile}`,
+          `--key-file=${keyFile}`,
         ],
       },
     });
