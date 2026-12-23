@@ -27,14 +27,16 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache: "false"
-      - name: Build CLI
-        run: npm run build -w apps/cli
       - name: Unit tests (core)
         run: npm test -w packages/core
       - name: Corpus tests (core)
         run: npm run test:corpus -w packages/core
       - name: Unit tests (CLI contract)
         run: npm test -w packages/cli-contract
+      # After the core tests, whose pretest rebuilds core's dist: a CLI built
+      # before that rebuild fails the suites' freshness check.
+      - name: Build CLI
+        run: npm run build -w apps/cli
       - name: Unit tests (CLI)
         run: npm run test:unit -w apps/cli
 

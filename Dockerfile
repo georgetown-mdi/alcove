@@ -31,7 +31,7 @@ COPY tsconfig.base.json tsconfig.json ./
 # The plugins that write the license text of each package the core and CLI
 # builds and the console server and browser builds inline, and the module that
 # reads from the manifests which packages the CLI build inlines.
-COPY scripts/lib/bundleNotices.mjs scripts/lib/cliBundle.mjs scripts/lib/
+COPY scripts/lib/bundleNotices.mjs scripts/lib/bundleNotices.d.mts scripts/lib/cliBundle.mjs scripts/lib/cliBundle.d.mts scripts/lib/
 COPY packages/core/*.ts packages/core/tsconfig.json packages/core/tsconfig.rollup.json packages/core/
 COPY packages/core/src packages/core/src/
 COPY packages/cli-contract/tsconfig.json packages/cli-contract/tsconfig.build.json packages/cli-contract/
