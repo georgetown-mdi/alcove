@@ -5,7 +5,7 @@
 
 import type { ExchangeSpec, SigningConfig } from "@alcove/core";
 
-import type { JobSigningIdentityLocation } from "./intentSchemas";
+import type { JobSigningIdentityLocation } from "./intentSchemas.ts";
 
 /** A channel the console opens a configuration on. */
 export type OpenedChannel = "sftp" | "filedrop" | "webrtc";

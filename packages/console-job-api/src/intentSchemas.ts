@@ -38,8 +38,8 @@ import {
   tokenMaxAgeDaysSchema,
 } from "@alcove/core";
 
-import { INVITATION_REFERENCE_PATTERN } from "./invitationFile";
-import { isAdmissibleInputName } from "./workInputName";
+import { INVITATION_REFERENCE_PATTERN } from "./invitationFile.ts";
+import { isAdmissibleInputName } from "./workInputName.ts";
 
 import type {
   LinkageTerms,

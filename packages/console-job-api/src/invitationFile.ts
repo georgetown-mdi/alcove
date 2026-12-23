@@ -8,7 +8,7 @@
 
 import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core";
 
-import { isAdmissibleInputName } from "./workInputName";
+import { isAdmissibleInputName } from "./workInputName.ts";
 
 import type {
   InvitationRefusalReason,
@@ -16,7 +16,7 @@ import type {
   ReviewedKeptConfiguration,
 } from "@alcove/cli-contract";
 
-import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
+import type { WorkingFolderFileStatus } from "./mountBrowsePurpose.ts";
 
 /** The most bytes of an invitation file read: the bound core takes a pasted
  * invitation under before it strips the whitespace a hard wrap leaves. */

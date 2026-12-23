@@ -12,11 +12,11 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/core";
 
-import { isAdmissibleInputName } from "./workInputName";
+import { isAdmissibleInputName } from "./workInputName.ts";
 
 import type { PayloadColumnsChange, TermsDelta } from "@alcove/core";
 import type { ApplyDryRunOutput } from "@alcove/cli-contract";
-import type { WorkingFolderFileStatus } from "./mountBrowsePurpose";
+import type { WorkingFolderFileStatus } from "./mountBrowsePurpose.ts";
 
 /** An encoded terms update: unpadded base64url body and MAC, joined by a dot. */
 const ENCODED_TERMS_UPDATE_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;

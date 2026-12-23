@@ -5,7 +5,7 @@
  * "Authoring the SFTP connection".
  */
 
-import type { ZeroSetupSftpRefusalReason } from "./jobCreateRefusal";
+import type { ZeroSetupSftpRefusalReason } from "./jobCreateRefusal.ts";
 
 /**
  * The authored SFTP connection the server contributes to a composed sftp job

@@ -11,11 +11,14 @@ import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
   HANDOFF_PASSPHRASE_PATH_PLACEHOLDER,
   credentialFileReference,
-} from "./connectionPathFields";
+} from "./connectionPathFields.ts";
 
 import type { ExchangeSpec } from "@alcove/core";
 
-import type { CredentialFileField, SftpServer } from "./connectionPathFields";
+import type {
+  CredentialFileField,
+  SftpServer,
+} from "./connectionPathFields.ts";
 
 /** A host path the scheduled container run mounts at the same path. */
 export interface HandoffBindPath {

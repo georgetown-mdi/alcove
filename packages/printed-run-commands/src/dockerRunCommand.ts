@@ -2,16 +2,19 @@ import {
   DEFAULT_IMAGE_REGISTRY,
   imageReference,
   releaseVersion,
-} from "./alcoveImage";
+} from "./alcoveImage.ts";
 import {
   OPERATOR_ACCOUNT_VALUE,
   operatorAccountOption,
-} from "./containerAccount";
-import { powerShellJoinCommand, shellJoinCommand } from "./commandLineQuoting";
+} from "./containerAccount.ts";
+import {
+  powerShellJoinCommand,
+  shellJoinCommand,
+} from "./commandLineQuoting.ts";
 
-import type { ContainerEngine } from "./containerAccount";
-import type { HandoffBindPath } from "./handoffBindPaths";
-import type { ImageRegistry } from "./alcoveImage";
+import type { ContainerEngine } from "./containerAccount.ts";
+import type { HandoffBindPath } from "./handoffBindPaths.ts";
+import type { ImageRegistry } from "./alcoveImage.ts";
 
 /**
  * The `docker run` command running Alcove's published image over a folder,
