@@ -368,6 +368,7 @@ describe("decode + validate (the gate before the prompt)", () => {
     const file = path.join(dir, "invitation.txt");
     fs.writeFileSync(file, wrapped);
     const viaAtFile = await decodeAndValidateInvitation(`@${file}`);
+    fs.rmSync(dir, { recursive: true, force: true });
 
     expect(viaArgv).toEqual(viaAtFile);
     expect(viaArgv.sharedSecret).toBe(token.sharedSecret);
