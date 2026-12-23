@@ -968,7 +968,7 @@ interface ConnectionFlag {
   toggle?: true;
   /** The channels taking a flag that webrtc drops with the file-sync notice. */
   supportedOn?: "sftp" | "file-sync";
-  /** How the webrtc server notice reports the flag; `ssh` ones share a line. */
+  /** The flag's webrtc server notice; `ssh` ones share one remedy. */
   webrtcNotice?: "own-line" | "ssh";
 }
 
@@ -1216,9 +1216,9 @@ export function warnUnsupportedWebRTCServerFlags(
   source: WebRTCConnectionSource,
 ): void {
   if (channel !== "webrtc") return;
-  // Security invariant: emit the flag NAME only. Every value here is operator-supplied, and three of them are
-  // secrets; the messages reach the terminal and any --log-file, so each stays
-  // static apart from the flag name.
+  // Security invariant: emit the flag name only. Every value here is
+  // operator-supplied, and three of them are secrets; the messages reach the
+  // terminal and any --log-file, so each stays static apart from the flag name.
   if (flags.serverPort !== undefined)
     log.info(
       "--server-port has no effect on the webrtc channel and will be ignored; " +

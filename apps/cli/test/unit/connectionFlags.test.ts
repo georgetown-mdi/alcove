@@ -7,6 +7,7 @@ import {
   warnUnsupportedFileSyncFlags,
   warnUnsupportedWebRTCServerFlags,
   type CommonBootstrapOptions,
+  type ConnectionOverrideOptions,
 } from "../../src/optionDefinitions";
 
 const everyFlag = {
@@ -31,7 +32,7 @@ const everyFlag = {
   ignoreFilesOlderThan: 60,
   connectionPerPoll: true,
   writeWithoutRenaming: true,
-} as CommonBootstrapOptions;
+} satisfies Required<ConnectionOverrideOptions> as CommonBootstrapOptions;
 
 function collect(run: (log: { info: (m: string) => void }) => void): string[] {
   const messages: string[] = [];
