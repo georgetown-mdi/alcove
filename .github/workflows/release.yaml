@@ -337,7 +337,7 @@ jobs:
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
       # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until every step creating a builder, in this workflow and in
+      # fails until every setup-buildx-action step, in this workflow and in
       # image_smoke.yaml, passes it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -542,19 +542,27 @@ jobs:
         with:
           cosign-release: v3.1.4
 
-      # The buildx that merges and tags the images, pinned where the runner
-      # image's own version changes with each image release. Dependabot moves it
-      # in the buildx stage of .github/tool-versions/Dockerfile, and
-      # scripts/tool-versions.test.mjs holds this input to that stage. The
-      # docker driver creates no builder, so nothing is pulled from Docker Hub,
-      # and the binary is downloaded in each run rather than restored from the
-      # Actions cache.
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          version: v0.39.1
-          driver: docker
-          cache-binary: false
+      # The buildx that merges and tags the images. Dependabot moves it in the
+      # buildx stage of .github/tool-versions/Dockerfile, and
+      # scripts/tool-versions.test.mjs holds this version to that stage. The
+      # checksum, from the release's checksums.txt, moves by hand with it. The
+      # job fails unless `docker buildx` then reports this version.
+      - name: Install buildx
+        env:
+          BUILDX_VERSION: v0.39.1
+          BUILDX_SHA256: 903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4
+        run: |
+          set -euo pipefail
+          binary="$RUNNER_TEMP/buildx"
+          curl -fsSLo "$binary" "https://github.com/docker/buildx/releases/download/$BUILDX_VERSION/buildx-$BUILDX_VERSION.linux-amd64"
+          echo "$BUILDX_SHA256  $binary" | sha256sum -c -
+          install -D -m 0755 "$binary" "$HOME/.docker/cli-plugins/docker-buildx"
+          reported="$(docker buildx version)"
+          echo "$reported"
+          if [[ " $reported " != *" $BUILDX_VERSION "* ]]; then
+            echo "::error::docker buildx does not report $BUILDX_VERSION after the install. Find the plugin it runs with 'docker info' and change this step to replace that one." >&2
+            exit 1
+          fi
 
       - name: Log in to the GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -1003,12 +1011,22 @@ jobs:
           cosign-release: v3.1.4
 
       # The buildx the publish job runs, installed the same way.
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          version: v0.39.1
-          driver: docker
-          cache-binary: false
+      - name: Install buildx
+        env:
+          BUILDX_VERSION: v0.39.1
+          BUILDX_SHA256: 903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4
+        run: |
+          set -euo pipefail
+          binary="$RUNNER_TEMP/buildx"
+          curl -fsSLo "$binary" "https://github.com/docker/buildx/releases/download/$BUILDX_VERSION/buildx-$BUILDX_VERSION.linux-amd64"
+          echo "$BUILDX_SHA256  $binary" | sha256sum -c -
+          install -D -m 0755 "$binary" "$HOME/.docker/cli-plugins/docker-buildx"
+          reported="$(docker buildx version)"
+          echo "$reported"
+          if [[ " $reported " != *" $BUILDX_VERSION "* ]]; then
+            echo "::error::docker buildx does not report $BUILDX_VERSION after the install. Find the plugin it runs with 'docker info' and change this step to replace that one." >&2
+            exit 1
+          fi
 
       # The release .github/actions/setup-helm pins, installed inline because
       # this job runs no local action. scripts/release-helm-chart.test.mjs
@@ -1871,7 +1889,7 @@ jobs:
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
       # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until every step creating a builder, in this workflow and in
+      # fails until every setup-buildx-action step, in this workflow and in
       # image_smoke.yaml, passes it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

@@ -420,6 +420,12 @@ export const OUT_OF_CHECK_ALL = [
  */
 export const SEPARATE_WORKFLOW_STEPS = [
   {
+    command: 'set -euo pipefail\nbinary="$RUNNER_TEMP/buildx"',
+    expiresOn: "2027-06-30",
+    reason:
+      "Not a check: the Install buildx step, which downloads the buildx release scripts/buildx-digest-push.test.mjs runs with and replaces the runner's own. scripts/tool-versions.test.mjs holds its script to the release jobs' copies.",
+  },
+  {
     command: "npm run audit:production",
     expiresOn: "2027-06-30",
     reason:

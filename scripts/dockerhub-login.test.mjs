@@ -18,7 +18,7 @@ import { readWorkflows, parseWorkflow } from "./lib/workflows.mjs";
 // of its first pull, in the daemon and in any Buildx builder it creates. The
 // jobs that do not are named in NO_MIRROR.
 //
-// A step reaches the Hub when it creates a buildx builder, builds with
+// A step reaches the Hub when it sets up a buildx builder, builds with
 // build-push-action, or runs `docker run`, `pull`, `build`, `buildx build` or
 // `create` in its own text. A pull made from inside a script the step starts
 // is invisible to that reading, so such a step is named in HUB_THROUGH_SCRIPT;
@@ -28,9 +28,7 @@ import { readWorkflows, parseWorkflow } from "./lib/workflows.mjs";
 // actions, none of which pull today.
 //
 // It also holds the builder image the buildx steps pass equal to the pin in
-// .github/builder-images/Dockerfile, which Dependabot moves. A buildx step
-// under the docker driver creates no builder, so it takes no such image and
-// pulls nothing.
+// .github/builder-images/Dockerfile, which Dependabot moves.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -39,10 +37,10 @@ const LOGIN_CONDITION = "env.DOCKERHUB_LOGIN == 'true'";
 const USERNAME = "${{ secrets.DOCKERHUB_USERNAME }}";
 const PASSWORD = "${{ secrets.DOCKERHUB_TOKEN }}";
 
-const BUILD_ACTION = /^docker\/build-push-action@/;
-const createsBuilder = (step) =>
-  /^docker\/setup-buildx-action@/.test(step.uses ?? "") &&
-  step.with?.driver !== "docker";
+const HUB_ACTIONS = [
+  /^docker\/setup-buildx-action@/,
+  /^docker\/build-push-action@/,
+];
 const HUB_COMMAND = /\bdocker\s+(?:run|pull|build|create|buildx\s+build)\b/;
 
 // `${file} ${job} ${step name}` -> why the step reaches the Hub.
@@ -121,7 +119,7 @@ function reachesHub(file, job, step) {
   const key = keyOf(file, job, step);
   if (HUB_THROUGH_SCRIPT.has(key)) return true;
   if (NOT_HUB.has(key)) return false;
-  if (createsBuilder(step) || BUILD_ACTION.test(step.uses ?? "")) return true;
+  if (HUB_ACTIONS.some((pattern) => pattern.test(step.uses ?? ""))) return true;
   return typeof step.run === "string" && HUB_COMMAND.test(step.run);
 }
 
@@ -185,7 +183,7 @@ describe("Docker Hub logins in the workflows", () => {
     (_label, { file, name, job, firstPull }) => {
       const mirror = job.steps.findIndex((step) => step.uses === MIRROR_ACTION);
       const builderMirrors = job.steps
-        .filter(createsBuilder)
+        .filter((step) => /^docker\/setup-buildx-action@/.test(step.uses ?? ""))
         .map((step) => step.with?.["buildkitd-config-inline"]);
       if (NO_MIRROR.has(jobKeyOf(file, name))) {
         expect(mirror).toBe(-1);
@@ -211,7 +209,7 @@ describe("Docker Hub logins in the workflows", () => {
   it("pins every BuildKit builder image to the digest its Dockerfile pins", () => {
     const options = jobs.flatMap(({ job }) =>
       job.steps
-        .filter(createsBuilder)
+        .filter((step) => /^docker\/setup-buildx-action@/.test(step.uses ?? ""))
         .map((step) => step.with?.["driver-opts"]),
     );
     expect(options.length).toBeGreaterThan(0);
