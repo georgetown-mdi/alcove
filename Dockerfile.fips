@@ -113,9 +113,9 @@ RUN --mount=type=cache,target=/root/.npm \
   npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web -w apps/console
 
 COPY tsconfig.base.json tsconfig.library.json tsconfig.json ./
-# The plugins that write the license text of each package the core and CLI
-# builds and the console server and browser builds inline, and the module that
-# reads from the manifests which packages the CLI build inlines.
+# The plugins that write the license text of each package the CLI, console server
+# and browser builds inline, the module that reads from the manifests which
+# packages the CLI build inlines, and its TypeScript plugin.
 COPY scripts/lib/bundleNotices.mjs scripts/lib/bundleNotices.d.mts scripts/lib/cliBundle.mjs scripts/lib/cliBundle.d.mts scripts/lib/transpileTypeScript.mjs scripts/lib/
 COPY packages/core/tsconfig.json packages/core/
 COPY packages/core/src packages/core/src/

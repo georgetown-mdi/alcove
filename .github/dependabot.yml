@@ -85,8 +85,8 @@ updates:
           - "@vitest/browser"
           - "@vitest/browser-playwright"
           - "@vitest/coverage-v8"
-          # canonicalize is inlined into a built @alcove/core artifact rather
-          # than resolved at runtime, so each bump is an individual,
+          # canonicalize is inlined into every build that holds @alcove/core
+          # rather than resolved at runtime, so each bump is an individual,
           # reviewable PR instead of riding along in this batch -- see
           # "Inlined dependencies and their remediation path" in
           # docs/spec/THIRD_PARTY_CODE.md.

@@ -13,8 +13,8 @@ import { buildService } from "./pack-relay-host.mjs";
 
 // What each service that ships as one file holds and loads. Each listens on the
 // internet, so the packages in its file are the packages an advisory can force
-// a redeploy of it over. The files are built here from their own configs and
-// packages/core/dist, so this reads what ships; the eslint bans (eslint.config.mjs) are what a
+// a redeploy of it over. The files are built here from their own configs, so
+// this reads what ships; the eslint bans (eslint.config.mjs) are what a
 // contributor meets first.
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");

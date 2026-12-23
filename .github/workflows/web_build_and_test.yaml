@@ -147,12 +147,12 @@ jobs:
     steps:
       - name: Checkout source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Pins Node, installs from the lockfile, and builds @alcove/core.
+      # Pins Node and installs from the lockfile.
       # Uncached off a pull request: these artifacts are deployed and signed,
       # so they are built from an install of the lockfile rather than a cache
       # entry any run in the repository could have written. In a
       # workflow_call run, github.event_name is the caller's event.
-      - name: Set up and build core
+      - name: Set up
         uses: ./.github/actions/setup
         with:
           cache: ${{ github.event_name == 'pull_request' }}
@@ -262,10 +262,7 @@ jobs:
       matrix:
         include:
           # The core unit suite runs on this gate because the deployed site
-          # bundles @alcove/core. test:unit is the same vitest project as
-          # `npm test -w packages/core` without that script's pretest rebuild:
-          # the setup action has already restored or built packages/core/dist and
-          # restamped its mtimes, so the rebuild would only repeat it.
+          # bundles @alcove/core.
           - suite: core
             command: npm run test:unit -w packages/core
           # Core's slow, exhaustive sweeps, which the unit project leaves out
@@ -273,10 +270,9 @@ jobs:
           # waits on the other.
           - suite: core corpus
             command: npm run test:corpus -w packages/core
-          # Web unit tests run in the node environment against the already-built
-          # @alcove/core -- no dev server, browser, or Docker (the integration
-          # and browser projects are the ones that stand up a server), so the
-          # shared setup is all this leg needs.
+          # Web unit tests run in the node environment -- no dev server, browser,
+          # or Docker (the integration and browser projects are the ones that
+          # stand up a server), so the shared setup is all this leg needs.
           - suite: web unit
             command: npm run test:unit -w apps/web
             web-suite: "true"
@@ -351,10 +347,10 @@ jobs:
             playwright: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Pins Node, installs from the lockfile, and builds @alcove/core. Those
-      # two are what every leg would otherwise repeat; the action restores both
-      # from content-keyed caches, so they are paid once per lockfile and
-      # core-source state across the whole repository rather than once per leg.
+      # Pins Node and installs from the lockfile. The install is what every leg
+      # would otherwise repeat; the action restores it from a content-keyed
+      # cache, so it is paid once per lockfile across the whole repository rather
+      # than once per leg.
       - uses: ./.github/actions/setup
       # The web suites skip the legs whose environment prerequisites are absent
       # (a loopback TLS certificate, which needs `openssl`), and

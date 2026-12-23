@@ -29,7 +29,7 @@ From the repository root:
 npm run dev:console
 ```
 
-This rebuilds core, the CLI contract and the CLI on every change, and serves the page through Vite.
+This rebuilds the CLI on every change to it or to a package it holds, and serves the page through Vite.
 
 ## Build
 

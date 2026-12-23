@@ -389,25 +389,22 @@ Open the repository in an editor with dev-container support and reopen in the
 container, or use the `devcontainer` CLI. On first creation `post-create.sh` runs
 `npm ci` into an isolated `node_modules` volume (kept separate from the
 bind-mounted host tree so Linux-built native modules do not collide with the
-host's macOS build), builds `@alcove/core` so the apps resolve it and then
-`@alcove/cli-contract` so the CLI does, and checks that the image holds the
-Chromium build the installed playwright expects (a stale image is reported
-under a banner, and creation still completes). This runs *before* the egress
+host's macOS build), and checks that the image holds the Chromium build the
+installed playwright expects (a stale image is reported under a banner, and
+creation still completes). This runs *before* the egress
 firewall and the proxy lane (both start steps), so the initial install has full
 network access; they constrain subsequent sessions.
 
 Inside the container:
 
 ```sh
-npm run build -w packages/core
-npm run build -w packages/cli-contract
 npm run test                       # unit tests (core, cli, web)
 npm run lint
 npm run typecheck
 npm run test:integration -w apps/cli                          # in-process SFTP
 ALCOVE_SFTP_BACKEND=native npm run test:integration -w apps/cli   # native sshd
 npm run test:integration:webrtc -w apps/cli                   # loopback WebRTC transport
-npm run dev                        # web dev server on localhost:3000, with core's watcher and the signaling broker
+npm run dev                        # web dev server on localhost:3000, with the signaling broker
 ```
 
 With a `GH_TOKEN` set in `.env` (see Prerequisites) a session can push feature

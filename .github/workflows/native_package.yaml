@@ -55,8 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Pins Node, installs from the lockfile, and builds @alcove/core and
-      # @alcove/cli-contract.
+      # Pins Node and installs from the lockfile.
       - uses: ./.github/actions/setup
       - name: Build the CLI
         run: npm run build -w apps/cli

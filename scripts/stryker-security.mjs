@@ -229,9 +229,7 @@ async function runCheck(legName) {
     join(repoRoot, "node_modules", "typescript"),
   );
   if (typescriptVersion === undefined) {
-    fail(
-      "no typescript in node_modules -- run `npm ci` (and `npm run build -w packages/core`) before this leg",
-    );
+    fail("no typescript in node_modules -- run `npm ci` before this leg");
   }
 
   mkdirSync(reportDir, { recursive: true });

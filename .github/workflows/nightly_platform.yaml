@@ -76,8 +76,7 @@ jobs:
       - uses: ./.github/actions/tested-sha
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
-      # Pins Node, installs from the lockfile, and builds @alcove/core so the
-      # unit tests run against the compiled fork in dist/.
+      # Pins Node and installs from the lockfile.
       - uses: ./.github/actions/setup
       - name: Unit tests (CLI)
         run: npm test -w apps/cli
@@ -101,8 +100,7 @@ jobs:
       - uses: ./.github/actions/tested-sha
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
-      # Pins Node, installs from the lockfile, and builds @alcove/core so the
-      # unit tests run against the compiled fork in dist/.
+      # Pins Node and installs from the lockfile.
       - uses: ./.github/actions/setup
       - name: Unit tests (CLI)
         run: npm test -w apps/cli

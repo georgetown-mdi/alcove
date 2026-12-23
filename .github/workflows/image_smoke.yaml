@@ -152,7 +152,7 @@ jobs:
       # image, so it needs the version this repository requires (package.json
       # engines) rather than whatever the runner image happens to ship. The
       # script is dependency-free, so a plain pinned Node suffices -- no npm ci
-      # or @alcove/core build (the ./.github/actions/setup prologue) needed.
+      # (the ./.github/actions/setup prologue) needed.
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

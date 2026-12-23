@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Build what a host hand-off needs, on the host, from a fresh clone: the npm
-# workspaces the CLI runs from (core, cli-contract, cli, in that order) and, on
-# request, Docker images. A host session runs it as a hand-off brief's build
+# Build what a host hand-off needs, on the host, from a fresh clone: the CLI
+# and, on request, Docker images. A host session runs it as a hand-off brief's build
 # step (.claude/orchestration/host-handoff-brief.md):
 #
 #   bash .claude/scripts/host-build.sh --ref staging --dir "$B" > "$A/build.log" 2>&1
@@ -20,7 +19,7 @@ DEFAULT_FROM="https://github.com/georgetown-mdi/alcove"
 
 # The workspaces `node apps/cli/dist/index.js` needs built, dependencies
 # first. host-build.test.mjs fails when apps/cli gains a workspace dependency
-# this list does not build ahead of it.
+# with a build of its own that this list does not run ahead of it.
 WORKSPACES="apps/cli"
 
 usage() {

@@ -62,27 +62,23 @@ The OpenMined PSI module is vendored at `lib/openmined-psi.js-2.0.6-alcove.6.tgz
 git clone git@github.com:georgetown-mdi/alcove.git alcove
 cd alcove
 npm install
-npm run build -w packages/core   # core must be built before the apps and the broker
-npm run build -w packages/cli-contract   # then the CLI contract, before the CLI
 ```
 
 For work that spans `packages/core` and the web app, run the dev loop from the repository root:
 
 ```sh
-npm run dev            # core's build watcher + the signaling broker + the web dev server
-npm run dev:console    # build watchers for core, cli-contract, and the CLI + the console Node server (apps/console), its client served through Vite middleware
+npm run dev            # the signaling broker + the web dev server
+npm run dev:console    # the CLI's build watcher + the console Node server (apps/console), its client served through Vite middleware
 ```
 
-The apps consume `@alcove/core` from its built `dist/`, so a core edit made while a bare `npm run dev -w apps/web` is running never reaches the page. The root script brings `dist/` up to date before the server starts and rebuilds it on every later change; any one of its processes exiting stops the others. The console runs the built CLI, so `dev:console` does the same for `@alcove/cli-contract` and `apps/cli`. The web app mounts no signaling broker, so `npm run dev` also starts the standalone one (`packages/peerjs-broker`) on loopback and the dev server forwards `/api/` to it; a bare `npm run dev -w apps/web` has no signaling.
+The apps, the packages, the scripts and the tests all read `@alcove/core` and the other workspace packages from their TypeScript source, so an edit to one needs no build. The built CLI holds its own copy of the packages it uses, and the console runs it, so `dev:console` brings `apps/cli/dist/` up to date before the server starts and rebuilds it on every later change. Any one of a root script's processes exiting stops the others. The web app mounts no signaling broker, so `npm run dev` also starts the standalone one (`packages/peerjs-broker`) on loopback and the dev server forwards `/api/` to it; a bare `npm run dev -w apps/web` has no signaling.
 
 No additional environment variables are required for local development or the tests. The CLI SFTP integration suite starts its own server; set `ALCOVE_SFTP_BACKEND=native` to run it against a native OpenSSH `sshd` instead of the in-process default (see [docs/TESTING.md](docs/TESTING.md), which documents the variable).
 
 ## Building
 
 ```sh
-npm run build -w packages/core   # must build before the apps and the broker; rebuild after any core change
-npm run build -w packages/cli-contract   # after core, before the CLI; rebuild after any change to it
-npm run build -w apps/cli        # -> apps/cli/dist/, core and cli-contract bundled in; rebuild after either; Docker image built separately (docs/RELEASES.md)
+npm run build -w apps/cli        # -> apps/cli/dist/, core and cli-contract bundled in; rebuild after a change to either; Docker image built separately (docs/RELEASES.md)
 VITE_SIGNALING_SERVER_URL=wss://signaling.example.org/api/ npm run build -w apps/web  # -> apps/web/dist/hosted/, a static site; names the broker (docs/DEPLOYMENT.md)
 npm run site:build               # -> site/.vitepress/dist/, the project site built from site/ and docs/ (infra/hosted/README.md)
 ```

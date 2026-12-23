@@ -1,29 +1,26 @@
 #!/usr/bin/env node
 // Bundle notice check: `npm run check:bundle-notices`. Every shipped build
 // that inlines third-party packages must have the license text of each
-// package it inlines: each chunk of core's dist, the CLI's two files, the SFTP
-// relay's image file, the relay host's signaling broker and WebSocket relay
-// files and the console server at its head, and the hosted app and the console
-// client, workers included, in the third-party-licenses.txt beside the page.
+// package it inlines: the CLI's two files, the SFTP relay's image file, the
+// relay host's signaling broker and WebSocket relay files and the console server
+// at its head, and the hosted app and the console client, workers included, in
+// the third-party-licenses.txt beside the page.
 // Each bundle is built in memory from its own config, and the packages a chunk
 // inlines are read off the bundler's output record (`moduleIds`): a module under
-// node_modules names its package, and a module from core's dist brings what
-// core's own in-memory build put in that file. A package that ships no license
-// file fails the build itself (scripts/lib/bundleNotices.mjs).
+// node_modules names its package. A package that ships no license file fails the
+// build itself (scripts/lib/bundleNotices.mjs).
 //
 // The CLI build keeps every third-party dependency external, its own and those
-// of the workspace packages it inlines (apps/cli/rollup.config.ts), apart from
-// what core's dist already inlines; the container images load them from
-// /app/node_modules, each with the license file it ships. A package the CLI
+// of the workspace packages it inlines (apps/cli/rollup.config.mjs), apart from
+// INLINED_PACKAGES (scripts/lib/cliBundle.mjs); the container images load them
+// from /app/node_modules, each with the license file it ships. A package the CLI
 // loads that ships none must have its declared notice in NOTICE, and npm's
 // listing of the images' production install names those packages.
 //
-// Reads core's dist and cli-contract's from disk for the downstream bundles, so
-// a stale core dist fails here as a missing notice and a missing one stops it;
-// rebuild core first. Writes no bundle to disk, though the web builds write
-// apps/web/.tanstack/ when it is absent or stale. The hosted build is given a
-// placeholder coordination server when VITE_SIGNALING_SERVER_URL is unset.
-// Exit 0 clean, 1 when a notice is missing, core's dist is, or a build fails.
+// Writes no bundle to disk, though the web builds write apps/web/.tanstack/ when
+// it is absent or stale. The hosted build is given a placeholder
+// coordination server when VITE_SIGNALING_SERVER_URL is unset.
+// Exit 0 clean, 1 when a notice is missing or a build fails.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";

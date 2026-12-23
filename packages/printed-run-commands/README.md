@@ -16,7 +16,6 @@ Each module is imported by its own name; the package has no index.
 A caller passes the image: `buildImageReference` takes the build's version, which the package does not read for itself.
 
 The package ships TypeScript source with no build step of its own.
-It reads `@alcove/core` from core's `dist/`, so build core (`npm run build -w packages/core`) before testing it.
 
 ## Tests
 

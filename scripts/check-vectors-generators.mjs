@@ -8,12 +8,11 @@
 // UNGENERATED_VECTORS (listed with a reason on every run). Fails (exit 1) on an
 // unclassified entry, a regenerated file that differs from the checked-in one
 // (in-place generators compare only the derived half), a generator whose
-// observed write disagrees with its declared `stdout` or `file` shape, an
-// excused-value mask that does not fire the same non-zero count on both sides,
-// or a stale packages/core/dist under a `needsCoreDist` generator. Output is
-// formatted through the repository's prettier before comparing. Every touched
-// file's bytes and timestamps are restored afterwards. The probes, the masked
-// openssl values and what the check cannot see:
+// observed write disagrees with its declared `stdout` or `file` shape, or an
+// excused-value mask that does not fire the same non-zero count on both sides.
+// Output is formatted through the repository's prettier before comparing. Every
+// touched file's bytes and timestamps are restored afterwards. The probes, the
+// masked openssl values and what the check cannot see:
 // docs/notes/repo-check-scripts.md.
 
 import { execFileSync } from "node:child_process";

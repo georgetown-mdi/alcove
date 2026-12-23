@@ -73,8 +73,8 @@ its local `staging` falls behind `origin/staging`. Sync it before branching:
    not at once, by running `worktree-init.sh` in it.
 4. Cut the per-issue branch off the synced `staging` in a worktree of its own --
    `git worktree add -b <branch> .claude/worktrees/<branch> origin/staging`, then
-   `bash .claude/scripts/worktree-init.sh` from it, which provisions that tree
-   and builds core in it -- and work there by absolute path. The clone's own
+   `bash .claude/scripts/worktree-init.sh` from it, which provisions that
+   tree -- and work there by absolute path. The clone's own
    repository content is write-guarded
    (`block-primary-checkout-writes.mjs`), so a file written in it is refused; a
    deliberate edit of the clone itself takes that hook's sentinel.
@@ -117,9 +117,7 @@ Know when to decide and when to ask:
   question tool.
 
 Implement on the branch, following CONTRIBUTING.md. Verify before you commit:
-rebuild core (`npm run build -w packages/core`) if you touched it -- it was built
-at issue start, so this only picks up changes you made. Then run the tests
-covering what you changed. The integration,
+run the tests covering what you changed. The integration,
 browser, interop and webrtc tiers are CI's, on the draft PR. Then sweep your own
 diff (`git diff`): delete every comment that restates the code, narrates the
 change, or cites a board id, and move any "this cannot happen" claim into a

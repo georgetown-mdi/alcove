@@ -15,7 +15,7 @@ Each module is imported by its own name; the package has no index.
 | `faultLatch` | one fault report for each key in each window |
 
 The package ships TypeScript source with no build step of its own.
-`standaloneRunner` reads `@alcove/core/untrusted-text` from core's `dist/`, so build core (`npm run build -w packages/core`) before running or testing it.
+`standaloneRunner` reads core through `@alcove/core/untrusted-text` alone.
 
 ## Tests
 

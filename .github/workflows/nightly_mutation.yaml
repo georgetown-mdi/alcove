@@ -71,9 +71,9 @@ jobs:
       - uses: ./.github/actions/tested-sha
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
-      # Pins Node, installs from the lockfile, and builds @alcove/core. The
-      # mutation runner needs the installed tree: Stryker's vitest runner
-      # resolves vitest through the repository root's package.json.
+      # Pins Node and installs from the lockfile. The mutation runner needs the
+      # installed tree: Stryker's vitest runner resolves vitest through the
+      # repository root's package.json.
       - uses: ./.github/actions/setup
       - name: Mutation score against the committed floors
         run: npm run test:mutation

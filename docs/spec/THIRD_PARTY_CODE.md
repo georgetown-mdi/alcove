@@ -143,23 +143,23 @@ A release is a `psi_engine_release.yaml` run dispatched on `staging` with `relea
 
 A dependency inlined into a built artifact is not resolved at runtime, so a
 transitive bump does not reach it: remediating an advisory against one requires
-bumping the dependency and rebuilding `@alcove/core` and then every artifact
-that bundles it, the CLI among them. Which
-dependencies that covers is therefore an upgrade-path fact, not a build detail.
+bumping the dependency and rebuilding every artifact that bundles it, the CLI
+among them. Which dependencies that covers is therefore an upgrade-path fact, not
+a build detail.
 
 `@openmined/psi.js` is inlined into the browser builds and
 [`canonicalize`](https://www.npmjs.com/package/canonicalize) into every build.
 `canonicalize` is the RFC 8785 serializer behind
 [CANONICAL_ENCODING.md](CANONICAL_ENCODING.md). It is inlined because it is an
-ES module with a default export and the CJS build uses rollup's default
+ES module with a default export and the CLI's CJS build uses rollup's default
 `interop`, which treats a `require()` result as the default export itself.
-Driven on 2026-10-02 with Node 26.10.0, `canonicalize` 5.1.0 and rollup 4.63.4:
+Driven on 2026-12-23 with Node 26.13.0, `canonicalize` 5.1.0 and rollup 4.71.0:
 
 - `require("canonicalize")` loads: the package's `exports` carries a `default`
   condition and Node 26 loads an ES module through `require`. It returns the
   module namespace (`__esModule` and `default` keys), not the function.
-- With `canonicalize` held external, the CJS bundle loads, and the first
-  `canonicalString` call fails with `canonicalize is not a function`.
+- With `canonicalize` held external, the CJS bundle loads, and the first call of
+  the function fails with `canonicalize is not a function`.
 - Adding `interop: "compat"` to the CJS output makes the external build work,
   but changes how every external is imported, so the single-function package
   stays inlined instead.
@@ -167,8 +167,8 @@ Driven on 2026-10-02 with Node 26.10.0, `canonicalize` 5.1.0 and rollup 4.63.4:
 Moving it to external is therefore a build-configuration change, not only a
 list edit, and is re-driven the same way before it is made.
 
-`re2js` and `yaml` are not inlined: core's ESM and CJS builds and the CLI bundle
-keep them external, so a transitive bump does remediate them for the CLI.
+`re2js` and `yaml` are not inlined into the CLI: its bundle keeps them external,
+so a transitive bump does remediate them there.
 
 ## The install-script policy (`allowScripts`)
 

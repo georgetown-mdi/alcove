@@ -46,7 +46,6 @@ a restatement.
 | [console-cli-view.md](console-cli-view.md) | The console as a view over the CLI's JSON | decided |
 | [console-signing-identity-custody.md](console-signing-identity-custody.md) | The console's signing-identity custody | built |
 | [content-security-policy.md](content-security-policy.md) | The web app's Content-Security-Policy as measured | built |
-| [core-dist-cache-buildinfo.md](core-dist-cache-buildinfo.md) | Why the core build is non-incremental | built |
 | [cosign-keyless-signing.md](cosign-keyless-signing.md) | Keyless Cosign signing | built |
 | [cross-workspace-test-material.md](cross-workspace-test-material.md) | Where cross-workspace test material lives | built |
 | [deduplicate-matching-semantics.md](deduplicate-matching-semantics.md) | Deduplicating matching semantics | built |

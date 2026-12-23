@@ -1,18 +1,15 @@
 // The license notices of the third-party packages a bundle inlines. For the
 // server bundles the `bundleNotices()` plugin writes them as a comment at the
 // head of each chunk; Rollup and Rolldown (under Vite) both run it, from
-// apps/cli/rollup.config.mjs,
-// scripts/lib/serviceBundle.mjs and apps/console/vite.config.ts. For the browser
-// builds, apps/web/vite.console.config.ts and apps/web/vite.hosted.config.ts,
-// the `bundleNoticesFile()` plugins write them to one file beside the page, so
-// the page downloads none of it. scripts/check-bundle-notices.mjs holds every
-// built chunk to having the notice of each package it inlines.
+// apps/cli/rollup.config.mjs, scripts/lib/serviceBundle.mjs and
+// apps/console/vite.config.ts. For the browser builds,
+// apps/web/vite.console.config.ts and apps/web/vite.hosted.config.ts, the
+// `bundleNoticesFile()` plugins write them to one file beside the page, so the
+// page downloads none of it. scripts/check-bundle-notices.mjs holds every built
+// chunk to having the notice of each package it inlines.
 //
 // A chunk's packages come from the bundler's record of the modules in it: a
-// module under node_modules belongs to the package directory that holds it,
-// and a module from a workspace's built output that itself begins with this
-// plugin's comment brings in the packages that comment lists, which is how
-// what core's dist inlines reaches the bundles built from it.
+// module under node_modules belongs to the package directory that holds it.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";

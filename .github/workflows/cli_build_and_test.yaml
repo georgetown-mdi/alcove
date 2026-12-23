@@ -179,10 +179,10 @@ jobs:
             require-worker-build: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Pins Node, installs from the lockfile, and builds @alcove/core. Those
-      # two are what every leg would otherwise repeat; the action restores both
-      # from content-keyed caches, so they are paid once per lockfile and
-      # core-source state across the whole repository rather than once per leg.
+      # Pins Node and installs from the lockfile. The install is what every leg
+      # would otherwise repeat; the action restores it from a content-keyed
+      # cache, so it is paid once per lockfile across the whole repository rather
+      # than once per leg.
       - uses: ./.github/actions/setup
       # sshd ships on the Ubuntu runner, but its build fatally checks for the
       # privilege-separation directory at startup even when run unprivileged.
@@ -252,8 +252,8 @@ jobs:
   # allowlist), proving the pure-JS ssh2 adapter still negotiates and runs under
   # them. Additive and parallel: the in-process and native sshd legs of the
   # `suite` matrix above are unchanged. Integration tests import the adapter
-  # from src (vitest transpiles) and consume @alcove/core from the setup
-  # action's build, so no CLI build step is needed. If the added CI minutes
+  # and @alcove/core from src (vitest transpiles), so no CLI build step is
+  # needed. If the added CI minutes
   # prove too costly, trim this matrix -- the three hardened profiles are
   # independent legs.
   hardened-native:

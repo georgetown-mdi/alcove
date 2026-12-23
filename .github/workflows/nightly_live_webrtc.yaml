@@ -64,7 +64,7 @@ jobs:
       - uses: ./.github/actions/tested-sha
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'staging' }}
-      # Pins Node, installs from the lockfile, and builds @alcove/core.
+      # Pins Node and installs from the lockfile.
       - uses: ./.github/actions/setup
       # The party on the CLI side of this leg is the real command-line program,
       # so it has to be built; the leg refuses to start without it rather than
