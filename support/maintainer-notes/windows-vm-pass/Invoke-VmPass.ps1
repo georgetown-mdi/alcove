@@ -21,6 +21,14 @@
     Run it from a clone, in the signed-in user's own desktop session: the
     mapped drive exists only there.
 
+    Before a pass writes its first file, -ClearEarlierPass with the pass's
+    folder removes what an earlier pass left there: scripts\*.ps1,
+    run-lap.ps1, watch-*.stop, result.md and laps.jsonl. Everything else
+    in the folder stays.
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\Invoke-VmPass.ps1 -ClearEarlierPass C:\alcove-vm
+
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File .\Invoke-VmPass.ps1 -SaveSecret -SecretFile C:\pass\secret\share.dpapi
 
@@ -38,6 +46,7 @@ param(
     [string] $ImageDigest,
     [string] $DfsPath,
     [string] $DfsTarget,
+    [string] $ClearEarlierPass,
     [switch] $SaveSecret,
     [switch] $LoadFunctionsOnly
 )
@@ -70,6 +79,27 @@ function Initialize-Pass {
     foreach ($key in $Lab.Keys) { $script:Pass[$key] = $Lab[$key] }
     foreach ($folder in @($script:Pass.Work, $script:Pass.Artifacts, $script:Pass.Runs)) {
         New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    }
+}
+
+function Clear-EarlierPass {
+    <#  Removes, by name, the files a pass writes into its folder, and prints
+        each one. The folder and its subfolders stay. #>
+    param([Parameter(Mandatory = $true)][string] $Folder)
+
+    $left = @()
+    if (Test-Path -LiteralPath $Folder) {
+        $left += @(Get-ChildItem -LiteralPath $Folder -File -Force | Where-Object {
+                $_.Name -in @('run-lap.ps1', 'result.md', 'laps.jsonl') -or $_.Name -like 'watch-*.stop' })
+    }
+    $scripts = Join-Path $Folder 'scripts'
+    if (Test-Path -LiteralPath $scripts) {
+        $left += @(Get-ChildItem -LiteralPath $scripts -File -Force | Where-Object {
+                $_.Extension -eq '.ps1' -or $_.Name -like 'watch-*.stop' })
+    }
+    foreach ($file in $left) {
+        Remove-Item -LiteralPath $file.FullName -Force
+        Write-Output "removed $($file.FullName)"
     }
 }
 
@@ -836,6 +866,11 @@ function Invoke-SelfTest {
 }
 
 if ($LoadFunctionsOnly) { return }
+
+if ($ClearEarlierPass) {
+    Clear-EarlierPass -Folder $ClearEarlierPass
+    exit 0
+}
 
 if ($SaveSecret) {
     if (-not $SecretFile) { throw '-SecretFile names where to keep the password' }
