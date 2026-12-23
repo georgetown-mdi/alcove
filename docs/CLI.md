@@ -1826,7 +1826,7 @@ The run needs the two together: about 1.7 GB for an input of 1,000,000 records, 
 NODE_OPTIONS=--max-old-space-size=19075 alcove exchange input.csv ./results
 ```
 
-- **An input too large for the main thread's heap is refused** before it is read (exit 64), stating the record count and size, the heap needed, the limit, and the `NODE_OPTIONS` line to set. The check counts the file's lines; input from stdin is not checked and runs out of heap (exit 134) instead.
+- **An input too large for the main thread's heap is refused** before it is read (exit 64), stating the record count and size, the heap needed, the limit, and the `NODE_OPTIONS` line to set. Input from stdin is not checked and runs out of heap (exit 134) instead.
 - **A single-pass exchange checks the heap again** once it has gathered your distinct values, before it masks any, and stops (exit 64) with the `NODE_OPTIONS` line to set when the heap is too small. Your partner is told. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#the-main-threads-heap-from-the-values).
 - **A heap option you give is kept**, and the memory line states it.
 - **The figure assumes four columns a record**; an input with more or longer columns can run out of heap below the count the check admits.
