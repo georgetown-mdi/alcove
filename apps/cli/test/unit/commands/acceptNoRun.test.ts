@@ -110,13 +110,16 @@ import { connectToBroker } from "../../../src/connection/webrtc/brokerClient";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";
 import { enrollAtInvitationRelay } from "../../../src/invitationRelayEnrollment";
 import { keyFileFromInvitation, loadKeyFile } from "../../../src/keyFile";
-import { openEventStream } from "../../../src/eventStream";
+import { buildErrorEvent, openEventStream } from "../../../src/eventStream";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";
 import { readConnectionCredentials } from "../../../src/util/atSignRefs";
-import { exitCodeForError } from "../../../src/util/exit";
+import {
+  exitCodeForError,
+  installTerminalFailureReporter,
+} from "../../../src/util/exit";
 import { promptConfirmOrClosed } from "../../../src/util/prompt";
 import { captureProcessExit, runToExit } from "../../exitCapture";
 import { fakeVault, type FakeVault } from "../../fakeVault";
@@ -302,6 +305,50 @@ describe("validateAccept: an input over the run's memory", () => {
       expect(
         failureCauseOf(await accept(form).catch((error: unknown) => error)),
       ).toMatchObject(shortOfMemory);
+  });
+
+  test("--event-stream: the refusal, ahead of the parse, ends the stream with its terminal event", async () => {
+    const events: Array<ReturnType<typeof buildErrorEvent>> = [];
+    // What opening the stream does to the exit boundary.
+    vi.mocked(openEventStream).mockImplementation(() => {
+      installTerminalFailureReporter((error, exitCode) => {
+        events.push(buildErrorEvent(error, "prepare", exitCode));
+      });
+      return {} as EventStreamEmitter;
+    });
+    // A row the parse would refuse, so only a refusal ahead of it is memory.
+    const input = writeInput();
+    fs.appendFileSync(input, "one,field,too,many,for,the,header,at,all,x,y\n");
+    const flags = {
+      "consent-to-terms": true,
+      "event-stream": true,
+      "log-level": "silent",
+    };
+    const invitation = await encodeInvitation(requestingToken([]));
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    try {
+      await runToExit(() =>
+        acceptHandler(handlerArgv([invitation, input], flags)),
+      );
+      expect(exit.mock.calls).toEqual([[64]]);
+      expect(events).toMatchObject([
+        { type: "error", exitCode: 64, cause: shortOfMemory },
+      ]);
+
+      // Another refusal from the same validation opens no stream.
+      vi.mocked(openEventStream).mockClear();
+      await runToExit(() =>
+        acceptHandler(
+          handlerArgv([invitation, path.join(dir, "absent.csv")], flags),
+        ),
+      );
+      expect(openEventStream).not.toHaveBeenCalled();
+    } finally {
+      stdio.restore();
+      exit.mockRestore();
+      installTerminalFailureReporter(undefined);
+    }
   });
 
   test("is not refused where no exchange runs", async () => {

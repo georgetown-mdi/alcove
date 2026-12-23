@@ -68,6 +68,45 @@ function turnCredentialFailureFields(
   }
 }
 
+/**
+ * The `--max-old-space-size` value, in MiB, the container entrypoint starts
+ * node with, which a unit test holds equal. It limits the main thread's heap
+ * as well as the PSI worker's, so it is at least the worker's heap ceiling and
+ * at least what reading an input of the protocol's largest set needs.
+ */
+export const IMAGE_HEAP_LIMIT_MIB = 19_075;
+
+/** Main-thread heap an input record takes, in bytes, through the first-round count. */
+export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 760;
+
+/**
+ * The `--max-old-space-size` value, in MiB, to tell an operator whose heap
+ * limit is under `needBytes`: {@link IMAGE_HEAP_LIMIT_MIB}, or more when the
+ * need is more.
+ */
+export function suggestedHeapMiB(needBytes: number): number {
+  return Math.max(IMAGE_HEAP_LIMIT_MIB, Math.ceil(needBytes / 2 ** 20));
+}
+
+/**
+ * The `--max-old-space-size` value, in MiB, for a round a heap limit refused.
+ * This party's own round also takes the main thread's need for the same
+ * records, which the next check holds to the same setting. A partner's round
+ * does not: this party's input is already read, under a smaller limit.
+ */
+export function roundHeapSuggestionMiB(
+  cause: Extract<
+    MemoryShortfallFailure,
+    { check: "own-round" | "partner-round" }
+  >,
+): number {
+  const mainThreadBytes =
+    cause.check === "own-round"
+      ? cause.records * MAIN_THREAD_HEAP_BYTES_PER_RECORD
+      : 0;
+  return suggestedHeapMiB(Math.max(cause.needBytes, mainThreadBytes));
+}
+
 function memoryShortfallFields(
   cause: MemoryShortfallFailure,
 ): MemoryShortfallFailure {

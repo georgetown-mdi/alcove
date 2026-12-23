@@ -25,6 +25,7 @@ import {
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
 } from "@alcove/core";
+import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
@@ -181,7 +182,7 @@ const consoleMemoryShortfall = (
     case "partner-round": {
       const raiseLimit =
         cause.limitedBy === "heap"
-          ? largerHeap(Math.ceil(cause.needBytes / 2 ** 20))
+          ? largerHeap(roundHeapSuggestionMiB(cause))
           : moreMemory;
       return {
         title: MEMORY_SHORTFALL_TITLE,

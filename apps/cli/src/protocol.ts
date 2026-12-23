@@ -2123,8 +2123,9 @@ export interface RunProtocolOptions {
    */
   undeclaredColumnsWarned?: boolean;
   /**
-   * `--allow-memory-shortfall`: warn rather than refuse a run whose PSI round
-   * needs more memory than the process has ({@link checkRunMemoryBudget}).
+   * `--allow-memory-shortfall`: warn rather than refuse a run whose matching
+   * and input need more memory than the process has
+   * ({@link checkRunMemoryBudget}).
    */
   allowMemoryShortfall?: boolean;
   /**

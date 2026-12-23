@@ -2,6 +2,10 @@ import fs from "node:fs";
 import { getHeapStatistics } from "node:v8";
 
 import {
+  MAIN_THREAD_HEAP_BYTES_PER_RECORD,
+  suggestedHeapMiB,
+} from "@alcove/cli-contract";
+import {
   formatCount,
   getLogger,
   memoryShortfallFinding,
@@ -10,7 +14,6 @@ import {
 
 import {
   assessPsiMemory,
-  IMAGE_HEAP_LIMIT_MIB,
   ownRoundShortfallCause,
   ownRoundShortfallRefusal,
   psiMemoryStatement,
@@ -20,8 +23,7 @@ import {
 } from "./psiMemoryBudget";
 import { psiEngineRunsInWorker } from "./psiWorkerHost";
 
-/** Main-thread heap an input record takes, in bytes, through the first-round count. */
-export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 760;
+export { MAIN_THREAD_HEAP_BYTES_PER_RECORD };
 
 /** The smallest a CSV record can be on disk: one character and a line terminator. */
 const SMALLEST_RECORD_BYTES = 2;
@@ -72,14 +74,6 @@ export async function countCsvRecords(path: string): Promise<number> {
     crs + (lastByte === CR ? 0 : 1),
   );
   return Math.max(0, lines - 1);
-}
-
-/**
- * The `--max-old-space-size` value, in MiB, to tell the operator: the one the
- * container images set, or more when the input needs more.
- */
-function suggestedHeapMiB(needBytes: number): number {
-  return Math.max(IMAGE_HEAP_LIMIT_MIB, Math.ceil(needBytes / 2 ** 20));
 }
 
 function gigabytes(bytes: number): string {

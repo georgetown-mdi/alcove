@@ -7,6 +7,7 @@
 // a write to the key file (keyFileWriteFailure), and the lines the failure site
 // logs beside a failure (bothSweptStep, missingReceiptWarning).
 
+import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
@@ -57,7 +58,6 @@ import {
   newSetupRemedy,
   type KeyStoreKind,
 } from "./keyStoreWords";
-import { suggestedHeapMiB } from "./psiMemoryBudget";
 
 /**
  * Which flag bounds this run's wait for the partner: `--accept-timeout` for an
@@ -250,7 +250,7 @@ const raiseHeapStep = (
     readonly check: "own-round" | "partner-round";
   },
 ): string =>
-  `Set NODE_OPTIONS=--max-old-space-size=${suggestedHeapMiB(cause.needBytes)} ` +
+  `Set NODE_OPTIONS=--max-old-space-size=${roundHeapSuggestionMiB(cause)} ` +
   "in the environment and run the exchange again, or " +
   `${memoryShortfallSplitStep(cause)}. ${OVERRIDE_PARTWAY}`;
 

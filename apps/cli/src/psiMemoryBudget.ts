@@ -1,5 +1,6 @@
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 
+import { IMAGE_HEAP_LIMIT_MIB, suggestedHeapMiB } from "@alcove/cli-contract";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   RoundCapacityError,
@@ -99,23 +100,7 @@ export const PSI_HEAP_CEILING_BYTES =
  */
 export const PSI_HEAP_CEILING_MIB = Math.ceil(PSI_HEAP_CEILING_BYTES / 2 ** 20);
 
-/**
- * The `--max-old-space-size` value, in MiB, the container entrypoint starts
- * node with, which a unit test holds equal. It limits the main thread's heap
- * as well as the PSI worker's, so it is at least {@link PSI_HEAP_CEILING_MIB}
- * and at least what reading an input of {@link PSI_TARGET_ELEMENTS} records
- * needs.
- */
-export const IMAGE_HEAP_LIMIT_MIB = 19_075;
-
-/**
- * The `--max-old-space-size` value, in MiB, to tell an operator whose heap
- * limit is under `needBytes`: {@link IMAGE_HEAP_LIMIT_MIB}, or more when the
- * need is more.
- */
-export function suggestedHeapMiB(needBytes: number): number {
-  return Math.max(IMAGE_HEAP_LIMIT_MIB, Math.ceil(needBytes / 2 ** 20));
-}
+export { IMAGE_HEAP_LIMIT_MIB };
 
 /**
  * Peak V8 heap of the PSI worker per element of a set, in bytes, fitted over

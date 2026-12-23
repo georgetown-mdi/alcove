@@ -1810,7 +1810,7 @@ Every exchange-running command (the quick exchange, `alcove exchange`, the onlin
 memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; matching this run's 1,000,000 records needs about 0.67 GB and holding them as its input about 1.06 GB, with host memory 25.42 GB and no container memory limit
 ```
 
-The run needs the two together: 358 MB, plus about 1,367 bytes a record. What it has is the lesser of the machine's memory and the container's memory limit, so a container memory limit below 358 MB refuses every run without `--allow-memory-shortfall`. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
+The run needs the two together: about 1.7 GB for an input of 1,000,000 records, and about 14 GB for 10,000,000. What it has is the lesser of the machine's memory and the container's memory limit, and a container memory limit under about 0.36 GB refuses every run without `--allow-memory-shortfall`. The matching alone is also held to the PSI engine's heap limit; where that limit is what is short, the refusal names the `NODE_OPTIONS` setting to use. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
 
 **When the need is over what the run has**, the run exits 64 before any network contact, naming both. An input file is checked before it is read, on its line count, so one with line breaks inside its fields can be refused though its records would fit; input from stdin is checked once it has been read. To go ahead:
 
@@ -1865,7 +1865,7 @@ Under `psi-c`, a line's figure is the values the round masks, not the matches.
 
 ### Machine-readable event stream
 
-`--event-stream` emits newline-delimited JSON on **file descriptor 3**, one event per line, for a supervising process that needs structured progress and outcome rather than log lines. It is available on every exchange-running command -- the quick exchange, `alcove exchange`, the online `alcove invite`/`accept`, and an [acceptance that runs the exchange itself](#accepting-and-running-a-webrtc-exchange) -- and is off by default. An `accept` that runs no exchange, on either form, writes nothing to fd 3 ([When an acceptance runs the exchange](#when-an-acceptance-runs-the-exchange)).
+`--event-stream` emits newline-delimited JSON on **file descriptor 3**, one event per line, for a supervising process that needs structured progress and outcome rather than log lines. It is available on every exchange-running command -- the quick exchange, `alcove exchange`, the online `alcove invite`/`accept`, and an [acceptance that runs the exchange itself](#accepting-and-running-a-webrtc-exchange) -- and is off by default. An `accept` that runs no exchange, on either form, writes nothing to fd 3 ([When an acceptance runs the exchange](#when-an-acceptance-runs-the-exchange)); one that would run it and refuses its input file for memory writes the `error` event.
 
 The events: a stage list up front; a stage event at each protocol step and a stage-end event with its duration; on a WebRTC run, a partner-progress event with the partner's progress through its current crypto operation while this party waits for it; a `warning` event per non-fatal warning, with a machine-readable `source` ([values](spec/CLI_EVENTS.md#warning-sources)); a metrics event (records processed, transport retries, reconnections); and exactly one terminal event, the last line:
 

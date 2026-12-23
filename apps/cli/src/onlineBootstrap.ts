@@ -1313,9 +1313,9 @@ export async function runOnlineBootstrap(params: {
    */
   eventStream?: boolean | EventStreamEmitter;
   /**
-   * `--allow-memory-shortfall`: warn rather than refuse a run whose PSI round
-   * needs more memory than the process has (see checkRunMemoryBudget in
-   * run/prepare.ts).
+   * `--allow-memory-shortfall`: warn rather than refuse a run whose matching
+   * and input need more memory than the process has (see checkRunMemoryBudget
+   * in run/prepare.ts).
    */
   allowMemoryShortfall?: boolean;
   /**
