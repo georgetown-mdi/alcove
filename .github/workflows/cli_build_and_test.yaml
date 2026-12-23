@@ -67,6 +67,7 @@ jobs:
             tsconfig.base.json
             .github/actions/setup/**
             .github/actions/path-scope/**
+            .github/actions/docker-hub-mirror/**
             .github/actions/test-durations/**
             .github/workflows/cli_build_and_test.yaml
 
@@ -350,6 +351,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Build CLI
         run: npm run build -w apps/cli
+      - uses: ./.github/actions/docker-hub-mirror
       # The CIFS volume leg below runs a node image pulled from Docker Hub,
       # which limits anonymous pulls per source IP, and hosted runners share
       # theirs. A run without the token pulls anonymously.

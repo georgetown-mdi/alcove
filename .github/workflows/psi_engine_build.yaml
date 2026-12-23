@@ -353,6 +353,8 @@ jobs:
 
       # Docker Hub limits anonymous pulls per source IP, and hosted runners
       # share theirs. A run without the token, a fork's, pulls anonymously.
+      # No docker-hub-mirror step: these images are named by tag, which a mirror
+      # can answer with an older image.
       - name: Log in to Docker Hub
         if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

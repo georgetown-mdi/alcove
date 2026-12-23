@@ -85,6 +85,7 @@ jobs:
       # vectors check reads the built dist, since its generators import the
       # package the way the apps do.
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/docker-hub-mirror
       # The relay schema test among the checks below runs the coturn image
       # infra/relay/Dockerfile pins, pulled from Docker Hub, which limits
       # anonymous pulls per source IP and hosted runners share theirs. A run

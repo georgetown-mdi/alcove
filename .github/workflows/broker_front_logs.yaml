@@ -19,6 +19,7 @@ on:
       - "infra/broker/alcove-broker-tls.service"
       - "infra/broker/render-config.sh"
       - "scripts/check-broker-front-logs.mjs"
+      - ".github/actions/docker-hub-mirror/**"
       - ".github/workflows/broker_front_logs.yaml"
   workflow_dispatch:
 
@@ -47,6 +48,7 @@ jobs:
         with:
           node-version: "26"
 
+      - uses: ./.github/actions/docker-hub-mirror
       # The nginx image comes from Docker Hub, which limits anonymous pulls per
       # source IP, and hosted runners share theirs.
       - name: Log in to Docker Hub
