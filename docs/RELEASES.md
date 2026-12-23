@@ -373,7 +373,7 @@ The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-char
 **The SBOM.** The `sbom` job waits on no other job. It writes the [SBOM](#software-bill-of-materials-sbom) from a clean install of the tag's lockfile and reports its SHA-256, and the `launchers` job attaches the file only when it matches.
 
 - A failure in the `sbom` job stops `launchers` and the jobs that wait on it: `hosted-manifest-publish`, the hosted application's production deployment and its `security.txt` check. No draft release is created. The images the `publish` job signed and tagged stay as they are, and the `chart` and `dockerhub` jobs still run. Re-run the failed jobs once the cause is fixed: that runs `sbom` and then the jobs it stopped.
-- If `launchers` reports that the file does not match the digest, it attached nothing. Re-run the failed jobs, which downloads the file again. If it still differs, find what replaced the run's `sbom` artifact, then use "Re-run all jobs".
+- If `launchers` reports that the file does not match the digest, or that the artifact holds no file of that name, it attached nothing. Re-run the failed jobs, which downloads the file again. If it still fails, find what replaced the run's `sbom` artifact, then re-run the `sbom` job alone (the re-run icon beside the job, or `gh run rerun --job <job id>`): that writes the file again and then runs the jobs that wait on it, and rebuilds no image. The artifact is kept for seven days, so a later re-run of `launchers` starts from the `sbom` job in the same way.
 - A re-run of `launchers` replaces the assets already attached.
 
 The default image's base and the builder image come from Docker Hub, which limits anonymous pulls per source IP. The release jobs, like every CI job that pulls from the Hub, log in first with a read-only Docker Hub access token held in the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets (in both the Actions and the Dependabot secret stores). Without the secrets the jobs pull anonymously and can fail with `429 Too Many Requests`. The token has an expiry: once it lapses, the "Log in to Docker Hub" step fails in every job that has it, a release included, until a new token replaces the `DOCKERHUB_TOKEN` value in both stores. The release jobs pull from Docker Hub itself; most other CI jobs ask a mirror first (`.github/actions/docker-hub-mirror`).
@@ -509,7 +509,7 @@ jq -r '.metadata.component["bom-ref"], (.components[] | select(.name == "@openmi
 
 It prints `pkg:github/georgetown-mdi/alcove@vX.Y.Z`, then `@openmined/psi.js Apache-2.0` and `ssh2 MIT`. A missing line means the list of dependencies is incomplete, and `null` in place of a licence means it was not read from an installed tree.
 
-If the file is missing or wrong, do not publish the release. A re-run writes the same content from the same tag, so find the cause first. To replace the asset, run the commands under [SBOM](#software-bill-of-materials-sbom) in a clean checkout of the tag, then `gh release upload vX.Y.Z alcove-X.Y.Z.cdx.json --clobber`.
+Do not publish the release until the file is right. If it is missing, re-run as [step 8](#8-build-and-publish-the-container-image-ci) says. If it is wrong because of what the tag holds (its lockfile or package metadata), fix that and release a new version: the commands write the same file from the same tag. If the cause is outside the tag, run the commands under [SBOM](#software-bill-of-materials-sbom) in a clean checkout of it, then `gh release upload vX.Y.Z alcove-X.Y.Z.cdx.json --clobber`.
 
 ### 10. Publish the GitHub Release
 

@@ -738,7 +738,6 @@ jobs:
     permissions:
       contents: read
     outputs:
-      file: ${{ steps.write.outputs.file }}
       sha256: ${{ steps.write.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -908,17 +907,22 @@ jobs:
 
       - name: Check the SBOM is the one the sbom job wrote
         env:
-          SBOM_FILE: ${{ needs.sbom.outputs.file }}
+          ALCOVE_TAG: ${{ github.ref_name }}
           SBOM_SHA256: ${{ needs.sbom.outputs.sha256 }}
         run: |
           set -euo pipefail
-          if [ -z "${SBOM_FILE}" ] || [ -z "${SBOM_SHA256}" ]; then
-            echo "::error::the sbom job reported no file name or digest, so nothing was attached. See docs/RELEASES.md, step 8." >&2
+          file="alcove-${ALCOVE_TAG#v}.cdx.json"
+          if [ -z "${SBOM_SHA256}" ]; then
+            echo "::error::the sbom job reported no digest, so nothing was attached. See docs/RELEASES.md, step 8." >&2
             exit 1
           fi
-          digest="$(sha256sum "${RUNNER_TEMP}/sbom/${SBOM_FILE}")"
+          if [ ! -f "${RUNNER_TEMP}/sbom/${file}" ]; then
+            echo "::error::the sbom artifact holds no file named ${file}, so nothing was attached. See docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+          digest="$(sha256sum "${RUNNER_TEMP}/sbom/${file}")"
           if [ "${digest%% *}" != "${SBOM_SHA256}" ]; then
-            echo "::error::${SBOM_FILE} does not match the digest the sbom job reported, so nothing was attached. See docs/RELEASES.md, step 8." >&2
+            echo "::error::${file} does not match the digest the sbom job reported, so nothing was attached. See docs/RELEASES.md, step 8." >&2
             exit 1
           fi
 
@@ -930,7 +934,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ALCOVE_TAG: ${{ github.ref_name }}
-          ALCOVE_SBOM: ${{ needs.sbom.outputs.file }}
           ALCOVE_NEWEST_LINE: ${{ needs.release-line.outputs.newest }}
           ALCOVE_PRERELEASE: ${{ needs.release-line.outputs.prerelease }}
         run: |
@@ -946,7 +949,7 @@ jobs:
             gh release create "$ALCOVE_TAG" "${create_flags[@]}" \
               --title "Alcove $ALCOVE_TAG" --notes ''
           fi
-          gh release upload "$ALCOVE_TAG" launcher-assets/* "${RUNNER_TEMP}/sbom/${ALCOVE_SBOM}" --clobber
+          gh release upload "$ALCOVE_TAG" launcher-assets/* "${RUNNER_TEMP}/sbom/alcove-${ALCOVE_TAG#v}.cdx.json" --clobber
 
   # Docker Hub serves the same three images, signed, so a pull from either
   # registry is verified where it is pulled. Each is copied from the manifest

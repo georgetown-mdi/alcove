@@ -334,9 +334,12 @@ describe("the release workflow's sbom job", () => {
 });
 
 /** The `run` steps that follow the SBOM's download, run as the job runs them. */
-function attach(steps, download, { digest }) {
+function attach(
+  steps,
+  download,
+  { digest, file = `alcove-${CLI_VERSION}.cdx.json` },
+) {
   const scratch = mkdtempSync(join(tmpdir(), "release-sbom-attach-"));
-  const file = `alcove-${CLI_VERSION}.cdx.json`;
   const directory = download.with.path.replace("${{ runner.temp }}", scratch);
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, file), "the SBOM\n");
@@ -344,14 +347,15 @@ function attach(steps, download, { digest }) {
   writeFileSync(join(scratch, "launcher-assets/start-alcove.sh"), "");
   const log = join(scratch, "gh");
   writeFileSync(log, "");
-  const outputs = {
-    file,
-    sha256:
+  const expressions = {
+    "github.ref_name": `v${CLI_VERSION}`,
+    "needs.sbom.outputs.sha256":
       digest ??
       createHash("sha256")
         .update(readFileSync(join(directory, file)))
         .digest("hex"),
   };
+  let failure;
   const stub = `gh() { [ "$2" != upload ] || printf '%s\\n' "$@" >>"$ALCOVE_GH_LOG"; }\n`;
   for (const step of steps.slice(steps.indexOf(download) + 1)) {
     const tolerated = step["continue-on-error"] !== undefined;
@@ -366,20 +370,22 @@ function attach(steps, download, { digest }) {
             name,
             value.replace(
               /\$\{\{ (.*?) \}\}/g,
-              (_, code) =>
-                outputs[/^needs\.sbom\.outputs\.(\w+)$/.exec(code)?.[1]] ??
-                "true",
+              (_, code) => expressions[code] ?? "true",
             ),
           ]),
         ),
       },
+      encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    if (run.status !== 0 && !tolerated) break;
+    if (run.status !== 0 && !tolerated) {
+      failure = { step: step.name, stderr: run.stderr };
+      break;
+    }
   }
   const uploaded = readFileSync(log, "utf8").split("\n").filter(Boolean);
   rmSync(scratch, { recursive: true, force: true });
-  return { uploaded, sbom: join(directory, file) };
+  return { uploaded, sbom: join(directory, file), failure };
 }
 
 /** Every way the SBOM's path to the draft release falls short, as messages. */
@@ -435,9 +441,24 @@ describe("attaching the SBOM to the draft release", () => {
   it("attaches the file the sbom job wrote, and no other", () => {
     expect(attachProblems(release())).toEqual([]);
     expect(release().jobs.sbom.outputs).toEqual({
-      file: "${{ steps.write.outputs.file }}",
       sha256: "${{ steps.write.outputs.sha256 }}",
     });
+  });
+
+  it("fails the check step, and uploads nothing, on an artifact whose file has another name", () => {
+    const { steps } = release().jobs.launchers;
+    const download = steps.find((candidate) =>
+      (candidate.uses ?? "").startsWith("actions/download-artifact@"),
+    );
+    const { uploaded, failure } = attach(steps, download, {
+      file: "alcove-9.9.9.cdx.json",
+    });
+    expect(uploaded).toEqual([]);
+    expect(failure?.step).toBe(CHECK);
+    expect(failure?.stderr).toContain(
+      `::error::the sbom artifact holds no file named alcove-${CLI_VERSION}.cdx.json`,
+    );
+    expect(failure?.stderr).toContain("docs/RELEASES.md, step 8");
   });
 
   it.each([
@@ -478,7 +499,7 @@ describe("attaching the SBOM to the draft release", () => {
       (document) => {
         const attaching = step(document, ATTACH);
         attaching.run = attaching.run.replace(
-          '"${RUNNER_TEMP}/sbom/${ALCOVE_SBOM}" ',
+          '"${RUNNER_TEMP}/sbom/alcove-${ALCOVE_TAG#v}.cdx.json" ',
           "",
         );
       },
