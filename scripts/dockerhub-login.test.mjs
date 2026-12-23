@@ -61,9 +61,9 @@ const HUB_THROUGH_SCRIPT = new Map([
 
 // `${file} ${job} ${step name}` -> where the step's images come from instead.
 const NOT_HUB = new Map([
-  ["image_smoke.yaml published_image Pull the published image", "ghcr.io"],
+  ["published_images.yaml published_image Pull the published image", "ghcr.io"],
   [
-    "image_smoke.yaml published_sftp_relay_image Pull the published SFTP relay image",
+    "published_images.yaml published_sftp_relay_image Pull the published SFTP relay image",
     "ghcr.io",
   ],
   [

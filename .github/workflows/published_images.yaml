@@ -1,0 +1,225 @@
+name: Published Images
+
+# Reads the two images users run by their floating `latest` tags on ghcr.io:
+# the Alcove image, which is asserted and scanned, and the SFTP relay image,
+# which is scanned. image_smoke.yaml scans what the branch builds, and
+# release.yaml what a release pushes.
+#
+# Runs only on `schedule` and manual `workflow_dispatch`, never on push or
+# pull_request, so it gates no merge.
+
+on:
+  schedule:
+    # 05:37 UTC Monday, inside the 05:30-05:47 weekly window and off the other
+    # scans' minutes in it (codeql.yaml, image_smoke.yaml,
+    # dependency_audit.yaml). Two GitHub behaviors to know: a `schedule`
+    # trigger only fires from the workflow as it exists on the default branch;
+    # and GitHub disables a scheduled workflow after ~60 days without repo
+    # activity, emailing the last committer.
+    - cron: "37 5 * * 1"
+  # On-demand run, e.g. to confirm a finding cleared once a release is cut.
+  workflow_dispatch:
+
+# One run at a time per ref, and an in-flight run is not cancelled: this only
+# guards a manual dispatch racing the schedule.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # What `ghcr.io/georgetown-mdi/alcove:latest` answers, and what it ships. The
+  # launchers and setup scripts run their release's digest, but the commands on
+  # the setup pages and the web app's accept kit on a `main` build run that
+  # floating tag, which is published only from a version tag: a capability can be
+  # on the default branch and absent from the tag for as long as no release has
+  # been cut. The scan is the same question about the same lag:
+  # the smoke job above reads an image built from the branch, and a base bump that
+  # has not reached a release tag leaves the published image on the older packages.
+  #
+  # Off the pull-request trigger by design, and therefore never a merge gate: the
+  # remedy for the commonest red here is a release, which is the maintainer's to
+  # cut and no reason to hold a merge. Both steps re-run against a moving world on
+  # the weekly schedule -- the subject changes with nothing in this repository
+  # changing.
+  published_image:
+    name: Assert and scan the published image
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Pinned for the same reason as the smoke job above: the assertion runs on
+      # the runner's Node, and the script it runs is dependency-free.
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      # The pull is separate from the assertion so a registry that could not be
+      # reached is not read as a capability the image does not carry. The step
+      # after it prints the digest the tag resolved to, which is the only thing a
+      # green run here may be read as a claim about: the tag moves.
+      - name: Pull the published image
+        run: docker pull ghcr.io/georgetown-mdi/alcove:latest
+
+      - name: Assert the published image answers what the setup scripts invoke
+        id: published_capabilities
+        run: node scripts/assert-image-capabilities.mjs ghcr.io/georgetown-mdi/alcove:latest
+
+      - name: Say what an unanswered dependency here means
+        if: failure() && steps.published_capabilities.outcome == 'failure'
+        run: |
+          {
+            echo "## The published image did not answer every dependency"
+            echo
+            echo "The step above ran against \`ghcr.io/georgetown-mdi/alcove:latest\`, which is"
+            echo "published only from a version tag. A gap has two readings and the"
+            echo "log does not distinguish them:"
+            echo
+            echo "- a support script asks the image for something no build of it"
+            echo "  provides, which is a defect in the script or in the image; or"
+            echo "- the capability is on the default branch and no release has been"
+            echo "  cut since, so the published tag has not caught up yet."
+            echo
+            echo "The second is the reading to check first, and cutting a release is"
+            echo "its remedy (docs/RELEASES.md). This leg runs on the schedule and on"
+            echo "demand only, never on a pull request, so it gates no merge either way."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The scanner, threshold and exception list the pull-request gate above sets,
+      # which states why each input is set the way it is. Kept off that gate's
+      # outcome so a capability failure and a vulnerability are reported together
+      # rather than one run apart. The report goes to a table rather than SARIF:
+      # the job holds `contents: read`, and a code-scanning upload here would be
+      # a second set of alerts over an image no commit in this repository builds.
+      - name: Scan the published image for vulnerable packages
+        id: published_vulnerability_scan
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/georgetown-mdi/alcove:latest
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .github/trivyignore.yaml
+          exit-code: "1"
+          format: table
+          output: trivy-published-image.txt
+
+      # The scan writes its report to a file, so a failing gate would otherwise
+      # show nothing it found. This puts it on the run's summary page and states
+      # the remedy, which is not the same one a pull-request finding takes.
+      - name: Record the published image's scan in the run summary
+        if: ${{ !cancelled() }}
+        env:
+          SCAN_OUTCOME: ${{ steps.published_vulnerability_scan.outcome }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Published image vulnerability scan"
+            echo
+            echo "Gate outcome: **$SCAN_OUTCOME**. Fixable HIGH and CRITICAL vulnerabilities in the OS and language packages of \`ghcr.io/georgetown-mdi/alcove:latest\`, with the exceptions in \`.github/trivyignore.yaml\` applied."
+            echo
+            if [ -s trivy-published-image.txt ]; then
+              echo '```'
+              cat trivy-published-image.txt
+              echo '```'
+            else
+              echo "The scanner left no report."
+            fi
+            echo
+            echo "The tag is published only from a version tag, so a finding a base or"
+            echo "lockfile bump on the default branch has already cleared stands here"
+            echo "until a release is cut (docs/RELEASES.md)."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The published SFTP relay image's `latest` tag, scanned as the job above
+  # scans the Alcove image's, on the same triggers. Until a release tag's
+  # release workflow names the relay's package, no release has published it:
+  # the first step says so on the summary and the pull and scan are skipped.
+  # Once one does, a tag that cannot be pulled fails the job.
+  published_sftp_relay_image:
+    name: Scan the published SFTP relay image
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      PACKAGE: ghcr.io/georgetown-mdi/alcove-sftp-relay
+      IMAGE: ghcr.io/georgetown-mdi/alcove-sftp-relay:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Pinned for the same reason as the published-image job above: the
+      # decision runs on the runner's Node, and its script is dependency-free.
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      # The tags release.yaml runs on, each read at its own commit. What counts
+      # as a release tag is the script's, held to release.yaml's tag filters by
+      # scripts/release-publishes-image.test.mjs.
+      - name: Decide whether a release has published the SFTP relay image
+        id: released
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
+          node scripts/release-publishes-image.mjs "$PACKAGE" "$IMAGE"
+
+      - name: Pull the published SFTP relay image
+        if: steps.released.outputs.published == 'true'
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE"
+
+      # The inputs the published Alcove image's scan above passes.
+      - name: Scan the published SFTP relay image for vulnerable packages
+        id: published_sftp_relay_vulnerability_scan
+        if: steps.released.outputs.published == 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ghcr.io/georgetown-mdi/alcove-sftp-relay:latest
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .github/trivyignore.yaml
+          exit-code: "1"
+          format: table
+          output: trivy-published-sftp-relay-image.txt
+
+      - name: Record the published SFTP relay image's scan in the run summary
+        if: ${{ !cancelled() && steps.released.outputs.published == 'true' }}
+        env:
+          SCAN_OUTCOME: ${{ steps.published_sftp_relay_vulnerability_scan.outcome }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Published SFTP relay image vulnerability scan"
+            echo
+            echo "Gate outcome: **$SCAN_OUTCOME**. Fixable HIGH and CRITICAL vulnerabilities in the OS and language packages of \`$IMAGE\`, with the exceptions in \`.github/trivyignore.yaml\` applied."
+            echo
+            if [ -s trivy-published-sftp-relay-image.txt ]; then
+              echo '```'
+              cat trivy-published-sftp-relay-image.txt
+              echo '```'
+            else
+              echo "The scanner left no report."
+            fi
+            echo
+            echo "The tag is published only from a version tag, so a finding a base or"
+            echo "lockfile bump on the default branch has already cleared stands here"
+            echo "until a release is cut (docs/RELEASES.md)."
+          } | tee -a "$GITHUB_STEP_SUMMARY"

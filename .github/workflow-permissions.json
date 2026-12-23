@@ -31,8 +31,6 @@
   },
   "image_smoke.yaml": {
     "kubernetes_example": "contents: read",
-    "published_image": "contents: read",
-    "published_sftp_relay_image": "contents: read",
     "restricted_egress": "contents: read",
     "sftp_relay": "contents: read",
     "smoke": "contents: read, security-events: write"
@@ -120,6 +118,10 @@
     "check": "contents: read",
     "prepare": "contents: read",
     "publish": "contents: read"
+  },
+  "published_images.yaml": {
+    "published_image": "contents: read",
+    "published_sftp_relay_image": "contents: read"
   },
   "re2js_reference.yaml": {
     "compare": "contents: read",
