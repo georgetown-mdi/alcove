@@ -18,7 +18,7 @@ import {
 } from "@alcove/core";
 import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/core/testing";
 
-import { ERROR_MESSAGE_CHAIN_FIELD } from "@psi/relayErrorChain";
+import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 
 import * as cliDriver from "@jobs/cliDriver";
 import {

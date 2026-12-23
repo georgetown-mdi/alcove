@@ -37,6 +37,7 @@ export const webConfigNativeLoadInputs = () => ({
   inputs: [
     WEB_CONFIG,
     "apps/web/package.json",
+    "packages/*/package.json",
     ...builtPackageInputs(CORE_PACKAGE),
   ],
 });

@@ -2,8 +2,11 @@ import { describe, expect, test } from "vitest";
 
 import { silentEmptyAnnouncement } from "@components/FieldCoverage";
 
-import type { LinkageField, Standardization } from "@alcove/core";
-import type { FieldValueCoverage } from "@psi/workers/nonEmptyAggregate";
+import type {
+  FieldValueCoverage,
+  LinkageField,
+  Standardization,
+} from "@alcove/core";
 
 const declaredFields: Array<LinkageField> = [
   { name: "first", type: "first_name" },

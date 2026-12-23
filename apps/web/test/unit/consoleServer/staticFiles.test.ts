@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { JobApiConfigError } from "@jobs/gate";
-import { securityResponseHeaders } from "@utils/securityHeaders";
+import { securityResponseHeaders } from "@alcove/page-serving/securityHeaders";
 
 import { createStaticFileHandler } from "../../../server/console/staticFiles";
 

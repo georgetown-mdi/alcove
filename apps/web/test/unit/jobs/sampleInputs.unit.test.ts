@@ -9,7 +9,7 @@ import {
   SAMPLE_INVITER_CSV,
   SAMPLE_INVITER_FILE_NAME,
   SAMPLE_PARTNER_FILE_NAME,
-} from "@psi/sampleData";
+} from "@alcove/sample-data/sampleData";
 import { trackScratchDirs } from "../../utils/jobFixtures";
 
 const { scratchDir: tempDir, cleanup: removeScratchDirs } = trackScratchDirs();

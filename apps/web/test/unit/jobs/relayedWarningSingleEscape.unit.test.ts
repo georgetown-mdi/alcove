@@ -25,7 +25,7 @@ import {
   createFetchJobApiClient,
   createServerJobReattachDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import { ERROR_MESSAGE_CHAIN_FIELD } from "@psi/relayErrorChain";
+import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JobManager } from "@jobs/jobManager";
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 

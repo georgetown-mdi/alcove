@@ -2,12 +2,13 @@
  * Naming the settings a refused exchange file holds, as the FILE spells them.
  *
  * Two readers of an operator-written `alcove.yaml` share this: the managed
- * exchange's configuration import ({@link ./managed/managedCommandLineImport.ts})
- * and the console's mount load ({@link ../jobs/configLoad.ts}). Both refuse a
- * document the shared schema rejects, and both must point the operator at a line
- * of their own file -- snake_case under the path of the block holding it, never
- * the camelCase of the parsed shape (docs/spec/EXCHANGE_FILE.md, "How a setting
- * is named").
+ * exchange's configuration import
+ * (`apps/web/src/psi/managed/managedCommandLineImport.ts`) and the console's
+ * mount load (`apps/console/src/jobs/configLoad.ts`). Both refuse a document
+ * the shared schema rejects, and both must point the operator at a line of their
+ * own file -- snake_case under the path of the block holding it, never the
+ * camelCase of the parsed shape (docs/spec/EXCHANGE_FILE.md, "How a setting is
+ * named").
  *
  * Only NAMES leave here. A setting's value can be a credential, an address, or a
  * path, so no document value ever enters a refusal, and no Zod issue message
@@ -21,13 +22,12 @@
  * console owns the mount and takes credentials and paths.
  */
 
+import type { ZodError } from "zod";
 import {
   UNALLOCATED_SERVER_HOST_MESSAGE,
   isRelayUrlRefusalIssue,
-  snakeizeKey,
-} from "@alcove/core";
-
-import type { ZodError } from "zod";
+} from "./connection.ts";
+import { snakeizeKey } from "../utils/camelizeKeys.ts";
 
 /**
  * How many offending fields a refusal names before it counts the rest. A

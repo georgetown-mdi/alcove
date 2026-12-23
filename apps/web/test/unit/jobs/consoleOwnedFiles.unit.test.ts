@@ -20,7 +20,7 @@ import {
 import {
   SAMPLE_INVITER_FILE_NAME,
   SAMPLE_PARTNER_FILE_NAME,
-} from "@psi/sampleData";
+} from "@alcove/sample-data/sampleData";
 import {
   consoleOwnedCredentialField,
   isConsoleOwnedFolderName,

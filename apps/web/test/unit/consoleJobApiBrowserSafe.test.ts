@@ -338,7 +338,10 @@ describe("the job API contract stays loadable in the browser", () => {
   });
 
   test("it reports the environment-schema loader where it is reachable", () => {
-    const { bare } = importGraph(appTree, join("utils", "serverConfig.ts"));
+    const { bare } = importGraph(
+      appTree,
+      contractFile("page-serving", "serverConfig.ts"),
+    );
     expect(bare.filter(isEnvironmentPackage)).toContain("env-schema");
   });
 

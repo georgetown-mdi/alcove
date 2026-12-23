@@ -51,7 +51,7 @@ import { whenDiagnostic } from "@utils/diagnostics";
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
-} from "../relayErrorChain";
+} from "@alcove/console-job-api/relayErrorChain";
 
 import type {
   DivergentPartnerCertificate,

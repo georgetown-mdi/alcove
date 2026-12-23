@@ -6,7 +6,7 @@ import { hardenUpgradeSurface } from "@alcove/websocket-service/standaloneUpgrad
 import {
   developmentSecurityResponseHeaders,
   withSecurityHeaders,
-} from "@utils/securityHeaders";
+} from "@alcove/page-serving/securityHeaders";
 import { isApiNamespacePath, withApiGuard } from "@utils/apiNamespace";
 import { jobEmptyResponse } from "@jobs/gate";
 

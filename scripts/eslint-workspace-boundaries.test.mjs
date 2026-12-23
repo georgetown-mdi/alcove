@@ -61,7 +61,7 @@ const BROKER_SRC = resolve(
 );
 const CLI_SRC = resolve(repoRoot, "apps/cli/src/boundaryFixture.ts");
 const CLI_TEST = resolve(repoRoot, "apps/cli/test/unit/boundaryFixture.ts");
-const WEB_SRC = resolve(repoRoot, "apps/web/src/utils/serverConfig.ts");
+const WEB_SRC = resolve(repoRoot, "apps/web/src/utils/clientConfig.ts");
 const WEB_OUTSIDE_SRC = resolve(repoRoot, "apps/web/vite.config.ts");
 
 // Reserved for the first-parse check: one apps/web path on each side of src/,

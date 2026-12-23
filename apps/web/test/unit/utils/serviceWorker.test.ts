@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { OWN_ORIGIN_PROBE_PATH } from "@utils/networkStatus";
-import { securityResponseHeaders } from "@utils/securityHeaders";
+import { securityResponseHeaders } from "@alcove/page-serving/securityHeaders";
 
 import {
   HARNESS_ORIGIN,

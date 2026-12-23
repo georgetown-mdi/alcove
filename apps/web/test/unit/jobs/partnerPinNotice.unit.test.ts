@@ -10,7 +10,7 @@ import {
   partnerCertificatePinnedNotice,
   recordedPartnerFingerprint,
 } from "@jobs/partnerPinNotice";
-import { ERROR_MESSAGE_CHAIN_FIELD } from "@psi/relayErrorChain";
+import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { composeConfigDocument } from "@jobs/intentConfig";

@@ -8,7 +8,7 @@ import {
 } from "@jobs/index";
 import { JobApiConfigError } from "@jobs/gate";
 import { jobApiRequestTimeoutMs } from "@jobs/routeSupport";
-import { loadServerConfig } from "@utils/serverConfig";
+import { loadServerConfig } from "@alcove/page-serving/serverConfig";
 import { warnConsoleImage } from "@jobs/consoleImage";
 
 import {

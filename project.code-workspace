@@ -11,6 +11,8 @@
     { "path": "packages/cli-contract" },
     { "path": "packages/console-job-api" },
     { "path": "packages/printed-run-commands" },
+    { "path": "packages/page-serving" },
+    { "path": "packages/sample-data" },
   ],
   "settings": {
     "js/ts.tsdk.path": "node_modules/typescript/lib",

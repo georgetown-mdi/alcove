@@ -276,12 +276,13 @@ jobs:
           - suite: web unit
             command: npm run test:unit -w apps/web
             web-suite: "true"
-          # The console server's HTTP contract (packages/console-job-api) and
-          # the command lines both its sides show
-          # (packages/printed-run-commands), which the console server and the
-          # site's bundle load.
+          # What the console server and the web app both load: the server's HTTP
+          # contract (packages/console-job-api), the command lines they show
+          # (packages/printed-run-commands), the settings and headers a page is
+          # served with (packages/page-serving) and the sample files
+          # (packages/sample-data).
           - suite: console packages
-            command: npm run test:unit -w packages/console-job-api -w packages/printed-run-commands
+            command: npm run test:unit -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data
           # The cross-runtime suite drives the real `alcove` program against a
           # party built from this app's own exchange modules, so it needs the CLI
           # built, as the browser project's SFTP exchange cases below do. It

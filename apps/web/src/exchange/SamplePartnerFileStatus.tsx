@@ -2,7 +2,7 @@ import { Anchor, VisuallyHidden } from "@mantine/core";
 
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
-import { SAMPLE_PARTNER_FILE_NAME } from "@psi/sampleData";
+import { SAMPLE_PARTNER_FILE_NAME } from "@alcove/sample-data/sampleData";
 import styles from "@styles/app.module.css";
 
 import { downloadSamplePartnerCsv } from "./sampleData";

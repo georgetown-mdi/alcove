@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
 
 import { MAX_SFTP_AUTHOR_BODY_BYTES } from "@jobs/routeSupport";
-import { securityResponseHeaders } from "@utils/securityHeaders";
+import { securityResponseHeaders } from "@alcove/page-serving/securityHeaders";
 
 import {
   compileJobRoutes,

@@ -73,24 +73,21 @@ import { ZodError } from "zod";
 import {
   KeyFileSchema,
   ROTATION_HISTORY_MAX_ENTRIES,
+  documentValueAt,
   isBareSftpHost,
   isTurnProviderEntry,
   keyFileRefusedAsNewer,
   keyFileUnreadFieldNames,
+  namedFieldList,
   parseExchangeSpec,
   parseSensitiveJson,
   parseSensitiveYaml,
   providerTurnEntryToMint,
-  turnServerEntries,
-} from "@alcove/core";
-
-import {
-  documentValueAt,
-  namedFieldList,
   refusedDocumentFields,
   refusesUnallocatedServerHost,
   relayUrlRefusalSentences,
-} from "../exchangeDocumentRefusal";
+  turnServerEntries,
+} from "@alcove/core";
 
 import {
   MAX_RELAY_URLS,

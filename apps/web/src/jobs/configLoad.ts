@@ -10,7 +10,7 @@
  * keeps on this side of the API throughout (docs/spec/SERVER_JOB_API.md).
  *
  * The refusals, each naming the setting as the FILE spells it
- * ({@link ../psi/exchangeDocumentRefusal}):
+ * (core's `exchangeDocumentRefusal.ts`):
  *
  * - a document the shared exchange-file schema rejects, an unread key included
  *   (docs/spec/EXCHANGE_FILE.md, "What a consumer does with a setting it cannot
@@ -50,19 +50,16 @@ import {
   SensitiveYamlParseError,
   describeYamlSyntaxPosition,
   getDefaultLinkageTerms,
+  namedFieldList,
   parseExchangeSpec,
   parseSensitiveYaml,
+  refusedDocumentFields,
+  refusesUnallocatedServerHost,
+  relayUrlRefusalSentences,
   safeParseExchangeSpec,
   selectRunRelay,
   snakeizeKey,
 } from "@alcove/core";
-
-import {
-  namedFieldList,
-  refusedDocumentFields,
-  refusesUnallocatedServerHost,
-  relayUrlRefusalSentences,
-} from "@psi/exchangeDocumentRefusal";
 
 import {
   CREDENTIAL_FILE_FIELDS,

@@ -796,6 +796,16 @@ export {
   removeUnsetPayloadReceiveNote,
   serializeExchangeDocument,
 } from "./config/exchangeDocument.ts";
+// How a reader of an operator's exchange file names the settings the schema
+// refused, in the file's own spelling.
+export {
+  documentValueAt,
+  keyAsWritten,
+  namedFieldList,
+  refusedDocumentFields,
+  refusesUnallocatedServerHost,
+  relayUrlRefusalSentences,
+} from "./config/exchangeDocumentRefusal.ts";
 export {
   assembleExchangeSpec,
   connectionFromLocator,
@@ -910,6 +920,21 @@ export {
   runPipeline,
   termsDeclareCandidateSet,
 } from "./standardization.ts";
+export {
+  NULL_IF_BOTH_VALUES_REFUSAL,
+  declaresBothNullIfValues,
+  describeParamFields,
+  descriptorFor,
+  isStepValid,
+  validateParamValue,
+} from "./standardizationStepParams.ts";
+export type { ParamField } from "./standardizationStepParams.ts";
+export {
+  computeFieldCoverage,
+  createFieldCoverageAccumulator,
+  isSilentEmpty,
+} from "./fieldCoverage.ts";
+export type { FieldValueCoverage } from "./fieldCoverage.ts";
 export {
   assertFanOutImplemented,
   assertStandardizationMatchesTerms,

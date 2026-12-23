@@ -8,14 +8,14 @@ import {
   MAX_NAME_LENGTH,
   StandardizationSchema,
   createDateFormatInferrer,
+  createFieldCoverageAccumulator,
   isProtocolGrammarName,
   maxCodeUnits,
   readRowColumn,
   streamCSVRows,
 } from "@alcove/core";
 
-import { PREVIEW_SAMPLE_SIZE } from "@psi/columnSamples";
-import { createFieldCoverageAccumulator } from "@psi/workers/nonEmptyAggregate";
+import { PREVIEW_SAMPLE_SIZE } from "@alcove/console-job-api/workInputResponses";
 
 import {
   MAX_INPUT_NAME_LENGTH,
@@ -39,8 +39,11 @@ import type {
   JobInputProfile,
   JobInputProfileErrorCode,
 } from "@alcove/console-job-api/workInputResponses";
-import type { DateFormatInferrer, Standardization } from "@alcove/core";
-import type { FieldValueCoverage } from "@psi/workers/nonEmptyAggregate";
+import type {
+  DateFormatInferrer,
+  FieldValueCoverage,
+  Standardization,
+} from "@alcove/core";
 
 export {
   MAX_INPUT_NAME_LENGTH,

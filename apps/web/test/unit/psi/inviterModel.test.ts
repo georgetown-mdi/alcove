@@ -103,12 +103,14 @@ import {
   referenceCsv,
 } from "../../utils/referenceFanOutConfiguration";
 
-import type { LinkageField, LinkageTerms } from "@alcove/core";
+import type {
+  FieldValueCoverage,
+  LinkageField,
+  LinkageTerms,
+} from "@alcove/core";
 import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { InviterCreateGates } from "@psi/inviterModel";
-
-import type { FieldValueCoverage } from "@psi/workers/nonEmptyAggregate";
 
 // A right-to-left override, written as an escape so the source holds no raw
 // control byte (which would reorder the line it sits on).

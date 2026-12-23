@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 
 import { CSV_WORKER_FILE_BYTE_THRESHOLD } from "@psi/workers/csvParseController";
 import { NON_EMPTY_WORKER_ROW_THRESHOLD } from "@psi/workers/nonEmptyAggregate";
-import { contentSecurityPolicy } from "@utils/securityHeaders";
+import { contentSecurityPolicy } from "@alcove/page-serving/securityHeaders";
 
 import { CSP_REPORT_PATH, startStaticHost } from "../staticHost/server.js";
 import { browserDisableFeaturesSwitch } from "../../vite.config.ts";

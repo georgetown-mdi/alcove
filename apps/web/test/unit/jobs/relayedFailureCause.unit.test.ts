@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { ERROR_MESSAGE_CHAIN_FIELD } from "@psi/relayErrorChain";
+import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
 /** A terminal event as the CLI emits it for a partner that never arrived. */

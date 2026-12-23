@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 
-import { ERROR_MESSAGE_CHAIN_FIELD } from "@psi/relayErrorChain";
+import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JobManager } from "@jobs/jobManager";
 
 import {

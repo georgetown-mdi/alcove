@@ -28,6 +28,8 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 | `packages/cli-contract/` | The CLI's machine interface (`@alcove/cli-contract`): the fd-3 event schema, warning sources, named exit codes and failure-cause field the CLI emits, specified in [docs/spec/CLI_EVENTS.md](docs/spec/CLI_EVENTS.md). Built to `dist/` by `tsc`, after core and before the CLI |
 | `packages/console-job-api/` | The console server's HTTP contract (`@alcove/console-job-api`), which the server and its browser client both import: the job intent and its Zod schemas, the response shapes, artifact names and refusal tokens. No Node import and no React. Ships TypeScript source with no build step of its own, reading core and cli-contract from their `dist/` |
 | `packages/printed-run-commands/` | The command lines Alcove shows an operator to copy (`@alcove/printed-run-commands`): the `docker run` and `podman run` argv, the account and image they name, the paths they mount, and quoting for each shell. Ships TypeScript source with no build step of its own, reading core from its `dist/` |
+| `packages/page-serving/` | What every server of Alcove's pages reads (`@alcove/page-serving`): the port and log level from its environment, and the security headers of its responses. Ships TypeScript source with no build step of its own |
+| `packages/sample-data/` | The two synthetic record files behind the sample-data walkthrough (`@alcove/sample-data`), and the pairs of rows that are the same person. Ships TypeScript source with no build step of its own |
 | `packages/testkit/` | Test-only material shared by more than one workspace's test tree (`@alcove/testkit`), consumed as raw TypeScript with no build step; what qualifies and why: [docs/TESTING.md](docs/TESTING.md#shared-test-material) and [docs/notes/cross-workspace-test-material.md](docs/notes/cross-workspace-test-material.md) |
 | `apps/cli/`      | Node.js CLI (`alcove`), built with Rollup, distributed as a Docker image                  |
 | `apps/web/`      | React web app, built for hosting as a static site (`dist/hosted/`) and for the console; mounts no broker, and its browser parties dial the one above |
@@ -96,12 +98,14 @@ PSI_REQUIRE_NATIVE=1 npm run test   # the JavaScript tests, on both backends
 ## Testing
 
 ```sh
-npm run test   # unit tests of core, cli-contract, console-job-api, printed-run-commands, the websocket service, the broker, the two relays, cli and web (not test:scripts); npm run check:changed runs the part nearest a diff
+npm run test   # unit tests of core, cli-contract, console-job-api, printed-run-commands, page-serving, sample-data, the websocket service, the broker, the two relays, cli and web (not test:scripts); npm run check:changed runs the part nearest a diff
 npm test -w packages/core
 npm run test:corpus -w packages/core   # core's slow exhaustive sweeps, which npm test leaves to CI
 npm test -w packages/cli-contract
 npm test -w packages/console-job-api
 npm test -w packages/printed-run-commands
+npm test -w packages/page-serving
+npm test -w packages/sample-data
 npm test -w packages/peerjs-broker
 npm test -w packages/websocket-service
 npm test -w packages/websocket-relay
@@ -327,7 +331,7 @@ Modifying an existing control in these areas is in scope exactly as adding one i
 Alcove is licensed under [Apache 2.0](LICENSE.md); add third-party dependencies conservatively. For every new dependency:
 
 1. Confirm the license permits Apache 2.0 distribution. Copyleft licenses (GPL, AGPL) are not compatible. The [Dependency Review workflow](.github/workflows/dependency_review.yaml) enforces this automatically for the strong-copyleft GPL/AGPL family via its `deny-licenses` blocklist, failing any PR that introduces a dependency under one. That gate catches part of the rule, not all of it: it fails only on a _declared_ denied SPDX id, so a passing check is not proof a dependency is clean -- one that ships no license metadata (or `NOASSERTION`) is reported but does not fail it. This review stays the authority for weak copyleft (LGPL, MPL), whose acceptability is linkage-dependent, and for any dependency whose license the action cannot resolve or that declares none (exempt a mis-flagged dependency with the workflow's `allow-dependencies-licenses` and clear it here). Both this rule and that gate scope to the npm tree. Each image's OS layer ships its base distribution's packages, some declaring GPL-3.0 or LGPL-3.0 terms, and is attributed instead in the lists beside [`NOTICE`](NOTICE); see [docs/spec/CONTAINER_IMAGES.md](docs/spec/CONTAINER_IMAGES.md#the-os-layer-attribution-lists).
-2. Run `npm audit --omit=dev -w packages/console-job-api -w packages/core -w packages/printed-run-commands -w apps/cli -w apps/web` -- the scope the shipped image runs -- and resolve any known vulnerabilities before merging. [Static Checks](.github/workflows/static_checks.yaml) runs that exact command as a merge gate on every pull request and fails on any finding, so this is a faster local answer rather than the only one; resolve a red gate by a reviewed bump, never by `npm audit fix`. A finding outside that scope is a development-tree finding, reported by the scheduled [Dependency Audit](.github/workflows/dependency_audit.yaml) and triaged separately rather than at merge time; see [docs/spec/DEPENDENCY_PINS.md](docs/spec/DEPENDENCY_PINS.md).
+2. Run `npm audit --omit=dev -w packages/console-job-api -w packages/core -w packages/page-serving -w packages/printed-run-commands -w packages/sample-data -w apps/cli -w apps/web` -- the scope the shipped image runs -- and resolve any known vulnerabilities before merging. [Static Checks](.github/workflows/static_checks.yaml) runs that exact command as a merge gate on every pull request and fails on any finding, so this is a faster local answer rather than the only one; resolve a red gate by a reviewed bump, never by `npm audit fix`. A finding outside that scope is a development-tree finding, reported by the scheduled [Dependency Audit](.github/workflows/dependency_audit.yaml) and triaged separately rather than at merge time; see [docs/spec/DEPENDENCY_PINS.md](docs/spec/DEPENDENCY_PINS.md).
 3. Prefer packages that are actively maintained and publish a security policy.
 4. If the package ships its own `NOTICE` file and is redistributed to end users, fold its attribution into the top-level [`NOTICE`](NOTICE).
 

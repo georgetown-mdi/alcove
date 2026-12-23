@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   MAX_TRANSFORM_PATTERN_LENGTH,
   columnValues,
+  computeFieldCoverage,
   inferDateFormat,
   loadCSVFile,
 } from "@alcove/core";
@@ -25,8 +26,8 @@ import {
   profileJobInput,
   useJobInputDir,
 } from "@jobs/workInputs";
-import { PREVIEW_SAMPLE_SIZE, sampleInputValues } from "@psi/columnSamples";
-import { computeFieldCoverage } from "@psi/workers/nonEmptyAggregate";
+import { PREVIEW_SAMPLE_SIZE } from "@alcove/console-job-api/workInputResponses";
+import { sampleInputValues } from "@psi/columnSamples";
 import { trackScratchDirs } from "../../utils/jobFixtures";
 
 import type { Standardization } from "@alcove/core";

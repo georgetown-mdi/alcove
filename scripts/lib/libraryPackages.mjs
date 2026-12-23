@@ -27,12 +27,14 @@ export const NON_LIBRARY_PACKAGES = [
 
 /**
  * The libraries linted under the web app's rules as well as the library ones,
- * their type-aware rules included: source the browser bundle and the console
- * server both load.
+ * their type-aware rules included: source the web app and the console server
+ * both load.
  */
 export const WEB_RULE_PACKAGES = [
   "packages/console-job-api",
+  "packages/page-serving",
   "packages/printed-run-commands",
+  "packages/sample-data",
 ];
 
 /**

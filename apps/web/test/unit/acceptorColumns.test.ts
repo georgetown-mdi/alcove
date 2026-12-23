@@ -59,6 +59,7 @@ import { cleaningSettingsOf } from "@psi/standardizationAuthoring";
 
 import type {
   CSVRow,
+  FieldValueCoverage,
   LinkageTerms,
   Metadata,
   Standardization,
@@ -66,7 +67,6 @@ import type {
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { DisclosureChoice } from "@psi/metadataEditing";
-import type { FieldValueCoverage } from "@psi/workers/nonEmptyAggregate";
 
 // Two single-element keys, one per name field, so a CSV can satisfy both, one, or
 // neither -- the three verdict outcomes. Adopted verbatim from the invitation; the

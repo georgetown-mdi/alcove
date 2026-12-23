@@ -13,6 +13,8 @@ COPY packages/websocket-service/package.json packages/websocket-service/
 COPY packages/cli-contract/package.json packages/cli-contract/
 COPY packages/console-job-api/package.json packages/console-job-api/
 COPY packages/printed-run-commands/package.json packages/printed-run-commands/
+COPY packages/page-serving/package.json packages/page-serving/
+COPY packages/sample-data/package.json packages/sample-data/
 COPY apps/cli/package.json apps/cli/
 COPY apps/web/package.json apps/web/
 COPY lib lib
@@ -28,7 +30,7 @@ COPY lib lib
 # it is locally and in CI; what that does and does not reach is in
 # docs/spec/THIRD_PARTY_CODE.md.
 RUN --mount=type=cache,target=/root/.npm \
-  npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w apps/cli -w apps/web
+  npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data -w apps/cli -w apps/web
 
 COPY tsconfig.base.json tsconfig.json ./
 # The plugins that write the license text of each package the core and CLI
@@ -62,6 +64,10 @@ COPY packages/console-job-api/tsconfig.json packages/console-job-api/
 COPY packages/console-job-api/src packages/console-job-api/src/
 COPY packages/printed-run-commands/tsconfig.json packages/printed-run-commands/
 COPY packages/printed-run-commands/src packages/printed-run-commands/src/
+COPY packages/page-serving/tsconfig.json packages/page-serving/
+COPY packages/page-serving/src packages/page-serving/src/
+COPY packages/sample-data/tsconfig.json packages/sample-data/
+COPY packages/sample-data/src packages/sample-data/src/
 COPY apps/web/vite.config.ts apps/web/vite.console.config.ts apps/web/postcss.config.cjs apps/web/tsconfig.json apps/web/index.html apps/web/
 COPY apps/web/hosted/moduleGraphGuard.ts apps/web/hosted/
 COPY apps/web/src apps/web/src/

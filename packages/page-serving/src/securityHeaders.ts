@@ -1,7 +1,8 @@
 /**
  * The CSP hash source of the inline color-scheme script every document's head
- * holds (`colorSchemeScriptSource` in `./colorSchemeScript.ts`). A unit test
- * recomputes it from that source, so an edit to the script fails there.
+ * holds (`colorSchemeScriptSource` in `apps/web/src/utils/colorSchemeScript.ts`).
+ * A unit test there recomputes it from that source, so an edit to the script
+ * fails it.
  */
 export const COLOR_SCHEME_SCRIPT_HASH_SOURCE =
   "'sha256-8ORoeP7ZoOX1k3ePKBnNzdoHYjwUvC86o4oRkUWMb9Y='";
@@ -33,7 +34,7 @@ export const contentSecurityPolicy = POLICY_DIRECTIVES.join("; ");
 /**
  * Defense-in-depth response headers, stated once: the hosted build writes them to
  * `_headers` (`apps/web/hosted/headersFile.ts`) and the console server sets them
- * on every response (`apps/web/server/console/app.ts`). What each guards:
+ * on every response (`apps/console/src/server/app.ts`). What each guards:
  * docs/DEPLOYMENT.md, Headers, caching, and the fallback document. Extend the one CSP value rather than
  * adding a second `Content-Security-Policy` header, since browsers enforce the
  * intersection; a worker-restricting directive must allow `worker-src 'self'` for

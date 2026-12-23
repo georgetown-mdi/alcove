@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { securityResponseHeaders } from "@utils/securityHeaders";
+import { securityResponseHeaders } from "@alcove/page-serving/securityHeaders";
 
 import { startStaticHost } from "../staticHost/server.js";
 

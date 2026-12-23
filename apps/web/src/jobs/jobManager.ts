@@ -31,7 +31,7 @@ import {
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
-} from "@psi/relayErrorChain";
+} from "@alcove/console-job-api/relayErrorChain";
 
 import {
   CONFIGURATION_CHANGED_SAVE_REFUSAL,

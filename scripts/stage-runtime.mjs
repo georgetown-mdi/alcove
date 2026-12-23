@@ -71,6 +71,8 @@ export const INSTALL_INPUTS = [
   "packages/cli-contract/package.json",
   "packages/console-job-api/package.json",
   "packages/printed-run-commands/package.json",
+  "packages/page-serving/package.json",
+  "packages/sample-data/package.json",
   "apps/cli/package.json",
   "apps/web/package.json",
   "lib",

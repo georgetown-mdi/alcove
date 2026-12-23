@@ -16,7 +16,7 @@ The build writes no `_redirects` or `404.html` and fails if one is present in it
 
 The build writes `_headers` (`hosted/headersFile.ts`), the file Cloudflare Pages reads for response headers:
 
-- `/*` gets the four security headers, taken from `securityResponseHeaders` in `src/utils/securityHeaders.ts`, the value the console server applies in code. The reason for each header: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security).
+- `/*` gets the four security headers, taken from `securityResponseHeaders` in `packages/page-serving/src/securityHeaders.ts`, the value the console server applies in code. The reason for each header: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security).
 - `/assets/*` gets `Cache-Control: public, max-age=31536000, immutable`. Every file under `/assets/` has a content hash in its name.
 
 The `/assets/*` rule matches by path, so a missing `/assets/` URL gets the root document with 200 and the one-year immutable `Cache-Control` (a harness test pins this). This is accepted: asset URLs carry a content hash, a URL that misses never becomes valid later, and the service worker refuses to store a response whose content type is not the asset's.

@@ -786,7 +786,7 @@ export default tseslint.config(
     },
   },
   ...scopeToDir("apps/web", webConfig),
-  // The packages the browser bundle and the console server both load take the
+  // The packages the web app and the console server both load take the
   // web app's rules on top of the library ones. The two blocks after them state
   // the options both sides set for one rule, since flat config replaces a
   // rule's options: the package boundary ban stands in for the app's, and

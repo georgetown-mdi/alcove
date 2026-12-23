@@ -1,3 +1,4 @@
+import { PREVIEW_SAMPLE_SIZE } from "@alcove/console-job-api/workInputResponses";
 import { readRowColumn } from "@alcove/core";
 
 import type { CSVRow } from "@alcove/core";
@@ -6,23 +7,15 @@ import type { CSVRow } from "@alcove/core";
  * The before->after preview's value sampling. The preview samples a few non-empty
  * values of a field's input column so the operator can inspect a transform on real
  * data; the whole-file coverage question (does the transform collapse the field?)
- * is answered separately and exhaustively by the non-empty-rate aggregate
- * ({@link ./nonEmptyAggregate}), not by widening this sample.
+ * is answered separately and exhaustively by core's `computeFieldCoverage`, not
+ * by widening this sample.
  *
  * The sample is computed from the rows on the hosted build and read from the
- * server-side file profile on the console ({@link ../jobs/workInputs}, which emits
+ * server-side file profile on the console (`apps/console/src/jobs/workInputs.ts`, which emits
  * per-column samples of this same size and semantics) -- so the preview receives a
  * resolved per-column map, not rows, and the console's values are byte-identical
  * to what an in-browser sample would draw.
  */
-
-/**
- * Row-sample size for the before->after preview: the first few rows with a
- * non-empty value for the field's input column. A small fixed window keeps the
- * preview cheap and clear. Settled at 5, coordinated with the non-empty
- * aggregate and its row threshold.
- */
-export const PREVIEW_SAMPLE_SIZE = 5;
 
 /** The per-column preview samples, keyed by input-column name: the first
  * {@link PREVIEW_SAMPLE_SIZE} non-empty values of each column, in row order. */

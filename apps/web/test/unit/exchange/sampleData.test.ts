@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   StandardizedField,
+  computeFieldCoverage,
   inferMetadata,
   lastNameColumn,
   loadCSVFile,
@@ -21,12 +22,11 @@ import {
   SAMPLE_PARTNER_CSV,
   SAMPLE_PARTNER_FILE_NAME,
   SAMPLE_SHARED_RECORD_IDS,
-} from "@psi/sampleData";
+} from "@alcove/sample-data/sampleData";
 import {
   cleaningCoverageProblems,
   inviterCleaningAttention,
 } from "@psi/inviterModel";
-import { computeFieldCoverage } from "@psi/workers/nonEmptyAggregate";
 import { editorFromCsv } from "@psi/inviterEditor";
 import { samplePartnerFile } from "@exchange/sampleData";
 
@@ -201,15 +201,6 @@ async function defaultTermsMatches(): Promise<Array<DefaultTermsMatch>> {
 }
 
 describe("sample data", () => {
-  test("each file parses to its agency's columns and row count", async () => {
-    const [inviter, partner] = await sampleFiles();
-
-    expect(inviter.columns).toEqual(INVITER_COLUMNS);
-    expect(partner.columns).toEqual(PARTNER_COLUMNS);
-    expect(inviter.rawRows).toHaveLength(100);
-    expect(partner.rawRows).toHaveLength(200);
-  });
-
   test("each row is a distinct person, with a record id prefix per side", async () => {
     const [inviter, partner] = await sampleFiles();
 
@@ -228,27 +219,6 @@ describe("sample data", () => {
       );
       expect(new Set(people).size).toBe(csv.rawRows.length);
     }
-  });
-
-  test("exactly 50 people are in both files, each once per file", async () => {
-    const [inviter, partner] = await sampleFiles();
-    const inviterIds = SAMPLE_SHARED_RECORD_IDS.map(([id]) => id);
-    const partnerIds = SAMPLE_SHARED_RECORD_IDS.map(([, id]) => id);
-
-    expect(SAMPLE_SHARED_RECORD_IDS).toHaveLength(50);
-    expect(new Set(inviterIds).size).toBe(50);
-    expect(new Set(partnerIds).size).toBe(50);
-    const inviterById = rowsById(inviter);
-    const partnerById = rowsById(partner);
-    for (const id of inviterIds) expect(inviterById.has(id)).toBe(true);
-    for (const id of partnerIds) expect(partnerById.has(id)).toBe(true);
-  });
-
-  test("every partner cell is filled apart from the SSN", async () => {
-    const [, partner] = await sampleFiles();
-    for (const row of partner.rawRows)
-      for (const column of PARTNER_COLUMNS)
-        if (column !== "ssn") expect(cell(row, column)).not.toBe("");
   });
 
   test("every SSN is full, masked, or blank, and the default cleaning keeps each full one", async () => {

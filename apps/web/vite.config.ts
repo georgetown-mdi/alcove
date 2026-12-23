@@ -12,9 +12,10 @@ import { playwright } from "@vitest/browser-playwright";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 
+import { loadServerConfig } from "@alcove/page-serving/serverConfig";
+
 import { DEV_SIGNALING_PORT_ENV } from "./src/utils/devSignalingPort.ts";
 import { defaultRelayConfigProblems } from "./src/utils/defaultRelayConfig.ts";
-import { loadServerConfig } from "./src/utils/serverConfig.ts";
 
 // Type-only imports, erased before either config loader resolves anything.
 import type * as liveWebrtcLeg from "./test/liveWebrtc/legCommands.ts";

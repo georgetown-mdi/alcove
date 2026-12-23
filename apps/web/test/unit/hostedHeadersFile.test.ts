@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, test } from "vitest";
 
-import { securityResponseHeaders } from "@utils/securityHeaders";
+import { securityResponseHeaders } from "@alcove/page-serving/securityHeaders";
 
 import {
   HASHED_ASSET_CACHE_CONTROL,
