@@ -2636,8 +2636,8 @@ describe("a filedrop run that would publish the signing identity", () => {
         "name. Move the file out of every folder you share with a partner. " +
         "If you moved the one you picked, pick it again in its new place. " +
         "Then run the exchange again. A key that was in that folder may " +
-          "already have been copied: the console guide says what to do, under " +
-          '"Signing a receipt, and noting where the result is filed".',
+        "already have been copied: the console guide says what to do, under " +
+        '"Signing a receipt, and noting where the result is filed".',
     );
   });
 
