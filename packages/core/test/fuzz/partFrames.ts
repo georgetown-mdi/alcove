@@ -154,12 +154,23 @@ function referenceParts(
     : REFUSED;
 }
 
-/** The reference reader of a PSI set of at most `maxBytes` bytes. */
-export function referenceSet(cursor: FrameCursor, maxBytes: number): Ending {
+/**
+ * The reference reader of a PSI set of at most `maxBytes` bytes. `admits`, for
+ * a set its reader checks as the parts arrive, is given the bytes held after
+ * each part and the set's declared length.
+ */
+export function referenceSet(
+  cursor: FrameCursor,
+  maxBytes: number,
+  admits: (held: Buffer, declaredBytes: number) => boolean = () => true,
+): Ending {
   const pieces: Array<Buffer> = [];
-  const ending = referenceParts(cursor, BigInt(maxBytes), (body) => {
+  const ending = referenceParts(cursor, BigInt(maxBytes), (body, remaining) => {
+    const before = Buffer.concat(pieces);
     pieces.push(body);
-    return body.byteLength;
+    return admits(Buffer.concat(pieces), before.byteLength + remaining)
+      ? body.byteLength
+      : undefined;
   });
   return ending.kind === "accepted"
     ? { kind: "accepted", value: new Uint8Array(Buffer.concat(pieces)) }

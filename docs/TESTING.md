@@ -839,7 +839,7 @@ Dispatch the `weekly` or `all` tier only to confirm a change to the PSI engine p
 
 A case fails when a reader ends in any way but these: it returns the value a reference reader written from the spec returns, it raises its typed refusal where the reference refuses, it states this party's own limit, or it asks for a frame the script does not hold. The two engine builds must end alike. A reader that asks for memory out of proportion to the frames it received, a crash, a hang and a process that grows without bound fail too.
 
-The whole-run targets (`cascade-exchange`, `single-pass-exchange`) have no reference to compare with. They replay an honest partner's frames with one change, and hold an accepted table to the rules the spec fixes for any partner.
+The whole-run targets (`cascade-exchange`, `single-pass-exchange`) have no reference to compare with. They replay changed frames of an honest partner, recorded from exchanges drawn from the run's seed, and hold an accepted table to the rules the spec fixes for any partner.
 
 `.github/workflows/psi_reader_fuzz.yaml` runs every target over one fixed seed, in about a minute, on a pull request that changes `engine/`, the vendored engine archive, or one of the core files the targets drive, and on no other. It is on no schedule and is not a merge gate. `scripts/psi-reader-fuzz-paths.test.mjs` holds the workflow's paths to the files the targets name in `sources`, so a target for a new reader adds its file to both. The workflow fuzzes the vendored engine, so a change under `engine/` is fuzzed when a build of it is vendored.
 
@@ -849,11 +849,15 @@ For a longer run, name other seeds and a time for each target:
 npm run fuzz:psi -w packages/core -- --seed 7 --seed 8 --seconds 300 --jobs 3
 ```
 
-The run prints a finding as its target, seed and case and nothing more, because the logs are public. To see what went wrong, run that case on your own machine with `--detail`, and report it as [SECURITY.md](../SECURITY.md) says rather than in a pull request:
+The run prints a finding as its target, its seed and the cases it may lie in, and not what went wrong, because the logs are public. Under it is the command that reruns those cases with `--detail`. Run that on your own machine to see what went wrong, and report it as [SECURITY.md](../SECURITY.md) says rather than in a pull request:
 
 ```sh
 npm run fuzz:psi -w packages/core -- --target engine-match --seed 7 --from 1234 --cases 1 --detail
 ```
+
+A crash or a hang is known only to a range of up to 64 cases, or to the whole run when it comes after the last case, and the command covers all of them. To narrow the range, halve `--cases`, and where that half passes move `--from` past it.
+
+`SETUP FAILED` means that a target could not build what its cases share, so none of its cases ran. It fails the run and is not a finding about a reader.
 
 ## Scheduled runs
 

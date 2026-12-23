@@ -12,7 +12,7 @@ name: PSI Reader Fuzzing
 #
 # Not a merge gate: a path-filtered workflow cannot be a required check.
 #
-# The log is public, so a finding is printed as its target, seed and case and
+# The log is public, so a finding is printed as its target, seed and cases and
 # never as what went wrong.
 on:
   pull_request:

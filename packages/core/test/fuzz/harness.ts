@@ -34,8 +34,8 @@ export interface FuzzTarget {
   readonly sources: ReadonlyArray<string>;
   /** The cases one seed runs in a pull request. */
   readonly pullRequestCases: number;
-  /** Builds the state every case shares, before the first one. */
-  prepare?(): Promise<void>;
+  /** Builds the state every case of `seed` shares, before the first one. */
+  prepare?(seed: number): Promise<void>;
   /** Runs one case, throwing on a finding, and returns how the reader ended. */
   run(random: Random): Promise<Ending["kind"]>;
 }
@@ -127,9 +127,10 @@ export function watchAllocations(): void {
         const [length] = args;
         if (typeof length === "number") {
           const bytes = length * original.BYTES_PER_ELEMENT;
+          // Counted first, so a reader that swallows the throw is still over.
+          countAllocation(bytes);
           if (bytes > LARGEST_ARRAY_BYTES)
             throw new Finding(`a reader asked for ${bytes} bytes in one array`);
-          countAllocation(bytes);
         }
         return Reflect.construct(
           target,
@@ -183,17 +184,20 @@ export function frameBytes(frames: ReadonlyArray<unknown>): number {
 
 // --- running a reader --------------------------------------------------------
 
-// A failure of the engine or the runtime that core wraps as the partner's
-// frame failing to decode: the engine stopped, a status other than "invalid
-// argument", or an error JavaScript itself raised.
+// A failure that core wraps as the partner's frame failing to decode: a
+// finding raised inside an engine call, the engine stopped, a status other than
+// "invalid argument", or an error JavaScript itself raised.
 const ENGINE_INVALID_ARGUMENT = 3;
 
 function faultBehind(error: unknown): string | undefined {
+  const seen = new Set<unknown>();
   for (
-    let link = error, depth = 0;
-    link instanceof Error && depth < 16;
-    link = link.cause, depth++
+    let link = error;
+    link instanceof Error && !seen.has(link);
+    link = link.cause
   ) {
+    seen.add(link);
+    if (link instanceof Finding) return link.message;
     const { name, code, engineStopped } = link as Error & {
       code?: unknown;
       engineStopped?: unknown;
@@ -268,6 +272,18 @@ function plain(value: unknown): unknown {
 /** Whether two values hold the same content. */
 export function sameContent(a: unknown, b: unknown): boolean {
   return JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+}
+
+/** Throws unless the two engine builds ended one case alike. */
+export function expectBuildsAlike(endings: ReadonlyArray<Ending>): void {
+  const [first, second] = endings as [Ending, Ending];
+  expectEnding(second, first);
+  if (
+    first.kind === "refused" &&
+    second.kind === "refused" &&
+    first.message !== second.message
+  )
+    throw new Finding("the two builds refused one case differently");
 }
 
 /** Throws unless `actual` ended as `expected` did, with the same value. */

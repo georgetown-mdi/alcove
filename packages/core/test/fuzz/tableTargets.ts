@@ -516,11 +516,15 @@ const roundGrouping: FuzzTarget = {
 const NOT_AN_INDEX = [-1, 0.5, NaN, Infinity, -Infinity, 2 ** 53, 1e300];
 
 // Changes entries of `values` in place: repeated, out of order, out of range
-// or no whole number.
-function mutateIndices(random: Random, values: Array<number>): void {
+// or no whole number, and unless `keepsLength` one added or dropped.
+function mutateIndices(
+  random: Random,
+  values: Array<number>,
+  keepsLength = false,
+): void {
   for (let left = random.pick([0, 0, 1, 1, 2]); left > 0; left--) {
     const at = random.below(values.length + 1);
-    const way = random.below(6);
+    const way = random.between(keepsLength ? 2 : 0, 5);
     if (way === 0) values.splice(at, 0, random.below(12));
     else if (at >= values.length) continue;
     else if (way === 1) values.splice(at, 1);
@@ -596,15 +600,14 @@ const partnerIndexTables: FuzzTarget = {
         return taken.get(key)!;
       });
     }
-    mutateIndices(random, theirs);
+    // A grouped list's length is pinned before the check that reads it.
+    mutateIndices(random, theirs, shape === "grouped");
     mutateIndices(random, mine);
+    const oneShort = Math.max(0, length - 1);
     const maxPairs =
       shape === "both"
-        ? BigInt(random.pick([length, length - 1, mineBound * theirsBound, 64]))
+        ? BigInt(random.pick([length, oneShort, mineBound * theirsBound, 64]))
         : 0n;
-    if (maxPairs < 0n) return "refused";
-    // A grouped list's length is pinned before the check that reads it.
-    if (shape === "grouped" && theirs.length !== length) return "refused";
 
     const pairKeys = mine.map((row, at) => `${row}:${theirs[at]}`);
     const inBounds =
@@ -701,8 +704,8 @@ const returnedRuns: FuzzTarget = {
     );
     const list = runs.flat();
     const length = list.length;
-    mutateIndices(random, list);
-    if (list.length !== length) return "refused";
+    // The list's length is pinned before the check that reads it.
+    mutateIndices(random, list, true);
     const bound = random.pick([40, 40, 39, 2 ** 40]);
 
     let at = 0;

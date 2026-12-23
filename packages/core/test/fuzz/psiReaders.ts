@@ -6,8 +6,8 @@
 //
 // Each target and seed runs in a child process, so a crash, a hang or a heap
 // run dry is a finding rather than the end of the run. The logs of a pull
-// request are public: without --detail a finding is stated as its target,
-// seed and case alone.
+// request are public: without --detail a finding is stated as its target, its
+// seed and the cases to rerun alone.
 
 import { spawn } from "node:child_process";
 import { writeSync } from "node:fs";
@@ -30,6 +30,7 @@ const LARGEST_RESIDENT_MB = 1_536;
 const REPORT_FD = 3;
 
 type Report =
+  | { readonly setupFailed: true }
   | { readonly reached: number }
   | { readonly finding: number }
   | {
@@ -37,6 +38,8 @@ type Report =
       readonly endings: Readonly<Record<string, number>>;
       readonly residentMb: number;
     };
+
+type Outcome = "clean" | "finding" | "setup failure";
 
 const { values: options } = parseArgs({
   options: {
@@ -53,8 +56,8 @@ const { values: options } = parseArgs({
 
 function wholeNumber(name: string, text: string): number {
   const value = Number(text);
-  if (!Number.isSafeInteger(value) || value < 0)
-    throw new Error(`--${name} takes a whole number, not ${text}`);
+  if (text.trim() === "" || !Number.isSafeInteger(value) || value < 0)
+    throw new Error(`--${name} takes a whole number, not "${text}"`);
   return value;
 }
 
@@ -68,6 +71,17 @@ function targetNamed(name: string): FuzzTarget {
   return target;
 }
 
+const from = wholeNumber("from", options.from);
+const seconds =
+  options.seconds === undefined
+    ? undefined
+    : wholeNumber("seconds", options.seconds);
+const statedCases =
+  options.cases === undefined ? undefined : wholeNumber("cases", options.cases);
+
+const casesToRun = (target: FuzzTarget): number =>
+  seconds === undefined ? (statedCases ?? target.pullRequestCases) : Infinity;
+
 // --- one target and seed, in the child ---------------------------------------
 
 function report(line: Report): void {
@@ -75,19 +89,17 @@ function report(line: Report): void {
 }
 
 async function runCases(target: FuzzTarget, seed: number): Promise<void> {
-  await target.prepare?.();
+  try {
+    await target.prepare?.(seed);
+  } catch (error) {
+    if (options.detail) console.error(error);
+    report({ setupFailed: true });
+    process.exitCode = 1;
+    return;
+  }
   watchAllocations();
-  const from = wholeNumber("from", options.from);
-  const until =
-    options.seconds === undefined
-      ? undefined
-      : Date.now() + 1000 * wholeNumber("seconds", options.seconds);
-  const cases =
-    until !== undefined
-      ? Infinity
-      : options.cases === undefined
-        ? target.pullRequestCases
-        : wholeNumber("cases", options.cases);
+  const until = seconds === undefined ? undefined : Date.now() + 1000 * seconds;
+  const cases = casesToRun(target);
   const endings: Record<string, number> = {};
   let done = 0;
   for (; done < cases; done++) {
@@ -113,7 +125,7 @@ async function runCases(target: FuzzTarget, seed: number): Promise<void> {
 
 // --- the parent --------------------------------------------------------------
 
-function runChild(target: FuzzTarget, seed: number): Promise<boolean> {
+function runChild(target: FuzzTarget, seed: number): Promise<Outcome> {
   const passed = ["cases", "seconds", "from"] as const;
   const child = spawn(
     process.execPath,
@@ -135,7 +147,7 @@ function runChild(target: FuzzTarget, seed: number): Promise<boolean> {
     },
   );
   const startedAt = performance.now();
-  let reached = 0;
+  let reached: number | undefined;
   let last: Report | undefined;
   let hung = false;
   const giveUp = (): void => {
@@ -151,28 +163,55 @@ function runChild(target: FuzzTarget, seed: number): Promise<boolean> {
     clearTimeout(timer);
     timer = setTimeout(giveUp, NO_PROGRESS_MS);
   });
+  const name = `${target.name}, seed ${seed}`;
+  // Prints what to rerun, as a command over every case the finding may lie in.
+  const finding = (what: string, first: number, cases: number): Outcome => {
+    console.log(
+      `FINDING  ${name}: ${what}\n` +
+        `  rerun: npm run fuzz:psi -w packages/core -- --target ${target.name} ` +
+        `--seed ${seed} --from ${first} --cases ${cases} --detail`,
+    );
+    return "finding";
+  };
+  const outcome = (code: number | null): Outcome => {
+    if (last !== undefined && "setupFailed" in last) {
+      console.log(
+        `SETUP FAILED  ${name}: no case ran; run it with --detail for the error`,
+      );
+      return "setup failure";
+    }
+    if (last !== undefined && "finding" in last)
+      return finding(`case ${last.finding}`, last.finding, 1);
+    const stopped = hung ? "no progress" : "the process ended";
+    if (last !== undefined && "cases" in last) {
+      const { cases, endings, residentMb } = last;
+      if (code !== 0 || hung)
+        return finding(`${stopped} after the last case`, from, cases);
+      const taken = ((performance.now() - startedAt) / 1000).toFixed(1);
+      const summary =
+        `${cases} cases in ${taken} s, ${JSON.stringify(endings)}, ` +
+        `${residentMb} MB resident`;
+      if (residentMb > LARGEST_RESIDENT_MB)
+        return finding(summary, from, cases);
+      console.log(`ok  ${name}: ${summary}`);
+      return "clean";
+    }
+    if (reached === undefined)
+      return finding(`${stopped} before the first case`, from, 0);
+    const cases = Math.min(
+      CASES_PER_REPORT,
+      from + casesToRun(target) - reached,
+    );
+    return finding(
+      `${stopped} in the ${cases} cases from ${reached}`,
+      reached,
+      cases,
+    );
+  };
   return new Promise((resolve) => {
-    child.on("close", () => {
+    child.on("close", (code) => {
       clearTimeout(timer);
-      const name = `${target.name}, seed ${seed}`;
-      if (last !== undefined && "cases" in last) {
-        const seconds = ((performance.now() - startedAt) / 1000).toFixed(1);
-        const small = last.residentMb <= LARGEST_RESIDENT_MB;
-        console.log(
-          `${small ? "ok" : "FINDING"}  ${name}: ${last.cases} cases in ` +
-            `${seconds} s, ${JSON.stringify(last.endings)}, ` +
-            `${last.residentMb} MB resident`,
-        );
-        resolve(small);
-        return;
-      }
-      const at =
-        last !== undefined && "finding" in last
-          ? `case ${last.finding}`
-          : `${hung ? "no progress" : "the process ended"} in the ` +
-            `${CASES_PER_REPORT} cases from ${reached}`;
-      console.log(`FINDING  ${name}: ${at}`);
-      resolve(false);
+      resolve(outcome(code));
     });
   });
 }
@@ -185,21 +224,23 @@ async function runAll(): Promise<void> {
   const runs = seeds.flatMap((seed) =>
     targets.map((target) => ({ target, seed })),
   );
-  let clean = true;
+  const outcomes = new Set<Outcome>();
   const jobs = Math.max(1, wholeNumber("jobs", options.jobs));
   await Promise.all(
     Array.from({ length: jobs }, async () => {
       for (let run = runs.shift(); run !== undefined; run = runs.shift())
-        if (!(await runChild(run.target, run.seed))) clean = false;
+        outcomes.add(await runChild(run.target, run.seed));
     }),
   );
-  if (clean) return;
-  console.log(
-    "A reader broke a rule of the harness. Do not write what is wrong in a " +
-      "public place: rerun the target, seed and case above with --detail on " +
-      "your own machine (--target NAME --seed N --from CASE --cases 1).",
-  );
-  process.exitCode = 1;
+  if (outcomes.has("finding"))
+    console.log(
+      "A reader broke a rule of the harness. Do not write what is wrong in a " +
+        "public place: run the rerun command above on your own machine. To " +
+        "narrow a range of cases, halve --cases, and where that half passes " +
+        "move --from past it.",
+    );
+  if (outcomes.has("finding") || outcomes.has("setup failure"))
+    process.exitCode = 1;
 }
 
 if (options.child)

@@ -24,10 +24,12 @@ import {
 import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import {
   countAllocation,
+  expectBuildsAlike,
   expectEnding,
   Finding,
   frameBytes,
   REFUSED,
+  sameContent,
   ScriptedConnection,
   settle,
   WAITING,
@@ -520,7 +522,18 @@ function referenceCount(played: CountOnlyCase): Ending {
   const leftNames = new Set<number>();
   let count = 0;
   for (const { senderWidth, receiverWidth } of rounds) {
-    const setup = referenceSet(cursor, ELEMENT_BYTES * bounds.setup);
+    // A setup alone is checked before its last part: its length at the first
+    // part, and its order at the part that shows it (docs/spec/PROTOCOL.md,
+    // The single-pass dataset ceiling: receiver memory and masking compute).
+    const setup = referenceSet(
+      cursor,
+      ELEMENT_BYTES * bounds.setup,
+      (held, declaredBytes) =>
+        declaredBytes % ELEMENT_BYTES === 0 &&
+        isAscendingSetup(
+          held.subarray(0, held.byteLength - (held.byteLength % ELEMENT_BYTES)),
+        ),
+    );
     if (setup.kind !== "accepted") return setup;
     const setupSet = setup.value as Uint8Array;
     const setupElements = declared.senderRecords * senderWidth;
@@ -564,8 +577,8 @@ function referenceCount(played: CountOnlyCase): Ending {
   return { kind: "accepted", value: count };
 }
 
-// The sender's answers, each round's as its blocks in no order, or undefined
-// for a round holding a point of no known value.
+// The sender's answers, each round's as its blocks in no order, an element of
+// no known value standing as "unknown".
 function referenceAnswers(played: CountOnlyCase): Ending {
   const { declared, rounds, bounds, frames } = played;
   const cursor = { frames, at: 0 };
@@ -620,6 +633,8 @@ const countOnlyRounds: FuzzTarget = {
     const { role, declared, rounds, bounds, frames } = played;
     const expected =
       role === "joiner" ? referenceCount(played) : referenceAnswers(played);
+    const endings: Array<Ending> = [];
+    const answered: Array<Array<Array<string>>> = [];
     for (const library of await engineBackends()) {
       const conn = new ScriptedConnection(frames);
       const ending = await settle(frameBytes(frames), async () => {
@@ -646,30 +661,42 @@ const countOnlyRounds: FuzzTarget = {
           participant.dispose();
         }
       });
-      // A reader may refuse a set at a part the reference reads past.
-      if (expected.kind === "waiting" && ending.kind === "refused") continue;
+      endings.push(ending);
       if (role === "joiner" || expected.kind !== "accepted")
         expectEnding(ending, expected);
-      else {
-        expectEnding(ending, { kind: "accepted", value: undefined });
-        expectAnswers(conn, rounds, expected.value as Array<Array<string>>);
-      }
+      else expectEnding(ending, { kind: "accepted", value: undefined });
+      if (role === "starter") answered.push(answersSent(conn, rounds));
     }
+    expectBuildsAlike(endings);
+    if (!sameContent(answered[0], answered[1]))
+      throw new Finding("the two builds answered a request differently");
+    if (role === "starter" && expected.kind === "accepted")
+      expectAnswers(answered[0]!, expected.value as Array<Array<string>>);
     return expected.kind;
   },
 };
 
-// A round sends its setup, its index table and its response, each one frame.
-function expectAnswers(
+// The answers sent, each as its blocks in no order. A round sends its setup,
+// its index table and its response, each one frame.
+function answersSent(
   conn: ScriptedConnection,
   rounds: ReadonlyArray<CountOnlyRound>,
+): Array<Array<string>> {
+  return rounds
+    .slice(0, Math.floor(conn.sent.length / 3))
+    .map(({ receiverWidth }, round) => {
+      const response = (conn.sent[3 * round + 2] as Uint8Array).subarray(16);
+      return blocksOf(elementsOf(response).map(hex), receiverWidth);
+    });
+}
+
+function expectAnswers(
+  answered: ReadonlyArray<ReadonlyArray<string>>,
   expected: ReadonlyArray<ReadonlyArray<string>>,
 ): void {
-  rounds.forEach(({ receiverWidth }, round) => {
-    if (expected[round]!.some((block) => block.includes("unknown"))) return;
-    const response = (conn.sent[3 * round + 2] as Uint8Array).subarray(16);
-    const answered = blocksOf(elementsOf(response).map(hex), receiverWidth);
-    if (answered.join(";") !== expected[round]!.join(";"))
+  expected.forEach((blocks, round) => {
+    if (blocks.some((block) => block.includes("unknown"))) return;
+    if (!sameContent(answered[round], blocks))
       throw new Finding("a count-only request was answered wrongly");
   });
 }

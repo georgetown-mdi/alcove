@@ -1,8 +1,8 @@
 // Fuzz targets over whole linkage runs: the frames an honest partner sent are
-// recorded once, changed, and played to one party, which reaches the readers
-// written inside linkViaPSI and linkViaSinglePassPSI. No reference replays a
-// run, so an accepted table is held to what the spec fixes for any partner
-// (docs/spec/LINKAGE_MESSAGES.md, Partner-supplied index tables are checked
+// recorded once for a seed, changed, and played to one party, which reaches the
+// readers written inside linkViaPSI and linkViaSinglePassPSI. No reference
+// replays a run, so an accepted table is held to what the spec fixes for any
+// partner (docs/spec/LINKAGE_MESSAGES.md, Partner-supplied index tables are checked
 // against local state), and the two engine builds to one ending.
 
 import { Buffer } from "node:buffer";
@@ -17,6 +17,8 @@ import {
 import { makeParticipant } from "../utils/support.ts";
 import { engineBackends, fixedKeyLibrary } from "./engineTargets.ts";
 import {
+  caseSeed,
+  expectBuildsAlike,
   expectEnding,
   Finding,
   frameBytes,
@@ -294,31 +296,22 @@ function exchangeTarget(
   name: string,
   pullRequestCases: number,
 ): FuzzTarget {
-  const settings = new Map<number, Recorded>();
-  const recordedSetting = async (index: number): Promise<Recorded> => {
-    let recorded = settings.get(index);
-    if (recorded === undefined) {
-      const [, native] = await engineBackends();
-      recorded = await recordedRun(
-        drawnSetting(new Random(index), strategy),
-        native!,
-      );
-      settings.set(index, recorded);
-    }
-    return recorded;
-  };
+  let recordedRuns: ReadonlyArray<Recorded> = [];
   return {
     name,
     sources: ["psi/link.ts", "psi/participant.ts", "psi/roundTableParts.ts"],
     pullRequestCases,
-    async prepare() {
-      for (let index = 0; index < SETTINGS_PER_STRATEGY; index++)
-        await recordedSetting(index);
+    async prepare(seed) {
+      const [, native] = await engineBackends();
+      const runs: Array<Recorded> = [];
+      for (let index = 0; index < SETTINGS_PER_STRATEGY; index++) {
+        const random = new Random(caseSeed(seed, `${name} setting`, index));
+        runs.push(await recordedRun(drawnSetting(random, strategy), native!));
+      }
+      recordedRuns = runs;
     },
     async run(random) {
-      const recorded = await recordedSetting(
-        random.below(SETTINGS_PER_STRATEGY),
-      );
+      const recorded = random.pick(recordedRuns);
       const role = random.pick(ROLES);
       const honest = recorded.inbound[role];
       const frames = mutatedFrames(random, honest);
@@ -333,14 +326,8 @@ function exchangeTarget(
         );
         framesRead = conn.read;
       }
-      const [ending, other] = endings as [Ending, Ending];
-      expectEnding(other, ending);
-      if (
-        ending.kind === "refused" &&
-        other.kind === "refused" &&
-        ending.message !== other.message
-      )
-        throw new Finding("the two builds refused one script differently");
+      expectBuildsAlike(endings);
+      const ending = endings[0]!;
       if (sameContent(asBytes(frames), honest))
         expectEnding(ending, {
           kind: "accepted",
