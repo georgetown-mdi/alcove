@@ -14,6 +14,7 @@ import {
   typeAwareRuleNames,
   withoutTypeAwareLayer,
 } from "./eslint-strip-type-aware-layer.mjs";
+import { WEB_RULE_PACKAGES } from "./lib/libraryPackages.mjs";
 import { readSource } from "./lib/typeScriptSources.mjs";
 
 // Coverage of the bare-string-bound ban in eslint.boundaries.mjs, which both
@@ -113,7 +114,7 @@ function guardedFiles() {
 const GUARDED_FILES = guardedFiles();
 
 // The schema-bearing trees the ban covers: core's src, the web app's src (its
-// job and intent schemas) and the web server entry tree. Beside them, the core
+// job and intent schemas) and the web server entry tree. Beside them, the
 // chokepoint modules the parse-ban block exempts, which the ban still holds, and
 // the two test trees, which are outside it.
 const CORE_SRC = resolve(repoRoot, "packages/core/src/banFixture.ts");
@@ -125,16 +126,17 @@ const WEB_TEST = resolve(repoRoot, "apps/web/test/banFixture.ts");
 // The chokepoint modules come from the config block that names them rather than
 // a list here, so one dropped from it fails the exemption test below instead of
 // quietly leaving these cases.
-const CORE_CHOKEPOINT_FILES = BAN_BLOCKS.flatMap((block) => block.files ?? [])
+const CHOKEPOINT_FILES = BAN_BLOCKS.flatMap((block) => block.files ?? [])
   .filter(
-    (file) => file.startsWith("packages/core/src/") && !file.includes("*"),
+    (file) =>
+      file.startsWith("packages/") &&
+      !file.includes("*") &&
+      !WEB_RULE_PACKAGES.some((dir) => file.startsWith(`${dir}/`)),
   )
   .sort();
-const CORE_CHOKEPOINTS = CORE_CHOKEPOINT_FILES.map((file) =>
-  resolve(repoRoot, file),
-);
+const CHOKEPOINTS = CHOKEPOINT_FILES.map((file) => resolve(repoRoot, file));
 
-const COVERED_FILES = [CORE_SRC, WEB_SRC, WEB_SERVER, ...CORE_CHOKEPOINTS];
+const COVERED_FILES = [CORE_SRC, WEB_SRC, WEB_SERVER, ...CHOKEPOINTS];
 
 // Loading the typescript-eslint parser for the first time is the expensive part
 // of a lintText call, independent of the text it is given; a beforeAll absorbs
@@ -216,7 +218,7 @@ describe("the bare-string-bound ban", { timeout: 60_000 }, () => {
         `${dirname(path)} no longer exists`,
       ).toBe(true);
     }
-    for (const chokepoint of CORE_CHOKEPOINTS)
+    for (const chokepoint of CHOKEPOINTS)
       expect(existsSync(chokepoint), `${chokepoint} moved`).toBe(true);
   });
 
@@ -240,7 +242,7 @@ describe("the bare-string-bound ban", { timeout: 60_000 }, () => {
       [CORE_SRC, true],
       [WEB_SRC, true],
       [WEB_SERVER, true],
-      ...CORE_CHOKEPOINTS.map((chokepoint) => [chokepoint, true]),
+      ...CHOKEPOINTS.map((chokepoint) => [chokepoint, true]),
       [CORE_TEST, false],
       [WEB_TEST, false],
     ]) {
@@ -428,8 +430,8 @@ describe(
           `${tree}: no file of this tree is in a config block carrying the ban, so the scan reads none of it`,
         ).not.toHaveLength(0);
       expect(
-        CORE_CHOKEPOINT_FILES,
-        "the config names no core chokepoint module, so the cases above lint none",
+        CHOKEPOINT_FILES,
+        "the config names no chokepoint module, so the cases above lint none",
       ).not.toHaveLength(0);
     });
 

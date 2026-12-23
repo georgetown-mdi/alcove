@@ -1,5 +1,5 @@
 // Writes linear-regex-golden.jsonl beside this script: one line per case in
-// linearRegexGoldenCases.ts, holding what core's linearRegex.ts derives for it
+// linearRegexGoldenCases.ts, holding what linearRegex.ts derives for it
 // on the installed re2js. Run it only to accept a reviewed engine change:
 //
 //   node packages/linkage-terms/test/generate-linear-regex-golden.mjs
@@ -15,13 +15,13 @@ import {
 } from "../src/linearRegex.ts";
 import { goldenCases, goldenProfile } from "./linearRegexGoldenCases.ts";
 
-const core = {
+const engine = {
   compileLinearRegex,
   patternConformsToDialect,
   patternWeightedSize,
 };
 const lines = goldenCases().map((goldenCase) =>
-  JSON.stringify(goldenProfile(core, goldenCase)),
+  JSON.stringify(goldenProfile(engine, goldenCase)),
 );
 writeFileSync(
   new URL("./linear-regex-golden.jsonl", import.meta.url),

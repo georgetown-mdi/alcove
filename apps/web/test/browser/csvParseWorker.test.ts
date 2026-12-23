@@ -14,7 +14,7 @@ import { defaultSpawnCSVParseWorker } from "@psi/workers/csvParseWorkerClient";
 // real browser (dev). The controller's dispatch plumbing is pinned in Node with a
 // fake worker (test/unit/psi/csvParseController.test.ts); these confirm the actual worker
 // module -- constructed via `new Worker(new URL(...))`, running @alcove/csv's loadCSVFile --
-// parses correctly and exposes core's guards, in a real Worker. The production-BUNDLE
+// parses correctly and exposes @alcove/csv's guards, in a real Worker. The production-BUNDLE
 // case is a separate build-gated integration test, since Vitest's browser mode
 // serves the dev transform, not a `vite build`.
 
@@ -61,8 +61,8 @@ describe("CSV worker parse (real Vite-native worker)", () => {
     expect(detected.meta.fields).toEqual(["id^value"]);
   });
 
-  test("a core guard (the single-line byte ceiling) rejects inside the worker path", async () => {
-    // A real core guard fires INSIDE the worker (loadCSVFile runs there unchanged) and
+  test("a parse guard (the single-line byte ceiling) rejects inside the worker path", async () => {
+    // A real @alcove/csv guard fires INSIDE the worker (loadCSVFile runs there unchanged) and
     // its rejection is serialized back and rebuilt into an Error -- so a malformed parse
     // fails clearly rather than crashing a downstream consumer. The non-string-header
     // guard is the same mechanism; a real File cannot produce a non-string header, so

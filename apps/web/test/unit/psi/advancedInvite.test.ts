@@ -728,7 +728,7 @@ describe("validateAdvancedInvite", () => {
     expect(result.canGenerate).toBe(true);
     expect(result.errors).toEqual({});
     expect(result.terms).toBeDefined();
-    // (f, schema-side) the built terms parse back through the core schema.
+    // (f, schema-side) the built terms parse back through the linkage terms schema.
     expect(safeParseLinkageTerms(result.terms).success).toBe(true);
   });
 
@@ -1194,7 +1194,7 @@ describe("the 3-way output direction control", () => {
         ...draft,
         outputDirection: direction,
       });
-      // The inviter's terms parse through the core schema...
+      // The inviter's terms parse through the linkage terms schema...
       expect(safeParseLinkageTerms(terms).success).toBe(true);
       // ...and an acceptor that mirrors them agrees under validateCompatibility, so
       // the one-sided invitation would not abort the exchange on an output mismatch.

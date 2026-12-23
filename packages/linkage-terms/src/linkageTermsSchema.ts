@@ -1285,7 +1285,7 @@ const linkageTermsSchema = (
     // parties sort the pair's two values, so a mismatched pair would place a
     // value one expansion produced where its partner's value holds the
     // other's candidates. Binding the pair here is what lets the sort compare
-    // like with like (`assembleKeyStrings`, standardization.ts).
+    // like with like (`assembleKeyStrings`, core's standardization.ts).
     .refine((a) => !a.linkageKeys.some(swapPairFuzzyComparisonsDiffer), {
       message:
         "the two elements a linkage key swap names must declare the same " +
@@ -1500,8 +1500,8 @@ export const PARAMS_WIDTH_BOUND: ReadonlyMap<string, number> = new Map([
  * so an invitation's or terms update's `transform.params` fold to camelCase
  * before the length screens and dialect gate read them, as on every other
  * parse path. The pre-pass can throw (`NestingDepthExceededError`,
- * `NodeCountExceededError`), so this stays off the public export: a throwing
- * preprocess breaks `.safeParse()`.
+ * `NodeCountExceededError`), and a throwing preprocess breaks `.safeParse()`, so
+ * a caller embeds this in a parse that handles both.
  */
 export const InvitationLinkageTermsSchema: z.ZodType<LinkageTerms> =
   z.preprocess(

@@ -82,7 +82,7 @@ export function ownColumnsField(
 
 /**
  * The columns this party's result file would hold under a choice, in metadata
- * order -- core's own selection ({@link ownResultColumnNames}), never a
+ * order -- @alcove/linkage-terms's own selection ({@link ownResultColumnNames}), never a
  * re-derivation, so the names the control previews are the names the result
  * gets. Empty for `"none"`, and for a selection that resolves to nothing (a
  * file whose only column is the identifier, which the result's first column

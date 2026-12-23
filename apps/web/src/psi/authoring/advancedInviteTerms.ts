@@ -183,7 +183,7 @@ function withColumnlessConditionFields(
  * The payload the built terms state: the columns the draft's metadata sends,
  * each with the description a held document gives a column of that name, and
  * the held list of columns expected back. That list is left out where this
- * party takes no result and it names a column, which core's schema refuses.
+ * party takes no result and it names a column, which the terms schema refuses.
  */
 function payloadWithHeldSettings(
   sent: Payload | undefined,

@@ -21,7 +21,7 @@ import type { WorkerFailureEvents } from "./workerEventError";
  * `data`/`meta.fields` result contract hold identically on either thread. This
  * is the Vite-native replacement for PapaParse's `worker: true` self-hosted
  * worker, which corrupts the parse once Vite bundles and minifies the app (see
- * the `worker: false` rationale in core's `file.ts`): a worker Vite bundles
+ * the `worker: false` rationale in @alcove/csv's `file.ts`): a worker Vite bundles
  * from `new Worker(new URL(...))` survives a production `vite build`; one
  * PapaParse constructs from the running script's URL does not.
  */
@@ -55,8 +55,8 @@ export type CSVParseRows = CSVParseResult["data"];
 export const CSV_WORKER_FILE_BYTE_THRESHOLD = 4 * 1024 * 1024;
 
 /** Worker request: parse this File, bounding a single logical line at `byteCeiling`
- * (undefined lets core apply its own default) and splitting fields on `delimiter`
- * (undefined lets core's read take a comma). A File is the only input the
+ * (undefined lets the parse apply its own default) and splitting fields on `delimiter`
+ * (undefined lets the read take a comma). A File is the only input the
  * worker takes -- it is structured-cloneable and read as a byte stream in the worker,
  * which a Node stream is not. */
 export interface CSVParseRequest {
@@ -166,7 +166,7 @@ export function shouldParseOffThread(file: CSVParseInput): boolean {
  * omits it.
  *
  * `delimiter` is the field delimiter to split on, taken either way -- on the
- * worker path it rides the request. Omit it to have core's read take a comma.
+ * worker path it rides the request. Omit it to have the read take a comma.
  */
 export async function loadCSVFileOffMainThread(
   file: CSVParseInput,

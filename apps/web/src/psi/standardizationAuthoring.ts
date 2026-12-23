@@ -228,7 +228,7 @@ export const expertFunctionNames: ReadonlySet<string> = new Set(
   ),
 );
 
-/** Whether core classes `functionName` as fan-out (`FAN_OUT_FUNCTION_NAMES`). */
+/** Whether @alcove/linkage-terms classes `functionName` as fan-out (`FAN_OUT_FUNCTION_NAMES`). */
 export function isFanOutFunction(functionName: string): boolean {
   return FAN_OUT_FUNCTION_NAMES.includes(functionName);
 }

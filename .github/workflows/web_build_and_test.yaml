@@ -281,9 +281,9 @@ jobs:
           # bundles @alcove/core.
           - suite: core
             command: npm run test:unit -w packages/core
-          # The packages core and the apps are built on.
+          # Every library package but core (scripts/test-libraries.mjs).
           - suite: library packages
-            command: npm run test:unit -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/untrusted-text -w packages/relay-protocol
+            command: npm run test:libraries
           # Core's slow, exhaustive sweeps, which the unit project leaves out
           # (packages/core/vitest.config.ts): a leg of their own, so neither
           # waits on the other.
@@ -300,13 +300,6 @@ jobs:
           # The console server's unit tests, in the node environment too.
           - suite: console unit
             command: npm run test:unit -w apps/console
-          # What the console server and the web app both load: the server's HTTP
-          # contract (packages/console-job-api), the command lines they show
-          # (packages/printed-run-commands), the settings and headers a page is
-          # served with (packages/page-serving) and the sample files
-          # (packages/sample-data).
-          - suite: console packages
-            command: npm run test:unit -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data
           # The cross-runtime suite drives the real `alcove` program against a
           # party built from the web app's own exchange modules, and the console
           # server's jobs against that program, so it needs the CLI built, as the

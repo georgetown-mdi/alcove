@@ -562,12 +562,12 @@ export default tseslint.config(
     // abort. Banning the raw access here stops a new reader silently reopening
     // the crash at a fresh parse site.
     //
-    // And it bans the raw YAML parsers: sensitiveFile.ts (the secret-redacting
-    // chokepoint, parseSensitiveYaml / editSensitiveYamlDocument) was promoted
-    // from apps/cli into core, so the same ban that guards apps/cli/src and
-    // apps/web/src must guard the libraries -- a raw YAML.parse leaks source
-    // bytes (a credential) into its error and warning channels, and core is now where the
-    // chokepoint and any future config reader live. The two chokepoint modules
+    // And it bans the raw YAML parsers: sensitiveFile.ts is the
+    // secret-redacting chokepoint (parseSensitiveYaml /
+    // editSensitiveYamlDocument), and the same ban that guards apps/cli/src and
+    // apps/web/src guards the libraries, which hold it and most config readers:
+    // a raw YAML.parse leaks source bytes (a credential) into its error and
+    // warning channels. The two chokepoint modules
     // are exempt (each owns its raw parser); tests are not matched. A genuinely
     // trusted/non-sensitive parse opts out with an eslint-disable-next-line
     // carrying a one-line why.

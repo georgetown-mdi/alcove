@@ -20,7 +20,7 @@ import {
 // the line, column and kind of a YAML syntax error.
 //
 // Browser-safe and shared by both apps. An ESLint ban forbids the raw parsers
-// across packages/core/src (this module exempt), apps/web/src, apps/cli/src
+// across every library package's src (this module exempt), apps/web/src, apps/cli/src
 // (outside the CLI's re-export of this module), and
 // packages/peerjs-broker/src. The filesystem read stays with each CLI caller:
 // an errno contains only a path and code.

@@ -259,7 +259,7 @@ const PROBE_IDENTITY_FILE = "/probe/identity.json";
 
 /**
  * An sftp composition over one shape of authored connection, as a validated
- * spec. `server` supplies the shapes that vary: the credential, which core's
+ * spec. `server` supplies the shapes that vary: the credential, which the
  * server schema admits one primary of at a time, and the remote directory,
  * which is either the single `path` or the inbound/outbound pair.
  */
@@ -286,7 +286,7 @@ function sftpProbeSpec(server: Partial<JobSftpServerEntry>): ExchangeSpec {
  * Every sftp composition this console emits, over the connection shapes the
  * authored entry can hold: a password or a private key with its passphrase,
  * and a single remote directory or the inbound/outbound pair.
- * `keyboard_interactive` rides the password shape, the only one core's schema
+ * `keyboard_interactive` rides the password shape, the only one the schema
  * admits it beside. An invitation's mint composes either shape, so both are
  * settings a composition here writes.
  */
@@ -329,7 +329,7 @@ function filedropProbeSpec(split: boolean): ExchangeSpec {
 }
 
 /** A host-key fingerprint of the canonical shape, for the composition probe
- * alone: core's schema grades the value, and the probe never dials. */
+ * alone: the schema grades the value, and the probe never dials. */
 const PROBE_HOST_KEY_FINGERPRINT =
   "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
@@ -648,7 +648,7 @@ function namesRelayRegistrar(document: ExchangeSpec): boolean {
  * The TURN urls a run of a webrtc document relays through, listed as the CLI
  * lists them ({@link selectRunRelay}): the document's own `turn` entries'
  * followed by an accepted invitation's. Empty where it names none. A url
- * holds no credential under core's `turn` url rule.
+ * holds no credential under the schema's `turn` url rule.
  */
 export function relayTurnUrls(document: ExchangeSpec): Array<string> {
   const { connection } = document;

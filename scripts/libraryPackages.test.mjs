@@ -25,6 +25,7 @@ import {
   packageManifest,
 } from "./lib/libraryPackages.mjs";
 import { WORKFLOW_DIR, pathScope, workflowDocument } from "./lib/workflows.mjs";
+import { LIBRARY_TEST_ARGS } from "./test-libraries.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MADE_UP = "packages/made-up-library";
@@ -43,6 +44,7 @@ import { TYPECHECK_PROJECTS } from "./scripts/lib/checkCaches.mjs";
 import { libraryPackageDirs } from "./scripts/lib/libraryPackages.mjs";
 import { SCANNED_ROOTS } from "./scripts/lib/shippedSources.mjs";
 import { AUDIT_ARGS } from "./scripts/npm-audit-retry.mjs";
+import { LIBRARY_TEST_ARGS } from "./scripts/test-libraries.mjs";
 
 const eslint = new ESLint({ cwd: import.meta.dirname });
 const rules = async (file) => (await eslint.calculateConfigForFile(file)).rules;
@@ -65,6 +67,7 @@ console.log(
     tsconfigs: GUARDED_TSCONFIGS,
     vitestConfigs: GUARDED_VITEST_CONFIGS,
     audit: AUDIT_ARGS,
+    tested: LIBRARY_TEST_ARGS,
     typecheck: TYPECHECK_PROJECTS,
     cryptoLoad: loading("node:crypto"),
     libraryLoad: loading("@alcove/core"),
@@ -169,8 +172,9 @@ describe("a package nobody has listed", () => {
     ).toContain(`${MADE_UP_NAME} (unit)`);
   });
 
-  it("is audited and typechecked", () => {
+  it("is audited, tested and typechecked", () => {
     expect(probe.audit).toContain(MADE_UP);
+    expect(probe.tested).toContain(MADE_UP);
     expect(probe.typecheck.map((project) => project.command)).toContainEqual([
       "tsc",
       "-p",
@@ -231,8 +235,8 @@ describe("the workflow path filters", () => {
   });
 });
 
-// A suite leg names its workspace, so a new library's tests run nowhere until
-// someone writes one. A release calls both workflows whole
+// `npm run test:libraries` runs every library's unit tests but core's, and a
+// suite leg names core and each corpus. A release calls both workflows whole
 // (release-test-legs.test.mjs).
 describe("CI's test runs", () => {
   const suiteCommands = [
@@ -252,7 +256,11 @@ describe("CI's test runs", () => {
     );
 
   it.each(libraryPackageDirs())("run the tests of %s", (dir) => {
-    expect(hasSuiteLeg("test:unit", dir), "a suite leg").toBe(true);
+    if (LIBRARY_TEST_ARGS.includes(dir)) {
+      expect(suiteCommands).toContain("npm run test:libraries");
+    } else {
+      expect(hasSuiteLeg("test:unit", dir), "a suite leg").toBe(true);
+    }
     if (packageManifest(dir).scripts?.["test:corpus"]) {
       expect(hasSuiteLeg("test:corpus", dir), "a corpus leg").toBe(true);
     }
@@ -264,7 +272,7 @@ describe("CI's test runs", () => {
     "%s declares what the root scripts run",
     (dir) => {
       expect(Object.keys(packageManifest(dir).scripts ?? {})).toEqual(
-        expect.arrayContaining(["test", "coverage"]),
+        expect.arrayContaining(["test", "test:unit", "coverage"]),
       );
     },
   );

@@ -112,7 +112,7 @@ export function acceptArgv(args: AcceptChildArgs): Array<string> {
  * acceptance takes the offline form, so none: what the console adds to that
  * connection is written by `alcove config set` ({@link acceptanceConfigSet}).
  *
- * @throws {Error} core's refusal of an authored host, port, or directory
+ * @throws {Error} @alcove/connection-settings's refusal of an authored host, port, or directory
  *   with no `sftp://` URL form.
  */
 export function acceptConnectionArgv(

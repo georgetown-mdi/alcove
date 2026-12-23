@@ -30,7 +30,7 @@ import type { Transport } from "@psi/transportChooser";
  *
  * No React and no I/O, so the unit conversion, the emitted option block, and both
  * advisory triggers are the tested boundary. The values themselves are the CLI's:
- * the defaults and both advisory thresholds are core's exported constants, so the
+ * the defaults and both advisory thresholds are @alcove/connection-settings's exported constants, so the
  * console can neither drift from the command line nor invent a rule of its own.
  */
 
@@ -133,7 +133,7 @@ export interface DurationField {
 }
 
 /**
- * The longest wait a timeout field may state: core's seven-day
+ * The longest wait a timeout field may state: @alcove/connection-settings's seven-day
  * {@link MAX_TIMEOUT_SECONDS}, in the milliseconds the job intent speaks. On a
  * zero-setup run each timeout is passed as the CLI's `--peer-timeout`,
  * `--inactivity-timeout` or `--connection-timeout`, where the same ceiling is
@@ -375,7 +375,7 @@ function timeoutMs(
 
 /**
  * The retry budget the draft states, or `undefined` when blank. `null` for a value
- * that is not an integer within core's accepted range, reported as a form problem.
+ * that is not an integer within the schema's accepted range, reported as a form problem.
  * Zero is admissible and meaningful -- "connect once, do not reconnect" -- so this
  * is a nonnegative check, not a positive one, exactly as core's field is.
  */
@@ -675,7 +675,7 @@ export function inactivityTimeoutDescription(
         "given.";
 }
 
-/** Core's peer-timeout default for the flow's channel, for the card's
+/** The peer-timeout default for the flow's channel, for the card's
  * placeholder: a WebRTC run waits less than the file-sync channels. */
 export function peerTimeoutDefaultMs(
   capabilities: ConnectionTuningCapabilities,
@@ -686,7 +686,7 @@ export function peerTimeoutDefaultMs(
 }
 
 /** The ignore-files-older-than age a blank field leaves the run, for the card's
- * placeholder: this side's peer timeout, as authored or core's default. */
+ * placeholder: this side's peer timeout, as authored or the default. */
 export function ignoreFilesOlderThanDefaultMs(
   draft: ConnectionTuningDraft,
   capabilities: ConnectionTuningCapabilities,

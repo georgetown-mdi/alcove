@@ -120,7 +120,7 @@ function withFirstElementTransform(
 describe("fan-out authoring under each linkage strategy", () => {
   // Core matches a fan-out under both linkage strategies, so the Generate gate
   // admits one on either surface it can sit: a cleaning step and a linkage-key
-  // element transform. The function is read from core's list.
+  // element transform. The function is read from @alcove/linkage-terms's list.
   const [fanOutFunction] = FAN_OUT_FUNCTION_NAMES;
   const fanOutStep = {
     function: fanOutFunction,

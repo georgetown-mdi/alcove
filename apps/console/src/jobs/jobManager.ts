@@ -804,7 +804,7 @@ export class JobRendezvousUnavailableError extends Error {
 /**
  * Thrown by {@link JobManager.createJob} when a filedrop intent reaches a
  * split-provisioned console without retain mode. A separate outbound
- * directory requires `retain_files` -- core's connection schema and the CLI
+ * directory requires `retain_files` -- the connection schema and the CLI
  * both refuse the pair without it, and on a split console every filedrop
  * exchange has the pair. Mapped by the route to a 400 rather than reaching
  * core's compose as a 500.
@@ -2623,7 +2623,7 @@ export class JobManager {
    * @throws {JobRendezvousUnavailableError} where none is mounted or the
    *   mounts are unusable.
    * @throws {JobRendezvousRetainRequiredError} on a split-provisioned console
-   *   for a run without retain mode, which core refuses.
+   *   for a run without retain mode, which the schema refuses.
    */
   private sharedFolderForRun(retainFiles: boolean): string {
     const dir = this.sharedFolderMounted();

@@ -300,10 +300,10 @@ Then, on the release branch, rename the section to `[X.Y.Z] - YYYY-MM-DD`, or `[
 ### 4. Review and audit dependencies
 
 ```sh
-npm audit --omit=dev -w packages/console-job-api -w packages/core -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/page-serving -w packages/printed-run-commands -w packages/relay-protocol -w packages/sample-data -w packages/untrusted-text -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay
+npm run audit:production
 ```
 
-Resolve any high-severity findings before proceeding. For any dependency added since the last release, verify license compatibility (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+This is `npm audit --omit=dev` over every library package, the three applications, and the SFTP relay, with a bounded retry of the registry failing. Resolve any high-severity findings before proceeding. For any dependency added since the last release, verify license compatibility (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 This covers the npm tree this repository declares. The image as built -- its OS packages, and that same tree as installed inside it -- is gated separately, in CI, by the [image vulnerability scan](#image-vulnerability-scan). The unscoped `npm audit` also reports development-tree findings, which are triaged separately rather than at release time ([DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#npm-resolution-residuals)).
 

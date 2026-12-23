@@ -10,7 +10,7 @@ import {
  * The field-delimiter choice an intake surface offers beside its file picker, and
  * the resolution of that choice into the delimiter a read and a result write take.
  *
- * The accepted values are core's ({@link isCsvDelimiterChoice}), stated in core's
+ * The accepted values are @alcove/csv's ({@link isCsvDelimiterChoice}), stated in its
  * own words ({@link csvDelimiterRefusal}), so this app and the command line refuse
  * the same values with the same sentence. The choice is local to this party: it
  * is not a linkage term, rides no invitation, and the partner reads their own
@@ -88,7 +88,7 @@ export const CSV_DELIMITER_SINGLE_COLUMN_REMEDY =
 /**
  * Resolve `choice` into the delimiter a read and the result write take: the
  * character itself for a named option, {@link CSV_DELIMITER_DETECT} for the detect
- * option -- the value core's read takes for detection and a record stores for it --
+ * option -- the value @alcove/csv's read takes for detection and a record stores for it --
  * and for {@link CSV_DELIMITER_OTHER} the typed value resolved through
  * {@link normalizeCsvDelimiter} (so the tab spellings and the detect word are taken
  * here as they are on the command line) and graded by

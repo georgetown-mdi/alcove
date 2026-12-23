@@ -298,10 +298,11 @@ describe("npm audit retry", () => {
     }
   });
 
-  it("runs the command the documents and the merge gate name", () => {
+  it("is the script the documents and the merge gate name", () => {
     expect(AUDIT_COMMAND).toBe(`npm ${AUDIT_ARGS.join(" ")}`);
-    expect(read("CONTRIBUTING.md")).toContain(AUDIT_COMMAND);
-    expect(read("docs/RELEASES.md")).toContain(AUDIT_COMMAND);
+    for (const document of ["CONTRIBUTING.md", "docs/RELEASES.md"]) {
+      expect(read(document)).toContain("npm run audit:production");
+    }
 
     const workflow = read(".github/workflows/static_checks.yaml");
     expect(workflow).toContain("run: npm run audit:production");

@@ -96,7 +96,7 @@ export const IDENTITY_DIRECTION_CHAR_MESSAGE =
   "identity must not contain text-direction characters";
 
 /**
- * The refusal for a label holding private key material, core's third rule on a
+ * The refusal for a label holding private key material, @alcove/linkage-terms's third rule on a
  * terms `identity` (`PRIVATE_KEY_IDENTITY_MESSAGE`): a certificate bound to
  * such a label could not be named by any terms document. It never echoes the
  * submitted text.
@@ -136,7 +136,7 @@ const SAMPLE_FIELD_SOURCE: PeerIdFieldSource = {
 };
 
 /**
- * Whether `value` is a `peer_id` holding fields (core's `peer_id` grammar)
+ * Whether `value` is a `peer_id` holding fields (the `peer_id` grammar)
  * whose expansions are all admissible party names ({@link isAdmissiblePeerId}).
  * The console's name control takes no fields: a value with fields reaches a
  * console run only from a mounted configuration, and an exchange intent admits
@@ -170,7 +170,7 @@ export const NOTE_CONTROL_CHAR_PATTERN =
 
 /**
  * The tuning settings a client may set on a job: numeric, boolean, enum and
- * bounded-label core `FileSyncOptions`, never a path, host, credential or
+ * bounded-label `FileSyncOptions`, never a path, host, credential or
  * command. `connectionPerPoll` is sftp-only; `unexpectedFiles` has no CLI
  * flag, so the zero-setup arms refuse it.
  * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
@@ -192,12 +192,12 @@ export interface JobExchangeOptions {
 }
 
 /**
- * Re-raise core's file-sync option issues on this parse, so core's
- * cross-field rules apply here in core's wording: `peer_id` needs
+ * Re-raise @alcove/connection-settings's file-sync option issues on this parse, so its
+ * cross-field rules apply here in its wording: `peer_id` needs
  * `timestamp_in_filename` and may not be `temp`, and `retain_files` needs
  * `timestamp_in_filename` and `lockless_rendezvous`.
  */
-function checkAgainstCoreFileSyncOptions(
+function checkAgainstFileSyncOptions(
   options: JobExchangeOptions,
   ctx: z.RefinementCtx,
 ): void {
@@ -211,7 +211,7 @@ function checkAgainstCoreFileSyncOptions(
     });
 }
 
-// No poll-interval floor beyond core's positive integer, matching the CLI: a
+// No poll-interval floor beyond the schema's positive integer, matching the CLI: a
 // sub-second interval is warned about, not refused.
 const jobExchangeOptionsFields = {
   pollIntervalMs: z.number().int().positive().optional(),
@@ -261,7 +261,7 @@ const jobExchangeOptionsSchema: z.ZodType<JobExchangeOptions> = z
     ...configuredOnlyOptionsFields,
   })
   .strict()
-  .superRefine(checkAgainstCoreFileSyncOptions);
+  .superRefine(checkAgainstFileSyncOptions);
 
 // `connectionPerPoll` dials a real SFTP session, so only the sftp arms admit it.
 const jobSftpExchangeOptionsSchema: z.ZodType<JobExchangeOptions> = z
@@ -271,7 +271,7 @@ const jobSftpExchangeOptionsSchema: z.ZodType<JobExchangeOptions> = z
     connectionPerPoll: z.boolean().optional(),
   })
   .strict()
-  .superRefine(checkAgainstCoreFileSyncOptions);
+  .superRefine(checkAgainstFileSyncOptions);
 
 // A webrtc run polls no folder and holds no file-sync session, so only the
 // timeouts and reconnect bound every channel shares apply.
@@ -329,7 +329,7 @@ const jobZeroSetupOptionsFields = {
 const jobZeroSetupOptionsSchema: z.ZodType<JobExchangeOptions> = z
   .object(jobZeroSetupOptionsFields)
   .strict()
-  .superRefine(checkAgainstCoreFileSyncOptions);
+  .superRefine(checkAgainstFileSyncOptions);
 
 const jobZeroSetupSftpOptionsSchema: z.ZodType<JobExchangeOptions> = z
   .object({
@@ -337,7 +337,7 @@ const jobZeroSetupSftpOptionsSchema: z.ZodType<JobExchangeOptions> = z
     connectionPerPoll: z.boolean().optional(),
   })
   .strict()
-  .superRefine(checkAgainstCoreFileSyncOptions);
+  .superRefine(checkAgainstFileSyncOptions);
 
 /**
  * A file in the operator-mounted work-input directory, the alternative to
@@ -505,7 +505,7 @@ export interface JobExchangeIntentBase {
   sweepExchangeFiles?: boolean;
   signing?: JobSigningChoice;
   retentionDisposition?: string;
-  /** Days the rotated secret stays usable (core's
+  /** Days the rotated secret stays usable (the connection's
    * `authentication.token_max_age_days`). Absent means no expiry. */
   tokenMaxAgeDays?: number;
 }
@@ -543,7 +543,7 @@ export interface JobWebrtcExchangeIntent extends JobExchangeIntentBase {
   signalingServer?: JobSignalingServerEndpoint;
   /**
    * The relays the run may use, composed as the connection's
-   * `allowed_relays`, each entry normalized by core's rule. Absent restricts
+   * `allowed_relays`, each entry normalized by the schema's rule. Absent restricts
    * nothing. Refused beside `mountedConfigurationOpened: true`, whose file
    * states its own.
    */
@@ -980,7 +980,7 @@ const jobSftpExchangeIntentSchema = z
   .strict();
 
 /** An accepted invitation's relay: its TURN and STUN url lists, its
- * WebSocket relay url with its exchange id, and its registrar under core's
+ * WebSocket relay url with its exchange id, and its registrar under the
  * relay locator rule, and nothing else. */
 export const jobInvitationRelaySchema: z.ZodType<RelayLocator> =
   relayLocatorSchema(

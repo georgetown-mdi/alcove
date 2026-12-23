@@ -100,7 +100,7 @@ log.setLevel("silent");
 // Bound each side's transport wait -- the inviter via acceptTimeout, the acceptor
 // via options.peerTimeout -- well under the per-test vitest timeouts below, so a
 // genuine stall fails fast with a clean peer-timeout error instead of racing the
-// framework's kill. core's default peer timeout is one hour
+// framework's kill. The default peer timeout is one hour
 // (DEFAULT_PEER_TIMEOUT_MS); both the happy path and the mismatch handshake
 // resolve in a few seconds, so the value is pure safety margin, not a tuning
 // setting.

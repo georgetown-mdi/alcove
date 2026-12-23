@@ -476,7 +476,7 @@ function columnsChange(
  * notice but allow the exchange to continue.
  *
  * Every diagnostic it composes names its terms values through the
- * delimiting boundary in `@alcove/linkage-terms/compatibilityMessage`, so no value a
+ * delimiting boundary in @alcove/linkage-terms's compatibilityMessage.ts, so no value a
  * partner chooses can close a delimiter or spell a second clause of
  * Alcove's own prose. Enforced by type: the two accumulators hold
  * `CompatibilityMessageFragment`, so a message composed any other way does

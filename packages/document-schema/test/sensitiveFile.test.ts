@@ -104,8 +104,8 @@ test("the warning channel really leaks by default (guards the suppression test)"
   // YAML.parse emits a warning whose text contains the secret.
   const spy = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
   // Intentionally exercises the unguarded default YAML.parse to prove the
-  // chokepoint closes a real channel. (No raw-parser ESLint ban applies to core
-  // test files; the ban is scoped to src.)
+  // chokepoint closes a real channel. (No raw-parser ESLint ban applies to a
+  // library's test files; the ban is scoped to src.)
   YAML.parse(`password: !secret ${SECRET}\n`);
   expect(spy).toHaveBeenCalled();
   const allArgs = spy.mock.calls.flat().map(String).join(" ");

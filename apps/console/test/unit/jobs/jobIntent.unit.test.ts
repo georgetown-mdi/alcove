@@ -474,7 +474,7 @@ describe("composeConfigDocument forwards the operator's data-prep edits", () => 
     };
 
     // The metadata block reaches the CLI verbatim (snake_case on disk); parse it
-    // back through core's own parser to compare on the camelCase side.
+    // back through @alcove/linkage-terms's own parser to compare on the camelCase side.
     const parsed = safeParseMetadata(doc.metadata);
     expect(parsed.success).toBe(true);
     if (parsed.success) expect(parsed.data).toEqual(editedMetadata);
@@ -1329,10 +1329,10 @@ describe("the connection-tuning settings reach the composed config", () => {
   });
 });
 
-// The retry-budget ceiling is imported from core rather than a copied
+// The retry-budget ceiling is imported from @alcove/connection-settings rather than a copied
 // literal, so these bind to @alcove/connection-settings's own MAX_RECONNECT_ATTEMPTS: a schema that
 // drifted back to a stale literal would fail one of the two assertions below.
-describe("maxReconnectAttempts is bounded by @alcove/connection-settings's own MAX_RECONNECT_ATTEMPTS", () => {
+describe("maxReconnectAttempts is bounded by the schema's own MAX_RECONNECT_ATTEMPTS", () => {
   test("refuses a value past the ceiling on the exchange and zero-setup arms", () => {
     for (const result of [
       jobExchangeIntentSchema.safeParse(

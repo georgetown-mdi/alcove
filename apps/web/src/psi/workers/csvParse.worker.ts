@@ -15,7 +15,7 @@ import type { CSVParseRequest, CSVParseResponse } from "./csvParseController";
  * fails). Batching the reply lets the main thread deserialize it in many small,
  * interruptible steps instead of one clone of the whole row array; see
  * {@link CSVParseResponse}. Bundled by Vite from {@link ./csvParseWorkerClient}; it
- * pulls in only core's parse, nothing DOM.
+ * pulls in only @alcove/csv's parse, nothing DOM.
  */
 
 // Worker globals are not in the app's DOM lib; narrow `globalThis` to the two

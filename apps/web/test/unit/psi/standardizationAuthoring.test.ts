@@ -165,7 +165,7 @@ describe("expert (regex-tier) function grouping parity with the descriptor table
 
 describe("the add menu offers the fan-out family", () => {
   test("offers every function core classes as fan-out", () => {
-    // Read from core's own list, so a producer added there must reach the menu.
+    // Read from @alcove/linkage-terms's own list, so a producer added there must reach the menu.
     expect(FAN_OUT_FUNCTION_NAMES.length).toBeGreaterThan(0);
     for (const name of FAN_OUT_FUNCTION_NAMES)
       expect(

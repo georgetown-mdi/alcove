@@ -53,7 +53,7 @@ export function assertNoUnknownOptions(positionals: Array<unknown>): void {
 
 /**
  * The ceiling on the duration-valued timeout flags, shared with the console
- * through core; rationale in `packages/connection-settings/src/connection.ts`.
+ * through a package; rationale in `packages/connection-settings/src/connection.ts`.
  */
 export { MAX_TIMEOUT_SECONDS };
 
@@ -151,7 +151,7 @@ export function nonNegativeIntFlag(
 
 /**
  * Read `--csv-delimiter`: a single character or `detect`, or `undefined` when
- * absent (commas). The rule is core's, shared with the configuration schema;
+ * absent (commas). The rule is @alcove/csv's, shared with the configuration schema;
  * a refused value is a {@link UsageError} at parse time.
  */
 export function csvDelimiterFlag(argv: Arguments): string | undefined {

@@ -180,7 +180,7 @@ export function removeAllowedRelaysValues(
 
 /**
  * The field error the allowed relays as typed show, or `undefined` where they
- * can be saved. Core's entry rule only, with no bound on how many or how long
+ * can be saved. The schema's entry rule only, with no bound on how many or how long
  * ({@link parseExchangeAllowedRelayLines}).
  */
 export function allowedRelaysError(text: string): string | undefined {

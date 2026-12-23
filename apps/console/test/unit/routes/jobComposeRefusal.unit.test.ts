@@ -78,7 +78,7 @@ async function postCreate(): Promise<Response> {
 }
 
 describe("a refusal thrown while the create composes", () => {
-  test("a size-bound refusal is a 400 stating core's fixed message", async () => {
+  test("a size-bound refusal is a 400 stating the schema's fixed message", async () => {
     composeFault.error = new NodeCountExceededError();
     const response = await postCreate();
     expect(response.status).toBe(400);

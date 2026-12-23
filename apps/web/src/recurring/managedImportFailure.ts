@@ -102,7 +102,7 @@ export function importFailureReason(error: unknown): string {
     : UNREADABLE_IMPORT_REASON;
 }
 
-/** What a backup restore refused for a relay url says: the setting, and core's
+/** What a backup restore refused for a relay url says: the setting, and the rule's
  * reason, which names the url by position and ends in the change to make in
  * the file, then the other way out. */
 export function backupRelayUrlRefusedReason({

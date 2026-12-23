@@ -387,9 +387,6 @@ export interface InvitationToken {
   inviterSigningFingerprint?: string;
 }
 
-/** @internal */
-export { InvitationLinkageTermsSchema };
-
 // Each member of a token's or terms update's `linkageTerms` that
 // InvitationLinkageTermsSchema dropped, refused as one a newer Alcove wrote.
 // Runs on a successful parse of `rawTerms` only.

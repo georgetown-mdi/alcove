@@ -76,7 +76,7 @@ export function useDirectExchange({
    * so no run starts under one. */
   csvDelimiter?: string;
   /** The agreed-server step's file-handling choices, already resolved through
-   * core's retain-mode implication. They reach the run as CLI flags, a zero-setup
+   * the retain-mode implication. They reach the run as CLI flags, a zero-setup
    * command with no configuration document; undefined when the operator
    * changed nothing. */
   options?: JobExchangeOptions;

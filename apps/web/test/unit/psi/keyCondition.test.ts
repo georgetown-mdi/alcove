@@ -60,7 +60,7 @@ function draftWithNamesAndSsn4(
 
 function expectedRefusal(draft: AdvancedInviteDraft) {
   const refusal = keyConditionRefusal(buildAdvancedTerms(draft));
-  if (refusal === undefined) throw new Error("expected core to refuse");
+  if (refusal === undefined) throw new Error("expected the schema to refuse");
   return refusal;
 }
 

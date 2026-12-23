@@ -142,7 +142,7 @@ function durationField(
 }
 
 /** One file-sync toggle from the boolean the file states: `auto` where it
- * states none, so the card leaves the key off and core's own default applies. */
+ * states none, so the card leaves the key off and the schema's own default applies. */
 function fileSyncToggle(stated: boolean | undefined): FileSyncToggle {
   if (stated === undefined) return "auto";
   return stated ? "on" : "off";

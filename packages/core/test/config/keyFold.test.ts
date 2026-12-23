@@ -2,12 +2,12 @@ import { ZodError } from "zod";
 import { expect, test } from "vitest";
 
 import {
+  InvitationLinkageTermsSchema,
   MAX_PARAMS_ENTRIES,
   parseLinkageTerms,
   safeParseLinkageTerms,
   safeParseLinkageTermsTheReaderWrote,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { InvitationLinkageTermsSchema } from "../../src/config/invitation.ts";
 import {
   parseExchangeSpec,
   safeParseExchangeSpec,

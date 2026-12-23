@@ -149,7 +149,7 @@ describe("loadCSVFile rejects a malformed header", () => {
 // The non-stream (browser File) byte-ceiling bound, exercised end to end in a real
 // browser. loadCSVFile's stream `data`-event counter is
 // inert for a File, so a bounded pre-read of the leading line enforces the ceiling
-// for the web path; the core unit suite pins the pre-read's branches directly,
+// for the web path; the @alcove/csv unit suite pins the pre-read's branches directly,
 // these confirm it is wired through loadCSVFile against a genuine File.
 describe("loadCSVFile bounds an oversized leading line for a browser File", () => {
   test("rejects a File whose leading line exceeds the byte ceiling", async () => {

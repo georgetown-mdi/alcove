@@ -2093,7 +2093,7 @@ test("handler suppresses the advisory when a successful exchange refreshes the t
 
 // --- handler: the CSV field delimiter ----------------------------------------
 // The setting and the flag reach one value, which reads the input and writes the
-// result. The accepted set and the round trip are core's and
+// result. The accepted set and the round trip are @alcove/csv's and
 // util/resultCsvDelimiter.test.ts's; what is measured here is the precedence and
 // that the resolved value reaches the run.
 

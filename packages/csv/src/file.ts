@@ -126,7 +126,7 @@ export async function assertLeadingLineWithinByteCeiling(
 }
 
 /**
- * The Node-stream members the ceiling guard and cleanup use, duck-typed so core
+ * The Node-stream members the ceiling guard and cleanup use, duck-typed so this package
  * imports no `node:stream` into the web bundle.
  */
 type StreamSource = {
@@ -394,7 +394,7 @@ async function runSharedCSVParse(
 /**
  * Maximum size, in bytes, of a file the console intake dropzones accept -- 200 MiB.
  *
- * This is a browser-memory bound, not a parser bound: @alcove/csv's `loadCSVFile`
+ * This is a browser-memory bound, not a parser bound: {@link loadCSVFile}
  * accumulates across PapaParse chunks, so the cap is set against what a browser
  * tab can read, parse, and hold for the exchange. The dominant cost is the parsed
  * row array, retained for the whole exchange: measured through this path in

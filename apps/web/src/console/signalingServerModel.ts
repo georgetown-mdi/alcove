@@ -160,7 +160,7 @@ export const OWN_WEBSOCKET_RELAY_FIELD_DESCRIPTION =
   "other connection opens. The invitation names it for your partner. One " +
   "wss:// url, for example wss://relay.example.org/relay";
 
-/** The problem of a registrar set with no TURN url to register for. Core's
+/** The problem of a registrar set with no TURN url to register for. The schema's
  * `relay_registrar` rule holds a registrar to a `turn` entry, a WebSocket
  * relay alone included. */
 export const REGISTRAR_WITHOUT_RELAY =
@@ -174,9 +174,9 @@ function asSentence(message: string): string {
 
 /**
  * Read the relay fields under the rules `PUT /api/jobs/webrtc` applies:
- * each TURN line under core's `turn` url rule and the list bound, the
- * WebSocket relay url under core's `websocket_relay` rule, and a registrar,
- * given either of its fields, under core's registrar rule and only beside a
+ * each TURN line under the schema's `turn` url rule and the list bound, the
+ * WebSocket relay url under its `websocket_relay` rule, and a registrar,
+ * given either of its fields, under its registrar rule and only beside a
  * TURN url.
  */
 export function ownRelayFromDraft(draft: OwnRelayDraft): OwnRelayDraftResult {

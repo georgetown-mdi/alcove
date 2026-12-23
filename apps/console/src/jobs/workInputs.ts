@@ -409,7 +409,7 @@ export function useJobInputDir(
 }
 
 /**
- * The coverage route's standardization validation: core's structural schema plus
+ * The coverage route's standardization validation: @alcove/linkage-terms's structural schema plus
  * the same count bounds the intent schema applies (reusing its exported caps) plus
  * the per-step pattern-length cap ({@link stepPatternsWithinCap}). The shared
  * intent schema is NOT modified -- only this in-process compute endpoint applies

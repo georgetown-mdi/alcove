@@ -154,7 +154,7 @@ describe("inactivityTimeout", () => {
     expect(result.options?.inactivityTimeoutMs).toBe(90_000);
   });
 
-  test("core's schema bounds apply: zero and past the ceiling are refused", () => {
+  test("the schema's bounds apply: zero and past the ceiling are refused", () => {
     for (const seconds of [0, -1, MAX_TIMEOUT_SECONDS + 1])
       expect(() =>
         applyConnectionOverrides(baseSFTP, {
@@ -4660,7 +4660,7 @@ describe("readConfigLinkageSource", () => {
   // The remedy follows the AUDIENCE, not the schema: this block is the operator's
   // own file, open to them, so the same declared-type refusal the partner-token
   // decode states bare names the remedy here. The bare wording is pinned on the
-  // decode side (packages/core/test/config/linkageTermsSchema.test.ts).
+  // decode side (packages/linkage-terms/test/linkageTermsSchema.test.ts).
   test("names the remedy for a mistyped linkage_terms param", () => {
     const configPath = path.join(dir, "alcove.yaml");
     const terms = structuredClone(getDefaultLinkageTerms("Agency A"));

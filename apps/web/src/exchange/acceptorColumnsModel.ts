@@ -751,7 +751,7 @@ function declaredNotSentNames(
  * when it does not, the run transmits nothing whatever the operator marks, so
  * there is nothing to conflict with. `LinkageTermsSchema` refuses a non-empty
  * `payload.receive` alongside `expectsOutput: false`
- * (packages/core/test/config/linkageTermsSchema.test.ts), so that combination
+ * (packages/linkage-terms/test/linkageTermsSchema.test.ts), so that combination
  * never reaches this step.
  */
 export function acceptorPayloadDeclarationConflict(

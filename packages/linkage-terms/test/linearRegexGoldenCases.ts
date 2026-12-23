@@ -7,8 +7,8 @@ import type { CompiledLinearRegex, ScanBudget } from "../src/linearRegex.ts";
 // read them from here; the generator runs under Node's type stripping, so this
 // module imports nothing but types and node: built-ins.
 
-/** The core functions a profile runs, passed in so Node can load this file. */
-export interface LinearRegexCore {
+/** The functions a profile runs, passed in so Node can load this file. */
+export interface LinearRegexFunctions {
   compileLinearRegex: (pattern: string) => CompiledLinearRegex;
   patternWeightedSize: (pattern: string) => number;
   patternConformsToDialect: (pattern: string) => boolean;
@@ -209,18 +209,18 @@ function charged(
     : [value, spent];
 }
 
-/** What core derives for one case: the line the golden file records. */
+/** What linearRegex.ts derives for one case: the line the golden file records. */
 export function goldenProfile(
-  core: LinearRegexCore,
+  engine: LinearRegexFunctions,
   { pattern, inputs }: GoldenCase,
 ): Record<string, unknown> {
-  const compiles = core.patternConformsToDialect(pattern);
+  const compiles = engine.patternConformsToDialect(pattern);
   if (!compiles) return { pattern, compiles };
-  const re = core.compileLinearRegex(pattern);
+  const re = engine.compileLinearRegex(pattern);
   return {
     pattern,
     compiles,
-    weightedSize: core.patternWeightedSize(pattern),
+    weightedSize: engine.patternWeightedSize(pattern),
     matchesEmpty: outcome(() => re.matches("")),
     rows: inputs.map((raw) => {
       const input = raw.normalize("NFC");

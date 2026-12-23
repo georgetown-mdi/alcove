@@ -237,7 +237,7 @@ export interface AcceptorLaunch {
    * switched off. */
   defaultRelayOn: boolean;
   /** The confirm-columns step's file-handling choices for a server-job accept,
-   * already resolved through core's retain-mode implication. Fixed into the launch
+   * already resolved through the retain-mode implication. Fixed into the launch
    * so the run cannot be retuned under itself; absent when the operator changed
    * nothing, and unused on the browser (WebRTC) path. */
   options?: JobExchangeOptions;
@@ -254,7 +254,7 @@ export interface AcceptorLaunch {
   /** The field delimiter this party's file was read by at the consent gate,
    * written into its own result file so that file reads back the way its input
    * did, and composed into the config a server-job accept hands the CLI.
-   * Undefined reads and writes commas, core's default for a party that named
+   * Undefined reads and writes commas, the default for a party that named
    * none. */
   csvDelimiter?: string;
   /** For a console WebRTC accept, the coordination server the review step

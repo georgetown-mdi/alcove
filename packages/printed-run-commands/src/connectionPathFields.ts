@@ -7,7 +7,7 @@
 
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
-/** An SFTP connection's `server` block, as core's spec types it. */
+/** An SFTP connection's `server` block, as @alcove/connection-settings types it. */
 export type SftpServer = Extract<
   ExchangeSpec["connection"],
   { channel: "sftp" }
@@ -76,7 +76,7 @@ export const CREDENTIAL_FILE_FIELD_SPELLINGS: Readonly<
 /**
  * The credential fields a composition of `server` states, with their values,
  * in order: the primary credential, `password` where the entry has one and
- * `privateKey` otherwise, at most one as core's server schema admits, then the
+ * `privateKey` otherwise, at most one as the server schema admits, then the
  * passphrase.
  */
 export function composedCredentialFields(
@@ -100,7 +100,7 @@ export function composedCredentialFields(
   ];
 }
 
-/** A filedrop connection, as core's spec types it. */
+/** A filedrop connection, as @alcove/connection-settings types it. */
 export type FiledropConnection = Extract<
   ExchangeSpec["connection"],
   { channel: "filedrop" }

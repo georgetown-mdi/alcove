@@ -92,7 +92,7 @@ export function unnameableColumnsAlert(
 
 /**
  * The operator-facing notice for a file whose header held control characters,
- * shared by every intake seat so the wording cannot drift. Core's
+ * shared by every intake seat so the wording cannot drift. The
  * CSV parse removes them from the name before anything matches on it or sends
  * it, and reports the 1-based positions it changed (`meta.sanitizedColumnPositions`,
  * `packages/csv/src/file.ts`); this is how the operator is told.
@@ -264,7 +264,7 @@ function repeatedNamePositions(
  * `ColumnMetadata.name` is held to are pure functions of the names, @alcove/linkage-terms's
  * `MetadataSchema` fails exactly when one of them is broken, and every call site
  * holds the array that was parsed. An issue path would only relocate the same
- * answer, and its tail cannot tell core's uniqueness refine from the console's
+ * answer, and its tail cannot tell the schema's uniqueness refine from the console's
  * own column-count and description-length refines, which report at that path too.
  * A block whose names break none of the rules yields nothing, so the caller falls
  * back to its own whole-document copy rather than naming a column it can say

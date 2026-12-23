@@ -1,6 +1,6 @@
 /**
  * An exchange's allowed relays in the web app: the relays its run may use,
- * each an entry of core's `connection.allowed_relays` form
+ * each an entry of @alcove/connection-settings's `connection.allowed_relays` form
  * (`normalizeAllowedRelay`), set where the exchange is authored -- a saved
  * exchange on its own page, an invitation on its review before it is created
  * or accepted. Read here: the field's parse and the words a run and a review
@@ -27,8 +27,8 @@ export type AllowedRelayLines =
 
 /**
  * Read one allowed relay per line from `text` for an exchange's own
- * configuration, skipping blank lines, each normalized as core's
- * `connection.allowed_relays` entry is and listed once, under core's entry
+ * configuration, skipping blank lines, each normalized as the schema's
+ * `connection.allowed_relays` entry is and listed once, under its entry
  * rule alone, with no bound on how many entries or how long one is. Every
  * refused line is reported.
  */

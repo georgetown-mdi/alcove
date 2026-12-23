@@ -44,7 +44,7 @@ import {
 
 /**
  * Read `--server-port` from parsed `Arguments`, refusing at the flag the same
- * ports core's `server.port` schema refuses, so a bad port is a flag-named
+ * ports the `server.port` schema refuses, so a bad port is a flag-named
  * {@link UsageError} rather than a later config validation error.
  */
 function serverPortFlag(argv: Arguments): number | undefined {

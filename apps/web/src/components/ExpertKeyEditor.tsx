@@ -99,7 +99,7 @@ function keyVerdictBadge(verdict: KeyVerdict): {
 }
 
 /** Plain-language label for every fuzzy-comparison expansion an element can
- * declare. Keyed by the core union rather than listed as an array, so an
+ * declare. Keyed by @alcove/linkage-terms's union rather than listed as an array, so an
  * expansion added to `GenerateFuzzyComparisons` without a label here fails to
  * compile -- the totality `expandsOnReceiverOnly` and `fuzzyCandidateCeiling`
  * hold in core, at the one surface that offers the choice. An unoffered

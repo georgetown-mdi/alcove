@@ -99,7 +99,7 @@ function todayIso(now: Date): string {
  * operator can tell the two apart. Names no specific field: an offending
  * element's `field` reference can be partner-controlled, so echoing it would
  * expose partner text in the UI -- the same reason {@link messageForField} and
- * core's referential-integrity refine locate the offender by issue path rather
+ * the terms schema's referential-integrity refine locate the offender by issue path rather
  * than value. The message points at Expert authoring, whose "no column for"
  * badge names the field beside the key. */
 const UNSUPPLYABLE_KEY_MESSAGE =
@@ -256,7 +256,7 @@ const COUNT_ONLY_FIELDS: Record<CountOnlyShapeViolation, AdvancedField> = {
 /** What a count-only document outside the specified shape tells the operator to
  * change, in this editor's own words rather than core's refusal text -- the same
  * split {@link messageForField} keeps for a schema failure, whose Zod message is
- * technical. The rules themselves are core's ({@link countOnlyShapeViolation}), so
+ * technical. The rules themselves are @alcove/linkage-terms's ({@link countOnlyShapeViolation}), so
  * only the wording lives here, and each message names the control that holds
  * the setting it asks about. */
 const COUNT_ONLY_MESSAGES: Record<CountOnlyShapeViolation, string> = {
@@ -282,7 +282,7 @@ export function fieldCleaningCard(fieldType: string | undefined): string {
 /** Core refuses an exchange whose own cleaning splits a value under a
  * count-only algorithm, whose terms do not state how many parts it adds, or
  * a strategy that matches none ({@link refusedCleaningFanOut}), which the
- * terms alone do not show. The count-only wording follows core's own refusal
+ * terms alone do not show. The count-only wording follows @alcove/linkage-terms's own refusal
  * (`countOnlyStandardizationFanOutMessage`). Names
  * the step by its menu label, and the card by what the Cleaning tab shows: the
  * field's type label and the operator's input column. The field's own name is
@@ -392,7 +392,7 @@ function shortfallRemedy(verdict: LinkageTermsVerdict): string {
 }
 
 /**
- * Validate a draft for the Generate gate. The core schema
+ * Validate a draft for the Generate gate. The linkage terms schema
  * ({@link safeParseLinkageTerms}) is the single source for everything it covers
  * (identity/legal-text presence, date format, referential integrity); this adds
  * only the gates the schema does not express: the invitation-lifetime bounds, a
@@ -467,7 +467,7 @@ export function validateAdvancedInvite(
   } else if (conditionRefusal !== undefined) {
     // Ahead of the unsupplyable check: a condition field the columns cannot
     // supply and that has no columnlessConditionField is also undeclared, and
-    // core's refusal names the condition.
+    // the schema's refusal names the condition.
     errors.keys = keyConditionRefusalMessage(conditionRefusal, draft.keys);
   } else if (
     enabledKeys.some(
@@ -972,7 +972,7 @@ function messageForField(field: AdvancedField): string {
  * type-default constraints rebuilds identically and is accepted unchanged.
  *
  * The message names no field value, the same reason {@link UNSUPPLYABLE_KEY_MESSAGE}
- * and core's schema refines locate an offender by path.
+ * and the schema's refines locate an offender by path.
  *
  * Scoped to the one divergence a faithful round-trip does not close: a SURVIVING
  * field (one a key references and the columns can bind) whose custom constraint

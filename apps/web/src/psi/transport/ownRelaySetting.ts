@@ -1,7 +1,7 @@
 /**
  * An exchange's own relay: the TURN and STUN urls and the WebSocket relay url
  * a party sets for their side of a WebRTC exchange, in that exchange's
- * Connection settings. The urls follow core's `connection.turn` /
+ * Connection settings. The urls follow the `connection.turn` /
  * `connection.stun` / `connection.websocket_relay` grammar. No credential is
  * kept: each run mints its own from the exchange's shared secret
  * (`buildIceServers` in `./rendezvous.ts`). A relay provider's TURN key is
@@ -189,8 +189,8 @@ export type WebSocketRelayUrlEntry =
   { ok: true; url?: string } | { ok: false; message: string };
 
 /**
- * Read the WebSocket relay url from `text` under core's
- * `connection.websocket_relay` grammar, with core's own message for a
+ * Read the WebSocket relay url from `text` under the
+ * `connection.websocket_relay` grammar, with the rule's own message for a
  * refusal. Blank text names none.
  */
 export function parseWebSocketRelayUrl(text: string): WebSocketRelayUrlEntry {
@@ -219,7 +219,7 @@ export type RelayUrlLines =
 /**
  * Read the urls in `text` under the `turn` or `stun` grammar: one per line,
  * or several on a line separated by commas, skipping blank lines. Every
- * refused url is reported, with core's own message for it.
+ * refused url is reported, with the rule's own message for it.
  */
 export function parseRelayUrlLines(
   text: string,

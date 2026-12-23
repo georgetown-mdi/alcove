@@ -67,7 +67,7 @@ export interface DeclaredPositions {
  * structs nested under it declare, read from those declarations with the
  * compiler API at test time, with array and tuple indices collapsed to `[]`.
  * Derived rather than listed by its callers, so what each of them checks
- * must fail on a field added to core; throwing rather than returning less
+ * must fail on a field added to one; throwing rather than returning less
  * keeps a walk that stops short from silently shrinking that coverage.
  */
 export function declaredPositions({

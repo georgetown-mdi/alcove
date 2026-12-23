@@ -1347,7 +1347,7 @@ export function storedRecordAheadOfThisBuild(raw: unknown): boolean {
 
 /** The first relay url a read refused, from the error it threw (a stored
  * record's {@link parseManagedExchangeRecord}, or a backup's restore): the
- * url's kind and core's reason, which names it by position and never by its
+ * url's kind and the reason the rule gives, which names it by position and never by its
  * text ({@link isRelayUrlRefusalIssue}). Undefined where the read failed for
  * any other reason. */
 export function refusedRelayUrlOf(

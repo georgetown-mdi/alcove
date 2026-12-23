@@ -189,7 +189,7 @@ export class ManagedConfigurationRefusedError extends Error {
  * What a schema refusal tells the operator: which lines of their own file to
  * fix. Only field names are named ({@link refusedDocumentFields}) -- never a Zod
  * issue message, which a built-in Zod code can compose out of the offending
- * value, but core's relay url refusal ({@link relayUrlRefusalSentences}).
+ * value, but the relay url rule's refusal ({@link relayUrlRefusalSentences}).
  */
 function schemaRefusal(
   error: ZodError,

@@ -421,7 +421,7 @@ export function configLinkageSourceFrom(
 }
 
 /**
- * The config's `csv_delimiter`, resolved and graded here through core's own
+ * The config's `csv_delimiter`, resolved and graded here through @alcove/csv's
  * spelling resolver and accepted-set rule -- the pair the exchange spec's
  * schema applies to the same key -- so this read and a later `alcove
  * exchange` over the same file take the same character and refuse the same

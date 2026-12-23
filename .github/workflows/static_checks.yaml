@@ -149,10 +149,10 @@ jobs:
       # Dockerfile's production install names, plus apps/web and apps/console,
       # whose runtime dependencies ship inside the pre-bundled console builds
       # rather than through an install -- and packages/sftp-relay, the SFTP
-      # relay image's package. It is the same command string CONTRIBUTING.md's
+      # relay image's package. It is the same script CONTRIBUTING.md's
       # Dependency Policy and docs/RELEASES.md step 4 hand a maintainer, so the
-      # local run and the gate cannot diverge. The wrapper it runs through
-      # (scripts/npm-audit-retry.mjs) adds one thing to that command: a bounded
+      # local run and the gate cannot diverge. The script
+      # (scripts/npm-audit-retry.mjs) adds one thing to `npm audit`: a bounded
       # retry of npm's audit endpoint failing, which is a registry outage rather
       # than anything about the branch under test, and which failed ten open
       # pull requests at once when it last happened. An advisory finding is never

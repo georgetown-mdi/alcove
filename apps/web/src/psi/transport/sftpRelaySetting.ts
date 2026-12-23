@@ -35,7 +35,7 @@ export type SftpRelayEntry =
   { ok: true; url?: string } | { ok: false; message: string };
 
 /**
- * Read an SFTP relay url from `text` under core's rule, with core's message
+ * Read an SFTP relay url from `text` under the schema's rule, with its message
  * for a refusal. Leading and trailing whitespace is trimmed; blank text names
  * none.
  */
@@ -70,7 +70,7 @@ function storage(): Storage | undefined {
 
 /**
  * Read the stored SFTP relay, its url judged as stored (no trimming) by
- * core's rule.
+ * the schema's rule.
  */
 export function readSftpRelaySetting(): SftpRelayRead {
   let raw: string | null | undefined;
@@ -95,7 +95,7 @@ export function readSftpRelaySetting(): SftpRelayRead {
  * undefined. `url` is judged exactly as given, so text pasted with
  * surrounding whitespace is trimmed by {@link parseSftpRelayUrl} first.
  *
- * @throws the {@link SftpRelayUrlError} core's rule gives for a refused `url`,
+ * @throws the {@link SftpRelayUrlError} @alcove/connection-settings's rule gives for a refused `url`,
  * naming its `problem`, with nothing stored; or an error if storage is
  * unavailable or refuses the write.
  */

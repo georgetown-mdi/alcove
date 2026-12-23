@@ -234,7 +234,7 @@ export function columnTypesLeftToDeclare(
  * refusal lands for them. `messaging` supplies the accept, exchange, and invite
  * paths' source-specific wording so they cannot drift apart; the shortfall
  * itself is phrased by {@link summarizeLinkageShortfall}, and a CSV whose whole
- * header read as one column takes core's delimiter clause as well -- the shape
+ * header read as one column takes @alcove/csv's delimiter clause as well -- the shape
  * a file separated by something other than the delimiter the read took reaches
  * this check as.
  *

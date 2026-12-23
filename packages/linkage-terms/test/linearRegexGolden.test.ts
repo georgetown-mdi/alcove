@@ -10,9 +10,9 @@ import {
 import { goldenCases, goldenProfile } from "./linearRegexGoldenCases.ts";
 
 // Golden values for the regex engine both parties run: for each case in
-// linearRegexGoldenCases.ts, whether core accepts the pattern, its weighted
+// linearRegexGoldenCases.ts, whether the dialect accepts the pattern, its weighted
 // size, whether it matches the empty string, and each operation's result and
-// search charge, as core's linearRegex.ts derives them on the installed re2js.
+// search charge, as linearRegex.ts derives them on the installed re2js.
 // re2js has no exact pin, so a release that changes any of these fails here
 // and is reviewed before it lands. To accept a reviewed change, regenerate:
 //
@@ -28,7 +28,7 @@ const golden = readFileSync(
   .split("\n")
   .map((line) => JSON.parse(line) as Record<string, unknown>);
 
-const core = {
+const engine = {
   compileLinearRegex,
   patternConformsToDialect,
   patternWeightedSize,
@@ -48,6 +48,6 @@ describe("linear regex golden values on the installed re2js", () => {
         [index, JSON.stringify(goldenCase.pattern), goldenCase] as const,
     ),
   )("case %i: pattern %s", (index, _pattern, goldenCase) => {
-    expect(goldenProfile(core, goldenCase)).toEqual(golden[index]);
+    expect(goldenProfile(engine, goldenCase)).toEqual(golden[index]);
   });
 });

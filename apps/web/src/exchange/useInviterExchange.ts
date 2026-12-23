@@ -1603,7 +1603,7 @@ export interface ServerJobRunChoices {
    * reads and writes commas. */
   csvDelimiter?: string;
   /** The file-handling choices of the step before the run (the inviter's review
-   * step, the acceptor's confirm-columns step), already resolved through core's
+   * step, the acceptor's confirm-columns step), already resolved through the
    * retain-mode implication. Absent when the operator changed nothing, so the
    * composed config has no `options` block at all. */
   options?: JobExchangeOptions;
@@ -1786,7 +1786,7 @@ export function useInviterExchange({
   /** The field delimiter this party chose for its own file: read by it on the
    * browser path and written into its own result file so that file reads back the
    * way its input did, and composed into the config a server-job run hands the
-   * CLI. Undefined reads and writes commas, core's default for a party that named
+   * CLI. Undefined reads and writes commas, the default for a party that named
    * none. */
   csvDelimiter?: string;
   /** Where the console reads this party's input from on a server-job run

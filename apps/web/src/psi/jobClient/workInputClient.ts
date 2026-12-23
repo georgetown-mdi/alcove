@@ -32,7 +32,7 @@ export interface WorkInputReference {
 
 /** A mounted file and the field delimiter the operator chose to read it by: what a
  * console-side pass over that file needs to read it the way the run will. An absent
- * delimiter reads commas, core's default for a party that named none. */
+ * delimiter reads commas, the default for a party that named none. */
 export interface WorkInputRead {
   reference: WorkInputReference;
   csvDelimiter?: string;

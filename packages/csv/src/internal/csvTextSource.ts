@@ -2,7 +2,7 @@ import type { LocalFile } from "papaparse";
 
 /**
  * The Node `Readable` members a CSV source is read through, duck-typed so
- * `@alcove/core` needs no `node:stream` import (which would pull it into the
+ * `@alcove/csv` needs no `node:stream` import (which would pull it into the
  * web bundle).
  */
 type NodeByteSource = {

@@ -67,7 +67,7 @@ import type { RTCDataChannel } from "werift";
  * partner-silence bound ends a wait for a partner whose frames stop
  * (`MessageConnection.armPartnerSilenceBound`).
  *
- * By design a transport-local constant rather than core's file-sync
+ * By design a transport-local constant rather than the file-sync
  * `DEFAULT_PEER_TIMEOUT_MS`: the two govern unrelated transports and only
  * coincide in value, so tuning one must not silently move the other.
  */

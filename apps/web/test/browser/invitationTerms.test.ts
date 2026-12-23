@@ -3017,7 +3017,7 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
   test("a deduplicating invitation states its grouping disclosure under either strategy", async () => {
     // The screen withholds what a deduplicating run discloses where the strategy
     // cannot match one, since stating it would describe a run acceptance refuses
-    // (assertDeduplicateImplemented). It reads that verdict from core rather than
+    // (assertDeduplicateImplemented). It reads that verdict from @alcove/linkage-terms rather than
     // from the strategy's name, and both strategies this build ships match one --
     // so an invitation naming the other still states the disclosure. That the
     // withholding follows a `false` verdict is driven over the whole verdict

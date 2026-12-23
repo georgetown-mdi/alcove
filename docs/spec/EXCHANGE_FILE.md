@@ -165,7 +165,7 @@ A `stun` entry or a `turn` entry's `url`, in the connection block or in `connect
 
 Every reader refuses a value holding a part that is still not a valid url, and a list naming a url past its bound, wherever the value comes from, except the web app's read of a record it has already stored, which keeps the value and holds the record's runs. No reader leaves a part out and uses the others.
 
-- **What a refusal names.** The setting, the part's position, the reason and the fix, never the part's text. Core marks each such refusal (`isRelayUrlRefusalIssue`), so a reader that otherwise names only the settings it refuses also shows this one.
+- **What a refusal names.** The setting, the part's position, the reason and the fix, never the part's text. `@alcove/connection-settings` marks each such refusal (`isRelayUrlRefusalIssue`), so a reader that otherwise names only the settings it refuses also shows this one.
 - **Typed input.** A partner's invitation, `alcove invite --stun` or `--turn`, and the web app's Connection settings refuse the value as it is entered or decoded.
 - **A saved file.** The CLI refuses to load it: to run, for `alcove config set`, an offline `alcove invite`, `alcove accept` comparing an existing configuration, `alcove terms update` or `alcove terms apply`, and for `alcove check`. The console refuses to open it, and the web app refuses to import it.
 - **What the browser stored.** A record holding such a value loads with the value kept as stored, and runs neither on its schedule nor from its page while the value stands ([Record shape](MANAGED_EXCHANGE_RECORD.md#record-shape)). A stored invitation holding one is removed, and the inviter's screen says why. A backup file holding one is refused.

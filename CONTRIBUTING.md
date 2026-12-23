@@ -21,11 +21,15 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 | Path             | Description                                                                                |
 | ---------------- | ------------------------------------------------------------------------------------------ |
 | `packages/core/` | Shared library: PSI primitive, exchange orchestration, file-sync transport, config schemas |
-| `packages/crypto-primitives/` | Hashing, HMAC, key derivation and byte helpers over WebCrypto (`@alcove/crypto-primitives`), importing nothing. Like the four below, taken out of core and shipped as TypeScript source with no build step of its own |
+| `packages/crypto-primitives/` | Hashing, HMAC, key derivation and byte helpers over WebCrypto (`@alcove/crypto-primitives`), importing nothing. Like the eight below, taken out of core and shipped as TypeScript source with no build step of its own |
 | `packages/errors/` | Alcove's error classes and what a failure is annotated with (`@alcove/errors`), importing nothing |
 | `packages/large-collections/` | Maps past the engine's entry limit, and work that yields to the event loop (`@alcove/large-collections`), importing nothing |
 | `packages/untrusted-text/` | Showing, logging and parsing text another party or an operator wrote (`@alcove/untrusted-text`): display escaping and redaction, the logger, and the bounded JSON parse |
 | `packages/relay-protocol/` | What the WebSocket relay, its registrar and their clients all speak (`@alcove/relay-protocol`): the proofs, the rendezvous roles and the close codes |
+| `packages/document-schema/` | Reading, checking and re-encoding the documents Alcove writes (`@alcove/document-schema`): bounded Zod schemas, format versions, canonical JSON, and YAML that may hold a secret |
+| `packages/linkage-terms/` | The linkage terms two parties agree on (`@alcove/linkage-terms`): their schema and the columns, keys and standardization they name, the regular-expression dialect, and the rules that refuse terms |
+| `packages/csv/` | Reading and writing CSV files (`@alcove/csv`), and the delimiters a party may name |
+| `packages/connection-settings/` | Where and how two parties connect (`@alcove/connection-settings`): the connection schema, SFTP and relay addresses, per-run party names, and default waits |
 | `packages/peerjs-broker/` | The PeerJS-compatible WebRTC signaling broker, derived from peerjs-server, and its standalone entry point (`npm start -w packages/peerjs-broker`). TypeScript source with no `build` script, packed as one file for the relay host by `scripts/pack-relay-host.mjs`, reading only the library modules `BROKER_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists; the web app's dev loop and tests run it beside the dev server |
 | `packages/websocket-service/` | The server code the signaling broker, the WebSocket relay, the SFTP relay and the console server share (`@alcove/websocket-service`): the standalone runner, the bounds before an upgrade, request refusal, forwarding with backpressure, the control-frame limit and fault reports. It starts no program. Ships TypeScript source with no build step of its own, reading only the library modules `BROKER_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists |
 | `packages/websocket-relay/` | The WebSocket relay that pairs two parties of one exchange by a per-exchange proof and forwards their frames unread, for networks that stop TURN (`npm start -w packages/websocket-relay`). TypeScript source with no `build` script, packed as one file for the relay host by `scripts/pack-relay-host.mjs`, reading only the library modules `RELAY_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists |
@@ -100,19 +104,11 @@ PSI_REQUIRE_NATIVE=1 npm run test   # the JavaScript tests, on both backends
 ## Testing
 
 ```sh
-npm run test   # unit tests of core, crypto-primitives, errors, large-collections, untrusted-text, relay-protocol, cli-contract, console-job-api, printed-run-commands, page-serving, sample-data, the websocket service, the broker, the two relays, cli, web and console (not test:scripts); npm run check:changed runs the part nearest a diff
+npm run test   # unit tests of every library package, cli-contract, the websocket service, the broker, the two relays, cli, web and console (not test:scripts); npm run check:changed runs the part nearest a diff
 npm test -w packages/core
 npm run test:corpus -w packages/core   # core's slow exhaustive sweeps, which npm test leaves to CI
-npm test -w packages/crypto-primitives
-npm test -w packages/errors
-npm test -w packages/large-collections
-npm test -w packages/untrusted-text
-npm test -w packages/relay-protocol
+npm run test:libraries                 # every library package but core; one alone: npm test -w packages/errors
 npm test -w packages/cli-contract
-npm test -w packages/console-job-api
-npm test -w packages/printed-run-commands
-npm test -w packages/page-serving
-npm test -w packages/sample-data
 npm test -w packages/peerjs-broker
 npm test -w packages/websocket-service
 npm test -w packages/websocket-relay
@@ -341,7 +337,7 @@ Modifying an existing control in these areas is in scope exactly as adding one i
 Alcove is licensed under [Apache 2.0](LICENSE.md); add third-party dependencies conservatively. For every new dependency:
 
 1. Confirm the license permits Apache 2.0 distribution. Copyleft licenses (GPL, AGPL) are not compatible. The [Dependency Review workflow](.github/workflows/dependency_review.yaml) enforces this automatically for the strong-copyleft GPL/AGPL family via its `deny-licenses` blocklist, failing any PR that introduces a dependency under one. That gate catches part of the rule, not all of it: it fails only on a _declared_ denied SPDX id, so a passing check is not proof a dependency is clean -- one that ships no license metadata (or `NOASSERTION`) is reported but does not fail it. This review stays the authority for weak copyleft (LGPL, MPL), whose acceptability is linkage-dependent, and for any dependency whose license the action cannot resolve or that declares none (exempt a mis-flagged dependency with the workflow's `allow-dependencies-licenses` and clear it here). Both this rule and that gate scope to the npm tree. Each image's OS layer ships its base distribution's packages, some declaring GPL-3.0 or LGPL-3.0 terms, and is attributed instead in the lists beside [`NOTICE`](NOTICE); see [docs/spec/CONTAINER_IMAGES.md](docs/spec/CONTAINER_IMAGES.md#the-os-layer-attribution-lists).
-2. Run `npm audit --omit=dev -w packages/console-job-api -w packages/core -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/page-serving -w packages/printed-run-commands -w packages/relay-protocol -w packages/sample-data -w packages/untrusted-text -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay` -- the scope the published images run -- and resolve any known vulnerabilities before merging. [Static Checks](.github/workflows/static_checks.yaml) runs that exact command as a merge gate on every pull request and fails on any finding, so this is a faster local answer rather than the only one; resolve a red gate by a reviewed bump, never by `npm audit fix`. A finding outside that scope is a development-tree finding, reported by the scheduled [Dependency Audit](.github/workflows/dependency_audit.yaml) and triaged separately rather than at merge time; see [docs/spec/DEPENDENCY_PINS.md](docs/spec/DEPENDENCY_PINS.md).
+2. Run `npm run audit:production` -- `npm audit --omit=dev` over the scope the published images run -- and resolve any known vulnerabilities before merging. [Static Checks](.github/workflows/static_checks.yaml) runs the same script as a merge gate on every pull request and fails on any finding, so this is a faster local answer rather than the only one; resolve a red gate by a reviewed bump, never by `npm audit fix`. A finding outside that scope is a development-tree finding, reported by the scheduled [Dependency Audit](.github/workflows/dependency_audit.yaml) and triaged separately rather than at merge time; see [docs/spec/DEPENDENCY_PINS.md](docs/spec/DEPENDENCY_PINS.md).
 3. Prefer packages that are actively maintained and publish a security policy.
 4. If the package ships its own `NOTICE` file and is redistributed to end users, fold its attribution into the top-level [`NOTICE`](NOTICE).
 

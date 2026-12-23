@@ -436,7 +436,7 @@ export interface Authentication {
    * again after it (catching a lapse during the round-trip), once the current
    * time passes this value. Written by two sources -- an invitation's bounded
    * lifetime (default 1 hour) or a {@link tokenMaxAgeDays} stamp on a rotated
-   * token -- which core does not distinguish: both mean the same expiry and
+   * token -- which the parse does not distinguish: both mean the same expiry and
    * recover the same way (re-invite).
    */
   expires?: string;
@@ -1253,7 +1253,7 @@ export const DEFAULT_MAX_RECONNECT_ATTEMPTS = 3;
  * `--accept-timeout`) rejects an over-ceiling value with a flag-named usage
  * error before any side effect. A usability cap, not a security control: the
  * accept window is independently bounded by the invitation token's own
- * lifetime. Defined in core, like {@link MAX_RECONNECT_ATTEMPTS}, because both
+ * lifetime. Defined here, like {@link MAX_RECONNECT_ATTEMPTS}, because both
  * the CLI's duration-flag parser and the console's authoring surface must agree
  * on it.
  */
@@ -1266,7 +1266,7 @@ export const MAX_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
  * ~7-day wall clock against a fast-refusing endpoint (ECONNREFUSED on sftp,
  * EACCES on filedrop). Bounds only that fast-fail case: a
  * slow-but-answering endpoint is already held per-attempt by
- * `serverConnectTimeoutMs`. Defined in core because both the schema's `.max()`
+ * `serverConnectTimeoutMs`. Defined here because both the schema's `.max()`
  * and the CLI's `nonNegativeIntFlag` parse guard must agree on it. An
  * over-ceiling value is rejected as a `UsageError` (exit 64) from either
  * `alcove.yaml` or `--max-reconnect-attempts`.
@@ -1474,7 +1474,7 @@ export interface FileSyncOptions extends SharedOptions {
  *
  * Advisory, never a bound: {@link FileSyncOptionsSchema} floors the field at 1,
  * not here, since a demo against a controlled server may legitimately poll at
- * ~100ms. Defined in core because both the CLI's `--polling-frequency` warning
+ * ~100ms. Defined here because both the CLI's `--polling-frequency` warning
  * and the console's authoring-time advisory must name the same threshold.
  */
 export const LOW_POLLING_FREQUENCY_WARN_MS = 1000;
@@ -1502,7 +1502,7 @@ export const CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS = 60_000;
 export const MAX_PEER_ID_BYTES = 211;
 
 // The fields a `peer_id` may hold and the byte cap on its longest expansion.
-// Core admits every character in `peer_id`, and the fields expand to ASCII
+// The schema admits every character in `peer_id`, and the fields expand to ASCII
 // digits and hex, so no expansion holds a character the id does not admit.
 function checkPeerIdTemplate(
   opts: { peerId?: string },

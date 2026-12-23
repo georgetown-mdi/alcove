@@ -107,7 +107,7 @@ export const RECONCILE_UNSET = compatibilityMessage`(unset)`;
 
 /**
  * One value somebody else chose, treated for a reconcile conflict line and
- * delimited as one run through core's terms-value grammar by
+ * delimited as one run through @alcove/linkage-terms's terms-value grammar by
  * {@link quoteTermsValue}, which redacts the value itself before delimiting
  * it. This wrapper's own redaction ahead of that call is defense in depth:
  * {@link redactPrivateKeyMaterial} is idempotent, so a second pass over a
@@ -136,7 +136,7 @@ const DISPLAY_TRUNCATION_MARKER_COST = renderedDisplayCost(
 );
 
 /**
- * The delimiter core's terms-value grammar wraps a value in and doubles
+ * The delimiter @alcove/linkage-terms's terms-value grammar wraps a value in and doubles
  * inside one, read off that grammar rather than restated, so the fit below
  * cannot drift from it.
  */
