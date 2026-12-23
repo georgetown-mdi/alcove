@@ -19,16 +19,15 @@ export default {
   testRunner: "vitest",
   vitest: {
     configFile: "apps/cli/vitest.stryker.config.mts",
-    // As in the core configuration: related-test resolution fails inside the
-    // sandbox copy, so the whole tier runs, narrowed per mutant by perTest.
+    // The whole tier runs, narrowed per mutant by perTest.
     related: false,
   },
   mutate: Object.keys(scoreFloors),
   coverageAnalysis: "perTest",
   timeoutMS: 120000,
   timeoutFactor: 3,
-  // As in the core configuration: three times Stryker's five-minute default,
-  // which the core suite's dry run outgrew.
+  // Three times Stryker's five-minute default: the tier's dry run took 5.5
+  // minutes on 2026-12-18.
   dryRunTimeoutMinutes: 15,
   reporters: ["clear-text", "progress", "html", "json"],
 };

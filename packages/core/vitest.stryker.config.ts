@@ -13,9 +13,9 @@ import { unitTestTimeoutMs } from "./vitest.config.ts";
 //      Stryker's vitest runner does not handle; the tiers are flattened here
 //      into one include/exclude pair.
 //
-// The stress tier is excluded for the same reason `npm test` excludes it: those
-// tests run for tens of seconds each, and a mutation run re-executes the suite
-// once per mutant.
+// The stress tier and the corpus files are excluded for the same reason
+// `npm test` excludes them: they are slow, and a mutant reached outside any
+// test re-executes every included test until one fails.
 
 /**
  * Widens a test-name filter written with space-joined names to also match
@@ -60,7 +60,11 @@ export default defineConfig({
   plugins: [widenStrykerTestNamePattern],
   test: {
     include: ["packages/core/test/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
-    exclude: [...configDefaults.exclude, "packages/core/test/stress/**"],
+    exclude: [
+      ...configDefaults.exclude,
+      "packages/core/test/stress/**",
+      "packages/core/test/corpus/**",
+    ],
     // Flattening `projects` drops the unit project's timeout, which would
     // leave this run at vitest's 5 s default.
     testTimeout: unitTestTimeoutMs,
