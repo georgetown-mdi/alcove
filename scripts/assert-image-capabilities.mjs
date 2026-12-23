@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Does an Alcove image answer what the shipped file-drop support scripts ask of
-// it? Run by image_smoke.yaml against the image that job just built, and on its
-// weekly schedule against the published tag the setup script really pulls.
+// it? Run by image_smoke.yaml against the image that job just built, and by
+// published_images.yaml weekly against the published `latest` tag.
 //
 // The set under test is derived rather than listed: scripts/derive-image-
 // dependencies.mjs reads it out of the scripts themselves. This module holds

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Has any release tag's release workflow named a package? Run by
-// image_smoke.yaml's weekly scan of the published SFTP relay image, from a
+// published_images.yaml's weekly scan of the published SFTP relay image, from a
 // checkout whose release tags are already fetched, as
 //
 //   node scripts/release-publishes-image.mjs <package> <image>

@@ -23,14 +23,14 @@ check off it. Beside them:
   `post-create.sh` runs;
 - `generate-os-package-attribution.mjs`, the OS-layer attribution generator,
   from which `image_smoke.yaml` regenerates each image's list beside `NOTICE`;
-- `assert-image-capabilities.mjs`, which `image_smoke.yaml` runs to exercise
-  an image against what the shipped file-drop support scripts ask of it, and
-  `derive-image-dependencies.mjs`, the module that reads that set out of the
-  scripts;
+- `assert-image-capabilities.mjs`, which `image_smoke.yaml` and
+  `published_images.yaml` run to exercise an image against what the shipped
+  file-drop support scripts ask of it, and `derive-image-dependencies.mjs`, the
+  module that reads that set out of the scripts;
 - `list-node-modules-packages.mjs`, the package lister `image_smoke.yaml` runs
   over the built image's tree and the lockfile's, to diff the two;
 - `wait-container-pair.mjs`, the container-pair wait that `image_smoke.yaml`'s
-  bind-mount smoke step runs the exchange under;
+  exchange steps run under;
 - `read-ssh-client-offer.mjs`, the one-connection SSH listener whose read of
   the client's key-exchange offer `image_smoke.yaml`'s FIPS leg asserts on;
 - `kubernetes-example-check.mjs`, which `image_smoke.yaml` runs to apply the
@@ -69,9 +69,9 @@ check off it. Beside them:
   back every published release in the supported majors through it, and
   `release-read-back-live.mjs`, its test against a past release, which that
   workflow runs on a pull request touching either;
-- `release-publishes-image.mjs`, the decision `image_smoke.yaml`'s weekly scan
-  of the published SFTP relay image makes, from the release tags' workflows,
-  on whether a release has published it yet;
+- `release-publishes-image.mjs`, the decision `published_images.yaml`'s weekly
+  scan of the published SFTP relay image makes, from the release tags'
+  workflows, on whether a release has published it yet;
 - `release-sbom.mjs`, the release SBOM's writer, which `release.yaml` and a
   release done by hand run;
 - `hosted-site-manifest.mjs`, the hosted web application's manifest writer,

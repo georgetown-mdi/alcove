@@ -30,13 +30,14 @@ on:
     # 04:37 UTC nightly, off the hour per GitHub's guidance to avoid top-of-hour
     # congestion on the shared scheduler, and clear of the other nightly and
     # weekly scans: nightly_core_stress.yaml's 04:17, and the weekly Monday scans
-    # in codeql.yaml, image_smoke.yaml and dependency_audit.yaml starting at
-    # 05:30. Two GitHub behaviors to know: a `schedule` trigger only fires from
-    # the workflow as it exists on the default branch, so no nightly runs until
-    # this file lands there (use the manual dispatch below to exercise it before
-    # then); and GitHub disables a scheduled workflow after ~60 days without repo
-    # activity, emailing the last committer -- re-enable it from the Actions tab
-    # if a long-quiet repo needs this guard back.
+    # in codeql.yaml, published_images.yaml, image_smoke.yaml and
+    # dependency_audit.yaml starting at 05:30. Two GitHub behaviors to know: a
+    # `schedule` trigger only fires from the workflow as it exists on the default
+    # branch, so no nightly runs until this file lands there (use the manual
+    # dispatch below to exercise it before then); and GitHub disables a scheduled
+    # workflow after ~60 days without repo activity, emailing the last committer
+    # -- re-enable it from the Actions tab if a long-quiet repo needs this guard
+    # back.
     - cron: "37 4 * * *"
   # On-demand run, e.g. to confirm a platform fix without waiting for the
   # schedule, or to exercise this workflow before it has reached the default

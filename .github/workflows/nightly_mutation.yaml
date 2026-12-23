@@ -26,13 +26,13 @@ on:
     # 03:43 UTC nightly: off the hour per GitHub's guidance on top-of-hour
     # scheduler congestion, clear of the 04:17 nightly in
     # nightly_core_stress.yaml, and clear of the Monday 05:30-05:47 weekly
-    # window (codeql.yaml, image_smoke.yaml, dependency_audit.yaml). Two GitHub
-    # behaviors to know: a `schedule` trigger only fires from the workflow as it
-    # exists on the default branch, so no nightly runs until this file lands
-    # there (use the manual dispatch below to exercise it before then); and
-    # GitHub disables a scheduled workflow after ~60 days without repo activity,
-    # emailing the last committer -- re-enable it from the Actions tab if a
-    # long-quiet repo needs this guard back.
+    # window (codeql.yaml, published_images.yaml, image_smoke.yaml,
+    # dependency_audit.yaml). Two GitHub behaviors to know: a `schedule` trigger
+    # only fires from the workflow as it exists on the default branch, so no
+    # nightly runs until this file lands there (use the manual dispatch below to
+    # exercise it before then); and GitHub disables a scheduled workflow after
+    # ~60 days without repo activity, emailing the last committer -- re-enable it
+    # from the Actions tab if a long-quiet repo needs this guard back.
     - cron: "43 3 * * *"
   # On-demand run, e.g. to confirm a floor after landing tests that raise it.
   workflow_dispatch:

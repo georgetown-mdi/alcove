@@ -832,8 +832,9 @@ The Windows and POSIX file-drop scripts in `support/windows-network-filedrop/`
 delegate every check they make to a capability of the image: they hand a
 container an Alcove argument vector, or they pipe one of their helper scripts
 into a shell in it and depend on the tools that shell resolves. That is a
-contract between two things nothing else in the repository connects, so
-`image_smoke.yaml` exercises it on both sides of publication.
+contract between two things nothing else in the repository connects, so CI
+exercises it on both sides of publication: `image_smoke.yaml` against the image
+it builds, and `published_images.yaml` against the published one.
 
 **The set is derived, not listed.** `scripts/derive-image-dependencies.mjs`
 reads it out of the scripts. An argument vector is a run of literal tokens

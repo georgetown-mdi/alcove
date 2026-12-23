@@ -3,8 +3,11 @@
 // every `uses:` reference under .github/workflows and .github/actions and fails
 // on any of three rules:
 //
-//   A. An action named in both trees has a differing ref anywhere it appears.
-//   B. A pin under .github/actions names an action no workflow uses.
+//   A. An action a composite action names has a differing ref anywhere it
+//      appears, in either tree.
+//   B. A pin under .github/actions names an action no workflow uses, in a
+//      directory the github-actions block of .github/dependabot.yml does not
+//      list.
 //   C. A remote `uses:` reference names no ref.
 //
 // Refs are compared as text. Exit 0 clean, 1 on a finding. The mirror
@@ -14,6 +17,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { dependabotActionDirectories } from "./lib/dependabot.mjs";
 import { ACTION_DIR, WORKFLOW_DIR, treeReferences } from "./lib/workflows.mjs";
 
 const isPinned = ({ ref }) => ref !== null;
@@ -44,10 +48,16 @@ function describeRefs(pins) {
 
 /**
  * Every way the two trees' references can be out of step, as message strings.
- * Empty means every reference names a ref and each composite pin mirrors a
- * workflow pin exactly.
+ * Empty means every reference names a ref, and each composite pin either
+ * mirrors a workflow pin exactly or sits in one of `dependabotDirectories`.
  */
-export function pinViolations(workflowReferences, actionReferences) {
+export function pinViolations(
+  workflowReferences,
+  actionReferences,
+  dependabotDirectories = [],
+) {
+  const isListed = ({ file }) =>
+    dependabotDirectories.includes(`/${dirname(file)}`);
   const violations = [...workflowReferences, ...actionReferences]
     .filter((reference) => !isPinned(reference))
     .map(
@@ -57,17 +67,18 @@ export function pinViolations(workflowReferences, actionReferences) {
   const workflowsByName = byName(workflowReferences.filter(isPinned));
 
   for (const [name, composite] of byName(actionReferences.filter(isPinned))) {
-    const workflow = workflowsByName.get(name);
-    if (!workflow) {
+    const workflow = workflowsByName.get(name) ?? [];
+    const unlisted = composite.filter((pin) => !isListed(pin));
+    if (workflow.length === 0 && unlisted.length > 0) {
       violations.push(
-        `${name} is pinned only under ${ACTION_DIR}: ${describeRefs(composite)} -- no workflow under ${WORKFLOW_DIR} uses it, and the github-actions Dependabot block is configured against ${WORKFLOW_DIR}, so this pin has no occurrence there for a release or advisory to be reported against. Mirror it into a workflow that legitimately uses the action, or extend Dependabot coverage to ${ACTION_DIR}.`,
+        `${name} is pinned only under ${ACTION_DIR}: ${describeRefs(unlisted)} -- no workflow under ${WORKFLOW_DIR} uses it, and the github-actions block in .github/dependabot.yml does not list its directory, so no Dependabot update moves this pin. Add the action's directory to that block's \`directories\`, or mirror the pin into a workflow that legitimately uses the action.`,
       );
       continue;
     }
     const both = [...workflow, ...composite];
     if (new Set(both.map((pin) => pin.ref)).size === 1) continue;
     violations.push(
-      `${name} is pinned at differing refs across ${WORKFLOW_DIR} and ${ACTION_DIR}: ${describeRefs(both)} -- a composite pin is tracked only through the workflow pin it mirrors, so bump every occurrence to one ref.`,
+      `${name} is pinned at differing refs across ${WORKFLOW_DIR} and ${ACTION_DIR}: ${describeRefs(both)} -- one action has one ref, so bump every occurrence to one ref.`,
     );
   }
 
@@ -85,7 +96,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     process.exit(1);
   }
-  const violations = pinViolations(workflowReferences, actionReferences);
+  const violations = pinViolations(
+    workflowReferences,
+    actionReferences,
+    dependabotActionDirectories(root),
+  );
   if (violations.length > 0) {
     for (const violation of violations) console.error(violation);
     process.exit(1);

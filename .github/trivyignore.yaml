@@ -1,7 +1,8 @@
-# Accepted exceptions to the container image vulnerability scan that
-# .github/workflows/image_smoke.yaml runs on a pull request, on its weekly
-# schedule and against the published tag, and .github/workflows/release.yaml
-# runs ahead of a publish.
+# Accepted exceptions to the container image vulnerability scan,
+# .github/actions/scan-image/action.yml, that .github/workflows/image_smoke.yaml
+# runs on a pull request and on its weekly schedule,
+# .github/workflows/published_images.yaml runs weekly against the published
+# tags, and .github/workflows/release.yaml runs ahead of a publish.
 #
 # That scan fails on a vulnerability in one of the image's OS or language
 # packages that is HIGH or CRITICAL and has a fix available; image_smoke.yaml's
@@ -15,10 +16,10 @@
 # Every entry carries an `expired_at`. Trivy stops applying an entry on that
 # date and the finding returns, which is the only thing that would ever prompt
 # the entry's removal: while it is in force the gate is green whether or not
-# the condition it was written for still holds, so the weekly scheduled scan in
-# image_smoke.yaml cannot report a stale acceptance on its own. Expiry turns
-# that silence into a dated re-read -- either the acceptance is renewed with a
-# new date, or the entry comes out.
+# the condition it was written for still holds, so no weekly scheduled scan can
+# report a stale acceptance on its own. Expiry turns that silence into a dated
+# re-read -- either the acceptance is renewed with a new date, or the entry
+# comes out.
 #
 # The extension is required: Trivy picks its parser from it, so this content
 # under an extensionless name parses as a plain list of ids, matches nothing

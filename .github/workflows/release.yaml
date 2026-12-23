@@ -410,7 +410,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     steps:
-      # The exception list the scan reads.
+      # The scan action and the exception list it reads.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Take the digest the build job reported
@@ -427,8 +427,8 @@ jobs:
           fi
           echo "reference=${REPOSITORY}@${DIGEST}" >>"$GITHUB_OUTPUT"
 
-      # Same scanner, threshold and exception list as the pull-request gate in
-      # image_smoke.yaml, which carries why each input is set the way it is.
+      # The scan the pull-request gate in image_smoke.yaml runs: the action sets
+      # the threshold for both and gives the reason for each input.
       # This is the ship-gate half: a base image pinned months before the tag, or
       # a lockfile resolved as long ago, can have acquired a vulnerability since
       # the pull request that set it.
@@ -438,23 +438,16 @@ jobs:
       # the platform it looks for.
       #
       # Each scan fetches its scanner and database in the run (`cache:
-      # "false"`). The commit pin below fixes the action's code, not what the
-      # action downloads.
+      # "false"`). The commit pin inside the action fixes the scanner action's
+      # code, not what it downloads.
       - name: Scan the image for vulnerable packages
         id: vulnerability_scan
         if: ${{ !cancelled() && steps.image.outcome == 'success' }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: ./.github/actions/scan-image
         env:
           TRIVY_PLATFORM: linux/${{ matrix.arch }}
         with:
-          scan-type: image
           image-ref: ${{ steps.image.outputs.reference }}
-          scanners: vuln
-          vuln-type: os,library
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          trivyignores: .github/trivyignore.yaml
-          exit-code: "1"
           format: table
           output: trivy-release-image.txt
           cache: "false"

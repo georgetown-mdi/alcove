@@ -197,17 +197,19 @@ Every release image is scanned for vulnerable packages before it is published. T
 
 **What the gate is.** Trivy, over the image's OS packages and the language packages inside it, failing the release on a vulnerability that is HIGH or CRITICAL _and_ has a fix available. An unfixable finding does not block a release. Those language packages are the production npm tree the build installs and nothing else: both runtime images take the base image's npm CLI and corepack shim out, and the default image's bundled Yarn classic install with them, so a shipped Alcove image holds no package manager (see [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#the-shipped-images-hold-no-package-manager)). Dependabot, the [dependency review workflow](../.github/workflows/dependency_review.yaml), and [step 4](#4-review-and-audit-dependencies) below read the dependencies this repository declares; this gate reads the image as built. The Node binary itself is not a component Trivy catalogs, so a CVE in the Node runtime is outside this gate and moves only when the pinned base image's Node version does.
 
-**Where the threshold lives.** On the scan step itself, as literal inputs: `.github/workflows/release.yaml` for this gate and `.github/workflows/image_smoke.yaml` for the pre-merge one. Accepted exceptions are in `.github/trivyignore.yaml`, each vulnerability id with the reason it was accepted and an `expired_at` date. Trivy stops applying an entry on that date and the finding returns to the gate.
+**Where the threshold lives.** In one composite action, `.github/actions/scan-image/action.yml`, as literal inputs. This gate, the pre-merge one in `.github/workflows/image_smoke.yaml`, and the scans of the published tags in `.github/workflows/published_images.yaml` all call it. Accepted exceptions are in `.github/trivyignore.yaml`, each vulnerability id with the reason it was accepted and an `expired_at` date. Trivy stops applying an entry on that date and the finding returns to the gate.
 
 **What a finding means.** The report names the package and where it sits. A system package calls for a bump of the base pin, which is a digest (see [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md)) and so is not something a dependency update resolves: edit the digest in `Dockerfile` or `Dockerfile.fips` -- on the variant, its Amazon Linux release snapshot moves with the digest -- let the pre-merge scan confirm the new base on that pull request, then tag. A package under `/app` is in this repository's own production tree, and the lockfile is what moves it.
 
 **When it runs.** On every pull request that can change either image, on a weekly schedule against a refreshed vulnerability database, and again in the release workflow, after the images are pushed by digest and before any is signed or tagged. The pull-request run reads both images, each leg failing the run on a finding of its own ([DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#bumping-the-fips-base-image) records what would take the variant's leg off that path). Pull-request and branch-build findings appear as code-scanning alerts in the repository Security tab, one category per image; the published-tag scans and the release gate report on the run's summary page.
 
-**The weekly scan.** The schedule reads five subjects:
+**The weekly scan.** Two workflows run on Mondays and read five subjects between them:
 
-- both Alcove images and the SFTP relay image built from the default branch;
-- the published `ghcr.io/georgetown-mdi/alcove:latest` tag;
-- the published `ghcr.io/georgetown-mdi/alcove-sftp-relay:latest` tag.
+- `image_smoke.yaml`: both Alcove images and the SFTP relay image built from the default branch;
+- `published_images.yaml`: the published `ghcr.io/georgetown-mdi/alcove:latest` tag;
+- `published_images.yaml`: the published `ghcr.io/georgetown-mdi/alcove-sftp-relay:latest` tag.
+
+To scan the published tags at any other time, for example after cutting a release, start `published_images.yaml` by hand.
 
 The relay's published tag is read once a release tag's release workflow names the relay's package. Before that, no release has published it, and the run says so on its summary page and skips that scan. From then on, a run that cannot pull the tag fails. A weekly finding the default branch has already fixed but no release has shipped is remedied by cutting a release.
 

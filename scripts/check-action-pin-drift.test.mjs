@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { pinViolations } from "./check-action-pin-drift.mjs";
+import { dependabotActionDirectories } from "./lib/dependabot.mjs";
 import { fileReferences, treeReferences } from "./lib/workflows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -70,25 +71,68 @@ describe("rule A: composite and workflow refs must agree", () => {
   });
 });
 
-describe("rule B: a composite pin needs a workflow counterpart", () => {
-  it("fails on an action no workflow uses", () => {
-    const violations = pinViolations(
-      fileReferences(".github/workflows/pr.yaml", workflow("v7")),
-      fileReferences(
-        ".github/actions/setup/action.yml",
-        `runs:
+describe("rule B: a composite pin needs a workflow counterpart or a Dependabot directory", () => {
+  const compositeOnly = (directory, ref) =>
+    fileReferences(
+      `.github/actions/${directory}/action.yml`,
+      `runs:
   using: "composite"
   steps:
-    - uses: octo/cache-warmer@v2
+    - uses: octo/cache-warmer@${ref}
 `,
-      ),
+    );
+  const workflows = fileReferences(".github/workflows/pr.yaml", workflow("v7"));
+
+  it.each([
+    ["no directory", []],
+    ["the workflows alone", ["/"]],
+    ["another action's directory", ["/", "/.github/actions/setup"]],
+  ])(
+    "fails on an action no workflow uses when Dependabot lists %s",
+    (_label, directories) => {
+      const violations = pinViolations(
+        workflows,
+        compositeOnly("warm", "v2"),
+        directories,
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0]).toContain(
+        "octo/cache-warmer is pinned only under .github/actions",
+      );
+      expect(violations[0]).toContain("@v2 (.github/actions/warm/action.yml)");
+      expect(violations[0]).toContain("Add the action's directory");
+    },
+  );
+
+  it("passes one whose own directory Dependabot lists", () => {
+    expect(
+      pinViolations(workflows, compositeOnly("warm", "v2"), [
+        "/",
+        "/.github/actions/warm",
+      ]),
+    ).toEqual([]);
+  });
+
+  it("names only the unlisted directory when two actions hold the pin", () => {
+    const violations = pinViolations(
+      workflows,
+      [...compositeOnly("warm", "v2"), ...compositeOnly("chill", "v2")],
+      ["/.github/actions/warm"],
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain("(.github/actions/chill/action.yml)");
+  });
+
+  it("still holds two listed directories to one ref", () => {
+    const violations = pinViolations(
+      workflows,
+      [...compositeOnly("warm", "v2"), ...compositeOnly("chill", "v3")],
+      ["/.github/actions/warm", "/.github/actions/chill"],
     );
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain(
-      "octo/cache-warmer is pinned only under .github/actions",
+      "octo/cache-warmer is pinned at differing refs",
     );
-    expect(violations[0]).toContain("@v2 (.github/actions/setup/action.yml)");
-    expect(violations[0]).toContain("Mirror it into a workflow");
   });
 });
 
@@ -187,7 +231,13 @@ describe("the real repository tree", () => {
     const { workflowReferences, actionReferences } = treeReferences(repoRoot);
     expect(workflowReferences.length).toBeGreaterThan(0);
     expect(actionReferences.length).toBeGreaterThan(0);
-    expect(pinViolations(workflowReferences, actionReferences)).toEqual([]);
+    expect(
+      pinViolations(
+        workflowReferences,
+        actionReferences,
+        dependabotActionDirectories(repoRoot),
+      ),
+    ).toEqual([]);
   });
 
   it("exits 0 from the CLI entry point", () => {

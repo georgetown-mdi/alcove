@@ -85,7 +85,7 @@ section each row links.
 | Broker TLS front image | `infra/broker/Dockerfile` | The `nginx:1.31-alpine` index digest | automatic | The `docker` block at `/infra/broker`. |
 | Relay 443 front image | `infra/relay/front/Dockerfile` | The `nginx:1.31-alpine` index digest | automatic | The `docker` block at `/infra/relay/front`. |
 | BuildKit daemon image | The four `docker/setup-buildx-action` steps in `release.yaml` and `image_smoke.yaml` | The `moby/buildkit:v0.34.2` index digest in `driver-opts`, and in `.github/builder-images/Dockerfile` | automatic | No Dependabot block reads an action input, so the `docker` block at `/.github/builder-images` moves the Dockerfile's pin, and `scripts/dockerhub-login.test.mjs` fails until the same pull request moves the four inputs by hand. |
-| Commit-pinned actions | Every remote action in `.github/workflows` and `.github/actions` | A commit, with its release tag in a trailing comment | automatic | The `github-actions` block at `/` and each composite action's directory, which has no ignore entry and groups every minor and patch action update into one weekly pull request, each major bump opening its own ([GitHub Action pins and the composite mirror](#github-action-pins-and-the-composite-mirror)). The composite occurrences follow the workflow pins ([The composite mirror](#the-composite-mirror)). No step passes `trivy-action` a `version` input, so the Trivy release it installs is the one the pinned commit selects. |
+| Commit-pinned actions | Every remote action in `.github/workflows` and `.github/actions` | A commit, with its release tag in a trailing comment | automatic | The `github-actions` block at `/` and each composite action's directory, which has no ignore entry and groups every minor and patch action update into one weekly pull request, each major bump opening its own ([GitHub Action pins and the composite mirror](#github-action-pins-and-the-composite-mirror)). The composite occurrences follow the workflow pins, and one no workflow holds is moved in its own listed directory ([The composite mirror](#the-composite-mirror)). No step passes `trivy-action` a `version` input, so the Trivy release it installs is the one the pinned commit selects. |
 | Cosign release | The `cosign-release` input of two steps in `pages_deploy.yaml` and three in `release.yaml` | `v3.1.4`, and the `ghcr.io/sigstore/cosign/cosign` tag in `.github/tool-versions/Dockerfile` | automatic | No Dependabot block reads an action input, so the `docker` block at `/.github/tool-versions` moves the Dockerfile's tag, and `scripts/tool-versions.test.mjs` fails until the same pull request moves the five inputs by hand. `broker_core_build.yaml` passes no `cosign-release`, so its Cosign is the release the pinned installer selects. |
 | buildx | `BUILDX_VERSION` and `BUILDX_SHA256` of the `Install buildx` steps in the `publish` and `dockerhub` jobs of `release.yaml` and the `repo-guards` job of `static_checks.yaml` | `v0.39.1` with the sha256 of its `linux-amd64` binary, and the `docker/buildx-bin` tag, without the `v`, in `.github/tool-versions/Dockerfile` | automatic | The same block and test as Cosign, moving the three versions by hand. The three sha256 values move by hand in the same pull request, taken from the new release's `checksums.txt`; the test holds them equal, and each step checks its download against its value before running it. Docker's reference does not say that `imagetools create --tag` takes `<repository>@<digest>`, the form the `publish` job pushes each index under, so `scripts/buildx-digest-push.test.mjs` runs that job's step with this release against a registry on loopback in `static_checks.yaml`, on the pull request that moves it. The four `docker/setup-buildx-action` steps pass no `version`, so their buildx is the runner image's. |
 | Python | The `actions/setup-python` step in `re2js_reference.yaml` | `python-version` `3.12.10`, and the `python` tag in `.github/tool-versions/Dockerfile` | automatic | The same block and test, for patch releases on the 3.12 line. The block's `ignore` entry holds out minor and major releases, which move by hand. The comparison runs only on a pull request moving re2js, so it does not exercise a bump here. |
@@ -234,22 +234,28 @@ The shared CI prologue composite (`.github/actions/setup/action.yml`) pins
 actions of its own. The Dependabot block above lists its directory, and a
 mirror check holds it beside the workflows:
 
-**Every action pin under `.github/actions` is identical to a pin under
-`.github/workflows`.** A release or advisory then shows on the workflow
-occurrence, and the bump answering it cannot land there and leave the composite
-stale -- which makes the composite occurrence transitively tracked.
+**Every action pin under `.github/actions` is identical to every pin of the same
+action under `.github/workflows`.** A release or advisory then shows on the
+workflow occurrence, and the bump answering it cannot land there and leave the
+composite stale -- which makes the composite occurrence transitively tracked.
+
+**An action only a composite pins sits in a directory the Dependabot block
+lists.** The image scan's scanner is one: every scan calls
+`.github/actions/scan-image/action.yml`, so no workflow names
+`aquasecurity/trivy-action`, and the block reads the pin where it is.
 
 `scripts/check-action-pin-drift.mjs` (`npm run check:action-pin-drift`, a CI
 static check in `static_checks.yaml`) holds it rather than prose. It parses
 every workflow and every `action.yml` with the `yaml` package and walks each
 document for `uses:` values (skipping `./` local and `docker://` references,
-which name no remote action). It fails on three conditions: an action named in
-both trees with differing refs anywhere it appears, a composite pin naming an
-action no workflow uses, and a remote reference naming no ref at all. The second
-is what keeps the mirror from being satisfied vacuously -- a composite-only
-action has no occurrence on the configured path at all, so it fails closed and
-the decision (mirror the pin into a workflow, or extend Dependabot coverage to
-`.github/actions`) is made explicitly rather than by omission. The third closes
+which name no remote action). It fails on three conditions: an action a
+composite names with differing refs anywhere it appears, a composite pin naming
+an action no workflow uses in a directory the Dependabot block does not list,
+and a remote reference naming no ref at all. The second is what keeps the mirror
+from being satisfied vacuously -- such a pin has no occurrence on any path the
+block lists, so it fails closed and the decision (list the composite's directory
+in the block, or mirror the pin into a workflow) is made explicitly rather than
+by omission. The third closes
 the same gap one layer down: an unpinned reference (`uses: actions/setup-node`,
 a trailing `@` with nothing after it, or a leading `@`) fixes no version.
 Nothing in the repository then determines which code the step runs and no
@@ -262,7 +268,7 @@ each trailing comment names, so a comment naming a tag the commit does not carry
 is outside the check, as is anything about which paths Dependabot in fact scans --
 it enforces this repo's mirror invariant and confirms no tool's coverage. It
 reads `uses:` references only, so an action reached another way is invisible to
-it, and its ref-agreement rule binds only actions appearing in both trees.
+it, and its ref-agreement rule binds only actions a composite names.
 
 ### The Pages deploy tool
 

@@ -1,0 +1,62 @@
+# The image vulnerability scan, and the one place its threshold is set. A call
+# site names its image, where the report goes, and whether the scanner may come
+# from a cache. Its `if:` and `continue-on-error:` stay its own.
+# scripts/trivy-threshold-parity.test.mjs holds the threshold here and compares
+# those two keys across the call sites.
+#
+# docs/RELEASES.md, Image vulnerability scan, states what runs it, when, and
+# what a finding calls for.
+#
+# An `env:` on the calling step reaches the scanner: release.yaml sets
+# TRIVY_PLATFORM there.
+name: "Scan image"
+description: "Fail on a fixable HIGH or CRITICAL vulnerability in a container image's OS or language packages"
+
+inputs:
+  image-ref:
+    description: "The image to scan: a local tag, or a registry reference."
+    required: true
+  format:
+    description: "The report's format."
+    default: "table"
+  output:
+    description: "The file the report is written to; empty writes it to the job log."
+    default: ""
+  limit-severities-for-sarif:
+    description: "Whether a SARIF report holds only the severities the gate fails on."
+    default: "false"
+  cache:
+    description: "Whether the scanner and its database may come from the Actions cache. A job that ships or signs passes false."
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    # The scope and the threshold, set here rather than left to a default:
+    #   - `vuln-type: os,library` is both halves of the image. Trivy reads the
+    #     system package database for the first and the package manifests on
+    #     the filesystem for the second, so a finding names which half it is in.
+    #   - `scanners: vuln` keeps a secret or misconfiguration finding from
+    #     failing a step whose threshold is written for vulnerabilities.
+    #   - `severity` and `ignore-unfixed` are the threshold: HIGH and above,
+    #     fixable only. A gate that fires on a vulnerability no bump can
+    #     resolve is unactionable and gets switched off, so an unfixable
+    #     finding is invisible here.
+    #   - accepted exceptions are in .github/trivyignore.yaml, each id with the
+    #     reason it was accepted and an expiry date, on which the finding
+    #     returns. That file's header gives the rules for an entry.
+    - name: Scan the image
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: image
+        image-ref: ${{ inputs.image-ref }}
+        scanners: vuln
+        vuln-type: os,library
+        severity: HIGH,CRITICAL
+        ignore-unfixed: true
+        trivyignores: .github/trivyignore.yaml
+        exit-code: "1"
+        format: ${{ inputs.format }}
+        output: ${{ inputs.output }}
+        limit-severities-for-sarif: ${{ inputs.limit-severities-for-sarif }}
+        cache: ${{ inputs.cache }}

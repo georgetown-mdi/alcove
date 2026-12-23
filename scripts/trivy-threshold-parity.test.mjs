@@ -3,81 +3,76 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  parseActionReference,
+  IMAGE_SCAN_ACTION,
+  IMAGE_SCAN_ACTION_FILE,
   parseWorkflow,
   readWorkflows,
+  treeReferences,
   usesNodes,
+  workflowDocument,
 } from "./lib/workflows.mjs";
 
 // The container image vulnerability scan runs from more than one place -- the
-// pull-request gate in image_smoke.yaml, the weekly scan of the published tag
-// beside it, and release.yaml's gate over each image it pushed, ahead of the
-// tags -- and each writes its threshold out as literal `with:` inputs. Nothing
-// makes them one setting, so the severity list, the vulnerability types read,
-// the fixable filter or the exception list can be raised on the pre-merge gate
-// and left where it was on the ship gate. The result passes review as a
-// single-line change and leaves two gates answering different questions under
-// one name, with no run that reports the difference. This holds them identical.
+// pull-request gate in image_smoke.yaml, the weekly scans of the published tags
+// in published_images.yaml, and release.yaml's gate over each image it pushed,
+// ahead of the tags -- and each calls one composite action, which holds the
+// threshold as literal `with:` inputs. This holds that the scanner is run
+// nowhere else, that the action states every threshold input at the value
+// below, and that a call site can hand it only what names the site.
 //
-// The comparison is the whole `with:` block minus the inputs below, so an input
-// nobody has thought of yet is compared too rather than needing to be named
-// here first. The action reference is compared with it: two invocations at
-// different versions of the scanner are not the same gate whatever their inputs
-// say, and release.yaml's comment claims they are the same scanner.
+// The values are written out here so that a changed one fails until this file
+// says the same, and a change to what every gate accepts is made on purpose.
 //
 // A gate is also what its failure reaches, and no `with:` input states that, so
-// the keys that decide it are read beside the inputs: the step's
+// the keys that decide it are compared across the call sites: the step's
 // `continue-on-error:` and `if:`, and the `continue-on-error:` of the job it
-// sits in. An invocation whose finding cannot fail the workflow is a report
-// under the gate's name and its threshold says nothing about what any run
-// refuses, so it is held apart from the invocations that gate unless
-// RECORDED_FAILURE_MODES names it with the reason.
+// sits in. A site whose finding cannot fail the workflow is a report under the
+// gate's name and its threshold says nothing about what any run refuses, so it
+// is held apart from the sites that gate unless RECORDED_FAILURE_MODES names it
+// with the reason.
 //
 // What it cannot see: whether the threshold is the right one, whether a run
 // used the file the tree holds, and any scan invoked by a `run:` line rather
 // than by the action. The failure keys are read as text and no expression is
 // evaluated, so `continue-on-error: ${{ ... }}` counts as report-only on every
 // leg rather than the ones the expression picks, and an `if:` is read as a
-// condition without reading what it selects -- an invocation narrowed from
-// every trigger to one keeps the failure mode it had. Only `.github/workflows`
-// is read, so a scan moved behind a reusable workflow or a composite action is
-// not compared at all. A tree with fewer than two invocations would satisfy
-// every property here vacuously, so the count is asserted too.
+// condition without reading what it selects -- a site narrowed from every
+// trigger to one keeps the failure mode it had. Only `.github/workflows` is
+// read for call sites, so a scan called from another composite action is not
+// compared at all. A tree with fewer than two sites would satisfy the
+// comparison vacuously, so the count is asserted too.
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const TRIVY_ACTION = "aquasecurity/trivy-action";
 
-// Inputs that name the site rather than the gate. `image-ref` is the image each
-// one reads; `format`, `output` and `limit-severities-for-sarif` are where the
-// findings go, which is SARIF for the legs that upload code-scanning alerts and
-// a table for the ones that report on a run summary. `cache` is where the
-// scanner and its database come from; release-dry-run.test.mjs holds the
-// release's value. Adding an input here exempts it from the comparison, so an
-// entry is a decision that the input says nothing about what the gate accepts
-// -- `exit-code` is not one of them, a scan that cannot fail being a different
-// gate from one that can.
-const PER_SITE_INPUTS = new Set([
+// What the gate accepts, as the action passes it to the scanner.
+const THRESHOLD = {
+  "scan-type": "image",
+  scanners: "vuln",
+  "vuln-type": "os,library",
+  severity: "HIGH,CRITICAL",
+  "ignore-unfixed": true,
+  trivyignores: ".github/trivyignore.yaml",
+  "exit-code": "1",
+};
+
+// Inputs that name the site rather than the gate, and so the only ones the
+// action takes. `image-ref` is the image each one reads; `format`, `output` and
+// `limit-severities-for-sarif` are where the findings go, which is SARIF for
+// the legs that upload code-scanning alerts and a table for the ones that
+// report on a run summary. `cache` is where the scanner and its database come
+// from; release-dry-run.test.mjs holds the release's value. An entry here is a
+// decision that the input says nothing about what the gate accepts.
+const PER_SITE_INPUTS = [
   "image-ref",
   "format",
   "output",
   "limit-severities-for-sarif",
   "cache",
-]);
-
-// Inputs no invocation may leave to the action's default: each is part of what
-// the gate accepts, and a default is not visible in the diff that drops one.
-const REQUIRED_INPUTS = [
-  "scan-type",
-  "scanners",
-  "vuln-type",
-  "severity",
-  "ignore-unfixed",
-  "trivyignores",
-  "exit-code",
 ];
 
-// Invocations whose failure controls hold them to something other than what
+// Call sites whose failure controls hold them to something other than what
 // the rest of the tree runs, each named by file, job and step id with the
 // reason in words. An entry is a decision that a scan under this name reports
 // rather than gates, so it states what makes it report-only and what ends
@@ -99,17 +94,13 @@ const siteOf = (path, node) =>
     ? `${path} ${node.location}`
     : `${path} ${node.jobName} ${node.id}`;
 
-/** Every trivy-action step in the given workflows, in file and document order. */
-function invocationsIn(workflows) {
+/** Every call of the scan action in the given workflows, in document order. */
+function callSitesIn(workflows) {
   return workflows.flatMap(({ path, source }) =>
     usesNodes(parseWorkflow(path, source))
-      .filter((node) => {
-        const reference = parseActionReference(node.uses);
-        return reference !== null && reference.name.trim() === TRIVY_ACTION;
-      })
+      .filter((node) => node.uses === IMAGE_SCAN_ACTION)
       .map((node) => ({
         site: siteOf(path, node),
-        ref: parseActionReference(node.uses).ref,
         inputs: node.inputs ?? {},
         condition: node.condition,
         continueOnError: node.continueOnError,
@@ -117,19 +108,6 @@ function invocationsIn(workflows) {
       })),
   );
 }
-
-/** Every trivy-action step in the workflow tree under `root`. */
-const trivyInvocations = (root) => invocationsIn(readWorkflows(root));
-
-/** What one invocation states about the gate, as a comparable object. */
-const gateOf = (invocation) => ({
-  ref: invocation.ref,
-  inputs: Object.fromEntries(
-    Object.entries(invocation.inputs)
-      .filter(([key]) => !PER_SITE_INPUTS.has(key))
-      .sort(([first], [second]) => (first < second ? -1 : 1)),
-  ),
-});
 
 /** A failure key as the file writes it, or null where it is unset. */
 const asWritten = (value) =>
@@ -208,7 +186,7 @@ function failureModeProblems(invocations, records) {
     const invocation = bySite.get(record.site);
     if (invocation === undefined) {
       problems.push(
-        `RECORDED_FAILURE_MODES names ${record.site}, which matches no ${TRIVY_ACTION} step under .github/workflows. Point the entry at the step's file, job and id, or drop it with the step.`,
+        `RECORDED_FAILURE_MODES names ${record.site}, which matches no ${IMAGE_SCAN_ACTION} step under .github/workflows. Point the entry at the step's file, job and id, or drop it with the step.`,
       );
       continue;
     }
@@ -249,23 +227,21 @@ function failureModeProblems(invocations, records) {
   return problems;
 }
 
-/** One synthetic job running the scanner, with the entry's keys written in. */
+/** One synthetic job running the scan, with the entry's keys written in. */
 const fixtureJob = (name, stepId, entry) => [
   `  ${name}:`,
   ...(entry.job ?? []).map((line) => `    ${line}`),
   "    steps:",
   `      - id: ${stepId}`,
   ...(entry.step ?? []).map((line) => `        ${line}`),
-  `        uses: ${TRIVY_ACTION}@v0.36.0`,
+  `        uses: ${IMAGE_SCAN_ACTION}`,
   "        with:",
   "          image-ref: example:latest",
-  "          severity: HIGH,CRITICAL",
-  '          exit-code: "1"',
 ];
 
-/** Trivy invocations in one synthetic workflow per entry, for the cases below. */
+/** Call sites in one synthetic workflow per entry, for the cases below. */
 const fixtureInvocations = (entries) =>
-  invocationsIn(
+  callSitesIn(
     entries.map((entry, index) => ({
       path: `.github/workflows/fixture-${index}.yaml`,
       source: ["jobs:", ...fixtureJob("scan", `scan_${index}`, entry)].join(
@@ -280,11 +256,11 @@ const fixtureSite = (index) =>
 const SHARED_ID_FIXTURE = ".github/workflows/fixture-shared-id.yaml";
 
 /**
- * Trivy invocations in one synthetic workflow whose jobs all give their step
+ * Call sites in one synthetic workflow whose jobs all give their step
  * the same id, which GitHub accepts: a step id is unique within its job only.
  */
 const sharedStepIdInvocations = (entries) =>
-  invocationsIn([
+  callSitesIn([
     {
       path: SHARED_ID_FIXTURE,
       source: [
@@ -299,41 +275,60 @@ const sharedStepIdInvocations = (entries) =>
 const sharedStepIdSite = (index) => `${SHARED_ID_FIXTURE} job_${index} scan`;
 
 describe("the image vulnerability scan's threshold", () => {
-  const invocations = trivyInvocations(repoRoot);
+  const action = workflowDocument(repoRoot, IMAGE_SCAN_ACTION_FILE);
+  const scanner = usesNodes(action);
+  const callSites = callSitesIn(readWorkflows(repoRoot));
 
-  it("is set by more than one invocation, so the comparison is not vacuous", () => {
+  it("is set in the scan action alone, the one place that runs the scanner", () => {
+    const { workflowReferences, actionReferences } = treeReferences(repoRoot);
     expect(
-      invocations.map(({ site }) => site).length,
-      `fewer than two ${TRIVY_ACTION} steps were found under .github/workflows, so this comparison holds nothing. Point it at the scan's new home, or drop it with the scan.`,
+      [...workflowReferences, ...actionReferences]
+        .filter(({ name }) => name === TRIVY_ACTION)
+        .map(({ file }) => file),
+      `a ${TRIVY_ACTION} step outside ${IMAGE_SCAN_ACTION_FILE} sets a threshold of its own. Call ${IMAGE_SCAN_ACTION} there instead.`,
+    ).toEqual([IMAGE_SCAN_ACTION_FILE]);
+  });
+
+  it("is written out in full, with no key keeping a finding from the caller", () => {
+    expect(scanner).toHaveLength(1);
+    const [step] = scanner;
+    expect(
+      step.inputs,
+      "what every image scan accepts has changed. If that is intended, change THRESHOLD here in the same commit.",
+    ).toEqual({
+      ...THRESHOLD,
+      ...Object.fromEntries(
+        PER_SITE_INPUTS.map((key) => [key, `\${{ inputs.${key} }}`]),
+      ),
+    });
+    expect(step.condition).toBeNull();
+    expect(step.continueOnError).toBeNull();
+  });
+
+  it("takes from a call site only what names the site", () => {
+    expect(Object.keys(action.inputs).sort()).toEqual(
+      [...PER_SITE_INPUTS].sort(),
+    );
+    for (const { site, inputs } of callSites) {
+      expect(
+        Object.keys(inputs).filter((key) => !PER_SITE_INPUTS.includes(key)),
+        `${site} passes an input ${IMAGE_SCAN_ACTION} does not take, which GitHub drops with a warning. Set a threshold input in ${IMAGE_SCAN_ACTION_FILE}, for every site.`,
+      ).toEqual([]);
+      expect(inputs, `${site} names no image to scan.`).toHaveProperty([
+        "image-ref",
+      ]);
+    }
+  });
+
+  it("is read by more than one call site, so the comparison is not vacuous", () => {
+    expect(
+      callSites.length,
+      `fewer than two ${IMAGE_SCAN_ACTION} steps were found under .github/workflows, so the failure-mode comparison holds nothing. Point it at the scan's new home, or drop it with the scan.`,
     ).toBeGreaterThan(1);
   });
 
-  it("is written out at every invocation rather than left to a default", () => {
-    for (const invocation of invocations) {
-      const missing = REQUIRED_INPUTS.filter(
-        (key) => !Object.hasOwn(invocation.inputs, key),
-      );
-      expect(
-        missing,
-        `${invocation.site} names no ${missing.join(", ")}, so the action's default decides what this gate accepts and no diff shows it. State every threshold input at the step.`,
-      ).toEqual([]);
-    }
-  });
-
-  it("is the same at every invocation", () => {
-    const [first, ...rest] = invocations;
-    for (const invocation of rest) {
-      expect(
-        gateOf(invocation),
-        `${invocation.site} and ${first.site} run the image scan at different settings, so one gate accepts what the other refuses. Move both in the same change, or record the difference in PER_SITE_INPUTS here with the reason it says nothing about what the gate accepts.`,
-      ).toEqual(gateOf(first));
-    }
-  });
-
-  it("fails the workflow at every invocation, or records what stops it", () => {
-    expect(failureModeProblems(invocations, RECORDED_FAILURE_MODES)).toEqual(
-      [],
-    );
+  it("fails the workflow at every call site, or records what stops it", () => {
+    expect(failureModeProblems(callSites, RECORDED_FAILURE_MODES)).toEqual([]);
   });
 });
 
@@ -496,7 +491,7 @@ describe("the failure-mode comparison", () => {
       ]),
     ).toEqual([
       expect.stringContaining(
-        `RECORDED_FAILURE_MODES names ${fixtureSite(4)}, which matches no ${TRIVY_ACTION} step`,
+        `RECORDED_FAILURE_MODES names ${fixtureSite(4)}, which matches no ${IMAGE_SCAN_ACTION} step`,
       ),
     ]);
   });

@@ -81,13 +81,14 @@ on:
       - ".github/image-app-layout/**"
       # The FIPS leg reads the SSH offer of a CLI process the console starts through this.
       - "scripts/read-ssh-client-offer.mjs"
-      # The bind-mount and arbitrary-uid smoke steps wait on their two exchange halves through this.
+      # The smoke steps that run an exchange wait on its two halves through this.
       - "scripts/wait-container-pair.mjs"
       # The Kubernetes example job runs this check, which installs this chart.
       - "scripts/kubernetes-example-check.mjs"
       - "charts/**"
       - ".github/actions/setup-helm/**"
       - ".github/actions/docker-hub-mirror/**"
+      - ".github/actions/scan-image/**"
       # Both legs run a real exchange over these two synthetic inputs, so a
       # change to their schema breaks it here rather than in a release build.
       - "test_data/**"
@@ -893,15 +894,16 @@ jobs:
               --linkage-strategy single-pass file:///share input.csv output
           done
 
-          codes=$(timeout 900 docker wait exchange-a exchange-b || true)
-          echo "party exit codes: $codes"
+          pair_status=0
+          node scripts/wait-container-pair.mjs 900 \
+            "a=exchange-a" "b=exchange-b" || pair_status=$?
           for party in a b; do
             echo "--- party $party ---"
             docker logs "exchange-$party" 2>&1 || true
           done
           docker rm -f exchange-a exchange-b >/dev/null 2>&1 || true
 
-          if [ "$codes" != "$(printf '0\n0')" ]; then
+          if [ "$pair_status" != 0 ]; then
             echo "an exchange party did not exit 0" >&2
             exit 1
           fi
@@ -1026,8 +1028,10 @@ jobs:
       # The image never creates /run/signing: `docker diff` on each unmounted
       # run's container shows no entry there, as uid 1000, as an arbitrary uid
       # with gid 0, and as uid 0, and the refused run adds nothing under /work,
-      # /home/node or /tmp.
-      - name: Smoke the signing identity's default location
+      # /home/node or /tmp. A path named under /run/signing with nothing mounted
+      # there is refused the same way, before a key is made: exit 64, and neither
+      # the file nor the folder is left in the container.
+      - name: Smoke where the signing identity is kept
         run: |
           set -euo pipefail
           signing="$RUNNER_TEMP/signing-mounted"
@@ -1081,17 +1085,7 @@ jobs:
               exit 1
             fi
             docker rm "signing-none-$uid" >/dev/null
-          done
 
-      # A path named under /run/signing with nothing mounted there is refused
-      # before a key is made: exit 64, and neither the file nor the /run/signing
-      # folder is left in the container.
-      - name: Smoke a named identity path under an unmounted /run/signing
-        run: |
-          set -euo pipefail
-          for user in 1000:1000 1000650000:0 0:0
-          do
-            uid=${user%%:*}
             status=0
             docker run --name "signing-named-$uid" --user "$user" \
               ${{ matrix.tag }} identity fingerprint --identity "Smoke Party" \
@@ -1100,10 +1094,7 @@ jobs:
               echo "identity fingerprint as $user naming /run/signing/x.json with nothing mounted exited $status, expected 64" >&2
               exit 1
             fi
-            if docker diff "signing-named-$uid" | grep -E "^A /run/signing(/|\$)"; then
-              echo "the refused identity fingerprint as $user left /run/signing behind" >&2
-              exit 1
-            fi
+            refuse_created "signing-named-$uid"
             docker rm "signing-named-$uid" >/dev/null
           done
 
@@ -1297,84 +1288,28 @@ jobs:
       - name: Compare the image's OS packages against its attribution list
         run: node scripts/generate-os-package-attribution.mjs ${{ matrix.variant }} --image ${{ matrix.tag }} --check
 
-      # Every package the image ships: the base image's system packages, and the
-      # language packages inside it, which are the production npm tree the
-      # builder installs and nothing else -- the package-manager assertion above
-      # holds the image to none, so no bundled npm CLI tree stands beside it.
-      # The Node binary itself is not a component Trivy catalogs, so a CVE in
-      # the Node runtime is outside this gate and moves only when the pinned
-      # base image's Node version does. Dependabot, the dependency review gate
-      # and the release `npm audit` all read this repository's own dependency
-      # declarations, so nothing else reaches what a base image brought in. The
-      # base is pinned by digest, which is why the weekly schedule above exists
-      # -- a vulnerability published against a pin nothing has touched has no
-      # other trigger.
+      # The threshold and the reason for each input are in the action;
+      # docs/RELEASES.md, Image vulnerability scan, gives what a finding calls
+      # for. Both legs gate, on every trigger.
       #
-      # The scope and the threshold, set here rather than left to a default:
-      #   - `vuln-type: os,library` is both halves of the image. Trivy reads the
-      #     system package database for the first and the package manifests on
-      #     the filesystem for the second, so a finding names which half it is in.
-      #   - `scanners: vuln` keeps a secret or misconfiguration finding from
-      #     failing a step whose threshold is written for vulnerabilities.
-      #   - `severity` and `ignore-unfixed` are the threshold: HIGH and above,
-      #     fixable only. A gate that fires on a vulnerability no bump can
-      #     resolve is unactionable and gets switched off, so an unfixable
-      #     finding is invisible here.
-      #   - accepted exceptions are in .github/trivyignore.yaml, each id
-      #     carrying the reason it was accepted and an expiry date. Trivy
-      #     stops applying an entry on that date and the finding returns
-      #     here, which is the only thing that reports a stale
-      #     acceptance: an entry in force keeps this gate green whether
-      #     or not the condition it was written for still holds.
+      # release.yaml runs the same action over every image it pushed, before
+      # anything is signed or tagged, and reads the same exception list. An
+      # accepted entry therefore also passes the publish refusal for the
+      # packages it names, which is why every entry is scoped to its packages
+      # and dated.
       #
-      # A finding has two remedies, and the package path in the report says
-      # which. A system package is a prompt to bump the pinned base:
-      # the digest in the Dockerfile, and on the variant the Amazon Linux release
-      # snapshot its dnf transactions resolve against as well. The pins are
-      # deliberate, so nothing on the npm side resolves them. For the default
-      # image the docker ecosystem in .github/dependabot.yml opens that bump on
-      # its own weekly schedule rather than in answer to this. The variant's base
-      # is ignored by that block and moves as a coordinated human-reviewed change
-      # instead, so on that leg a finding here is one of the signals the move
-      # answers to; the procedure and the rest of them are in "Bumping the FIPS
-      # base image" in docs/spec/DEPENDENCY_PINS.md. A finding under /app is in
-      # this repository's own production tree, which the lockfile moves.
-      #
-      # Both legs gate, on every trigger: a finding at this threshold fails the
-      # run whichever image it is in. The variant's leg can only hold that while
-      # its pinned base and release snapshot name a rootfs whose closure scans
-      # clean, which is one of the things the coordinated base move above is for
-      # -- a leg red for weeks on findings no published rootfs can clear would
-      # teach reviewers to ignore it. The answer to that is a dated,
-      # package-scoped entry in .github/trivyignore.yaml whose statement names the
-      # missing base and whose expiry forces the re-read (the file's header),
-      # never an id-only entry, which would also suppress the finding on the other
-      # image.
-      #
-      # What refuses to publish a finding is release.yaml, which gates BOTH images
-      # ahead of its registry login and reads that same file, so an accepted entry
-      # also passes the publish refusal for the packages it names; that is why
-      # every entry is scoped to its packages and dated.
       # `!cancelled()` rather than no condition at all: the scan is the only
       # step whose subject is the image's package surface rather than its
       # behaviour, so a functional smoke that failed above is a reason to want
-      # the scan's answer too and not a reason to lose it. It is
-      # the condition the published-tag leg below runs under, and it keeps this
-      # invocation answering for the same runs as the release workflow's two
-      # (`scripts/trivy-threshold-parity.test.mjs`).
+      # the scan's answer too and not a reason to lose it. The other call sites
+      # run under a condition as well, and
+      # scripts/trivy-threshold-parity.test.mjs fails one that does not.
       - name: Scan the image for vulnerable packages
         id: vulnerability_scan
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: ./.github/actions/scan-image
         with:
-          scan-type: image
           image-ref: ${{ matrix.tag }}
-          scanners: vuln
-          vuln-type: os,library
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          trivyignores: .github/trivyignore.yaml
-          exit-code: "1"
           format: sarif
           output: trivy-image.sarif
           # Holds the SARIF to the same severities the gate answers to, so the
@@ -1578,16 +1513,9 @@ jobs:
 
       - name: Scan the image for vulnerable packages
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: ./.github/actions/scan-image
         with:
-          scan-type: image
           image-ref: ${{ env.IMAGE }}
-          scanners: vuln
-          vuln-type: os,library
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          trivyignores: .github/trivyignore.yaml
-          exit-code: "1"
 
   # docs/DEPLOYMENT.md hands the operator a restricted-egress recipe for the
   # containerized roles -- a dedicated network with a subnet they pin, an
@@ -2018,197 +1946,3 @@ jobs:
         env:
           NODE_IMAGE: ${{ matrix.node_image }}
         run: node scripts/kubernetes-example-check.mjs alcove:smoke --node-image "$NODE_IMAGE"
-
-  # What `ghcr.io/georgetown-mdi/alcove:latest` answers, and what it ships. The
-  # launchers and setup scripts run their release's digest, but the commands on
-  # the setup pages and the web app's accept kit on a `main` build run that
-  # floating tag, which is published only from a version tag: a capability can be
-  # on the default branch and absent from the tag for as long as no release has
-  # been cut. The scan is the same question about the same lag:
-  # the smoke job above reads an image built from the branch, and a base bump that
-  # has not reached a release tag leaves the published image on the older packages.
-  #
-  # Off the pull-request trigger by design, and therefore never a merge gate: the
-  # remedy for the commonest red here is a release, which is the maintainer's to
-  # cut and no reason to hold a merge. Both steps re-run against a moving world on
-  # the weekly schedule -- the subject changes with nothing in this repository
-  # changing.
-  published_image:
-    name: Assert and scan the published image
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Pinned for the same reason as the smoke job above: the assertion runs on
-      # the runner's Node, and the script it runs is dependency-free.
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
-
-      # The pull is separate from the assertion so a registry that could not be
-      # reached is not read as a capability the image does not carry. The step
-      # after it prints the digest the tag resolved to, which is the only thing a
-      # green run here may be read as a claim about: the tag moves.
-      - name: Pull the published image
-        run: docker pull ghcr.io/georgetown-mdi/alcove:latest
-
-      - name: Assert the published image answers what the setup scripts invoke
-        id: published_capabilities
-        run: node scripts/assert-image-capabilities.mjs ghcr.io/georgetown-mdi/alcove:latest
-
-      - name: Say what an unanswered dependency here means
-        if: failure() && steps.published_capabilities.outcome == 'failure'
-        run: |
-          {
-            echo "## The published image did not answer every dependency"
-            echo
-            echo "The step above ran against \`ghcr.io/georgetown-mdi/alcove:latest\`, which is"
-            echo "published only from a version tag. A gap has two readings and the"
-            echo "log does not distinguish them:"
-            echo
-            echo "- a support script asks the image for something no build of it"
-            echo "  provides, which is a defect in the script or in the image; or"
-            echo "- the capability is on the default branch and no release has been"
-            echo "  cut since, so the published tag has not caught up yet."
-            echo
-            echo "The second is the reading to check first, and cutting a release is"
-            echo "its remedy (docs/RELEASES.md). This leg runs on the schedule and on"
-            echo "demand only, never on a pull request, so it gates no merge either way."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # The scanner, threshold and exception list the pull-request gate above sets,
-      # which states why each input is set the way it is. Kept off that gate's
-      # outcome so a capability failure and a vulnerability are reported together
-      # rather than one run apart. The report goes to a table rather than SARIF:
-      # the job holds `contents: read`, and a code-scanning upload here would be
-      # a second set of alerts over an image no commit in this repository builds.
-      - name: Scan the published image for vulnerable packages
-        id: published_vulnerability_scan
-        if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: image
-          image-ref: ghcr.io/georgetown-mdi/alcove:latest
-          scanners: vuln
-          vuln-type: os,library
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          trivyignores: .github/trivyignore.yaml
-          exit-code: "1"
-          format: table
-          output: trivy-published-image.txt
-
-      # The scan writes its report to a file, so a failing gate would otherwise
-      # show nothing it found. This puts it on the run's summary page and states
-      # the remedy, which is not the same one a pull-request finding takes.
-      - name: Record the published image's scan in the run summary
-        if: ${{ !cancelled() }}
-        env:
-          SCAN_OUTCOME: ${{ steps.published_vulnerability_scan.outcome }}
-        run: |
-          set -euo pipefail
-          {
-            echo "## Published image vulnerability scan"
-            echo
-            echo "Gate outcome: **$SCAN_OUTCOME**. Fixable HIGH and CRITICAL vulnerabilities in the OS and language packages of \`ghcr.io/georgetown-mdi/alcove:latest\`, with the exceptions in \`.github/trivyignore.yaml\` applied."
-            echo
-            if [ -s trivy-published-image.txt ]; then
-              echo '```'
-              cat trivy-published-image.txt
-              echo '```'
-            else
-              echo "The scanner left no report."
-            fi
-            echo
-            echo "The tag is published only from a version tag, so a finding a base or"
-            echo "lockfile bump on the default branch has already cleared stands here"
-            echo "until a release is cut (docs/RELEASES.md)."
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # The published SFTP relay image's `latest` tag, scanned as the job above
-  # scans the Alcove image's, on the same triggers. Until a release tag's
-  # release workflow names the relay's package, no release has published it:
-  # the first step says so on the summary and the pull and scan are skipped.
-  # Once one does, a tag that cannot be pulled fails the job.
-  published_sftp_relay_image:
-    name: Scan the published SFTP relay image
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      PACKAGE: ghcr.io/georgetown-mdi/alcove-sftp-relay
-      IMAGE: ghcr.io/georgetown-mdi/alcove-sftp-relay:latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Pinned for the same reason as the published-image job above: the
-      # decision runs on the runner's Node, and its script is dependency-free.
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
-
-      # The tags release.yaml runs on, each read at its own commit. What counts
-      # as a release tag is the script's, held to release.yaml's tag filters by
-      # scripts/release-publishes-image.test.mjs.
-      - name: Decide whether a release has published the SFTP relay image
-        id: released
-        run: |
-          set -euo pipefail
-          git fetch --quiet --no-tags --depth=1 origin '+refs/tags/v*:refs/tags/v*'
-          node scripts/release-publishes-image.mjs "$PACKAGE" "$IMAGE"
-
-      - name: Pull the published SFTP relay image
-        if: steps.released.outputs.published == 'true'
-        run: |
-          set -euo pipefail
-          docker pull "$IMAGE"
-          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE"
-
-      # The inputs the published Alcove image's scan above passes.
-      - name: Scan the published SFTP relay image for vulnerable packages
-        id: published_sftp_relay_vulnerability_scan
-        if: steps.released.outputs.published == 'true'
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: image
-          image-ref: ghcr.io/georgetown-mdi/alcove-sftp-relay:latest
-          scanners: vuln
-          vuln-type: os,library
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          trivyignores: .github/trivyignore.yaml
-          exit-code: "1"
-          format: table
-          output: trivy-published-sftp-relay-image.txt
-
-      - name: Record the published SFTP relay image's scan in the run summary
-        if: ${{ !cancelled() && steps.released.outputs.published == 'true' }}
-        env:
-          SCAN_OUTCOME: ${{ steps.published_sftp_relay_vulnerability_scan.outcome }}
-        run: |
-          set -euo pipefail
-          {
-            echo "## Published SFTP relay image vulnerability scan"
-            echo
-            echo "Gate outcome: **$SCAN_OUTCOME**. Fixable HIGH and CRITICAL vulnerabilities in the OS and language packages of \`$IMAGE\`, with the exceptions in \`.github/trivyignore.yaml\` applied."
-            echo
-            if [ -s trivy-published-sftp-relay-image.txt ]; then
-              echo '```'
-              cat trivy-published-sftp-relay-image.txt
-              echo '```'
-            else
-              echo "The scanner left no report."
-            fi
-            echo
-            echo "The tag is published only from a version tag, so a finding a base or"
-            echo "lockfile bump on the default branch has already cleared stands here"
-            echo "until a release is cut (docs/RELEASES.md)."
-          } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -188,7 +188,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-03-31",
     description:
-      "Every action pin in .github/actions is mirrored by one in .github/workflows, the path Dependabot is configured against.",
+      "Every action pin in .github/actions matches the workflow pins of that action, or sits in a directory Dependabot is configured against.",
   },
   {
     script: "check:checkout-ref-override",
