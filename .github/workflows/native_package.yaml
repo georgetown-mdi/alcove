@@ -23,6 +23,8 @@ on:
       - "native/windows/**"
       - "scripts/assemble-native-windows-tree.mjs"
       - "scripts/stage-runtime.mjs"
+      # The CLI build and the staging both read it.
+      - "scripts/lib/cliBundle.mjs"
       # The production install's inputs, scripts/stage-runtime.mjs INSTALL_INPUTS.
       - ".npmrc"
       - "package.json"
@@ -71,9 +73,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-windows-bundles
+          # The artifact's root is the folder these paths share, apps/, which
+          # the download below names.
           path: |
-            packages/core/dist
-            packages/cli-contract/dist
             apps/cli/dist
             apps/web/dist/console
             apps/web/dist/console-server
@@ -105,7 +107,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: native-windows-bundles
-          path: ${{ github.workspace }}
+          path: ${{ github.workspace }}/apps
       - name: Build alcove.exe
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File native\windows\launcher\build.ps1

@@ -544,10 +544,31 @@ for (const {
       ).toContain("scripts/stage-runtime.mjs scripts/");
     });
 
+    it("copies the modules the CLI build and the staging script import before either runs", () => {
+      const firstBuild = image.builder.findIndex(
+        ({ inst, rest }) => inst === "RUN" && /\bnpm run build\b/.test(rest),
+      );
+      const copied = image.builder
+        .slice(0, firstBuild)
+        .filter(({ inst }) => inst === "COPY")
+        .flatMap(({ rest }) => normalize(rest).split(" ").slice(0, -1));
+      for (const importer of [
+        "apps/cli/rollup.config.ts",
+        "scripts/stage-runtime.mjs",
+      ]) {
+        const modules = [
+          ...readRepoFile(importer).matchAll(/from "([^"]*lib\/[^"]+\.mjs)"/g),
+        ].map(([, path]) => posix.join(posix.dirname(importer), path));
+        expect(modules, importer).not.toEqual([]);
+        for (const module of modules)
+          expect(copied, importer).toContain(module);
+      }
+    });
+
     it("copies into the builder before its first npm ci exactly what the staged install reads, at the same paths", () => {
       // The staging script installs from these paths of /build alone, so a
       // workspace manifest the builder gains and the script does not name would
-      // change which workspace links the two installs write.
+      // change what the two installs resolve.
       const firstCi = image.builder.findIndex(
         ({ inst, rest }) => inst === "RUN" && /\bnpm ci\b/.test(rest),
       );
@@ -619,17 +640,15 @@ for (const {
       expect(copies[0].dests).toContain("/app/node_modules");
     });
 
-    it("copies every workspace link target so the node_modules links resolve", () => {
-      // node_modules/@alcove/core -> ../../packages/core,
-      // node_modules/@alcove/cli-contract -> ../../packages/cli-contract and
-      // node_modules/alcove -> ../apps/cli must not dangle.
-      expect(image.allRuntimeDests).toContain(
-        "/app/packages/core/package.json",
-      );
-      expect(image.allRuntimeDests).toContain(
-        "/app/packages/cli-contract/package.json",
-      );
+    it("copies the CLI's manifest, which holds its version, and no workspace package", () => {
+      // The CLI's bundle inlines the workspace packages it uses, so a copy of
+      // one beside it is code nothing runs.
       expect(image.allRuntimeDests).toContain("/app/apps/cli/package.json");
+      expect(
+        image.allRuntimeDests.filter((dest) =>
+          dest.startsWith("/app/packages"),
+        ),
+      ).toEqual([]);
     });
   });
 

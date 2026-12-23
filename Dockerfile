@@ -28,17 +28,18 @@ RUN --mount=type=cache,target=/root/.npm \
   npm ci -w packages/core -w packages/peerjs-broker -w packages/cli-contract -w apps/cli -w apps/web
 
 COPY tsconfig.base.json tsconfig.json ./
-# The plugins that write the license text of each package the core build and
-# the console server and browser builds inline.
-COPY scripts/lib/bundleNotices.mjs scripts/lib/
+# The plugins that write the license text of each package the core and CLI
+# builds and the console server and browser builds inline, and the module that
+# reads from the manifests which packages the CLI build inlines.
+COPY scripts/lib/bundleNotices.mjs scripts/lib/cliBundle.mjs scripts/lib/
 COPY packages/core/*.ts packages/core/tsconfig.json packages/core/tsconfig.rollup.json packages/core/
 COPY packages/core/src packages/core/src/
 COPY packages/cli-contract/tsconfig.json packages/cli-contract/tsconfig.build.json packages/cli-contract/
 COPY packages/cli-contract/src packages/cli-contract/src/
 COPY apps/cli/tsconfig.json apps/cli/tsconfig.rollup.json apps/cli/*.ts apps/cli/
 COPY apps/cli/src apps/cli/src/
-# @alcove/core must be built before the web build: apps/web consumes it from its
-# built dist/ (a file: workspace dependency), so build core and the CLI first.
+# @alcove/core and @alcove/cli-contract must be built before the CLI and the web
+# build, which bundle them from their built dist/ (file: workspace dependencies).
 RUN npm run build -w packages/core \
   && npm run build -w packages/cli-contract \
   && npm run build -w apps/cli
@@ -103,7 +104,7 @@ LABEL org.opencontainers.image.source="https://github.com/georgetown-mdi/alcove"
       org.opencontainers.image.licenses="Apache-2.0"
 
 # The runtime stage resolves no npm dependency: it copies the runtime the
-# builder staged, production node_modules and workspace layout together.
+# builder staged, production node_modules and builds together.
 # Every runtime dependency and transitive is thereby frozen to the committed
 # package-lock.json -- re2js in particular runs partner-supplied transform
 # regexes and must behave byte-identically on both parties or PSI keys silently
@@ -151,10 +152,10 @@ RUN rm -rf \
   /opt/yarn-v*
 
 WORKDIR /app
-# The runtime the builder staged: the production node_modules, the builds it
-# runs, and the workspace manifests its workspace links point at. The staging
-# fails on a link whose target it does not stage, and image_smoke.yaml compares
-# the /app this copy makes with .github/image-app-layout/.
+# The runtime the builder staged: the production node_modules and the builds it
+# runs. The staging fails on a link whose target it does not stage, and
+# image_smoke.yaml compares the /app this copy makes with
+# .github/image-app-layout/.
 COPY --from=builder /runtime ./
 # The attributions, among them the notice of a package the CLI loads that ships
 # no license file, and the OS-package lists and source terms NOTICE points at.

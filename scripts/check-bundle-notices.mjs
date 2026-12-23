@@ -1,25 +1,25 @@
 #!/usr/bin/env node
 // Bundle notice check: `npm run check:bundle-notices`. Every shipped build
 // that inlines third-party packages must have the license text of each
-// package it inlines: each chunk
-// of core's dist, the SFTP relay's image file and the console server at its
-// head, and the hosted app and the console client, workers included, in the
-// third-party-licenses.txt beside the page. Each bundle is built in memory
-// from its own config, and the packages a chunk inlines are read off the
-// bundler's output record (`moduleIds`): a module under node_modules names its
-// package, and a module from core's dist brings what core's own in-memory
-// build put in that file. A package that ships no license file fails the build
+// package it inlines: each chunk of core's dist, the CLI's two files, the SFTP
+// relay's image file and the console server at its head, and the hosted app and
+// the console client, workers included, in the third-party-licenses.txt beside
+// the page. Each bundle is built in memory from its own config, and the
+// packages a chunk inlines are read off the bundler's output record
+// (`moduleIds`): a module under node_modules names its package, and a module
+// from core's dist brings what core's own in-memory build put in that file. A package that ships no license file fails the build
 // itself (scripts/lib/bundleNotices.mjs).
 //
-// The CLI build keeps its declared dependencies external
-// (apps/cli/rollup.config.ts); the container images load them from
-// /app/node_modules, each with the license file it ships. A package the CLI
-// loads that ships none must have its declared notice in NOTICE, and npm's
-// listing of the images' production install names those packages.
+// The CLI build keeps every third-party dependency external, its own and those
+// of the workspace packages it inlines (apps/cli/rollup.config.ts); the
+// container images load them from /app/node_modules, each with the license file
+// it ships. A package the CLI loads that ships none must have its declared
+// notice in NOTICE, and npm's listing of the images' production install names
+// those packages.
 //
-// Reads core's dist from disk for the downstream bundles, so a stale dist
-// fails here as a missing notice and a missing one stops it; rebuild core
-// first. Writes no bundle to disk, though the web builds write
+// Reads core's dist and cli-contract's from disk for the downstream bundles, so
+// a stale core dist fails here as a missing notice and a missing one stops it;
+// rebuild core first. Writes no bundle to disk, though the web builds write
 // apps/web/.tanstack/ when it is absent or stale. The hosted build is given a
 // placeholder coordination server when VITE_SIGNALING_SERVER_URL is unset.
 // Exit 0 clean, 1 when a notice is missing, core's dist is, or a build fails.
@@ -41,9 +41,18 @@ import {
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
-/** The bundles main() builds, each by workspace and config file. */
+/**
+ * The bundles main() builds, each by workspace and config file. A Rollup config
+ * exporting several builds has its first one read, core's others writing
+ * declaration files, unless `everyBuild` is set.
+ */
 export const BUNDLES = {
   core: { workspace: "packages/core", config: "rollup.config.ts" },
+  cli: {
+    workspace: "apps/cli",
+    config: "rollup.config.ts",
+    everyBuild: true,
+  },
   sftpRelay: { workspace: "packages/sftp-relay", config: "rollup.config.mjs" },
   console: { workspace: "apps/web", config: "vite.console.config.ts" },
   hosted: { workspace: "apps/web", config: "vite.hosted.config.ts" },
@@ -97,30 +106,30 @@ async function inDir(dir, fn) {
   }
 }
 
-async function rollupChunks({ workspace, config: configFile }) {
+async function rollupChunks({ workspace, config: configFile, everyBuild }) {
   const { rollup } = await import("rollup");
   const dir = join(repoRoot, workspace);
   return inDir(dir, async () => {
-    // The first configuration is the JavaScript build; core's later ones
-    // write declaration files.
-    const [config] = [
+    const builds = [
       (await import(pathToFileURL(join(dir, configFile)).href)).default,
     ].flat();
     const chunks = [];
-    const bundle = await rollup({ ...config, onwarn: () => {} });
-    for (const output of [config.output].flat()) {
-      const { output: files } = await bundle.generate(output);
-      const outDir = output.dir ?? join(output.file, "..");
-      for (const file of files) {
-        if (file.type !== "chunk") continue;
-        chunks.push({
-          path: join(dir, outDir, file.fileName),
-          code: file.code,
-          moduleIds: file.moduleIds,
-        });
+    for (const config of everyBuild ? builds : builds.slice(0, 1)) {
+      const bundle = await rollup({ ...config, onwarn: () => {} });
+      for (const output of [config.output].flat()) {
+        const { output: files } = await bundle.generate(output);
+        const outDir = output.dir ?? join(output.file, "..");
+        for (const file of files) {
+          if (file.type !== "chunk") continue;
+          chunks.push({
+            path: join(dir, outDir, file.fileName),
+            code: file.code,
+            moduleIds: file.moduleIds,
+          });
+        }
       }
+      await bundle.close();
     }
-    await bundle.close();
     return chunks;
   });
 }
@@ -325,6 +334,7 @@ async function main() {
   process.env.VITE_SIGNALING_SERVER_URL ??= "wss://signaling.example.org/api/";
   const chunks = [
     ...core,
+    ...(await rollupChunks(BUNDLES.cli)),
     ...(await rollupChunks(BUNDLES.sftpRelay)),
     ...(await consoleServerChunks(BUNDLES.console)),
     ...(await clientChunks("hosted", BUNDLES.hosted, "dist/hosted")),

@@ -60,16 +60,28 @@ function listTree(root, prefix = "") {
   return found.sort();
 }
 
+const MANIFESTS = {
+  "apps/cli/package.json": {
+    name: "alcove",
+    dependencies: {
+      "@alcove/core": "file:../../packages/core",
+      ssh2: "^1.0.0",
+    },
+  },
+  "packages/core/package.json": {
+    name: "@alcove/core",
+    dependencies: { zod: "^4.0.0" },
+  },
+};
+
 /** A checkout holding the builds, and a production install beside it, with npm's relative links. */
 function fixture() {
   const checkout = scratch();
+  for (const [path, manifest] of Object.entries(MANIFESTS)) {
+    writeFile(join(checkout, path), JSON.stringify(manifest));
+  }
   for (const path of [
-    "packages/core/package.json",
     "packages/core/dist/index.js",
-    "packages/core/src/index.ts",
-    "packages/cli-contract/package.json",
-    "packages/cli-contract/dist/index.js",
-    "apps/cli/package.json",
     "apps/cli/dist/index.js",
     "apps/cli/dist/psiWorker.worker.js",
     "apps/cli/dist/unshipped.js.map",
@@ -84,7 +96,9 @@ function fixture() {
   const installRoot = scratch();
   writeFile(join(installRoot, "packages/core/package.json"), "{}");
   writeFile(join(installRoot, "apps/cli/package.json"), "{}");
+  writeFile(join(installRoot, "node_modules/ssh2/package.json"), "{}");
   writeFile(join(installRoot, "node_modules/ssh2/lib/index.js"), "ssh2");
+  writeFile(join(installRoot, "node_modules/zod/package.json"), "{}");
   mkdirSync(join(installRoot, "node_modules/@alcove"), { recursive: true });
   symlinkSync(
     "../../packages/core",
@@ -106,11 +120,10 @@ const STAGED_BUILDS = [
   "apps/web/dist/console-server/main.js",
   "apps/web/dist/console/index.html",
 ];
-const STAGED_WORKSPACES = [
-  "packages/cli-contract/dist/index.js",
-  "packages/cli-contract/package.json",
-  "packages/core/dist/index.js",
-  "packages/core/package.json",
+const STAGED_PACKAGES = [
+  "node_modules/ssh2/lib/index.js",
+  "node_modules/ssh2/package.json",
+  "node_modules/zod/package.json",
 ];
 
 describe("stageInstallInputs", () => {
@@ -234,40 +247,55 @@ describe("the production install's command", () => {
 });
 
 describe("stageInstalledRuntime", () => {
-  it("keeps each link as written where links are symlinks", () => {
+  it("keeps each link as written where links are symlinks, and leaves out the workspaces the CLI's bundle holds", () => {
     const paths = fixture();
     stageInstalledRuntime({ ...paths, links: "keep" });
     expect(listTree(paths.outDir)).toEqual(
       [
         ...STAGED_BUILDS,
-        ...STAGED_WORKSPACES,
+        ...STAGED_PACKAGES,
         "node_modules/.bin/ssh2 -> ../ssh2/lib/index.js",
-        "node_modules/@alcove/core -> ../../packages/core",
-        "node_modules/alcove -> ../apps/cli",
-        "node_modules/ssh2/lib/index.js",
       ].sort(),
+    );
+    expect(readdirSync(join(paths.outDir, "node_modules"))).not.toContain(
+      "@alcove",
     );
   });
 
-  it("replaces each link with its target's files under copy", () => {
+  it("replaces each other link with its target's files under copy", () => {
     const paths = fixture();
     stageInstalledRuntime({ ...paths, links: "copy" });
     expect(listTree(paths.outDir)).toEqual(
-      [
-        ...STAGED_BUILDS,
-        ...STAGED_WORKSPACES,
-        "node_modules/.bin/ssh2",
-        "node_modules/@alcove/core/dist/index.js",
-        "node_modules/@alcove/core/package.json",
-        "node_modules/alcove/dist/index.js",
-        "node_modules/alcove/dist/psiWorker.worker.js",
-        "node_modules/alcove/package.json",
-        "node_modules/ssh2/lib/index.js",
-      ].sort(),
+      [...STAGED_BUILDS, ...STAGED_PACKAGES, "node_modules/.bin/ssh2"].sort(),
     );
     expect(
       readFileSync(join(paths.outDir, "node_modules/.bin/ssh2"), "utf8"),
     ).toBe("ssh2");
+  });
+
+  it.each(["ssh2", "zod"])(
+    "refuses an install without %s, which the CLI's bundle leaves external",
+    (name) => {
+      const paths = fixture();
+      rmSync(join(paths.installRoot, "node_modules/.bin"), { recursive: true });
+      rmSync(join(paths.installRoot, "node_modules", name), {
+        recursive: true,
+      });
+      expect(() => stageInstalledRuntime(paths)).toThrow(
+        `the CLI's bundle loads ${name} from node_modules, which the production install does not hold`,
+      );
+    },
+  );
+
+  it("refuses a second version of an external package installed under a workspace the bundle inlines", () => {
+    const paths = fixture();
+    writeFile(
+      join(paths.installRoot, "packages/core/node_modules/zod/package.json"),
+      "{}",
+    );
+    expect(() => stageInstalledRuntime(paths)).toThrow(
+      "the production install holds packages/core/node_modules/zod, a version of zod the CLI's bundle would not load",
+    );
   });
 
   for (const [links, refusal] of [
@@ -296,12 +324,17 @@ describe("stageInstalledRuntime", () => {
 
   it("refuses a kept link whose target escapes through an intermediate link", () => {
     const paths = fixture();
+    mkdirSync(join(paths.installRoot, "node_modules/@scope"));
     symlinkSync(
-      "@alcove/core/../../..",
+      "../../apps",
+      join(paths.installRoot, "node_modules/@scope/pkg"),
+    );
+    symlinkSync(
+      "@scope/pkg/../..",
       join(paths.installRoot, "node_modules/escapes"),
     );
     expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
-      /node_modules\/escapes links to @alcove\/core\/\.\.\/\.\.\/\.\., which the staged runtime does not hold/,
+      /node_modules\/escapes links to @scope\/pkg\/\.\.\/\.\., which the staged runtime does not hold/,
     );
   });
 
@@ -316,51 +349,54 @@ describe("stageInstalledRuntime", () => {
   it("refuses a kept link written as an absolute path inside the output", () => {
     const paths = fixture();
     symlinkSync(
-      join(paths.outDir, "packages/core/dist/index.js"),
-      join(paths.checkout, "packages/core/dist/absolute.js"),
+      join(paths.outDir, "apps/web/dist/console/index.html"),
+      join(paths.checkout, "apps/web/dist/console/absolute.js"),
     );
     expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
-      /packages\/core\/dist\/absolute\.js links to the absolute path/,
+      /apps\/web\/dist\/console\/absolute\.js links to the absolute path/,
     );
   });
 
   it("keeps a build-folder link whose target is in the staged node_modules", () => {
     const paths = fixture();
     symlinkSync(
-      "../../../node_modules",
-      join(paths.checkout, "packages/core/dist/modules"),
+      "../../../../node_modules",
+      join(paths.checkout, "apps/web/dist/console/modules"),
     );
     stageInstalledRuntime({ ...paths, links: "keep" });
     expect(listTree(paths.outDir)).toContain(
-      "packages/core/dist/modules -> ../../../node_modules",
+      "apps/web/dist/console/modules -> ../../../../node_modules",
     );
   });
 
   it("keeps a link inside a copied build folder whose target is staged", () => {
     const paths = fixture();
     symlinkSync(
-      "index.js",
-      join(paths.checkout, "packages/core/dist/alias.js"),
+      "index.html",
+      join(paths.checkout, "apps/web/dist/console/alias.html"),
     );
     stageInstalledRuntime({ ...paths, links: "keep" });
     expect(listTree(paths.outDir)).toContain(
-      "packages/core/dist/alias.js -> index.js",
+      "apps/web/dist/console/alias.html -> index.html",
     );
   });
 
   it("refuses a link in a copied build folder that points outside the output, under keep", () => {
     const paths = fixture();
-    symlinkSync("../../../..", join(paths.checkout, "packages/core/dist/evil"));
+    symlinkSync(
+      "../../../../..",
+      join(paths.checkout, "apps/web/dist/console/evil"),
+    );
     expect(() => stageInstalledRuntime({ ...paths, links: "keep" })).toThrow(
-      /packages\/core\/dist\/evil links to .*, which the staged runtime does not hold/,
+      /apps\/web\/dist\/console\/evil links to .*, which the staged runtime does not hold/,
     );
   });
 
   it("refuses a link in a copied build folder, under copy", () => {
     const paths = fixture();
-    symlinkSync(scratch(), join(paths.checkout, "packages/core/dist/evil"));
+    symlinkSync(scratch(), join(paths.checkout, "apps/web/dist/console/evil"));
     expect(() => stageInstalledRuntime({ ...paths, links: "copy" })).toThrow(
-      /packages\/core\/dist\/evil is a link in a build folder/,
+      /apps\/web\/dist\/console\/evil is a link in a build folder/,
     );
   });
 

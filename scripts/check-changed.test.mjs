@@ -1151,6 +1151,8 @@ describe("the inputs the skippable checks derive", () => {
       "apps/web/vite.hosted.config.ts",
       "apps/web/hosted/headersFile.ts",
       "packages/core/rollup.config.ts",
+      "apps/cli/rollup.config.ts",
+      "scripts/lib/cliBundle.mjs",
       "apps/web/package.json",
       "package-lock.json",
       "NOTICE",
@@ -1159,7 +1161,7 @@ describe("the inputs the skippable checks derive", () => {
     for (const path of [
       ".github/wrangler/package.json",
       "engine/package.json",
-      "apps/cli/rollup.config.ts",
+      "apps/cli/src/index.ts",
     ])
       expect(ran([path]), path).not.toContain("check:bundle-notices");
   });

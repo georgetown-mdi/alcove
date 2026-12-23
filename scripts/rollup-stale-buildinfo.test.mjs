@@ -63,7 +63,12 @@ function linkNodeModules(fromDir, toDir) {
 }
 
 function copyWorkspaces() {
-  for (const file of ["tsconfig.base.json", "scripts/lib/bundleNotices.mjs"]) {
+  for (const file of [
+    "tsconfig.base.json",
+    "scripts/lib/bundleNotices.mjs",
+    "scripts/lib/cliBundle.mjs",
+    "packages/cli-contract/package.json",
+  ]) {
     cpSync(join(repoRoot, file), join(scratch, file), { recursive: true });
   }
   linkNodeModules(repoRoot, scratch);

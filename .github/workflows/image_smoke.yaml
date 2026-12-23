@@ -47,8 +47,9 @@ on:
       # containerised install would otherwise appear first at a release tag.
       - ".npmrc"
       - "package.json"
-      # Each image's builder copies the plugin its bundles are built with.
+      # Each image's builder copies what its bundles are built with.
       - "scripts/lib/bundleNotices.mjs"
+      - "scripts/lib/cliBundle.mjs"
       # The FIPS leg runs both harnesses out of this directory.
       - "support/fips-probe/**"
       # The file-drop setup and launcher scripts delegate every check they make
@@ -1116,9 +1117,10 @@ jobs:
       # One direction: a package in the image and not in the resolution fails.
       # The two trees are resolved from the same lockfile but seeded from
       # different manifest sets -- the builder copies five workspace manifests,
-      # a checkout has every one -- so the runner's tree carries workspace links
-      # the image has no manifest for, and only the image's own extras are a
-      # scope violation. The lister refuses an empty tree, and a runtime
+      # a checkout has every one -- and the staging leaves out the links to the
+      # workspaces the CLI's bundle holds, so the runner's tree carries links
+      # the image does not, and only the image's own extras are a scope
+      # violation. The lister refuses an empty tree, and a runtime
       # dependency that failed to arrive fails the exchange smokes above.
       - name: Measure the image's production node_modules scope
         run: |

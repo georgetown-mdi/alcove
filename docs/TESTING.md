@@ -894,6 +894,10 @@ runs the same guard over core's dist alone. `packages/core`'s suite needs none:
 project and not the cli-contract one pays nothing -- `npm run test:scripts`
 needs no build and never asks for one.
 
+The guard does not cover `apps/cli/dist`, whose bundle holds a copy of both
+packages. Before a suite that runs the built CLI, rebuild it
+(`npm run build -w apps/cli`) after a change to either package.
+
 Set `ALCOVE_ALLOW_STALE_DIST=1` to run the app suites and the cli-contract suite
 against the dists as they stand. The opt-out does not reach the two core tests
 that assert properties of the built dist itself

@@ -76,7 +76,7 @@ No additional environment variables are required for local development or the te
 ```sh
 npm run build -w packages/core   # must build before the apps and the broker; rebuild after any core change
 npm run build -w packages/cli-contract   # after core, before the CLI; rebuild after any change to it
-npm run build -w apps/cli        # -> apps/cli/dist/; Docker image built separately (docs/RELEASES.md)
+npm run build -w apps/cli        # -> apps/cli/dist/, core and cli-contract bundled in; rebuild after either; Docker image built separately (docs/RELEASES.md)
 VITE_SIGNALING_SERVER_URL=wss://signaling.example.org/api/ npm run build -w apps/web  # -> apps/web/dist/hosted/, a static site; names the broker (docs/DEPLOYMENT.md)
 npm run site:build               # -> site/.vitepress/dist/, the project site built from site/ and docs/ (infra/hosted/README.md)
 ```

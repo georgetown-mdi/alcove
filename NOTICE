@@ -85,15 +85,16 @@ users. No further entries are required.
 
 ---
 
-Five builds copy npm packages into their output rather than loading them at
+Six builds copy npm packages into their output rather than loading them at
 runtime, and each includes the license text, and any NOTICE file, of every
 package it copies, written when it is built by scripts/lib/bundleNotices.mjs:
 
-- The @alcove/core build (packages/core/dist), the console server
+- The @alcove/core build (packages/core/dist), the command line application
+  (apps/cli/dist, in the container images), the console server
   (apps/web/dist/console-server/main.mjs, in the container images), and the
   SFTP relay (/app/sftp-relay.mjs in its image). Each file begins with the
-  text. The console server and the SFTP relay include core's build, and the
-  packages it copies with it.
+  text. The last three include core's build, and the packages it copies with
+  it.
 - The hosted web app (apps/web/dist/hosted) and the console's browser app
   (apps/web/dist/console, in the container images), core's build included.
   The text is in third-party-licenses.txt at the root of each, served beside
@@ -114,10 +115,11 @@ https://github.com/microsoft/dev-tunnels-ssh.git.
 
 ---
 
-The command line application's build keeps its declared dependencies external
-(apps/cli/rollup.config.ts). The container images load them at runtime from
-/app/node_modules, each package there with the license file it ships, and carry
-this file and the OS-package lists below in /app/.
+The command line application's build copies no other npm package: it keeps its
+own npm dependencies and core's external (apps/cli/rollup.config.ts). The
+container images load them at runtime from /app/node_modules, each package
+there with the license file it ships, and carry this file and the OS-package
+lists below in /app/.
 Two packages the CLI loads ship no license file, so each notice is the license,
 author, and source its package.json declares:
 

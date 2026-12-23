@@ -143,7 +143,8 @@ A release is a `psi_engine_release.yaml` run dispatched on `staging` with `relea
 
 A dependency inlined into a built artifact is not resolved at runtime, so a
 transitive bump does not reach it: remediating an advisory against one requires
-bumping the dependency and rebuilding and re-releasing `@alcove/core`. Which
+bumping the dependency and rebuilding `@alcove/core` and then every artifact
+that bundles it, the CLI among them. Which
 dependencies that covers is therefore an upgrade-path fact, not a build detail.
 
 `@openmined/psi.js` and [`canonicalize`](https://www.npmjs.com/package/canonicalize)
@@ -165,8 +166,8 @@ Driven on 2026-10-02 with Node 26.10.0, `canonicalize` 5.1.0 and rollup 4.63.4:
 Moving it to external is therefore a build-configuration change, not only a
 list edit, and is re-driven the same way before it is made.
 
-`re2js` and `yaml` are not inlined: the ESM and CJS builds keep them external, so
-a transitive bump does remediate them for the CJS-based CLI.
+`re2js` and `yaml` are not inlined: core's ESM and CJS builds and the CLI bundle
+keep them external, so a transitive bump does remediate them for the CLI.
 
 ## The install-script policy (`allowScripts`)
 
