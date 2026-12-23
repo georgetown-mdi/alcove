@@ -3,11 +3,11 @@ import {
   inferMetadataForEveryColumn,
   overlongDisclosedColumnPositions,
 } from "@alcove/core/config/metadata";
-import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 import {
   fieldSourceColumnTypes,
   withCommonIdAsRowLabel,
 } from "@alcove/core/standardization";
+import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 import { isSilentEmpty } from "@alcove/core/fieldCoverage";
 import { isStepValid } from "@alcove/core/standardizationStepParams";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
