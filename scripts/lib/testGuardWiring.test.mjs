@@ -122,3 +122,13 @@ test("the web config declares the environment prerequisites its suites skip on",
     resolve(REPO_ROOT, "apps/web/test/requireTestPrerequisites.ts"),
   );
 });
+
+test.each(["apps/cli/vitest.config.mts", WEB_CONFIG])(
+  "%s resolves the temporary folder to its real path",
+  (path) => {
+    const { globalSetup } = loadedConfig(path);
+    expect(globalSetup).toContain(
+      resolve(REPO_ROOT, "scripts/lib/realTmpdir.mjs"),
+    );
+  },
+);
