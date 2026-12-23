@@ -694,24 +694,51 @@ export function refusalCliMessage(
       )[1] ?? null);
 }
 
-/** `error`, a failed mint's, naming the exchange files left after it. */
+/** The errors naming the exchange files a failed mint or acceptance left:
+ * the CLI's refusal, and any other failure. */
+type FilesLeftErrors =
+  | {
+      Refused: typeof InvitationRefusedError;
+      FilesLeft: typeof InvitationFilesLeftError;
+    }
+  | {
+      Refused: typeof AcceptanceRefusedError;
+      FilesLeft: typeof AcceptanceFilesLeftError;
+    };
+
+const INVITATION_ERRORS: FilesLeftErrors = {
+  Refused: InvitationRefusedError,
+  FilesLeft: InvitationFilesLeftError,
+};
+
+const ACCEPTANCE_ERRORS: FilesLeftErrors = {
+  Refused: AcceptanceRefusedError,
+  FilesLeft: AcceptanceFilesLeftError,
+};
+
+/** `error`, a failed mint's or acceptance's, as the one of `errors` naming the
+ * exchange files left after it. */
 function withFilesLeft(
   error: unknown,
   filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+  { Refused, FilesLeft }: FilesLeftErrors,
 ): Error {
-  return error instanceof InvitationRefusedError
-    ? new InvitationRefusedError(error.cliMessage, filesLeft, error.filesKept)
-    : new InvitationFilesLeftError(filesLeft, error);
+  return error instanceof Refused
+    ? new Refused(error.cliMessage, filesLeft, error.filesKept)
+    : new FilesLeft(filesLeft, error);
 }
 
-/** `error`, a failed acceptance's, naming the exchange files left after it. */
-function withAcceptanceFilesLeft(
-  error: unknown,
-  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
-): Error {
-  return error instanceof AcceptanceRefusedError
-    ? new AcceptanceRefusedError(error.cliMessage, filesLeft, error.filesKept)
-    : new AcceptanceFilesLeftError(filesLeft, error);
+/** `stop`, aborted by `requestSignal` as well where the request has one. */
+function withRequestSignal(
+  stop: CapturedChildStop,
+  requestSignal: AbortSignal | undefined,
+): CapturedChildStop {
+  return requestSignal === undefined
+    ? stop
+    : {
+        signal: AbortSignal.any([stop.signal, requestSignal]),
+        sigkillGraceMs: stop.sigkillGraceMs,
+      };
 }
 
 /** Thrown when a spawn is requested after {@link JobManager.shutdown}; a 503. */
@@ -1153,9 +1180,6 @@ export type PartnerCertificateTrustResult = {
  */
 type ExchangeSlot = {
   channel: JobCreateIntent["channel"];
-  /** Whether the run's configuration is the working folder's `alcove.yaml`
-   * ({@link JobRecord.runsInWorkingFolder}). */
-  runsInWorkingFolder: boolean;
   /** The shared folders a filedrop run reads and writes ({@link RunSharedFolders});
    * empty on any other channel. */
   sharedFolders: ReadonlyArray<string>;
@@ -1163,6 +1187,41 @@ type ExchangeSlot = {
   | { phase: "starting"; id: string }
   | { phase: "active"; record: JobRecord; deleted: boolean }
 );
+
+/** Where a run takes its configuration from: the opened `alcove.yaml` it runs
+ * in place, the console's pair it runs over, or neither, for a run composed
+ * from its intent. An acceptance over WebRTC also has the coordination server
+ * the console held at its create. */
+interface RunSource {
+  inPlace?: NonNullable<ReturnType<typeof mountedInPlaceConfiguration>>;
+  pairToRunOver?: WorkingFolderPair;
+  signalingServer?: AuthoredSignalingServer;
+}
+
+/** The credentials a run signs in to its SFTP server with. */
+interface RunCredential {
+  /** Whether one of them is a credential pasted into the console. */
+  pasted: boolean;
+  fields: Partial<Record<CredentialFileField, string>>;
+  /** The `--server-*` tokens for supplied credentials
+   * ({@link JobManager.suppliedCredentialArgv}). */
+  args: Array<string>;
+}
+
+/** What {@link JobManager.startJobInWorkdir} starts a run from. */
+interface RunPlan {
+  intent: ComposedJobIntent;
+  id: string;
+  workdir: string;
+  serverEntry: JobSftpServerEntry | undefined;
+  credential: RunCredential;
+  mountedInputPath: string | undefined;
+  identityPath: string;
+  mountedKeyPath: string | undefined;
+  inPlace: RunSource["inPlace"];
+  workingFolderPair: WorkingFolderPair | undefined;
+  sharedFolders: RunSharedFolders | undefined;
+}
 
 /**
  * The hard cap on buffered events: a safety check well above the CLI stream's
@@ -1257,9 +1316,8 @@ interface JobManagerOptions {
   heldInvitations?: HeldInvitations;
 }
 
-/** A captured CLI child that runs one at a time: the host-key probe, the relay
- * check, the signing fingerprint, the terms apply, the invitation mint, the
- * verification, the settings save, and the terms update. */
+/** A captured CLI child that runs one at a time
+ * ({@link JobManager.runSingleFlight}). */
 type SingleFlightKind =
   | "hostKeyProbe"
   | "relayCheck"
@@ -1273,13 +1331,55 @@ type SingleFlightKind =
 /** The single-flight children that read or write the working folder's
  * `alcove.yaml` or `.alcove.key`, which hold both files from their checks
  * until the child exits ({@link JobManager.workingFolderFilesHolder}). */
-type WorkingFolderSingleFlightKind = Extract<
+export type WorkingFolderSingleFlightKind = Extract<
   SingleFlightKind,
   "invite" | "termsApply" | "configSave" | "termsUpdate"
 >;
 
-const WORKING_FOLDER_SINGLE_FLIGHTS: ReadonlyArray<WorkingFolderSingleFlightKind> =
-  ["invite", "termsApply", "configSave", "termsUpdate"];
+/** How other requests are refused while one kind of child holds the working
+ * folder's files. */
+interface WorkingFolderFlightRefusals {
+  /** What a create or a mint throws. */
+  busyError: () => Error;
+  /** What a save of the opened configuration answers. */
+  saveRefusal: Extract<
+    ConfigurationSettingsSaveResult,
+    { kind: "busy" | "refused" }
+  >;
+}
+
+/** @internal */
+export const WORKING_FOLDER_FLIGHT_REFUSALS = {
+  invite: {
+    busyError: () => new InvitationMintBusyError(),
+    saveRefusal: {
+      kind: "refused",
+      message: CONFIGURATION_INVITATION_MINT_MESSAGE,
+    },
+  },
+  termsApply: {
+    busyError: () => new TermsApplyBusyError(),
+    saveRefusal: {
+      kind: "refused",
+      message: CONFIGURATION_TERMS_APPLY_MESSAGE,
+    },
+  },
+  configSave: {
+    busyError: () => new ConfigurationSaveBusyError(),
+    saveRefusal: { kind: "busy" },
+  },
+  termsUpdate: {
+    busyError: () => new TermsUpdateBusyError(),
+    saveRefusal: {
+      kind: "refused",
+      message: CONFIGURATION_TERMS_UPDATE_MESSAGE,
+    },
+  },
+} satisfies Record<WorkingFolderSingleFlightKind, WorkingFolderFlightRefusals>;
+
+const WORKING_FOLDER_SINGLE_FLIGHTS = Object.keys(
+  WORKING_FOLDER_FLIGHT_REFUSALS,
+) as ReadonlyArray<WorkingFolderSingleFlightKind>;
 
 /**
  * The single-exchange job manager and lifecycle. Owns the CLI driver, the event
@@ -1377,9 +1477,7 @@ export class JobManager {
   /** The invitations the review routes held for an acceptance to take. */
   private readonly heldInvitations: HeldInvitations;
   /**
-   * The captured CLI children running ({@link runStoppableChild}): the host-key
-   * probe, the signing fingerprint, the terms apply, the relay check, and the
-   * invitation mint.
+   * The captured CLI children running ({@link runStoppableChild}).
    * {@link shutdown} aborts each one's `stop` and waits on its `settled`, which
    * resolves once the driver has observed the child's exit.
    */
@@ -1439,6 +1537,111 @@ export class JobManager {
     return (await this.createJobWithFilesKept(intent)).id;
   }
 
+  /** Where a create's run takes its configuration from, or the refusal of
+   * one with none to run. Synchronous, for the slot claim of
+   * {@link createJobWithFilesKept}. */
+  private runSource(intent: JobCreateIntent): RunSource {
+    // A run of an opened configuration runs the working folder's own files in
+    // place, over the server or shared folders the file names, so it reads
+    // neither the console's server, connection or shared folders nor a pair
+    // of the console's: it is refused unless that file is still one it runs.
+    if (
+      intent.mode !== "zeroSetup" &&
+      runsInPlace(intent.channel) &&
+      intent.mountedConfigurationOpened === true
+    ) {
+      const inPlace = mountedInPlaceConfiguration(
+        this.dataRoot,
+        intent.channel,
+      );
+      if (inPlace === undefined)
+        throw new OpenedConfigurationNotRunnableError();
+      return { inPlace };
+    } else if (isAcceptanceIntent(intent)) {
+      // `alcove accept` writes the acceptance's pair, or takes the invitation
+      // into the files already in the working folder; a retry, or an
+      // acceptance of a new review of the same invitation, runs over the pair
+      // its first create wrote.
+      const signalingServer =
+        intent.channel === "webrtc" ? this.authoredSignalingServer : undefined;
+      if (intent.channel === "webrtc" && signalingServer === undefined)
+        throw new SignalingServerUnavailableError();
+      const accepted = this.acceptedInvitation(intent.invitationReference);
+      if (accepted === undefined) throw new InvitationNotHeldError();
+      const pairToRunOver = this.heldPairToRunOver(
+        (pair) => pair.acceptedInvitation === accepted.invitationId,
+      );
+      if (
+        pairToRunOver === undefined &&
+        this.heldInvitations.get(intent.invitationReference) === undefined
+      )
+        throw new InvitationNotHeldError();
+      return { signalingServer, pairToRunOver };
+    } else if (intent.channel === "webrtc") {
+      // The minted pair's alcove.yaml names the coordination server the
+      // invitation sends the partner to, which the run dials whatever the
+      // console holds now.
+      return { pairToRunOver: this.mintedPairToRunOver(intent) };
+    } else if (
+      intent.mode !== "zeroSetup" &&
+      intent.side === "inviter" &&
+      intent.mountedConfigurationOpened !== true
+    ) {
+      return { pairToRunOver: this.mintedPairToRunOver(intent) };
+    }
+    return {};
+  }
+
+  /** The authored connection a create's sftp run is composed from, if it is
+   * composed, and the credentials it signs in with; any other channel has
+   * neither. Synchronous, as {@link runSource} is. */
+  private runCredential(
+    intent: JobCreateIntent,
+    { inPlace, pairToRunOver }: RunSource,
+  ): {
+    serverEntry: JobSftpServerEntry | undefined;
+    credential: RunCredential;
+  } {
+    // A relative credential reference is judged from the folder holding the
+    // configuration the run reads: a run in place or over a pair reads the
+    // working folder's alcove.yaml.
+    const referenceBase = this.dataRoot;
+    // A run over a minted pair or of the opened configuration runs the
+    // connection its alcove.yaml names, whatever the console holds now; every
+    // other sftp run composes the authored one.
+    let serverEntry: JobSftpServerEntry | undefined;
+    const credential: RunCredential = { pasted: false, fields: {}, args: [] };
+    if (
+      intent.channel === "sftp" &&
+      (pairToRunOver !== undefined || inPlace !== undefined)
+    ) {
+      // A run in place checks the credentials of the bytes it was admitted
+      // on, read through a link as the CLI child reads them; a minted pair's
+      // are read without one, as its match was.
+      credential.fields =
+        inPlace !== undefined
+          ? inPlace.serverCredentials
+          : workingFolderServerCredentials(this.dataRoot);
+      credential.pasted = this.namesPastedCredential(
+        credential.fields,
+        referenceBase,
+      );
+      if (inPlace !== undefined)
+        credential.args = this.suppliedCredentialArgv(
+          credential.fields,
+          inPlace.serverIdentity,
+          inPlace.server,
+        );
+    } else if (intent.channel === "sftp") {
+      if (this.authoredSftpServer === undefined)
+        throw new SftpUnavailableError();
+      serverEntry = this.authoredSftpServer;
+      credential.fields = serverEntry;
+      credential.pasted = this.authoredMaterializedCredentialPath !== undefined;
+    }
+    return { serverEntry, credential };
+  }
+
   /**
    * {@link createJob}, answering the created job's id with the exchange files
    * `alcove accept` took the invitation into where they were already in the
@@ -1457,112 +1660,12 @@ export class JobManager {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     this.refuseWhileWorkingFolderFilesHeld();
 
-    let signalingServer: AuthoredSignalingServer | undefined;
-    let pairToRunOver: WorkingFolderPair | undefined;
-    let inPlace: OpenedMountedConfiguration | undefined;
-    let inPlaceIdentityFile: string | undefined;
-    let inPlaceNamesKeyStore = false;
-    let inPlaceServerCredentials: Partial<Record<CredentialFileField, string>> =
-      {};
-    let inPlaceServerIdentity: string | undefined;
-    let inPlaceServer: RefusedSftpServer | undefined;
-    let inPlaceSharedFolders: RunSharedFolders | undefined;
-    // A run of an opened configuration runs the working folder's own files in
-    // place, over the server or shared folders the file names, so it reads
-    // neither the console's server, connection or shared folders nor a pair
-    // of the console's: it is refused unless that file is still one it runs.
-    if (
-      intent.mode !== "zeroSetup" &&
-      runsInPlace(intent.channel) &&
-      intent.mountedConfigurationOpened === true
-    ) {
-      const mounted = mountedInPlaceConfiguration(
-        this.dataRoot,
-        intent.channel,
-      );
-      if (mounted === undefined)
-        throw new OpenedConfigurationNotRunnableError();
-      inPlace = { source: mounted.source, document: undefined };
-      inPlaceIdentityFile = mounted.certificateIdentityFile;
-      inPlaceNamesKeyStore = mounted.namesKeyStore;
-      inPlaceServerCredentials = mounted.serverCredentials;
-      inPlaceServerIdentity = mounted.serverIdentity;
-      inPlaceServer = mounted.server;
-      inPlaceSharedFolders = mounted.sharedFolders;
-    } else if (isAcceptanceIntent(intent)) {
-      // `alcove accept` writes the acceptance's pair, or takes the invitation
-      // into the files already in the working folder; a retry, or an
-      // acceptance of a new review of the same invitation, runs over the pair
-      // its first create wrote.
-      if (intent.channel === "webrtc") {
-        signalingServer = this.authoredSignalingServer;
-        if (signalingServer === undefined)
-          throw new SignalingServerUnavailableError();
-      }
-      const accepted = this.acceptedInvitation(intent.invitationReference);
-      if (accepted === undefined) throw new InvitationNotHeldError();
-      pairToRunOver = this.heldPairToRunOver(
-        (pair) => pair.acceptedInvitation === accepted.invitationId,
-      );
-      if (
-        pairToRunOver === undefined &&
-        this.heldInvitations.get(intent.invitationReference) === undefined
-      )
-        throw new InvitationNotHeldError();
-    } else if (intent.channel === "webrtc") {
-      // The minted pair's alcove.yaml names the coordination server the
-      // invitation sends the partner to, which the run dials whatever the
-      // console holds now.
-      pairToRunOver = this.mintedPairToRunOver(intent);
-    } else if (
-      intent.mode !== "zeroSetup" &&
-      intent.side === "inviter" &&
-      intent.mountedConfigurationOpened !== true
-    ) {
-      pairToRunOver = this.mintedPairToRunOver(intent);
-    }
+    const source = this.runSource(intent);
+    const { inPlace, pairToRunOver } = source;
     const runWorkdir = resolveWorkdir(this.dataRoot, id);
     if (runWorkdir === null)
       throw new Error("job id did not resolve to a path under the data root");
-    // A relative credential reference is judged from the folder holding the
-    // configuration the run reads: a run in place or over a pair reads the
-    // working folder's alcove.yaml.
-    const referenceBase = this.dataRoot;
-    // A run over a minted pair or of the opened configuration runs the
-    // connection its alcove.yaml names, whatever the console holds now; every
-    // other sftp run composes the authored one.
-    let serverEntry: JobSftpServerEntry | undefined;
-    let runCredentials: Partial<Record<CredentialFileField, string>> = {};
-    let credentialPasted = false;
-    let credentialArgs: Array<string> = [];
-    if (
-      intent.channel === "sftp" &&
-      (pairToRunOver !== undefined || inPlace !== undefined)
-    ) {
-      // A run in place checks the credentials of the bytes it was admitted
-      // on, read through a link as the CLI child reads them; a minted pair's
-      // are read without one, as its match was.
-      runCredentials =
-        inPlace !== undefined
-          ? inPlaceServerCredentials
-          : workingFolderServerCredentials(this.dataRoot);
-      credentialPasted = this.namesPastedCredential(
-        runCredentials,
-        referenceBase,
-      );
-      if (inPlace !== undefined)
-        credentialArgs = this.suppliedCredentialArgv(
-          runCredentials,
-          inPlaceServerIdentity,
-          inPlaceServer,
-        );
-    } else if (intent.channel === "sftp") {
-      if (this.authoredSftpServer === undefined)
-        throw new SftpUnavailableError();
-      serverEntry = this.authoredSftpServer;
-      runCredentials = serverEntry;
-      credentialPasted = this.authoredMaterializedCredentialPath !== undefined;
-    }
+    const { serverEntry, credential } = this.runCredential(intent, source);
     // A filedrop run in place uses the folders its file names, as written,
     // whatever this console mounted; the CLI refuses a folder it cannot use.
     // Refused here, before the slot is claimed, so the operator meets a 400
@@ -1582,7 +1685,7 @@ export class JobManager {
     // console free.
     const mountedKeyPath =
       inPlace !== undefined
-        ? mountedRunKeyFilePath(this.dataRoot, inPlaceNamesKeyStore)
+        ? mountedRunKeyFilePath(this.dataRoot, inPlace.namesKeyStore)
         : undefined;
     // Resolved after the busy check for the reason the refusal below states,
     // and before the slot is claimed, so a location naming no path in the
@@ -1594,8 +1697,12 @@ export class JobManager {
     // shows.
     if (
       intent.mode !== "zeroSetup" &&
-      inPlaceIdentityFile !== undefined &&
-      !namesSigningIdentity(inPlaceIdentityFile, identityPath, this.dataRoot)
+      inPlace?.certificateIdentityFile !== undefined &&
+      !namesSigningIdentity(
+        inPlace.certificateIdentityFile,
+        identityPath,
+        this.dataRoot,
+      )
     )
       throw new MountedSigningIdentityMismatchError();
     // The folders this run syncs: a file run in place names its own.
@@ -1603,7 +1710,7 @@ export class JobManager {
       intent.channel !== "filedrop"
         ? undefined
         : inPlace !== undefined
-          ? inPlaceSharedFolders
+          ? inPlace.sharedFolders
           : {
               legs: this.rendezvousLegs(),
               retainFiles: overKeptFiles
@@ -1626,25 +1733,16 @@ export class JobManager {
     // A run over a minted pair is not checked: the mint checked the credential
     // it wrote into that pair's alcove.yaml. A run in place is not checked:
     // its credential line is the operator's, which the load warns about.
-    if (
-      serverEntry !== undefined &&
-      consoleOwnedCredentialField(
-        runCredentials,
+    if (serverEntry !== undefined)
+      this.refuseConsoleOwnedCredential(
+        credential.fields,
         runWorkdir,
-        { folder: this.dataRoot, secrets: this.jobSecretsDir },
-        [identityPath, signingIdentityPath(this.dataRoot)],
-      ) !== undefined
-    )
-      throw new JobSftpCredentialConsoleOwnedError();
+        identityPath,
+      );
     this.slot = {
       phase: "starting",
       id,
       channel: intent.channel,
-      runsInWorkingFolder:
-        intent.channel === "webrtc" ||
-        inPlace !== undefined ||
-        pairToRunOver !== undefined ||
-        isAcceptanceIntent(intent),
       sharedFolders: sharedFolderPaths,
     };
 
@@ -1679,7 +1777,7 @@ export class JobManager {
           throw new Error("an acceptance reached its files without an input");
         const accepted = await this.acceptIntoWorkingFolder(
           intent,
-          this.acceptedConnection(intent, signalingServer, serverEntry),
+          this.acceptedConnection(intent, source.signalingServer, serverEntry),
           identityPath,
           mountedInputPath,
           acceptanceCredentialPath,
@@ -1690,33 +1788,28 @@ export class JobManager {
         // A kept alcove.yaml keeps its own connection, so the run signs in
         // with the credential it names, as a retry over the pair does.
         if (pairCreated.overKeptFiles === true && intent.channel === "sftp") {
-          runCredentials = workingFolderServerCredentials(this.dataRoot);
-          credentialPasted = this.namesPastedCredential(
-            runCredentials,
-            referenceBase,
+          credential.fields = workingFolderServerCredentials(this.dataRoot);
+          credential.pasted = this.namesPastedCredential(
+            credential.fields,
+            this.dataRoot,
           );
         }
       }
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
-      const started = await this.startJobInWorkdir(
+      const started = await this.startJobInWorkdir({
         intent,
         id,
-        created.workdir,
+        workdir: created.workdir,
         serverEntry,
-        {
-          pasted: credentialPasted,
-          fields: runCredentials,
-          args: credentialArgs,
-        },
+        credential,
         mountedInputPath,
         identityPath,
         mountedKeyPath,
-        inPlaceNamesKeyStore,
-        inPlace?.source,
+        inPlace,
         workingFolderPair,
         sharedFolders,
-      );
+      });
       if (workingFolderPair !== undefined) {
         this.holdPair(workingFolderPair);
         if (isAcceptanceIntent(intent))
@@ -1978,12 +2071,9 @@ export class JobManager {
       throw new WorkingFolderFilesRefusedError("present");
     const result = await this.runStoppableChild((stop) =>
       runConfigSetChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
         settings: { allowedRelays: allowedRelays ?? null },
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       }),
     );
     if (result.kind === "refused")
@@ -2079,7 +2169,7 @@ export class JobManager {
         const paths = workingFolderExchangeFilePaths(this.dataRoot);
         const kept = workingFolderExchangeFilesLeft(this.dataRoot);
         const result = await runAcceptChild({
-          binaryPath: this.binaryPath,
+          ...this.workingFolderChild(stop),
           configPath: paths.configPath,
           keyPath: paths.keyPath,
           invitationPath,
@@ -2094,9 +2184,6 @@ export class JobManager {
             ? { deduplicate: intent.deduplicate }
             : {}),
           connectionArgv,
-          cwd: this.dataRoot,
-          ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-          stop,
         });
         if (kept.length > 0) {
           try {
@@ -2191,12 +2278,9 @@ export class JobManager {
       changesAnySetting(configSet.settings)
     ) {
       const set = await runConfigSetChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
         ...configSet,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
       if (set.kind === "refused")
         throw new AcceptanceRefusedError(
@@ -2247,12 +2331,15 @@ export class JobManager {
     };
   }
 
-  /** `error`, an acceptance's that left no pair, once the files its child
-   * wrote are removed, or naming those the removal left. A file `kept` names
-   * was there before the child ran and is never removed. */
-  private withAcceptedFilesRemoved(
+  /** `error`, a failed mint's or acceptance's, once the files it wrote are
+   * removed, or, as `errors` states it, naming those the removal left, which
+   * the log reports under `warning`. A file `kept` names was there before the
+   * child ran and is never removed. */
+  private withWrittenFilesRemoved(
     error: unknown,
-    kept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
+    kept: ReadonlyArray<WorkingFolderExchangeFileName>,
+    warning: string,
+    errors: FilesLeftErrors,
   ): unknown {
     try {
       removeWorkingFolderExchangeFiles(
@@ -2263,17 +2350,29 @@ export class JobManager {
       );
       return error;
     } catch (cleanupError) {
-      log.warn(
-        "Could not remove alcove.yaml and .alcove.key from the working folder after an acceptance:",
-        sanitizeErrorForDisplay(cleanupError),
-      );
-      return withAcceptanceFilesLeft(
+      log.warn(warning, sanitizeErrorForDisplay(cleanupError));
+      return withFilesLeft(
         error,
         workingFolderExchangeFilesLeft(this.dataRoot).filter(
           (name) => !kept.includes(name),
         ),
+        errors,
       );
     }
+  }
+
+  /** `error`, an acceptance's that left no pair
+   * ({@link withWrittenFilesRemoved}). */
+  private withAcceptedFilesRemoved(
+    error: unknown,
+    kept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
+  ): unknown {
+    return this.withWrittenFilesRemoved(
+      error,
+      kept,
+      "Could not remove alcove.yaml and .alcove.key from the working folder after an acceptance:",
+      ACCEPTANCE_ERRORS,
+    );
   }
 
   /** `error`, a create's that failed to start after its acceptance wrote
@@ -2305,9 +2404,10 @@ export class JobManager {
         "Could not remove alcove.yaml and .alcove.key from the working folder after an exchange failed to start:",
         sanitizeErrorForDisplay(cleanupError),
       );
-      return withAcceptanceFilesLeft(
+      return withFilesLeft(
         error,
         workingFolderExchangeFilesLeft(this.dataRoot),
+        ACCEPTANCE_ERRORS,
       );
     }
   }
@@ -2425,24 +2525,12 @@ export class JobManager {
           error instanceof InvitationRefusedError
             ? new InvitationRefusedError(error.cliMessage, [], kept)
             : error;
-        const written = [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].filter(
-          (name) => !kept.includes(name),
+        throw this.withWrittenFilesRemoved(
+          keptError,
+          kept,
+          "Could not remove alcove.yaml and .alcove.key from the working folder after alcove invite created no invitation:",
+          INVITATION_ERRORS,
         );
-        try {
-          removeWorkingFolderExchangeFiles(this.dataRoot, written);
-        } catch (cleanupError) {
-          log.warn(
-            "Could not remove alcove.yaml and .alcove.key from the working folder after alcove invite created no invitation:",
-            sanitizeErrorForDisplay(cleanupError),
-          );
-          throw withFilesLeft(
-            keptError,
-            workingFolderExchangeFilesLeft(this.dataRoot).filter(
-              (name) => !kept.includes(name),
-            ),
-          );
-        }
-        throw keptError;
       }
     });
   }
@@ -2479,15 +2567,11 @@ export class JobManager {
       if (serverEntry === undefined) throw new SftpUnavailableError();
       // Every run of the invitation uses the credential this alcove.yaml
       // names, whatever connection the console holds by then.
-      if (
-        consoleOwnedCredentialField(
-          serverEntry,
-          this.dataRoot,
-          { folder: this.dataRoot, secrets: this.jobSecretsDir },
-          [identityPath, signingIdentityPath(this.dataRoot)],
-        ) !== undefined
-      )
-        throw new JobSftpCredentialConsoleOwnedError();
+      this.refuseConsoleOwnedCredential(
+        serverEntry,
+        this.dataRoot,
+        identityPath,
+      );
       return composedFromIntent(() =>
         serializeExchangeDocument(
           composeSftpConfigSpec(intent, serverEntry, identityPath),
@@ -2508,6 +2592,28 @@ export class JobManager {
         ),
       ),
     );
+  }
+
+  /**
+   * Refuse a create or a mint whose connection names one of the console's own
+   * files as a credential, each reference judged from `referenceBase`.
+   *
+   * @throws {JobSftpCredentialConsoleOwnedError} where one is.
+   */
+  private refuseConsoleOwnedCredential(
+    credentials: Partial<Record<CredentialFileField, string>>,
+    referenceBase: string,
+    identityPath: string,
+  ): void {
+    if (
+      consoleOwnedCredentialField(
+        credentials,
+        referenceBase,
+        { folder: this.dataRoot, secrets: this.jobSecretsDir },
+        [identityPath, signingIdentityPath(this.dataRoot)],
+      ) !== undefined
+    )
+      throw new JobSftpCredentialConsoleOwnedError();
   }
 
   /**
@@ -2575,15 +2681,12 @@ export class JobManager {
   ): Promise<{ token: string }> {
     const paths = workingFolderExchangeFilePaths(this.dataRoot);
     const result = await runInviteChild({
-      binaryPath: this.binaryPath,
+      ...this.workingFolderChild(stop),
       configPath: paths.configPath,
       keyPath: paths.keyPath,
       lifetimeSeconds,
       inputPath,
       ...(folderNames !== undefined ? { folderNames } : {}),
-      cwd: this.dataRoot,
-      ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-      stop,
     });
     if (result.kind === "refused")
       throw new InvitationRefusedError(
@@ -2699,18 +2802,9 @@ export class JobManager {
   /** Refuse a create or a mint while a child holds the working folder's
    * files ({@link workingFolderFilesHolder}), each with its busy error. */
   private refuseWhileWorkingFolderFilesHeld(): void {
-    switch (this.workingFolderFilesHolder()) {
-      case "invite":
-        throw new InvitationMintBusyError();
-      case "configSave":
-        throw new ConfigurationSaveBusyError();
-      case "termsApply":
-        throw new TermsApplyBusyError();
-      case "termsUpdate":
-        throw new TermsUpdateBusyError();
-      case undefined:
-        return;
-    }
+    const holder = this.workingFolderFilesHolder();
+    if (holder !== undefined)
+      throw WORKING_FOLDER_FLIGHT_REFUSALS[holder].busyError();
   }
 
   /**
@@ -3114,6 +3208,21 @@ export class JobManager {
     }
   }
 
+  /** What a stoppable CLI child run in the working folder is launched with. */
+  private workingFolderChild(stop: CapturedChildStop): {
+    binaryPath: string;
+    cwd: string;
+    childEnv?: NodeJS.ProcessEnv;
+    stop: CapturedChildStop;
+  } {
+    return {
+      binaryPath: this.binaryPath,
+      cwd: this.dataRoot,
+      ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+      stop,
+    };
+  }
+
   /**
    * What a relay check of the working folder's `alcove.yaml` and `.alcove.key`
    * would contact, or why there is nothing to check ({@link relayCheckOffer}).
@@ -3142,12 +3251,7 @@ export class JobManager {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.singleFlightsRunning.has("relayCheck"))
       throw new RelayCheckBusyError();
-    const running = this.activeSlotRecord();
-    if (
-      this.slot?.phase === "starting" ||
-      (running !== null && running.terminal === null)
-    )
-      return { kind: "exchange-running" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
     const offer = relayCheckOffer(this.dataRoot);
     if (offer.kind === "unavailable") return offer;
     if (offer.configurationDigest !== args.configurationDigest)
@@ -3195,23 +3299,14 @@ export class JobManager {
       files.input = inputPath;
     }
     return this.runSingleFlight("verifyReceipt", (shutdownStop) => {
-      const stop =
-        requestSignal === undefined
-          ? shutdownStop
-          : {
-              signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
-              sigkillGraceMs: shutdownStop.sigkillGraceMs,
-            };
+      const stop = withRequestSignal(shutdownStop, requestSignal);
       return runVerifyChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         files,
         partnerFingerprints: request.partnerFingerprints ?? [],
         ...(request.csvDelimiter !== undefined
           ? { csvDelimiter: request.csvDelimiter }
           : {}),
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
     });
   }
@@ -3299,33 +3394,23 @@ export class JobManager {
     );
   }
 
-  private async startJobInWorkdir(
-    intent: ComposedJobIntent,
-    id: string,
-    workdir: string,
-    serverEntry: JobSftpServerEntry | undefined,
-    credential: {
-      pasted: boolean;
-      fields: Partial<Record<CredentialFileField, string>>;
-      /** The `--server-*` tokens carrying supplied credentials
-       * ({@link suppliedCredentialArgv}). */
-      args: Array<string>;
-    },
-    mountedInputPath: string | undefined,
-    identityPath: string,
-    mountedKeyPath: string | undefined,
-    namesKeyStore: boolean,
-    openedSource: string | undefined,
-    workingFolderPair: WorkingFolderPair | undefined,
-    sharedFolders: RunSharedFolders | undefined,
-  ): Promise<string> {
+  private async startJobInWorkdir({
+    intent,
+    id,
+    workdir,
+    serverEntry,
+    credential,
+    mountedInputPath,
+    identityPath,
+    mountedKeyPath,
+    inPlace,
+    workingFolderPair,
+    sharedFolders,
+  }: RunPlan): Promise<string> {
     // Exchange composes a config document and a key file into the workdir;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
-    // own artifacts. A webrtc run, a run of an opened file, an acceptance,
-    // and an inviter's run over its minted pair write neither there: each
-    // runs on the working folder's pair, the console's or the one the
-    // operator opened.
+    // own artifacts.
     const runsFileInPlace =
       intent.mode !== "zeroSetup" &&
       intent.mountedConfigurationOpened === true &&
@@ -3396,7 +3481,7 @@ export class JobManager {
               },
             }
           : {}),
-        keyStoreNamed: namesKeyStore,
+        keyStoreNamed: inPlace?.namesKeyStore === true,
       }),
     );
 
@@ -3422,8 +3507,8 @@ export class JobManager {
       cancelTimers: [],
       handoff,
       termsProposalBasis:
-        mountedKeyPath !== undefined && openedSource !== undefined
-          ? { keyPath: mountedKeyPath, openedSource }
+        mountedKeyPath !== undefined && inPlace !== undefined
+          ? { keyPath: mountedKeyPath, openedSource: inPlace.source }
           : null,
       termsProposal: "none",
       termsProposalDigest: null,
@@ -3434,7 +3519,6 @@ export class JobManager {
       record,
       deleted: false,
       channel: intent.channel,
-      runsInWorkingFolder,
       sharedFolders: (sharedFolders?.legs ?? []).map(([dir]) => dir),
     };
 
@@ -3819,24 +3903,14 @@ export class JobManager {
   ): Promise<ConfigurationSettingsSaveResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     const holder = this.workingFolderFilesHolder();
-    if (holder === "configSave") return { kind: "busy" };
+    if (holder === "configSave")
+      return WORKING_FOLDER_FLIGHT_REFUSALS.configSave.saveRefusal;
     // A run in the slot may read the file, so none may see it change
     // mid-run.
-    const running = this.activeSlotRecord();
-    if (
-      this.slot?.phase === "starting" ||
-      (running !== null && running.terminal === null)
-    )
+    if (this.exchangeRunning())
       return { kind: "refused", message: EXCHANGE_RUNNING_SAVE_MESSAGE };
-    if (holder === "termsApply")
-      return { kind: "refused", message: CONFIGURATION_TERMS_APPLY_MESSAGE };
-    if (holder === "invite")
-      return {
-        kind: "refused",
-        message: CONFIGURATION_INVITATION_MINT_MESSAGE,
-      };
-    if (holder === "termsUpdate")
-      return { kind: "refused", message: CONFIGURATION_TERMS_UPDATE_MESSAGE };
+    if (holder !== undefined)
+      return WORKING_FOLDER_FLIGHT_REFUSALS[holder].saveRefusal;
     const opened = this.openedConfiguration;
     if (
       opened === undefined ||
@@ -3862,12 +3936,9 @@ export class JobManager {
     if (configPath === null) return { kind: "failed" };
     return this.runSingleFlight("configSave", async (stop) => {
       const result = await runConfigSetChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath,
         ...request,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
       if (result.kind === "failed") return { kind: "failed" };
       if (result.kind === "refused")
@@ -3883,6 +3954,40 @@ export class JobManager {
       }
       return { kind: "saved" };
     });
+  }
+
+  /**
+   * The opened configuration and the working folder's file paths a terms
+   * update is made, applied, or previewed with, or why none may run: a child
+   * holds the files, a run is starting or its child has not exited, the file
+   * is not the bytes this console opened or last saved, or a path does not
+   * resolve.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
+  private openedPairForTermsUpdate():
+    | {
+        kind: "opened";
+        opened: OpenedMountedConfiguration;
+        configPath: string;
+        keyPath: string;
+      }
+    | {
+        kind: "busy" | "exchange-running" | "configuration-changed" | "failed";
+      } {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
+    const opened = this.openedConfiguration;
+    if (
+      opened === undefined ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return { kind: "configuration-changed" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
+    if (configPath === null || keyPath === null) return { kind: "failed" };
+    return { kind: "opened", opened, configPath, keyPath };
   }
 
   /**
@@ -3903,26 +4008,14 @@ export class JobManager {
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
   async makeTermsUpdate(): Promise<TermsUpdateMakeResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
-    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
-    if (this.exchangeRunning()) return { kind: "exchange-running" };
-    const opened = this.openedConfiguration;
-    if (
-      opened === undefined ||
-      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
-    )
-      return { kind: "configuration-changed" };
-    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
-    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
-    if (configPath === null || keyPath === null) return { kind: "failed" };
+    const gate = this.openedPairForTermsUpdate();
+    if (gate.kind !== "opened") return gate;
+    const { opened, configPath, keyPath } = gate;
     return this.runSingleFlight("termsUpdate", async (stop) => {
       const result = await runTermsUpdateChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath,
         keyPath,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
       if (result.kind === "made") this.reopenWhereWritten(opened.source);
       return result;
@@ -3949,27 +4042,15 @@ export class JobManager {
     update,
     previewDigest,
   }: JobTermsApplyRequest): Promise<PastedTermsApplyResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
-    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
-    if (this.exchangeRunning()) return { kind: "exchange-running" };
-    const opened = this.openedConfiguration;
-    if (
-      opened === undefined ||
-      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
-    )
-      return { kind: "configuration-changed" };
-    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
-    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
-    if (configPath === null || keyPath === null) return { kind: "failed" };
+    const gate = this.openedPairForTermsUpdate();
+    if (gate.kind !== "opened") return gate;
+    const { opened, configPath, keyPath } = gate;
     return this.runSingleFlight("termsApply", async (stop) => {
       const childArgs = {
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath,
         keyPath,
         update,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       };
       const checked = await runPastedTermsPreview(childArgs);
       if (!mountedConfigurationUnchanged(this.dataRoot, opened.source))
@@ -4008,18 +4089,9 @@ export class JobManager {
     source: TermsUpdateSource,
     requestSignal?: AbortSignal,
   ): Promise<PastedTermsPreviewResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
-    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
-    if (this.exchangeRunning()) return { kind: "exchange-running" };
-    const opened = this.openedConfiguration;
-    if (
-      opened === undefined ||
-      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
-    )
-      return { kind: "configuration-changed" };
-    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
-    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
-    if (configPath === null || keyPath === null) return { kind: "failed" };
+    const gate = this.openedPairForTermsUpdate();
+    if (gate.kind !== "opened") return gate;
+    const { opened, configPath, keyPath } = gate;
     const text =
       source.kind === "pasted"
         ? { kind: "text" as const, update: source.update }
@@ -4028,19 +4100,12 @@ export class JobManager {
     const { update } = text;
     const result = await this.runStoppableChild((shutdownStop) =>
       runPastedTermsPreview({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(
+          withRequestSignal(shutdownStop, requestSignal),
+        ),
         configPath,
         keyPath,
         update,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop:
-          requestSignal === undefined
-            ? shutdownStop
-            : {
-                signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
-                sigkillGraceMs: shutdownStop.sigkillGraceMs,
-              },
       }),
     );
     if (
@@ -4090,13 +4155,7 @@ export class JobManager {
         invitationText: text,
         ...(keptFiles !== undefined ? { keptFiles } : {}),
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop:
-          requestSignal === undefined
-            ? shutdownStop
-            : {
-                signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
-                sigkillGraceMs: shutdownStop.sigkillGraceMs,
-              },
+        stop: withRequestSignal(shutdownStop, requestSignal),
       }),
     );
     return invitationReviewAnswer(result, (reviewed) =>
@@ -4380,12 +4439,9 @@ export class JobManager {
     if (alreadyPinsPresented) return recordTrusted();
     return this.runSingleFlight("configSave", async (stop) => {
       const result = await runConfigSetChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath,
         settings: { partnerFingerprint: refusal.presented },
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
       return result.kind === "set" ? recordTrusted() : { kind: result.kind };
     });
@@ -4715,13 +4771,12 @@ export class JobManager {
 
   /**
    * Shutdown hook: SIGTERM the running exchange child and every running
-   * captured child -- the host-key probe, the signing fingerprint, the terms
-   * apply, and the relay check -- SIGKILL each still running after the
-   * SIGKILL grace, and resolve once their exits have been observed, so the
-   * server exits only after the CLI's own cleanup and no orphaned CLI
-   * outlives it. Resolves at once when none is running. A repeated call while
-   * a child is stopping signals nothing further. From the first call on,
-   * every spawn is refused with {@link ConsoleShuttingDownError}.
+   * captured child, SIGKILL each still running after the SIGKILL grace, and
+   * resolve once their exits have been observed, so the server exits only
+   * after the CLI's own cleanup and no orphaned CLI outlives it. Resolves at
+   * once when none is running. A repeated call while a child is stopping
+   * signals nothing further. From the first call on, every spawn is refused
+   * with {@link ConsoleShuttingDownError}.
    */
   shutdown(): Promise<void> {
     this.shuttingDown = true;
