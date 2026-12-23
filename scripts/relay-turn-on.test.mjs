@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 // turn-on.sh (infra/relay/README.md, The alarms), driven against a stub `aws`
-// on PATH that keeps one instance and the two shutoff alarms in a JSON file.
+// on PATH that keeps one instance and the two shutoff alarms in JSON files.
 // What CloudWatch and EC2 do with the calls is the account's to measure.
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -67,61 +67,51 @@ const writable = (described) =>
     ),
   );
 
+// The stub is a shell script answering from files each run writes, because the
+// script calls it up to 60 times; only a put, which merges JSON, starts node.
 // Re-evaluates the one-day alarm at the `okAfter`th read after a put.
-const STUB = `#!${process.execPath}
+const STUB = `#!/bin/sh
+printf '%s\\037' "$@" >> "$STUB/calls"
+echo >> "$STUB/calls"
+command="$1 $2"
+if [ "$command" = "$STUB_FAILS" ]; then echo AccessDenied >&2; exit 254; fi
+case "$*" in *--generate-cli-skeleton*) exec cat "$STUB/skeleton.json" ;; esac
+case "$command" in
+  "ec2 describe-instances") cat "$STUB/instances.json" ;;
+  "cloudwatch describe-alarms")
+    if [ -f "$STUB/put.json" ]; then
+      read -r left < "$STUB/ok-after"
+      echo "$((left - 1))" > "$STUB/ok-after"
+      [ "$left" -ne 1 ] || cp "$STUB/ok.json" "$STUB/alarms.json"
+    fi
+    cat "$STUB/alarms.json" ;;
+  "cloudwatch get-metric-statistics") cat "$STUB/traffic.json" ;;
+  "cloudwatch put-metric-alarm") exec '${process.execPath}' "$STUB/put.cjs" "$4" ;;
+  "ec2 start-instances") echo '{}' ;;
+  "ec2 wait") ;;
+  *) echo "the stub has no $command" >&2; exit 252 ;;
+esac
+`;
+
+const PUT_STUB = `
 const fs = require("node:fs");
-const { STUB_ACCOUNT: file, STUB_CALLS: calls } = process.env;
-const account = JSON.parse(fs.readFileSync(file, "utf8"));
-const args = process.argv.slice(2);
-const command = args.slice(0, 2).join(" ");
-const option = (name) => args[args.indexOf(name) + 1];
-fs.appendFileSync(calls, JSON.stringify(args) + "\\n");
-const save = () => fs.writeFileSync(file, JSON.stringify(account));
-const answer = (value) => process.stdout.write(JSON.stringify(value));
-if (account.fails === command) {
-  process.stderr.write("AccessDenied\\n");
-  process.exit(254);
-}
-if (command === "ec2 describe-instances") {
-  answer({ Reservations: account.instances.map((instance) => ({
-    Instances: [{ InstanceId: instance.id, State: { Name: instance.state } }],
-  })) });
-} else if (command === "cloudwatch describe-alarms") {
-  if (account.put && --account.okAfter === 0) {
-    account.alarms[0].StateValue = "OK";
-  }
-  save();
-  answer({ MetricAlarms: account.alarms, CompositeAlarms: [] });
-} else if (command === "cloudwatch get-metric-statistics") {
-  answer({ Datapoints: account.datapoints.map(([Sum, minutesAgo]) => ({
-    Sum,
-    Timestamp: new Date(Date.now() - minutesAgo * 60_000)
-      .toISOString().slice(0, 19) + "+00:00",
-  })) });
-} else if (args.includes("--generate-cli-skeleton")) {
-  answer(Object.fromEntries(
-    [...account.putFields, "Unit", "Tags"].map((field) => [field, ""]),
-  ));
-} else if (command === "cloudwatch put-metric-alarm") {
-  const input = JSON.parse(option("--cli-input-json"));
-  const unknown = Object.keys(input).filter(
-    (field) => !account.putFields.includes(field),
-  );
-  if (unknown.length > 0) {
-    process.stderr.write("Unknown parameter: " + unknown.join(", ") + "\\n");
-    process.exit(252);
-  }
-  account.put = input;
-  account.alarms[0] = { ...account.alarms[0], ...input };
-  save();
-} else if (command === "ec2 start-instances") {
-  account.instances[0].state = "running";
-  save();
-  answer({});
-} else if (command !== "ec2 wait") {
-  process.stderr.write("the stub has no " + command + "\\n");
+const path = (name) => require("node:path").join(__dirname, name);
+const read = (name) => JSON.parse(fs.readFileSync(path(name), "utf8"));
+const write = (name, value) =>
+  fs.writeFileSync(path(name), JSON.stringify(value));
+const input = JSON.parse(process.argv[2]);
+const fields = read("put-fields.json");
+const unknown = Object.keys(input).filter((field) => !fields.includes(field));
+if (unknown.length > 0) {
+  process.stderr.write("Unknown parameter: " + unknown.join(", ") + "\\n");
   process.exit(252);
 }
+const described = read("alarms.json");
+described.MetricAlarms[0] = { ...described.MetricAlarms[0], ...input };
+write("put.json", input);
+write("alarms.json", described);
+described.MetricAlarms[0].StateValue = "OK";
+write("ok.json", described);
 `;
 
 const tmpDirs = [];
@@ -137,8 +127,7 @@ const run = ({ args = [], input = "", ...overrides } = {}) => {
   tmpDirs.push(root);
   const bin = join(root, "bin");
   mkdirSync(bin);
-  const account = join(root, "account.json");
-  const calls = join(root, "calls.log");
+  const calls = join(root, "calls");
   const sleeps = join(root, "sleeps.log");
   const executables = {
     aws: STUB,
@@ -151,34 +140,60 @@ const run = ({ args = [], input = "", ...overrides } = {}) => {
   writeFileSync(calls, "");
   writeFileSync(sleeps, "");
   const dayAlarm = alarm(DAY, 86400, "ALARM");
-  writeFileSync(
-    account,
-    JSON.stringify({
-      instances: [{ id: INSTANCE, state: "stopped" }],
-      alarms: [dayAlarm, alarm(HOUR, 3600, "OK")],
-      datapoints: [
-        [SENT - 1_000_000_000, 300],
-        [1_000_000_000, 120],
-      ],
-      okAfter: 3,
-      putFields: Object.keys(writable(dayAlarm)),
-      ...overrides,
-    }),
-  );
+  const {
+    instances = [{ id: INSTANCE, state: "stopped" }],
+    alarms = [dayAlarm, alarm(HOUR, 3600, "OK")],
+    datapoints = [
+      [SENT - 1_000_000_000, 300],
+      [1_000_000_000, 120],
+    ],
+    okAfter = 3,
+    putFields = Object.keys(writable(dayAlarm)),
+    fails = "",
+  } = overrides;
+  const answers = {
+    "instances.json": {
+      Reservations: instances.map((instance) => ({
+        Instances: [
+          { InstanceId: instance.id, State: { Name: instance.state } },
+        ],
+      })),
+    },
+    "alarms.json": { MetricAlarms: alarms, CompositeAlarms: [] },
+    "traffic.json": {
+      Datapoints: datapoints.map(([Sum, minutesAgo]) => ({
+        Sum,
+        Timestamp:
+          new Date(Date.now() - minutesAgo * 60_000)
+            .toISOString()
+            .slice(0, 19) + "+00:00",
+      })),
+    },
+    "skeleton.json": Object.fromEntries(
+      [...putFields, "Unit", "Tags"].map((field) => [field, ""]),
+    ),
+    "put-fields.json": putFields,
+  };
+  for (const [name, value] of Object.entries(answers)) {
+    writeFileSync(join(root, name), JSON.stringify(value));
+  }
+  writeFileSync(join(root, "ok-after"), `${okAfter}\n`);
+  writeFileSync(join(root, "put.cjs"), PUT_STUB);
   const result = spawnSync(BASH, [TURN_ON, ...args], {
     encoding: "utf8",
     input,
     env: {
       ...process.env,
       PATH: `${bin}:${process.env.PATH}`,
-      STUB_ACCOUNT: account,
-      STUB_CALLS: calls,
+      STUB: root,
+      STUB_FAILS: fails,
     },
   });
   const lines = (path) =>
     readFileSync(path, "utf8").split("\n").filter(Boolean);
+  const put = join(root, "put.json");
   const commands = lines(calls)
-    .map((line) => JSON.parse(line))
+    .map((line) => line.split("\x1f").slice(0, -1))
     .filter((call) => !call.includes("--generate-cli-skeleton"));
   return {
     status: result.status,
@@ -187,7 +202,7 @@ const run = ({ args = [], input = "", ...overrides } = {}) => {
     commands,
     names: commands.map((call) => call.slice(0, 2).join(" ")),
     sleeps: lines(sleeps).length,
-    put: JSON.parse(readFileSync(account, "utf8")).put,
+    put: existsSync(put) ? JSON.parse(readFileSync(put, "utf8")) : undefined,
   };
 };
 

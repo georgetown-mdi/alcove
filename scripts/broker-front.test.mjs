@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 // The broker's TLS front (infra/broker): the template's logging, the renderer,
 // and renew.sh and install.sh against a fixture host with `lego`, `systemctl`
@@ -323,10 +323,18 @@ const UNITS = [
 const pinnedImage = (digestByte = "a") =>
   `${fromReference(join(BROKER, "Dockerfile"))[0].replace(/@.*$/, "")}@sha256:${digestByte.repeat(64)}`;
 
-// Longer than a kernel tick, so a file written after a unit starts has a later
-// mtime than the start, as on a host where runs are minutes apart.
-const pause = () =>
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+// The kernel stamps a write from a coarse clock, up to a tick behind the one
+// `date` reads. Waits until a write is stamped later than this call, so a file
+// written next is newer than every unit start before it, as on a host where
+// runs are minutes apart.
+const pause = (probe) => {
+  const from = Date.now();
+  const cell = new Int32Array(new SharedArrayBuffer(4));
+  do {
+    Atomics.wait(cell, 0, 0, 1);
+    writeFileSync(probe, "x");
+  } while (statSync(probe).mtimeMs < from + 1);
+};
 
 // systemd as the scripts see it: the copy of each unit file it loaded at the
 // last daemon-reload (NeedDaemonReload when the file differs), each unit's
@@ -451,8 +459,11 @@ printf '%s:x:992:\n' "$user" >> "$GROUP"
  * for systemctl, lego, docker, curl, id, getent and useradd on PATH, and the
  * broker workspace install.sh checks for.
  */
-const brokerHost = ({ client = "lego", challenge } = {}) => {
-  const root = fixtureDir("broker-host-");
+const brokerHost = ({
+  client = "lego",
+  challenge,
+  root = fixtureDir("broker-host-"),
+} = {}) => {
   const source = join(root, "broker");
   cpSync(BROKER, source, { recursive: true });
   cpSync(TMPFILES_SOURCE, join(root, "tmpfiles.d"), { recursive: true });
@@ -504,6 +515,7 @@ const brokerHost = ({ client = "lego", challenge } = {}) => {
   };
   clearLogs();
   writeFileSync(serial, "1");
+  const probe = join(root, "clock-probe");
   const paths = [
     ["S", state],
     ["U", unitDir],
@@ -580,12 +592,12 @@ const brokerHost = ({ client = "lego", challenge } = {}) => {
   });
   const runScript = (args, extra) => {
     clearLogs();
-    pause();
+    pause(probe);
     const result = spawnSync(BASH, args, {
       encoding: "utf8",
       env: scriptEnv(extra),
     });
-    pause();
+    pause(probe);
     return {
       ...result,
       calls: lines(calls),
@@ -611,7 +623,7 @@ const brokerHost = ({ client = "lego", challenge } = {}) => {
     if (active) {
       writeFileSync(join(state, "active", FRONT_UNIT), "");
       writeFileSync(join(state, "started", FRONT_UNIT), `${Date.now()}000\n`);
-      pause();
+      pause(probe);
     } else {
       rmSync(join(state, "active", FRONT_UNIT), { force: true });
     }
@@ -663,6 +675,41 @@ const brokerHost = ({ client = "lego", challenge } = {}) => {
     spawnTimer: () => spawnScript([join(etc, "renew.sh")]),
   };
 };
+
+// A host after one install.sh run, made once and put back for each case that
+// starts there. The fixture and its stubs name absolute paths, so the copy goes
+// back to the directory it came from; `cp -a` keeps the nanosecond mtimes the
+// staleness rules compare.
+let installed;
+
+const copyTree = (from, to) => {
+  rmSync(to, { recursive: true, force: true });
+  const result = spawnSync("cp", ["-a", from, to], { encoding: "utf8" });
+  expect(result.status, result.stderr).toBe(0);
+};
+
+const installedHost = () => {
+  if (installed === undefined) {
+    const base = mkdtempSync(join(tmpdir(), "broker-installed-"));
+    const root = join(base, "host");
+    mkdirSync(root);
+    const host = brokerHost({ root });
+    const result = host.run();
+    expect(result.status, result.stderr).toBe(0);
+    copyTree(root, join(base, "snapshot"));
+    installed = { base, host };
+  } else {
+    copyTree(join(installed.base, "snapshot"), installed.host.root);
+  }
+  installed.host.clearLogs();
+  return installed.host;
+};
+
+afterAll(() => {
+  if (installed !== undefined) {
+    rmSync(installed.base, { recursive: true, force: true });
+  }
+});
 
 const waitFor = async (condition) => {
   const deadline = Date.now() + 10_000;
@@ -937,8 +984,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("keeps the live file and the running front when a change fails nginx -t", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     const before = readFileSync(host.conf, "utf8");
     host.renewTo("2");
     const result = host.run({ broken: true });
@@ -952,8 +998,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("replaces the live file with a checked change and restarts the front onto it", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     writeFileSync(host.conf, "# an earlier configuration\n");
     const result = host.run();
     expect(result.status, result.stderr).toBe(0);
@@ -967,8 +1012,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("puts each changed file a unit reads in place by a rename and stamps it after the rename", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     for (const unit of UNITS) {
       appendFileSync(join(host.source, unit), "# revision 2\n");
     }
@@ -992,8 +1036,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("stamps the live configuration when it goes live, so a front started during the renewal restarts onto it", async () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     const template = join(host.source, "nginx.conf.tmpl");
     writeFileSync(template, `${readFileSync(template, "utf8")}# changed\n`);
     host.clearLogs();
@@ -1011,8 +1054,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("stamps the staged configuration just before the rename, so a run killed after the rename leaves it newer than the wait", async () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     const template = join(host.source, "nginx.conf.tmpl");
     writeFileSync(template, `${readFileSync(template, "utf8")}# changed\n`);
     host.clearLogs();
@@ -1030,8 +1072,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("puts the unit-state.sh a new renew.sh calls in place before renew.sh", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     for (const file of ["renew.sh", "unit-state.sh"]) {
       appendFileSync(join(host.source, file), "# revision 2\n");
     }
@@ -1046,8 +1087,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("does not start through a restart a front stopped after the staleness check", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     writeFileSync(host.conf, "# an earlier configuration\n");
     host.stopFrontOnReload(true);
     const result = host.run();
@@ -1060,8 +1100,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("issues no action when nothing changed, from a re-run or the renewal timer", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     const result = host.run();
     expect(result.status, result.stderr).toBe(0);
     expect(result.calls).toContain("lego");
@@ -1073,8 +1112,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("starts a stopped front, and the renewal timer leaves it stopped", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     host.stopFront();
     host.renewTo("2");
     const timer = host.runTimer();
@@ -1089,8 +1127,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("restarts the front once, onto the new image and certificate, when the pin moves with a renewal due", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     host.pinFront(pinnedImage("b"));
     host.renewTo("2");
     const result = host.run();
@@ -1105,8 +1142,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("restarts the front through a changed broker unit and not again", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     appendFileSync(join(host.unitDir, BROKER_UNIT), "# an earlier unit\n");
     host.pinFront(pinnedImage("b"));
     host.renewTo("2");
@@ -1126,8 +1162,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("restarts nothing and renews nothing when a change fails nginx -t, even with a changed broker unit", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     const brokerUnit = join(host.unitDir, BROKER_UNIT);
     appendFileSync(brokerUnit, "# an earlier unit\n");
     const brokerUnitBefore = readFileSync(brokerUnit, "utf8");
@@ -1156,8 +1191,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("checks a change before restarting a changed broker unit", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     appendFileSync(join(host.unitDir, BROKER_UNIT), "# an earlier unit\n");
     const result = host.run();
     expect(result.status, result.stderr).toBe(0);
@@ -1189,8 +1223,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("runs the front on the image it checked, and restarts it when the pin moves", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     host.pinFront(pinnedImage("b"));
     const result = host.run();
     expect(result.status, result.stderr).toBe(0);
@@ -1207,8 +1240,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("leaves the target state unwritten when the renewal fails, and nothing for the timer to restart", () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     host.pinFront(pinnedImage("b"));
     host.failLego(true);
     const result = host.run();
@@ -1227,8 +1259,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
 
   // A run that wrote its changes and died at daemon-reload, before any restart.
   const interrupted = (change) => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     change(host);
     host.failDaemonReload(true);
     const failed = host.run();
@@ -1294,8 +1325,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
       calls.filter((call) =>
         new RegExp(`^systemctl (try-)?restart ${TIMER_UNIT}$`).test(call),
       );
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     appendFileSync(join(host.source, BROKER_UNIT), "# revision 2\n");
     appendFileSync(join(host.source, TIMER_UNIT), "# revision 2\n");
     host.failRestart(true);
@@ -1311,8 +1341,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("runs install.sh and the renewal timer one at a time", async () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     host.clearLogs();
     host.holdLego(true);
     const install = host.spawnInstall();
@@ -1335,8 +1364,7 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
   });
 
   it("has a renewal timer run that waited on install.sh act with the unit-state.sh install.sh put in place", async () => {
-    const host = brokerHost();
-    expect(host.run().status).toBe(0);
+    const host = installedHost();
     appendFileSync(
       join(host.source, "unit-state.sh"),
       'log "unit-state revision 2"\n',
