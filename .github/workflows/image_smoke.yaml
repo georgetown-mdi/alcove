@@ -50,6 +50,7 @@ on:
       # Each image's builder copies what its bundles are built with.
       - "scripts/lib/bundleNotices.mjs"
       - "scripts/lib/cliBundle.mjs"
+      - "scripts/lib/serviceBundle.mjs"
       # The FIPS leg runs both harnesses out of this directory.
       - "support/fips-probe/**"
       # The file-drop setup and launcher scripts delegate every check they make

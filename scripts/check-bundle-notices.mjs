@@ -2,13 +2,14 @@
 // Bundle notice check: `npm run check:bundle-notices`. Every shipped build
 // that inlines third-party packages must have the license text of each
 // package it inlines: each chunk of core's dist, the CLI's two files, the SFTP
-// relay's image file and the console server at its head, and the hosted app and
-// the console client, workers included, in the third-party-licenses.txt beside
-// the page. Each bundle is built in memory from its own config, and the
-// packages a chunk inlines are read off the bundler's output record
-// (`moduleIds`): a module under node_modules names its package, and a module
-// from core's dist brings what core's own in-memory build put in that file. A package that ships no license file fails the build
-// itself (scripts/lib/bundleNotices.mjs).
+// relay's image file, the relay host's signaling broker and WebSocket relay
+// files and the console server at its head, and the hosted app and the console
+// client, workers included, in the third-party-licenses.txt beside the page.
+// Each bundle is built in memory from its own config, and the packages a chunk
+// inlines are read off the bundler's output record (`moduleIds`): a module under
+// node_modules names its package, and a module from core's dist brings what
+// core's own in-memory build put in that file. A package that ships no license
+// file fails the build itself (scripts/lib/bundleNotices.mjs).
 //
 // The CLI build keeps every third-party dependency external, its own and those
 // of the workspace packages it inlines (apps/cli/rollup.config.ts), apart from
@@ -55,6 +56,11 @@ export const BUNDLES = {
     everyBuild: true,
   },
   sftpRelay: { workspace: "packages/sftp-relay", config: "rollup.config.mjs" },
+  broker: { workspace: "packages/peerjs-broker", config: "rollup.config.mjs" },
+  websocketRelay: {
+    workspace: "packages/websocket-relay",
+    config: "rollup.config.mjs",
+  },
   console: { workspace: "apps/web", config: "vite.console.config.ts" },
   hosted: { workspace: "apps/web", config: "vite.hosted.config.ts" },
 };
@@ -335,6 +341,8 @@ async function main() {
     ...core,
     ...(await rollupChunks(BUNDLES.cli)),
     ...(await rollupChunks(BUNDLES.sftpRelay)),
+    ...(await rollupChunks(BUNDLES.broker)),
+    ...(await rollupChunks(BUNDLES.websocketRelay)),
     ...(await consoleServerChunks(BUNDLES.console)),
     ...(await clientChunks("hosted", BUNDLES.hosted, "dist/hosted")),
     ...(await clientChunks("console", BUNDLES.console, "dist/console")),

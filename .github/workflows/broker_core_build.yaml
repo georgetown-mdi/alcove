@@ -1,13 +1,14 @@
 name: Broker Core Build
 run-name: ${{ github.event_name == 'push' && format('Broker core build {0}', github.sha) || format('Broker core build dry run on {0}', github.ref_name) }}
 
-# Builds the part of @alcove/core the broker's host runs, the standalone
-# signaling broker's entry and the WebSocket relay's, signs it keylessly with
-# Cosign, and on a push to main publishes it as assets of the
-# one `broker-core-build` prerelease, named by commit. The broker's host cannot
-# build core itself; infra/broker/README.md, Install, is how it takes and
-# verifies this build, and docs/RELEASES.md says why the prerelease is not a
-# release.
+# Builds the tree the relay host runs, the signaling broker and the WebSocket
+# relay as one file each beside the infra/ folders the host installs from
+# (scripts/pack-relay-host.mjs), signs its archive keylessly with Cosign, and on
+# a push to main publishes it as assets of the one `broker-core-build`
+# prerelease, named by commit. infra/broker/README.md, Install, is how a host
+# takes and verifies it, and docs/RELEASES.md says why the prerelease is not a
+# release. This file's name is part of the signing identity a host checks, and a
+# host asks for the archive by its name, so both keep the names they have.
 #
 # A pull request that can change the build runs the build, the signature and
 # its verification under its own ref, and publishes nothing. Not a merge gate.
@@ -22,12 +23,19 @@ on:
   pull_request:
     paths:
       - "packages/**"
+      - "infra/broker/**"
+      - "infra/host-pull/**"
+      - "infra/relay/**"
+      - "infra/tmpfiles.d/**"
+      - "LICENSE.md"
+      - "NOTICE"
       - "scripts/lib/bundleNotices.mjs"
+      - "scripts/lib/serviceBundle.mjs"
       - "package-lock.json"
       - "lib/**"
       - ".github/actions/setup/**"
       - ".github/workflows/broker_core_build.yaml"
-      - "scripts/pack-broker-core.mjs"
+      - "scripts/pack-relay-host.mjs"
 
 # A run on main is never cancelled, so a publish is never cut off between its
 # upload and its pruning; a newer push waits for it.
@@ -40,7 +48,7 @@ permissions:
 
 jobs:
   build:
-    name: Build and pack the broker's core
+    name: Build and pack the relay host's tree
     # A pull request from a fork is given no OIDC token, so the signing job
     # below could not run for it.
     if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -60,19 +68,12 @@ jobs:
         with:
           cache: "false"
 
-      # Owner, group and times fixed, so a rebuild of one commit packs the same
-      # archive bytes whenever the built files are the same.
-      - name: Pack the entry points and the chunks they import
+      - name: Pack the services and the folders the host installs from
         id: pack
         run: |
           set -euo pipefail
           archive="alcove-broker-core-${GITHUB_SHA}.tar.gz"
-          node scripts/pack-broker-core.mjs packages/core/dist broker-core >"${RUNNER_TEMP}/members"
-          mapfile -t members <"${RUNNER_TEMP}/members"
-          commit_time="$(git log -1 --format=%ct HEAD)"
-          tar --sort=name --owner=0 --group=0 --numeric-owner \
-            --mtime="@${commit_time}" --mode=u=rw,go=r \
-            -C broker-core -cf - -- "${members[@]}" | gzip -n -9 >"${archive}"
+          node scripts/pack-relay-host.mjs relay-host-tree "${archive}"
           tar -tzvf "${archive}"
           echo "archive=${archive}" >>"$GITHUB_OUTPUT"
           digest="$(sha256sum "${archive}")"
@@ -205,7 +206,7 @@ jobs:
             exit 0
           fi
           bundle="${ALCOVE_ARCHIVE}.sigstore.json"
-          notes="The core build the signaling broker runs, for commit ${GITHUB_SHA} on main. Not a release of Alcove: see docs/RELEASES.md, The broker core build."
+          notes="The tree the relay host runs, the signaling broker and the WebSocket relay included, for commit ${GITHUB_SHA} on main. Not a release of Alcove: see docs/RELEASES.md, The broker core build."
           if ! gh release view "${ALCOVE_RELEASE_TAG}" >/dev/null 2>&1; then
             gh release create "${ALCOVE_RELEASE_TAG}" --prerelease --latest=false \
               --target "${GITHUB_SHA}" --title "Broker core build (not a release)" \

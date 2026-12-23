@@ -685,7 +685,7 @@ export default tseslint.config(
       // redeploy of it over; the package root reaches every dependency core
       // declares, the subpath none of them. It bans the exact specifier only, so
       // a subpath import is untouched. The measured closure behind it:
-      // scripts/broker-core-reach.test.mjs.
+      // scripts/service-bundles.test.mjs.
       "no-restricted-imports": [
         "error",
         {
@@ -729,10 +729,9 @@ export default tseslint.config(
     // The `@alcove/core` entries hold this workspace to the
     // `./websocket-relay` subpath, as the broker is held to its own: the
     // package root reaches every dependency core declares, the subpath none of
-    // them. The measured closure, and the scan of the relay's source behind
-    // the ban: packages/websocket-relay/test/coreReach.test.ts. The SFTP relay
-    // takes the same block: it also listens for any browser, and reaches core
-    // through the same subpath.
+    // them. The measured closure behind the ban:
+    // scripts/service-bundles.test.mjs. The SFTP relay takes the same block: it
+    // also listens for any browser, and reaches core through the same subpath.
     files: [
       "packages/websocket-relay/src/**/*.ts",
       "packages/sftp-relay/src/**/*.ts",

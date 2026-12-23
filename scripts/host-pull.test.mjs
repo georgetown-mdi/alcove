@@ -29,8 +29,11 @@ import {
   describeOnScriptHost,
   downloads,
   expectFullRun,
+  expectSteps,
   fixtureDir,
+  fullRun,
   host,
+  installs,
   named,
   outcome,
   removeFixtureDirs,
@@ -42,7 +45,6 @@ import {
   workflowRuns,
   writeStub,
 } from "./lib/hostPullFixture.mjs";
-import { packBrokerCore } from "./pack-broker-core.mjs";
 
 // The relay host's pull from main (infra/host-pull): pull.sh through its checks,
 // downloads and staging against a fixture host (lib/hostPullFixture.mjs), its
@@ -570,34 +572,55 @@ describeOnScriptHost("pull.sh", () => {
     });
   });
 
-  it("takes an archive packed as broker_core_build.yaml packs it", () => {
-    const h = host();
-    const dist = join(h.root, "dist");
-    const packed = join(h.root, "broker-core");
-    mkdirSync(dist);
-    for (const [name, text] of Object.entries({
-      ...BUILD_FILES,
-      "websocket-relay.esm.js": 'import "./shared2.esm.js";\n',
-    })) {
-      writeFileSync(join(dist, name), text);
-    }
-    const members = packBrokerCore(dist, packed);
-    const tar = spawnSync("tar", [
-      "--sort=name",
-      "--owner=0",
-      "--group=0",
-      "--numeric-owner",
-      "--mtime=@0",
-      "--mode=u=rw,go=r",
-      "-C",
-      packed,
-      "-czf",
-      join(h.root, "served", ARCHIVE),
-      "--",
-      ...members,
-    ]);
-    expect(tar.status).toBe(0);
-    outcome(h, "updated", 0);
+  // The repository's own install scripts are in the tree; the timeout stub runs
+  // the fixture's in place of each.
+  describe("given the archive broker_core_build.yaml packs", () => {
+    const NEXT = "1".repeat(40);
+    const holds = (h, commit, name) =>
+      existsSync(join(h.broker, "trees", commit, name));
+
+    it("installs it, then finds it deployed", () => {
+      const h = host();
+      h.publish(TIP, "packed");
+      expectFullRun(h, outcome(h, "updated", 0).calls, "host-tree");
+      expect(h.link()).toBe(`trees/${TIP}`);
+      expect(holds(h, TIP, "services/broker.mjs")).toBe(true);
+      expect(holds(h, TIP, "services/websocket-relay.mjs")).toBe(true);
+      const again = outcome(h, "unchanged", 0);
+      expect(again.calls).toHaveLength(1);
+      expect(h.link()).toBe(`trees/${TIP}`);
+    });
+
+    it("rolls back from it to core's build, then takes it", () => {
+      const h = host();
+      h.publish(NEXT);
+      outcome(h, "updated", 0);
+      h.publish(TIP, "packed");
+      h.set(`fail-verify-${TIP}`);
+      const r = outcome(h, "rolled-back", 1);
+      expectSteps(r.calls, [...fullRun(h, "host-tree"), ...installs(NEXT)]);
+      expect(h.link()).toBe(`trees/${NEXT}`);
+      expect(holds(h, NEXT, "packages/core/dist/untrusted-text.esm.js")).toBe(
+        true,
+      );
+      h.unset(`fail-verify-${TIP}`);
+      expectFullRun(h, outcome(h, "updated", 0).calls, "host-tree");
+      expect(h.link()).toBe(`trees/${TIP}`);
+    });
+
+    it("rolls back to it from core's build, then takes core's build", () => {
+      const h = host();
+      h.publish(NEXT, "packed");
+      outcome(h, "updated", 0);
+      h.publish(TIP);
+      h.set(`fail-verify-${TIP}`);
+      const r = outcome(h, "rolled-back", 1);
+      expectSteps(r.calls, [...fullRun(h), ...installs(NEXT)]);
+      expect(h.link()).toBe(`trees/${NEXT}`);
+      expect(holds(h, NEXT, "services/broker.mjs")).toBe(true);
+      h.unset(`fail-verify-${TIP}`);
+      expectFullRun(h, outcome(h, "updated", 0).calls);
+    });
   });
 
   it.each([

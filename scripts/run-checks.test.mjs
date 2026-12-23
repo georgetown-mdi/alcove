@@ -300,13 +300,14 @@ describe("the script tests against the shared paths", () => {
   // Tests that read a shared path from the real tree.
   const READERS = [
     "scripts/api-namespace-routes.test.mjs",
-    "scripts/broker-core-reach.test.mjs",
     "scripts/check-inputs.test.mjs",
     "scripts/check-protocol-version-bump.test.mjs",
     "scripts/check-vectors-generators.test.mjs",
     "scripts/engine-masking-vectors.test.mjs",
-    "scripts/pack-broker-core.test.mjs",
+    "scripts/host-pull.test.mjs",
+    "scripts/pack-relay-host.test.mjs",
     "scripts/relay-websocket.test.mjs",
+    "scripts/service-bundles.test.mjs",
   ];
 
   // Tests that name a shared path only inside a fixture, a message or a
@@ -314,10 +315,8 @@ describe("the script tests against the shared paths", () => {
   const MENTIONS_ONLY = [
     ".claude/hooks/block-worktree-deletions.test.mjs",
     ".claude/scripts/verify-additive-test-delta.test.mjs",
-    "scripts/broker-front.test.mjs",
     "scripts/check-deploy-trigger-graph.test.mjs",
     "scripts/host-pull-rollback.test.mjs",
-    "scripts/host-pull.test.mjs",
     "scripts/check-web-config-image-load.test.mjs",
     "scripts/lib/distFreshness.test.mjs",
     "scripts/list-app-layout.test.mjs",

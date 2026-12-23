@@ -1,6 +1,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -14,9 +16,13 @@ import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { startUnitService, unitDirective } from "./lib/unitService.mjs";
+import { SERVICES, buildService } from "./pack-relay-host.mjs";
+
 // The WebSocket relay's deployment in infra/relay: websocket-pair.py, verify.sh's
-// probe, driven against the real relay (packages/websocket-relay), started as
-// alcove-relay-websocket.service starts it, with keys written by
+// probe, driven against the real relay (packages/websocket-relay), built from
+// its source and packages/core/dist into the file alcove-relay-websocket.service
+// runs, and started as it starts it, with keys written by
 // register-exchange.sh, behind a TLS server here standing in for the 443
 // front's WebSocket relay server; and the unit and install.sh as text. No
 // nginx or systemd runs here; the front and the unit on the host are the host
@@ -101,49 +107,21 @@ beforeAll(async () => {
   );
   expect(registered.status, registered.stderr).toBe(0);
 
-  relay = spawn(
-    process.execPath,
-    [
-      "--import",
-      "tsx",
-      "packages/websocket-relay/src/standalone.ts",
-      "--host",
-      "127.0.0.1",
-      "--port",
-      "0",
-      "--key-table",
-      turndb,
-    ],
-    { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  relayPort = await new Promise((done, fail) => {
-    let stdout = "";
-    let stderr = "";
-    const deadline = setTimeout(
-      () => fail(new Error(`the relay did not listen within 30 s: ${stderr}`)),
-      30000,
-    );
-    relay.stderr.on("data", (chunk) => (stderr += chunk));
-    relay.stdout.on("data", (chunk) => {
-      stdout += chunk;
-      const match = /^alcove-websocket-relay (\d+)$/m.exec(stdout);
-      if (match) {
-        clearTimeout(deadline);
-        done(Number(match[1]));
-      }
-    });
-    relay.on("exit", (code) =>
-      fail(new Error(`the relay exited ${code}: ${stderr}`)),
-    );
+  const file = join(dir, SERVICES["packages/websocket-relay"]);
+  mkdirSync(dirname(file));
+  writeFileSync(file, await buildService("packages/websocket-relay"));
+  relay = await startUnitService(read("alcove-relay-websocket.service"), dir, {
+    replace: {
+      __ALCOVE_RELAY_WEBSOCKET_PORT__: "0",
+      "/var/lib/alcove-relay/turndb": turndb,
+      "/var/lib/alcove-relay-websocket/counters": join(dir, "counters"),
+    },
   });
+  relayPort = relay.port;
 }, 60000);
 
 afterAll(async () => {
-  if (relay && relay.exitCode === null) {
-    const exited = new Promise((done) => relay.on("exit", done));
-    relay.kill("SIGTERM");
-    await exited;
-  }
+  await relay?.stop();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -436,22 +414,14 @@ describe(
 describe("alcove-relay-websocket.service", () => {
   const unit = read("alcove-relay-websocket.service");
   const install = read("install.sh");
-  const directive = (name) =>
-    [...unit.matchAll(new RegExp(`^${name}=(.*)$`, "gm"))].map((m) => m[1]);
+  const directive = (name) => unitDirective(unit, name);
 
-  it("runs the relay from the tree install.sh checks, as this test starts it, on loopback at the rendered port", () => {
+  it("runs the relay from the tree install.sh checks, on loopback at the rendered port", () => {
     const tree = /^NODE_TREE=(\S+)$/m.exec(install)[1];
     expect(directive("WorkingDirectory")).toEqual([tree]);
     expect(directive("ExecStart")).toEqual([
-      "/usr/local/bin/node --import tsx packages/websocket-relay/src/standalone.ts --host 127.0.0.1 --port __ALCOVE_RELAY_WEBSOCKET_PORT__ --key-table /var/lib/alcove-relay/turndb --counters-file /var/lib/alcove-relay-websocket/counters",
+      "/usr/local/bin/node services/websocket-relay.mjs --host 127.0.0.1 --port __ALCOVE_RELAY_WEBSOCKET_PORT__ --key-table /var/lib/alcove-relay/turndb --counters-file /var/lib/alcove-relay-websocket/counters",
     ]);
-    for (const needed of [
-      "node_modules/tsx/package.json",
-      "packages/websocket-relay/src/standalone.ts",
-      "packages/core/dist/websocket-relay.esm.js",
-    ]) {
-      expect(install).toContain(needed);
-    }
   });
 
   it("runs as the relay image's account, which install.sh fills in with the port", () => {
@@ -570,10 +540,8 @@ describe("alcove-relay-websocket.service", () => {
 
   it("is checked for before anything is installed or restarted", () => {
     const checks = [
-      install.indexOf('[ -e "$NODE_TREE/$needed" ]'),
-      install.indexOf(
-        '[ -e "$NODE_TREE/packages/core/dist/websocket-relay.esm.js" ]',
-      ),
+      install.indexOf("[ -x /usr/local/bin/node ]"),
+      install.indexOf('[ -s "$NODE_TREE/services/websocket-relay.mjs" ]'),
     ];
     for (const check of checks) {
       expect(check).toBeGreaterThan(
@@ -590,12 +558,77 @@ describe("alcove-relay-websocket.service", () => {
     }
   });
 
-  // The host pull unpacks only the signed broker core build into a tree, so a
-  // build packed before it included the relay's entry is the likely cause.
-  it("names a broker core build without the relay's entry as the cause when it is missing", () => {
-    expect(install).toContain(
-      "has no websocket-relay.esm.js: the broker core build unpacked there predates the WebSocket relay's entry.",
-    );
+  describe("what install.sh checks the host has", () => {
+    const STEP_START = 'WEBSOCKET_NAME="${ALCOVE_RELAY_WEBSOCKET_NAME:-}"';
+    const STEP_END = "# --- the swapfile ---";
+
+    // Runs the step with its literal paths under a directory of its own.
+    const check = ({ name = NAME, node = true, relayFile = "//\n" } = {}) => {
+      const root = mkdtempSync(join(dir, "host-"));
+      const tree = join(root, "opt/alcove-broker/src");
+      mkdirSync(join(tree, "services"), { recursive: true });
+      mkdirSync(join(root, "usr/local/bin"), { recursive: true });
+      if (node) {
+        writeFileSync(join(root, "usr/local/bin/node"), "#!/bin/sh\n");
+        chmodSync(join(root, "usr/local/bin/node"), 0o755);
+      }
+      if (relayFile !== null) {
+        writeFileSync(join(tree, "services/websocket-relay.mjs"), relayFile);
+      }
+      const start = install.indexOf(STEP_START);
+      const end = install.indexOf(STEP_END);
+      expect(start).toBeGreaterThan(0);
+      expect(end).toBeGreaterThan(start);
+      const step = install
+        .slice(start, end)
+        .replace(
+          "[ -x /usr/local/bin/node ]",
+          `[ -x '${root}/usr/local/bin/node' ]`,
+        )
+        .replace(/^NODE_TREE=/m, `NODE_TREE='${root}'`);
+      const script = [
+        "set -euo pipefail",
+        `die() { printf 'ABORTING: %s\\n' "$*" >&2; exit 1; }`,
+        step,
+        "echo passed",
+      ].join("\n");
+      return spawnSync(BASH, ["-c", script], {
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, ALCOVE_RELAY_WEBSOCKET_NAME: name },
+      });
+    };
+
+    it("passes with Node and the relay's file, or where relay.env names no relay", () => {
+      expect(check()).toMatchObject({ status: 0, stdout: "passed\n" });
+      expect(check({ name: "", node: false, relayFile: null })).toMatchObject({
+        status: 0,
+        stdout: "passed\n",
+      });
+    });
+
+    it.each([
+      [
+        "Node",
+        { node: false },
+        "runs /usr/local/bin/node, which this host does not have. Install Node there",
+      ],
+      [
+        "the relay's file",
+        { relayFile: null },
+        "has no services/websocket-relay.mjs, which alcove-relay-websocket.service runs. Unpack a commit's signed archive",
+      ],
+      [
+        "anything in the relay's file",
+        { relayFile: "" },
+        "has no services/websocket-relay.mjs, which alcove-relay-websocket.service runs. Unpack a commit's signed archive",
+      ],
+    ])("refuses a host without %s", (_, options, reason) => {
+      const r = check(options);
+      expect(r.status).toBe(1);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain(reason);
+      expect(r.stderr).toContain("Nothing was installed or restarted");
+    });
   });
 
   it("installs the probes verify.sh runs", () => {

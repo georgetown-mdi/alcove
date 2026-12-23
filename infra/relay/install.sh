@@ -83,24 +83,17 @@ fi
 "$HERE/render-front.sh" > /dev/null \
   || die "the front's routes in $ENV_FILE are refused (above); nothing was installed or restarted"
 
-# The WebSocket relay runs from the Node workspace tree infra/broker/README.md,
-# Install, sets up, with core's websocket-relay entry built into it; a literal
-# path, as alcove-relay-websocket.service names it. render-front.sh above has
-# checked the name and the port.
+# The WebSocket relay runs from the tree infra/broker/README.md, Install, sets
+# up; a literal path, as alcove-relay-websocket.service names it.
+# render-front.sh above has checked the name and the port.
 WEBSOCKET_NAME="${ALCOVE_RELAY_WEBSOCKET_NAME:-}"
 WEBSOCKET_PORT="${ALCOVE_RELAY_WEBSOCKET_PORT:-8446}"
 NODE_TREE=/opt/alcove-broker/src
 if [ -n "$WEBSOCKET_NAME" ]; then
   [ -x /usr/local/bin/node ] \
-    || die "ALCOVE_RELAY_WEBSOCKET_NAME is set and alcove-relay-websocket.service runs /usr/local/bin/node, which this host does not have; see infra/broker/README.md, Install. Nothing was installed or restarted"
-  for needed in node_modules/tsx/package.json node_modules/ws/package.json \
-    node_modules/@alcove/websocket-service/package.json \
-    packages/websocket-relay/src/standalone.ts; do
-    [ -e "$NODE_TREE/$needed" ] \
-      || die "ALCOVE_RELAY_WEBSOCKET_NAME is set and $NODE_TREE has no $needed, which the WebSocket relay runs from; see The WebSocket relay in infra/relay/README.md. Nothing was installed or restarted"
-  done
-  [ -e "$NODE_TREE/packages/core/dist/websocket-relay.esm.js" ] \
-    || die "ALCOVE_RELAY_WEBSOCKET_NAME is set and $NODE_TREE/packages/core/dist has no websocket-relay.esm.js: the broker core build unpacked there predates the WebSocket relay's entry. Bring the tree to a commit of main whose broker core build includes it, by the host pull or infra/broker/README.md, Install, steps 1 to 6. Nothing was installed or restarted"
+    || die "ALCOVE_RELAY_WEBSOCKET_NAME is set and alcove-relay-websocket.service runs /usr/local/bin/node, which this host does not have. Install Node there; see infra/broker/README.md, Install, step 1. Nothing was installed or restarted"
+  [ -s "$NODE_TREE/services/websocket-relay.mjs" ] \
+    || die "ALCOVE_RELAY_WEBSOCKET_NAME is set and $NODE_TREE has no services/websocket-relay.mjs, which alcove-relay-websocket.service runs. Unpack a commit's signed archive and link $NODE_TREE to it; see infra/broker/README.md, Install, steps 5 and 6. Nothing was installed or restarted"
 fi
 
 # --- the swapfile -------------------------------------------------------------

@@ -17,6 +17,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
+import { unitDirective } from "./lib/unitService.mjs";
+
 // The broker's TLS front (infra/broker): the template's logging, the renderer,
 // and renew.sh and install.sh against a fixture host with `lego`, `systemctl`
 // and `docker` stubs on PATH.
@@ -457,7 +459,7 @@ printf '%s:x:992:\n' "$user" >> "$GROUP"
 /**
  * A host under a fixture root: infra/broker copied with a fixture pin, stubs
  * for systemctl, lego, docker, curl, id, getent and useradd on PATH, and the
- * broker workspace install.sh checks for.
+ * Node and broker file install.sh checks for.
  */
 const brokerHost = ({
   client = "lego",
@@ -481,9 +483,7 @@ const brokerHost = ({
     usrBin,
     unitDir,
     join(root, "usr/local/bin"),
-    join(src, "node_modules/.bin"),
-    join(src, "node_modules/@alcove/websocket-service"),
-    join(src, "packages/core/dist"),
+    join(src, "services"),
     join(state, "loaded"),
     join(state, "started"),
     join(state, "active"),
@@ -491,13 +491,8 @@ const brokerHost = ({
     mkdirSync(dir, { recursive: true });
   }
   mkdirSync(etc, { recursive: true, mode: 0o700 });
-  writeStub(join(root, "usr/local/bin/npm"), "exit 0");
-  writeStub(join(src, "node_modules/.bin/tsx"), "exit 0");
-  writeFileSync(
-    join(src, "node_modules/@alcove/websocket-service/package.json"),
-    "{}\n",
-  );
-  writeFileSync(join(src, "packages/core/dist/untrusted-text.esm.js"), "//\n");
+  writeStub(join(root, "usr/local/bin/node"), "exit 0");
+  writeFileSync(join(src, "services/broker.mjs"), "//\n");
 
   const calls = join(root, "calls.log");
   const starts = join(root, "starts.log");
@@ -774,6 +769,9 @@ const SCRIPT_TIMEOUT = 30_000;
 
 // The scripts run on a Linux systemd host: they take util-linux flock and GNU
 // date, and the stubs above use GNU date and stat, none of which macOS has.
+// What the broker's unit runs, under the host's root.
+const BROKER_FILE = "opt/alcove-broker/src/services/broker.mjs";
+
 const describeOnScriptHost = describe.skipIf(process.platform !== "linux");
 
 describeOnScriptHost("renew.sh", { timeout: SCRIPT_TIMEOUT }, () => {
@@ -948,19 +946,38 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
     ]);
   });
 
-  it("refuses a workspace install without the package the broker imports, before touching anything", () => {
+  it.each([
+    [
+      "without Node where the unit runs it",
+      (host) => rmSync(join(host.root, "usr/local/bin/node")),
+      "alcove-broker.service runs /usr/local/bin/node, which this host does not have. Install Node there",
+    ],
+    [
+      "whose tree has no broker file",
+      (host) => rmSync(join(host.root, BROKER_FILE)),
+      "has no services/broker.mjs, which alcove-broker.service runs. Unpack a commit's signed archive",
+    ],
+    [
+      "whose broker file is empty",
+      (host) => writeFileSync(join(host.root, BROKER_FILE), ""),
+      "has no services/broker.mjs, which alcove-broker.service runs. Unpack a commit's signed archive",
+    ],
+  ])("refuses a host %s, before touching anything", (_, change, reason) => {
     const host = brokerHost();
-    rmSync(
-      join(
-        host.root,
-        "opt/alcove-broker/src/node_modules/@alcove/websocket-service/package.json",
-      ),
-    );
+    change(host);
     const result = host.run();
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("has no @alcove/websocket-service");
+    expect(result.stderr).toContain(reason);
     expect(result.calls).toEqual([]);
     expect(existsSync(join(host.unitDir, BROKER_UNIT))).toBe(false);
+  });
+
+  it("checks for the files the broker's unit runs", () => {
+    const unit = readFileSync(join(BROKER, BROKER_UNIT), "utf8");
+    const [node, file] = unitDirective(unit, "ExecStart")[0].split(" ");
+    const [tree] = unitDirective(unit, "WorkingDirectory");
+    expect(node).toBe("/usr/local/bin/node");
+    expect(`${tree}/${file}`).toBe(`/${BROKER_FILE}`);
   });
 
   it("creates the account the broker's unit runs as before installing the unit, and only once", () => {
