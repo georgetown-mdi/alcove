@@ -4,25 +4,25 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
+import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection.ts";
+import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { PartnerProtocolRefusalError } from "../../src/errors";
-import { linkViaSinglePassPSI } from "../../src/psi/link";
-import { PSIParticipant } from "../../src/psi/participant";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+} from "../../src/connection/messageConnection.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PartnerProtocolRefusalError } from "../../src/errors.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   WorkerPsiEngine,
   servePsiEngine,
   type PsiWorkerHandle,
   type PsiWorkerRequest,
-} from "../../src/psi/psiWorkerEngine";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { fanOutFreeBounds } from "../utils/singlePassBounds";
+} from "../../src/psi/psiWorkerEngine.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 
 const psiLibrary = await PSI();
 

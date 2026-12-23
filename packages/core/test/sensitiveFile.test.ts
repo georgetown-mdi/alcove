@@ -1,23 +1,23 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
-import { UsageError } from "../src/errors";
+import { UsageError } from "../src/errors.ts";
 import {
   JsonStructureBoundError,
   MAX_JSON_NESTING_DEPTH,
-} from "../src/utils/boundedJson";
+} from "../src/utils/boundedJson.ts";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
-} from "../src/utils/operatorSuppliedText";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay";
+} from "../src/utils/operatorSuppliedText.ts";
+import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
 import {
   parseSensitiveYaml,
   editSensitiveYamlDocument,
   parseSensitiveJson,
   SensitiveYamlParseError,
   describeYamlSyntaxPosition,
-} from "../src/sensitiveFile";
+} from "../src/sensitiveFile.ts";
 
 // A distinctive credential value that must never appear in a displayed
 // message.

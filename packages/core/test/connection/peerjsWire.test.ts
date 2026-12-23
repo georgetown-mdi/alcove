@@ -1,7 +1,7 @@
 import { pack, unpack } from "peerjs-js-binarypack";
 import { expect, test } from "vitest";
 
-import { ConnectionError } from "../../src/errors";
+import { ConnectionError } from "../../src/errors.ts";
 import {
   PEERJS_CHUNK_MTU,
   PeerJsFrameEncoder,
@@ -12,7 +12,7 @@ import {
   packValue,
   toFrameBytes,
   unpackFrame,
-} from "../../src/connection/peerjsWire";
+} from "../../src/connection/peerjsWire.ts";
 
 // --- wire fixtures ----------------------------------------------------------
 //

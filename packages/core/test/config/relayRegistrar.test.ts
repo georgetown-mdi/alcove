@@ -3,8 +3,8 @@ import { expect, test } from "vitest";
 import {
   hasMintedTurnEntry,
   safeParseConnectionConfig,
-} from "../../src/config/connection";
-import { isRelayRegistrarExchangeId } from "../../src/relayRegistrarProof";
+} from "../../src/config/connection.ts";
+import { isRelayRegistrarExchangeId } from "../../src/relayRegistrarProof.ts";
 
 const PASSWORD = "hunter2-not-a-real-password";
 

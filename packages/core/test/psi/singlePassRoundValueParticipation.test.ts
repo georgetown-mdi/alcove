@@ -4,8 +4,8 @@ import {
   replaySinglePassCascade,
   RoundValueParticipation,
   roundValueFirstRows,
-} from "../../src/psi/link";
-import { mulberry32 } from "../utils/mulberry32";
+} from "../../src/psi/link.ts";
+import { mulberry32 } from "../utils/mulberry32.ts";
 
 // The single-pass replay asks the sender's side of each round one question --
 // does the row the sweep has reached take part with this value

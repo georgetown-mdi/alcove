@@ -1,4 +1,4 @@
-import { ConnectionError } from "../../src/errors";
+import { ConnectionError } from "../../src/errors.ts";
 import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
@@ -6,16 +6,16 @@ import PSI from "@openmined/psi.js";
 import {
   exchangeDisclosedWithoutPartnerPayload,
   exchangeRecordFromFailure,
-} from "../../src/exchange/failureRecords";
-import { runExchange } from "../../src/exchange";
-import { createMessagePipe } from "../../src/connection/messageConnection";
+} from "../../src/exchange/failureRecords.ts";
+import { runExchange } from "../../src/exchange.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { PreparedExchange } from "../../src/exchange";
-import type { Metadata } from "../../src/config/metadata";
-import { partFrame, payloadPartBody } from "../utils/matchedListPartFrames";
-import { plainPayload } from "../utils/plainPayload";
-import { prepared } from "../utils/support";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { PreparedExchange } from "../../src/exchange.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
+import { partFrame, payloadPartBody } from "../utils/matchedListPartFrames.ts";
+import { plainPayload } from "../utils/plainPayload.ts";
+import { prepared } from "../utils/support.ts";
 
 // A payload row must supply exactly one value per named column, or the
 // record's readable governance list and its committed values fall out of

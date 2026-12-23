@@ -2,19 +2,19 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { prepareForExchange, runExchange } from "../src/exchange";
-import { validateCompatibility } from "../src/linkageTermsNegotiation";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
+import { prepareForExchange, runExchange } from "../src/exchange.ts";
+import { validateCompatibility } from "../src/linkageTermsNegotiation.ts";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
 import {
   disclosedColumnNames,
   termsStatingDeclaredPayloadSend,
-} from "../src/config/metadata";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import { ProtocolRefusalError } from "../src/errors";
+} from "../src/config/metadata.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { ProtocolRefusalError } from "../src/errors.ts";
 
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { Metadata } from "../src/config/metadata";
-import type { MessageConnection } from "../src/connection/messageConnection";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { Metadata } from "../src/config/metadata.ts";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
 
 // An inviter that declares `payload.receive: []` mirrors to a present, empty
 // `payload.send` on the acceptor. The acceptor's own metadata may still

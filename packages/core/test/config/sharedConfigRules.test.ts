@@ -3,36 +3,36 @@
 // refuses the same inputs, in its own wording.
 import { describe, expect, test } from "vitest";
 
-import * as core from "../../src/main";
+import * as core from "../../src/main.ts";
 import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   MAX_RELAY_REGISTRAR_URL_LENGTH,
   RelayRegistrarSchema,
   safeParseConnectionConfig,
-} from "../../src/config/connection";
-import { DialPortSchema } from "../../src/config/dialPort";
-import type { FormatVersionPolicy } from "../../src/config/formatVersion";
+} from "../../src/config/connection.ts";
+import { DialPortSchema } from "../../src/config/dialPort.ts";
+import type { FormatVersionPolicy } from "../../src/config/formatVersion.ts";
 import {
   decodeInvitation,
   WebRTCEndpointSchema,
-} from "../../src/config/invitation";
-import { SftpPortSchema } from "../../src/config/sftpUrl";
+} from "../../src/config/invitation.ts";
+import { SftpPortSchema } from "../../src/config/sftpUrl.ts";
 import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   TermsUpdateRefusedError,
-} from "../../src/config/termsUpdate";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms";
-import { defaultStepsForType } from "../../src/defaults/builtInStandardization";
-import { DEFAULT_DATE_INPUT_FORMAT } from "../../src/standardization";
-import { SEMANTIC_TYPES } from "../../src/config/semanticType";
+} from "../../src/config/termsUpdate.ts";
+import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { defaultStepsForType } from "../../src/defaults/builtInStandardization.ts";
+import { DEFAULT_DATE_INPUT_FORMAT } from "../../src/standardization.ts";
+import { SEMANTIC_TYPES } from "../../src/config/semanticType.ts";
 import {
   fromBase64Url,
   hkdfDerive,
   hmacSha256,
   toBase64Url,
-} from "../../src/utils/crypto";
-import { encodeRawInvitation } from "../utils/support";
+} from "../../src/utils/crypto.ts";
+import { encodeRawInvitation } from "../utils/support.ts";
 
 const SECRET = "A".repeat(43);
 const terms = getDefaultLinkageTerms("Agency A");

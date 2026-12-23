@@ -2,10 +2,10 @@ import Papa from "papaparse";
 
 import type { LocalFile } from "papaparse";
 
-import { CSV_DELIMITER_DETECT, DEFAULT_CSV_DELIMITER } from "./csvDelimiter.js";
-import { decodedCSVTextSource } from "./csvTextSource.js";
-import { InternalConsistencyError, UsageError } from "./errors.js";
-import { stripNameControlChars } from "./utils/nameControls.js";
+import { CSV_DELIMITER_DETECT, DEFAULT_CSV_DELIMITER } from "./csvDelimiter.ts";
+import { decodedCSVTextSource } from "./csvTextSource.ts";
+import { InternalConsistencyError, UsageError } from "./errors.ts";
+import { stripNameControlChars } from "./utils/nameControls.ts";
 
 /**
  * Per-logical-line byte ceiling for the streamed CSV reads ({@link loadCSVFile}

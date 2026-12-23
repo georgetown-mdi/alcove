@@ -1,8 +1,8 @@
 import logLibrary from "loglevel";
 import { afterEach, expect, test } from "vitest";
 
-import { withCapturedLogs } from "../../src/testing";
-import { getLoggerForVerbosity } from "../../src/utils/logger";
+import { withCapturedLogs } from "../../src/testing.ts";
+import { getLoggerForVerbosity } from "../../src/utils/logger.ts";
 
 // The limitation withCapturedLogs documents, driven rather than asserted in
 // prose: loglevel binds `noop` for a method below the logger's level, so the

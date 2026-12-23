@@ -1,12 +1,12 @@
-import type { Connection } from "./transportConnection";
-import { ConnectionError, asConnectionError } from "../errors";
-import { MAX_WEBRTC_FRAME_BYTES } from "./binaryPackBounds";
-import { binaryByteLength } from "./binaryValue";
+import type { Connection } from "./transportConnection.ts";
+import { ConnectionError, asConnectionError } from "../errors.ts";
+import { MAX_WEBRTC_FRAME_BYTES } from "./binaryPackBounds.ts";
+import { binaryByteLength } from "./binaryValue.ts";
 import {
   partnerStoppedRespondingError,
   unreadMessagesOverLimitError,
-} from "../failureCause";
-import { MAX_TIMER_MS } from "../utils/promise";
+} from "../failureCause.ts";
+import { MAX_TIMER_MS } from "../utils/promise.ts";
 
 /**
  * Pull-based transport abstraction. A consumer drives the conversation by

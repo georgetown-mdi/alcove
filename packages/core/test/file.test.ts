@@ -11,11 +11,11 @@ import {
   loadCSVColumnSample,
   loadCSVFile,
   streamCSVRows,
-} from "../src/file";
-import { UsageError } from "../src/errors";
-import { inferDateInputFormatFromSource } from "../src/inferDateInputFormat";
-import { inferDateFormat, columnValues } from "../src/utils/date";
-import type { CSVRow } from "../src/file";
+} from "../src/file.ts";
+import { UsageError } from "../src/errors.ts";
+import { inferDateInputFormatFromSource } from "../src/inferDateInputFormat.ts";
+import { inferDateFormat, columnValues } from "../src/utils/date.ts";
+import type { CSVRow } from "../src/file.ts";
 
 /** A readable emitting `content` then EOF, standing in for a CSV file/stream. */
 function streamOf(content: string): Readable {

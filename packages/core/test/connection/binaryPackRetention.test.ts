@@ -6,7 +6,7 @@ import {
   MAX_WEBRTC_REASSEMBLY_DEPTH,
   MAX_WEBRTC_STRING_BYTES,
   scanFrameStructure,
-} from "../../src/connection/binaryPackBounds";
+} from "../../src/connection/binaryPackBounds.ts";
 
 import type { Packable, Unpackable } from "peerjs-js-binarypack";
 

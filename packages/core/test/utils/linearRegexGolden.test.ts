@@ -6,8 +6,8 @@ import {
   compileLinearRegex,
   patternConformsToDialect,
   patternWeightedSize,
-} from "../../src/utils/linearRegex";
-import { goldenCases, goldenProfile } from "./linearRegexGoldenCases";
+} from "../../src/utils/linearRegex.ts";
+import { goldenCases, goldenProfile } from "./linearRegexGoldenCases.ts";
 
 // Golden values for the regex engine both parties run: for each case in
 // linearRegexGoldenCases.ts, whether core accepts the pattern, its weighted

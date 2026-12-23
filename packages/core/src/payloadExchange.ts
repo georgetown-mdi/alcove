@@ -1,6 +1,6 @@
-import type { HandshakeRole } from "./connection/handshakeRole.js";
-import type { AssociationTable } from "./psi/associationTable.js";
-import type { Metadata, OwnColumnSelection } from "./config/metadata.js";
+import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { AssociationTable } from "./psi/associationTable.ts";
+import type { Metadata, OwnColumnSelection } from "./config/metadata.ts";
 import {
   isDisclosedToPartner,
   disclosedColumnNames,
@@ -9,44 +9,44 @@ import {
   ownResultColumnNames,
   payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
-} from "./config/metadata.js";
+} from "./config/metadata.ts";
 import type {
   LinkageTerms,
   Output,
   Payload,
   PayloadColumn,
-} from "./config/linkageTermsSchema.js";
-import { MAX_NAME_LENGTH } from "./config/linkageTermsSchema.js";
-import type { CompatibilityMessageFragment } from "./config/compatibilityMessage.js";
+} from "./config/linkageTermsSchema.ts";
+import { MAX_NAME_LENGTH } from "./config/linkageTermsSchema.ts";
+import type { CompatibilityMessageFragment } from "./config/compatibilityMessage.ts";
 import {
   compatibilityMessage,
   quoteTermsValueList,
-} from "./config/compatibilityMessage.js";
-import { DEFAULT_CSV_DELIMITER, isCsvDelimiter } from "./csvDelimiter.js";
-import { readRowColumn } from "./file.js";
-import type { CSVRow } from "./file.js";
-import type { CommittedPayload } from "./records/exchangeRecord.js";
-import type { MessageConnection } from "./connection/messageConnection.js";
-import { receiveListParts, sendMatchedList } from "./psi/matchedListParts.js";
+} from "./config/compatibilityMessage.ts";
+import { DEFAULT_CSV_DELIMITER, isCsvDelimiter } from "./csvDelimiter.ts";
+import { readRowColumn } from "./file.ts";
+import type { CSVRow } from "./file.ts";
+import type { CommittedPayload } from "./records/exchangeRecord.ts";
+import type { MessageConnection } from "./connection/messageConnection.ts";
+import { receiveListParts, sendMatchedList } from "./psi/matchedListParts.ts";
 import {
   ReceivedPayloadRows,
   payloadRowsSource,
   readPayloadPartBody,
   type PayloadPart,
   type PayloadRowsToSend,
-} from "./psi/payloadRowParts.js";
-import { ShardedMap } from "./psi/shardedMap.js";
-import { CanonicalArraySource } from "./utils/canonical.js";
-import { distinctMatchedRows } from "./utils/distinctValues.js";
-import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.js";
-import { loneSurrogateIndex } from "./utils/wellFormedString.js";
+} from "./psi/payloadRowParts.ts";
+import { ShardedMap } from "./psi/shardedMap.ts";
+import { CanonicalArraySource } from "./utils/canonical.ts";
+import { distinctMatchedRows } from "./utils/distinctValues.ts";
+import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.ts";
+import { loneSurrogateIndex } from "./utils/wellFormedString.ts";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   UsageError,
   isTransportWriteIndeterminate,
   ConnectionError,
-} from "./errors.js";
+} from "./errors.ts";
 
 /**
  * A payload's rows: plain arrays, as this party builds them, or as received

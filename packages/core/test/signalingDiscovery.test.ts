@@ -5,7 +5,7 @@ import {
   publishedSignalingServerURL,
   signalingDiscoveryDocumentSource,
   signalingServerFromDiscoveryDocument,
-} from "../src/signalingDiscovery";
+} from "../src/signalingDiscovery.ts";
 
 describe("publishedSignalingServerURL", () => {
   test.each([

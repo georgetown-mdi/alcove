@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { detectNodeRuntime, loadPsiBackend } from "../../src/psi/psiBackend";
+import { detectNodeRuntime, loadPsiBackend } from "../../src/psi/psiBackend.ts";
 
 // Distinct sentinels standing in for real PackedEngine instances; the selector
 // only routes them, it never calls into them.

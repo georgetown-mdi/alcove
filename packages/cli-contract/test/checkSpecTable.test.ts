@@ -15,8 +15,8 @@ import {
   type CheckProblem,
   type CheckRelayCauseKind,
   type CheckRemedy,
-} from "../src/checkOutput.js";
-import { expectSpecTableLists, specTableRows } from "../src/testSupport.js";
+} from "../src/checkOutput.ts";
+import { expectSpecTableLists, specTableRows } from "../src/testSupport.ts";
 
 const SPEC_PATH = fileURLToPath(
   new URL("../../../docs/spec/CLI_EVENTS.md", import.meta.url),

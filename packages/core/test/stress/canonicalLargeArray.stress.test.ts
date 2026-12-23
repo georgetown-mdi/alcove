@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, expect, test } from "vitest";
 
-import { canonicalString } from "../../src/utils/canonical";
-import type { ProbeResult } from "./exchangeRecordLarge.probe";
-import { stressMemory } from "./stressMemory";
+import { canonicalString } from "../../src/utils/canonical.ts";
+import type { ProbeResult } from "./exchangeRecordLarge.probe.ts";
+import { stressMemory } from "./stressMemory.ts";
 
 // Arrays of 2^24 elements, past the key count at which V8's
 // Object.getOwnPropertyNames throws, through the canonical encoder and through

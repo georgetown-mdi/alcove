@@ -9,7 +9,7 @@
 // Every history holds at most ROTATION_HISTORY_MAX_ENTRIES entries and every
 // `expires` the "Z" form, as the stored schemas admit.
 
-import type { RotationHistoryEntry } from "./rotationHistory.js";
+import type { RotationHistoryEntry } from "./rotationHistory.ts";
 
 /** One rotation write over a stored history. */
 export interface RotationHistoryPruneFixture {

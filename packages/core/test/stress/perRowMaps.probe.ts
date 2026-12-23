@@ -9,18 +9,18 @@ import { performance } from "node:perf_hooks";
 import {
   assertRoundDiagonalClosure,
   entityClusters,
-} from "../../src/psi/entityClosure";
-import { linkViaPSI } from "../../src/psi/link";
-import { describeLocalRoundGrouping } from "../../src/psi/roundGrouping";
+} from "../../src/psi/entityClosure.ts";
+import { linkViaPSI } from "../../src/psi/link.ts";
+import { describeLocalRoundGrouping } from "../../src/psi/roundGrouping.ts";
 
-import type { ClosureBlock } from "../../src/psi/entityClosure";
-import type { MessageConnection } from "../../src/connection/messageConnection";
+import type { ClosureBlock } from "../../src/psi/entityClosure.ts";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 import type {
   PSIParticipant,
   RoundGroupingExchange,
-} from "../../src/psi/participant";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy";
+} from "../../src/psi/participant.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
 
 export const PROBE_CASES = [
   "localGrouping",

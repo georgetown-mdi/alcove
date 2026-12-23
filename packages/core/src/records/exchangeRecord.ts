@@ -1,50 +1,50 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
 
 import {
   canonicalBytes,
   canonicalString,
   safeIntegerSchema,
-} from "../utils/canonical.js";
-import { canonicalHmacSha256 } from "../utils/canonicalHmac.js";
+} from "../utils/canonical.ts";
+import { canonicalHmacSha256 } from "../utils/canonicalHmac.ts";
 import {
   bytesEqual,
   fromBase64Url,
   randomBytes,
   sha256,
   toBase64Url,
-} from "../utils/crypto.js";
-import { AlgorithmSchema } from "../config/algorithm.js";
+} from "../utils/crypto.ts";
+import { AlgorithmSchema } from "../config/algorithm.ts";
 import {
   linkageKeyFieldNames,
   MAX_LINKAGE_ENTRIES,
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
   MAX_TEXT_LENGTH,
-} from "../config/linkageTermsSchema.js";
-import { chainDetailCauses } from "../errors.js";
-import { termsResolvingPayloadReceive } from "../config/recurringTerms.js";
-import { boundedArray } from "../utils/boundedArray.js";
-import { redactPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.js";
+} from "../config/linkageTermsSchema.ts";
+import { chainDetailCauses } from "../errors.ts";
+import { termsResolvingPayloadReceive } from "../config/recurringTerms.ts";
+import { boundedArray } from "../utils/boundedArray.ts";
+import { redactPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
 import {
   LINKAGE_CARDINALITIES,
   resolvedMatchingFromTerms,
-} from "../linkageTermsPolicy.js";
+} from "../linkageTermsPolicy.ts";
 
-import { migrateOnRead } from "../config/formatMigration.js";
-import { AGREED_TERMS_VERSION } from "./agreedTerms.js";
-import { boundedBase64UrlSchema } from "./boundedBase64Url.js";
+import { migrateOnRead } from "../config/formatMigration.ts";
+import { AGREED_TERMS_VERSION } from "./agreedTerms.ts";
+import { boundedBase64UrlSchema } from "./boundedBase64Url.ts";
 
-import type { AgreedTerms } from "./agreedTerms.js";
-import type { FormatMigrations } from "../config/formatMigration.js";
+import type { AgreedTerms } from "./agreedTerms.ts";
+import type { FormatMigrations } from "../config/formatMigration.ts";
 import type {
   CanonicalArraySource,
   CanonicalValue,
-} from "../utils/canonical.js";
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
-import type { ResolvedMatching } from "../linkageTermsPolicy.js";
-import type { Algorithm } from "../config/algorithm.js";
-import type { AssociationTable } from "../psi/associationTable.js";
+} from "../utils/canonical.ts";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { ResolvedMatching } from "../linkageTermsPolicy.ts";
+import type { Algorithm } from "../config/algorithm.ts";
+import type { AssociationTable } from "../psi/associationTable.ts";
 
 // The exchange record: a self-attested, unsigned disclosure-log entry each
 // party writes once the exchange has disclosed. It contains governance metadata

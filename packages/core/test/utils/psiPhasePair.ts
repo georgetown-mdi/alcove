@@ -4,29 +4,29 @@
 // test can drive what the run does with them past the agreed-terms boundary.
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
-import { psiElementBounds } from "../../src/psi/singlePassSizing";
+import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { psiElementBounds } from "../../src/psi/singlePassSizing.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { runPsiPhase } from "../../src/exchange/psiPhase";
+} from "../../src/connection/messageConnection.ts";
+import { runPsiPhase } from "../../src/exchange/psiPhase.ts";
 import {
   declaredEffectiveKeyCount,
   declaredKeyWidth,
-} from "../../src/fanOutFunctions";
-import { linkageRounds } from "../../src/linkageKeyCondition";
-import { runsSinglePassLink } from "../../src/linkageTermsPolicy";
+} from "../../src/fanOutFunctions.ts";
+import { linkageRounds } from "../../src/linkageKeyCondition.ts";
+import { runsSinglePassLink } from "../../src/linkageTermsPolicy.ts";
 import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
-} from "../../src/psi/psiEngine";
-import { roundKeyIterable } from "../../src/standardization";
+} from "../../src/psi/psiEngine.ts";
+import { roundKeyIterable } from "../../src/standardization.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { PreparedExchange } from "../../src/exchange";
-import type { AssociationTable } from "../../src/psi/associationTable";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { PreparedExchange } from "../../src/exchange.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
 
 /** The set a party's engine was handed to encrypt, and which one it was. */
 export interface EngineSet {

@@ -1,4 +1,4 @@
-import type { LinkageField, LinkageKey } from "../config/linkageTermsSchema.js";
+import type { LinkageField, LinkageKey } from "../config/linkageTermsSchema.ts";
 
 /**
  * The field types a key built from nothing else is marked less certain over:

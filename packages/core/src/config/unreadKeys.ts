@@ -34,8 +34,8 @@ import {
   OPAQUE_VALUE_KEYS,
   ROOT_OPAQUE_VALUE_KEYS,
   type KeyFoldCollisionError,
-} from "../utils/camelizeKeys.js";
-import { fittedPathSegment } from "../utils/describeDecodeError.js";
+} from "../utils/camelizeKeys.ts";
+import { fittedPathSegment } from "../utils/describeDecodeError.ts";
 
 /** An object with keys to compare: an array is walked by element instead. */
 function isKeyedObject(value: unknown): value is Record<string, unknown> {

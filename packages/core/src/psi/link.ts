@@ -1,5 +1,5 @@
-import type { PSIParticipant, RoundGroupingExchange } from "./participant";
-import type { PsiFrameHandOff } from "./psiEngine";
+import type { PSIParticipant, RoundGroupingExchange } from "./participant.ts";
+import type { PsiFrameHandOff } from "./psiEngine.ts";
 import {
   candidatePositionCount,
   describeLocalRoundGrouping,
@@ -13,7 +13,7 @@ import {
   type RoundGroupingBounds,
   type RoundGroupingField,
   type RoundOwnership,
-} from "./roundGrouping";
+} from "./roundGrouping.ts";
 import {
   groupDistinctByKey,
   groupOf,
@@ -21,44 +21,44 @@ import {
   Int32Builder,
   sortedDistinctInt32,
   type Int32Groups,
-} from "./int32Groups";
+} from "./int32Groups.ts";
 import {
   resolveRoundCandidatePairs,
   roundCandidatePairSweep,
   type RoundAcceptance,
-} from "./roundResolution";
-import type { AssociationTable } from "./associationTable";
+} from "./roundResolution.ts";
+import type { AssociationTable } from "./associationTable.ts";
 import {
   connectionEndReader,
   type MessageConnection,
-} from "../connection/messageConnection";
+} from "../connection/messageConnection.ts";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
   MAX_UINT32,
-} from "../connection/frameSize";
+} from "../connection/frameSize.ts";
 import {
   partyFansOut,
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "./singlePassSizing";
+} from "./singlePassSizing.ts";
 import {
   singlePassCeilingBreach,
   valueSlots,
   type SinglePassPartySize,
-} from "../singlePassSize";
-import { failureCauseSentence, markFailureCause } from "../failureCause";
+} from "../singlePassSize.ts";
+import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
 import {
   assertRoundDiagonalClosure,
   type ClosureBlock,
   type EntityClusterSummary,
-} from "./entityClosure";
+} from "./entityClosure.ts";
 import {
   FAN_OUT_CANDIDATES_PER_ELEMENT,
   fanOutReachedMatchingRefusal,
   type KeyCandidates,
-} from "../fanOutFunctions";
-import type { LinkageCardinality } from "../linkageTermsPolicy";
+} from "../fanOutFunctions.ts";
+import type { LinkageCardinality } from "../linkageTermsPolicy.ts";
 import {
   assertPartnerIndexCount,
   assertPartnerIndices,
@@ -69,11 +69,11 @@ import {
   type PartnerIndexGrouping,
   type PartnerIndexOwnerRuns,
   type PartnerIndexRules,
-} from "../utils/partnerIndices";
+} from "../utils/partnerIndices.ts";
 import {
   candidateSetIsImplementedForStrategy,
   manyToManyIsImplementedForStrategy,
-} from "../linkageTermsPolicy";
+} from "../linkageTermsPolicy.ts";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
@@ -81,20 +81,20 @@ import {
   UsageError,
   ConnectionError,
   markStatesItsOwnNextStep,
-} from "../errors";
-import { receivePsiBinaryFrame } from "./psiBinaryFrame";
-import { abortOnResponseLengthRefusal } from "./responseLengthRefusal";
+} from "../errors.ts";
+import { receivePsiBinaryFrame } from "./psiBinaryFrame.ts";
+import { abortOnResponseLengthRefusal } from "./responseLengthRefusal.ts";
 import {
   MAX_ABORT_FRAME_AFTER_TERMS_BYTES,
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
-} from "../partnerAbortFrame";
+} from "../partnerAbortFrame.ts";
 import {
   WORD_LIST_BODY_PREFIX_BYTES,
   sendMatchedList,
   sendMatchedListWithin,
   type BinaryListSource,
-} from "./matchedListParts";
+} from "./matchedListParts.ts";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetByteBound,
@@ -103,7 +103,7 @@ import {
   receivePsiSet,
   sendPsiSet,
   statedFrameBound,
-} from "./psiSetParts";
+} from "./psiSetParts.ts";
 import {
   MAPPED_ELEMENT_LAYOUT,
   RESOLVED_TABLE_LAYOUT,
@@ -111,25 +111,25 @@ import {
   receiveWordList,
   wordListEntryBytes,
   wordListSource,
-} from "./uint32ListParts";
-import { DistinctValues } from "../utils/distinctValues";
+} from "./uint32ListParts.ts";
+import { DistinctValues } from "../utils/distinctValues.ts";
 import {
   EventLoopPacer,
   PACED_STRETCH_RECORDS,
   runPaced,
   type PaceableSteps,
-} from "../utils/eventLoop";
-import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "./shardedMap";
-import { receiveCountReport, sendCountReport } from "./countReport";
-import { fileSyncMessageFileBytes } from "../connection/fileSyncOutboundBound";
+} from "../utils/eventLoop.ts";
+import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "./shardedMap.ts";
+import { receiveCountReport, sendCountReport } from "./countReport.ts";
+import { fileSyncMessageFileBytes } from "../connection/fileSyncOutboundBound.ts";
 import {
   runCountOnlyRounds,
   type CountOnlyDeclaredCounts,
   type CountOnlyRoundWidths,
-} from "./countOnlyRounds";
+} from "./countOnlyRounds.ts";
 
-import { getLoggerForVerbosity } from "../utils/logger";
-import { ISSUES_URL } from "../projectLinks";
+import { getLoggerForVerbosity } from "../utils/logger.ts";
+import { ISSUES_URL } from "../projectLinks.ts";
 
 interface IndexIterationPair {
   theirIndex: number;

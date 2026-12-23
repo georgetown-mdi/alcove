@@ -4,7 +4,7 @@ import {
   UNKNOWN_EVENT_VALUE_MAX_LENGTH,
   UNREADABLE_EVENT,
   unknownEventNotice,
-} from "../src/unknownEventNotice.js";
+} from "../src/unknownEventNotice.ts";
 
 const PARTIES = {
   sender: "The sender",

@@ -6,11 +6,11 @@ import {
   FileSyncConnection,
   type FileInfo,
   type FileTransportClient,
-} from "../../src/connection/fileSyncConnection";
-import type { FileDropConnectionConfig } from "../../src/config/connection";
-import { sizedControlName } from "../../src/connection/fileSyncNames";
-import { makeMockClient, type MockClientOptions } from "./support";
-import { withCapturedLogs, type LogEntry } from "../../src/testing";
+} from "../../src/connection/fileSyncConnection.ts";
+import type { FileDropConnectionConfig } from "../../src/config/connection.ts";
+import { sizedControlName } from "../../src/connection/fileSyncNames.ts";
+import { makeMockClient, type MockClientOptions } from "./support.ts";
+import { withCapturedLogs, type LogEntry } from "../../src/testing.ts";
 import logLibrary from "loglevel";
 
 // Observing a line below WARN needs the root level raised to "trace" and the

@@ -16,14 +16,14 @@ import {
   runExchange,
   type ExchangeResult,
   type PreparedExchange,
-} from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import { UsageError } from "../src/errors";
+} from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { UsageError } from "../src/errors.ts";
 import type {
   LinkageKey,
   LinkageStrategy,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema";
+} from "../src/config/linkageTermsSchema.ts";
 
 const psiLibrary = await PSI();
 

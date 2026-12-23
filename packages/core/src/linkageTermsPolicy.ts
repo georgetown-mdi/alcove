@@ -3,20 +3,20 @@
 // document breaking it at parse time, and the exchange re-asserts it over the
 // agreed terms.
 
-import { UsageError } from "./errors.js";
+import { UsageError } from "./errors.ts";
 import {
   candidateSetUnderStrategyMessage,
   QUOTED_FAN_OUT_FUNCTION_NAMES,
   termsDeclareCandidateSet,
-} from "./fanOutFunctions.js";
-import { canonicalString, CanonicalEncodingError } from "./utils/canonical.js";
+} from "./fanOutFunctions.ts";
+import { canonicalString, CanonicalEncodingError } from "./utils/canonical.ts";
 import type {
   LinkageKey,
   LinkageKeyElement,
   LinkageStrategy,
   LinkageTerms,
   PayloadColumn,
-} from "./config/linkageTermsSchema.js";
+} from "./config/linkageTermsSchema.ts";
 
 /**
  * Which count-only shape rule a `psi-c` terms document breaks. The rule on

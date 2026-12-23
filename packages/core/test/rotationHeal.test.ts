@@ -1,14 +1,14 @@
 import { describe, expect, test } from "vitest";
 
-import { authenticateConnection } from "../src/auth";
-import type { HandshakeSecretKind } from "../src/auth";
-import { exchangeTerms } from "../src/protocolSetup";
-import type { TermsRotation } from "../src/protocolSetup";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import type { MessageConnection } from "../src/connection/messageConnection";
-import { randomBytes, toBase64Url } from "../src/utils/crypto";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { HandshakeRole } from "../src/connection/handshakeRole";
+import { authenticateConnection } from "../src/auth.ts";
+import type { HandshakeSecretKind } from "../src/auth.ts";
+import { exchangeTerms } from "../src/protocolSetup.ts";
+import type { TermsRotation } from "../src/protocolSetup.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { randomBytes, toBase64Url } from "../src/utils/crypto.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 
 // The heal of a one-sided rotation: every cut point of the store order
 // (docs/notes/rotation-hardening.md, "What it does to the one-sided rotation")

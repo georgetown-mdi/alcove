@@ -1,8 +1,8 @@
 import type { LocalFile } from "papaparse";
 
-import { CSV_LINE_BYTE_CEILING, loadCSVColumnSample } from "./file.js";
-import { inferMetadata, linkageDateOfBirthColumn } from "./config/metadata.js";
-import { INFER_DATE_SCAN_CAP, inferDateFormat } from "./utils/date.js";
+import { CSV_LINE_BYTE_CEILING, loadCSVColumnSample } from "./file.ts";
+import { inferMetadata, linkageDateOfBirthColumn } from "./config/metadata.ts";
+import { INFER_DATE_SCAN_CAP, inferDateFormat } from "./utils/date.ts";
 
 /**
  * The header's date-of-birth column as {@link linkageDateOfBirthColumn}

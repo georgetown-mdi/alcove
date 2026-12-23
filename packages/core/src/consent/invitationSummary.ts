@@ -3,31 +3,31 @@ import {
   DEFAULT_DATE_INPUT_FORMAT,
   DEFAULT_DATE_OUTPUT_FORMAT,
   FAN_OUT_FUNCTION_NAMES,
-} from "../standardization.js";
+} from "../standardization.ts";
 import {
   coalesceSubstitutesConstant,
   CONSENT_VERDICT_PARAM_NAMES,
   gradeElementPipeline,
   parseDateInputDropsEveryRecord,
-} from "../linkageSatisfiability.js";
+} from "../linkageSatisfiability.ts";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   displayText,
-} from "../utils/sanitizeForDisplay.js";
-import { linkageKeyIsLessCertain } from "./lessCertainKey.js";
-import { linkageKeyOneFieldMark } from "./oneFieldKey.js";
-import type { OneFieldKeyMark } from "./oneFieldKey.js";
-import { missingFieldConditionStatement } from "./consentFacts.js";
+} from "../utils/sanitizeForDisplay.ts";
+import { linkageKeyIsLessCertain } from "./lessCertainKey.ts";
+import { linkageKeyOneFieldMark } from "./oneFieldKey.ts";
+import type { OneFieldKeyMark } from "./oneFieldKey.ts";
+import { missingFieldConditionStatement } from "./consentFacts.ts";
 import {
   admitsMissingFieldConditionType,
   MISSING_FIELD_CONDITION_TYPE_WORDS,
-} from "../linkageKeyCondition.js";
+} from "../linkageKeyCondition.ts";
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "../utils/frozenLookupTable.js";
-import { redactAndSanitizeForDisplay } from "../utils/sanitizeErrorForDisplay.js";
-import { redactAndDisplayPartyIdentity } from "../records/partyIdentityDisplay.js";
+} from "../utils/frozenLookupTable.ts";
+import { redactAndSanitizeForDisplay } from "../utils/sanitizeErrorForDisplay.ts";
+import { redactAndDisplayPartyIdentity } from "../records/partyIdentityDisplay.ts";
 
 import {
   AT_LEAST_TWO_CHARACTERS_LABEL,
@@ -35,12 +35,12 @@ import {
   describedTransformParamEntry,
   isAtLeastTwoCharactersFilter,
   MAX_DISPLAYED_PARAMS,
-} from "../config/transformParamDisplay.js";
-import { endpointRequiresRetainedFiles } from "../config/invitation.js";
-import type { InvitationToken } from "../config/invitation.js";
-import { linkageKeyFieldNames } from "../config/linkageTermsSchema.js";
-import { builtInRuleChoiceOf } from "../defaults/builtInLinkageTerms.js";
-import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.js";
+} from "../config/transformParamDisplay.ts";
+import { endpointRequiresRetainedFiles } from "../config/invitation.ts";
+import type { InvitationToken } from "../config/invitation.ts";
+import { linkageKeyFieldNames } from "../config/linkageTermsSchema.ts";
+import { builtInRuleChoiceOf } from "../defaults/builtInLinkageTerms.ts";
+import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.ts";
 import {
   bothSidedDeduplicateRefused,
   declaresNoPayloadColumn,
@@ -48,9 +48,9 @@ import {
   runsSinglePassLink,
   termsResolveCandidateSets,
   withholdsSenderAssociationTable,
-} from "../linkageTermsPolicy.js";
-import { deriveAcceptedLinkageTerms } from "../config/acceptedLinkageTerms.js";
-import { termsDeclareCandidateSet } from "../fanOutFunctions.js";
+} from "../linkageTermsPolicy.ts";
+import { deriveAcceptedLinkageTerms } from "../config/acceptedLinkageTerms.ts";
+import { termsDeclareCandidateSet } from "../fanOutFunctions.ts";
 import type {
   LinkageField,
   LinkageKey,
@@ -58,9 +58,9 @@ import type {
   LinkageStrategy,
   LinkageTerms,
   TransformStep,
-} from "../config/linkageTermsSchema.js";
-import type { Algorithm } from "../config/algorithm.js";
-import type { Displayable } from "../utils/sanitizeForDisplay.js";
+} from "../config/linkageTermsSchema.ts";
+import type { Algorithm } from "../config/algorithm.ts";
+import type { Displayable } from "../utils/sanitizeForDisplay.ts";
 
 /**
  * Label per linkage-field type. `type` is a schema-validated enum, so the

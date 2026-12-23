@@ -2,8 +2,8 @@ import { RE2JS } from "re2js";
 import { ZodError } from "zod";
 import { describe, expect, test, vi } from "vitest";
 
-import { validateCompatibility } from "../../src/linkageTermsNegotiation";
-import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms";
+import { validateCompatibility } from "../../src/linkageTermsNegotiation.ts";
+import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
 import {
   parseLinkageTerms,
   referencedLinkageFieldNames,
@@ -33,38 +33,38 @@ import {
   MAX_TRANSFORM_STEPS,
   MAX_KEY_ELEMENTS,
   MAX_PAYLOAD_ENTRIES,
-} from "../../src/config/linkageTermsSchema";
+} from "../../src/config/linkageTermsSchema.ts";
 import type {
   LinkageField,
   LinkageKey,
-} from "../../src/config/linkageTermsSchema";
-import { ExchangeSpecSchema } from "../../src/config/exchangeSpec";
+} from "../../src/config/linkageTermsSchema.ts";
+import { ExchangeSpecSchema } from "../../src/config/exchangeSpec.ts";
 import {
   allowedCharactersPattern,
   findNameClassRefusal,
   findTransformRegexRefusal,
   MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE,
   transformPatternSizeMessage,
-} from "../../src/config/transformRegexDialect";
-import { STANDARDIZATION_FUNCTION_DESCRIPTORS } from "../../src/standardization";
+} from "../../src/config/transformRegexDialect.ts";
+import { STANDARDIZATION_FUNCTION_DESCRIPTORS } from "../../src/standardization.ts";
 import {
   CanonicalEncodingError,
   canonicalString,
-} from "../../src/utils/canonical";
-import { MAX_ENCODED_INVITATION_LENGTH } from "../../src/config/invitation";
-import { pipelineAlwaysDrops } from "../../src/linkageSatisfiability";
-import { describeDecodeError } from "../../src/utils/describeDecodeError";
-import { transformParamTypeRows } from "../../src/config/transformParamTypes";
-import { TRANSFORM_PARAM_COUNT_MESSAGE } from "../../src/config/transformParamDisplay";
-import { summarizeInvitation } from "../../src/consent/invitationSummary";
+} from "../../src/utils/canonical.ts";
+import { MAX_ENCODED_INVITATION_LENGTH } from "../../src/config/invitation.ts";
+import { pipelineAlwaysDrops } from "../../src/linkageSatisfiability.ts";
+import { describeDecodeError } from "../../src/utils/describeDecodeError.ts";
+import { transformParamTypeRows } from "../../src/config/transformParamTypes.ts";
+import { TRANSFORM_PARAM_COUNT_MESSAGE } from "../../src/config/transformParamDisplay.ts";
+import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import {
   MAX_NODE_COUNT,
   NestingDepthExceededError,
-} from "../../src/utils/camelizeKeys";
+} from "../../src/utils/camelizeKeys.ts";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,
-} from "../utils/oversizedPatterns";
+} from "../utils/oversizedPatterns.ts";
 
 const base = {
   version: "1.0.0",

@@ -6,15 +6,15 @@ import {
   decodeInvitation,
   encodeInvitation,
   isInvitationExpired,
-} from "../../src/config/invitation";
+} from "../../src/config/invitation.ts";
 import {
   RENDEZVOUS_ROLES,
   deriveRendezvousPeerId,
   handshakeRoleForRendezvousRole,
-} from "../../src/rendezvous";
+} from "../../src/rendezvous.ts";
 
-import type { InvitationToken } from "../../src/config/invitation";
-import type { RendezvousRole } from "../../src/rendezvous";
+import type { InvitationToken } from "../../src/config/invitation.ts";
+import type { RendezvousRole } from "../../src/rendezvous.ts";
 
 /**
  * The core half of the CLI<->web WebRTC interop conformance check: a CLI

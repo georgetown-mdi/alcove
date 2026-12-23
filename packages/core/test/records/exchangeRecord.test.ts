@@ -15,33 +15,33 @@ import {
   serializeVerificationKeys,
   verifyCommitmentOpening,
   verifyRecordCommitments,
-} from "../../src/records/exchangeRecord";
+} from "../../src/records/exchangeRecord.ts";
 import {
   fromBase64Url,
   randomBytes,
   toBase64Url,
-} from "../../src/utils/crypto";
+} from "../../src/utils/crypto.ts";
 import {
   sanitizeErrorChainLinks,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay";
+} from "../../src/utils/sanitizeErrorForDisplay.ts";
 
 import type {
   CommittedPayload,
   ExchangeRecordInputs,
   ExchangeRecordRandomness,
-} from "../../src/records/exchangeRecord";
-import type { CanonicalValue } from "../../src/utils/canonical";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+} from "../../src/records/exchangeRecord.ts";
+import type { CanonicalValue } from "../../src/utils/canonical.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import {
   MAX_LINKAGE_ENTRIES,
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
   MAX_TEXT_LENGTH,
   parseLinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms";
-import { verifyExchangeRecord } from "../../src/records/recordVerification";
+} from "../../src/config/linkageTermsSchema.ts";
+import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
+import { verifyExchangeRecord } from "../../src/records/recordVerification.ts";
 
 // --- Fixtures ----------------------------------------------------------------
 

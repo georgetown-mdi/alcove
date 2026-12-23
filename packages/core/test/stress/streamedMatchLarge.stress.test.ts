@@ -1,4 +1,4 @@
-import { streamedMatchLargeTest } from "./streamedMatchLarge.case";
+import { streamedMatchLargeTest } from "./streamedMatchLarge.case.ts";
 
 // The joiner's streamed match on the WebAssembly engine at the per-set
 // maximum; streamedMatchLarge.case.ts has the round and its variables. The

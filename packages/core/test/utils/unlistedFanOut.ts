@@ -1,4 +1,4 @@
-import { withNoListedFanOutFunctions } from "../../src/fanOutFunctions";
+import { withNoListedFanOutFunctions } from "../../src/fanOutFunctions.ts";
 
 /**
  * Runs `body` with no function listed as a fan-out producer, so `split_on`

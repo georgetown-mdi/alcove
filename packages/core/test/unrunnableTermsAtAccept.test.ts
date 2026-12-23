@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
 
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
-import { transformRefusalIn } from "../src/linkageSatisfiability";
-import { runPipeline } from "../src/standardization";
-import { UsageError } from "../src/errors";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
+import { transformRefusalIn } from "../src/linkageSatisfiability.ts";
+import { runPipeline } from "../src/standardization.ts";
+import { UsageError } from "../src/errors.ts";
 import type {
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema";
+} from "../src/config/linkageTermsSchema.ts";
 
 // A step whose factory refuses its declared params is not a shape any schema
 // reads: the params are absent or out of range rather than mistyped, so the

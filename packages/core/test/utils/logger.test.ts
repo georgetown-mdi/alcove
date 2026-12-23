@@ -4,14 +4,14 @@ import logLibrary from "loglevel";
 import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay";
-import { operatorSuppliedText } from "../../src/utils/operatorSuppliedText";
+} from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { operatorSuppliedText } from "../../src/utils/operatorSuppliedText.ts";
 import {
   getLogger,
   getLoggerForVerbosity,
   setDiagnosticSink,
   setLogLevel,
-} from "../../src/utils/logger";
+} from "../../src/utils/logger.ts";
 
 // setLogLevel is the level counterpart of setDiagnosticSink: an app's logging
 // bootstrap resolves the operator's requested level and installs it here, and it

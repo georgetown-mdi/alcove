@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs";
 
 import { expect, test } from "vitest";
 
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { PartnerProtocolRefusalError } from "../../src/errors";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { PartnerProtocolRefusalError } from "../../src/errors.ts";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetParts,
   receivePsiSet,
-} from "../../src/psi/psiSetParts";
+} from "../../src/psi/psiSetParts.ts";
 
 // Replays psi-set-part-vectors.json (generate-psi-set-part-vectors.mjs): the
 // parts a round cuts a PSI set into, byte for byte, and the part sequences a

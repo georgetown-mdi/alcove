@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
-import { camelizeKey, type WidthBounds } from "../utils/camelizeKeys.js";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
+import { camelizeKey, type WidthBounds } from "../utils/camelizeKeys.ts";
 import {
   EACH_ELEMENT,
   FormatInfoBlockSchema,
@@ -9,33 +9,33 @@ import {
   newerFormatVersionMessage,
   withoutOldDefaults,
   type FormatVersionPolicy,
-} from "./formatVersion.js";
-import { safeParseCamelized } from "./safeParseCamelized.js";
-import { droppedSettingIssues } from "./unreadKeys.js";
+} from "./formatVersion.ts";
+import { safeParseCamelized } from "./safeParseCamelized.ts";
+import { droppedSettingIssues } from "./unreadKeys.ts";
 import {
   LinkageTermsSchema,
   MAX_PARAMS_ENTRIES,
   MAX_TEXT_LENGTH,
-} from "./linkageTermsSchema.js";
+} from "./linkageTermsSchema.ts";
 import {
   csvDelimiterRefusal,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
-} from "../csvDelimiter.js";
+} from "../csvDelimiter.ts";
 import {
   AuthenticationSchema,
   ConnectionConfigSchema,
   StoredRecordConnectionConfigSchema,
-} from "./connection.js";
-import type { ConnectionConfig } from "./connection.js";
-import { StandardizationSchema } from "./standardizationSchema.js";
-import { MetadataSchema, OwnColumnSelectionSchema } from "./metadata.js";
+} from "./connection.ts";
+import type { ConnectionConfig } from "./connection.ts";
+import { StandardizationSchema } from "./standardizationSchema.ts";
+import { MetadataSchema, OwnColumnSelectionSchema } from "./metadata.ts";
 import {
   MATCHING_KEY_CONFIG_REFUSALS,
   matchingKeyUnavailableReason,
-} from "./matchingKeyAvailability.js";
-import { KeyStoreConfigSchema } from "./keyStore.js";
-import { SigningConfigSchema } from "./signing.js";
+} from "./matchingKeyAvailability.ts";
+import { KeyStoreConfigSchema } from "./keyStore.ts";
+import { SigningConfigSchema } from "./signing.ts";
 
 // --- Exchange spec -----------------------------------------------------------
 

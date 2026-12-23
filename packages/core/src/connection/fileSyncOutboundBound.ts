@@ -3,7 +3,7 @@
 // as, against which psi/psiSetParts.ts sizes each part a round sends to
 // `MAX_FRAME_SIZE_BYTES`, the bound every file-sync receiver applies.
 
-import { MESSAGE_HEADER_BYTES } from "./fileSyncFraming";
+import { MESSAGE_HEADER_BYTES } from "./fileSyncFraming.ts";
 
 /**
  * The size of the message file that holds a frame of `frameBytes`, sent inside

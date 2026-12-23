@@ -5,13 +5,13 @@ import {
   builtInRuleChoiceOf,
   getDefaultLinkageTerms,
   linkageTermsFromRuleSet,
-} from "../../src/defaults/builtInLinkageTerms";
+} from "../../src/defaults/builtInLinkageTerms.ts";
 
-import type { BuiltInLinkageRuleSet } from "../../src/defaults/builtInLinkageTerms";
+import type { BuiltInLinkageRuleSet } from "../../src/defaults/builtInLinkageTerms.ts";
 
-import type { ColumnMetadata, Metadata } from "../../src/config/metadata";
-import type { LinkageKey } from "../../src/config/linkageTermsSchema";
-import type { SemanticType } from "../../src/config/semanticType";
+import type { ColumnMetadata, Metadata } from "../../src/config/metadata.ts";
+import type { LinkageKey } from "../../src/config/linkageTermsSchema.ts";
+import type { SemanticType } from "../../src/config/semanticType.ts";
 
 const col = (
   name: string,

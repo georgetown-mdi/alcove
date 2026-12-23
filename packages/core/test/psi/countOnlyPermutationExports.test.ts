@@ -6,8 +6,8 @@ import { describe, expect, test } from "vitest";
 describe("the count-only-permuted engine's package surface", () => {
   test("no package export reaches pi, sigma or the replay", async () => {
     const entryPoints = [
-      await import("../../src/main"),
-      await import("../../src/testing"),
+      await import("../../src/main.ts"),
+      await import("../../src/testing.ts"),
     ];
     for (const entry of entryPoints)
       for (const name of [

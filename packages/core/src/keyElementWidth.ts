@@ -4,7 +4,7 @@
  * `fuzzyComparisons.ts` and `standardization.ts` can import it.
  */
 
-import type { TransformStep } from "./config/linkageTermsSchema.js";
+import type { TransformStep } from "./config/linkageTermsSchema.ts";
 
 /** The exact length of a `soundex` code, which `phonetic` emits or drops. */
 export const SOUNDEX_CODE_LENGTH = 4;

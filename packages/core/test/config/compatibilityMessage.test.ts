@@ -12,24 +12,24 @@ import {
   compatibilityMessage,
   quoteTermsValue,
   quoteTermsValueList,
-} from "../../src/config/compatibilityMessage";
-import { validateCompatibility } from "../../src/linkageTermsNegotiation";
+} from "../../src/config/compatibilityMessage.ts";
+import { validateCompatibility } from "../../src/linkageTermsNegotiation.ts";
 import {
   MAX_NAME_LENGTH,
   parseLinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+} from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay";
+} from "../../src/utils/sanitizeErrorForDisplay.ts";
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   controlCharacterMarker,
   replaceControlCharactersForDisplay,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay";
-import { readMessage } from "../utils/compatibilityMessageReader";
+} from "../../src/utils/sanitizeForDisplay.ts";
+import { readMessage } from "../utils/compatibilityMessageReader.ts";
 
 // --- Reading a composed diagnostic back --------------------------------------
 

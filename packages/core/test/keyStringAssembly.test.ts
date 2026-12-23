@@ -5,21 +5,24 @@ import {
   buildKeyStrings,
   StandardizedDataset,
   StandardizedField,
-} from "../src/standardization";
-import type { LinkageKey } from "../src/config/linkageTermsSchema";
+} from "../src/standardization.ts";
+import type { LinkageKey } from "../src/config/linkageTermsSchema.ts";
 import {
   MAX_KEY_ELEMENTS,
   safeParseLinkageTerms,
-} from "../src/config/linkageTermsSchema";
-import { MAX_KEY_CANDIDATE_WIDTH } from "../src/fanOutFunctions";
+} from "../src/config/linkageTermsSchema.ts";
+import { MAX_KEY_CANDIDATE_WIDTH } from "../src/fanOutFunctions.ts";
 import {
   ESC,
   PRINTABLE_ASCII,
   RLO,
-} from "../src/consent/displayEscapingFixtures";
-import { UnknownStandardizationFunctionError, UsageError } from "../src/errors";
-import { getLogger } from "../src/utils/logger";
-import { loneSurrogateIndex } from "../src/utils/wellFormedString";
+} from "../src/consent/displayEscapingFixtures.ts";
+import {
+  UnknownStandardizationFunctionError,
+  UsageError,
+} from "../src/errors.ts";
+import { getLogger } from "../src/utils/logger.ts";
+import { loneSurrogateIndex } from "../src/utils/wellFormedString.ts";
 
 // The reference form: every combination of one candidate per element, built as
 // an array of parts and joined in element order.

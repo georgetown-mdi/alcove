@@ -3,8 +3,8 @@ import { expect, test } from "vitest";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+} from "../../src/connection/frameSize.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
 import {
   PSI_CHUNK_MAX_ELEMENTS,
   PSI_CHUNK_MIN_ELEMENTS,
@@ -14,7 +14,7 @@ import {
   chunkRangesOfSize,
   psiChunkCount,
   psiChunkRanges,
-} from "../../src/psi/psiChunks";
+} from "../../src/psi/psiChunks.ts";
 
 // The sizing policy the engine splits an operation on. The constants it
 // derives from answer to costs outside this tree (psiChunks.ts states each),

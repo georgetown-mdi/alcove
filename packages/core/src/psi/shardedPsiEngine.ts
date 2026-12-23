@@ -1,18 +1,18 @@
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../connection/psiElementScan";
-import { InternalConsistencyError, ShardStalledError } from "../errors";
-import { chunkRanges } from "./psiChunks";
-import { knownEngineMode } from "./psiEngine";
+} from "../connection/psiElementScan.ts";
+import { InternalConsistencyError, ShardStalledError } from "../errors.ts";
+import { chunkRanges } from "./psiChunks.ts";
+import { knownEngineMode } from "./psiEngine.ts";
 
-import type { PsiChunkRange } from "./psiChunks";
+import type { PsiChunkRange } from "./psiChunks.ts";
 import type {
   PermutedShardPrimary,
   PsiEngine,
   PsiEngineMode,
   PsiProcessedElementsReporter,
-} from "./psiEngine";
+} from "./psiEngine.ts";
 
 // Splitting the two per-element masking steps of a round -- the joiner's
 // request and the starter's response to it -- across engines that hold one

@@ -14,46 +14,46 @@ import {
   responderConfirmTag,
   supportedVersions,
   type KeyAgreementBlocks,
-} from "../src/kex";
-import { KEX_MESSAGE_MAX_BYTES } from "../src/connection/frameSize";
-import { encodeHello, helloPrologue } from "../src/versionHello";
+} from "../src/kex.ts";
+import { KEX_MESSAGE_MAX_BYTES } from "../src/connection/frameSize.ts";
+import { encodeHello, helloPrologue } from "../src/versionHello.ts";
 import {
   deriveNextSecret,
   drawRotationValue,
   importRotationValue,
   unwrapRotationValue,
   wrapRotationValue,
-} from "../src/nextSecret";
+} from "../src/nextSecret.ts";
 import {
   BEHIND_NOTICE_MAX_COUNT,
   behindNotice,
   deriveHistoryVerifier,
   historyProof,
   historyVerifierBytes,
-} from "../src/rotationHistory";
+} from "../src/rotationHistory.ts";
 import {
   toBase64Url,
   fromBase64Url,
   hkdfDerive,
   hmacSha256,
   sha256,
-} from "../src/utils/crypto";
+} from "../src/utils/crypto.ts";
 import {
   AuthenticationError,
   isPeerWaitTimeout,
   UsageError,
   ConnectionError,
-} from "../src/errors";
+} from "../src/errors.ts";
 import {
   createMessagePipe,
   fromEventConnection,
   type MessageConnection,
-} from "../src/connection/messageConnection";
-import { packValue } from "../src/connection/peerjsWire";
-import { failureCauseOf } from "../src/failureCause";
-import { BoundedInboundFrames } from "../src/main";
+} from "../src/connection/messageConnection.ts";
+import { packValue } from "../src/connection/peerjsWire.ts";
+import { failureCauseOf } from "../src/failureCause.ts";
+import { BoundedInboundFrames } from "../src/main.ts";
 
-import { PassthroughConnection } from "./utils/passthroughConnection";
+import { PassthroughConnection } from "./utils/passthroughConnection.ts";
 
 // Generic, non-oracular failure message every authentication failure raises.
 const GENERIC_FAILURE = "key exchange authentication failed";

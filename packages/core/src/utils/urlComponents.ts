@@ -1,4 +1,4 @@
-import { UsageError } from "../errors.js";
+import { UsageError } from "../errors.ts";
 
 /**
  * Render a URL as a string with any embedded credentials (the userinfo

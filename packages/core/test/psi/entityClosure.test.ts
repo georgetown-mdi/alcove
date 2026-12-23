@@ -3,16 +3,16 @@ import { describe, expect, test } from "vitest";
 import {
   assertRoundDiagonalClosure,
   entityClusters,
-} from "../../src/psi/entityClosure";
+} from "../../src/psi/entityClosure.ts";
 import type {
   ClosureBlock,
   EntityClusterSummary,
-} from "../../src/psi/entityClosure";
+} from "../../src/psi/entityClosure.ts";
 import {
   InternalConsistencyError,
   statesItsOwnNextStep,
-} from "../../src/errors";
-import type { AssociationTable } from "../../src/psi/associationTable";
+} from "../../src/errors.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
 
 // The closure step a party runs locally over the table the cascade left
 // it, and the check that holds its result to the round-diagonal shape the

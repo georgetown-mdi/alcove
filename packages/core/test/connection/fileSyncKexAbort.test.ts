@@ -8,27 +8,27 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { describe, expect, test, vi } from "vitest";
 
-import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
 import {
   FileSyncConnection,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-} from "../../src/connection/fileSyncConnection";
-import { ackMarkerName } from "../../src/connection/fileSyncNames";
+} from "../../src/connection/fileSyncConnection.ts";
+import { ackMarkerName } from "../../src/connection/fileSyncNames.ts";
 import {
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import {
   AuthenticationError,
   ConnectionError,
   PartnerProtocolRefusalError,
-} from "../../src/errors";
-import { runKex } from "../../src/kex";
-import * as BoundedJson from "../../src/utils/boundedJson";
-import { encodeHello, helloWire, readHello } from "../../src/versionHello";
-import { makeMockClient } from "../utils/support";
+} from "../../src/errors.ts";
+import { runKex } from "../../src/kex.ts";
+import * as BoundedJson from "../../src/utils/boundedJson.ts";
+import { encodeHello, helloWire, readHello } from "../../src/versionHello.ts";
+import { makeMockClient } from "../utils/support.ts";
 
-vi.mock("../../src/utils/boundedJson", async (importOriginal) => {
+vi.mock("../../src/utils/boundedJson.ts", async (importOriginal) => {
   const original = await importOriginal<typeof BoundedJson>();
   return { ...original, parseBoundedJson: vi.fn(original.parseBoundedJson) };
 });

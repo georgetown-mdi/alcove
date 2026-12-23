@@ -2,22 +2,22 @@ import { expect } from "vitest";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
-import { isPsiLibraryFailure, ProtocolRefusalError } from "../../src/errors";
-import { classifyFailure } from "../../src/failureClass";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { isPsiLibraryFailure, ProtocolRefusalError } from "../../src/errors.ts";
+import { classifyFailure } from "../../src/failureClass.ts";
 
 import type {
   InProcessPsiEngineOptions,
   PsiEngineMode,
-} from "../../src/psi/psiEngine";
-import { psiTestKey } from "./fixedKeyPsiLibrary";
+} from "../../src/psi/psiEngine.ts";
+import { psiTestKey } from "./fixedKeyPsiLibrary.ts";
 import {
   referenceAssociationTable,
   referenceSetup,
   reMaskedSet,
   maskedSet,
-} from "./packedPsiReference";
+} from "./packedPsiReference.ts";
 
 // The wire claim the chunked engine rests on: splitting one operation and
 // reassembling the chunk results yields the BYTES a single call over the whole

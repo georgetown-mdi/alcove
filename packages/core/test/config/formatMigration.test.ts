@@ -8,15 +8,15 @@ import {
   migrateOnRead,
   migrationChainEnd,
   readableFormatVersions,
-} from "../../src/config/formatMigration";
-import { KEY_FILE_MIGRATIONS } from "../../src/config/keyFile";
+} from "../../src/config/formatMigration.ts";
+import { KEY_FILE_MIGRATIONS } from "../../src/config/keyFile.ts";
 import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_RECORD_MIGRATIONS,
-} from "../../src/records/exchangeRecord";
-import { SIGNED_RECEIPT_MIGRATIONS } from "../../src/records/signedReceipt";
+} from "../../src/records/exchangeRecord.ts";
+import { SIGNED_RECEIPT_MIGRATIONS } from "../../src/records/signedReceipt.ts";
 
-import type { FormatMigrations } from "../../src/config/formatMigration";
+import type { FormatMigrations } from "../../src/config/formatMigration.ts";
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === "object" && value !== null) {

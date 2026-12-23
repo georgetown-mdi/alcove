@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import { InternalConsistencyError } from "../src/errors";
-import { handshakeRoleForRendezvousRole } from "../src/rendezvous";
-import type { RendezvousRole } from "../src/rendezvous";
+import { InternalConsistencyError } from "../src/errors.ts";
+import { handshakeRoleForRendezvousRole } from "../src/rendezvous.ts";
+import type { RendezvousRole } from "../src/rendezvous.ts";
 
 describe("handshakeRoleForRendezvousRole", () => {
   test("the acceptor initiates and the inviter responds", () => {

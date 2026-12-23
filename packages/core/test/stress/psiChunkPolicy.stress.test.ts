@@ -3,12 +3,12 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { psiChunkRanges } from "../../src/psi/psiChunks";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import { psiChunkRanges } from "../../src/psi/psiChunks.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {
   chunkIdentityValues,
   expectChunkedRoundMatchesSingleCall,
-} from "../utils/psiChunkIdentity";
+} from "../utils/psiChunkIdentity.ts";
 
 // The same byte-identity claim as test/psi/psiEngineChunkIdentity.test.ts, over
 // a set the SHIPPED sizing policy splits rather than a chunk size the test set:

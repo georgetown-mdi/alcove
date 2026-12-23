@@ -10,19 +10,19 @@
 
 import { performance } from "node:perf_hooks";
 
-import { buildExchangeRecord } from "../../src/records/exchangeRecord";
+import { buildExchangeRecord } from "../../src/records/exchangeRecord.ts";
 import {
   reconstructCommittedData,
   verifyExchangeRecord,
-} from "../../src/records/recordVerification";
+} from "../../src/records/recordVerification.ts";
 
-import type { CommittedPayload } from "../../src/records/exchangeRecord";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { CSVRow } from "../../src/file";
+import type { CommittedPayload } from "../../src/records/exchangeRecord.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { CSVRow } from "../../src/file.ts";
 import type {
   RecordVerificationOutcome,
   RetainedResult,
-} from "../../src/records/recordVerification";
+} from "../../src/records/recordVerification.ts";
 
 export interface ProbeResult {
   readonly rows: number;

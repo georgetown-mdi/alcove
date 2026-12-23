@@ -1,4 +1,4 @@
-import { InternalConsistencyError } from "../errors";
+import { InternalConsistencyError } from "../errors.ts";
 
 // The file-sync message envelope, `version || type || seq || payload`:
 //

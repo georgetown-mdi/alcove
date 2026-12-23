@@ -4,50 +4,50 @@ import {
   prepareForExchange,
   runExchange,
   assertAlgorithmImplemented,
-} from "../../src/exchange";
+} from "../../src/exchange.ts";
 import {
   assertCertificateModeNamesLocalParty,
   assertCertificateModePinsPartner,
   assertSignedReceiptNamesBothParties,
   assertSigningModeImplemented,
-} from "../../src/exchange/signingChecks";
+} from "../../src/exchange/signingChecks.ts";
 import {
   assertPartnerCertificateTrusted,
   generateSigningIdentity,
-} from "../../src/records/signingIdentity";
-import { ReceiptVerificationError } from "../../src/records/signedReceipt";
+} from "../../src/records/signingIdentity.ts";
+import { ReceiptVerificationError } from "../../src/records/signedReceipt.ts";
 import {
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
   StandardizationTermsError,
   UsageError,
-} from "../../src/errors";
-import { singlePassDatasetExceedsCap } from "../../src/singlePassSize";
+} from "../../src/errors.ts";
+import { singlePassDatasetExceedsCap } from "../../src/singlePassSize.ts";
 import {
   failureCauseOf,
   singlePassOverLimitRemedy,
-} from "../../src/failureCause";
+} from "../../src/failureCause.ts";
 import {
   declaredEffectiveKeyCount,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
-} from "../../src/fanOutFunctions";
-import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "../../src/linkageTermsPolicy";
-import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema";
-import { getLogger } from "../../src/utils/logger";
+} from "../../src/fanOutFunctions.ts";
+import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "../../src/linkageTermsPolicy.ts";
+import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema.ts";
+import { getLogger } from "../../src/utils/logger.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import type { ExchangeDataSpec, PreparedExchange } from "../../src/exchange";
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { Algorithm } from "../../src/config/algorithm";
+import type { ExchangeDataSpec, PreparedExchange } from "../../src/exchange.ts";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { Algorithm } from "../../src/config/algorithm.ts";
 import type {
   LinkageStrategy,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import type { Metadata } from "../../src/config/metadata";
-import type { SigningConfig, SigningMode } from "../../src/config/signing";
-import type { Standardization } from "../../src/config/standardizationSchema";
-import type { CSVRow } from "../../src/file";
+} from "../../src/config/linkageTermsSchema.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
+import type { SigningConfig, SigningMode } from "../../src/config/signing.ts";
+import type { Standardization } from "../../src/config/standardizationSchema.ts";
+import type { CSVRow } from "../../src/file.ts";
 
 // --- Fixtures ----------------------------------------------------------------
 

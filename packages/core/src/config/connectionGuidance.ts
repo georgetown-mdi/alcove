@@ -5,14 +5,14 @@ import {
   DEFAULT_PEER_TIMEOUT_MS,
   defaultPollingFrequencyMs,
   PARTNER_SILENCE_BOUND_MS,
-} from "./waitDefaults.js";
+} from "./waitDefaults.ts";
 import {
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   INACTIVITY_TIMEOUT_KEY,
-} from "./connection.js";
-import { commentBlock, commentKey } from "./yamlComments.js";
+} from "./connection.ts";
+import { commentBlock, commentKey } from "./yamlComments.ts";
 
 /**
  * The documentation section holding one runnable `connection` block per channel.

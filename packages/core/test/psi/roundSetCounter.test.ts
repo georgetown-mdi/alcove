@@ -4,9 +4,9 @@ import {
   groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
   RoundSetCounter,
-} from "../../src/psi/link";
+} from "../../src/psi/link.ts";
 
-import type { KeyCandidates } from "../../src/fanOutFunctions";
+import type { KeyCandidates } from "../../src/fanOutFunctions.ts";
 
 // The first-round check counts through RoundSetCounter rather than building the
 // round's set, so the counter must reach the size the round's own set has.

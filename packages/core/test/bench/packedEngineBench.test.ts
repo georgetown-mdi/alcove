@@ -16,15 +16,15 @@ import {
   prepareInputs,
   prepareOperation,
   summarize,
-} from "./packedEngineBench";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+} from "./packedEngineBench.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type {
   BenchOperation,
   BenchRecord,
   BenchSpec,
-} from "./packedEngineBench";
+} from "./packedEngineBench.ts";
 
 const OPERATIONS: ReadonlyArray<BenchOperation> = [
   "mask",

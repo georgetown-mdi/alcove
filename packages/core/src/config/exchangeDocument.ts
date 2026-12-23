@@ -1,12 +1,12 @@
 import YAML from "yaml";
 
-import { snakeizeKeys } from "../utils/camelizeKeys.js";
-import { annotateConnectionGuidance } from "./connectionGuidance.js";
-import { atLowestExchangeFileVersion } from "./exchangeSpec.js";
-import type { ExchangeSpec } from "./exchangeSpec.js";
-import type { LinkageTerms } from "./linkageTermsSchema.js";
-import { payloadReceiveFillsOnFirstRun } from "./recurringTerms.js";
-import { commentBlock } from "./yamlComments.js";
+import { snakeizeKeys } from "../utils/camelizeKeys.ts";
+import { annotateConnectionGuidance } from "./connectionGuidance.ts";
+import { atLowestExchangeFileVersion } from "./exchangeSpec.ts";
+import type { ExchangeSpec } from "./exchangeSpec.ts";
+import type { LinkageTerms } from "./linkageTermsSchema.ts";
+import { payloadReceiveFillsOnFirstRun } from "./recurringTerms.ts";
+import { commentBlock } from "./yamlComments.ts";
 
 /**
  * Serialize an {@link ExchangeSpec} into the snake_case YAML document Alcove

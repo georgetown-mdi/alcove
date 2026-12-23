@@ -4,7 +4,7 @@
 // Keyed on every kind, so a kind core adds fails to compile here until it has
 // a sample. Test-only, published on `@alcove/core/testing` for the apps' suites.
 
-import type { FailureCauseKind, FailureCauseOfKind } from "./failureCause.js";
+import type { FailureCauseKind, FailureCauseOfKind } from "./failureCause.ts";
 
 /** One representative failure cause per {@link FailureCauseKind}. */
 export const REPRESENTATIVE_FAILURE_CAUSES: {

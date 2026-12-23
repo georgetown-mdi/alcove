@@ -22,19 +22,19 @@ import {
   signingKeyHandleFromIdentity,
   verifyCertificateSelfSignature,
   verifyPresentedCertificate,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 import {
   assertPrivateKeyMatchesPublic,
   ECDSA_P256_SIGNATURE_BYTES,
   importPrivateSigningKey,
-} from "../../src/records/signingKeys";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto";
+} from "../../src/records/signingKeys.ts";
+import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
 
 import type {
   P256PrivateJwk,
   SigningCertificate,
   SigningIdentity,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
 const IDENTITY = "Jane Smith, Agency A\njsmith@agency-a.gov";
 

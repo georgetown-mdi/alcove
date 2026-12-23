@@ -1,4 +1,4 @@
-import { ConnectionError, DeliveryUnconfirmedError } from "../../src/errors";
+import { ConnectionError, DeliveryUnconfirmedError } from "../../src/errors.ts";
 import { readFileSync } from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -11,28 +11,32 @@ import {
   MAX_AEAD_FRAME_BYTES,
   MAX_AEAD_PLAINTEXT_BYTES,
   TYPE_JSON,
-} from "../../src/connection/encryptedMessageConnection";
+} from "../../src/connection/encryptedMessageConnection.ts";
 import {
   MAX_JSON_OBJECT_KEYS,
   MAX_JSON_NESTING_DEPTH,
-} from "../../src/utils/boundedJson";
+} from "../../src/utils/boundedJson.ts";
 import {
   createMessagePipe,
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture";
-import { deriveAeadKey, AEAD_CONTEXTS, type AeadContext } from "../../src/auth";
-import type { HandshakeRole } from "../../src/connection/handshakeRole";
+} from "../../src/connection/messageConnection.ts";
+import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture.ts";
+import {
+  deriveAeadKey,
+  AEAD_CONTEXTS,
+  type AeadContext,
+} from "../../src/auth.ts";
+import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
 
 // The inbound frame-size bound, lowered for one describe block so a frame of
 // a few dozen bytes reaches it; every other test runs at the real bound.
 const frameBound = vi.hoisted(() => ({
   lowered: undefined as number | undefined,
 }));
-vi.mock("../../src/connection/frameSize", async (importOriginal) => {
+vi.mock("../../src/connection/frameSize.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../src/connection/frameSize")>();
+    await importOriginal<typeof import("../../src/connection/frameSize.ts")>();
   return {
     ...actual,
     get MAX_FRAME_SIZE_BYTES() {
@@ -45,9 +49,11 @@ vi.mock("../../src/connection/frameSize", async (importOriginal) => {
 // view of every value, which reads the real length, so these few are handed
 // through as they are; every other value takes the real `binaryBytes`.
 const statedLengthViews = vi.hoisted(() => new WeakSet<object>());
-vi.mock("../../src/connection/binaryValue", async (importOriginal) => {
+vi.mock("../../src/connection/binaryValue.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../src/connection/binaryValue")>();
+    await importOriginal<
+      typeof import("../../src/connection/binaryValue.ts")
+    >();
   return {
     ...actual,
     binaryBytes: (value: unknown) =>

@@ -8,7 +8,7 @@ import {
   canonicalString,
   CanonicalEncodingError,
   safeIntegerSchema,
-} from "../../src/utils/canonical";
+} from "../../src/utils/canonical.ts";
 
 type Vector =
   | {

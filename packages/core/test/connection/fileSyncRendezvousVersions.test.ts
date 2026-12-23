@@ -4,28 +4,28 @@
 
 import { describe, expect, test } from "vitest";
 
-import type { FileSyncConnection } from "../../src/connection/fileSyncConnection";
+import type { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
   HELLO_VERSIONS_WHEN_ABSENT,
   HelloEnvelopeSchema,
   type HelloVersions,
-} from "../../src/connection/controlEnvelope";
+} from "../../src/connection/controlEnvelope.ts";
 import {
   HELLO_MAX_BYTES,
   helloEnvelope,
   selectRendezvousVersions,
-} from "../../src/connection/fileSyncRendezvous";
-import { serializeEnvelope } from "../../src/connection/controlEnvelope";
-import { PartnerProtocolRefusalError, UsageError } from "../../src/errors";
-import { ENVELOPE_VERSION, PROTOCOL_VERSION } from "../../src/versionHello";
+} from "../../src/connection/fileSyncRendezvous.ts";
+import { serializeEnvelope } from "../../src/connection/controlEnvelope.ts";
+import { PartnerProtocolRefusalError, UsageError } from "../../src/errors.ts";
+import { ENVELOPE_VERSION, PROTOCOL_VERSION } from "../../src/versionHello.ts";
 import {
   LOCK_HELLO_BODY,
   helloBodyFor,
   helloName,
   makeConnectedConn,
   makeRendezvousPair,
-} from "../utils/fileSyncConnectionFixture";
-import { makeMockClient } from "../utils/support";
+} from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient } from "../utils/support.ts";
 
 const ID_LOW = "00000000-0000-4000-8000-000000000001";
 const ID_HIGH = "ffffffff-ffff-4fff-bfff-ffffffffffff";

@@ -7,18 +7,18 @@ import {
   markStatesItsOwnNextStep,
   PartnerProtocolRefusalError,
   PeerAbortError,
-} from "../errors.js";
-import { PARTNER_SILENCE_BOUND_MS } from "../config/waitDefaults.js";
-import { failureCauseSentence, markFailureCause } from "../failureCause.js";
+} from "../errors.ts";
+import { PARTNER_SILENCE_BOUND_MS } from "../config/waitDefaults.ts";
+import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
 import {
   connectionLayer,
   isPartnerAbortFrame,
   LOCAL_FAULT_ABORT_REASON,
   throwIfPartnerAbort,
-} from "../partnerAbortFrame.js";
+} from "../partnerAbortFrame.ts";
 
-import type { MessageConnection } from "../connection/messageConnection.js";
-import type { PsiProgressReporter } from "../psi/participant.js";
+import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { PsiProgressReporter } from "../psi/participant.ts";
 
 /**
  * How long a party in its PSI phase lets pass since it last sent a frame

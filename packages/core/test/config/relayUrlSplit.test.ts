@@ -10,17 +10,17 @@ import {
   safeParseConnectionRelayUrls,
   splitRelayUrlValue,
   turnEntryWrittenIndexes,
-} from "../../src/config/connection";
+} from "../../src/config/connection.ts";
 import {
   ExchangeSpecSchema,
   StoredRecordExchangeSpecSchema,
   parseExchangeSpec,
   safeParseExchangeSpec,
-} from "../../src/config/exchangeSpec";
-import { decodeInvitation } from "../../src/config/invitation";
-import { encodeRawInvitation, minimalSsnTerms } from "../utils/support";
+} from "../../src/config/exchangeSpec.ts";
+import { decodeInvitation } from "../../src/config/invitation.ts";
+import { encodeRawInvitation, minimalSsnTerms } from "../utils/support.ts";
 
-import type { InvitationToken } from "../../src/config/invitation";
+import type { InvitationToken } from "../../src/config/invitation.ts";
 
 const terms = { ...minimalSsnTerms, linkageStrategy: "cascade" as const };
 

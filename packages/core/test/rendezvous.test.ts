@@ -6,9 +6,9 @@ import {
   bareSignalingAuthority,
   deriveRendezvousPeerId,
   isBareSignalingHost,
-} from "../src/rendezvous";
-import { generateSharedSecret } from "../src/config/connection";
-import { fromBase64Url, toHex } from "../src/utils/crypto";
+} from "../src/rendezvous.ts";
+import { generateSharedSecret } from "../src/config/connection.ts";
+import { fromBase64Url, toHex } from "../src/utils/crypto.ts";
 
 // A fixed, valid SHARED_SECRET_REGEX secret: 43 base64url chars, all "A", which
 // decodes to 32 zero bytes. Used for the stable vectors below so the construction

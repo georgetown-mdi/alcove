@@ -1,9 +1,9 @@
-import { UsageError } from "./errors.js";
+import { UsageError } from "./errors.ts";
 import {
   calendarDateDaysAway,
   isCalendarDateValid,
-} from "./utils/calendarDate.js";
-import type { GenerateFuzzyComparisons } from "./config/linkageTermsSchema.js";
+} from "./utils/calendarDate.ts";
+import type { GenerateFuzzyComparisons } from "./config/linkageTermsSchema.ts";
 
 /**
  * The longest standardized value the fuzzy expansion accepts. Expansion

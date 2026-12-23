@@ -1,22 +1,22 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
 
 import {
   MAX_NAME_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "./linkageTermsSchema.js";
-import { safeParseCamelized } from "./safeParseCamelized.js";
-import { droppedSettingIssues } from "./unreadKeys.js";
-import { transformParamDisplayRefusals } from "./transformParamDisplay.js";
+} from "./linkageTermsSchema.ts";
+import { safeParseCamelized } from "./safeParseCamelized.ts";
+import { droppedSettingIssues } from "./unreadKeys.ts";
+import { transformParamDisplayRefusals } from "./transformParamDisplay.ts";
 import {
   transformParamAbsenceRefusals,
   transformParamTypeRefusals,
-} from "./transformParamTypes.js";
+} from "./transformParamTypes.ts";
 import {
   emptyMatchingDelimiterMessage,
   splitDelimiterMatchesEmptyString,
-} from "./transformRegexDialect.js";
-import { patternConformsToDialect } from "../utils/linearRegex.js";
+} from "./transformRegexDialect.ts";
+import { patternConformsToDialect } from "../utils/linearRegex.ts";
 
 // --- Standardizing step ------------------------------------------------------
 

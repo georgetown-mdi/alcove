@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-import { UsageError } from "../errors.js";
+import { UsageError } from "../errors.ts";
 import {
   decodeUrlComponent,
   redactUrlCredentials,
-} from "../utils/urlComponents.js";
-import { NAME_CONTROL_CHAR_PATTERN } from "../utils/nameControls.js";
-import { DialPortSchema } from "./dialPort.js";
+} from "../utils/urlComponents.ts";
+import { NAME_CONTROL_CHAR_PATTERN } from "../utils/nameControls.ts";
+import { DialPortSchema } from "./dialPort.ts";
 
 // The URL form: docs/CLI.md#configuration.
 

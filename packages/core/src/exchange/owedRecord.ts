@@ -1,14 +1,14 @@
-import { observedPartnerCertificateMismatch } from "../records/signingIdentity.js";
-import { buildExchangeRecord } from "../records/exchangeRecord.js";
-import { toCommittedPayload } from "../payloadExchange.js";
-import { getLogger } from "../utils/logger.js";
-import { sanitizeErrorForDisplay } from "../utils/sanitizeErrorForDisplay.js";
+import { observedPartnerCertificateMismatch } from "../records/signingIdentity.ts";
+import { buildExchangeRecord } from "../records/exchangeRecord.ts";
+import { toCommittedPayload } from "../payloadExchange.ts";
+import { getLogger } from "../utils/logger.ts";
+import { sanitizeErrorForDisplay } from "../utils/sanitizeErrorForDisplay.ts";
 
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
-import type { PreparedExchange } from "../exchange.js";
-import type { PartnerPayload, PayloadWireMessage } from "../payloadExchange.js";
-import type { BuiltExchangeRecord } from "../records/exchangeRecord.js";
-import type { AssociationTable } from "../psi/associationTable.js";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { PreparedExchange } from "../exchange.ts";
+import type { PartnerPayload, PayloadWireMessage } from "../payloadExchange.ts";
+import type { BuiltExchangeRecord } from "../records/exchangeRecord.ts";
+import type { AssociationTable } from "../psi/associationTable.ts";
 
 /**
  * Build the record once the run's outcome is decided, so it can state it. It

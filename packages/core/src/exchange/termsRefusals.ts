@@ -1,17 +1,17 @@
 import {
   InvitationTermDivergenceError,
   PayloadDisclosureDivergenceError,
-} from "../errors.js";
-import { declaresNoPayloadColumn } from "../linkageTermsPolicy.js";
+} from "../errors.ts";
+import { declaresNoPayloadColumn } from "../linkageTermsPolicy.ts";
 import {
   INVITATION_DEDUPLICATE_DIVERGENCE_ABORT_REASON,
   PAYLOAD_DISCLOSURE_DIVERGENCE_ABORT_REASON,
   sendAbort,
-} from "../partnerAbortFrame.js";
+} from "../partnerAbortFrame.ts";
 
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
-import type { MessageConnection } from "../connection/messageConnection.js";
-import type { PreparedExchange } from "../exchange.js";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { PreparedExchange } from "../exchange.ts";
 
 // The terms-time refusals one party can reach alone: the presented deduplicate
 // held to the invitation, and the payload disclosure resolved both directions.

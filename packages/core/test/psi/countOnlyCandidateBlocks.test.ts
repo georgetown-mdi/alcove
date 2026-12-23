@@ -6,47 +6,47 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../../src/connection/psiElementScan";
+} from "../../src/connection/psiElementScan.ts";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   assertIndexTableNamesEachPseudonym,
   decodeIndexTable,
   drawBlockOrders,
   encodeIndexTable,
   PermutedCountReplay,
-} from "../../src/psi/countOnlyPermutation";
+} from "../../src/psi/countOnlyPermutation.ts";
 import type {
   CountOnlyDeclaredCounts,
   CountOnlyRoundWidths,
-} from "../../src/psi/countOnlyRounds";
-import { PSIParticipant } from "../../src/psi/participant";
+} from "../../src/psi/countOnlyRounds.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
-} from "../../src/psi/psiEngine";
+} from "../../src/psi/psiEngine.ts";
 import {
   servePsiWorker,
   WorkerPsiEngine,
   type PsiWorkerHandle,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine";
-import { maximumMatchingSize } from "../../src/psi/roundResolution";
+} from "../../src/psi/psiWorkerEngine.ts";
+import { maximumMatchingSize } from "../../src/psi/roundResolution.ts";
 import {
   ShardedPsiEngine,
   shardHelperMode,
-} from "../../src/psi/shardedPsiEngine";
-import { seededDraw } from "../utils/countOnlyEveryKey";
-import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
+} from "../../src/psi/shardedPsiEngine.ts";
+import { seededDraw } from "../utils/countOnlyEveryKey.ts";
+import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
 // Count-only rounds over blocks of the declared widths (docs/spec/PSI_C.md,
 // Candidate sets under count-only): the sender's setup of `n_S * w_S`

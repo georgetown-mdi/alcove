@@ -10,7 +10,7 @@ import {
   resolveLinkageCardinality,
   assertMatchedPairsWellFormed,
   matchedPairCount,
-} from "../../src/exchange";
+} from "../../src/exchange.ts";
 import {
   assertBothSidedDeduplicateImplemented,
   assertDeduplicateImplemented,
@@ -18,33 +18,33 @@ import {
   DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
   manyToManyIsImplementedForStrategy,
-} from "../../src/linkageTermsPolicy.js";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { validateCompatibility } from "../../src/linkageTermsNegotiation";
-import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms";
-import { parseLinkageTerms } from "../../src/config/linkageTermsSchema";
-import { entityClusters } from "../../src/psi/entityClosure";
-import { inferMetadata } from "../../src/config/metadata";
-import { mintExchangeFile } from "../../src/config/exchangeFile";
-import { parseExchangeSpec } from "../../src/config/exchangeSpec";
-import { buildOutputTable } from "../../src/payloadExchange";
+} from "../../src/linkageTermsPolicy.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { validateCompatibility } from "../../src/linkageTermsNegotiation.ts";
+import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
+import { parseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import { entityClusters } from "../../src/psi/entityClosure.ts";
+import { inferMetadata } from "../../src/config/metadata.ts";
+import { mintExchangeFile } from "../../src/config/exchangeFile.ts";
+import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
+import { buildOutputTable } from "../../src/payloadExchange.ts";
 import {
   PeerAbortError,
   UsageError,
   InvitationTermDivergenceError,
   statesItsOwnNextStep,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 
-import type { PreparedExchange, ExchangeResult } from "../../src/exchange";
-import type { MessageConnection } from "../../src/connection/messageConnection";
+import type { PreparedExchange, ExchangeResult } from "../../src/exchange.ts";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 import type {
   LinkageStrategy,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import type { CSVRow } from "../../src/file";
-import type { Metadata } from "../../src/config/metadata";
-import { plainPayload } from "../utils/plainPayload";
-import { prepared } from "../utils/support";
+} from "../../src/config/linkageTermsSchema.ts";
+import type { CSVRow } from "../../src/file.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
+import { plainPayload } from "../utils/plainPayload.ts";
+import { prepared } from "../utils/support.ts";
 
 // The cardinality runExchange passes to the linkage strategies comes from the
 // agreed `deduplicate` settings. Both strategies run every cardinality the

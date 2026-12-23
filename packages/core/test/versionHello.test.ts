@@ -8,7 +8,7 @@ import {
   responderConfirmTag,
   runKex,
   supportedVersions,
-} from "../src/kex";
+} from "../src/kex.ts";
 import {
   ENVELOPE_VERSION,
   noCommonVersionMessage,
@@ -18,31 +18,31 @@ import {
   readHello,
   selectVersions,
   type SupportedVersions,
-} from "../src/versionHello";
+} from "../src/versionHello.ts";
 import {
   AuthenticationError,
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "../src/errors";
+} from "../src/errors.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection";
-import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection";
+} from "../src/connection/messageConnection.ts";
+import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection.ts";
 import {
   MESSAGE_ENVELOPE_VERSION,
   MESSAGE_TYPE_BINARY,
   MESSAGE_TYPE_OBJECT,
   envelopeVersionForFrame,
   envelopeVersionToWrite,
-} from "../src/connection/fileSyncFraming";
-import { enc, fromBase64Url, toBase64Url } from "../src/utils/crypto";
-import { deriveKeyAgreement } from "../src/kex";
-import { drawRotationValue, wrapRotationValue } from "../src/nextSecret";
-import { authenticateConnection, type AuthResult } from "../src/auth";
-import { exchangeTerms } from "../src/protocolSetup";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import { recordingConnection } from "./utils/recordingConnection";
+} from "../src/connection/fileSyncFraming.ts";
+import { enc, fromBase64Url, toBase64Url } from "../src/utils/crypto.ts";
+import { deriveKeyAgreement } from "../src/kex.ts";
+import { drawRotationValue, wrapRotationValue } from "../src/nextSecret.ts";
+import { authenticateConnection, type AuthResult } from "../src/auth.ts";
+import { exchangeTerms } from "../src/protocolSetup.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import { recordingConnection } from "./utils/recordingConnection.ts";
 
 const GENERIC_FAILURE = "key exchange authentication failed";
 const PSK = new Uint8Array(32).fill(0x42);

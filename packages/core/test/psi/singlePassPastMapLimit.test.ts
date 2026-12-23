@@ -8,20 +8,23 @@ import {
   replaySinglePassCascade,
   singlePassOwnSetMaximum,
   type KeyCells,
-} from "../../src/psi/link";
-import { createMessagePipe } from "../../src/connection/messageConnection";
+} from "../../src/psi/link.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
   MAX_UINT32,
-} from "../../src/connection/frameSize";
+} from "../../src/connection/frameSize.ts";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
-} from "../../src/connection/webrtcOutboundBound";
-import { MAX_MAP_SHARD_ENTRIES } from "../../src/psi/shardedMap";
-import { InternalConsistencyError, RoundSetLimitError } from "../../src/errors";
-import { mulberry32 } from "../utils/mulberry32";
+} from "../../src/connection/webrtcOutboundBound.ts";
+import { MAX_MAP_SHARD_ENTRIES } from "../../src/psi/shardedMap.ts";
+import {
+  InternalConsistencyError,
+  RoundSetLimitError,
+} from "../../src/errors.ts";
+import { mulberry32 } from "../utils/mulberry32.ts";
 
 // The single-pass structures past the 2^24 entries one V8 Map holds, and the
 // fixed widths of the reply that bound a set over file-sync instead

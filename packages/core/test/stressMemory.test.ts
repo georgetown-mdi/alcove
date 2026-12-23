@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { availableBytesFromMemoryPressure } from "./stress/stressMemory";
+import { availableBytesFromMemoryPressure } from "./stress/stressMemory.ts";
 
 const SAMPLE = readFileSync(
   new URL("./fixtures/memoryPressureMacOS.txt", import.meta.url),

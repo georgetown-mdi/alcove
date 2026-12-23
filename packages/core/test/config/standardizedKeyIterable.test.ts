@@ -6,11 +6,11 @@ import {
   StandardizedDataset,
   StandardizedField,
   StandardizedKeyIterable,
-} from "../../src/standardization";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { ColumnMetadata } from "../../src/config/metadata";
-import { getLogger } from "../../src/utils/logger";
-import { withUnlistedFanOutFunctions } from "../utils/unlistedFanOut";
+} from "../../src/standardization.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { ColumnMetadata } from "../../src/config/metadata.ts";
+import { getLogger } from "../../src/utils/logger.ts";
+import { withUnlistedFanOutFunctions } from "../utils/unlistedFanOut.ts";
 
 // Pre-cleaned rows (SSNs without dashes, DOBs in YYYYMMDD).
 const rawRows: ReadonlyArray<Record<string, string>> = [

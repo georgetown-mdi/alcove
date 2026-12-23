@@ -2,32 +2,32 @@ import {
   ConnectionError,
   asConnectionError,
   errorMessage,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
 
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds";
-import { CHUNKED_ENVELOPE_VERSION } from "../../src/connection/chunkedAead";
+import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
+import { CHUNKED_ENVELOPE_VERSION } from "../../src/connection/chunkedAead.ts";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   aeadEnvelopeOverheadBytes,
-} from "../../src/connection/encryptedMessageConnection";
+} from "../../src/connection/encryptedMessageConnection.ts";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize";
-import { failureCauseOf } from "../../src/failureCause";
-import { matchedListPartByteBound } from "../../src/psi/matchedListParts";
+} from "../../src/connection/frameSize.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
+import { matchedListPartByteBound } from "../../src/psi/matchedListParts.ts";
 import {
   psiSetByteBound,
   psiSetPartPayloadBytes,
-} from "../../src/psi/psiSetParts";
-import { roundGroupingBound } from "../../src/psi/roundTableParts";
+} from "../../src/psi/psiSetParts.ts";
+import { roundGroupingBound } from "../../src/psi/roundTableParts.ts";
 import {
   INDEX_LIST_LAYOUT,
   wordListEntryBytes,
-} from "../../src/psi/uint32ListParts";
+} from "../../src/psi/uint32ListParts.ts";
 import {
   BROWSER_PSI_SET_WEBRTC_FRAMES,
   BROWSER_QUEUE_BYTE_CAPACITY,
@@ -42,17 +42,20 @@ import {
   isReceiveDeadlineFailure,
   parseOrProtocolError,
   receiveParsed,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 
 import type {
   InactivityLimitSource,
   MessageConnection,
   TransportControls,
-} from "../../src/connection/messageConnection";
-import { EVENT_LOOP_HOLD_MS, EventLoopPacer } from "../../src/utils/eventLoop";
+} from "../../src/connection/messageConnection.ts";
+import {
+  EVENT_LOOP_HOLD_MS,
+  EventLoopPacer,
+} from "../../src/utils/eventLoop.ts";
 
-import { expectRejectionKind } from "../utils/expectRejection";
-import { PassthroughConnection } from "../utils/passthroughConnection";
+import { expectRejectionKind } from "../utils/expectRejection.ts";
+import { PassthroughConnection } from "../utils/passthroughConnection.ts";
 
 // --- QueuedMessageConnection / pipe ------------------------------------------
 

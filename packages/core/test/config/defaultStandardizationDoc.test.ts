@@ -7,27 +7,27 @@ import { parse as parseYaml } from "yaml";
 import {
   ALIAS_TYPE_META_MAP,
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
-} from "../../src/config/metadata";
-import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema";
-import { getDefaultStandardization } from "../../src/defaults/builtInStandardization";
-import { runPipeline, suffixes, titles } from "../../src/standardization";
-import { SEMANTIC_TYPES } from "../../src/config/semanticType";
-import { US_STATE_CODES } from "../../src/usStateCodes";
-import { DIRECTIONALS, STREET_SUFFIXES } from "../../src/uspsStreetName";
-import { SECONDARY_UNIT_DESIGNATORS } from "../../src/defaults/secondaryUnitDesignators";
-import { snakeizeKeys } from "../../src/utils/camelizeKeys";
+} from "../../src/config/metadata.ts";
+import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import { getDefaultStandardization } from "../../src/defaults/builtInStandardization.ts";
+import { runPipeline, suffixes, titles } from "../../src/standardization.ts";
+import { SEMANTIC_TYPES } from "../../src/config/semanticType.ts";
+import { US_STATE_CODES } from "../../src/usStateCodes.ts";
+import { DIRECTIONALS, STREET_SUFFIXES } from "../../src/uspsStreetName.ts";
+import { SECONDARY_UNIT_DESIGNATORS } from "../../src/defaults/secondaryUnitDesignators.ts";
+import { snakeizeKeys } from "../../src/utils/camelizeKeys.ts";
 import {
   CANDIDATE_DATE_FORMATS,
   INFER_DATE_SCAN_CAP,
-} from "../../src/utils/date";
+} from "../../src/utils/date.ts";
 
-import type { ColumnMetadata } from "../../src/config/metadata";
+import type { ColumnMetadata } from "../../src/config/metadata.ts";
 import type {
   LinkageField,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import type { StandardizationStep } from "../../src/config/standardizationSchema";
-import type { SemanticType } from "../../src/config/semanticType";
+} from "../../src/config/linkageTermsSchema.ts";
+import type { StandardizationStep } from "../../src/config/standardizationSchema.ts";
+import type { SemanticType } from "../../src/config/semanticType.ts";
 
 // docs/spec/DEFAULT_STANDARDIZATION.md mirrors registries that live only in
 // code: the per-type step arrays, the inference alias table, and the

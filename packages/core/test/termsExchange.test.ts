@@ -9,28 +9,31 @@ import {
   TERMS_ENVELOPE_FIELDS,
   termsDifferenceLocalKeys,
   termsDifferenceRefusedBy,
-} from "../src/protocolSetup";
-import { PROTOCOL_VERSION } from "../src/versionHello";
-import { MAX_NAME_LENGTH } from "../src/config/linkageTermsSchema";
-import { MAX_PSI_DECODE_ELEMENTS } from "../src/connection/frameSize";
+} from "../src/protocolSetup.ts";
+import { PROTOCOL_VERSION } from "../src/versionHello.ts";
+import { MAX_NAME_LENGTH } from "../src/config/linkageTermsSchema.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "../src/connection/frameSize.ts";
 import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
   ConnectionError,
-} from "../src/errors";
-import { isPartnerProtocolRefusal, olderVersionOf } from "../src/failureClass";
-import type { LinkageTerms, Output } from "../src/config/linkageTermsSchema";
-import type { PresentedHostKey } from "../src/utils/sshHostKey";
-import type { PsiRole } from "../src/exchange/psiRole";
+} from "../src/errors.ts";
+import {
+  isPartnerProtocolRefusal,
+  olderVersionOf,
+} from "../src/failureClass.ts";
+import type { LinkageTerms, Output } from "../src/config/linkageTermsSchema.ts";
+import type { PresentedHostKey } from "../src/utils/sshHostKey.ts";
+import type { PsiRole } from "../src/exchange/psiRole.ts";
 
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "../src/utils/sanitizeForDisplay";
-import { randomBytes } from "../src/utils/crypto";
-import { recordingConnection } from "./utils/recordingConnection";
+} from "../src/connection/messageConnection.ts";
+import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+import { sanitizeForDisplay } from "../src/utils/sanitizeForDisplay.ts";
+import { randomBytes } from "../src/utils/crypto.ts";
+import { recordingConnection } from "./utils/recordingConnection.ts";
 
 // --- Test fixtures -----------------------------------------------------------
 

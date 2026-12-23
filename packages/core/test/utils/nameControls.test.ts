@@ -4,7 +4,7 @@ import {
   BIDI_CONTROL_PATTERN,
   NAME_CONTROL_CHAR_PATTERN,
   stripNameControlChars,
-} from "../../src/utils/nameControls";
+} from "../../src/utils/nameControls.ts";
 
 // Written as escapes, never as raw bytes, so the source of a test about
 // invisible characters is itself readable.

@@ -2,8 +2,8 @@
 // left in a reused directory, which a run treats as absent and never deletes.
 // Specified in docs/spec/FILE_SYNC_MODES.md, "Reusing a retain-mode directory".
 
-import type { FileInfo } from "./fileSyncConnection";
-import { isMessageName, parseSizedControlName } from "./fileSyncNames";
+import type { FileInfo } from "./fileSyncConnection.ts";
+import { isMessageName, parseSizedControlName } from "./fileSyncNames.ts";
 
 const ACK_SUFFIX = "-ack.json";
 const HELLO_STEM_END = /-hello-\d+$/;

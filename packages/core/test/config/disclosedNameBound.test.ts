@@ -3,19 +3,22 @@ import { expect, test } from "vitest";
 import {
   assertDisclosedNamesCarriable,
   exchangePayloads,
-} from "../../src/payloadExchange";
-import { prepareForExchange, runExchange } from "../../src/exchange";
-import { overlongDisclosedColumnPositions } from "../../src/config/metadata";
-import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema";
-import { UsageError, ConnectionError } from "../../src/errors";
-import { createMessagePipe } from "../../src/connection/messageConnection";
+} from "../../src/payloadExchange.ts";
+import { prepareForExchange, runExchange } from "../../src/exchange.ts";
+import { overlongDisclosedColumnPositions } from "../../src/config/metadata.ts";
+import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema.ts";
+import { UsageError, ConnectionError } from "../../src/errors.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { Metadata } from "../../src/config/metadata";
-import type { LinkageTerms, Output } from "../../src/config/linkageTermsSchema";
-import { partFrame } from "../utils/matchedListPartFrames";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
+import type {
+  LinkageTerms,
+  Output,
+} from "../../src/config/linkageTermsSchema.ts";
+import { partFrame } from "../utils/matchedListPartFrames.ts";
 
 // The most payload rows a test admits from its partner.
 const PAYLOAD_ROWS_ADMITTED = 1_000;

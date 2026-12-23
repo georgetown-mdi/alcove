@@ -2,17 +2,17 @@ import { Readable } from "node:stream";
 
 import { expect, test } from "vitest";
 
-import { inferMetadata } from "../src/config/metadata";
+import { inferMetadata } from "../src/config/metadata.ts";
 import {
   columnValues,
   inferDateFormat,
   INFER_DATE_SCAN_CAP,
-} from "../src/utils/date";
-import { loadCSVFile } from "../src/file";
+} from "../src/utils/date.ts";
+import { loadCSVFile } from "../src/file.ts";
 import {
   inferDateInputFormatFromSource,
   inferDateOfBirthColumn,
-} from "../src/inferDateInputFormat";
+} from "../src/inferDateInputFormat.ts";
 
 function streamOf(content: string): Readable {
   const s = new Readable({ read() {} });

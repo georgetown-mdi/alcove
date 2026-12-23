@@ -5,18 +5,18 @@ import PSI from "@openmined/psi.js";
 // The cascade's candidate-set resolution is built behind the strategy
 // allowlist (CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY, linkageTermsPolicy.ts).
 // These vectors run at the link boundary, below every terms-level refusal.
-vi.mock("../../src/linkageTermsPolicy", async (importOriginal) => {
+vi.mock("../../src/linkageTermsPolicy.ts", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../../src/linkageTermsPolicy")>();
+    await importOriginal<typeof import("../../src/linkageTermsPolicy.ts")>();
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import { sortAssociationTable } from "../../src/testing";
-import { mirrorCardinality, type Column } from "../utils/candidateSetBounds";
-import { entityClusters } from "../../src/psi/entityClosure";
-import { runCascade, runSinglePass, tablesOf } from "../utils/support";
+import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import { sortAssociationTable } from "../../src/testing.ts";
+import { mirrorCardinality, type Column } from "../utils/candidateSetBounds.ts";
+import { entityClusters } from "../../src/psi/entityClosure.ts";
+import { runCascade, runSinglePass, tablesOf } from "../utils/support.ts";
 
 // The closure step every reader of a both-sided table runs locally over it, so
 // a table asserted equal between the strategies is asserted equal in the

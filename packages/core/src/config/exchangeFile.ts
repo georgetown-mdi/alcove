@@ -4,18 +4,18 @@ import {
   EXCHANGE_FILE_VERSION_POLICY,
   ExchangeSpecSchema,
   atLowestExchangeFileVersion,
-} from "./exchangeSpec.js";
-import type { FormatInfoBlock, FormatVersionPolicy } from "./formatVersion.js";
-import type { ExchangeSpec } from "./exchangeSpec.js";
-import type { ConnectionConfig, FileSyncOptions } from "./connection.js";
-import type { LinkageTerms } from "./linkageTermsSchema.js";
-import type { Metadata, OwnColumnSelection } from "./metadata.js";
-import type { SigningConfig } from "./signing.js";
-import type { Standardization } from "./standardizationSchema.js";
-import { snakeizeKeys } from "../utils/camelizeKeys.js";
-import { PLACEHOLDER_SSH_USERNAME } from "./endpointProducer.js";
-import { WebRTCEndpointSchema } from "./invitation.js";
-import type { WebRTCEndpoint } from "./invitation.js";
+} from "./exchangeSpec.ts";
+import type { FormatInfoBlock, FormatVersionPolicy } from "./formatVersion.ts";
+import type { ExchangeSpec } from "./exchangeSpec.ts";
+import type { ConnectionConfig, FileSyncOptions } from "./connection.ts";
+import type { LinkageTerms } from "./linkageTermsSchema.ts";
+import type { Metadata, OwnColumnSelection } from "./metadata.ts";
+import type { SigningConfig } from "./signing.ts";
+import type { Standardization } from "./standardizationSchema.ts";
+import { snakeizeKeys } from "../utils/camelizeKeys.ts";
+import { PLACEHOLDER_SSH_USERNAME } from "./endpointProducer.ts";
+import { WebRTCEndpointSchema } from "./invitation.ts";
+import type { WebRTCEndpoint } from "./invitation.ts";
 
 // --- Locator-only connection description -------------------------------------
 

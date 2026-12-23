@@ -4,27 +4,27 @@ import {
   SHARED_SECRET_EXPIRED_ABORT_REASON,
   exchangeTerms,
   releasableTermsRotation,
-} from "../src/protocolSetup";
+} from "../src/protocolSetup.ts";
 import type {
   ReleasableTermsRotation,
   TermsRotation,
-} from "../src/protocolSetup";
+} from "../src/protocolSetup.ts";
 import {
   deriveNextSecret,
   drawRotationValue,
   unwrapRotationValue,
   wrapRotationValue,
-} from "../src/nextSecret";
-import type { NextSecretInputs } from "../src/nextSecret";
-import { PROTOCOL_VERSION } from "../src/versionHello";
-import { SHARED_SECRET_REGEX } from "../src/config/connection";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import type { MessageConnection } from "../src/connection/messageConnection";
+} from "../src/nextSecret.ts";
+import type { NextSecretInputs } from "../src/nextSecret.ts";
+import { PROTOCOL_VERSION } from "../src/versionHello.ts";
+import { SHARED_SECRET_REGEX } from "../src/config/connection.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   receiveAfterTerms,
-} from "../src/partnerAbortFrame";
-import { isPartnerNextSecretStoreFailure } from "../src/failureClass";
+} from "../src/partnerAbortFrame.ts";
+import { isPartnerNextSecretStoreFailure } from "../src/failureClass.ts";
 import {
   ConnectionError,
   InternalConsistencyError,
@@ -32,10 +32,14 @@ import {
   PeerAbortError,
   ProtocolRefusalError,
   statesItsOwnNextStep,
-} from "../src/errors";
-import { fromBase64Url, randomBytes, toBase64Url } from "../src/utils/crypto";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import { recordingConnection } from "./utils/recordingConnection";
+} from "../src/errors.ts";
+import {
+  fromBase64Url,
+  randomBytes,
+  toBase64Url,
+} from "../src/utils/crypto.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import { recordingConnection } from "./utils/recordingConnection.ts";
 
 // The rotation step of the terms exchange: the responder's value on terms
 // message 2, its rules, and the store order

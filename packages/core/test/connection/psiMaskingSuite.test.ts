@@ -2,24 +2,24 @@
 // today. A change to the suite turns red every figure it moves.
 import { expect, test } from "vitest";
 
-import { PSI_MASKING_SUITE } from "../../src/connection/psiMaskingSuite";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
+import { PSI_MASKING_SUITE } from "../../src/connection/psiMaskingSuite.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_REQUEST_FRAMING_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
-} from "../../src/connection/webrtcOutboundBound";
+} from "../../src/connection/webrtcOutboundBound.ts";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
   MAX_UINT32,
-} from "../../src/connection/frameSize";
-import { psiSetByteBound } from "../../src/psi/psiSetParts";
+} from "../../src/connection/frameSize.ts";
+import { psiSetByteBound } from "../../src/psi/psiSetParts.ts";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../../src/psi/singlePassSizing";
+} from "../../src/psi/singlePassSizing.ts";
 
 const suite = PSI_MASKING_SUITE;
 

@@ -3,33 +3,36 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds";
+import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   CHUNKED_ENVELOPE_VERSION,
   aeadEnvelopeOverheadBytes,
-} from "../../src/connection/encryptedMessageConnection";
-import { fileSyncMessageFileBytes } from "../../src/connection/fileSyncOutboundBound";
+} from "../../src/connection/encryptedMessageConnection.ts";
+import { fileSyncMessageFileBytes } from "../../src/connection/fileSyncOutboundBound.ts";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
-} from "../../src/connection/frameSize";
+} from "../../src/connection/frameSize.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
-} from "../../src/connection/webrtcOutboundBound";
-import { RoundCapacityError, RoundSetLimitError } from "../../src/errors";
-import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity";
-import { encodeIndexTable } from "../../src/psi/countOnlyPermutation";
-import { linkViaCountOnlyPSI } from "../../src/psi/link";
-import { PSIParticipant, type PsiSetCeilings } from "../../src/psi/participant";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { prepared } from "../utils/support";
+} from "../../src/connection/webrtcOutboundBound.ts";
+import { RoundCapacityError, RoundSetLimitError } from "../../src/errors.ts";
+import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
+import { encodeIndexTable } from "../../src/psi/countOnlyPermutation.ts";
+import { linkViaCountOnlyPSI } from "../../src/psi/link.ts";
+import {
+  PSIParticipant,
+  type PsiSetCeilings,
+} from "../../src/psi/participant.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { prepared } from "../utils/support.ts";
 
 // A count-only round's index table goes in one frame of 4 * n_S bytes, not in
 // parts (docs/spec/PSI_C.md, PSI-C, The sender's pseudonyms and the index

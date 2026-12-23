@@ -15,10 +15,13 @@
 // else stays on the main entry point (src/main.ts), which re-exports each name
 // below so a consumer already taking the whole library reaches one copy of it.
 
-export { displayText, sanitizeForDisplay } from "./utils/sanitizeForDisplay";
-export type { Displayable } from "./utils/sanitizeForDisplay";
-export { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay";
+export { displayText, sanitizeForDisplay } from "./utils/sanitizeForDisplay.ts";
+export type { Displayable } from "./utils/sanitizeForDisplay.ts";
+export { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay.ts";
 // The untrusted-JSON chokepoint and the refusal it throws, which travel
 // together: a caller that parses a partner's frame is the caller that has to
 // tell a structural refusal from any other parse failure.
-export { parseBoundedJson, JsonStructureBoundError } from "./utils/boundedJson";
+export {
+  parseBoundedJson,
+  JsonStructureBoundError,
+} from "./utils/boundedJson.ts";

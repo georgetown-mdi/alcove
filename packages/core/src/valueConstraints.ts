@@ -26,21 +26,21 @@
 //     flag. This would need revisiting only if affix membership became an
 //     exact, collision-free set.
 
-import { compileLinearRegex } from "./utils/linearRegex.js";
-import type { CompiledLinearRegex } from "./utils/linearRegex.js";
-import { MAX_LINKAGE_ENTRIES } from "./config/linkageTermsBounds.js";
+import { compileLinearRegex } from "./utils/linearRegex.ts";
+import type { CompiledLinearRegex } from "./utils/linearRegex.ts";
+import { MAX_LINKAGE_ENTRIES } from "./config/linkageTermsBounds.ts";
 import {
   allowedCharactersPattern,
   patternRefusal,
-} from "./config/transformRegexDialect.js";
-import { referencedLinkageFieldNames } from "./config/linkageTermsSchema.js";
+} from "./config/transformRegexDialect.ts";
+import { referencedLinkageFieldNames } from "./config/linkageTermsSchema.ts";
 import type {
   LinkageField,
   LinkageTerms,
-} from "./config/linkageTermsSchema.js";
-import { isCalendarDateValid } from "./utils/calendarDate.js";
-import { DistinctValues, SCAN_UP_TO_VALUES } from "./utils/distinctValues.js";
-import type { StandardizedDataset } from "./standardization.js";
+} from "./config/linkageTermsSchema.ts";
+import { isCalendarDateValid } from "./utils/calendarDate.ts";
+import { DistinctValues, SCAN_UP_TO_VALUES } from "./utils/distinctValues.ts";
+import type { StandardizedDataset } from "./standardization.ts";
 
 /**
  * The kind of value-level constraint a cleaned value violated. A stable,

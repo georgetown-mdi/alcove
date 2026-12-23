@@ -6,22 +6,22 @@ import {
   markPeerWaitTimeout,
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
-} from "../src/errors";
+} from "../src/errors.ts";
 import {
   failureCauseOf,
   markFailureCause,
   type FailureCause,
-} from "../src/failureCause";
+} from "../src/failureCause.ts";
 import {
   partnerCertificateCondition,
   withPartnerCertificateCondition,
-} from "../src/records/signingIdentity";
+} from "../src/records/signingIdentity.ts";
 import {
   MAX_ERROR_CAUSE_DEPTH,
   annotate,
   annotationKey,
   annotationOf,
-} from "../src/failureAnnotation";
+} from "../src/failureAnnotation.ts";
 
 const LABEL = annotationKey<string>("label");
 const OTHER = annotationKey<string>("label");

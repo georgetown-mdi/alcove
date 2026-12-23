@@ -1,24 +1,24 @@
 import { expect, test } from "vitest";
 
-import { exchangeTerms } from "../src/protocolSetup";
-import { PROTOCOL_VERSION } from "../src/versionHello";
-import { MAX_PSI_DECODE_ELEMENTS } from "../src/connection/frameSize";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
+import { exchangeTerms } from "../src/protocolSetup.ts";
+import { PROTOCOL_VERSION } from "../src/versionHello.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "../src/connection/frameSize.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection";
-import { MAX_PARTNER_VALUES_SHOWN } from "../src/utils/partnerOriginText";
+} from "../src/connection/messageConnection.ts";
+import { MAX_PARTNER_VALUES_SHOWN } from "../src/utils/partnerOriginText.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
-} from "../src/utils/sanitizeForDisplay";
+} from "../src/utils/sanitizeForDisplay.ts";
 import {
   CAUSE_DEPTH_ELISION_MARKER,
   MAX_ERROR_CAUSE_DEPTH,
   keepFirstPartyLineBreaks,
   sanitizeErrorForDisplay,
-} from "../src/utils/sanitizeErrorForDisplay";
+} from "../src/utils/sanitizeErrorForDisplay.ts";
 
 // What each abort-bearing message class of the terms exchange delivers when the
 // partner plants private-key material, a forged link boundary, a forged reason

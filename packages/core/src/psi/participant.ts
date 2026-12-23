@@ -1,50 +1,53 @@
 import * as z from "zod";
 
-import type { AssociationTable } from "./associationTable";
-import type { Config } from "./psiConfig";
-import type { MessageConnection } from "../connection/messageConnection";
+import type { AssociationTable } from "./associationTable.ts";
+import type { Config } from "./psiConfig.ts";
+import type { MessageConnection } from "../connection/messageConnection.ts";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
-} from "../connection/frameSize";
-import type { PsiElementBounds } from "./singlePassSizing";
+} from "../connection/frameSize.ts";
+import type { PsiElementBounds } from "./singlePassSizing.ts";
 import {
   psiSetElementCount,
   type PsiMessageKind,
-} from "../connection/psiElementScan";
+} from "../connection/psiElementScan.ts";
 import {
   assertPartnerIndexCount,
   assertPartnerIndices,
   assertPartnerIndexTable,
-} from "../utils/partnerIndices";
+} from "../utils/partnerIndices.ts";
 import {
   ConnectionError,
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "../errors";
-import { setOverLimitError } from "../failureCause";
+} from "../errors.ts";
+import { setOverLimitError } from "../failureCause.ts";
 import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   receiveAfterTerms,
   sendAbort,
-} from "../partnerAbortFrame";
+} from "../partnerAbortFrame.ts";
 import {
   atWidth,
   decodeIndexTable,
   encodeIndexTable,
-} from "./countOnlyPermutation";
+} from "./countOnlyPermutation.ts";
 import {
   ONE_ELEMENT_PER_RECORD,
   type CountOnlyDeclaredCounts,
   type CountOnlyRoundWidths,
-} from "./countOnlyRounds";
-import { decodePsiBinaryFrame, receivePsiBinaryFrame } from "./psiBinaryFrame";
+} from "./countOnlyRounds.ts";
+import {
+  decodePsiBinaryFrame,
+  receivePsiBinaryFrame,
+} from "./psiBinaryFrame.ts";
 import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiFrameHandOff,
-} from "./psiEngine";
-import { PsiOperationStoppedError } from "./psiWorkerEngine";
+} from "./psiEngine.ts";
+import { PsiOperationStoppedError } from "./psiWorkerEngine.ts";
 import {
   psiSetByteBound,
   receivePsiSet,
@@ -52,23 +55,23 @@ import {
   sendPsiSet,
   type PsiSetByteLimit,
   type PsiSetCapacity,
-} from "./psiSetParts";
+} from "./psiSetParts.ts";
 import {
   abortOnResponseLengthRefusal,
   asResponseLengthRefusal,
-} from "./responseLengthRefusal";
-import type { RoundGroupingField } from "./roundGrouping";
+} from "./responseLengthRefusal.ts";
+import type { RoundGroupingField } from "./roundGrouping.ts";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
   sendRoundGrouping,
   sendRoundIndexList,
   type RoundGroupingSizeBounds,
-} from "./roundTableParts";
+} from "./roundTableParts.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { getLoggerForVerbosity } from "../utils/logger";
+import { getLoggerForVerbosity } from "../utils/logger.ts";
 
 const statusCompletedMessage = z.object({
   status: z.literal("completed"),

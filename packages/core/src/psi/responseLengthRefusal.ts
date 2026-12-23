@@ -3,14 +3,14 @@
 // response and is parked on the frame after it, so without the abort it ends
 // on the channel close instead (docs/spec/LINKAGE_MESSAGES.md, A response of another
 // element count is refused).
-import { annotate, annotationKey, annotationOf } from "../failureAnnotation";
+import { annotate, annotationKey, annotationOf } from "../failureAnnotation.ts";
 import {
   PSI_RESPONSE_LENGTH_ABORT_REASON,
   sendAbort,
-} from "../partnerAbortFrame";
+} from "../partnerAbortFrame.ts";
 
-import type { MessageConnection } from "../connection/messageConnection";
-import type { PartnerProtocolRefusalError } from "../errors";
+import type { MessageConnection } from "../connection/messageConnection.ts";
+import type { PartnerProtocolRefusalError } from "../errors.ts";
 
 const RESPONSE_LENGTH_REFUSAL = annotationKey<true>(
   "a PSI response refused for its length",

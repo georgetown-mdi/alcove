@@ -6,14 +6,14 @@
 // `alcove check --json` and `alcove accept --review-only` print.
 // docs/spec/CLI_EVENTS.md is its specification.
 
-export * from "./applyDryRun.js";
-export * from "./checkOutput.js";
-export * from "./configShowOutput.js";
-export * from "./events.js";
-export * from "./exitCodes.js";
-export * from "./failureCauses.js";
-export * from "./fingerprintOutput.js";
-export * from "./invitationReview.js";
-export * from "./termsUpdateOutput.js";
-export * from "./unknownEventNotice.js";
-export * from "./warningSources.js";
+export * from "./applyDryRun.ts";
+export * from "./checkOutput.ts";
+export * from "./configShowOutput.ts";
+export * from "./events.ts";
+export * from "./exitCodes.ts";
+export * from "./failureCauses.ts";
+export * from "./fingerprintOutput.ts";
+export * from "./invitationReview.ts";
+export * from "./termsUpdateOutput.ts";
+export * from "./unknownEventNotice.ts";
+export * from "./warningSources.ts";

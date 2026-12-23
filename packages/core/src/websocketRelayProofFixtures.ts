@@ -15,15 +15,15 @@
 import {
   deriveRelayRegistrarProofKey,
   relayKeyBytes,
-} from "./relayRegistrarProof.js";
-import { hmacSha256 } from "./utils/crypto.js";
+} from "./relayRegistrarProof.ts";
+import { hmacSha256 } from "./utils/crypto.ts";
 import {
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   buildWebSocketRelayProof,
-} from "./websocketRelayProof.js";
+} from "./websocketRelayProof.ts";
 
-import type { RendezvousRole } from "./rendezvousRoles.js";
-import type { WebSocketRelayProofRefusal } from "./websocketRelayProof.js";
+import type { RendezvousRole } from "./rendezvousRoles.ts";
+import type { WebSocketRelayProofRefusal } from "./websocketRelayProof.ts";
 
 /** One presented proof and the refusal it must draw. */
 export interface WebSocketRelayProofFixture {

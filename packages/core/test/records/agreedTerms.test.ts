@@ -4,14 +4,14 @@ import {
   AGREED_TERMS_VERSION,
   parseAgreedTerms,
   serializeAgreedTerms,
-} from "../../src/records/agreedTerms";
+} from "../../src/records/agreedTerms.ts";
 import {
   buildExchangeRecord,
   computeTermsHash,
-} from "../../src/records/exchangeRecord";
+} from "../../src/records/exchangeRecord.ts";
 
-import type { ExchangeRecordInputs } from "../../src/records/exchangeRecord";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+import type { ExchangeRecordInputs } from "../../src/records/exchangeRecord.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 const localTerms: LinkageTerms = {
   version: "1.0.0",

@@ -1,28 +1,28 @@
 import { expect, test } from "vitest";
 
-import { SftpSession } from "../../src/connection/sftpSession";
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
-import type { FileTransportClient } from "../../src/connection/fileSyncConnection";
-import type { SFTPConnectionConfig } from "../../src/config/connection";
+import { SftpSession } from "../../src/connection/sftpSession.ts";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
+import type { SFTPConnectionConfig } from "../../src/config/connection.ts";
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   safeParseConnectionConfig,
-} from "../../src/config/connection";
-import { MAX_ENDPOINT_HOST_LENGTH } from "../../src/config/invitation";
+} from "../../src/config/connection.ts";
+import { MAX_ENDPOINT_HOST_LENGTH } from "../../src/config/invitation.ts";
 import {
   requestProvisionedServerAddress,
   withProvisionedServerAddress,
-} from "../../src/config/serverProvision";
-import type { getLoggerForVerbosity } from "../../src/utils/logger";
-import { computeHostKeyFingerprint } from "../../src/utils/sshHostKey";
+} from "../../src/config/serverProvision.ts";
+import type { getLoggerForVerbosity } from "../../src/utils/logger.ts";
+import { computeHostKeyFingerprint } from "../../src/utils/sshHostKey.ts";
 import {
   MAX_ERROR_CAUSE_DEPTH,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay";
+} from "../../src/utils/sanitizeErrorForDisplay.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-} from "../../src/utils/sanitizeForDisplay";
+} from "../../src/utils/sanitizeForDisplay.ts";
 
 // The connect-option tests never dial, and construction only needs a
 // FileTransportClient reference, so an inert stub suffices. The probe behavior

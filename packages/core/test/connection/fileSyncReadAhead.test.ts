@@ -5,13 +5,13 @@
 
 import { describe, expect, test } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
   fromEventConnection,
   isReceiveDeadlineFailure,
-} from "../../src/connection/messageConnection";
-import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming";
-import { makeMockClient } from "../utils/support";
+} from "../../src/connection/messageConnection.ts";
+import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming.ts";
+import { makeMockClient } from "../utils/support.ts";
 
 const ID_A = "00000000-0000-4000-8000-000000000001";
 const ID_B = "ffffffff-ffff-4fff-bfff-ffffffffffff";

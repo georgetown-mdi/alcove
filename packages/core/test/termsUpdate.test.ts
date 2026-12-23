@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { generateSharedSecret } from "../src/config/connection";
-import type { FormatVersionPolicy } from "../src/config/formatVersion";
+import { generateSharedSecret } from "../src/config/connection.ts";
+import type { FormatVersionPolicy } from "../src/config/formatVersion.ts";
 import {
   MAX_ENCODED_TERMS_UPDATE_LENGTH,
   TermsUpdateRefusedError,
@@ -9,20 +9,20 @@ import {
   encodeTermsUpdate,
   termsUpdateFor,
   termsUpdatePartnership,
-} from "../src/config/termsUpdate";
-import { inferMetadata } from "../src/config/metadata";
-import type { Metadata } from "../src/config/metadata";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
+} from "../src/config/termsUpdate.ts";
+import { inferMetadata } from "../src/config/metadata.ts";
+import type { Metadata } from "../src/config/metadata.ts";
+import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 import {
   fromBase64Url,
   hkdfDerive,
   hmacSha256,
   toBase64Url,
-} from "../src/utils/crypto";
+} from "../src/utils/crypto.ts";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,
-} from "./utils/oversizedPatterns";
+} from "./utils/oversizedPatterns.ts";
 
 const terms = getDefaultLinkageTerms("Agency A");
 

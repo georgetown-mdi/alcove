@@ -2,7 +2,7 @@
 // and handled. The figures and how each was measured: docs/spec/FILE_SYNC_MEMORY.md,
 // "Memory an inbound frame takes".
 
-import { CHUNKED_ENVELOPE_VERSION } from "./chunkedAead";
+import { CHUNKED_ENVELOPE_VERSION } from "./chunkedAead.ts";
 
 /**
  * The most memory opening a version-2 frame was measured to take above the

@@ -1,11 +1,11 @@
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../fanOutFunctions";
-import { MAX_PSI_DECODE_ELEMENTS } from "../connection/frameSize";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../fanOutFunctions.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "../connection/frameSize.ts";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_REQUEST_FRAMING_BYTES,
-} from "../connection/webrtcOutboundBound";
-import { valueSlots } from "../singlePassSize";
-import type { SinglePassPartySize } from "../singlePassSize";
+} from "../connection/webrtcOutboundBound.ts";
+import { valueSlots } from "../singlePassSize.ts";
+import type { SinglePassPartySize } from "../singlePassSize.ts";
 
 /**
  * The single-pass ceiling on each party's value slots

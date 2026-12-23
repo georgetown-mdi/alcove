@@ -1,5 +1,5 @@
-import type { Algorithm } from "./algorithm.js";
-import type { LinkageStrategy, Output } from "./linkageTermsSchema.js";
+import type { Algorithm } from "./algorithm.ts";
+import type { LinkageStrategy, Output } from "./linkageTermsSchema.ts";
 
 /**
  * Why this party's terms leave no matched key to name, or `undefined` when

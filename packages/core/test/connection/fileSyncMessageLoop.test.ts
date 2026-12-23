@@ -11,30 +11,30 @@ import {
   FileSyncMessageLoop,
   type MessageLoopDeps,
   type MessageLoopOptions,
-} from "../../src/connection/fileSyncMessageLoop";
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
-import type { FileTransportClient } from "../../src/connection/fileSyncConnection";
-import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection";
-import { fromEventConnection } from "../../src/connection/messageConnection";
+} from "../../src/connection/fileSyncMessageLoop.ts";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
+import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
+import { fromEventConnection } from "../../src/connection/messageConnection.ts";
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_BINARY,
   MESSAGE_TYPE_OBJECT,
-} from "../../src/connection/fileSyncFraming";
+} from "../../src/connection/fileSyncFraming.ts";
 import {
   ackMarkerName,
   isMessageName,
   isProtocolGrammarName,
   parseMessageByteCount,
   parseTimestampedMessageNNN,
-} from "../../src/connection/fileSyncNames";
+} from "../../src/connection/fileSyncNames.ts";
 import {
   MAX_DERIVED_FRAME_BYTES,
   MAX_FRAME_SIZE_BYTES,
   ABORT_TOKEN_BYTES,
-} from "../../src/connection/frameSize";
-import { abortMarkerName } from "../../src/connection/abortMarker";
-import { cancellableDelay } from "../../src/connection/fileSyncConstants";
+} from "../../src/connection/frameSize.ts";
+import { abortMarkerName } from "../../src/connection/abortMarker.ts";
+import { cancellableDelay } from "../../src/connection/fileSyncConstants.ts";
 import {
   ConnectionError,
   UsageError,
@@ -43,22 +43,22 @@ import {
   FrameSizeExceededError,
   TransportWriteIndeterminateError,
   statesItsOwnNextStep,
-} from "../../src/errors";
-import { failureCauseOf } from "../../src/failureCause";
-import { getLoggerForVerbosity } from "../../src/utils/logger";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { DISPLAY_TRUNCATION_MARKER } from "../../src/utils/sanitizeForDisplay";
+} from "../../src/errors.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
+import { getLoggerForVerbosity } from "../../src/utils/logger.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { DISPLAY_TRUNCATION_MARKER } from "../../src/utils/sanitizeForDisplay.ts";
 import {
   driveUntilError,
   runPoller,
   makeRendezvousPair,
   makeRetainConn,
-} from "../utils/fileSyncConnectionFixture";
+} from "../utils/fileSyncConnectionFixture.ts";
 import {
   capReadsAtMaxBytes,
   makeMockClient,
   type MockClientOptions,
-} from "../utils/support";
+} from "../utils/support.ts";
 
 describe("messageFilename", () => {
   test("no-timestamp form is <id>-<byteCount>.json", () => {

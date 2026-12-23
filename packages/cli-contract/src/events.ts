@@ -14,7 +14,7 @@ import type {
   ResolvedMatching,
 } from "@alcove/core";
 
-import type { WarningSource } from "./warningSources.js";
+import type { WarningSource } from "./warningSources.ts";
 
 /**
  * The fixed descriptor the event stream is written to, beside stdout and

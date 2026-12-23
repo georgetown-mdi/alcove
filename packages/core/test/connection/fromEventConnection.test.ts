@@ -1,18 +1,18 @@
-import { ConnectionError } from "../../src/errors";
+import { ConnectionError } from "../../src/errors.ts";
 import { expect, test } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_OBJECT,
-} from "../../src/connection/fileSyncFraming";
-import type { FileTransportClient } from "../../src/connection/fileSyncConnection";
-import { fromEventConnection } from "../../src/connection/messageConnection";
-import { withCapturedLogs } from "../../src/testing";
+} from "../../src/connection/fileSyncFraming.ts";
+import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
+import { fromEventConnection } from "../../src/connection/messageConnection.ts";
+import { withCapturedLogs } from "../../src/testing.ts";
 import logLibrary from "loglevel";
 
-import { makeMockClient } from "../utils/support";
-import { expectRejectionKind } from "../utils/expectRejection";
+import { makeMockClient } from "../utils/support.ts";
+import { expectRejectionKind } from "../utils/expectRejection.ts";
 
 // These tests exercise `fromEventConnection` over the *real* FileSyncConnection
 // transport (driven by an in-memory FileTransportClient), rather than the

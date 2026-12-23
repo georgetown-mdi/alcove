@@ -23,8 +23,8 @@ import {
   RoundCapacityError,
   InvitationTermDivergenceError,
   ConnectionError,
-} from "../src/errors";
-import { MAX_ERROR_CAUSE_DEPTH } from "../src/failureAnnotation";
+} from "../src/errors.ts";
+import { MAX_ERROR_CAUSE_DEPTH } from "../src/failureAnnotation.ts";
 
 function wrappedIn(count: number, inner: unknown): unknown {
   let link = inner;

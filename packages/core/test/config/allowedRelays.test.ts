@@ -8,13 +8,13 @@ import {
   turnUrlStunUrl,
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlRelay,
-} from "../../src/config/connection";
-import type { ConnectionConfig } from "../../src/config/connection";
+} from "../../src/config/connection.ts";
+import type { ConnectionConfig } from "../../src/config/connection.ts";
 import {
   allowedRelaysLeaveOutInvitationRelay,
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
-} from "../../src/relayCredential";
+} from "../../src/relayCredential.ts";
 
 const SERVER = { host: "signal.example" };
 

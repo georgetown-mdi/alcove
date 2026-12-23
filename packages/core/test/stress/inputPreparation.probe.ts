@@ -15,15 +15,15 @@ import { createReadStream, createWriteStream, existsSync } from "node:fs";
 import { once } from "node:events";
 import { performance } from "node:perf_hooks";
 
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
-import { RoundSetLimitError } from "../../src/errors";
-import { prepareForExchange } from "../../src/exchange";
-import type { PreparedExchange } from "../../src/exchange";
-import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity";
-import { loadCSVFile } from "../../src/file";
-import { RoundSetCounter } from "../../src/psi/link";
-import { StandardizedKeyIterable } from "../../src/standardization";
-import { summarizeDatasetConstraintViolations } from "../../src/valueConstraints";
+import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { RoundSetLimitError } from "../../src/errors.ts";
+import { prepareForExchange } from "../../src/exchange.ts";
+import type { PreparedExchange } from "../../src/exchange.ts";
+import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
+import { loadCSVFile } from "../../src/file.ts";
+import { RoundSetCounter } from "../../src/psi/link.ts";
+import { StandardizedKeyIterable } from "../../src/standardization.ts";
+import { summarizeDatasetConstraintViolations } from "../../src/valueConstraints.ts";
 
 export interface PreparationStage {
   readonly stage: string;

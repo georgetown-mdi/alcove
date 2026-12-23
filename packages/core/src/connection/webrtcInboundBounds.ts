@@ -1,5 +1,5 @@
-import { ConnectionError } from "../errors";
-import { KEX_MESSAGE_MAX_BYTES } from "./frameSize";
+import { ConnectionError } from "../errors.ts";
+import { KEX_MESSAGE_MAX_BYTES } from "./frameSize.ts";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,
   MAX_CONCURRENT_REASSEMBLIES,
@@ -9,16 +9,16 @@ import {
   MIN_CHUNK_RESIDENT_BYTES,
   describeFrameStructureRefusal,
   scanFrameStructure,
-} from "./binaryPackBounds";
+} from "./binaryPackBounds.ts";
 
-import { binaryByteLength } from "./binaryValue";
+import { binaryByteLength } from "./binaryValue.ts";
 import {
   admitsBinaryOnlyFrame,
   classifyInboundValue,
   concatChunks,
   nonBinaryFrameError,
   unpackFrame,
-} from "./peerjsWire";
+} from "./peerjsWire.ts";
 
 /**
  * The WebRTC data-channel inbound bound: the reassembler both applications feed

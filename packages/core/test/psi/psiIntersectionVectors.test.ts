@@ -4,10 +4,10 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import { sortAssociationTable } from "../../src/testing";
-import { makeParticipant, runCascade, tablesOf } from "../utils/support";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import { sortAssociationTable } from "../../src/testing.ts";
+import { makeParticipant, runCascade, tablesOf } from "../utils/support.ts";
 
 // Resolved intersection-and-association known-answer anchor for the vendored
 // @openmined/psi.js engine: replays every scenario in psi-intersection-vectors.json

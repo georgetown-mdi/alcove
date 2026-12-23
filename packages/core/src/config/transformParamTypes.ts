@@ -1,9 +1,9 @@
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "../utils/frozenLookupTable.js";
-import { snakeizeKey } from "../utils/camelizeKeys.js";
-import { regexStepPatternParam } from "./transformRegexDialect.js";
+} from "../utils/frozenLookupTable.ts";
+import { snakeizeKey } from "../utils/camelizeKeys.ts";
+import { regexStepPatternParam } from "./transformRegexDialect.ts";
 
 /**
  * The declared type of one transform parameter: what a document must write for

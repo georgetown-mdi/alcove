@@ -1,27 +1,27 @@
-import { hkdfDerive, fromBase64Url } from "./utils/crypto.js";
-import { runKex, supportedVersions, type ImplementedKexSuite } from "./kex.js";
-import type { NegotiatedVersions, SupportedVersions } from "./versionHello.js";
+import { hkdfDerive, fromBase64Url } from "./utils/crypto.ts";
+import { runKex, supportedVersions, type ImplementedKexSuite } from "./kex.ts";
+import type { NegotiatedVersions, SupportedVersions } from "./versionHello.ts";
 
-import { ABORT_TOKEN_BYTES } from "./connection/frameSize.js";
-import type { HandshakeRole } from "./connection/handshakeRole.js";
-import type { NextSecretInputs } from "./nextSecret.js";
+import { ABORT_TOKEN_BYTES } from "./connection/frameSize.ts";
+import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { NextSecretInputs } from "./nextSecret.ts";
 import {
   ROTATION_HISTORY_MAX_ENTRIES,
   type RotationHistoryEntry,
-} from "./rotationHistory.js";
-import type { MessageConnection } from "./connection/messageConnection.js";
-import { SHARED_SECRET_REGEX } from "./config/connection.js";
-import type { Authentication } from "./config/connection.js";
+} from "./rotationHistory.ts";
+import type { MessageConnection } from "./connection/messageConnection.ts";
+import { SHARED_SECRET_REGEX } from "./config/connection.ts";
+import type { Authentication } from "./config/connection.ts";
 import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
-} from "./errors.js";
+} from "./errors.ts";
 import {
   failureCauseSentence,
   keyExchangeUnreadMessagesRefusal,
   markFailureCause,
-} from "./failureCause.js";
-import type { FailureCauseOfKind } from "./failureCause.js";
+} from "./failureCause.ts";
+import type { FailureCauseOfKind } from "./failureCause.ts";
 
 /**
  * The step for a shared secret no exchange can use: the CLI's remedy for the

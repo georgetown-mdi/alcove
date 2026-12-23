@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { safeParseCamelized } from "./safeParseCamelized.js";
-import { randomBytes, toBase64Url } from "../utils/crypto.js";
+import { safeParseCamelized } from "./safeParseCamelized.ts";
+import { randomBytes, toBase64Url } from "../utils/crypto.ts";
 import {
   directoryFormsAreExclusive,
   fileSyncDirectories,
@@ -9,20 +9,20 @@ import {
   splitDirectoriesAreWhole,
   splitDirectoriesDiffer,
   type FileSyncDirectories,
-} from "./fileSyncDirectories.js";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
-import { boundedArray } from "../utils/boundedArray.js";
-import { MAX_TIMER_MS } from "../utils/promise.js";
-import { TURN_PROVIDERS } from "./turnProviders.js";
-import { DialPortSchema } from "./dialPort.js";
-import { SftpPortSchema } from "./sftpUrl.js";
-import { sftpRelayUrlSchema } from "./sftpRelayUrl.js";
+} from "./fileSyncDirectories.ts";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
+import { boundedArray } from "../utils/boundedArray.ts";
+import { MAX_TIMER_MS } from "../utils/promise.ts";
+import { TURN_PROVIDERS } from "./turnProviders.ts";
+import { DialPortSchema } from "./dialPort.ts";
+import { SftpPortSchema } from "./sftpUrl.ts";
+import { sftpRelayUrlSchema } from "./sftpRelayUrl.ts";
 import {
   fixedPeerId,
   parsePeerIdTemplate,
   peerIdTemplateBytes,
-} from "./peerIdTemplate.js";
-import { isRelayRegistrarExchangeId } from "../relayRegistrarProof.js";
+} from "./peerIdTemplate.ts";
+import { isRelayRegistrarExchangeId } from "../relayRegistrarProof.ts";
 
 // --- HTTP service authentication ---------------------------------------------
 

@@ -5,51 +5,54 @@ import PSI from "@openmined/psi.js";
 import {
   assertLocalCertificateAuthorizesAgreedIdentity,
   assertReceiptBindingsOrAbort,
-} from "../../src/exchange/signingChecks";
+} from "../../src/exchange/signingChecks.ts";
 import {
   exchangeDisclosedWithoutPartnerPayload,
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "../../src/exchange/failureRecords";
-import { prepareForExchange, runExchange } from "../../src/exchange";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { withHostilePayload } from "../utils/hostilePayload";
+} from "../../src/exchange/failureRecords.ts";
+import { prepareForExchange, runExchange } from "../../src/exchange.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { withHostilePayload } from "../utils/hostilePayload.ts";
 import {
   OperatorConfigError,
   TransportWriteIndeterminateError,
   ConnectionError,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   ReceiptVerificationError,
   SIGNED_RECEIPT_VERSION,
   verifyReceiptSignature,
-} from "../../src/records/signedReceipt";
+} from "../../src/records/signedReceipt.ts";
 import {
   partnerTermsForVerification,
   signedRecordExpectations,
   verifyDualSignedRecord,
-} from "../../src/records/signedReceiptVerification";
-import { computeTermsHash } from "../../src/records/exchangeRecord";
+} from "../../src/records/signedReceiptVerification.ts";
+import { computeTermsHash } from "../../src/records/exchangeRecord.ts";
 import {
   certificateAuthorizesIdentity,
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity";
-import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "../../src/utils/sanitizeForDisplay";
-import { canonicalBytesPastStringCap } from "../../src/utils/canonicalHmac";
-import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema";
-import { toCommittedPayload } from "../../src/payloadExchange";
+} from "../../src/records/signingIdentity.ts";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "../../src/utils/sanitizeForDisplay.ts";
+import { canonicalBytesPastStringCap } from "../../src/utils/canonicalHmac.ts";
+import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import { toCommittedPayload } from "../../src/payloadExchange.ts";
 
-import type { LinkageTerms, Output } from "../../src/config/linkageTermsSchema";
-import type { DualSignedRecord } from "../../src/records/signedReceipt";
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { ExchangeRecord } from "../../src/records/exchangeRecord";
-import type { ExchangeResult } from "../../src/exchange";
-import type { RunExchangeOptions } from "../../src/exchange";
-import type { DualSignedRecordVerificationInputs } from "../../src/records/signedReceiptVerification";
-import { partFrame, payloadPartBody } from "../utils/matchedListPartFrames";
-import { firstNameTerms, prepared, withSentNote } from "../utils/support";
+import type {
+  LinkageTerms,
+  Output,
+} from "../../src/config/linkageTermsSchema.ts";
+import type { DualSignedRecord } from "../../src/records/signedReceipt.ts";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { ExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import type { ExchangeResult } from "../../src/exchange.ts";
+import type { RunExchangeOptions } from "../../src/exchange.ts";
+import type { DualSignedRecordVerificationInputs } from "../../src/records/signedReceiptVerification.ts";
+import { partFrame, payloadPartBody } from "../utils/matchedListPartFrames.ts";
+import { firstNameTerms, prepared, withSentNote } from "../utils/support.ts";
 
 // End-to-end coverage of the signed-receipt step in runExchange: two parties
 // run a full exchange over an in-memory pipe (real PSI) with signing identities

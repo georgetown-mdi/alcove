@@ -1,4 +1,4 @@
-import { ConnectionError } from "../../src/errors";
+import { ConnectionError } from "../../src/errors.ts";
 import { expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
@@ -7,29 +7,29 @@ import PSI from "@openmined/psi.js";
 // boundary, below every terms-level refusal, with the strategy allowlist held
 // open so a fixture reads the resolution rather than an entry
 // (CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY, linkageTermsPolicy.ts).
-vi.mock("../../src/linkageTermsPolicy", async (importOriginal) => {
+vi.mock("../../src/linkageTermsPolicy.ts", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../../src/linkageTermsPolicy")>();
+    await importOriginal<typeof import("../../src/linkageTermsPolicy.ts")>();
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
 import {
   groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
-} from "../../src/psi/link";
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import { sortAssociationTable } from "../../src/testing";
-import { recordingConnection } from "../utils/recordingConnection";
-import { readPartFrame } from "../utils/matchedListPartFrames";
-import type { Column } from "../utils/candidateSetBounds";
+} from "../../src/psi/link.ts";
+import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import { sortAssociationTable } from "../../src/testing.ts";
+import { recordingConnection } from "../utils/recordingConnection.ts";
+import { readPartFrame } from "../utils/matchedListPartFrames.ts";
+import type { Column } from "../utils/candidateSetBounds.ts";
 import {
   runCascade,
   runSinglePass,
   tablesOf,
   type CascadeRunOptions,
-} from "../utils/support";
-import { mulberry32 } from "../utils/mulberry32";
+} from "../utils/support.ts";
+import { mulberry32 } from "../utils/mulberry32.ts";
 
 const psiLibrary = await PSI();
 

@@ -5,15 +5,15 @@
 
 import { describe, expect, test } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
-import { isPeerWaitTimeout } from "../../src/errors";
-import { LOCK_HELLO_BODY } from "../utils/fileSyncConnectionFixture";
-import { makeMockClient } from "../utils/support";
-import { UsageError } from "../../src/errors";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import { isPeerWaitTimeout } from "../../src/errors.ts";
+import { LOCK_HELLO_BODY } from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient } from "../utils/support.ts";
+import { UsageError } from "../../src/errors.ts";
 import {
   driveUntilError,
   makeConnectedConn,
-} from "../utils/fileSyncConnectionFixture";
+} from "../utils/fileSyncConnectionFixture.ts";
 
 const SELF = "ffffffff-ffff-4fff-bfff-ffffffffffff";
 const PEER = "00000000-0000-4000-8000-000000000001";

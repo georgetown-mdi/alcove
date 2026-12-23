@@ -1,15 +1,15 @@
 import logLibrary from "loglevel";
 
-import type { AssociationTable } from "./psi/associationTable";
-import type { ExchangeResult, PreparedExchange } from "./exchange.js";
-import { getDefaultLinkageTerms } from "./defaults/builtInLinkageTerms.js";
-import { StandardizedDataset } from "./standardization.js";
+import type { AssociationTable } from "./psi/associationTable.ts";
+import type { ExchangeResult, PreparedExchange } from "./exchange.ts";
+import { getDefaultLinkageTerms } from "./defaults/builtInLinkageTerms.ts";
+import { StandardizedDataset } from "./standardization.ts";
 
 export {
   CONSENT_PROBE_TERMS,
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "./consent/linkageTermConsentCoverage.js";
+} from "./consent/linkageTermConsentCoverage.ts";
 
 export {
   BEL,
@@ -20,13 +20,13 @@ export {
   hostileSource,
   hostileTerms,
   hostileVariants,
-} from "./consent/displayEscapingFixtures.js";
+} from "./consent/displayEscapingFixtures.ts";
 
 export {
   boundIdentityOf,
   certificateOnlyLoadCases,
-} from "./records/signingIdentityDocuments.js";
-export { assertPartnerCertificateTrusted } from "./records/signingIdentity.js";
+} from "./records/signingIdentityDocuments.ts";
+export { assertPartnerCertificateTrusted } from "./records/signingIdentity.ts";
 
 export {
   COMMAND_LINE_EXPORT_INVITATION_RELAY,
@@ -34,19 +34,19 @@ export {
   COMMAND_LINE_EXPORT_OWN_TURN_URL,
   COMMAND_LINE_EXPORT_RELAY_CASES,
   COMMAND_LINE_EXPORT_RELAY_REGISTRAR,
-} from "./config/commandLineExportRelayDocuments.js";
+} from "./config/commandLineExportRelayDocuments.ts";
 
-export { STUN_CHOICE_CASES } from "./config/stunChoiceCases.js";
+export { STUN_CHOICE_CASES } from "./config/stunChoiceCases.ts";
 export type {
   StunChoiceCase,
   StunChoiceConnection,
-} from "./config/stunChoiceCases.js";
+} from "./config/stunChoiceCases.ts";
 
-export { keyFileSchemaFor } from "./config/keyFile.js";
+export { keyFileSchemaFor } from "./config/keyFile.ts";
 
 // The one key_store schema, so the CLI's test can check that a Vault flag
 // names each of its fields.
-export { KeyStoreConfigSchema } from "./config/keyStore.js";
+export { KeyStoreConfigSchema } from "./config/keyStore.ts";
 
 // The key-schedule core, so the browser cross-implementation suite can run the
 // checked-in known-answer vectors through the browser build the way the Node
@@ -62,28 +62,28 @@ export {
   keyAgreementFixedInfo,
   responderConfirmTag,
   responderMessage2,
-} from "./kex.js";
-export { helloPrologue } from "./versionHello.js";
+} from "./kex.ts";
+export { helloPrologue } from "./versionHello.ts";
 export {
   deriveNextSecret,
   importRotationValue,
   unwrapRotationValue,
   wrapRotationValue,
-} from "./nextSecret.js";
+} from "./nextSecret.ts";
 export {
   behindNotice,
   historyProof,
   historyVerifierBytes,
-} from "./rotationHistory.js";
+} from "./rotationHistory.ts";
 // The rotation-history writes both apps' suites hold their pruning to.
-export { rotationHistoryPruneFixtures } from "./rotationHistoryPruneFixtures.js";
-export type { RotationHistoryPruneFixture } from "./rotationHistoryPruneFixtures.js";
+export { rotationHistoryPruneFixtures } from "./rotationHistoryPruneFixtures.ts";
+export type { RotationHistoryPruneFixture } from "./rotationHistoryPruneFixtures.ts";
 
 // The cross-party host-key fingerprint comparison, so each app's test tree can
 // hold the warning it composes to that app's own display budget. It stays out
 // of the main entry point: runExchange calls it and hands the result to the
 // caller, who never composes the notice.
-export { reconcileHostKeyFingerprints } from "./hostKeyReconciliation.js";
+export { reconcileHostKeyFingerprints } from "./hostKeyReconciliation.ts";
 
 // The wire pieces the known-answer vector generators under test/vectors build
 // their documents from. Those generators are plain Node scripts, so they read
@@ -102,25 +102,25 @@ export {
   getSortedDistinctValueIndices,
   linkViaPSI,
   singlePassReplyParts,
-} from "./psi/link.js";
-export { FAN_OUT_CANDIDATES_PER_ELEMENT } from "./fanOutFunctions.js";
+} from "./psi/link.ts";
+export { FAN_OUT_CANDIDATES_PER_ELEMENT } from "./fanOutFunctions.ts";
 // The single-pass link a sweep of scripts/single-pass-bench.mjs runs on each
 // side, which also reads the built package.
-export { linkViaSinglePassPSI } from "./psi/link.js";
-export { StandardizedKeyIterable } from "./standardization.js";
+export { linkViaSinglePassPSI } from "./psi/link.ts";
+export { StandardizedKeyIterable } from "./standardization.ts";
 export {
   TERMS_ENVELOPE_FIELDS,
   exchangeTerms,
   sendTermsAbort,
-} from "./protocolSetup.js";
-export { sendAbort } from "./partnerAbortFrame.js";
-export { PROTOCOL_VERSION } from "./versionHello.js";
+} from "./protocolSetup.ts";
+export { sendAbort } from "./partnerAbortFrame.ts";
+export { PROTOCOL_VERSION } from "./versionHello.ts";
 // The still-working layer a browser bench runs a PSI round through, outside
 // runExchange, to time the frames a hidden tab sends.
 export {
   isStillWorkingFrame,
   stillWorkingLayer,
-} from "./exchange/stillWorking.js";
+} from "./exchange/stillWorking.ts";
 
 // The framing bytes of the file-sync message envelope, the AEAD envelope's
 // version marker, and the close() teardown budgets, so a suite can build a
@@ -131,18 +131,18 @@ export {
   CONNECTION_CLOSE_TIMEOUT_MS,
   RENDEZVOUS_SETTLE_TIMEOUT_MS,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-} from "./connection/fileSyncConnection.js";
+} from "./connection/fileSyncConnection.ts";
 export {
   MESSAGE_ENVELOPE_VERSION,
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
-} from "./connection/fileSyncFraming.js";
-export { AEAD_ENVELOPE_VERSION } from "./connection/encryptedMessageConnection.js";
+} from "./connection/fileSyncFraming.ts";
+export { AEAD_ENVELOPE_VERSION } from "./connection/encryptedMessageConnection.ts";
 
 // The connected in-memory MessageConnection pair a suite drives a protocol
 // round over. It stays out of the main entry point: a caller opens a connection
 // over a transport, and only a test needs a pair with no transport under it.
-export { createMessagePipe } from "./connection/messageConnection.js";
+export { createMessagePipe } from "./connection/messageConnection.ts";
 
 // The inbound queue's byte capacity at a frame size of the caller's and the
 // set part count it is derived from, so a suite can run the crossing behind
@@ -152,7 +152,7 @@ export { createMessagePipe } from "./connection/messageConnection.js";
 export {
   MAX_PSI_SET_WEBRTC_FRAMES,
   countOnlyRunAheadBytes,
-} from "./connection/messageConnection.js";
+} from "./connection/messageConnection.ts";
 
 // The sender-side WebRTC frame check's arithmetic, so each WebRTC transport's
 // suite can hold its own receive path to the charge the check weighs. It stays
@@ -161,7 +161,7 @@ export {
 export {
   binaryPackByteStringLength,
   webrtcFrameReceiveCharge,
-} from "./connection/webrtcOutboundBound.js";
+} from "./connection/webrtcOutboundBound.ts";
 
 // The PeerJS framing's single steps, so a transport's suite can build a chunk
 // stream and read back what it sent. They stay out of the main entry point: a
@@ -173,13 +173,13 @@ export {
   concatChunks,
   packValue,
   unpackFrame,
-} from "./connection/peerjsWire.js";
+} from "./connection/peerjsWire.ts";
 
 // The inbound reassembler with lowered limits, so a suite can reach each bound
 // with small frames. It stays out of the main entry point: the spec fixes the
 // limits, and the main entry's BoundedInboundFrames takes none.
-export { boundedInboundFramesWithBounds } from "./connection/webrtcInboundBounds.js";
-export type { InboundBoundOverrides } from "./connection/webrtcInboundBounds.js";
+export { boundedInboundFramesWithBounds } from "./connection/webrtcInboundBounds.ts";
+export type { InboundBoundOverrides } from "./connection/webrtcInboundBounds.ts";
 
 // The labelled WebRTC inbound frames, chunk envelopes, chunk sequences and malformed datagrams
 // both transports' suites hold their receive paths to, built with the real
@@ -195,7 +195,7 @@ export {
   packWithLibrary,
   preScanVerdict,
   unpackWithLibrary,
-} from "./connection/webrtcInboundFrameFixtures.js";
+} from "./connection/webrtcInboundFrameFixtures.ts";
 export type {
   CappedRule,
   FrameScanLimits,
@@ -204,15 +204,15 @@ export type {
   WebrtcChunkSequenceFixture,
   WebrtcFrameFixture,
   WebrtcMalformedDatagramFixture,
-} from "./connection/webrtcInboundFrameFixtures.js";
+} from "./connection/webrtcInboundFrameFixtures.ts";
 
 // The labelled refused WebSocket relay proofs core's suite and the relay's
 // both hold their reading of a presented proof to.
-export { webSocketRelayProofRefusalFixtures } from "./websocketRelayProofFixtures.js";
+export { webSocketRelayProofRefusalFixtures } from "./websocketRelayProofFixtures.ts";
 export type {
   WebSocketRelayProofFixture,
   WebSocketRelayProofFixtureOptions,
-} from "./websocketRelayProofFixtures.js";
+} from "./websocketRelayProofFixtures.ts";
 
 // The header each part of a PSI set begins with, and the byte bound a set's
 // first part is held to, so each WebRTC transport's suite can join the parts a
@@ -221,7 +221,7 @@ export {
   PSI_SET_PART_HEADER_BYTES,
   psiSetByteBound,
   psiSetPartPayloadBytes,
-} from "./psi/psiSetParts.js";
+} from "./psi/psiSetParts.ts";
 
 // The input bounds a suite drives at their edge: the invitation decode's host,
 // path, and whole-token limits, and the CSV line ceiling. All but the host
@@ -232,15 +232,15 @@ export {
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_ENDPOINT_PATH_LENGTH,
   MAX_RAW_INVITATION_LENGTH,
-} from "./config/invitation.js";
-export { CSV_LINE_BYTE_CEILING } from "./file.js";
+} from "./config/invitation.ts";
+export { CSV_LINE_BYTE_CEILING } from "./file.ts";
 
 // The marker a control character is replaced by, and the one the error-chain
 // walk appends where the depth bound cut. They stay out of the main entry
 // point: sanitizeForDisplay and sanitizeErrorForDisplay write both, and a
 // caller reads the rendered text.
-export { CAUSE_DEPTH_ELISION_MARKER } from "./utils/sanitizeErrorForDisplay.js";
-export { controlCharacterMarker } from "./utils/sanitizeForDisplay.js";
+export { CAUSE_DEPTH_ELISION_MARKER } from "./utils/sanitizeErrorForDisplay.ts";
+export { controlCharacterMarker } from "./utils/sanitizeForDisplay.ts";
 
 // Product names only the apps' test suites name outside this package. One
 // that gains a production caller there moves to the main entry point.
@@ -250,91 +250,91 @@ export {
   ProtocolRefusalError,
   StandardizationTermsError,
   UnknownStandardizationFunctionError,
-} from "./errors.js";
-export { FAILURE_CAUSE_KINDS } from "./failureCause.js";
-export { REPRESENTATIVE_FAILURE_CAUSES } from "./failureCauseSamples.js";
-export { PSIParticipant } from "./psi/participant.js";
-export type { AssociationTable } from "./psi/associationTable.js";
-export type { FrameStructureRefusal } from "./connection/binaryPackBounds.js";
-export { canonicalBytes } from "./utils/canonical.js";
-export type { CanonicalValue } from "./utils/canonical.js";
-export { firstPartyNote } from "./utils/sanitizeForDisplay.js";
-export { operatorSuppliedSpans } from "./utils/operatorSuppliedText.js";
+} from "./errors.ts";
+export { FAILURE_CAUSE_KINDS } from "./failureCause.ts";
+export { REPRESENTATIVE_FAILURE_CAUSES } from "./failureCauseSamples.ts";
+export { PSIParticipant } from "./psi/participant.ts";
+export type { AssociationTable } from "./psi/associationTable.ts";
+export type { FrameStructureRefusal } from "./connection/binaryPackBounds.ts";
+export { canonicalBytes } from "./utils/canonical.ts";
+export type { CanonicalValue } from "./utils/canonical.ts";
+export { firstPartyNote } from "./utils/sanitizeForDisplay.ts";
+export { operatorSuppliedSpans } from "./utils/operatorSuppliedText.ts";
 export {
   partnerOriginTextList,
   PARTNER_LABELLED_VALUE_BUDGET,
-} from "./utils/partnerOriginText.js";
-export { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "./linkageTermsPolicy.js";
+} from "./utils/partnerOriginText.ts";
+export { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "./linkageTermsPolicy.ts";
 export {
   MAX_PAYLOAD_ENTRIES,
   NAME_SHAPE_MESSAGE,
-} from "./config/linkageTermsSchema.js";
-export { validateCompatibility } from "./linkageTermsNegotiation.js";
-export type { EndpointSourceConnectionConfig } from "./config/endpointProducer.js";
-export { verifyCertificateSelfSignature } from "./records/signingIdentity.js";
-export type { P256PrivateJwk } from "./records/signingIdentity.js";
+} from "./config/linkageTermsSchema.ts";
+export { validateCompatibility } from "./linkageTermsNegotiation.ts";
+export type { EndpointSourceConnectionConfig } from "./config/endpointProducer.ts";
+export { verifyCertificateSelfSignature } from "./records/signingIdentity.ts";
+export type { P256PrivateJwk } from "./records/signingIdentity.ts";
 export {
   STANDARDIZATION_FUNCTION_NAMES,
   StandardizedDataset,
   buildKeyStrings,
   buildStandardizedDataset,
-} from "./standardization.js";
+} from "./standardization.ts";
 // The person columns runExchange hands buildStandardizedDataset, so a suite
 // building a dataset whose cleaning has a shared-value screen counts people
 // as the run does.
-export { personColumns } from "./personColumns.js";
+export { personColumns } from "./personColumns.ts";
 export {
   pipelineAlwaysDrops,
   validateStandardizationAgainstTerms,
-} from "./linkageSatisfiability.js";
-export { TRANSFORM_FUNCTION_GLOSSARY } from "./consent/invitationSummary.js";
+} from "./linkageSatisfiability.ts";
+export { TRANSFORM_FUNCTION_GLOSSARY } from "./consent/invitationSummary.ts";
 export {
   ACCEPTOR_DEDUPLICATE_CONTROL_FACTS,
   SELF_AUTHORED_EXCHANGE_FACTS,
-} from "./consent/consentFacts.js";
-export type { ConsentFact } from "./consent/consentFacts.js";
-export { CsvRowParseError } from "./file.js";
-export { INFER_DATE_SCAN_CAP } from "./utils/date.js";
+} from "./consent/consentFacts.ts";
+export type { ConsentFact } from "./consent/consentFacts.ts";
+export { CsvRowParseError } from "./file.ts";
+export { INFER_DATE_SCAN_CAP } from "./utils/date.ts";
 export {
   computeHostKeyFingerprint,
   keyTypeFromBlob,
-} from "./utils/sshHostKey.js";
+} from "./utils/sshHostKey.ts";
 export {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   matchedPairCount,
-} from "./exchange.js";
-export type { RunExchangeOptions } from "./exchange.js";
+} from "./exchange.ts";
+export type { RunExchangeOptions } from "./exchange.ts";
 export {
   assertLocalCertificateAuthorizesAgreedIdentity,
   assertSigningModeImplemented,
   resolvePartnerCertificateOrAbort,
-} from "./exchange/signingChecks.js";
-export type { ResolvedRunShape } from "./pairTableProjection.js";
-export { AGREED_TERMS_VERSION } from "./records/agreedTerms.js";
+} from "./exchange/signingChecks.ts";
+export type { ResolvedRunShape } from "./pairTableProjection.ts";
+export { AGREED_TERMS_VERSION } from "./records/agreedTerms.ts";
 export {
   buildExchangeRecord,
   computeTermsHash,
   verifyRecordCommitments,
-} from "./records/exchangeRecord.js";
+} from "./records/exchangeRecord.ts";
 export type {
   CommittedPayload,
   ExchangeRecordInputs,
-} from "./records/exchangeRecord.js";
+} from "./records/exchangeRecord.ts";
 export {
   checkReceiptSignatures,
   deriveReceiptBinder,
   signReceiptBlock,
   signReceiptContent,
   verifyReceiptSignature,
-} from "./records/signedReceipt.js";
-export type { ReceiptContent } from "./records/signedReceipt.js";
-export type { SignedReceiptPartyReport } from "./records/signedReceiptVerification.js";
-export { preparePayload, toCommittedPayload } from "./payloadExchange.js";
-export type { PartnerPayload } from "./payloadExchange.js";
-export { runKex } from "./kex.js";
-export { selectRendezvousVersions } from "./connection/fileSyncRendezvous.js";
-export { RENDEZVOUS_ROLES } from "./rendezvous.js";
-export { relayRegistrarAuthorization } from "./relayRegistrarProof.js";
+} from "./records/signedReceipt.ts";
+export type { ReceiptContent } from "./records/signedReceipt.ts";
+export type { SignedReceiptPartyReport } from "./records/signedReceiptVerification.ts";
+export { preparePayload, toCommittedPayload } from "./payloadExchange.ts";
+export type { PartnerPayload } from "./payloadExchange.ts";
+export { runKex } from "./kex.ts";
+export { selectRendezvousVersions } from "./connection/fileSyncRendezvous.ts";
+export { RENDEZVOUS_ROLES } from "./rendezvous.ts";
+export { relayRegistrarAuthorization } from "./relayRegistrarProof.ts";
 
 /** @internal */
 export function sortAssociationTable(

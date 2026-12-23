@@ -2,29 +2,29 @@ import { describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { PSIParticipant } from "../../src/psi/participant";
-import { partFrame } from "../utils/matchedListPartFrames";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
-import { encodeIndexTable } from "../../src/psi/countOnlyPermutation";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { partFrame } from "../utils/matchedListPartFrames.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { encodeIndexTable } from "../../src/psi/countOnlyPermutation.ts";
 import {
   InternalConsistencyError,
   ProtocolRefusalError,
   ConnectionError,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import { sortAssociationTable } from "../../src/testing";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { asOnePsiSetPart } from "../utils/psiSetPart";
-import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import { sortAssociationTable } from "../../src/testing.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { asOnePsiSetPart } from "../utils/psiSetPart.ts";
+import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts.ts";
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../../src/connection/psiElementScan";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import { makeParticipant } from "../utils/support";
+} from "../../src/connection/psiElementScan.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import { makeParticipant } from "../utils/support.ts";
 
 const psiLibrary = await PSI();
 

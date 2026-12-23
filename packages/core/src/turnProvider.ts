@@ -4,15 +4,15 @@ import {
   TurnUrlSchema,
   turnUrlIsAllowed,
   turnUrlRelay,
-} from "./config/connection.js";
+} from "./config/connection.ts";
 import type {
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "./config/connection.js";
-import { TURN_KEY_REFUSED_STATUSES } from "./config/turnProviders.js";
-import { RELAY_CREDENTIAL_MAX_TTL_SECONDS } from "./relayCredential.js";
-import { readBoundedJsonBody } from "./utils/boundedJsonBody.js";
-import type { FailureCauseOfKind } from "./failureCause.js";
+} from "./config/connection.ts";
+import { TURN_KEY_REFUSED_STATUSES } from "./config/turnProviders.ts";
+import { RELAY_CREDENTIAL_MAX_TTL_SECONDS } from "./relayCredential.ts";
+import { readBoundedJsonBody } from "./utils/boundedJsonBody.ts";
+import type { FailureCauseOfKind } from "./failureCause.ts";
 
 /**
  * The minting of a TURN credential from a relay provider's API under the

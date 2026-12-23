@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { EXIT_CODE_TABLE } from "../src/exitCodes.js";
-import { specTableRows } from "../src/testSupport.js";
+import { EXIT_CODE_TABLE } from "../src/exitCodes.ts";
+import { specTableRows } from "../src/testSupport.ts";
 
 const DOC_PATH = fileURLToPath(
   new URL("../../../docs/CLI.md", import.meta.url),

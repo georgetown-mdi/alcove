@@ -7,7 +7,7 @@
 // `chosen` url below. The set holds the inputs and the expected answer only;
 // each leg drives its own code.
 
-import type { WebRTCConnectionConfig } from "./connection.js";
+import type { WebRTCConnectionConfig } from "./connection.ts";
 
 /** The connection fields that decide a run's STUN choice. */
 export type StunChoiceConnection = Pick<

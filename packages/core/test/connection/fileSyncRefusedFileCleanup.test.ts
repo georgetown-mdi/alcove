@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessage,
-} from "../../src/connection/fileSyncFraming";
-import { ackMarkerName } from "../../src/connection/fileSyncNames";
-import { ConnectionError, UsageError } from "../../src/errors";
+} from "../../src/connection/fileSyncFraming.ts";
+import { ackMarkerName } from "../../src/connection/fileSyncNames.ts";
+import { ConnectionError, UsageError } from "../../src/errors.ts";
 import {
   driveUntilError,
   makeRetainConn,
-} from "../utils/fileSyncConnectionFixture";
-import { makeMockClient } from "../utils/support";
+} from "../utils/fileSyncConnectionFixture.ts";
+import { makeMockClient } from "../utils/support.ts";
 
 // Once the encryption layer has taken over, a partner's JSON message is
 // refused as a security failure and its file consumed: deleted in delete mode,

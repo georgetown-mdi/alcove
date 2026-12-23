@@ -1,27 +1,27 @@
-import { ConnectionError } from "../../src/errors";
+import { ConnectionError } from "../../src/errors.ts";
 import { readFileSync } from "node:fs";
 
 import { expect, test } from "vitest";
 
-import { createMessagePipe } from "../../src/connection/messageConnection";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import {
   mappedElementEntryBytes,
   mappedElementSource,
   resolvedTableSource,
   returnedElementSource,
-} from "../../src/psi/link";
+} from "../../src/psi/link.ts";
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListParts,
   receiveListParts,
   type BinaryListSource,
-} from "../../src/psi/matchedListParts";
-import { joinPayloadParts } from "../../src/payloadExchange";
+} from "../../src/psi/matchedListParts.ts";
+import { joinPayloadParts } from "../../src/payloadExchange.ts";
 import {
   payloadRowsSource,
   readPayloadPartBody,
-} from "../../src/psi/payloadRowParts";
-import { plainPayload } from "../utils/plainPayload";
+} from "../../src/psi/payloadRowParts.ts";
+import { plainPayload } from "../utils/plainPayload.ts";
 import {
   INDEX_LIST_LAYOUT,
   MAPPED_ELEMENT_LAYOUT,
@@ -33,7 +33,7 @@ import {
   RUN_LENGTHS_LAYOUT,
   wordListEntryBytes,
   wordListSource,
-} from "../../src/psi/uint32ListParts";
+} from "../../src/psi/uint32ListParts.ts";
 
 type MappedElementEntry = Parameters<typeof mappedElementSource>[0][number];
 

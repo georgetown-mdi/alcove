@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import type { ProbeMode, ProbeResult } from "./recordPastStringCap.probe";
-import { stressMemory } from "./stressMemory";
+import type { ProbeMode, ProbeResult } from "./recordPastStringCap.probe.ts";
+import { stressMemory } from "./stressMemory.ts";
 
 // An exchange record and receipt over a payload of one 30-character column
 // whose commitment encoding is just under V8's longest string, and one of

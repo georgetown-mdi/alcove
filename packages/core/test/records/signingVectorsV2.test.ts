@@ -5,8 +5,8 @@ import { describe, expect, test } from "vitest";
 import {
   checkReceiptSignatures,
   parseDualSignedRecord,
-} from "../../src/records/signedReceipt";
-import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification";
+} from "../../src/records/signedReceipt.ts";
+import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification.ts";
 import {
   SIGNING_CERTIFICATE_V2_VERSION,
   SIGNING_IDENTITY_V2_VERSION,
@@ -17,21 +17,21 @@ import {
   parseSigningIdentity,
   verifyCertificateSelfSignature,
   verifyPartnerSuccession,
-} from "../../src/records/signingIdentity";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto";
+} from "../../src/records/signingIdentity.ts";
+import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
 
-import type { MlDsa87Support } from "../../src/records/mlDsa87";
+import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";
 import type {
   DualSignedRecord,
   SignedReceiptParty,
-} from "../../src/records/signedReceipt";
+} from "../../src/records/signedReceipt.ts";
 import type {
   P256PrivateJwk,
   SigningCertificate,
   SigningCertificateV2,
   SigningIdentity,
   SuccessionStatement,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
 // The v2 vectors: the dual and ECDSA-only certificates, the succession
 // statements and the v2 receipts of signing-cert-vectors.json,

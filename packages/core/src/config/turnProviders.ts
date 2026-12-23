@@ -1,4 +1,4 @@
-import type { TurnProviderEntry } from "./connection.js";
+import type { TurnProviderEntry } from "./connection.ts";
 
 /** The relay providers a `turn` entry can mint its servers and credential from. */
 export const TURN_PROVIDERS = ["cloudflare"] as const;

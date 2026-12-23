@@ -8,10 +8,10 @@ import {
   keyFileSchemaFor,
   keyFileUnreadFieldNames,
   serializeKeyFile,
-} from "../../src/config/keyFile";
-import type { KeyFile } from "../../src/config/keyFile";
-import type { FormatMigrations } from "../../src/config/formatMigration";
-import { parseSensitiveJson } from "../../src/sensitiveFile";
+} from "../../src/config/keyFile.ts";
+import type { KeyFile } from "../../src/config/keyFile.ts";
+import type { FormatMigrations } from "../../src/config/formatMigration.ts";
+import { parseSensitiveJson } from "../../src/sensitiveFile.ts";
 
 const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 

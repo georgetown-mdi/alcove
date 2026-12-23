@@ -8,17 +8,17 @@ import {
   providerTurnEntryToMint,
   providerTurnServersFromAnswer,
   turnProviderMintRequest,
-} from "../src/turnProvider";
-import { RELAY_CREDENTIAL_MAX_TTL_SECONDS } from "../src/relayCredential";
-import { endpointFromConnection } from "../src/config/endpointProducer";
+} from "../src/turnProvider.ts";
+import { RELAY_CREDENTIAL_MAX_TTL_SECONDS } from "../src/relayCredential.ts";
+import { endpointFromConnection } from "../src/config/endpointProducer.ts";
 import {
   hasMintedTurnEntry,
   safeParseConnectionConfig,
-} from "../src/config/connection";
+} from "../src/config/connection.ts";
 import type {
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "../src/config/connection";
+} from "../src/config/connection.ts";
 
 const TOKEN = "placeholder-turn-api-token-0000";
 const ENTRY: TurnProviderEntry = {

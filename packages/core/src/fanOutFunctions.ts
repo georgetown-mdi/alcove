@@ -6,12 +6,12 @@
  * and protocol layers bound a partner frame without importing the pipeline.
  */
 
-import { MAX_LINKAGE_ENTRIES } from "./config/linkageTermsBounds.js";
-import type { LinkageKey, LinkageTerms } from "./config/linkageTermsSchema.js";
-import { InternalConsistencyError, UsageError } from "./errors.js";
-import { fuzzyCandidateCeiling } from "./fuzzyComparisons.js";
-import { elementValueWidthBound } from "./keyElementWidth.js";
-import { keyRoundCount } from "./linkageKeyCondition.js";
+import { MAX_LINKAGE_ENTRIES } from "./config/linkageTermsBounds.ts";
+import type { LinkageKey, LinkageTerms } from "./config/linkageTermsSchema.ts";
+import { InternalConsistencyError, UsageError } from "./errors.ts";
+import { fuzzyCandidateCeiling } from "./fuzzyComparisons.ts";
+import { elementValueWidthBound } from "./keyElementWidth.ts";
+import { keyRoundCount } from "./linkageKeyCondition.ts";
 
 /**
  * The standardization functions that expand one value into several match

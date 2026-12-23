@@ -5,7 +5,7 @@ import {
   JsonStructureBoundError,
   MAX_JSON_OBJECT_KEYS,
   MAX_JSON_NESTING_DEPTH,
-} from "../../src/utils/boundedJson";
+} from "../../src/utils/boundedJson.ts";
 
 test("parses a valid object from a string", () => {
   expect(parseBoundedJson('{"a":1,"b":[1,2,3],"c":{"d":true}}')).toEqual({

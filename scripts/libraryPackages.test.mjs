@@ -87,6 +87,7 @@ beforeAll(() => {
     "scripts",
     "eslint.config.mjs",
     "eslint.boundaries.mjs",
+    "eslint.relative-imports.mjs",
     "apps/web/eslint.config.js",
     "apps/web/package.json",
     "apps/web/eslint-rules",

@@ -2,28 +2,28 @@ import { expect } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { linkViaSinglePassPSI } from "../../src/psi/link";
+import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import type { AssociationTable } from "../../src/psi/associationTable";
+} from "../../src/connection/messageConnection.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import {
   candidateSetBounds,
   declaredKeyWidths,
   type Column,
-} from "./candidateSetBounds";
-import { fixedKeyPsiLibrary, psiTestKey } from "./fixedKeyPsiLibrary";
-import { greedySwitch } from "./greedyRoundSweep";
+} from "./candidateSetBounds.ts";
+import { fixedKeyPsiLibrary, psiTestKey } from "./fixedKeyPsiLibrary.ts";
+import { greedySwitch } from "./greedyRoundSweep.ts";
 import {
   firstLargestPairing,
   largestPairingSize,
   type Pair,
-} from "./largestPairingOracle";
-import { readPartFrame } from "./matchedListPartFrames";
-import { RESOLVED_TABLE_LAYOUT } from "../../src/psi/uint32ListParts";
-import { recordingConnection } from "./recordingConnection";
-import { makeParticipant, runCascade, tablesOf } from "./support";
+} from "./largestPairingOracle.ts";
+import { readPartFrame } from "./matchedListPartFrames.ts";
+import { RESOLVED_TABLE_LAYOUT } from "../../src/psi/uint32ListParts.ts";
+import { recordingConnection } from "./recordingConnection.ts";
+import { makeParticipant, runCascade, tablesOf } from "./support.ts";
 
 // The one-to-one resolution against the greedy sweep it replaced, run through
 // the whole protocol over every input up to a stated size. A test file mocks

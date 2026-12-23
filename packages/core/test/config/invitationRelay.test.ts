@@ -5,22 +5,22 @@ import {
   decodeInvitation,
   encodeInvitation,
   relayLocatorFromOwnRelay,
-} from "../../src/config/invitation";
+} from "../../src/config/invitation.ts";
 import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   MAX_RELAY_LOCATOR_URLS,
   safeParseConnectionConfig,
-} from "../../src/config/connection";
-import { endpointFromConnection } from "../../src/config/endpointProducer";
-import { connectionFromLocator } from "../../src/config/exchangeFile";
-import { summarizeInvitation } from "../../src/consent/invitationSummary";
+} from "../../src/config/connection.ts";
+import { endpointFromConnection } from "../../src/config/endpointProducer.ts";
+import { connectionFromLocator } from "../../src/config/exchangeFile.ts";
+import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 
-import type { InvitationToken } from "../../src/config/invitation";
+import type { InvitationToken } from "../../src/config/invitation.ts";
 import type {
   ConnectionConfig,
   WebRTCConnectionConfig,
-} from "../../src/config/connection";
-import { encodeRawInvitation, minimalSsnTerms } from "../utils/support";
+} from "../../src/config/connection.ts";
+import { encodeRawInvitation, minimalSsnTerms } from "../utils/support.ts";
 
 const VALID_SECRET = "A".repeat(43);
 

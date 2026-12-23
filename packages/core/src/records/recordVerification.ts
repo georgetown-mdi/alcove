@@ -1,28 +1,28 @@
-import { computeTermsHash, verifyCommitmentOpening } from "./exchangeRecord.js";
-import { readRowColumn } from "../file.js";
-import { readableFormatVersions } from "../config/formatMigration.js";
+import { computeTermsHash, verifyCommitmentOpening } from "./exchangeRecord.ts";
+import { readRowColumn } from "../file.ts";
+import { readableFormatVersions } from "../config/formatMigration.ts";
 import {
   distinctMatchedRows,
   DistinctValues,
-} from "../utils/distinctValues.js";
+} from "../utils/distinctValues.ts";
 import {
   firstPartyNote,
   sanitizeForDisplay,
-} from "../utils/sanitizeForDisplay.js";
+} from "../utils/sanitizeForDisplay.ts";
 
 import type {
   CommitmentName,
   CommittedPayload,
   ExchangeRecord,
   VerificationKeys,
-} from "./exchangeRecord.js";
-import type { CanonicalValue } from "../utils/canonical.js";
-import type { Displayable } from "../utils/sanitizeForDisplay.js";
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
-import type { CSVRow } from "../file.js";
-import type { FormatMigrations } from "../config/formatMigration.js";
-import type { AssociationTable } from "../psi/associationTable.js";
-import type { AgreedTermsFileDifference } from "./verificationTerms.js";
+} from "./exchangeRecord.ts";
+import type { CanonicalValue } from "../utils/canonical.ts";
+import type { Displayable } from "../utils/sanitizeForDisplay.ts";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { CSVRow } from "../file.ts";
+import type { FormatMigrations } from "../config/formatMigration.ts";
+import type { AssociationTable } from "../psi/associationTable.ts";
+import type { AgreedTermsFileDifference } from "./verificationTerms.ts";
 
 // The verification consumer for the self-attested exchange record: it reads
 // a stored record and its verification keys, re-derives the record's

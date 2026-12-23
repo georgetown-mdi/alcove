@@ -17,22 +17,22 @@ import { performance } from "node:perf_hooks";
 import {
   buildExchangeRecord,
   verifyRecordCommitments,
-} from "../../src/records/exchangeRecord";
-import { buildReceiptContent } from "../../src/records/signedReceipt";
-import { canonicalBytes, canonicalString } from "../../src/utils/canonical";
+} from "../../src/records/exchangeRecord.ts";
+import { buildReceiptContent } from "../../src/records/signedReceipt.ts";
+import { canonicalBytes, canonicalString } from "../../src/utils/canonical.ts";
 import {
   fromBase64Url,
   hkdfDerive,
   hmacSha256,
   randomBytes,
   toBase64Url,
-} from "../../src/utils/crypto";
+} from "../../src/utils/crypto.ts";
 
 import type {
   CommittedPayload,
   ExchangeRecordInputs,
-} from "../../src/records/exchangeRecord";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+} from "../../src/records/exchangeRecord.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 export type ProbeMode = "under" | "past";
 

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { exceedsJsonStructureBound } from "../../src/utils/jsonStructureBound";
+import { exceedsJsonStructureBound } from "../../src/utils/jsonStructureBound.ts";
 
 // Each test isolates one bound by overriding it and leaving the others
 // generous. The scan is bound-agnostic, so small values (4) generalize to

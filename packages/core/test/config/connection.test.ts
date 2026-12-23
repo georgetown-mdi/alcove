@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { expect, test } from "vitest";
 
-import { MAX_TIMER_MS } from "../../src/utils/promise";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto";
+import { MAX_TIMER_MS } from "../../src/utils/promise.ts";
+import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
 
 import {
   MAX_PEER_ID_BYTES,
@@ -21,19 +21,19 @@ import {
   statesServerHost,
   turnServerEntries,
   withRetainModeImplications,
-} from "../../src/config/connection";
+} from "../../src/config/connection.ts";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "../../src/config/invitation";
+} from "../../src/config/invitation.ts";
 
 import type {
   ConnectionConfig,
   FileSyncOptions,
-} from "../../src/config/connection";
-import { provisionModeOf } from "../../src/config/serverProvision";
-import { peerIdLengthRefusal } from "../../src/connection/fileSyncRendezvous";
-import { encodeRawInvitation } from "../utils/support";
+} from "../../src/config/connection.ts";
+import { provisionModeOf } from "../../src/config/serverProvision.ts";
+import { peerIdLengthRefusal } from "../../src/connection/fileSyncRendezvous.ts";
+import { encodeRawInvitation } from "../utils/support.ts";
 
 // The safe parse's config, or its error thrown.
 function parsedConnectionConfig(raw: unknown): ConnectionConfig {

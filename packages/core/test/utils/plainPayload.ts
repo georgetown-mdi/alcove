@@ -1,6 +1,6 @@
-import { payloadRow, payloadRowCount } from "../../src/payloadExchange";
+import { payloadRow, payloadRowCount } from "../../src/payloadExchange.ts";
 
-import type { PartnerPayload } from "../../src/payloadExchange";
+import type { PartnerPayload } from "../../src/payloadExchange.ts";
 
 /**
  * `payload` with its row indices and rows as plain arrays, so a test compares

@@ -6,11 +6,11 @@ import {
   NestingDepthExceededError,
   NodeCountExceededError,
   type WidthBounds,
-} from "../utils/camelizeKeys.js";
+} from "../utils/camelizeKeys.ts";
 import {
   keyFoldCollisionIssue,
   unrecognizedKeysAsWritten,
-} from "./unreadKeys.js";
+} from "./unreadKeys.ts";
 
 /**
  * Shared camelize-then-`safeParse` behind every `safeParseX` config helper.

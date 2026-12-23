@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import * as core from "../../src/main";
+import * as core from "../../src/main.ts";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   DEFAULT_PRECISION_FLOOR_SELECTION,
@@ -10,12 +10,12 @@ import {
   linkageTermsFromRuleSet,
   precisionFloorLabel,
   precisionFloorSelectionStatement,
-} from "../../src/defaults/builtInLinkageTerms";
-import { inferMetadata } from "../../src/config/metadata";
-import { linkageKeyIsLessCertain } from "../../src/consent/lessCertainKey";
+} from "../../src/defaults/builtInLinkageTerms.ts";
+import { inferMetadata } from "../../src/config/metadata.ts";
+import { linkageKeyIsLessCertain } from "../../src/consent/lessCertainKey.ts";
 
-import type { LinkageKey } from "../../src/config/linkageTermsSchema";
-import type { LinkageRuleBand } from "../../src/defaults/builtInLinkageTerms";
+import type { LinkageKey } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageRuleBand } from "../../src/defaults/builtInLinkageTerms.ts";
 
 const catalog = DEFAULT_LINKAGE_RULE_SET;
 const bands: ReadonlyArray<LinkageRuleBand> = catalog.ruleBands ?? [];

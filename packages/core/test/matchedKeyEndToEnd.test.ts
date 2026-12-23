@@ -5,9 +5,9 @@ import {
   prepareForExchange,
   runExchange,
   type ExchangeResult,
-} from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
+} from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 
 const psiLibrary = await PSI();
 

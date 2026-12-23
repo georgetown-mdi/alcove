@@ -5,44 +5,44 @@ import { expect, test, describe } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { exchangeTerms, resolveRole } from "../../src/protocolSetup";
-import { PROTOCOL_VERSION } from "../../src/versionHello";
+import { exchangeTerms, resolveRole } from "../../src/protocolSetup.ts";
+import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
 import {
   declaredEffectiveKeyCount,
   declaredKeyWidth,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
   keyDeclaresCandidateSet,
   MAX_KEY_CANDIDATE_WIDTH,
-} from "../../src/fanOutFunctions";
+} from "../../src/fanOutFunctions.ts";
 import {
   expandFuzzyComparisons,
   fuzzyCandidateCeiling,
   MAX_FUZZY_EXPANSION_INPUT_LENGTH,
-} from "../../src/fuzzyComparisons";
-import { elementValueWidthBound } from "../../src/keyElementWidth";
+} from "../../src/fuzzyComparisons.ts";
+import { elementValueWidthBound } from "../../src/keyElementWidth.ts";
 import {
   buildKeyStrings,
   STANDARDIZATION_FUNCTION_NAMES,
   StandardizedDataset,
   StandardizedField,
-} from "../../src/standardization";
-import { prepareForExchange, runExchange } from "../../src/exchange";
-import type { ResolvedRunShape } from "../../src/pairTableProjection";
-import { UsageError } from "../../src/errors";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize";
-import { recordingConnection } from "../utils/recordingConnection";
+} from "../../src/standardization.ts";
+import { prepareForExchange, runExchange } from "../../src/exchange.ts";
+import type { ResolvedRunShape } from "../../src/pairTableProjection.ts";
+import { UsageError } from "../../src/errors.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { recordingConnection } from "../utils/recordingConnection.ts";
 import type {
   GenerateFuzzyComparisons,
   LinkageKey,
   LinkageTerms,
   Output,
   TransformStep,
-} from "../../src/config/linkageTermsSchema";
-import type { Metadata } from "../../src/config/metadata";
-import type { Standardization } from "../../src/config/standardizationSchema";
-import type { CSVRow } from "../../src/file";
-import type { PsiRole } from "../../src/exchange/psiRole";
+} from "../../src/config/linkageTermsSchema.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
+import type { Standardization } from "../../src/config/standardizationSchema.ts";
+import type { CSVRow } from "../../src/file.ts";
+import type { PsiRole } from "../../src/exchange/psiRole.ts";
 
 const psiLibrary = await PSI();
 

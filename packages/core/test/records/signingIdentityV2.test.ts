@@ -18,18 +18,18 @@ import {
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyCertificateSelfSignature,
-} from "../../src/records/signingIdentity";
-import { FormatMigrationError } from "../../src/config/formatMigration";
-import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema";
-import { UsageError } from "../../src/errors";
-import { canonicalBytes } from "../../src/utils/canonical";
-import { fromBase64Url, sha256, toBase64Url } from "../../src/utils/crypto";
+} from "../../src/records/signingIdentity.ts";
+import { FormatMigrationError } from "../../src/config/formatMigration.ts";
+import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema.ts";
+import { UsageError } from "../../src/errors.ts";
+import { canonicalBytes } from "../../src/utils/canonical.ts";
+import { fromBase64Url, sha256, toBase64Url } from "../../src/utils/crypto.ts";
 
-import type { MlDsa87Support } from "../../src/records/mlDsa87";
+import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";
 import type {
   DualSigningCertificate,
   SigningIdentityV2,
-} from "../../src/records/signingIdentity";
+} from "../../src/records/signingIdentity.ts";
 
 const IDENTITY = "Agency A, County Registrar";
 

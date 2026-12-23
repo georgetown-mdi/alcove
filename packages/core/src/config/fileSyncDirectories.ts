@@ -7,7 +7,7 @@
  * states its own refusal message and issue order.
  */
 
-import { pathsResolveToSameDir } from "../utils/pathCompare.js";
+import { pathsResolveToSameDir } from "../utils/pathCompare.ts";
 
 /** The directory fields of a file-sync connection or endpoint. */
 export interface FileSyncDirectories {

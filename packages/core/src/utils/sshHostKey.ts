@@ -1,4 +1,4 @@
-import { sha256, bytesEqual } from "./crypto.js";
+import { sha256, bytesEqual } from "./crypto.ts";
 
 /**
  * The longest host-key type returned verbatim, in bytes; the same bound the

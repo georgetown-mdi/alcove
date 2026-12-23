@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { safeParseKeyStoreConfig } from "../../src/config/keyStore";
+import { safeParseKeyStoreConfig } from "../../src/config/keyStore.ts";
 
 const VALID = {
   backend: "vault",

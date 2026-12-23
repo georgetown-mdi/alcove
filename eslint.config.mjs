@@ -6,7 +6,11 @@ import {
   noBareStringLengthBound,
   noRegexInToMatchObject,
 } from "./eslint.boundaries.mjs";
-import { librarySourceDirs } from "./scripts/lib/libraryPackages.mjs";
+import relativeImport from "./eslint.relative-imports.mjs";
+import {
+  libraryPackageDirs,
+  librarySourceDirs,
+} from "./scripts/lib/libraryPackages.mjs";
 
 const LIBRARY_SOURCES = librarySourceDirs().map((dir) => `${dir}/**/*.ts`);
 
@@ -386,6 +390,14 @@ export default tseslint.config(
         noRegexInToMatchObject,
       ],
     },
+  },
+  {
+    // Coverage: scripts/eslint-relative-import-extension.test.mjs.
+    files: [...libraryPackageDirs(), "packages/cli-contract"].map(
+      (dir) => `${dir}/**/*.{ts,tsx}`,
+    ),
+    plugins: { "relative-import": relativeImport },
+    rules: { "relative-import/file-extension": "error" },
   },
   {
     // Force all parsing of operator config and credential files (alcove.yaml,

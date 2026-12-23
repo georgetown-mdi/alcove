@@ -5,40 +5,46 @@
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import type { PsiElementBounds } from "../../src/psi/singlePassSizing";
-import { FrameSizeExceededError } from "../../src/errors";
+import type { PsiElementBounds } from "../../src/psi/singlePassSizing.ts";
+import { FrameSizeExceededError } from "../../src/errors.ts";
 import type {
   FileInfo,
   FileTransportClient,
-} from "../../src/connection/fileSyncConnection";
+} from "../../src/connection/fileSyncConnection.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
+} from "../../src/connection/messageConnection.ts";
 import type {
   Output,
   LinkageStrategy,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema";
-import type { Metadata } from "../../src/config/metadata";
-import { prepareForExchange, type PreparedExchange } from "../../src/exchange";
-import type { CSVRow } from "../../src/file";
-import { PSIParticipant } from "../../src/psi/participant";
-import type { EntityClusterSummary } from "../../src/psi/entityClosure";
-import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link";
+} from "../../src/config/linkageTermsSchema.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
+import {
+  prepareForExchange,
+  type PreparedExchange,
+} from "../../src/exchange.ts";
+import type { CSVRow } from "../../src/file.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import type { EntityClusterSummary } from "../../src/psi/entityClosure.ts";
+import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
 import {
   type LinkageCardinality,
   candidateSetIsImplementedForStrategy,
-} from "../../src/linkageTermsPolicy";
-import type { AssociationTable } from "../../src/psi/associationTable";
+} from "../../src/linkageTermsPolicy.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import {
   candidateSetBounds,
   declaredKeyWidths,
   mirrorCardinality,
   type Column,
-} from "./candidateSetBounds";
-import { deviateListBody, roundFramesInbound } from "./matchedListPartFrames";
-import { UNBOUNDED_PSI_ELEMENTS } from "./psiElementBounds";
+} from "./candidateSetBounds.ts";
+import {
+  deviateListBody,
+  roundFramesInbound,
+} from "./matchedListPartFrames.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "./psiElementBounds.ts";
 
 // --- PSI participants and the cascade ----------------------------------------
 

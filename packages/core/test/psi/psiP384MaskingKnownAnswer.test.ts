@@ -6,9 +6,9 @@ import { beforeAll, describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine, PackedKey } from "@openmined/psi.js/packed";
 
-import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { maskedSet, reMaskedSet } from "../utils/packedPsiReference";
+import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { maskedSet, reMaskedSet } from "../utils/packedPsiReference.ts";
 import {
   ALCOVE_DST,
   type AffinePoint,
@@ -33,7 +33,7 @@ import {
   toBigInt,
   toFixedBytes,
   uncompressed,
-} from "./p384MaskingReference";
+} from "./p384MaskingReference.ts";
 
 // Independent known answer for the P-384 masking: the reference in
 // p384MaskingReference.ts is first held to RFC 9380's own vectors, then to the

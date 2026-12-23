@@ -8,32 +8,38 @@ import {
   buildExchangeRecord,
   parseExchangeRecord,
   serializeExchangeRecord,
-} from "../../src/records/exchangeRecord";
+} from "../../src/records/exchangeRecord.ts";
 import {
   matchedPairCount,
   prepareForExchange,
   runExchange,
-} from "../../src/exchange";
-import { loadCSVFile } from "../../src/file";
+} from "../../src/exchange.ts";
+import { loadCSVFile } from "../../src/file.ts";
 import {
   buildOutputTable,
   preparePayload,
   toCommittedPayload,
-} from "../../src/payloadExchange";
+} from "../../src/payloadExchange.ts";
 import {
   deriveOurIdColumn,
   reconstructCommittedData,
   toRetainedResult,
   verifyExchangeRecord,
-} from "../../src/records/recordVerification";
-import { createMessagePipe } from "../../src/connection/messageConnection";
+} from "../../src/records/recordVerification.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
-import type { LinkageTerms, Output } from "../../src/config/linkageTermsSchema";
-import type { Metadata, OwnColumnSelection } from "../../src/config/metadata";
-import type { PartnerPayload } from "../../src/payloadExchange";
-import type { RetainedResult } from "../../src/records/recordVerification";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import type { CSVRow } from "../../src/file";
+import type {
+  LinkageTerms,
+  Output,
+} from "../../src/config/linkageTermsSchema.ts";
+import type {
+  Metadata,
+  OwnColumnSelection,
+} from "../../src/config/metadata.ts";
+import type { PartnerPayload } from "../../src/payloadExchange.ts";
+import type { RetainedResult } from "../../src/records/recordVerification.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import type { CSVRow } from "../../src/file.ts";
 
 const psiLibrary = await PSI();
 

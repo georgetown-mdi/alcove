@@ -4,8 +4,8 @@ import { expect } from "vitest";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
-import { replaceLoneSurrogates } from "../../src/utils/wellFormedString";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { replaceLoneSurrogates } from "../../src/utils/wellFormedString.ts";
 
 /** One set of psi-engine-wire-vectors.json: inputs and the bytes they make. */
 export interface WireVectorSet {

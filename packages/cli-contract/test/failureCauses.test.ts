@@ -15,7 +15,7 @@ import {
   FAILURE_CAUSE_STREAM_KINDS,
   failureCauseStreamField,
   isFailureCauseStreamKind,
-} from "../src/failureCauses.js";
+} from "../src/failureCauses.ts";
 
 describe("the kind list", () => {
   it("is the record's keys", () => {

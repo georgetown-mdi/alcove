@@ -10,22 +10,22 @@ import PSI from "@openmined/psi.js";
 import logLibrary from "loglevel";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { prepareForExchange, runExchange } from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import { payloadRow, payloadRowCount } from "../src/payloadExchange";
+import { prepareForExchange, runExchange } from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { payloadRow, payloadRowCount } from "../src/payloadExchange.ts";
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "../src/records/signingIdentity";
+} from "../src/records/signingIdentity.ts";
 import {
   getDiagnosticSink,
   getLogger,
   setDiagnosticSink,
   setLogLevel,
-} from "../src/utils/logger";
+} from "../src/utils/logger.ts";
 
-import type { Metadata } from "../src/config/metadata";
-import type { ExchangeResult, RunExchangeOptions } from "../src/exchange";
+import type { Metadata } from "../src/config/metadata.ts";
+import type { ExchangeResult, RunExchangeOptions } from "../src/exchange.ts";
 
 const psiLibrary = await PSI();
 

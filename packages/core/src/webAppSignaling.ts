@@ -1,10 +1,10 @@
-import { ConnectionError, UsageError } from "./errors.js";
+import { ConnectionError, UsageError } from "./errors.ts";
 import {
   MAX_SIGNALING_DISCOVERY_BYTES,
   SIGNALING_DISCOVERY_PATH,
   signalingServerFromDiscoveryDocument,
-} from "./signalingDiscovery.js";
-import { readBoundedJsonBody } from "./utils/boundedJsonBody.js";
+} from "./signalingDiscovery.ts";
+import { readBoundedJsonBody } from "./utils/boundedJsonBody.ts";
 
 /** How long the read of a web app's published coordination server may take. */
 export const SIGNALING_DISCOVERY_TIMEOUT_MS = 15_000;

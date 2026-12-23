@@ -1,12 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { AuthenticationSchema } from "../src/config/connection";
-import { decodeInvitation } from "../src/config/invitation";
-import { KeyFileSchema, rotatedKeyExpires } from "../src/config/keyFile";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
-import { pruneRotationHistory } from "../src/rotationHistory";
-import { rotationHistoryPruneFixtures } from "../src/rotationHistoryPruneFixtures";
-import { encodeRawInvitation } from "./utils/support";
+import { AuthenticationSchema } from "../src/config/connection.ts";
+import { decodeInvitation } from "../src/config/invitation.ts";
+import { KeyFileSchema, rotatedKeyExpires } from "../src/config/keyFile.ts";
+import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { pruneRotationHistory } from "../src/rotationHistory.ts";
+import { rotationHistoryPruneFixtures } from "../src/rotationHistoryPruneFixtures.ts";
+import { encodeRawInvitation } from "./utils/support.ts";
 
 const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const VERIFIER = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM";

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { resolveRole } from "../../src/protocolSetup.js";
+import { resolveRole } from "../../src/protocolSetup.ts";
 
-import type { Output } from "../../src/config/linkageTermsSchema.js";
-import type { PsiRole } from "../../src/exchange/psiRole.js";
+import type { Output } from "../../src/config/linkageTermsSchema.ts";
+import type { PsiRole } from "../../src/exchange/psiRole.ts";
 
 // Both acceptance surfaces withhold `partnerLearnsOwnMembership` from a
 // psi-c invitation based on role resolution: on a one-sided exchange the

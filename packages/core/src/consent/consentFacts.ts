@@ -6,10 +6,10 @@
 // text, so a surface may render it verbatim. Rationale:
 // docs/notes/shared-consent-summary.md.
 
-import { precisionFloorSelectionStatement } from "../defaults/builtInLinkageTerms.js";
-import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.js";
-import type { OneFieldKeyMark } from "./oneFieldKey.js";
-import type { Algorithm } from "../config/algorithm.js";
+import { precisionFloorSelectionStatement } from "../defaults/builtInLinkageTerms.ts";
+import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.ts";
+import type { OneFieldKeyMark } from "./oneFieldKey.ts";
+import type { Algorithm } from "../config/algorithm.ts";
 
 /**
  * Whether the exchange holds a consent fact itself, or the fact is the inviting

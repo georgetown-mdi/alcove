@@ -1,15 +1,15 @@
-import { errorMessage } from "../errors";
-import { MAX_ERROR_CAUSE_DEPTH } from "../failureAnnotation";
+import { errorMessage } from "../errors.ts";
+import { MAX_ERROR_CAUSE_DEPTH } from "../failureAnnotation.ts";
 import {
   operatorSuppliedSpans,
   operatorSuppliedValue,
   spansOfMessage,
-} from "./operatorSuppliedText";
+} from "./operatorSuppliedText.ts";
 import type {
   DisplaySpan,
   MessageWithOperatorText,
   OperatorSuppliedText,
-} from "./operatorSuppliedText";
+} from "./operatorSuppliedText.ts";
 import {
   boundRawFragmentForFit,
   clipToRenderedCost,
@@ -19,11 +19,11 @@ import {
   renderOperatorSuppliedSpanText,
   replaceControlCharactersForDisplay,
   sanitizeForDisplay,
-} from "./sanitizeForDisplay";
+} from "./sanitizeForDisplay.ts";
 import type {
   Displayable,
   SanitizeForDisplayOptions,
-} from "./sanitizeForDisplay";
+} from "./sanitizeForDisplay.ts";
 
 export { MAX_ERROR_CAUSE_DEPTH };
 

@@ -3,11 +3,11 @@ import { describe, expect, test } from "vitest";
 import {
   buildStandardizedDataset,
   StandardizedKeyIterable,
-} from "../../src/standardization";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { ColumnMetadata } from "../../src/config/metadata";
-import type { Standardization } from "../../src/config/standardizationSchema";
-import { getDefaultStandardization } from "../../src/defaults/builtInStandardization";
+} from "../../src/standardization.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { ColumnMetadata } from "../../src/config/metadata.ts";
+import type { Standardization } from "../../src/config/standardizationSchema.ts";
+import { getDefaultStandardization } from "../../src/defaults/builtInStandardization.ts";
 
 // --- Shared fixtures ---------------------------------------------------------
 

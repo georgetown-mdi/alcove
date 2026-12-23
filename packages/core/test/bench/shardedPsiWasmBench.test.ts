@@ -9,16 +9,16 @@ import {
   joinedParts,
   mergeAssociationChunks,
   sortedSetup,
-} from "./shardedPsiWasmBench";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { chunkRanges } from "../../src/psi/psiChunks";
-import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
+} from "./shardedPsiWasmBench.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { chunkRanges } from "../../src/psi/psiChunks.ts";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import {
   maskedSet,
   reMaskedSet,
   referenceAssociationTable,
   referenceSetup,
-} from "../utils/packedPsiReference";
+} from "../utils/packedPsiReference.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 

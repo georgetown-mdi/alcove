@@ -6,36 +6,36 @@ import {
   resolveBothDirectionsDisclosePayload,
   resolveDirectionDisclosesPayload,
   runExchange,
-} from "../src/exchange";
+} from "../src/exchange.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../src/connection/messageConnection";
+} from "../src/connection/messageConnection.ts";
 import {
   PeerAbortError,
   PayloadDisclosureDivergenceError,
-} from "../src/errors";
+} from "../src/errors.ts";
 
-import type { BuiltExchangeRecord } from "../src/records/exchangeRecord";
+import type { BuiltExchangeRecord } from "../src/records/exchangeRecord.ts";
 import type {
   LinkageStrategy,
   LinkageTerms,
   Output,
   Payload,
-} from "../src/config/linkageTermsSchema";
+} from "../src/config/linkageTermsSchema.ts";
 import type {
   ExchangeResult,
   PayloadDisclosureDirections,
-} from "../src/exchange";
+} from "../src/exchange.ts";
 import {
   firstNameAndSentNote,
   firstNameTerms,
   prepared,
   withSentNote,
-} from "./utils/support";
-import { readPartFrame } from "./utils/matchedListPartFrames";
-import { plainPayload } from "./utils/plainPayload";
-import { RESOLVED_TABLE_LAYOUT } from "../src/psi/uint32ListParts";
+} from "./utils/support.ts";
+import { readPartFrame } from "./utils/matchedListPartFrames.ts";
+import { plainPayload } from "./utils/plainPayload.ts";
+import { RESOLVED_TABLE_LAYOUT } from "../src/psi/uint32ListParts.ts";
 
 // Single-pass message 3, the resolved table a helper is or is not sent.
 const isResolvedTable = (frame: unknown): boolean =>

@@ -8,24 +8,27 @@ import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { exchangeRecordFromFailure } from "../../src/exchange/failureRecords";
-import { resolveCountOnlyRun, runExchange } from "../../src/exchange";
-import { assertKeyConditionsAdmitted } from "../../src/linkageKeyCondition";
-import { receiveCountReport } from "../../src/psi/countReport";
-import { verifyCommitmentOpening } from "../../src/records/exchangeRecord";
+import { exchangeRecordFromFailure } from "../../src/exchange/failureRecords.ts";
+import { resolveCountOnlyRun, runExchange } from "../../src/exchange.ts";
+import { assertKeyConditionsAdmitted } from "../../src/linkageKeyCondition.ts";
+import { receiveCountReport } from "../../src/psi/countReport.ts";
+import { verifyCommitmentOpening } from "../../src/records/exchangeRecord.ts";
 import {
   UsageError,
   AlgorithmDivergenceError,
   ConnectionError,
-} from "../../src/errors";
-import { withHostilePayload } from "../utils/hostilePayload";
-import { createMessagePipe } from "../../src/connection/messageConnection";
+} from "../../src/errors.ts";
+import { withHostilePayload } from "../utils/hostilePayload.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { ExchangeResult, PreparedExchange } from "../../src/exchange";
-import type { Algorithm } from "../../src/config/algorithm";
-import type { LinkageTerms, Output } from "../../src/config/linkageTermsSchema";
-import { prepared, withSentNote } from "../utils/support";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
+import type { ExchangeResult, PreparedExchange } from "../../src/exchange.ts";
+import type { Algorithm } from "../../src/config/algorithm.ts";
+import type {
+  LinkageTerms,
+  Output,
+} from "../../src/config/linkageTermsSchema.ts";
+import { prepared, withSentNote } from "../utils/support.ts";
 
 const psiLibrary = await PSI();
 

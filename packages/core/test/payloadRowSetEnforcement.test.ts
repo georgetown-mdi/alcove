@@ -2,16 +2,16 @@ import { describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import type { AssociationTable } from "../src/psi/associationTable";
+import type { AssociationTable } from "../src/psi/associationTable.ts";
 
 // Each party's association table is fixed per identity, so a test states the
 // pairs each side holds and the rows the sender's payload names follow from
 // its own table, as a conforming sender's do.
 const tables = vi.hoisted(() => new Map<string, AssociationTable>());
 
-vi.mock("../src/exchange/psiPhase", async (importOriginal) => {
+vi.mock("../src/exchange/psiPhase.ts", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../src/exchange/psiPhase")>();
+    await importOriginal<typeof import("../src/exchange/psiPhase.ts")>();
   return {
     ...original,
     runPsiPhase: (
@@ -30,23 +30,23 @@ vi.mock("../src/exchange/psiPhase", async (importOriginal) => {
   };
 });
 
-import { runExchange } from "../src/exchange";
-import { ConnectionError } from "../src/errors";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import { exchangeRecordFromFailure } from "../src/exchange/failureRecords";
+import { runExchange } from "../src/exchange.ts";
+import { ConnectionError } from "../src/errors.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { exchangeRecordFromFailure } from "../src/exchange/failureRecords.ts";
 import {
   assertPayloadRowsMatchPairedRows,
   buildOutputTable,
-} from "../src/payloadExchange";
+} from "../src/payloadExchange.ts";
 import {
   reconstructCommittedData,
   verifyExchangeRecord,
-} from "../src/records/recordVerification";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay";
-import { firstNameAndSentNote, prepared } from "./utils/support";
+} from "../src/records/recordVerification.ts";
+import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+import { firstNameAndSentNote, prepared } from "./utils/support.ts";
 
-import type { CSVRow } from "../src/file";
-import type { PartnerPayload } from "../src/payloadExchange";
+import type { CSVRow } from "../src/file.ts";
+import type { PartnerPayload } from "../src/payloadExchange.ts";
 
 const psiLibrary = await PSI();
 

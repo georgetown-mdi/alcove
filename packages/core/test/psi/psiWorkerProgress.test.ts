@@ -7,7 +7,7 @@ import {
   servePsiWorker,
   type PsiWorkerHandle,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine";
+} from "../../src/psi/psiWorkerEngine.ts";
 
 // What a mid-operation tick may carry across the worker boundary, and what
 // reaches the host. The ticks ride the same channel as the crypto results, so

@@ -1,14 +1,14 @@
 import * as z from "zod";
-import { maxCodeUnits } from "./utils/maxCodeUnits";
+import { maxCodeUnits } from "./utils/maxCodeUnits.ts";
 
-import type { HandshakeRole } from "./connection/handshakeRole";
-import type { PsiRole } from "./exchange/psiRole";
-import type { LinkageTerms, Output } from "./config/linkageTermsSchema";
-import type { PresentedHostKey } from "./utils/sshHostKey";
+import type { HandshakeRole } from "./connection/handshakeRole.ts";
+import type { PsiRole } from "./exchange/psiRole.ts";
+import type { LinkageTerms, Output } from "./config/linkageTermsSchema.ts";
+import type { PresentedHostKey } from "./utils/sshHostKey.ts";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
-} from "./config/linkageTermsSchema";
+} from "./config/linkageTermsSchema.ts";
 import {
   adoptableWithoutPreparing,
   compareTerms,
@@ -19,21 +19,21 @@ import {
   termsAdoptingPartnerTerms,
   termsDifferenceReason,
   termsReceivingPartnerSend,
-} from "./linkageTermsNegotiation";
+} from "./linkageTermsNegotiation.ts";
 import type {
   TermsBaselines,
   TermsComparison,
   TermsDelta,
   TermsDifferenceKind,
-} from "./linkageTermsNegotiation";
-import { SHARED_SECRET_REGEX } from "./config/connection";
-import type { ConnectionConfig } from "./config/connection";
+} from "./linkageTermsNegotiation.ts";
+import { SHARED_SECRET_REGEX } from "./config/connection.ts";
+import type { ConnectionConfig } from "./config/connection.ts";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   recordCountField,
-} from "./connection/frameSize";
-import { fromBase64Url, randomBytes, toBase64Url } from "./utils/crypto";
-import { isExpired, sharedSecretUnusableError } from "./auth";
+} from "./connection/frameSize.ts";
+import { fromBase64Url, randomBytes, toBase64Url } from "./utils/crypto.ts";
+import { isExpired, sharedSecretUnusableError } from "./auth.ts";
 import {
   WRAPPED_ROTATION_VALUE_BYTES,
   deriveNextSecret,
@@ -41,46 +41,46 @@ import {
   importRotationValue,
   unwrapRotationValue,
   wrapRotationValue,
-} from "./nextSecret";
-import type { NextSecretInputs } from "./nextSecret";
-import { rawDecodeErrorDescription } from "./utils/describeDecodeError";
-import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay";
+} from "./nextSecret.ts";
+import type { NextSecretInputs } from "./nextSecret.ts";
+import { rawDecodeErrorDescription } from "./utils/describeDecodeError.ts";
+import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.ts";
 import {
   errorWithPartnerCauseLinks,
   partnerOriginTextList,
-} from "./utils/partnerOriginText";
-import type { PartnerOriginTextList } from "./utils/partnerOriginText";
-import { boundedArray } from "./utils/boundedArray";
-import { PROTOCOL_VERSION } from "./versionHello";
+} from "./utils/partnerOriginText.ts";
+import type { PartnerOriginTextList } from "./utils/partnerOriginText.ts";
+import { boundedArray } from "./utils/boundedArray.ts";
+import { PROTOCOL_VERSION } from "./versionHello.ts";
 import {
   ConnectionError,
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
-} from "./errors";
-import type { OlderVersionSide } from "./errors";
-import { annotate, annotationKey, annotationOf } from "./failureAnnotation";
+} from "./errors.ts";
+import type { OlderVersionSide } from "./errors.ts";
+import { annotate, annotationKey, annotationOf } from "./failureAnnotation.ts";
 import {
   receiveParsed,
   parseOrProtocolError,
   type MessageConnection,
-} from "./connection/messageConnection";
+} from "./connection/messageConnection.ts";
 import {
   boundedWireCertificateSchema,
   boundedWireSuccessionSchema,
-} from "./records/signingIdentity";
+} from "./records/signingIdentity.ts";
 import {
   decisionOnlyAbortFrame,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   receiveAfterTerms,
   sendAbort,
   sendAbortFrame,
-} from "./partnerAbortFrame";
+} from "./partnerAbortFrame.ts";
 
 import type {
   SigningCertificate,
   SuccessionStatement,
-} from "./records/signingIdentity";
+} from "./records/signingIdentity.ts";
 
 // --- Message schemas ---------------------------------------------------------
 

@@ -13,7 +13,7 @@ import {
   generateSigningIdentity,
   isDualCertificate,
   serializeSigningIdentity,
-} from "./signingIdentity.js";
+} from "./signingIdentity.ts";
 
 /**
  * @internal

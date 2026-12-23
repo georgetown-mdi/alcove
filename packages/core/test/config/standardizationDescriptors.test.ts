@@ -5,14 +5,14 @@ import {
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
   STANDARDIZATION_FUNCTION_NAMES,
   runPipeline,
-} from "../../src/standardization";
+} from "../../src/standardization.ts";
 
 import {
   MAX_DATE_FORMAT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "../../src/config/linkageTermsSchema";
-import { EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE } from "../../src/config/transformRegexDialect";
-import { oversizedTransformPattern } from "../utils/oversizedPatterns";
+} from "../../src/config/linkageTermsSchema.ts";
+import { EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE } from "../../src/config/transformRegexDialect.ts";
+import { oversizedTransformPattern } from "../utils/oversizedPatterns.ts";
 
 // --- Descriptor / registry parity --------------------------------------------
 

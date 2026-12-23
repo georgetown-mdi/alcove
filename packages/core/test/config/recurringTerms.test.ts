@@ -5,12 +5,12 @@ import {
   payloadReceiveFilledNotice,
   payloadReceiveFillsOnFirstRun,
   termsResolvingPayloadReceive,
-} from "../../src/config/recurringTerms";
+} from "../../src/config/recurringTerms.ts";
 import {
   annotateUnsetPayloadReceive,
   removeUnsetPayloadReceiveNote,
-} from "../../src/config/exchangeDocument";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+} from "../../src/config/exchangeDocument.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 const terms: LinkageTerms = {
   version: "1.0.0",

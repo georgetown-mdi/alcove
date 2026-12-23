@@ -3,12 +3,12 @@ import { describe, expect, test } from "vitest";
 import {
   authoredLinkageFields,
   getDefaultLinkageTerms,
-} from "../../src/defaults/builtInLinkageTerms";
-import { getDefaultStandardization } from "../../src/defaults/builtInStandardization";
+} from "../../src/defaults/builtInLinkageTerms.ts";
+import { getDefaultStandardization } from "../../src/defaults/builtInStandardization.ts";
 
-import type { ColumnMetadata, Metadata } from "../../src/config/metadata";
-import type { Standardization } from "../../src/config/standardizationSchema";
-import type { SemanticType } from "../../src/config/semanticType";
+import type { ColumnMetadata, Metadata } from "../../src/config/metadata.ts";
+import type { Standardization } from "../../src/config/standardizationSchema.ts";
+import type { SemanticType } from "../../src/config/semanticType.ts";
 
 const col = (
   name: string,

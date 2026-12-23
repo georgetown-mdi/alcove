@@ -15,10 +15,13 @@ import {
   registerRelayKey,
   relayRegistrationOutcomeDetail,
   sendRelayRegistration,
-} from "../src/relayRegistrarClient";
-import { deriveRelayExchangeId, deriveRelayKey } from "../src/relayCredential";
-import { generateSharedSecret } from "../src/config/connection";
-import type { RelayRegistrar } from "../src/config/connection";
+} from "../src/relayRegistrarClient.ts";
+import {
+  deriveRelayExchangeId,
+  deriveRelayKey,
+} from "../src/relayCredential.ts";
+import { generateSharedSecret } from "../src/config/connection.ts";
+import type { RelayRegistrar } from "../src/config/connection.ts";
 
 // The transport-neutral registrar client both apps share: the request, its
 // answer classification, the retries and signals of a registration, and the

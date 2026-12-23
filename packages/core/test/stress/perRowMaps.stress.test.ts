@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import type { ProbeCase, ProbeResult } from "./perRowMaps.probe";
-import { stressMemory } from "./stressMemory";
+import type { ProbeCase, ProbeResult } from "./perRowMaps.probe.ts";
+import { stressMemory } from "./stressMemory.ts";
 
 // The per-row structures of a linkage round and of the entity closure, driven
 // past the 2^24 entries a V8 Map or Set holds and at a 50-million-record input

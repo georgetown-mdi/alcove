@@ -12,9 +12,9 @@ const closureCheck = vi.hoisted(() => ({
   returned: undefined as unknown,
 }));
 
-vi.mock("../../src/psi/entityClosure", async (importOriginal) => {
+vi.mock("../../src/psi/entityClosure.ts", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../../src/psi/entityClosure")>();
+    await importOriginal<typeof import("../../src/psi/entityClosure.ts")>();
   const counted: typeof original.assertRoundDiagonalClosure = (
     id,
     table,
@@ -44,33 +44,33 @@ async function withRelabeledRounds<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link";
-import { fanOutFreeBounds } from "../utils/singlePassBounds";
+import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { entityClusters } from "../../src/psi/entityClosure";
-import type { EntityClusterSummary } from "../../src/psi/entityClosure";
-import { InternalConsistencyError, ConnectionError } from "../../src/errors";
-import { matchedPairCount } from "../../src/exchange";
-import { buildOutputTable, preparePayload } from "../../src/payloadExchange";
-import type { Metadata } from "../../src/config/metadata";
-import type { CSVRow } from "../../src/file";
-import type { AssociationTable } from "../../src/psi/associationTable";
-import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts";
-import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner";
+} from "../../src/connection/messageConnection.ts";
+import { entityClusters } from "../../src/psi/entityClosure.ts";
+import type { EntityClusterSummary } from "../../src/psi/entityClosure.ts";
+import { InternalConsistencyError, ConnectionError } from "../../src/errors.ts";
+import { matchedPairCount } from "../../src/exchange.ts";
+import { buildOutputTable, preparePayload } from "../../src/payloadExchange.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
+import type { CSVRow } from "../../src/file.ts";
+import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts.ts";
+import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner.ts";
 import {
   partFrame,
   readPartFrame,
   receiveHandPlayedRoundTable,
   sendHandPlayedOriginalIndexList,
-} from "../utils/matchedListPartFrames";
-import { RETURNED_ELEMENT_LAYOUT } from "../../src/psi/uint32ListParts";
+} from "../utils/matchedListPartFrames.ts";
+import { RETURNED_ELEMENT_LAYOUT } from "../../src/psi/uint32ListParts.ts";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_RECORD_COUNT,
-} from "../../src/connection/frameSize";
+} from "../../src/connection/frameSize.ts";
 import {
   deviatingInbound,
   makeParticipant,
@@ -78,7 +78,7 @@ import {
   type CascadeRun,
   type CascadeRunOptions,
   type Deviation,
-} from "../utils/support";
+} from "../utils/support.ts";
 
 // Both-sided deduplicating matching at the cascade boundary: each party keeps a
 // value several of its own records hold, contributes it once, and attributes a

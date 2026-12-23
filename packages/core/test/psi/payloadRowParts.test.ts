@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { MAX_PAYLOAD_ENTRIES } from "../../src/config/linkageTermsSchema";
-import { ConnectionError, InternalConsistencyError } from "../../src/errors";
-import { joinPayloadParts } from "../../src/payloadExchange";
+import { MAX_PAYLOAD_ENTRIES } from "../../src/config/linkageTermsSchema.ts";
+import { ConnectionError, InternalConsistencyError } from "../../src/errors.ts";
+import { joinPayloadParts } from "../../src/payloadExchange.ts";
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListParts,
   type ListPartContext,
-} from "../../src/psi/matchedListParts";
+} from "../../src/psi/matchedListParts.ts";
 import {
   NULL_VALUE_LENGTH,
   PAYLOAD_LENGTH_REFUSAL,
@@ -16,9 +16,9 @@ import {
   payloadRowsSource,
   readPayloadPartBody,
   type PayloadRowsToSend,
-} from "../../src/psi/payloadRowParts";
-import { payloadBody } from "../utils/matchedListPartFrames";
-import { plainPayload } from "../utils/plainPayload";
+} from "../../src/psi/payloadRowParts.ts";
+import { payloadBody } from "../utils/matchedListPartFrames.ts";
+import { plainPayload } from "../utils/plainPayload.ts";
 
 // The body of a payload part: its exact bytes, the payloads that round-trip
 // through it, and every body a receiver refuses before it allocates anything

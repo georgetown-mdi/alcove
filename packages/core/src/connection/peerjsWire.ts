@@ -1,13 +1,13 @@
 import { unpack } from "peerjs-js-binarypack";
 
-import { ConnectionError } from "../errors";
-import { encodeBinaryPackValue } from "./binaryPackEncode";
+import { ConnectionError } from "../errors.ts";
+import { encodeBinaryPackValue } from "./binaryPackEncode.ts";
 import {
   binaryByteLength,
   binaryBytes,
   inheritsFromBinaryWithoutBeingBinary,
-} from "./binaryValue";
-import { PEERJS_CHUNK_MTU } from "./webrtcOutboundBound";
+} from "./binaryValue.ts";
+import { PEERJS_CHUNK_MTU } from "./webrtcOutboundBound.ts";
 
 /**
  * The PeerJS DataConnection wire, written out rather than obtained by running

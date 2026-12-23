@@ -3,9 +3,9 @@ import { describe, expect, test, vi } from "vitest";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming";
-import { PeerAbortError, ConnectionError } from "../../src/errors";
+} from "../../src/connection/messageConnection.ts";
+import { MESSAGE_HEADER_BYTES } from "../../src/connection/fileSyncFraming.ts";
+import { PeerAbortError, ConnectionError } from "../../src/errors.ts";
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListPartByteBound,
@@ -16,15 +16,15 @@ import {
   type BinaryListSource,
   type ListPartContext,
   type MatchedListBound,
-} from "../../src/psi/matchedListParts";
+} from "../../src/psi/matchedListParts.ts";
 import {
   INDEX_LIST_LAYOUT,
   joinWordListParts,
   readWordListBody,
   wordListEntryBytes,
   wordListSource,
-} from "../../src/psi/uint32ListParts";
-import { partFrame, readPartFrame } from "../utils/matchedListPartFrames";
+} from "../../src/psi/uint32ListParts.ts";
+import { partFrame, readPartFrame } from "../utils/matchedListPartFrames.ts";
 
 // The parts a matched-record list is sent in, and every part sequence a
 // receiver refuses, each at the part that draws the refusal

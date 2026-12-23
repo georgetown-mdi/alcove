@@ -4,14 +4,14 @@ import PSI from "@openmined/psi.js";
 import {
   buildStandardizedDataset,
   StandardizedKeyIterable,
-} from "../../src/standardization";
-import { makeParticipant } from "../utils/support";
-import { linkViaPSI } from "../../src/psi/link";
-import { fanOutFreeBounds } from "../utils/singlePassBounds";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { ColumnMetadata } from "../../src/config/metadata";
+} from "../../src/standardization.ts";
+import { makeParticipant } from "../utils/support.ts";
+import { linkViaPSI } from "../../src/psi/link.ts";
+import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { ColumnMetadata } from "../../src/config/metadata.ts";
 
-import { createMessagePipe } from "../../src/connection/messageConnection";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
 // --- Fixtures ----------------------------------------------------------------
 

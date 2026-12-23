@@ -3,7 +3,7 @@ import * as z from "zod";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
-} from "./webrtcOutboundBound";
+} from "./webrtcOutboundBound.ts";
 
 /**
  * Maximum size, in bytes, of a single inbound frame the transport reads into

@@ -4,19 +4,19 @@ import {
   CONSENT_FACTS,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   PROPOSED_NOT_APPLIED_NOTES,
-} from "../../src/consent/consentFacts.js";
-import { parseLinkageTerms } from "../../src/config/linkageTermsSchema.js";
+} from "../../src/consent/consentFacts.ts";
+import { parseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import {
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "../../src/consent/linkageTermConsentCoverage.js";
-import { summarizeInvitation } from "../../src/consent/invitationSummary.js";
+} from "../../src/consent/linkageTermConsentCoverage.ts";
+import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 
 import type {
   ConsentFact,
   ConsentFactBasis,
   ConsentFactId,
-} from "../../src/consent/consentFacts.js";
+} from "../../src/consent/consentFacts.ts";
 
 /**
  * The basis each count-only fact has, checked against the per-party

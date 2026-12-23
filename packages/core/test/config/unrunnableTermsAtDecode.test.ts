@@ -4,17 +4,17 @@ import { ZodError } from "zod";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "../../src/config/invitation";
-import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import { CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY } from "../../src/linkageTermsPolicy";
+} from "../../src/config/invitation.ts";
+import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import { CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY } from "../../src/linkageTermsPolicy.ts";
 import {
   candidateSetUnderStrategyMessage,
   MAX_EFFECTIVE_KEY_COUNT,
   MAX_KEY_CANDIDATE_WIDTH,
-} from "../../src/fanOutFunctions";
-import { REGEX_STEP_PATTERN_PARAM } from "../../src/config/transformRegexDialect";
-import { encodeRawInvitation } from "../utils/support";
+} from "../../src/fanOutFunctions.ts";
+import { REGEX_STEP_PATTERN_PARAM } from "../../src/config/transformRegexDialect.ts";
+import { encodeRawInvitation } from "../utils/support.ts";
 
 // The strings a partner authors in the document below. A refusal locates the
 // offending key by its position and states a fixed literal, so none of these

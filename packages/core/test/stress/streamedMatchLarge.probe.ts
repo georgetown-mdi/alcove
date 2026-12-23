@@ -27,12 +27,15 @@ import { GCProfiler, getHeapStatistics } from "node:v8";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
-import { PSI_ENGINE_SUITE, InProcessPsiEngine } from "../../src/psi/psiEngine";
-import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import {
+  PSI_ENGINE_SUITE,
+  InProcessPsiEngine,
+} from "../../src/psi/psiEngine.ts";
+import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine";
+import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
 
 /** What `generate` prints. */
 export interface GenerateProbeResult {

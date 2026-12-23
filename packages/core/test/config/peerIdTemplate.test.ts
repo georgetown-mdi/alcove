@@ -7,7 +7,7 @@ import {
   MAX_PEER_ID_BYTES,
   safeParseConnectionConfig,
   safeParseFileSyncOptions,
-} from "../../src/config/connection";
+} from "../../src/config/connection.ts";
 import {
   PEER_ID_RANDOM_HEX_LENGTH,
   SYSTEM_PEER_ID_FIELD_SOURCE,
@@ -19,7 +19,7 @@ import {
   peerIdTemplateBytes,
   type PeerIdFieldSource,
   type PeerIdPart,
-} from "../../src/config/peerIdTemplate";
+} from "../../src/config/peerIdTemplate.ts";
 
 const parts = (peerId: string): Array<PeerIdPart> => {
   const parsed = parsePeerIdTemplate(peerId);

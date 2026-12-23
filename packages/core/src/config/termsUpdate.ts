@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { UsageError } from "../errors.js";
+import { UsageError } from "../errors.ts";
 import {
   JsonStructureBoundError,
   parseBoundedJson,
-} from "../utils/boundedJson.js";
+} from "../utils/boundedJson.ts";
 import {
   bytesEqual,
   enc,
@@ -12,12 +12,12 @@ import {
   hkdfDerive,
   hmacSha256,
   toBase64Url,
-} from "../utils/crypto.js";
-import { SHARED_SECRET_REGEX } from "./connection.js";
+} from "../utils/crypto.ts";
+import { SHARED_SECRET_REGEX } from "./connection.ts";
 import {
   MAX_ENCODED_INVITATION_LENGTH,
   parsedBodyRefusals,
-} from "./invitation.js";
+} from "./invitation.ts";
 import {
   declaredFormatVersion,
   EACH_ELEMENT,
@@ -29,11 +29,11 @@ import {
   withoutOldDefaults,
   type FormatInfoBlock,
   type FormatVersionPolicy,
-} from "./formatVersion.js";
-import { InvitationLinkageTermsSchema } from "./linkageTermsSchema.js";
-import type { LinkageTerms } from "./linkageTermsSchema.js";
-import type { Metadata } from "./metadata.js";
-import { termsStatingDeclaredPayloadSend } from "./metadata.js";
+} from "./formatVersion.ts";
+import { InvitationLinkageTermsSchema } from "./linkageTermsSchema.ts";
+import type { LinkageTerms } from "./linkageTermsSchema.ts";
+import type { Metadata } from "./metadata.ts";
+import { termsStatingDeclaredPayloadSend } from "./metadata.ts";
 
 // --- Terms update ------------------------------------------------------------
 

@@ -6,16 +6,16 @@ import {
   PAIR_TABLE_ADVISORY_MAX_PAIRS,
   describeResolvedRunShape,
   projectPairTable,
-} from "../src/pairTableProjection";
-import { MAX_RECORD_COUNT } from "../src/connection/frameSize";
-import { runExchange } from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import { parseLinkageTerms } from "../src/config/linkageTermsSchema";
+} from "../src/pairTableProjection.ts";
+import { MAX_RECORD_COUNT } from "../src/connection/frameSize.ts";
+import { runExchange } from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { parseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
 
-import type { ResolvedRunShape } from "../src/pairTableProjection";
-import type { ExchangeResult, PreparedExchange } from "../src/exchange";
-import type { CSVRow } from "../src/file";
-import { bothOutput, firstNameTerms, prepared } from "./utils/support";
+import type { ResolvedRunShape } from "../src/pairTableProjection.ts";
+import type { ExchangeResult, PreparedExchange } from "../src/exchange.ts";
+import type { CSVRow } from "../src/file.ts";
+import { bothOutput, firstNameTerms, prepared } from "./utils/support.ts";
 
 // The run's resolved cardinality and its projected pair table are named for the
 // operator at the post-terms, pre-round boundary. Core composes both strings

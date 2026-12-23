@@ -1,30 +1,30 @@
 import { expect, test } from "vitest";
 
-import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds";
+import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
   MAX_RECORD_COUNT,
   recordCountField,
-} from "../../src/connection/frameSize";
+} from "../../src/connection/frameSize.ts";
 import {
   psiElementBounds,
   singlePassReplyByteCap,
   singlePassRequestByteCap,
   singlePassIrreducibleReplyBytes,
   singlePassValueSlotCeiling,
-} from "../../src/psi/singlePassSizing";
+} from "../../src/psi/singlePassSizing.ts";
 import {
   psiSetByteBound,
   psiSetPartPayloadBytes,
-} from "../../src/psi/psiSetParts";
-import { PSI_ENCODED_ELEMENT_BYTES } from "../../src/connection/webrtcOutboundBound";
-import { MAX_LINKAGE_ENTRIES } from "../../src/config/linkageTermsSchema";
+} from "../../src/psi/psiSetParts.ts";
+import { PSI_ENCODED_ELEMENT_BYTES } from "../../src/connection/webrtcOutboundBound.ts";
+import { MAX_LINKAGE_ENTRIES } from "../../src/config/linkageTermsSchema.ts";
 import {
   MAX_EFFECTIVE_KEY_COUNT,
   MAX_KEY_CANDIDATE_WIDTH,
-} from "../../src/fanOutFunctions";
+} from "../../src/fanOutFunctions.ts";
 
 // --- MAX_RECORD_COUNT: the slot-count gate's exact-product dependency -------
 // The slot-count gate (singlePassDatasetExceedsCap) decides effectiveKeyCount

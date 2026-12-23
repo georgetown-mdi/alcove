@@ -1,11 +1,11 @@
 import { z } from "zod";
 
-import { enc, fromBase64Url, toBase64Url } from "./utils/crypto.js";
-import { parseBoundedJson } from "./utils/boundedJson.js";
+import { enc, fromBase64Url, toBase64Url } from "./utils/crypto.ts";
+import { parseBoundedJson } from "./utils/boundedJson.ts";
 import {
   PartnerProtocolRefusalError,
   type OlderVersionSide,
-} from "./errors.js";
+} from "./errors.ts";
 
 // The version hello each party sends at the key exchange, and the selection
 // both make from the two. Wire shape, what the transcript binds, the selection

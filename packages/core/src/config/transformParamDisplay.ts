@@ -1,5 +1,5 @@
-import { snakeizeKey } from "../utils/camelizeKeys.js";
-import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.js";
+import { snakeizeKey } from "../utils/camelizeKeys.ts";
+import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
 
 /**
  * The most parameters one step may declare, and the most the consent summary

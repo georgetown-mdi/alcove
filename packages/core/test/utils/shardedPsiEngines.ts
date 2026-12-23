@@ -9,15 +9,15 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 import {
   drawUniformPermutation,
   HeldPermutation,
-} from "../../src/psi/countOnlyPermutation";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
+} from "../../src/psi/countOnlyPermutation.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   ShardedPsiEngine,
   shardHelperMode,
-} from "../../src/psi/shardedPsiEngine";
-import { psiTestKey } from "./fixedKeyPsiLibrary";
+} from "../../src/psi/shardedPsiEngine.ts";
+import { psiTestKey } from "./fixedKeyPsiLibrary.ts";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine";
+import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
 
 export const MIN_SHARD_ELEMENTS = 40;
 const SERVER_KEY = psiTestKey(0x31);

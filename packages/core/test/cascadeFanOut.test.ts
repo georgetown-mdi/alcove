@@ -10,25 +10,25 @@ import {
   prepareForExchange,
   runExchange,
   type ExchangeResult,
-} from "../src/exchange";
+} from "../src/exchange.ts";
 import {
   declaredKeyWidth,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
-} from "../src/fanOutFunctions";
-import { createMessagePipe } from "../src/connection/messageConnection";
+} from "../src/fanOutFunctions.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import {
   StandardizedDataset,
   StandardizedField,
   StandardizedKeyIterable,
-} from "../src/standardization";
-import { getLogger } from "../src/utils/logger";
-import { entityClusters } from "../src/psi/entityClosure";
+} from "../src/standardization.ts";
+import { getLogger } from "../src/utils/logger.ts";
+import { entityClusters } from "../src/psi/entityClosure.ts";
 import type {
   GenerateFuzzyComparisons,
   LinkageKey,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema";
-import type { Standardization } from "../src/config/standardizationSchema";
+} from "../src/config/linkageTermsSchema.ts";
+import type { Standardization } from "../src/config/standardizationSchema.ts";
 
 const psiLibrary = await PSI();
 

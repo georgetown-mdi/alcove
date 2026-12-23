@@ -1,18 +1,18 @@
-import { ConnectionError } from "../src/errors";
+import { ConnectionError } from "../src/errors.ts";
 import { afterEach, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { prepareForExchange, runExchange } from "../src/exchange";
-import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import { InProcessPsiEngine } from "../src/psi/psiEngine";
-import { PsiOperationStoppedError } from "../src/psi/psiWorkerEngine";
-import { getLogger } from "../src/utils/logger";
+import { prepareForExchange, runExchange } from "../src/exchange.ts";
+import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { InProcessPsiEngine } from "../src/psi/psiEngine.ts";
+import { PsiOperationStoppedError } from "../src/psi/psiWorkerEngine.ts";
+import { getLogger } from "../src/utils/logger.ts";
 
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { MessageConnection } from "../src/connection/messageConnection";
-import type { PsiEngine } from "../src/psi/psiEngine";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import type { PsiEngine } from "../src/psi/psiEngine.ts";
 
 // A partner lost while this party's crypto step is in flight: the step runs to
 // its end, the operator is told of the loss when it happens, and the run then

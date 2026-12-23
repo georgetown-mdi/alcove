@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { ConnectionConfigSchema } from "../../src/config/connection";
+import { ConnectionConfigSchema } from "../../src/config/connection.ts";
 import {
   SftpPortSchema,
   formatSftpUrl,
@@ -10,9 +10,9 @@ import {
   sftpDialHost,
   sftpUrlDirectoryFault,
   urlPathForRemoteDirectory,
-} from "../../src/config/sftpUrl";
-import { joinFileSyncPath } from "../../src/connection/fileSyncPath";
-import { UsageError } from "../../src/errors";
+} from "../../src/config/sftpUrl.ts";
+import { joinFileSyncPath } from "../../src/connection/fileSyncPath.ts";
+import { UsageError } from "../../src/errors.ts";
 
 describe("parseSftpUrl", () => {
   test("decodes a percent-encoded directory", () => {

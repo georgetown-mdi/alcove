@@ -7,17 +7,17 @@ import {
   encodeForComparison,
   getDefaultLinkageTerms,
   linkageKeysAtPrecisionFloor,
-} from "../../src/defaults/builtInLinkageTerms";
-import { builtInRuleChoiceStatement } from "../../src/consent/consentFacts";
-import { summarizeInvitation } from "../../src/consent/invitationSummary";
-import { inferMetadata } from "../../src/config/metadata";
-import { linkageKeyFieldNames } from "../../src/config/linkageTermsSchema";
+} from "../../src/defaults/builtInLinkageTerms.ts";
+import { builtInRuleChoiceStatement } from "../../src/consent/consentFacts.ts";
+import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
+import { inferMetadata } from "../../src/config/metadata.ts";
+import { linkageKeyFieldNames } from "../../src/config/linkageTermsSchema.ts";
 
 import type {
   LinkageField,
   LinkageKey,
-} from "../../src/config/linkageTermsSchema";
-import type { PrecisionFloor } from "../../src/defaults/builtInLinkageTerms";
+} from "../../src/config/linkageTermsSchema.ts";
+import type { PrecisionFloor } from "../../src/defaults/builtInLinkageTerms.ts";
 
 const keysOf = (floor: PrecisionFloor): Array<LinkageKey> =>
   structuredClone(

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, test } from "vitest";
 
-import { FormatMigrationError } from "../../src/config/formatMigration";
+import { FormatMigrationError } from "../../src/config/formatMigration.ts";
 import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,
@@ -10,16 +10,16 @@ import {
   EXCHANGE_RECORD_VERSION,
   parseExchangeRecord,
   parseVerificationKeys,
-} from "../../src/records/exchangeRecord";
-import { recordedVersionReadable } from "../../src/records/recordVerification";
+} from "../../src/records/exchangeRecord.ts";
+import { recordedVersionReadable } from "../../src/records/recordVerification.ts";
 import {
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_VERSION,
   parseDualSignedRecord,
-} from "../../src/records/signedReceipt";
-import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification";
+} from "../../src/records/signedReceipt.ts";
+import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification.ts";
 
-import type { FormatMigrations } from "../../src/config/formatMigration";
+import type { FormatMigrations } from "../../src/config/formatMigration.ts";
 
 // Records, keys files and receipts are never rewritten, so each format is
 // tested on its read alone: a made-up previous version, whose step renames

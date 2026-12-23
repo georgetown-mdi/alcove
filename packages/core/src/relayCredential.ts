@@ -4,15 +4,15 @@ import {
   hkdfDerive,
   hmacSha1,
   toHex,
-} from "./utils/crypto.js";
+} from "./utils/crypto.ts";
 import {
   SHARED_SECRET_REGEX,
   turnServerEntries,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "./config/connection.js";
-import type { WebRTCConnectionConfig } from "./config/connection.js";
-import { InternalConsistencyError } from "./errors.js";
+} from "./config/connection.ts";
+import type { WebRTCConnectionConfig } from "./config/connection.ts";
+import { InternalConsistencyError } from "./errors.ts";
 
 /**
  * HKDF info label for the per-exchange relay key. A single fixed label in the

@@ -22,23 +22,23 @@ import {
   InternalConsistencyError,
   UsageError,
   ConnectionError,
-} from "../errors.js";
-import { readBoundedJsonBody } from "../utils/boundedJsonBody.js";
-import { enc } from "../utils/crypto.js";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
-import { DialPortSchema } from "./dialPort.js";
-import { isBareIpv6Address } from "./sftpUrl.js";
+} from "../errors.ts";
+import { readBoundedJsonBody } from "../utils/boundedJsonBody.ts";
+import { enc } from "../utils/crypto.ts";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
+import { DialPortSchema } from "./dialPort.ts";
+import { isBareIpv6Address } from "./sftpUrl.ts";
 import {
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_ENDPOINT_PATH_LENGTH,
-} from "./invitation.js";
-import { HOST_KEY_FINGERPRINT_REGEX } from "./connection.js";
+} from "./invitation.ts";
+import { HOST_KEY_FINGERPRINT_REGEX } from "./connection.ts";
 import type {
   ConnectionConfigAwaitingAddress,
   FileDropConnectionConfig,
   ServerProvision,
   ServerProvisionMode,
-} from "./connection.js";
+} from "./connection.ts";
 
 /** The port a provisioning endpoint is reached on when `port` is unset. */
 export const DEFAULT_PROVISION_PORT = 443;

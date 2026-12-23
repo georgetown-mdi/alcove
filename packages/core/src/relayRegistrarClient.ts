@@ -6,18 +6,18 @@
 
 import { z } from "zod";
 
-import type { RelayRegistrar } from "./config/connection.js";
+import type { RelayRegistrar } from "./config/connection.ts";
 import {
   RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES,
   RELAY_REGISTRAR_NO_CONNECTION_CODES,
   type FailureCauseOfKind,
   type RelayRegistrarUnreachableFailure,
-} from "./failureCause.js";
-import { deriveRelayExchangeId, deriveRelayKey } from "./relayCredential.js";
-import { relayRegistrarAuthorization } from "./relayRegistrarProof.js";
-import { parseBoundedJson } from "./utils/boundedJson.js";
-import { readBoundedJsonBody } from "./utils/boundedJsonBody.js";
-import { enc } from "./utils/crypto.js";
+} from "./failureCause.ts";
+import { deriveRelayExchangeId, deriveRelayKey } from "./relayCredential.ts";
+import { relayRegistrarAuthorization } from "./relayRegistrarProof.ts";
+import { parseBoundedJson } from "./utils/boundedJson.ts";
+import { readBoundedJsonBody } from "./utils/boundedJsonBody.ts";
+import { enc } from "./utils/crypto.ts";
 
 /** How long one registrar request may take before it counts as unanswered. */
 export const RELAY_REGISTRAR_REQUEST_TIMEOUT_MS = 15_000;

@@ -1,7 +1,7 @@
 // The line `alcove terms apply --dry-run` prints on stdout. Its contract, field
 // by field: docs/spec/CLI_EVENTS.md#the-apply-dry-run-line.
 
-import type { ErrorEventTermsChange } from "./events.js";
+import type { ErrorEventTermsChange } from "./events.ts";
 
 /** The `version` of the line `alcove terms apply --dry-run` prints. */
 export const APPLY_DRY_RUN_OUTPUT_VERSION = 1;

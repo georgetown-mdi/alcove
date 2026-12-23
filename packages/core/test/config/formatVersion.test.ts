@@ -7,8 +7,8 @@ import {
   formatVersionNeeded,
   newerFormatMemberMessage,
   withoutOldDefaults,
-} from "../../src/config/formatVersion";
-import type { FormatVersionPolicy } from "../../src/config/formatVersion";
+} from "../../src/config/formatVersion.ts";
+import type { FormatVersionPolicy } from "../../src/config/formatVersion.ts";
 
 const POLICY: FormatVersionPolicy = {
   current: 3,

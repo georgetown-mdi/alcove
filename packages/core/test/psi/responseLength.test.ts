@@ -5,28 +5,31 @@ import PSI from "@openmined/psi.js";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { PartnerProtocolRefusalError, PeerAbortError } from "../../src/errors";
-import { classifyFailure } from "../../src/failureClass";
+} from "../../src/connection/messageConnection.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import {
+  PartnerProtocolRefusalError,
+  PeerAbortError,
+} from "../../src/errors.ts";
+import { classifyFailure } from "../../src/failureClass.ts";
 import {
   PSI_RESPONSE_LENGTH_ABORT_REASON,
   throwIfPartnerAbort,
-} from "../../src/partnerAbortFrame";
+} from "../../src/partnerAbortFrame.ts";
 import {
   encodeSinglePassReply,
   encodeSinglePassReplyTail,
   linkViaSinglePassPSI,
   singlePassReplyParts,
-} from "../../src/psi/link";
-import { PSIParticipant } from "../../src/psi/participant";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
-import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts";
-import { sortAssociationTable } from "../../src/testing";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { asOnePsiSetPart } from "../utils/psiSetPart";
-import { fanOutFreeBounds } from "../utils/singlePassBounds";
-import { makeParticipant } from "../utils/support";
+} from "../../src/psi/link.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts.ts";
+import { sortAssociationTable } from "../../src/testing.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { asOnePsiSetPart } from "../utils/psiSetPart.ts";
+import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
+import { makeParticipant } from "../utils/support.ts";
 
 const psiLibrary = await PSI();
 

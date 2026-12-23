@@ -9,30 +9,30 @@
 
 import { performance } from "node:perf_hooks";
 
-import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection";
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
+import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
+import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
 import {
   fromEventConnection,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { exchangePayloads } from "../../src/payloadExchange";
+} from "../../src/connection/messageConnection.ts";
+import { exchangePayloads } from "../../src/payloadExchange.ts";
 import {
   exchangeMappedElements,
   mappedElementEntryBytes,
   mappedElementSource,
   returnedElementSource,
-} from "../../src/psi/link";
+} from "../../src/psi/link.ts";
 import {
   MAPPED_ELEMENT_LAYOUT,
   RETURNED_ELEMENT_LAYOUT,
   receiveWordList,
   wordListEntryBytes,
   type WordListLayout,
-} from "../../src/psi/uint32ListParts";
-import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture";
+} from "../../src/psi/uint32ListParts.ts";
+import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture.ts";
 
-import type { FileSyncConnection } from "../../src/connection/fileSyncConnection";
-import type { BinaryListSource } from "../../src/psi/matchedListParts";
+import type { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import type { BinaryListSource } from "../../src/psi/matchedListParts.ts";
 
 export const PROBE_CASES = ["mappedElements", "payload"] as const;
 export type ProbeCase = (typeof PROBE_CASES)[number];

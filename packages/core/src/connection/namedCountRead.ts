@@ -2,8 +2,8 @@
 // hello, a message, or an abort marker (docs/spec/FILE_SYNC.md, the byte-count
 // invariant).
 
-import { FrameSizeExceededError } from "../errors";
-import type { FileTransportClient } from "./fileSyncConnection";
+import { FrameSizeExceededError } from "../errors.ts";
+import type { FileTransportClient } from "./fileSyncConnection.ts";
 
 /**
  * The refusal text for a file read past the byte count its name states.

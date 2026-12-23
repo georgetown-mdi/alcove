@@ -2,28 +2,28 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { PSIParticipant } from "../../src/psi/participant";
-import { createMessagePipe } from "../../src/connection/messageConnection";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import {
   InternalConsistencyError,
   markPsiLibraryFailure,
   PeerAbortError,
   ConnectionError,
-} from "../../src/errors";
+} from "../../src/errors.ts";
 import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
-} from "../../src/partnerAbortFrame";
-import { decodePsiBinaryFrame } from "../../src/psi/psiBinaryFrame";
-import { PsiOperationStoppedError } from "../../src/psi/psiWorkerEngine";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
-import { maskedSet } from "../utils/packedPsiReference";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
-import { asOnePsiSetPart } from "../utils/psiSetPart";
+} from "../../src/partnerAbortFrame.ts";
+import { decodePsiBinaryFrame } from "../../src/psi/psiBinaryFrame.ts";
+import { PsiOperationStoppedError } from "../../src/psi/psiWorkerEngine.ts";
+import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
+import { maskedSet } from "../utils/packedPsiReference.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { asOnePsiSetPart } from "../utils/psiSetPart.ts";
 
-import type { MessageConnection } from "../../src/connection/messageConnection";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 
 // The PSI rounds are where a refusal taken past the terms exchange reaches the
 // partner: that refusal is one-sided, so the refusing party sends its abort to

@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
-} from "../../src/defaults/builtInLinkageTerms.js";
+} from "../../src/defaults/builtInLinkageTerms.ts";
 import {
   matchedFieldEntry,
   matchedFieldsWithColumns,
@@ -11,45 +11,45 @@ import {
   TRANSFORM_FUNCTION_GLOSSARY,
   withholdsAcceptorAssociationTable,
   withholdsInviterAssociationTable,
-} from "../../src/consent/invitationSummary.js";
+} from "../../src/consent/invitationSummary.ts";
 import {
   disclosedColumnNames,
   inferMetadata,
   termsStatingDeclaredPayloadSend,
-} from "../../src/config/metadata.js";
+} from "../../src/config/metadata.ts";
 import {
   assertDeduplicateImplemented,
   DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
   withholdsSenderAssociationTable,
-} from "../../src/linkageTermsPolicy.js";
-import { resolveLinkageCardinality } from "../../src/exchange.js";
-import { termsDeclareCandidateSet } from "../../src/fanOutFunctions.js";
-import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.js";
-import { assertPayloadSendDisclosed } from "../../src/payloadExchange.js";
-import { resolveRole } from "../../src/protocolSetup.js";
+} from "../../src/linkageTermsPolicy.ts";
+import { resolveLinkageCardinality } from "../../src/exchange.ts";
+import { termsDeclareCandidateSet } from "../../src/fanOutFunctions.ts";
+import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
+import { assertPayloadSendDisclosed } from "../../src/payloadExchange.ts";
+import { resolveRole } from "../../src/protocolSetup.ts";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
-} from "../../src/config/linkageTermsSchema.js";
-import { declaredTransformParamType } from "../../src/config/transformParamTypes.js";
-import { camelizeKeys } from "../../src/utils/camelizeKeys.js";
-import { runPipeline } from "../../src/standardization.js";
+} from "../../src/config/linkageTermsSchema.ts";
+import { declaredTransformParamType } from "../../src/config/transformParamTypes.ts";
+import { camelizeKeys } from "../../src/utils/camelizeKeys.ts";
+import { runPipeline } from "../../src/standardization.ts";
 import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay.js";
-import { DATE_COLLAPSE_PROBES } from "../../src/linkageSatisfiability.js";
+} from "../../src/utils/sanitizeForDisplay.ts";
+import { DATE_COLLAPSE_PROBES } from "../../src/linkageSatisfiability.ts";
 
-import type { ConnectionEndpoint } from "../../src/config/invitation.js";
-import type { Metadata } from "../../src/config/metadata.js";
+import type { ConnectionEndpoint } from "../../src/config/invitation.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
 import type {
   LinkageField,
   LinkageStrategy,
   LinkageTerms,
   Output,
   TransformStep,
-} from "../../src/config/linkageTermsSchema.js";
+} from "../../src/config/linkageTermsSchema.ts";
 
 const LINKAGE_ONLY_COLUMNS = ["ssn", "first_name", "last_name", "dob"];
 
@@ -981,10 +981,10 @@ describe("the consent summary's withheld-table register", () => {
     for (const ruleWithholds of [true, false]) {
       const asked: [boolean, boolean][] = [];
       vi.resetModules();
-      vi.doMock("../../src/linkageTermsPolicy.js", async () => ({
+      vi.doMock("../../src/linkageTermsPolicy.ts", async () => ({
         ...(await vi.importActual<
-          typeof import("../../src/linkageTermsPolicy.js")
-        >("../../src/linkageTermsPolicy.js")),
+          typeof import("../../src/linkageTermsPolicy.ts")
+        >("../../src/linkageTermsPolicy.ts")),
         withholdsSenderAssociationTable: (
           senderExpectsOutput: boolean,
           senderDisclosesPayload: boolean,
@@ -994,13 +994,13 @@ describe("the consent summary's withheld-table register", () => {
         },
       }));
       const { withholdsAcceptorAssociationTable: overTheMockedRule } =
-        await import("../../src/consent/invitationSummary.js");
+        await import("../../src/consent/invitationSummary.ts");
       expect(overTheMockedRule(WITHHOLDING_TERMS)).toBe(ruleWithholds);
       // Asked with the state that run holds: the accepting party is entitled
       // to nothing and discloses nothing.
       expect(asked).toEqual([[false, false]]);
     }
-    vi.doUnmock("../../src/linkageTermsPolicy.js");
+    vi.doUnmock("../../src/linkageTermsPolicy.ts");
     vi.resetModules();
   });
 });

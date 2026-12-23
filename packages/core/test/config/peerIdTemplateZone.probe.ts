@@ -8,7 +8,7 @@
 import {
   expandPeerIdTemplate,
   parsePeerIdTemplate,
-} from "../../src/config/peerIdTemplate";
+} from "../../src/config/peerIdTemplate.ts";
 
 const [template = "", epochMs = ""] = process.argv.slice(2);
 const nowMs = Number(epochMs);

@@ -1,18 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../../src/connection/frameSize";
-import { RoundSetLimitError } from "../../src/errors";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../../src/connection/frameSize.ts";
+import { RoundSetLimitError } from "../../src/errors.ts";
 import {
   describeExchangeStages,
   prepareForExchange,
   type PreparedExchange,
-} from "../../src/exchange";
-import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity";
-import { linkViaSinglePassPSI } from "../../src/psi/link";
-import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair";
+} from "../../src/exchange.ts";
+import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
+import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
+import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 // Count-only terms declaring single-pass under the every-key construction run
 // the cascade's rounds (docs/spec/PSI_C.md, PSI-C: "A declared
@@ -22,12 +22,12 @@ import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
 
 // Every single-pass run here is over the single-pass dataset ceiling, so one
 // that reached the single-pass link would be refused.
-vi.mock("../../src/singlePassSize", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/singlePassSize")>()),
+vi.mock("../../src/singlePassSize.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/singlePassSize.ts")>()),
   singlePassCeilingBreach: () => "both",
 }));
-vi.mock("../../src/psi/link", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/psi/link")>();
+vi.mock("../../src/psi/link.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/psi/link.ts")>();
   return {
     ...actual,
     linkViaSinglePassPSI: vi.fn(actual.linkViaSinglePassPSI),

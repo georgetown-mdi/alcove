@@ -7,7 +7,7 @@
 import type {
   PayloadColumnsChange,
   TermsDelta,
-} from "./linkageTermsNegotiation";
+} from "./linkageTermsNegotiation.ts";
 
 /**
  * One part of how a partner's terms differ from this party's. `label` is

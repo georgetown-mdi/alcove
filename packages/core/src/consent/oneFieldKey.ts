@@ -1,5 +1,5 @@
-import { fieldSourceColumnTypes } from "../standardization.js";
-import type { LinkageField, LinkageKey } from "../config/linkageTermsSchema.js";
+import { fieldSourceColumnTypes } from "../standardization.ts";
+import type { LinkageField, LinkageKey } from "../config/linkageTermsSchema.ts";
 
 /**
  * Whether the elements of `key` could all read one input column under the

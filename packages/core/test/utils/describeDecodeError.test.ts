@@ -1,13 +1,13 @@
 import { z, ZodError } from "zod";
 import { describe, expect, test } from "vitest";
 
-import { describeDecodeError } from "../../src/utils/describeDecodeError";
+import { describeDecodeError } from "../../src/utils/describeDecodeError.ts";
 import {
   boundRawFragmentForFit,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-} from "../../src/utils/sanitizeForDisplay";
+} from "../../src/utils/sanitizeForDisplay.ts";
 
 describe("describeDecodeError", () => {
   test("collapses a real ZodError to a one-liner, not its raw issues blob", () => {

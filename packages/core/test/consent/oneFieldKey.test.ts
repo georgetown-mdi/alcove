@@ -4,21 +4,21 @@ import {
   linkageKeyOneFieldMark,
   linkageKeyUsesOneField,
   oneFieldTermsMark,
-} from "../../src/consent/oneFieldKey.js";
-import { linkageKeyIsLessCertain } from "../../src/consent/lessCertainKey.js";
-import { ONE_FIELD_KEY_COPY } from "../../src/consent/consentFacts.js";
-import { summarizeInvitation } from "../../src/consent/invitationSummary.js";
+} from "../../src/consent/oneFieldKey.ts";
+import { linkageKeyIsLessCertain } from "../../src/consent/lessCertainKey.ts";
+import { ONE_FIELD_KEY_COPY } from "../../src/consent/consentFacts.ts";
+import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
-} from "../../src/defaults/builtInLinkageTerms.js";
-import { inferMetadata } from "../../src/config/metadata.js";
+} from "../../src/defaults/builtInLinkageTerms.ts";
+import { inferMetadata } from "../../src/config/metadata.ts";
 
 import type {
   LinkageField,
   LinkageKey,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema.js";
+} from "../../src/config/linkageTermsSchema.ts";
 
 const FIELDS: Array<LinkageField> = [
   { name: "given", type: "first_name" },

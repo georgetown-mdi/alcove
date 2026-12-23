@@ -1,96 +1,96 @@
 import { z } from "zod";
-import { maxCodeUnits } from "./utils/maxCodeUnits.js";
-import { getLogger } from "./utils/logger.js";
+import { maxCodeUnits } from "./utils/maxCodeUnits.ts";
+import { getLogger } from "./utils/logger.ts";
 import {
   InternalConsistencyError,
   UnknownStandardizationFunctionError,
   UsageError,
-} from "./errors.js";
-import { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay.js";
+} from "./errors.ts";
+import { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay.ts";
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "./utils/frozenLookupTable.js";
-import { compileLinearRegex } from "./utils/linearRegex.js";
+} from "./utils/frozenLookupTable.ts";
+import { compileLinearRegex } from "./utils/linearRegex.ts";
 import {
   EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE,
   emptyMatchingDelimiterMessage,
   patternRefusal,
   splitDelimiterMatchesEmptyString,
   transformPatternSizeMessage,
-} from "./config/transformRegexDialect.js";
-import type { PatternRefusal } from "./config/transformRegexDialect.js";
+} from "./config/transformRegexDialect.ts";
+import type { PatternRefusal } from "./config/transformRegexDialect.ts";
 import {
   declaredTransformParamType,
   transformParamEntryTypeMessage,
   transformParamRequiredMessage,
   transformParamTypeMessage,
-} from "./config/transformParamTypes.js";
-import type { TransformParamType } from "./config/transformParamTypes.js";
-import { usStateCode } from "./usStateCodes.js";
-import { uspsStreetName } from "./uspsStreetName.js";
-import type { ScanBudget } from "./utils/linearRegex.js";
+} from "./config/transformParamTypes.ts";
+import type { TransformParamType } from "./config/transformParamTypes.ts";
+import { usStateCode } from "./usStateCodes.ts";
+import { uspsStreetName } from "./uspsStreetName.ts";
+import type { ScanBudget } from "./utils/linearRegex.ts";
 import type {
   NullIfLastName,
   Standardization,
   StandardizationStep,
   StandardizationTransformation,
-} from "./config/standardizationSchema.js";
+} from "./config/standardizationSchema.ts";
 import type {
   GenerateFuzzyComparisons,
   LinkageKey,
   LinkageKeyElement,
   LinkageTerms,
   TransformStep,
-} from "./config/linkageTermsSchema.js";
+} from "./config/linkageTermsSchema.ts";
 import {
   linkageKeyFieldNames,
   MAX_DATE_FORMAT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "./config/linkageTermsSchema.js";
-import { isFillerDateOfBirth } from "./defaults/dateOfBirthFiller.js";
-import { roundRequiresMissingField } from "./linkageKeyCondition.js";
-import type { LinkageRound } from "./linkageKeyCondition.js";
+} from "./config/linkageTermsSchema.ts";
+import { isFillerDateOfBirth } from "./defaults/dateOfBirthFiller.ts";
+import { roundRequiresMissingField } from "./linkageKeyCondition.ts";
+import type { LinkageRound } from "./linkageKeyCondition.ts";
 import {
   swapPairFuzzyComparisonsDiffer,
   swapPairTransformsDiffer,
-} from "./linkageTermsPolicy.js";
-import { isDisclosedToPartner } from "./config/metadata.js";
-import type { ColumnMetadata } from "./config/metadata.js";
-import type { SemanticType } from "./config/semanticType.js";
+} from "./linkageTermsPolicy.ts";
+import { isDisclosedToPartner } from "./config/metadata.ts";
+import type { ColumnMetadata } from "./config/metadata.ts";
+import type { SemanticType } from "./config/semanticType.ts";
 import {
   SSN4_FROM_SSN_STEPS,
   SSN_MAX_PEOPLE_PER_VALUE,
   SSN_STEPS,
-} from "./defaults/ssnSteps.js";
-import { readRowColumn } from "./file.js";
-import { DistinctValues, SCAN_UP_TO_VALUES } from "./utils/distinctValues.js";
+} from "./defaults/ssnSteps.ts";
+import { readRowColumn } from "./file.ts";
+import { DistinctValues, SCAN_UP_TO_VALUES } from "./utils/distinctValues.ts";
 import {
   droppedSharedValues,
   type DroppedSharedValues,
   type PersonComponent,
-} from "./sharedValueScreen.js";
-import type { CSVRow } from "./file.js";
-import { isCalendarDateValid } from "./utils/calendarDate.js";
-import { replaceLoneSurrogates } from "./utils/wellFormedString.js";
+} from "./sharedValueScreen.ts";
+import type { CSVRow } from "./file.ts";
+import { isCalendarDateValid } from "./utils/calendarDate.ts";
+import { replaceLoneSurrogates } from "./utils/wellFormedString.ts";
 import {
   assertFuzzyExpansionAccepts,
   checksInputWithoutExpanding,
   expandFuzzyComparisons,
   expandsOnReceiverOnly,
-} from "./fuzzyComparisons.js";
+} from "./fuzzyComparisons.ts";
 import {
   DEFAULT_DATE_OUTPUT_FORMAT,
   SOUNDEX_CODE_LENGTH,
-} from "./keyElementWidth.js";
+} from "./keyElementWidth.ts";
 import {
   declaredKeyWidth,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
   isListedFanOutFunction,
   localFanOutFactor,
   MAX_KEY_CANDIDATE_WIDTH,
-} from "./fanOutFunctions.js";
-import type { KeyCandidates } from "./fanOutFunctions.js";
+} from "./fanOutFunctions.ts";
+import type { KeyCandidates } from "./fanOutFunctions.ts";
 
 export {
   candidateSetUnderStrategyMessage,
@@ -101,8 +101,8 @@ export {
   FAN_OUT_FUNCTION_NAMES,
   localFanOutFactor,
   termsDeclareCandidateSet,
-} from "./fanOutFunctions.js";
-export { DEFAULT_DATE_OUTPUT_FORMAT } from "./keyElementWidth.js";
+} from "./fanOutFunctions.ts";
+export { DEFAULT_DATE_OUTPUT_FORMAT } from "./keyElementWidth.ts";
 
 /**
  * The `parse_date` input format used when none is supplied or inferred: the

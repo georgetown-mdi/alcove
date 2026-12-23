@@ -1,6 +1,6 @@
-import { UsageError } from "../errors.js";
-import { fittedPathSegment } from "./describeDecodeError.js";
-import { exceedsOwnKeyCount } from "./objectKeyCount.js";
+import { UsageError } from "../errors.ts";
+import { fittedPathSegment } from "./describeDecodeError.ts";
+import { exceedsOwnKeyCount } from "./objectKeyCount.ts";
 
 /**
  * Maximum nesting depth {@link transformKeysDeep} descends before rejecting the

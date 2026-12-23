@@ -1,4 +1,4 @@
-import { parseBoundedJson } from "./boundedJson.js";
+import { parseBoundedJson } from "./boundedJson.ts";
 
 /**
  * The byte-capped JSON body read for any fetched or received body whose sender

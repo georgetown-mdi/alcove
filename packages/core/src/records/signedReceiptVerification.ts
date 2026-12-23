@@ -4,22 +4,22 @@ import {
   computeCertificateFingerprint,
   isDualCertificate,
   matchesPinnedFingerprint,
-} from "./signingIdentity.js";
-import { checkReceiptSignatures } from "./signedReceipt.js";
-import { computeTermsHash } from "./exchangeRecord.js";
+} from "./signingIdentity.ts";
+import { checkReceiptSignatures } from "./signedReceipt.ts";
+import { computeTermsHash } from "./exchangeRecord.ts";
 
-import type { ExchangeRecord } from "./exchangeRecord.js";
-import type { MlDsa87Support } from "./mlDsa87.js";
+import type { ExchangeRecord } from "./exchangeRecord.ts";
+import type { MlDsa87Support } from "./mlDsa87.ts";
 import type {
   RecordVerificationOutcome,
   TermsHashStatus,
-} from "./recordVerification.js";
-import type { DualSignedRecord, SignedReceiptParty } from "./signedReceipt.js";
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
-import type { PartnerPredecessor } from "../config/signing.js";
-import type { HandshakeRole } from "../connection/handshakeRole.js";
-import { InternalConsistencyError } from "../errors.js";
-import { CanonicalEncodingError } from "../utils/canonical.js";
+} from "./recordVerification.ts";
+import type { DualSignedRecord, SignedReceiptParty } from "./signedReceipt.ts";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { PartnerPredecessor } from "../config/signing.ts";
+import type { HandshakeRole } from "../connection/handshakeRole.ts";
+import { InternalConsistencyError } from "../errors.ts";
+import { CanonicalEncodingError } from "../utils/canonical.ts";
 
 // The verification consumer for the DUAL-SIGNED record (the signed evidence
 // bundle the signed-receipt step produces): per party it checks the record's

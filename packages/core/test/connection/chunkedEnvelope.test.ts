@@ -8,7 +8,7 @@ import {
   EncryptedMessageConnection,
   MAX_AEAD_FRAME_BYTES,
   SINGLE_CALL_ENVELOPE_VERSION,
-} from "../../src/connection/encryptedMessageConnection";
+} from "../../src/connection/encryptedMessageConnection.ts";
 import {
   AEAD_CHUNK_PLAINTEXT_BYTES,
   AEAD_TAG_BYTES,
@@ -17,24 +17,26 @@ import {
   chunkIv,
   chunkLayout,
   decryptChunkedInPlace,
-} from "../../src/connection/chunkedAead";
+} from "../../src/connection/chunkedAead.ts";
 import {
   createMessagePipe,
   type MessageConnection,
-} from "../../src/connection/messageConnection";
-import { ConnectionError } from "../../src/errors";
-import { authenticateConnection } from "../../src/auth";
-import { supportedVersions } from "../../src/kex";
-import { deriveAeadKey } from "../../src/auth";
-import { toBase64Url } from "../../src/utils/crypto";
-import type { HandshakeRole } from "../../src/connection/handshakeRole";
+} from "../../src/connection/messageConnection.ts";
+import { ConnectionError } from "../../src/errors.ts";
+import { authenticateConnection } from "../../src/auth.ts";
+import { supportedVersions } from "../../src/kex.ts";
+import { deriveAeadKey } from "../../src/auth.ts";
+import { toBase64Url } from "../../src/utils/crypto.ts";
+import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
 
 // The chunk size, lowered per test so a frame of a few bytes spans several
 // chunks; a test that leaves it unset runs at the real size.
 const chunk = vi.hoisted(() => ({ bytes: undefined as number | undefined }));
-vi.mock("../../src/connection/chunkedAead", async (importOriginal) => {
+vi.mock("../../src/connection/chunkedAead.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../../src/connection/chunkedAead")>();
+    await importOriginal<
+      typeof import("../../src/connection/chunkedAead.ts")
+    >();
   return {
     ...actual,
     get AEAD_CHUNK_PLAINTEXT_BYTES() {

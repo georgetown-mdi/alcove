@@ -1,22 +1,22 @@
-import { ConnectionError } from "../src/errors";
+import { ConnectionError } from "../src/errors.ts";
 import { describe, expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { prepareForExchange, runExchange } from "../src/exchange";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
-import { createMessagePipe } from "../src/connection/messageConnection";
+import { prepareForExchange, runExchange } from "../src/exchange.ts";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import {
   assertPayloadMatchesAgreedSend,
   buildOutputTable,
-} from "../src/payloadExchange";
-import type { PartnerPayload } from "../src/payloadExchange";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay";
+} from "../src/payloadExchange.ts";
+import type { PartnerPayload } from "../src/payloadExchange.ts";
+import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
 
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { Metadata } from "../src/config/metadata";
-import type { MessageConnection } from "../src/connection/messageConnection";
-import { partFrame, readPartFrame } from "./utils/matchedListPartFrames";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { Metadata } from "../src/config/metadata.ts";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import { partFrame, readPartFrame } from "./utils/matchedListPartFrames.ts";
 
 // Both parties run the full exchange over an in-process pipe; one party's
 // outbound payload frame is rewritten before the other reads it, so the

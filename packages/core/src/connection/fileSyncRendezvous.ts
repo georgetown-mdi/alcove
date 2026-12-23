@@ -24,18 +24,18 @@ import {
   clipToRenderedCost,
   renderedDisplayCost,
   DEFAULT_MAX_DISPLAY_LENGTH,
-} from "../utils/sanitizeForDisplay";
+} from "../utils/sanitizeForDisplay.ts";
 import {
   keepFirstPartyLineBreaks,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay";
+} from "../utils/sanitizeErrorForDisplay.ts";
 import {
   parseBoundedJson,
   JsonStructureBoundError,
-} from "../utils/boundedJson";
-import type { getLoggerForVerbosity } from "../utils/logger";
-import type { HandshakeRole } from "./handshakeRole";
+} from "../utils/boundedJson.ts";
+import type { getLoggerForVerbosity } from "../utils/logger.ts";
+import type { HandshakeRole } from "./handshakeRole.ts";
 import {
   UsageError,
   BilateralModeMismatchError,
@@ -46,7 +46,7 @@ import {
   markPeerWaitTimeout,
   markStatesItsOwnNextStep,
   errorMessage,
-} from "../errors";
+} from "../errors.ts";
 import {
   failureCauseError,
   failureCauseSentence,
@@ -55,23 +55,23 @@ import {
   markFailureCause,
   type FailureCause,
   type FailureCauseOfKind,
-} from "../failureCause";
+} from "../failureCause.ts";
 import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
   IGNORE_FILES_OLDER_THAN_KEY,
-} from "../config/connection";
-import { classifyRetainLeftovers } from "./fileSyncLeftovers";
+} from "../config/connection.ts";
+import { classifyRetainLeftovers } from "./fileSyncLeftovers.ts";
 import {
   ADVERTISE_HELLO_RETRY_ATTEMPTS,
   cancellableDelay,
-} from "./fileSyncConstants";
-import { MAX_FRAME_SIZE_BYTES } from "./frameSize";
-import { joinFileSyncPath } from "./fileSyncPath";
-import { renameOwnTemp } from "./fileSyncWrite";
+} from "./fileSyncConstants.ts";
+import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
+import { joinFileSyncPath } from "./fileSyncPath.ts";
+import { renameOwnTemp } from "./fileSyncWrite.ts";
 import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
-} from "./namedCountRead";
+} from "./namedCountRead.ts";
 import {
   LOCK_SUFFIX,
   ackMarkerName,
@@ -85,17 +85,17 @@ import {
   isProtocolTempName,
   isProtocolGrammarName,
   isRetainMessageAck,
-} from "./fileSyncNames";
-import { MAX_MESSAGE_SEQ, messageFilename } from "./fileSyncMessageLoop";
+} from "./fileSyncNames.ts";
+import { MAX_MESSAGE_SEQ, messageFilename } from "./fileSyncMessageLoop.ts";
 import {
   HELLO_VERSIONS_WHEN_ABSENT,
   HelloEnvelopeSchema,
   serializeEnvelope,
   type HelloEnvelope,
   type HelloVersions,
-} from "./controlEnvelope";
-import { OLDER_SIDE_MUST_UPDATE, selectLayerVersion } from "../versionHello";
-import type { FileInfo, FileTransportClient } from "./fileSyncConnection";
+} from "./controlEnvelope.ts";
+import { OLDER_SIDE_MUST_UPDATE, selectLayerVersion } from "../versionHello.ts";
+import type { FileInfo, FileTransportClient } from "./fileSyncConnection.ts";
 
 // The path/display scope a synchronize() call computes once at entry (from
 // this.path/this.outbound) and threads through its phase methods, so no

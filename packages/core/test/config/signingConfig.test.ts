@@ -3,12 +3,12 @@ import { describe, expect, test } from "vitest";
 import {
   parseSigningConfig,
   safeParseSigningConfig,
-} from "../../src/config/signing";
+} from "../../src/config/signing.ts";
 import {
   NEWER_EXCHANGE_FILE_HINT,
   parseExchangeSpec,
   safeParseExchangeSpec,
-} from "../../src/config/exchangeSpec";
+} from "../../src/config/exchangeSpec.ts";
 
 // A valid 43-character base64url SHA-256 fingerprint (from the checked-in
 // signing-cert vectors).

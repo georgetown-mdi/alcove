@@ -2,16 +2,19 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { prepareForExchange, runExchange } from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import type { MessageConnection } from "../src/connection/messageConnection";
-import { InvitationTermDivergenceError, PeerAbortError } from "../src/errors";
-import type { NextSecretInputs } from "../src/nextSecret";
-import { PROTOCOL_VERSION } from "../src/versionHello";
-import { randomBytes } from "../src/utils/crypto";
-import { getLogger } from "../src/utils/logger";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { HandshakeRole } from "../src/connection/handshakeRole";
+import { prepareForExchange, runExchange } from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
+import {
+  InvitationTermDivergenceError,
+  PeerAbortError,
+} from "../src/errors.ts";
+import type { NextSecretInputs } from "../src/nextSecret.ts";
+import { PROTOCOL_VERSION } from "../src/versionHello.ts";
+import { randomBytes } from "../src/utils/crypto.ts";
+import { getLogger } from "../src/utils/logger.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 
 // `onTermsExchanged` runs once this side's terms exchange has completed, after
 // its rotation store and the checks that follow the terms exchange, and never

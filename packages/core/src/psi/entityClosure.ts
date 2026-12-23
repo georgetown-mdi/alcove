@@ -1,12 +1,15 @@
-import { InternalConsistencyError, markStatesItsOwnNextStep } from "../errors";
-import { ISSUES_URL } from "../projectLinks";
-import type { AssociationTable } from "./associationTable";
-import { runUnpaced } from "../utils/eventLoop";
+import {
+  InternalConsistencyError,
+  markStatesItsOwnNextStep,
+} from "../errors.ts";
+import { ISSUES_URL } from "../projectLinks.ts";
+import type { AssociationTable } from "./associationTable.ts";
+import { runUnpaced } from "../utils/eventLoop.ts";
 import {
   groupDistinctByKey,
   indexInSorted,
   sortedDistinct,
-} from "./int32Groups";
+} from "./int32Groups.ts";
 
 /**
  * One entity cluster of an association table: a connected component of the

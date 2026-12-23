@@ -1,4 +1,4 @@
-import type { StandardizationStep } from "../config/standardizationSchema.js";
+import type { StandardizationStep } from "../config/standardizationSchema.ts";
 
 // The default `ssn` and `ssn4` pipelines and the default `ssn` shared-value
 // limit, in a module of their own because field resolution (standardization.ts)

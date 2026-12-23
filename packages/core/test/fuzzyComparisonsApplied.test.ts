@@ -8,9 +8,9 @@ import { expect, test, describe, afterEach, vi } from "vitest";
 // assertion on the row's fate while allocating the element's entire expansion.
 const fuzzyExpansions = vi.hoisted(() => ({ count: 0 }));
 
-vi.mock("../src/fuzzyComparisons", async (importOriginal) => {
+vi.mock("../src/fuzzyComparisons.ts", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../src/fuzzyComparisons")>();
+    await importOriginal<typeof import("../src/fuzzyComparisons.ts")>();
   return {
     ...original,
     expandFuzzyComparisons: (value: string, kind: GenerateFuzzyComparisons) => {
@@ -24,16 +24,16 @@ import {
   buildKeyStrings,
   StandardizedDataset,
   StandardizedField,
-} from "../src/standardization";
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../src/fanOutFunctions";
-import { UsageError } from "../src/errors";
-import { getLogger } from "../src/utils/logger";
+} from "../src/standardization.ts";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../src/fanOutFunctions.ts";
+import { UsageError } from "../src/errors.ts";
+import { getLogger } from "../src/utils/logger.ts";
 import type {
   GenerateFuzzyComparisons,
   LinkageKey,
   TransformStep,
-} from "../src/config/linkageTermsSchema";
-import { withUnlistedFanOutFunctions } from "./utils/unlistedFanOut";
+} from "../src/config/linkageTermsSchema.ts";
+import { withUnlistedFanOutFunctions } from "./utils/unlistedFanOut.ts";
 
 // A `transpositions` element declares one candidate per PAIR of its value's
 // positions, so an element whose transforms bound no width declares a key width

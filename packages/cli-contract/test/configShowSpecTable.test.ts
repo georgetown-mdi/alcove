@@ -7,8 +7,8 @@ import {
   CONFIG_SETTING_SOURCES,
   type ConfigShowOutput,
   type ConfigShowSetting,
-} from "../src/configShowOutput.js";
-import { expectSpecTableLists } from "../src/testSupport.js";
+} from "../src/configShowOutput.ts";
+import { expectSpecTableLists } from "../src/testSupport.ts";
 
 const SPEC_PATH = fileURLToPath(
   new URL("../../../docs/spec/CLI_EVENTS.md", import.meta.url),

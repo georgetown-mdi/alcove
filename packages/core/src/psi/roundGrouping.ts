@@ -1,6 +1,6 @@
-import { InternalConsistencyError } from "../errors";
-import { partnerProtocolError } from "../utils/partnerIndices";
-import { indexInSorted, sortedDistinctInt32 } from "./int32Groups";
+import { InternalConsistencyError } from "../errors.ts";
+import { partnerProtocolError } from "../utils/partnerIndices.ts";
+import { indexInSorted, sortedDistinctInt32 } from "./int32Groups.ts";
 
 /**
  * One round's `(record, value)` incidence for this party: position `k` of the

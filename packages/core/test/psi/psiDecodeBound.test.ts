@@ -1,23 +1,26 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { ProtocolRefusalError } from "../../src/errors";
-import { prepareForExchange, type PreparedExchange } from "../../src/exchange";
-import { PSIParticipant } from "../../src/psi/participant";
+import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { ProtocolRefusalError } from "../../src/errors.ts";
+import {
+  prepareForExchange,
+  type PreparedExchange,
+} from "../../src/exchange.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
-} from "../../src/psi/psiEngine";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
+} from "../../src/psi/psiEngine.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { PsiElementBounds } from "../../src/psi/singlePassSizing";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { PsiElementBounds } from "../../src/psi/singlePassSizing.ts";
 
 // A partner's PSI setup, request and response must each be a whole number of
 // PSI_ELEMENT_BYTES-byte elements, on every channel and strategy, and one

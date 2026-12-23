@@ -2,17 +2,17 @@ import { constants } from "node:buffer";
 
 import { describe, expect, test } from "vitest";
 
-import { summarizeInvitation } from "../../src/consent/invitationSummary";
+import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import {
   MAX_TRANSFORM_PARAM_LENGTH,
   safeParseLinkageTerms,
   safeParseLinkageTermsTheReaderWrote,
-} from "../../src/config/linkageTermsSchema";
+} from "../../src/config/linkageTermsSchema.ts";
 import type {
   LinkageTerms,
   TransformStep,
-} from "../../src/config/linkageTermsSchema";
-import { safeParseStandardization } from "../../src/config/standardizationSchema";
+} from "../../src/config/linkageTermsSchema.ts";
+import { safeParseStandardization } from "../../src/config/standardizationSchema.ts";
 import {
   MAX_DISPLAYED_PARAMS,
   NULL_IF_BOTH_VALUE_PARAMS_MESSAGE,
@@ -22,7 +22,7 @@ import {
   TRANSFORM_PARAM_COUNT_MESSAGE,
   describedTransformParamEntry,
   transformParamDisplayRefusals,
-} from "../../src/config/transformParamDisplay";
+} from "../../src/config/transformParamDisplay.ts";
 
 /** The engine's ceiling on one string's length, which a displayed line of a
  * param at that width passes on the concatenation alone. */

@@ -10,10 +10,10 @@
 //     otherwise end on a decode message naming nothing it can act on.
 //   - Any other frame, which keeps the cause it failed with behind an Alcove
 //     protocol error naming the boundary.
-import { isPsiLibraryFailure, ConnectionError } from "../errors";
-import { throwIfPartnerAbort } from "../partnerAbortFrame";
+import { isPsiLibraryFailure, ConnectionError } from "../errors.ts";
+import { throwIfPartnerAbort } from "../partnerAbortFrame.ts";
 
-import type { MessageConnection } from "../connection/messageConnection";
+import type { MessageConnection } from "../connection/messageConnection.ts";
 
 /**
  * Reads the next frame where the protocol expects PSI binary, classifying

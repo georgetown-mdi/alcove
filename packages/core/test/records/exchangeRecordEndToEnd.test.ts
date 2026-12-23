@@ -2,24 +2,27 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { prepareForExchange, runExchange } from "../../src/exchange";
-import { verifyCommitmentOpening } from "../../src/records/exchangeRecord";
-import { toCommittedPayload } from "../../src/payloadExchange";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { StandardizedDataset } from "../../src/standardization";
-import { LinkageTermsUnsatisfiableError, UsageError } from "../../src/errors";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
+import { prepareForExchange, runExchange } from "../../src/exchange.ts";
+import { verifyCommitmentOpening } from "../../src/records/exchangeRecord.ts";
+import { toCommittedPayload } from "../../src/payloadExchange.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { StandardizedDataset } from "../../src/standardization.ts";
+import {
+  LinkageTermsUnsatisfiableError,
+  UsageError,
+} from "../../src/errors.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
 
-import type { Algorithm } from "../../src/config/algorithm";
-import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord";
-import type { Output } from "../../src/config/linkageTermsSchema";
-import type { ExchangeResult } from "../../src/exchange";
+import type { Algorithm } from "../../src/config/algorithm.ts";
+import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import type { Output } from "../../src/config/linkageTermsSchema.ts";
+import type { ExchangeResult } from "../../src/exchange.ts";
 import {
   firstNameAndSentNote,
   firstNameTerms,
   prepared,
   withSentNote,
-} from "../utils/support";
+} from "../utils/support.ts";
 
 // End-to-end coverage of the record boundary in runExchange: two parties run
 // a full exchange over an in-memory pipe (real PSI), and we assert the

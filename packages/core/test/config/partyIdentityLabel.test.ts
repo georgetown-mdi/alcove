@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   PLACEHOLDER_IDENTITY,
   unnamedPartyIdentity,
-} from "../../src/config/partyIdentityLabel";
+} from "../../src/config/partyIdentityLabel.ts";
 
 describe("unnamedPartyIdentity", () => {
   test("treats a missing, empty, or whitespace-only identity as absent", () => {

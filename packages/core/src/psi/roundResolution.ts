@@ -1,10 +1,10 @@
-import { InternalConsistencyError } from "../errors";
-import { Int32Builder, indexInSorted, sortedDistinct } from "./int32Groups";
+import { InternalConsistencyError } from "../errors.ts";
+import { Int32Builder, indexInSorted, sortedDistinct } from "./int32Groups.ts";
 import {
   PACED_STRETCH_RECORDS,
   runUnpaced,
   type PaceableSteps,
-} from "../utils/eventLoop";
+} from "../utils/eventLoop.ts";
 
 /**
  * Which of a round's two sides may stand in more than one accepted pair.

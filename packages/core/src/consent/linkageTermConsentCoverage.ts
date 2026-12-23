@@ -14,8 +14,8 @@
 // to core; a derivation cannot judge whether a field bears on consent.
 // Each half covers what the other cannot.
 
-import { parseLinkageTerms } from "../config/linkageTermsSchema.js";
-import { MISSING_FIELD_CONDITION_TYPE_WORDS } from "../linkageKeyCondition.js";
+import { parseLinkageTerms } from "../config/linkageTermsSchema.ts";
+import { MISSING_FIELD_CONDITION_TYPE_WORDS } from "../linkageKeyCondition.ts";
 import {
   CONSENT_FACTS,
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
@@ -25,14 +25,14 @@ import {
   DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT,
   describeDeduplicatePair,
   missingFieldConditionStatement,
-} from "./consentFacts.js";
+} from "./consentFacts.ts";
 
 import type {
   LinkageField,
   LinkageTerms,
   TransformStep,
-} from "../config/linkageTermsSchema.js";
-import { InternalConsistencyError } from "../errors.js";
+} from "../config/linkageTermsSchema.ts";
+import { InternalConsistencyError } from "../errors.ts";
 
 /**
  * @internal

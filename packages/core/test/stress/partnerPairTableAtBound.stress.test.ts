@@ -1,11 +1,11 @@
 import { expect, test, type TestContext } from "vitest";
 
-import { ConnectionError, UsageError } from "../../src/errors";
+import { ConnectionError, UsageError } from "../../src/errors.ts";
 import {
   assertPartnerPairTable,
   MAX_PARTNER_ROWS_OF_ONE_ROW,
-} from "../../src/utils/partnerIndices";
-import { stressMemory } from "./stressMemory";
+} from "../../src/utils/partnerIndices.ts";
+import { stressMemory } from "./stressMemory.ts";
 
 // A both-sided table's partner rows paired with one of this party's rows are
 // checked in one V8 Set, which holds 2^24 entries (docs/spec/PROTOCOL.md, The

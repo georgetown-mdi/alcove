@@ -11,18 +11,18 @@ import {
   StandardizedDataset,
   StandardizedField,
   transformWorkSpentDerivingKey,
-} from "../../src/standardization";
-import { UsageError } from "../../src/errors";
-import { getLogger } from "../../src/utils/logger";
+} from "../../src/standardization.ts";
+import { UsageError } from "../../src/errors.ts";
+import { getLogger } from "../../src/utils/logger.ts";
 import {
   compileLinearRegex,
   patternWeightedSize,
-} from "../../src/utils/linearRegex";
+} from "../../src/utils/linearRegex.ts";
 
 import type {
   LinkageKey,
   TransformStep,
-} from "../../src/config/linkageTermsSchema";
+} from "../../src/config/linkageTermsSchema.ts";
 
 // The figures docs/spec/TRANSFORM_REGEX_DIALECT.md states for the regex search charge
 // and for the work budget's dearest charged unit. Rescanning shapes are

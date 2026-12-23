@@ -1,17 +1,17 @@
 // What an ACCEPTOR runs after adopting an inviter's terms. It reads terms
 // already parsed by the schema in linkageTermsSchema.ts.
 
-import { AcceptedTermsShapeError, UsageError } from "../errors.js";
-import { snakeizeKey } from "../utils/camelizeKeys.js";
-import { BIDI_CONTROL_PATTERN } from "../utils/nameControls.js";
-import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.js";
+import { AcceptedTermsShapeError, UsageError } from "../errors.ts";
+import { snakeizeKey } from "../utils/camelizeKeys.ts";
+import { BIDI_CONTROL_PATTERN } from "../utils/nameControls.ts";
+import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
 import {
   assertBothSidedDeduplicateImplemented,
   assertCountOnlyTermsShape,
   assertDeduplicateImplemented,
-} from "../linkageTermsPolicy.js";
-import { assertTransformsCompile } from "../linkageSatisfiability.js";
-import { quoteTermsValueList } from "./compatibilityMessage.js";
+} from "../linkageTermsPolicy.ts";
+import { assertTransformsCompile } from "../linkageSatisfiability.ts";
+import { quoteTermsValueList } from "./compatibilityMessage.ts";
 import {
   LinkageTermsSchema,
   MAX_TEXT_LENGTH,
@@ -19,8 +19,8 @@ import {
   TEXT_CONTROL_CHAR_MESSAGE,
   TEXT_CONTROL_CHAR_PATTERN,
   TEXT_DIRECTION_MESSAGE,
-} from "./linkageTermsSchema.js";
-import type { LinkageTerms, Payload } from "./linkageTermsSchema.js";
+} from "./linkageTermsSchema.ts";
+import type { LinkageTerms, Payload } from "./linkageTermsSchema.ts";
 
 /**
  * Derive the {@link LinkageTerms} an ACCEPTOR runs from the inviter's terms

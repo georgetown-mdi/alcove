@@ -5,13 +5,13 @@ import {
   exchangeDisclosedWithoutPartnerPayload,
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "../../src/exchange/failureRecords";
-import { buildOwedExchangeRecord } from "../../src/exchange/owedRecord";
-import { getLogger } from "../../src/utils/logger";
+} from "../../src/exchange/failureRecords.ts";
+import { buildOwedExchangeRecord } from "../../src/exchange/owedRecord.ts";
+import { getLogger } from "../../src/utils/logger.ts";
 
-import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord";
+import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord.ts";
 
-vi.mock("../../src/records/exchangeRecord", () => ({
+vi.mock("../../src/records/exchangeRecord.ts", () => ({
   buildExchangeRecord: () =>
     Promise.reject(new Error("the record could not be encoded")),
 }));

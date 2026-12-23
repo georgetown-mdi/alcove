@@ -3,7 +3,7 @@
 // framing), so its count is fixed by its byte length before any byte reaches
 // the engine, and a length that is not a whole number of elements is refused.
 
-import { PSI_MASKING_SUITE } from "./psiMaskingSuite";
+import { PSI_MASKING_SUITE } from "./psiMaskingSuite.ts";
 
 /**
  * Bytes of one encrypted PSI element, the masking suite's element: every

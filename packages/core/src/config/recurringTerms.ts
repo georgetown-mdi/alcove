@@ -1,4 +1,4 @@
-import type { LinkageTerms } from "./linkageTermsSchema.js";
+import type { LinkageTerms } from "./linkageTermsSchema.ts";
 
 /**
  * Whether a run under `terms` fills `payload.receive` from the partner's

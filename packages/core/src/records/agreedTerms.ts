@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { safeParseStoredLinkageTerms } from "../config/linkageTermsSchema.js";
+import { safeParseStoredLinkageTerms } from "../config/linkageTermsSchema.ts";
 
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
 
 // The agreed-terms file: both parties' linkage terms as this party's run held
 // them when it computed the record's agreed-terms hash, kept beside the record

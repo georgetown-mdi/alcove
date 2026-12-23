@@ -30,17 +30,17 @@ import type {
   PackedIndices,
 } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan";
-import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine";
+import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine.ts";
 import {
   ALCOVE_DST,
   compressedHex,
   hashToCurve,
   multiply,
   toBigInt,
-} from "../psi/p384MaskingReference";
-import { psiTestKey } from "../utils/fixedKeyPsiLibrary";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+} from "../psi/p384MaskingReference.ts";
+import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 
 // Memory and time of one operation of the vendored engine's packed API
 // (@openmined/psi.js), against the targets in docs/notes/psi-p384-data-path.md,

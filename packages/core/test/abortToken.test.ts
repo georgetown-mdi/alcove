@@ -5,13 +5,13 @@ import {
   ABORT_TOKEN_ROLES,
   deriveAeadKey,
   AEAD_CONTEXTS,
-} from "../src/auth";
-import { isAbortMarkerName } from "../src/connection/fileSyncNames";
+} from "../src/auth.ts";
+import { isAbortMarkerName } from "../src/connection/fileSyncNames.ts";
 import {
   abortMarkerName,
   isExpectedAbortName,
-} from "../src/connection/abortMarker";
-import { toBase64Url, fromBase64Url, bytesEqual } from "../src/utils/crypto";
+} from "../src/connection/abortMarker.ts";
+import { toBase64Url, fromBase64Url, bytesEqual } from "../src/utils/crypto.ts";
 
 const sessionKeyA = new Uint8Array(32).fill(0xa1);
 const sessionKeyB = new Uint8Array(32).fill(0xb2);

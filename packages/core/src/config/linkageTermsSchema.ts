@@ -1,42 +1,42 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.js";
-import { MAX_LINKAGE_ENTRIES } from "./linkageTermsBounds.js";
-import { declaredWidthRefusal } from "../fanOutFunctions.js";
-import { AlgorithmSchema } from "./algorithm.js";
-import type { Algorithm } from "./algorithm.js";
-import { camelizeKeys, MAX_NESTING_DEPTH } from "../utils/camelizeKeys.js";
-import { safeParseCamelized } from "./safeParseCamelized.js";
-import { droppedSettingIssues } from "./unreadKeys.js";
-import { boundedArray } from "../utils/boundedArray.js";
+import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
+import { MAX_LINKAGE_ENTRIES } from "./linkageTermsBounds.ts";
+import { declaredWidthRefusal } from "../fanOutFunctions.ts";
+import { AlgorithmSchema } from "./algorithm.ts";
+import type { Algorithm } from "./algorithm.ts";
+import { camelizeKeys, MAX_NESTING_DEPTH } from "../utils/camelizeKeys.ts";
+import { safeParseCamelized } from "./safeParseCamelized.ts";
+import { droppedSettingIssues } from "./unreadKeys.ts";
+import { boundedArray } from "../utils/boundedArray.ts";
 import {
   emptyMatchingDelimiterMessage,
   findNameClassRefusal,
   findTransformRegexRefusal,
   regexStepPatternParam,
   transformPatternSizeMessage,
-} from "./transformRegexDialect.js";
+} from "./transformRegexDialect.ts";
 import type {
   NameClassRefusal,
   TransformRegexRefusal,
-} from "./transformRegexDialect.js";
+} from "./transformRegexDialect.ts";
 import {
   transformParamAbsenceRefusals,
   transformParamTypeRefusals,
-} from "./transformParamTypes.js";
-import type { TransformParamRefusalOptions } from "./transformParamTypes.js";
-import { transformParamDisplayRefusals } from "./transformParamDisplay.js";
-import { exceedsOwnKeyCount } from "../utils/objectKeyCount.js";
-import { loneSurrogateIndex } from "../utils/wellFormedString.js";
-import { BIDI_CONTROL_PATTERN } from "../utils/nameControls.js";
-import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.js";
+} from "./transformParamTypes.ts";
+import type { TransformParamRefusalOptions } from "./transformParamTypes.ts";
+import { transformParamDisplayRefusals } from "./transformParamDisplay.ts";
+import { exceedsOwnKeyCount } from "../utils/objectKeyCount.ts";
+import { loneSurrogateIndex } from "../utils/wellFormedString.ts";
+import { BIDI_CONTROL_PATTERN } from "../utils/nameControls.ts";
+import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
 import {
   COUNT_ONLY_SHAPE_REFUSALS,
   countOnlyShapeViolation,
   swapPairFuzzyComparisonsDiffer,
   swapPairTransformsDiffer,
   termsCandidateSetRefusal,
-} from "../linkageTermsPolicy.js";
-import { keyConditionRefusal } from "../linkageKeyCondition.js";
+} from "../linkageTermsPolicy.ts";
+import { keyConditionRefusal } from "../linkageKeyCondition.ts";
 
 // --- Untrusted-input bounds --------------------------------------------------
 

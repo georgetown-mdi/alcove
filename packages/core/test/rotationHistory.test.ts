@@ -2,25 +2,25 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { authenticateConnection } from "../src/auth";
-import type { RotationState } from "../src/auth";
-import { runKex, supportedVersions } from "../src/kex";
-import { encodeHello } from "../src/versionHello";
+import { authenticateConnection } from "../src/auth.ts";
+import type { RotationState } from "../src/auth.ts";
+import { runKex, supportedVersions } from "../src/kex.ts";
+import { encodeHello } from "../src/versionHello.ts";
 import {
   ROTATION_HISTORY_MAX_ENTRIES,
   deriveHistoryVerifier,
   isHistoryVerifierOf,
-} from "../src/rotationHistory";
-import type { RotationHistoryEntry } from "../src/rotationHistory";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import type { MessageConnection } from "../src/connection/messageConnection";
+} from "../src/rotationHistory.ts";
+import type { RotationHistoryEntry } from "../src/rotationHistory.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import {
   AuthenticationError,
   LocalCopyBehindError,
   PartnerCopyBehindError,
-} from "../src/errors";
-import { randomBytes, toBase64Url } from "../src/utils/crypto";
-import type { HandshakeRole } from "../src/connection/handshakeRole";
+} from "../src/errors.ts";
+import { randomBytes, toBase64Url } from "../src/utils/crypto.ts";
+import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 
 // The key exchange's previous-secret trial verification and the history proofs
 // and behind notices (docs/spec/KEY_EXCHANGE.md, "Which secret a handshake uses",

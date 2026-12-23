@@ -24,7 +24,7 @@ import {
   settledPath,
   unusablePathForm,
   workingDirectoryConflict,
-} from "../src/configPaths.js";
+} from "../src/configPaths.ts";
 
 let root: string;
 let folder: string;

@@ -3,17 +3,17 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSIParticipant } from "../../src/psi/participant";
-import { createMessagePipe } from "../../src/connection/messageConnection";
-import { sortAssociationTable } from "../../src/testing";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import { PSIParticipant } from "../../src/psi/participant.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { sortAssociationTable } from "../../src/testing.ts";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {
   maskedSet,
   referenceAssociationTable,
   referenceSetup,
   reMaskedSet,
-} from "../utils/packedPsiReference";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds";
+} from "../utils/packedPsiReference.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
 // Cross-backend parity: a party running the native N-API addon and a
 // party running the WASM engine must complete a full identify-

@@ -1,10 +1,10 @@
-import { canonicalString } from "../utils/canonical.js";
-import { termsResolvingPayloadReceive } from "../config/recurringTerms.js";
-import { partnerTermsForVerification } from "./signedReceiptVerification.js";
+import { canonicalString } from "../utils/canonical.ts";
+import { termsResolvingPayloadReceive } from "../config/recurringTerms.ts";
+import { partnerTermsForVerification } from "./signedReceiptVerification.ts";
 
-import type { AgreedTerms } from "./agreedTerms.js";
-import type { DualSignedRecord } from "./signedReceipt.js";
-import type { LinkageTerms } from "../config/linkageTermsSchema.js";
+import type { AgreedTerms } from "./agreedTerms.ts";
+import type { DualSignedRecord } from "./signedReceipt.ts";
+import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
 
 // Which document supplies each half of the agreed terms a verification checks
 // the record's hash with, and whether the agreed-terms file beside the record

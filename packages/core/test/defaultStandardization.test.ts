@@ -3,9 +3,9 @@ import { expect, test, describe, vi } from "vitest";
 import {
   dateOfBirthParseSteps,
   getDefaultStandardization,
-} from "../src/defaults/builtInStandardization";
-import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms";
-import { SECONDARY_UNIT_DESIGNATORS } from "../src/defaults/secondaryUnitDesignators";
+} from "../src/defaults/builtInStandardization.ts";
+import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
+import { SECONDARY_UNIT_DESIGNATORS } from "../src/defaults/secondaryUnitDesignators.ts";
 import {
   createDateFormatInferrer,
   inferDateFormat,
@@ -13,31 +13,31 @@ import {
   columnValues,
   CANDIDATE_DATE_FORMATS,
   INFER_DATE_SCAN_CAP,
-} from "../src/utils/date";
+} from "../src/utils/date.ts";
 import {
   buildKeyStrings,
   buildStandardizedDataset,
   runPipeline,
   titles,
-} from "../src/standardization";
-import { lastNameColumn, personColumns } from "../src/personColumns";
-import { safeParseStandardization } from "../src/config/standardizationSchema";
-import { prepareForExchange } from "../src/exchange";
+} from "../src/standardization.ts";
+import { lastNameColumn, personColumns } from "../src/personColumns.ts";
+import { safeParseStandardization } from "../src/config/standardizationSchema.ts";
+import { prepareForExchange } from "../src/exchange.ts";
 import {
   patternConformsToDialect,
   patternWeightedSize,
-} from "../src/utils/linearRegex";
+} from "../src/utils/linearRegex.ts";
 import {
   MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE,
   regexStepPatternParam,
-} from "../src/config/transformRegexDialect";
-import type { ColumnMetadata } from "../src/config/metadata";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
+} from "../src/config/transformRegexDialect.ts";
+import type { ColumnMetadata } from "../src/config/metadata.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type {
   Standardization,
   StandardizationStep,
-} from "../src/config/standardizationSchema";
-import type { CSVRow } from "../src/file";
+} from "../src/config/standardizationSchema.ts";
+import type { CSVRow } from "../src/file.ts";
 
 // --- Fixtures ----------------------------------------------------------------
 

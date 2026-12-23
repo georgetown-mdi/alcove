@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 
-import { prepareForExchange } from "../src/exchange";
-import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms";
-import { assertLinkageTermsSatisfiable } from "../src/linkageSatisfiability";
-import { LinkageTermsUnsatisfiableError } from "../src/errors";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { Metadata } from "../src/config/metadata";
-import type { CSVRow } from "../src/file";
+import { prepareForExchange } from "../src/exchange.ts";
+import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
+import { assertLinkageTermsSatisfiable } from "../src/linkageSatisfiability.ts";
+import { LinkageTermsUnsatisfiableError } from "../src/errors.ts";
+import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { Metadata } from "../src/config/metadata.ts";
+import type { CSVRow } from "../src/file.ts";
 
 // A check reading this party's own configuration or data fires where that data
 // is first bound, and again at the run, because the binding can be redone

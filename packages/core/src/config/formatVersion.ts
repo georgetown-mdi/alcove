@@ -7,8 +7,8 @@
 
 import { z } from "zod";
 
-import { fittedPathSegment } from "../utils/describeDecodeError.js";
-import { unreadKeyIssues, unrecognizedKeysAsWritten } from "./unreadKeys.js";
+import { fittedPathSegment } from "../utils/describeDecodeError.ts";
+import { unreadKeyIssues, unrecognizedKeysAsWritten } from "./unreadKeys.ts";
 
 /** A {@link FormatFeature.path} segment naming each element of an array. */
 export const EACH_ELEMENT = "[]";

@@ -7,28 +7,28 @@ import {
   LinkageTermsSchema,
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
-} from "../../src/config/linkageTermsSchema";
+} from "../../src/config/linkageTermsSchema.ts";
 import {
   MAX_ENDPOINT_HOST_LENGTH,
   WebRTCEndpointSchema,
-} from "../../src/config/invitation";
+} from "../../src/config/invitation.ts";
 import {
   MetadataSchema,
   overlongDisclosedColumnPositions,
-} from "../../src/config/metadata";
-import { StandardizationSchema } from "../../src/config/standardizationSchema";
-import { parseExchangeRecord } from "../../src/records/exchangeRecord";
+} from "../../src/config/metadata.ts";
+import { StandardizationSchema } from "../../src/config/standardizationSchema.ts";
+import { parseExchangeRecord } from "../../src/records/exchangeRecord.ts";
 import {
   SIGNING_CERTIFICATE_VERSION,
   boundedWireCertificateSchema,
-} from "../../src/records/signingIdentity";
-import { exchangePayloads } from "../../src/payloadExchange";
-import { createMessagePipe } from "../../src/connection/messageConnection";
+} from "../../src/records/signingIdentity.ts";
+import { exchangePayloads } from "../../src/payloadExchange.ts";
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
-import type { ExchangeRecord } from "../../src/records/exchangeRecord";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema";
-import type { Metadata } from "../../src/config/metadata";
-import { partFrame } from "../utils/matchedListPartFrames";
+import type { ExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { Metadata } from "../../src/config/metadata.ts";
+import { partFrame } from "../utils/matchedListPartFrames.ts";
 
 // The most payload rows a test admits from its partner.
 const PAYLOAD_ROWS_ADMITTED = 1_000;

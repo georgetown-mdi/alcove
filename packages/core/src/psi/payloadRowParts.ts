@@ -11,14 +11,14 @@
 import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
-} from "../config/linkageTermsSchema";
-import { InternalConsistencyError } from "../errors";
-import { loneSurrogateIndex } from "../utils/wellFormedString";
+} from "../config/linkageTermsSchema.ts";
+import { InternalConsistencyError } from "../errors.ts";
+import { loneSurrogateIndex } from "../utils/wellFormedString.ts";
 import {
   utf8Length,
   type BinaryListSource,
   type ListPartContext,
-} from "./matchedListParts";
+} from "./matchedListParts.ts";
 
 /** The first word of every payload part's body. */
 export const PAYLOAD_ROWS_TAG = 8;

@@ -7,27 +7,27 @@
 import logLibrary from "loglevel";
 import { describe, expect, test } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection";
+import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
   answeredHelloStems,
   classifyRetainLeftovers,
-} from "../../src/connection/fileSyncLeftovers";
+} from "../../src/connection/fileSyncLeftovers.ts";
 import {
   ackMarkerName,
   sizedControlName,
-} from "../../src/connection/fileSyncNames";
+} from "../../src/connection/fileSyncNames.ts";
 import {
   safeParseFileSyncOptions,
   type FileSyncOptions,
-} from "../../src/config/connection";
-import { serializeEnvelope } from "../../src/connection/controlEnvelope";
-import { helloEnvelope } from "../../src/connection/fileSyncRendezvous";
-import { UsageError, isPeerWaitTimeout } from "../../src/errors";
-import { DEFAULT_MAX_DISPLAY_LENGTH } from "../../src/utils/sanitizeForDisplay";
-import { failureCauseOf } from "../../src/failureCause";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
-import { withCapturedLogs } from "../../src/testing";
-import { makeMockClient } from "../utils/support";
+} from "../../src/config/connection.ts";
+import { serializeEnvelope } from "../../src/connection/controlEnvelope.ts";
+import { helloEnvelope } from "../../src/connection/fileSyncRendezvous.ts";
+import { UsageError, isPeerWaitTimeout } from "../../src/errors.ts";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "../../src/utils/sanitizeForDisplay.ts";
+import { failureCauseOf } from "../../src/failureCause.ts";
+import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { withCapturedLogs } from "../../src/testing.ts";
+import { makeMockClient } from "../utils/support.ts";
 
 const DIR = "/x";
 const RETAIN: FileSyncOptions = {

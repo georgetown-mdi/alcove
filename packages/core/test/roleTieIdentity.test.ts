@@ -10,21 +10,21 @@ import {
   breaksRoleTieOnIdentity,
   resolveRole,
   type RoleTieIdentities,
-} from "../src/protocolSetup";
+} from "../src/protocolSetup.ts";
 import {
   prepareForExchange,
   runExchange,
   type ExchangeResult,
-} from "../src/exchange";
-import { createMessagePipe } from "../src/connection/messageConnection";
-import { PartnerProtocolRefusalError } from "../src/errors";
+} from "../src/exchange.ts";
+import { createMessagePipe } from "../src/connection/messageConnection.ts";
+import { PartnerProtocolRefusalError } from "../src/errors.ts";
 import type {
   LinkageStrategy,
   LinkageTerms,
   Output,
-} from "../src/config/linkageTermsSchema";
-import type { HandshakeRole } from "../src/connection/handshakeRole";
-import type { PsiRole } from "../src/exchange/psiRole";
+} from "../src/config/linkageTermsSchema.ts";
+import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
+import type { PsiRole } from "../src/exchange/psiRole.ts";
 
 const psiLibrary = await PSI();
 

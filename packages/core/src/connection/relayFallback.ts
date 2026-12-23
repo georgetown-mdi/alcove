@@ -1,8 +1,8 @@
-import { ConnectionError } from "../errors";
+import { ConnectionError } from "../errors.ts";
 
 import type logLibrary from "loglevel";
-import type { MessageConnection } from "./messageConnection";
-import type { RendezvousRole } from "../rendezvousRoles";
+import type { MessageConnection } from "./messageConnection.ts";
+import type { RendezvousRole } from "../rendezvousRoles.ts";
 
 /**
  * The fallback from WebRTC to the WebSocket relay

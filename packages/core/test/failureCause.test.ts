@@ -1,13 +1,13 @@
 import { describe, expect, test } from "vitest";
 
-import { bilateralMismatch } from "../src/connection/fileSyncRendezvous";
+import { bilateralMismatch } from "../src/connection/fileSyncRendezvous.ts";
 import {
   BilateralModeMismatchError,
   ConnectionError,
   RoundSetLimitError,
   statesItsOwnNextStep,
-} from "../src/errors";
-import { classifyFailure } from "../src/failureClass";
+} from "../src/errors.ts";
+import { classifyFailure } from "../src/failureClass.ts";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   FAILURE_CAUSE_KINDS,
@@ -37,11 +37,11 @@ import {
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
-} from "../src/failureCause";
+} from "../src/failureCause.ts";
 import {
   TURN_PROVIDER_REQUEST_TIMEOUT_MS,
   turnProviderMintFailureCause,
-} from "../src/turnProvider";
+} from "../src/turnProvider.ts";
 
 // Every kind is a key, so a cause added to the catalog fails to compile here
 // until it has samples, and the checks below then run over its sentences.

@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, test } from "vitest";
 
-import { deriveRelayKey } from "../src/relayCredential";
-import { deriveRelayRegistrarProofKey } from "../src/relayRegistrarProof";
-import type { RendezvousRole } from "../src/rendezvous";
-import { toHex } from "../src/utils/crypto";
+import { deriveRelayKey } from "../src/relayCredential.ts";
+import { deriveRelayRegistrarProofKey } from "../src/relayRegistrarProof.ts";
+import type { RendezvousRole } from "../src/rendezvous.ts";
+import { toHex } from "../src/utils/crypto.ts";
 import {
   buildWebSocketRelayProof,
   checkWebSocketRelayProof,
@@ -13,12 +13,12 @@ import {
   parseWebSocketRelayProof,
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   WebSocketRelayProofRefusedError,
-} from "../src/websocketRelayProof";
+} from "../src/websocketRelayProof.ts";
 import type {
   WebSocketRelayProof,
   WebSocketRelayProofRefusal,
-} from "../src/websocketRelayProof";
-import { webSocketRelayProofRefusalFixtures } from "../src/websocketRelayProofFixtures";
+} from "../src/websocketRelayProof.ts";
+import { webSocketRelayProofRefusalFixtures } from "../src/websocketRelayProofFixtures.ts";
 
 interface RelayProofVectors {
   inputs: {

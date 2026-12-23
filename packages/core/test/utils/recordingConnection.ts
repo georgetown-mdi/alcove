@@ -1,4 +1,4 @@
-import type { MessageConnection } from "../../src/connection/messageConnection";
+import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 
 /**
  * Wrap a connection so every frame it sends is also pushed onto `sent`, letting

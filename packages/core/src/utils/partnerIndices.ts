@@ -15,8 +15,8 @@ import {
   ConnectionError,
   UsageError,
   markStatesItsOwnNextStep,
-} from "../errors";
-import { formatCount } from "./formatCount";
+} from "../errors.ts";
+import { formatCount } from "./formatCount.ts";
 
 /**
  * A partner-frame violation, tagged `"protocol"` so it is classified exactly like

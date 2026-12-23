@@ -12,7 +12,7 @@ import {
   MAX_NESTING_DEPTH,
   NodeCountExceededError,
   MAX_NODE_COUNT,
-} from "../../src/utils/camelizeKeys";
+} from "../../src/utils/camelizeKeys.ts";
 
 // snakeize a camelCase key the way the production walker's inverse transform
 // does, so each opaque key can be exercised in its snake_case spelling on input.

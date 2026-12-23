@@ -3,12 +3,12 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
+import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {
   chunkIdentityValues,
   expectChunkedRoundMatchesSingleCall,
   expectRepeatedSetupElementRefused,
-} from "../utils/psiChunkIdentity";
+} from "../utils/psiChunkIdentity.ts";
 
 // A chunked operation goes on the wire as the single call's bytes. The chunk
 // size is set here rather than taken from the shipped policy, so the chunked
