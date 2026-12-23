@@ -1,5 +1,5 @@
 // The count-only-permuted sharded engine against one engine, byte for byte, at
-// the shipped shard size; shardedPsiEngine.test.ts holds the rest.
+// the shipped shard size; ../psi/shardedPsiEngine.test.ts holds the rest.
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 

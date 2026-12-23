@@ -8,18 +8,6 @@ import { configDefaults, defineConfig } from "vitest/config";
  */
 export const unitTestTimeoutMs = 15_000;
 
-/**
- * The slow, exhaustive sweeps: the `corpus` project runs them and `unit`
- * leaves them out. A file here runs in CI, not in a default local run.
- */
-export const corpusTestFiles = [
-  "test/linkageQualityCorpus.test.ts",
-  "test/psi/cascadeCandidateSetCorpus.test.ts",
-  "test/psi/largestPairingDifferential.test.ts",
-  "test/psi/largestPairingDifferentialSinglePass.test.ts",
-  "test/psi/shardedPsiEngineDifferential.test.ts",
-];
-
 export default defineConfig({
   test: {
     // Run-level, not per-project: the reporter names every skipped test at the
@@ -65,15 +53,16 @@ export default defineConfig({
           exclude: [
             ...configDefaults.exclude,
             "test/stress/**",
-            ...corpusTestFiles,
+            "test/corpus/**",
           ],
           testTimeout: unitTestTimeoutMs,
         },
       },
       {
+        // Slow, exhaustive sweeps, run in CI and not by a default local run.
         test: {
           name: "corpus",
-          include: corpusTestFiles,
+          include: ["test/corpus/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
           execArgv: ["--expose-gc"],
           testTimeout: unitTestTimeoutMs,
         },

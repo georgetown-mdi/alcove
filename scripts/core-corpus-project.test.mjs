@@ -68,8 +68,5 @@ describe("core's corpus project", () => {
         matchesProject(path, "packages/core", globs),
       ).length;
     expect(files.filter((path) => projectsOf(path) !== 1)).toEqual([]);
-    // A renamed file would otherwise fall back into unit without a word.
-    for (const path of corpus.include)
-      expect(files).toContain(`packages/core/${path}`);
   });
 });

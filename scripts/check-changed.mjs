@@ -854,15 +854,12 @@ export function planChecks(change, facts) {
     const tests = [...derived.entries()].filter(
       ([test]) => ownerOf(test) === project.key,
     );
-    // The config names its corpus files to leave them out of `unit`, so a
-    // change to one does not reach the whole project.
     const configChange = paths.find(
       (path) =>
-        !inCorpus.has(path) &&
-        (project.configFiles.includes(path) ||
-          project.configTexts.some((text, index) =>
-            configNames(text, project.configDirs[index], path),
-          )),
+        project.configFiles.includes(path) ||
+        project.configTexts.some((text, index) =>
+          configNames(text, project.configDirs[index], path),
+        ),
     );
     const manifest =
       project.dir === "." ? "package.json" : `${project.dir}/package.json`;

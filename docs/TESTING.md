@@ -801,11 +801,11 @@ What it does not reach:
 
 ## Core corpus project
 
-Core's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. `corpusTestFiles` in `packages/core/vitest.config.ts` lists the files; the `unit` project leaves them out, so `npm test` does not run them. `npm run test:corpus -w packages/core` does.
+Core's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. Its files are in `packages/core/test/corpus/`; the `unit` project leaves that folder out, so `npm test` does not run them. `npm run test:corpus -w packages/core` does. As with the stress files, the sweeps sit apart from the modules they exercise.
 
-CI runs the project on every pull request that changes `packages/core`, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, and the release's test job runs it too. `npm run coverage` and the mutation run take these files as before, and `npm run check:changed` runs one only when the diff changes it.
+CI runs the project on every pull request that changes `packages/core`, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, and the release's test job runs it too. `npm run coverage` and the mutation run include these files, and `npm run check:changed` runs one only when the diff changes it.
 
-Add a file here when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's quick tests and checked-in vectors stay in `unit`, so a slow sweep in a module's test file moves to a file of its own.
+Put a file in that folder when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's quick tests and checked-in vectors stay in `unit`, so a slow sweep in a module's test file moves to a file of its own.
 
 ## Core stress tier
 
@@ -981,10 +981,9 @@ property or scenario, states that scope in a one-line file header, and sits
 beside the module it exercises rather than in a naming bucket of its own.
 
 A `.unit` / `.integration` / `.browser` suffix is never required to route a
-file: the directory it sits in already does, except for core's `corpus`
-project, which [lists its files](#core-corpus-project).
-`packages/core/vitest.config.ts` and `apps/cli/vitest.config.mts` define no
-suffix glob at all.
+file: the directory it sits in already does. `packages/core/vitest.config.ts`
+and `apps/cli/vitest.config.mts` route every project by directory alone and
+define no suffix glob at all.
 `apps/web/vite.config.ts` (around lines 195-249) accepts a `*.unit.test.ts` /
 `*.integration.test.ts` / `*.browser.test.ts` suffix as an alternate match
 alongside its `test/unit/**`, `test/integration/**`, `test/browser/**` globs,

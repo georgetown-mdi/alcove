@@ -681,17 +681,15 @@ describe("the test files the rules add", () => {
 });
 
 describe("a corpus project", () => {
-  const sweep = "packages/lib/test/sweep.test.ts";
+  const sweep = "packages/lib/test/corpus/sweep.test.ts";
   const corpusPlan = (paths) => {
     const fixture = facts({
       ...TEXTS,
-      "packages/lib/vitest.config.ts":
-        'export const corpusTestFiles = ["test/sweep.test.ts"];\n',
-      [sweep]: 'import { a } from "../src/a";\n',
+      [sweep]: 'import { a } from "../../src/a";\n',
     });
     Object.assign(fixture.unitWorkspaces[0], {
-      unit: { include: ["test/**/*.test.ts"], exclude: ["test/sweep.test.ts"] },
-      corpus: { include: ["test/sweep.test.ts"], exclude: [] },
+      unit: { include: ["test/**/*.test.ts"], exclude: ["test/corpus/**"] },
+      corpus: { include: ["test/corpus/**/*.test.ts"], exclude: [] },
     });
     return planChecks({ paths }, fixture);
   };

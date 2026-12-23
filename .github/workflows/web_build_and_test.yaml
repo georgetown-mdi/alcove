@@ -77,8 +77,8 @@ jobs:
       # sources: it uses the broad apps/web/** and packages/core/** globs so a
       # test-only PR (deleting or weakening assertions, or changing vitest
       # config) still runs the full suite, including the core tests on the
-      # `core` leg, while the deploy filter omits the test/** trees. The two
-      # lists cannot be one because of that difference.
+      # `core` and `core corpus` legs, while the deploy filter omits the
+      # test/** trees. The two lists cannot be one because of that difference.
       #
       # packages/peerjs-broker/** is here because the web dev loop and suites
       # run the standalone broker from that workspace,
