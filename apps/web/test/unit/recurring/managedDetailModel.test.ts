@@ -569,6 +569,16 @@ describe("lastRunMayHaveSentPayload matches the run history's own line", () => {
   test.each([
     { outcome: "failed" as const, failureKind: "transport" as const },
     { outcome: "failed" as const, failureKind: "cancelled" as const },
+    { outcome: "failed" as const, failureKind: "too-large" as const },
+    {
+      outcome: "failed" as const,
+      failureKind: "partner-stop-at-matching-start" as const,
+    },
+    {
+      outcome: "failed" as const,
+      failureKind: "partner-stopped-responding" as const,
+    },
+    { outcome: "failed" as const, failureKind: "shard-stalled" as const },
     { outcome: "failed" as const, failureKind: undefined },
   ])(
     "a $outcome run ($failureKind) that could postdate the send leaves it open",
@@ -594,6 +604,7 @@ describe("lastRunMayHaveSentPayload matches the run history's own line", () => {
     { outcome: "failed" as const, failureKind: "storage" as const },
     { outcome: "failed" as const, failureKind: "terms-shortfall" as const },
     { outcome: "failed" as const, failureKind: "custody-unreadable" as const },
+    { outcome: "failed" as const, failureKind: "terms-change" as const },
   ])(
     "a $outcome run ($failureKind) that predates the send rules it out",
     ({ outcome, failureKind }) => {

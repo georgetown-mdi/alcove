@@ -67,6 +67,7 @@ import { OwnRelaySchema } from "../transport/ownRelaySetting";
 
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
+  MANAGED_EXCHANGE_SIDES,
   keyPairFieldsSchema,
   lastRunSchema,
   parseManagedExchangeRecord,
@@ -273,7 +274,7 @@ export function serializeManagedExchangeArtifact(
 const artifactLocalSchema: ZodType<ManagedExchangeArtifactLocal> = z
   .object({
     label: z.string(),
-    side: z.enum(["inviter", "acceptor"]),
+    side: z.enum(MANAGED_EXCHANGE_SIDES),
     schedule: scheduleSchema.optional(),
     lastRun: lastRunSchema.optional(),
     standingCondition: standingConditionSchema.optional(),
