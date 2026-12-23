@@ -1365,7 +1365,7 @@ function failureContentFor(
       message: coordinationServerUnreachableMessage(error.server),
       coordinationServerUnreachable: true,
     };
-  // The partner sent nothing for the partner-silence bound during matching.
+  // The partner sent nothing during matching for as long as the run waits.
   // Core's sentence states the wait, so no report block repeats it.
   const stoppedResponding = partnerStoppedRespondingCopy(error);
   if (stoppedResponding !== undefined)

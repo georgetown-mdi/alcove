@@ -361,7 +361,11 @@ function makeLoop(
     role: () => state.role,
     log: () => log,
     options: () => options,
-    inactivityBudgetMs: () => budget.ms,
+    partnerWait: () => ({
+      ms: budget.ms,
+      limit: "setting",
+      throughStep: false,
+    }),
     path: () => DIR,
     outbound: () => undefined,
     peerId: () => state.peerId,

@@ -1198,7 +1198,10 @@ interface SharedOptions {
   /**
    * Milliseconds a partner present past the rendezvous may send nothing, and a
    * single transport operation may go unanswered, before the exchange fails.
-   * Unset, 3600000. On `webrtc`, through the PSI phase a partner that has sent
+   * Unset, 3600000, and on `sftp` and `filedrop` a wait on the partner through
+   * the PSI phase is `partnerStepWaitMs`, set from the two record counts; a
+   * value set here is used as given. On `webrtc`, through the PSI phase a
+   * partner that has sent
    * a still-working frame is also held to `PARTNER_SILENCE_BOUND_MS`, which
    * this setting does not change. Armed
    * afresh for each wait, so it bounds silence rather than the exchange's

@@ -668,7 +668,9 @@ export function inactivityTimeoutDescription(
     ? `${what} While matching runs, each sign from your partner that it is ` +
         "still working restarts this wait, and the run ends after " +
         `${PARTNER_SILENCE_BOUND_MS / 60_000} minutes with nothing from them.`
-    : `${what} Raise it for a partner working through a large file.`;
+    : `${what} Left blank, it is longer while matching a large exchange, set ` +
+        "from how many records you each have. A value set here is used as " +
+        "given.";
 }
 
 /** Core's peer-timeout default for the flow's channel, for the card's

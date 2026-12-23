@@ -13,6 +13,9 @@ connection:
     poll_interval_ms: 250
     # Connection tuning, all optional; the defaults are shown below. Uncomment
     # and edit to change one.
+    # Unset, inactivity_timeout_ms is one hour, and longer while matching
+    # a large exchange, set from both parties' record counts. A value set here
+    # is used as given.
     # server_connect_timeout_ms: 30000
     # peer_timeout_ms: 3600000
     # inactivity_timeout_ms: 3600000

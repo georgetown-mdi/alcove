@@ -74,6 +74,7 @@ import { reconcileHostKeyFingerprints } from "./hostKeyReconciliation.ts";
 import {
   refuseSinglePassOverCeiling,
   singlePassMessageInParts,
+  singlePassOwnSetMaximum,
 } from "./psi/link.ts";
 import { psiSetPartPayloadBytes } from "./psi/psiSetParts.ts";
 import type {
@@ -137,6 +138,7 @@ import type { HandshakeRole } from "./connection/handshakeRole.ts";
 import type { AssociationTable } from "./psi/associationTable.ts";
 import type { PsiRole } from "./exchange/psiRole.ts";
 import type { Algorithm } from "./config/algorithm.ts";
+import { partnerStepWaitMs } from "./connection/partnerStepWait.ts";
 import type { MessageConnection } from "./connection/messageConnection.ts";
 import type { PresentedHostKey } from "./utils/sshHostKey.ts";
 import type { ExchangeSpec } from "./config/exchangeSpec.ts";
@@ -2115,6 +2117,32 @@ export async function runExchange(
     options.onPartnerProgress,
   );
   if (stillWorking !== undefined) conn = stillWorking.conn;
+  else {
+    // Sent in parts, a round's sets are held to the receive ceilings; a
+    // single-pass set is held to the value slot ceiling, or without one to the
+    // most a set holds on this connection. The checks above have refused a
+    // partner count this run cannot take.
+    const singlePassMaximum = valueSlotCeiling ?? singlePassOwnSetMaximum(conn);
+    conn.setPartnerStepWait?.(
+      partnerStepWaitMs(
+        roundsSentInParts
+          ? {
+              local: Math.min(
+                partnerRoundValues(declaredRecordCount, linkageTerms),
+                partnerReceiveCeiling,
+              ),
+              partner: Math.min(
+                partnerRoundValues(partnerRecordCount, linkageTerms),
+                localReceiveCeiling,
+              ),
+            }
+          : {
+              local: Math.min(valueSlots(localSize), singlePassMaximum),
+              partner: Math.min(valueSlots(partnerSize), singlePassMaximum),
+            },
+      ),
+    );
+  }
   const {
     associationTable,
     intersectionCount,
@@ -2257,6 +2285,8 @@ export async function runExchange(
       },
     );
     partnerPayloadReceived = true;
+    // The partner sends its payload after its last PSI step.
+    conn.setPartnerStepWait?.(undefined);
     if (receivesNoPayload) assertNoPayloadReceived(partnerPayload);
     else {
       assertPayloadMatchesAgreedSend(

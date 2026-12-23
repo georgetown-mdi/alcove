@@ -30,7 +30,7 @@ import type {
 import { allowedRelaysRunNotice } from "../allowedRelays";
 import { LocalFSClient } from "../connection/localFSClient";
 import { SSH2SFTPClientAdapter } from "../connection/ssh2SftpAdapter";
-import { INACTIVITY_TIMEOUT_GUIDANCE } from "../connection/timeoutGuidance";
+import { inactivityTimeoutGuidance } from "../connection/timeoutGuidance";
 import {
   brokerLocationFromConnection,
   iceServersFromConnection,
@@ -886,7 +886,7 @@ export async function prepareTransport(
       ...(fileSyncRuntime.forceRetainSweep !== undefined && {
         forceRetainSweep: fileSyncRuntime.forceRetainSweep,
       }),
-      inactivityTimeoutGuidance: INACTIVITY_TIMEOUT_GUIDANCE,
+      inactivityTimeoutGuidance,
       renameRefusedGuidance: RENAME_REFUSED_GUIDANCE,
       ...(auth && { maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES }),
       inboundFrameMemoryCheck: inboundFrameMemoryCheck({
@@ -915,11 +915,13 @@ export async function prepareTransport(
     // from the connection when the deadline fires.
     build.transport = fromEventConnection(fileSyncConn, {
       inactivityTimeoutMs: fileSyncInactivityTimeoutMs(connection),
+      inactivityTimeoutIsDefault:
+        connection.options?.inactivityTimeoutMs === undefined,
       inactivityTimeoutSetting: INACTIVITY_TIMEOUT_KEY,
       inactivityHint: (limit) => {
         const leftover = fileSyncConn.unconfirmedEntryPeerHello;
         return leftover === undefined
-          ? peerSilenceGuidance(limit === "setting")
+          ? peerSilenceGuidance(limit)
           : entryHelloResidueGuidance(leftover);
       },
     });

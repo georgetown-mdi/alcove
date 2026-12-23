@@ -43,6 +43,7 @@ import type {
 } from "@alcove/core";
 
 import type {
+  ManagedExchangeRecord,
   ManagedExchangeSchedule,
   TooLargeReading,
 } from "./managedExchangeRecord";
@@ -608,15 +609,15 @@ export const PARTNER_REFUSED_TERMS_REMEDY =
   "under Change terms on this exchange's page to send yours, or apply " +
   "theirs, then run again.";
 
-/** The title over a run whose partner sent nothing for the partner-silence
- * bound during matching; shared by the one-shot exchange and a managed run's
+/** The title over a run whose partner sent nothing during matching for as long
+ * as the run waits; shared by the one-shot exchange and a managed run's
  * alert. */
 export const PARTNER_STOPPED_RESPONDING_TITLE =
   "Your partner stopped responding";
 
 /** The copy for a run that failed on core's `partner-stopped-responding`
- * cause: core's sentence and core's remedy, since no setting changes the bound
- * it reached. `undefined` for any other failure. */
+ * cause: core's sentence, which states the time waited, and core's remedy,
+ * since the web app offers no setting for that wait. `undefined` for any other failure. */
 export function partnerStoppedRespondingCopy(
   error: unknown,
 ): { title: string; message: string } | undefined {
@@ -629,11 +630,21 @@ export function partnerStoppedRespondingCopy(
 }
 
 /** The message over a recorded run that stopped on core's
- * `partner-stopped-responding` cause: the record holds no wait, and the run
- * waited the partner-silence bound. */
-export const RECORDED_PARTNER_STOPPED_RESPONDING_MESSAGE = `${failureCauseSentence(
-  { kind: "partner-stopped-responding", silentMs: PARTNER_SILENCE_BOUND_MS },
-)} ${PARTNER_STOPPED_RESPONDING_REMEDY}`;
+ * `partner-stopped-responding` cause. The record holds no wait, so the time is
+ * stated only for a WebRTC run, whose wait is fixed: an SFTP run's follows from
+ * the two record counts. */
+export function recordedPartnerStoppedRespondingMessage(
+  channel: ManagedExchangeRecord["exchangeFile"]["connection"]["channel"],
+): string {
+  const sentence =
+    channel === "webrtc"
+      ? failureCauseSentence({
+          kind: "partner-stopped-responding",
+          silentMs: PARTNER_SILENCE_BOUND_MS,
+        })
+      : "Your partner stopped responding during matching.";
+  return `${sentence} ${PARTNER_STOPPED_RESPONDING_REMEDY}`;
+}
 
 /** The title over a run refused because its partner's first message of
  * matching was its local-fault abort ({@link isPartnerStopAtMatchingStart});

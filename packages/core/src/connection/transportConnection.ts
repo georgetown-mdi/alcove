@@ -77,4 +77,9 @@ export type Connection = {
   // does not wait for the peer to consume it. Omitted by a transport whose
   // close does not wait on the peer (WebRTC).
   markLastSentUnread?: () => void;
+  // Marks the partner as running PSI steps it sends no sign of, until cleared
+  // (`undefined`): a send's wait for the partner to take the last message waits
+  // `waitMs` where the operator set no budget. Omitted by a transport whose
+  // send does not wait on the peer (WebRTC).
+  setPartnerStepWait?: (waitMs: number | undefined) => void;
 };

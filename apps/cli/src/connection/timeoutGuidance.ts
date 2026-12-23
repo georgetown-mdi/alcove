@@ -18,14 +18,22 @@ export const raiseInactivityLimit = (limitNamed: boolean): string =>
   "connection.options in the configuration";
 
 /**
+ * What to do for a slow partner, by where the message says its limit came
+ * from. A set value replaces a wait set from the record counts, so a shorter
+ * one would shorten it.
+ */
+export const lengthenInactivityWait = (limit: InactivityLimitSource): string =>
+  limit === "record counts"
+    ? `run again with an ${INACTIVITY_TIMEOUT_FLAG} longer than that wait, ` +
+      `or set ${INACTIVITY_TIMEOUT_KEY} to a longer wait under ` +
+      "connection.options in the configuration"
+    : raiseInactivityLimit(limit === "setting");
+
+/**
  * Appended to a failure where a present partner, or the server between the
  * parties, stopped answering within the time the connection allows.
  */
 export const inactivityTimeoutGuidance = (
   limit: InactivityLimitSource,
 ): string =>
-  "If the partner or server is only slow, " +
-  raiseInactivityLimit(limit === "setting");
-
-/** The guidance for a message whose limit clause names the setting. */
-export const INACTIVITY_TIMEOUT_GUIDANCE = inactivityTimeoutGuidance("setting");
+  "If the partner or server is only slow, " + lengthenInactivityWait(limit);

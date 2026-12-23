@@ -34,7 +34,13 @@ import {
   errorMessage,
   markStatesItsOwnNextStep,
 } from "../errors.ts";
-import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
+import {
+  failureCauseSentence,
+  markFailureCause,
+  partnerStoppedRespondingError,
+} from "../failureCause.ts";
+import { inactivityLimitClause } from "./messageConnection.ts";
+import type { InactivityLimitSource } from "./messageConnection.ts";
 import type { FailureCauseOfKind } from "../failureCause.ts";
 import { MAX_DERIVED_FRAME_BYTES, MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
 import { inboundFrameReadBytes } from "./inboundFrameMemory.ts";
@@ -344,7 +350,7 @@ export interface MessageLoopOptions {
   timestampInFilename: boolean;
   pollingFrequency: number;
   unexpectedFiles?: "error" | "warn" | "ignore";
-  inactivityTimeoutGuidance?: string;
+  inactivityTimeoutGuidance?: (limit: InactivityLimitSource) => string;
   writeWithoutRenaming?: boolean;
   renameRefusedGuidance?: string;
   maxJsonMessageBytes?: number;
@@ -362,12 +368,27 @@ export type InboundFrameMemoryCheck = (
   needBytes: number,
 ) => void;
 
-const INACTIVITY_LIMIT_CLAUSE = ` (the limit ${INACTIVITY_TIMEOUT_KEY} sets)`;
+/** @internal */
+export interface PartnerWait {
+  readonly ms: number;
+  readonly limit: InactivityLimitSource;
+  /** Whether the partner may be running a PSI step. */
+  readonly throughStep: boolean;
+}
 
-const inactivityGuidanceSuffix = (options: MessageLoopOptions): string =>
-  options.inactivityTimeoutGuidance === undefined
-    ? ""
-    : `. ${options.inactivityTimeoutGuidance}`;
+function partnerWaitExpiredError(
+  what: string,
+  { ms, limit, throughStep }: PartnerWait,
+  guidance: MessageLoopOptions["inactivityTimeoutGuidance"],
+): Error {
+  if (guidance === undefined && throughStep)
+    return partnerStoppedRespondingError(ms);
+  return new UsageError(
+    `timed out waiting for ${what}` +
+      inactivityLimitClause(limit, ms, INACTIVITY_TIMEOUT_KEY) +
+      (guidance === undefined ? "" : `. ${guidance(limit)}`),
+  );
+}
 
 // The connection-owned state the coordinator reads across the boundary.
 // Three kinds:
@@ -395,7 +416,7 @@ export interface MessageLoopDeps {
   role: () => string;
   log: () => ReturnType<typeof getLoggerForVerbosity>;
   options: () => MessageLoopOptions;
-  inactivityBudgetMs: () => number;
+  partnerWait: () => PartnerWait;
   path: () => string | undefined;
   outbound: () => string | undefined;
   peerId: () => string | undefined;
@@ -624,7 +645,8 @@ export class FileSyncMessageLoop {
     // an honest peer ever gets to reply). Matches the receive side, where
     // every transport await races a fresh budget (see boundTransport). An
     // unresponsive peer is still bounded: this wait ends within one budget.
-    const waitDeadlineMs = Date.now() + deps.inactivityBudgetMs();
+    const partnerWait = deps.partnerWait();
+    const waitDeadlineMs = Date.now() + partnerWait.ms;
 
     try {
       if (deps.options().retainFiles) {
@@ -651,10 +673,10 @@ export class FileSyncMessageLoop {
           while (true) {
             if (await ackForLastSentPresent(expectedAck)) break;
             if (Date.now() > waitDeadlineMs) {
-              throw new UsageError(
-                `timed out waiting for ack ${expectedAck} from ` +
-                  `${deps.peerId()!}${INACTIVITY_LIMIT_CLAUSE}` +
-                  inactivityGuidanceSuffix(deps.options()),
+              throw partnerWaitExpiredError(
+                `ack ${expectedAck} from ${deps.peerId()!}`,
+                partnerWait,
+                deps.options().inactivityTimeoutGuidance,
               );
             }
             await deps.wait(deps.options().pollingFrequency);
@@ -669,10 +691,10 @@ export class FileSyncMessageLoop {
             );
           while (await hasOutstandingMessage()) {
             if (Date.now() > waitDeadlineMs) {
-              throw new UsageError(
-                `timed out waiting for message from ${deps.id()} to be ` +
-                  `consumed${INACTIVITY_LIMIT_CLAUSE}` +
-                  inactivityGuidanceSuffix(deps.options()),
+              throw partnerWaitExpiredError(
+                `message from ${deps.id()} to be consumed`,
+                partnerWait,
+                deps.options().inactivityTimeoutGuidance,
               );
             }
             await deps.wait(deps.options().pollingFrequency);

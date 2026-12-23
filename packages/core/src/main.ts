@@ -788,6 +788,7 @@ export type { ProvisionedServerAddress } from "./config/serverProvision.ts";
 export {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
+  FILE_SYNC_INACTIVITY_LINES,
   POLL_INTERVAL_LINES,
 } from "./config/connectionGuidance.ts";
 export { commentBlock, commentKey } from "./config/yamlComments.ts";

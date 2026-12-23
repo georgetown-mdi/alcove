@@ -83,8 +83,8 @@ import type { ManagedLocalState } from "./managedLocalStateShape";
  * - `"imported"` -- an import since the last success, read beside a
  *   failed-closed handshake or a no-show after the import (the newest copy,
  *   or re-invite).
- * - `"partner-stopped-responding"` -- nothing arrived from the partner for the
- *   partner-silence bound during matching (ask the partner, then retry).
+ * - `"partner-stopped-responding"` -- nothing arrived from the partner during
+ *   matching for as long as the run waits (ask the partner, then retry).
  * - `"shard-stalled"` -- a PSI worker of this browser's split encryption
  *   reported no progress for its timeout (retry).
  * - `"transport"` -- a connection drop that is not a failed-closed handshake, or a

@@ -12,6 +12,7 @@ import {
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
+  FILE_SYNC_INACTIVITY_LINES,
 } from "../../src/config/connectionGuidance.ts";
 import { serializeExchangeDocument as write } from "../../src/config/exchangeDocument.ts";
 import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
@@ -71,6 +72,8 @@ test("the written connection block shows the tuning commented at its defaults", 
   expect(raw).toContain(
     `#   max_reconnect_attempts: ${DEFAULT_MAX_RECONNECT_ATTEMPTS}`,
   );
+  for (const line of FILE_SYNC_INACTIVITY_LINES)
+    expect(raw).toContain(`# ${line}`);
   // Commented, so the config still takes whatever the running version defaults
   // to: nothing in the block is active.
   const parsed = parseExchangeSpec(YAML.parse(raw));

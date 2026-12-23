@@ -352,7 +352,7 @@ The bound on a PSI round's set size, the heap ceiling the PSI worker runs under,
 Errors out of `synchronize()` and `send()` fall into three classes, and the distinction is part of the contract with the CLI:
 
 - **Usage / configuration error** -> CLI exit `64` (`EX_USAGE`). Wrong directory state (preexisting files), multiple concurrent sessions, a stale lockless ack, a message-consumption timeout, a bilateral-mode mismatch (`BilateralModeMismatchError`), and a malformed control payload (a fully-synced hello missing a required flag or with an out-of-type value) belong here. So does a `--sweep-exchange-files` refusal on a retain signal (local retain mode, a peer `retain_files=true` hello, a retain-only message ack, or a retain-uncertain hello body that did not resolve within the inspection budget -- the error names the file(s) and the signal and points at `--force-retain-sweep`), and so does `--force-retain-sweep` passed without `--sweep-exchange-files`.
-- **Transport failure** -> CLI exit `69` (`EX_UNAVAILABLE`). The peer did not arrive within `peer_timeout_ms` or went silent past `inactivity_timeout_ms`, `list`/`get`/`put` rejected, the listing will not converge, or a `--sweep-exchange-files` delete rejected (the sweep uses `client.delete`, which rejects -- not `safeDelete`, which swallows -- so a transport that cannot delete is exposed here instead of falsely reporting a clean slate).
+- **Transport failure** -> CLI exit `69` (`EX_UNAVAILABLE`). The peer did not arrive within `peer_timeout_ms` or went silent past `inactivity_timeout_ms` or, during matching, past [the wait set from the record counts](#the-wait-through-a-partners-psi-step), `list`/`get`/`put` rejected, the listing will not converge, or a `--sweep-exchange-files` delete rejected (the sweep uses `client.delete`, which rejects -- not `safeDelete`, which swallows -- so a transport that cannot delete is exposed here instead of falsely reporting a clean slate).
 - **Protocol refusal** -> CLI exit `76`. The partner or the agreed terms refuse the exchange. A rendezvous whose two hellos share no protocol or envelope version raises a `PartnerProtocolRefusalError`, which is not a `UsageError` (see [Selecting the versions at the rendezvous](FILE_SYNC_MODES.md#selecting-the-versions-at-the-rendezvous)).
 
 This distinction is expressed by a typed `UsageError` (exported from `@alcove/core`, defined in [errors.ts](../../packages/core/src/errors.ts)): the usage class is anything `instanceof UsageError`, a refusal by the partner or the agreed terms is a protocol refusal, and everything else is a transport failure. The CLI's command boundaries map a caught error to its exit code in one helper, `exitCodeForError` ([util/exit.ts](../../apps/cli/src/util/exit.ts)), and [CLI.md](../CLI.md#exit-codes) lists every code it returns with what it calls for. For the classes this section draws, it returns 64 for a `UsageError` or a `ConnectionError` of kind `usage`, 76 for a refusal by the partner or the agreed terms (a `ProtocolRefusalError`, a `PeerAbortError`, a `ReceiptVerificationError`, or a `ConnectionError` of kind `protocol`), and 69 otherwise. After the exchange starts, `send()` and `poll()` failures reach that boundary through the message bridge (`fromEventConnection`), which wraps each as a `transport`-kind `ConnectionError` holding the transport's error as its `cause`; the helper looks through those `transport`-kind links, so an error keeps its own code after it is wrapped. For the errors this section covers, that is 64 for the usage class, 76 for a protocol refusal and 69 for a transport failure. New throw sites in `synchronize()` or `send()` should throw `UsageError` for the usage bucket rather than a plain `Error`, classifying into one of these buckets from the start.
@@ -400,9 +400,54 @@ The server observed refusing renames answered each of these with `SSH_FX_NO_SUCH
 - Whether a given sync service delays a direct-written file's size relative to its name more than a renamed file's is not measured; the byte-count gate and the I5a gate are what absorb it, and the I5a bound (six poll cycles under the wall-clock floor) has not been measured against such a write.
 - Policing the sync, and detecting a partial file beyond those gates, are out of scope.
 
+## The wait through a partner's PSI step
+
+A party computing a PSI step sends nothing until the step is done, and over `sftp` and `filedrop` no still-working message shows that it is computing. So once both parties' counts are known, a party on the default inactivity budget waits longer for its partner, for as long as the counts call for. `partnerStepWaitMs` (`packages/core/src/connection/partnerStepWait.ts`) derives the wait, the same in the web application and the CLI.
+
+**The sum.** One hour (`DEFAULT_PEER_INACTIVITY_TIMEOUT_MS`), plus two PSI steps over the larger of the two parties' sets at the recorded rate times the margin. The hour stays in the sum for a sync service's own delay in delivering a file.
+
+| Term | Value | What it was set from |
+|---|---|---|
+| Rate | 9,812.7 s for 8,388,608 elements, about 1.17 ms an element | The slowest PSI step recorded: a browser starter creating its setup on one worker, on an Intel Core i3-14100 ([psi-p384-engine-results.md](../notes/psi-p384-engine-results.md#browser-rounds-at-223-a-side)). |
+| Steps | 2 | The most a party runs between two of its messages: a single-pass sender's setup and answer, or a count-only receiver's match and next request. |
+| Margin | 1.25 | A working value for a computer slower than that one. It was not set from a measurement: no browser step has been measured on a slower computer. |
+| Rounding | Up to a whole minute; from an hour of step time, up to a whole hour | The time a message states. Step time under one minute adds nothing. |
+
+**The waits it gives**, by calculation from the sum:
+
+| Larger set | Wait |
+|---|---|
+| 20,000 | 1 h |
+| 1,000,000 | 1 h 49 min |
+| 8,388,608, the most a browser party accepts | 8 h |
+| 16,777,216, the most in one cascade or count-only round | 15 h |
+| 87,652,393, the most in one single-pass set over file-sync | 73 h |
+
+**The partner's count is limited, not refused, here.** A set is counted from its party's record count: the values of the widest key's round under `cascade` and in a count-only exchange, and every key's value slots under `single-pass`. The partner's record count is remote input, and a run can admit a count above what a set may hold, since distinct values can be fewer. Each size is therefore held to the most values a set may hold in that exchange before it enters the sum, so an overstated count waits no longer than the last three rows above. A record count over 10^12 is refused when the terms are read, before any wait is derived from it.
+
+**Where it applies.** From the start of the PSI phase until the partner's payload arrives, the longer wait bounds:
+
+- the wait for the partner's next message;
+- both waits of a send on the partner: in delete mode for it to take the last message, and in retain mode for its ack;
+- the send guard around them ([TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#send-window-liveness-guard)).
+
+**What it does not change.**
+
+- An `inactivity_timeout_ms` the operator sets is used as given, shorter or longer.
+- The rendezvous, the key exchange, the terms exchange and the receipt keep their own waits, and so does a single file operation, which stays on the inactivity budget ([TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#whole-exchange-budget)).
+- On a run with a shared secret, a partner's abort marker still ends the wait as soon as it is read ([Sender-side peer-silence attribution](#sender-side-peer-silence-attribution)).
+
+**When the wait runs out.** The web application reports the `partner-stopped-responding` cause with the time waited: "Your partner stopped responding during matching: nothing arrived from them for 8 hours." A recurring exchange's record holds no time, so its next visit states the cause alone. The CLI keeps its own peer-silence message, which states the time and that the two record counts set it, and asks for a longer `--inactivity-timeout` where the partner is only slow.
+
+**Stated limits.**
+
+- A computer more than 1.25 times slower than the one measured can outrun the step time in the sum. The rounding and the hour may still cover it, and a longer `inactivity_timeout_ms` does.
+- A partner that stops without an abort marker is noticed only when the wait ends.
+- No file-sync run with a step longer than an hour has been made. The steps were measured over WebRTC.
+
 ## Sender-side peer-silence attribution
 
-The peer-silence timeout is asymmetric, by necessity rather than by oversight. When the peer dies mid-exchange -- the canonical case being its exchange directory going read-only so it can never write the next message or its ack -- the *receiver* (the failing party) names its own cause locally. `poll()` emits the underlying transport error, the `fromEventConnection` bridge makes it terminal on first emit, and `asConnectionError` copies that cause into the reported error (see the I8 [production-composition note](#invariants)). The *sender* (the waiting party) has no equivalent signal. It observes only that nothing arrived within the inactivity budget (`inactivity_timeout_ms`) and fails with the generic peer-silence `transport` error.
+The peer-silence timeout is asymmetric, by necessity rather than by oversight. When the peer dies mid-exchange -- the canonical case being its exchange directory going read-only so it can never write the next message or its ack -- the *receiver* (the failing party) names its own cause locally. `poll()` emits the underlying transport error, the `fromEventConnection` bridge makes it terminal on first emit, and `asConnectionError` copies that cause into the reported error (see the I8 [production-composition note](#invariants)). The *sender* (the waiting party) has no equivalent signal. It observes only that nothing arrived within the inactivity budget (`inactivity_timeout_ms`, or during matching [the wait set from the record counts](#the-wait-through-a-partners-psi-step)) and fails with the generic peer-silence `transport` error.
 
 That budget is **armed per send**, not measured against one deadline fixed when the connection opened. It bounds silence *from the peer*, so each wait -- the delete-mode wait for the peer to consume `lastSentFile`, and retain mode's wait for the ack of the last message -- gets the whole of it, exactly as every transport await is raced against a fresh budget (the whole-exchange budget in [TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#whole-exchange-budget)). It is therefore not a cap on how long an exchange may run: an exchange that takes longer than `inactivity_timeout_ms` reaches its next send with a full budget rather than one its own progress has spent, which matters because the protocol sends twice in a row with no receive between the two, so this wait is reached on every exchange. What stays bounded is the failure it exists for: a peer that never consumes or never acks ends that send within one budget, plus whatever poll step was in flight when it expired.
 

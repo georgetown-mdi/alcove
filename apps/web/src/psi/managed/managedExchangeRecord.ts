@@ -468,9 +468,10 @@ export type ManagedExchangeRunOutcome =
  * matching was its local-fault abort) is met at the start of matching, after
  * sets of this party's may have moved; its remedy is the two parties running
  * the current version, then running the exchange again. A
- * `"partner-stopped-responding"` stop (nothing arrived from the partner for the
- * partner-silence bound during matching) is a connection failure with a known
- * cause, retried as `"transport"` is, and so is a `"shard-stalled"` stop (a
+ * `"partner-stopped-responding"` stop (nothing arrived from the partner during
+ * matching for as long as the run waits: the partner-silence bound on WebRTC,
+ * the wait set from the record counts over SFTP) is a connection failure with
+ * a known cause, retried as `"transport"` is, and so is a `"shard-stalled"` stop (a
  * PSI worker of this browser's split encryption reported no progress for its
  * timeout). */
 export type ManagedExchangeFailureKind =

@@ -39,17 +39,14 @@ vi.mock("@utils/clientConfig", async (importOriginal) =>
 const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 const RUN_AT = Date.parse("2026-07-14T09:00:00.000Z");
 
-const SILENCE: FailureCause = {
-  kind: "partner-stopped-responding",
-  silentMs: 120_000,
-};
-
-/** The receive failure the partner-silence bound raises, bare and behind the
- * transport wrap the message bridge adds. */
-function silenceErrors(): Array<Error> {
+/** The receive failure a partner that sent nothing for `silentMs` during
+ * matching ends the run with, bare and behind the transport wrap the message
+ * bridge adds: by default the partner-silence bound's. */
+function silenceErrors(silentMs = 120_000): Array<Error> {
+  const cause: FailureCause = { kind: "partner-stopped-responding", silentMs };
   const bare = markFailureCause(
-    new ConnectionError(failureCauseSentence(SILENCE), "transport"),
-    SILENCE,
+    new ConnectionError(failureCauseSentence(cause), "transport"),
+    cause,
   );
   return [
     bare,
@@ -183,6 +180,40 @@ describe("a partner that stopped responding during matching", () => {
       expect(runHistoryEntries(stored)[0]).toMatchObject({
         outcome: "Failed",
         failure: "your partner stopped responding",
+      });
+    }
+  });
+
+  test("over SFTP the live alerts state the wait reached, and the next visit states no time", () => {
+    const connection = {
+      channel: "sftp" as const,
+      server: { host: "sftp.example.org" },
+    };
+    for (const error of silenceErrors(8 * 60 * 60 * 1000)) {
+      const message =
+        "Your partner stopped responding during matching: nothing arrived " +
+        `from them for 8 hours. ${PARTNER_STOPPED_RESPONDING_REMEDY}`;
+      for (const seat of ["inviter", "acceptor"] as const)
+        expect(
+          failureFor("exchange", error, { channel: "browser", seat }).message,
+        ).toBe(message);
+      expect(managedLive(error).message).toBe(message);
+
+      const base = record();
+      const failure = managedRunFailureFromRecord(
+        {
+          ...base,
+          exchangeFile: { ...base.exchangeFile, connection },
+          lastRun: rerunFailureLastRun(error, RUN_AT, false, true),
+        },
+        undefined,
+        NOW,
+      );
+      expect(failure).toMatchObject({
+        kind: "partner-stopped-responding",
+        message:
+          "Your partner stopped responding during matching. " +
+          PARTNER_STOPPED_RESPONDING_REMEDY,
       });
     }
   });

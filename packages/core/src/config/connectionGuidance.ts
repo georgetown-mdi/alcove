@@ -57,6 +57,16 @@ export const POLL_INTERVAL_LINES = [
 
 const POLL_INTERVAL_KEY = "poll_interval_ms";
 
+/**
+ * What the inactivity wait is on `sftp` and `filedrop` where the file sets
+ * none, for both config sites that show the field commented out.
+ */
+export const FILE_SYNC_INACTIVITY_LINES = [
+  `Unset, ${INACTIVITY_TIMEOUT_KEY} is one hour, and longer while matching`,
+  "a large exchange, set from both parties' record counts. A value set here",
+  "is used as given.",
+];
+
 const WEBRTC_INACTIVITY_LINES = [
   `During matching, each sign from the partner that it is still working`,
   `restarts the ${INACTIVITY_TIMEOUT_KEY} wait, and the run ends after`,
@@ -112,12 +122,17 @@ export function annotateConnectionGuidance(doc: YAML.Document): void {
   );
   if (shown.length === 0) return;
 
-  const intro = shown.some(([key]) => key === POLL_INTERVAL_KEY)
-    ? [...TUNING_LINES, ...POLL_INTERVAL_LINES]
-    : connection.get("channel") === "webrtc" &&
-        shown.some(([key]) => key === INACTIVITY_TIMEOUT_KEY)
-      ? [...TUNING_LINES, ...WEBRTC_INACTIVITY_LINES]
-      : TUNING_LINES;
+  const shows = (wanted: string): boolean =>
+    shown.some(([key]) => key === wanted);
+  const intro = [
+    ...TUNING_LINES,
+    ...(shows(POLL_INTERVAL_KEY) ? POLL_INTERVAL_LINES : []),
+    ...(!shows(INACTIVITY_TIMEOUT_KEY)
+      ? []
+      : connection.get("channel") === "webrtc"
+        ? WEBRTC_INACTIVITY_LINES
+        : FILE_SYNC_INACTIVITY_LINES),
+  ];
   const example = shown.map(([key, value]) => `${key}: ${value}`);
   if (alreadySet !== undefined) {
     alreadySet.comment = commentBlock([...intro, ...example]);
