@@ -94,7 +94,8 @@ const spec = (name) => (name.includes("/") ? name : `docs/spec/${name}.md`);
 
 /**
  * The lens-2 trust boundaries, first match wins. A path ending in "/" matches
- * every file under it; a `*` matches within one path segment.
+ * every file under it; a `*` matches within one path segment, and `**` followed
+ * by a slash matches any number of directories, including none.
  */
 const BOUNDARIES = [
   {
