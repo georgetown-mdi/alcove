@@ -433,9 +433,7 @@ describe("the release workflow's one build", () => {
     expect(jobs.web?.uses).toBe("./.github/workflows/web_build_and_test.yaml");
     for (const [id, job] of Object.entries(jobs)) {
       for (const step of job.steps ?? []) {
-        // `npm sbom` lists the workspace's dependencies and builds nothing.
-        const run = (step.run ?? "").replace(/^\s*npm sbom .*$/gm, "");
-        expect(run, `job ${id}`).not.toMatch(/-w apps\/web\b/);
+        expect(step.run ?? "", `job ${id}`).not.toMatch(/-w apps\/web\b/);
       }
     }
   });

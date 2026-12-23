@@ -23,12 +23,12 @@ import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 // release.yaml's sbom job in a fixture workspace laid out like this one. Its
 // CLI depends on two packed packages: one declares its licence only in the
 // older `licenses` array, as `ssh2` does, and one is also a development
-// dependency of the web workspace. Its console depends on a third. npm reads
-// the `licenses` array from an installed package.json, while the lockfile
-// records only a `license` string, so the BOM lists that licence only when it
-// is generated from an installed tree. The fixture's directory and root
-// manifest are named unlike its CLI, whose name and version the BOM's root
-// component is given.
+// dependency of the web workspace. Its console and its SFTP relay each depend
+// on one of their own. npm reads the `licenses` array from an installed
+// package.json, while the lockfile records only a `license` string, so the BOM
+// lists that licence only when it is generated from an installed tree. The
+// fixture's directory and root manifest are named unlike its CLI, whose name
+// and version the BOM's root component is given.
 //
 // The launchers job's steps that attach the file are run with `gh` stubbed.
 // What this cannot see: what GitHub does with the run artifact and the release
@@ -42,6 +42,7 @@ const LEGACY_NAME = "legacy-licence-fixture";
 const SHARED_NAME = "shared-with-dev-fixture";
 const DEV_ONLY_NAME = "dev-only-fixture";
 const CONSOLE_NAME = "console-only-fixture";
+const RELAY_NAME = "relay-only-fixture";
 const CLI_NAME = "fixture-cli";
 const CLI_VERSION = "1.2.3-beta.4";
 
@@ -191,6 +192,7 @@ beforeAll(() => {
   const shared = pack(SHARED_NAME, { license: "MIT" });
   const devOnly = pack(DEV_ONLY_NAME, { license: "MIT" });
   const consoleOnly = pack(CONSOLE_NAME, { license: "MIT" });
+  const relay = pack(RELAY_NAME, { license: "MIT" });
   mkdirSync(join(root, "scripts"));
   copyFileSync(
     join(here, "release-sbom.mjs"),
@@ -200,12 +202,24 @@ beforeAll(() => {
     name: "fixture-root",
     version: "0.0.0",
     private: true,
-    workspaces: ["packages/core", "apps/cli", "apps/web", "apps/console"],
+    workspaces: [
+      "packages/core",
+      "packages/sftp-relay",
+      "apps/cli",
+      "apps/web",
+      "apps/console",
+    ],
   });
   put("packages/core/package.json", {
     name: "fixture-core",
     version: "0.0.0",
     license: "Apache-2.0",
+  });
+  put("packages/sftp-relay/package.json", {
+    name: "fixture-relay",
+    version: "0.0.0",
+    license: "Apache-2.0",
+    dependencies: { [RELAY_NAME]: relay },
   });
   put("apps/web/package.json", {
     name: "fixture-web",
@@ -242,6 +256,11 @@ describe("the documented SBOM command", () => {
   it("lists a package that only the console ships", () => {
     const names = runDocumented().bom.components.map(({ name }) => name);
     expect(names).toContain(CONSOLE_NAME);
+  }, 120_000);
+
+  it("lists a package that only the SFTP relay ships", () => {
+    const names = runDocumented().bom.components.map(({ name }) => name);
+    expect(names).toContain(RELAY_NAME);
   }, 120_000);
 
   it("lists the licence of a package that declares it only in the legacy licenses array", () => {

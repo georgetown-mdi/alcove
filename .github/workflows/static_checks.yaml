@@ -126,7 +126,7 @@ jobs:
           name: test-durations-static-checks-${{ github.run_attempt }}
           directory: ${{ runner.temp }}/vitest-json
       # Blocking half of the dependency audit, over the production tree the
-      # published images run: the release SBOM's scope -- the two workspaces the
+      # published images run: the two workspaces the
       # Dockerfile's production install names, plus apps/web and apps/console,
       # whose runtime dependencies ship inside the pre-bundled console builds
       # rather than through an install -- and packages/sftp-relay, the SFTP

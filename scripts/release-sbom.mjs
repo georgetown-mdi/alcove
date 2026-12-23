@@ -35,9 +35,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE_PURL = "pkg:github/georgetown-mdi/alcove";
-const SCOPE = ["packages/core", "apps/cli", "apps/web", "apps/console"].flatMap(
-  (workspace) => ["-w", workspace],
-);
+const SCOPE = [
+  "packages/core",
+  "apps/cli",
+  "apps/web",
+  "apps/console",
+  "packages/sftp-relay",
+].flatMap((workspace) => ["-w", workspace]);
 
 /**
  * Returns the BOM with its root component named for the product release.
