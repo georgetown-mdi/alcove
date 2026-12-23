@@ -12,7 +12,8 @@ name: Nightly Mutation Tests
 # and `npm run test:mutation` is the same run locally.
 #
 # A second job does the same over the CLI's accept command,
-# apps/cli/src/commands/accept.ts, against apps/cli's unit tier, with its floor
+# apps/cli/src/commands/accept.ts, against the apps/cli unit test files whose
+# imports reach it, with its floor
 # committed in apps/cli/stryker.config.mjs; `npm run test:mutation:cli` locally.
 #
 # Nightly rather than per-PR: each mutant costs a suite run, so the corpus takes
@@ -90,13 +91,11 @@ jobs:
   mutation-cli:
     name: CLI accept command mutation score
     runs-on: ubuntu-26.04
-    # Upper bound on a hung run. On 2026-12-13 the accept command's 1407
-    # mutants were cut off at the 45-minute bound with 1393 tested and Stryker
-    # projecting 10 more minutes, the static mutants (reached outside any test,
-    # so each runs the whole unit tier) still finishing. Scaled to the 2347
-    # mutants and 7198 tests of
-    # 2026-12-18, a run takes about 95 minutes; the bound is about twice that.
-    # A mutant that reaches two minutes fails as a timeout.
+    # Upper bound on a hung run. The accept command's 2379 mutants took 133
+    # minutes on 2026-12-23 with every unit test file in the run; the files
+    # whose imports reach accept.ts, which are the ones that run, are 32 of the
+    # tier's 246. A static mutant (reached outside any test) runs all of their
+    # tests until one fails.
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

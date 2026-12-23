@@ -1299,7 +1299,9 @@ file's score reads.
 ### The CLI's accept command
 
 `apps/cli/stryker.config.mjs` mutates `apps/cli/src/commands/accept.ts` against
-the CLI unit tier, through `apps/cli/vitest.stryker.config.mts`. That tier runs
+the CLI unit tier, through `apps/cli/vitest.stryker.config.mts`. As in the core
+leg, only the test files whose imports reach the mutated file run, 32 of the
+tier's 246 on 2026-12-23. That tier runs
 without the integration suites' SFTP server or broker, so accept behavior only
 they exercise counts as surviving. Stryker's vitest runner forces the threads
 pool, where `process.chdir` and `process.umask` throw and a worker's
@@ -1314,12 +1316,11 @@ npm run test:mutation:cli
 ```
 
 It keeps its sandbox and reports under `cli/` in the same work directory, so
-the two legs' reports do not overwrite each other. On 2026-12-18 its 2347
-mutants took 67 minutes at concurrency 9 on a 10-core machine under a load
-average of 17 to 20, 5.5 of them the initial run of the unit tier. The 42
-static mutants, each run against the whole tier, executed 59% of the tests the
-run executed. The file scored 76.10% against its floor of 75%: most survivors
-are help and message text, and the rest include
+the two legs' reports do not overwrite each other. On 2026-12-23 its initial run
+took 75 seconds on a busy 10-core machine. The nightly of that day, with every
+unit test file in the run, took 133 minutes for 2379 mutants, and the 42 static
+ones executed 60% of the tests the run executed. The file scored 76.12% against
+its floor of 75%: most survivors are help and message text, and the rest include
 a removed call to the count-only column check on the online path, which
 `prepareForOnlineExchange` repeats with the same refusal.
 

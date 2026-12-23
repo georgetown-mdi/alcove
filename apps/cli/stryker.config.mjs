@@ -19,15 +19,16 @@ export default {
   testRunner: "vitest",
   vitest: {
     configFile: "apps/cli/vitest.stryker.config.mts",
-    // The whole tier runs, narrowed per mutant by perTest.
-    related: false,
+    // As in the core configuration: only the test files whose imports reach
+    // accept.ts run, narrowed per mutant by perTest.
+    related: true,
   },
   mutate: Object.keys(scoreFloors),
   coverageAnalysis: "perTest",
   timeoutMS: 120000,
   timeoutFactor: 3,
-  // Three times Stryker's five-minute default: the tier's dry run took 5.5
-  // minutes on 2026-12-18.
+  // Three times Stryker's five-minute default. The related test files' dry run
+  // took 75 seconds on a busy 10-core machine on 2026-12-23.
   dryRunTimeoutMinutes: 15,
   reporters: ["clear-text", "progress", "html", "json"],
 };

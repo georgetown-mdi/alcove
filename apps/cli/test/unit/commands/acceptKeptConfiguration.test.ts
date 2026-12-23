@@ -1099,6 +1099,8 @@ describe("alcove accept over a kept configuration and its key file", () => {
           { url: serverUrl(), input: inputFile() },
           {
             "peer-timeout": "1s",
+            // The sftp default of 5 s would outlast the wait for the partner.
+            "polling-frequency": "250ms",
             ...(unattended ? { "consent-to-terms": true } : {}),
           },
         );
