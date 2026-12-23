@@ -91,11 +91,11 @@ jobs:
   mutation-cli:
     name: CLI accept command mutation score
     runs-on: ubuntu-26.04
-    # Upper bound on a hung run. The accept command's 2379 mutants took 133
-    # minutes on 2026-12-23 with every unit test file in the run; the files
-    # whose imports reach accept.ts, which are the ones that run, are 32 of the
-    # tier's 246. A static mutant (reached outside any test) runs all of their
-    # tests until one fails.
+    # Upper bound on a hung run. The accept command's 2379 mutants took 89
+    # minutes here on 2026-12-23, against the 32 of the tier's 246 unit test
+    # files whose imports reach accept.ts; the bound is about twice that. A
+    # static mutant (reached outside any test) runs all of their tests until
+    # one fails.
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

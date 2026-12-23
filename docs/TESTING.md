@@ -1316,11 +1316,10 @@ npm run test:mutation:cli
 ```
 
 It keeps its sandbox and reports under `cli/` in the same work directory, so
-the two legs' reports do not overwrite each other. On 2026-12-23 its initial run
-took 75 seconds on a busy 10-core machine. The nightly of that day, with every
-unit test file in the run, took 133 minutes for 2379 mutants, and the 42 static
-ones executed 60% of the tests the run executed. The file scored 76.12% against
-its floor of 75%: most survivors are help and message text, and the rest include
+the two legs' reports do not overwrite each other. On the nightly's runner, at
+4 test runners, its 2379 mutants took 89 minutes on 2026-12-23, one of them the
+initial run. The file scored 76.12% against its floor of 75%, with no mutant
+timed out: most survivors are help and message text, and the rest include
 a removed call to the count-only column check on the online path, which
 `prepareForOnlineExchange` repeats with the same refusal.
 
