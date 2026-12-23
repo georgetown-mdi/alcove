@@ -9,6 +9,7 @@ import { bundleNoticesFile } from "../../scripts/lib/bundleNotices.mjs";
 import {
   browserSshDedupe,
   browserSshDependencyAliases,
+  pageChunkSizeWarningLimitKb,
   srcAliasEntries,
   zodJitlessChunkOutput,
 } from "./vite.config.ts";
@@ -77,6 +78,7 @@ export default defineConfig({
   build: {
     outDir: path.join(appRoot, "../console/dist/console"),
     emptyOutDir: true,
+    chunkSizeWarningLimit: pageChunkSizeWarningLimitKb,
     rollupOptions: { output: zodJitlessChunkOutput },
   },
 });

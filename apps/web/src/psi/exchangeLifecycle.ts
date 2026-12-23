@@ -155,11 +155,9 @@ function classifyExchangeFailure(
  * connection to the partner, whichever transport opened it, with the release
  * of what that transport holds beside it. */
 export interface AcquiredExchange extends RunConnection {
-  /** The PSI WASM library. Resolved already for the client (it awaits early, to
-   * fail before publishing its peer id); still pending for the server (the
-   * responder must attach its inbound listener before the library resolves), so
-   * the owner does a single uniform `await` that is instant for the client and
-   * real for the server. */
+  /** The PSI WASM library, resolved already: each acquisition awaits it before
+   * it connects, so a load that fails ends the run before any contact with the
+   * partner. */
   psi: Promise<PackedEngine>;
   prepared: PreparedExchange;
 }
@@ -654,12 +652,6 @@ export async function runExchangeLifecycle<
     // AEAD-wrapped connection it returns. A trust failure, or a failure of the
     // wrap mid-exchange, is a security-kind ConnectionError, routed by the
     // catch below to the distinct authentication-failure alert.
-    //
-    // This runs BEFORE `await psi`: the handshake needs no PSI library, and
-    // authenticating first keeps the responder's WASM load out of the handshake's
-    // critical path -- a load that approached the per-message kex timeout could
-    // otherwise time out the initiator's wait for the responder's reply -- and
-    // spends no WASM load on a peer that fails authentication.
     const authenticated = await authenticateExchange(
       mc,
       role,
@@ -671,9 +663,6 @@ export async function runExchangeLifecycle<
       await abortMarker.arm(authenticated.sessionKey, role);
       abortMarkerLive = true;
     }
-    // Resolves before runExchange: instant for the initiator (it loaded the
-    // library during acquire), the real WASM wait for the responder, overlapping
-    // the wait for the peer's first PSI frame.
     const psiLibrary = await psi;
     const result = await runExchange(secure, role, prepared, {
       psiLibrary,

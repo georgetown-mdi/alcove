@@ -9,6 +9,7 @@ import { bundleNoticesFile } from "../../scripts/lib/bundleNotices.mjs";
 import {
   browserSshDedupe,
   browserSshDependencyAliases,
+  pageChunkSizeWarningLimitKb,
   requireHostedSignalingServer,
   requireValidDefaultRelay,
   srcAliasEntries,
@@ -74,6 +75,7 @@ const hostedConfig = {
     outDir: "dist/hosted",
     emptyOutDir: true,
     manifest: true,
+    chunkSizeWarningLimit: pageChunkSizeWarningLimitKb,
     rollupOptions: {
       input: path.join(appRoot, template),
       output: zodJitlessChunkOutput,

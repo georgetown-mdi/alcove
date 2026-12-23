@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-// @ts-ignore this is really there
-import PSI from "@openmined/psi.js/psi_wasm_web";
-
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -46,6 +43,7 @@ import { undeclaredColumnsRunNotice } from "@psi/runWarnings";
 
 import { buildRunOutputs, recordDownloadUrls } from "@psi/runOutputs";
 import { invitationUsable } from "@psi/formatting";
+import { loadWebPsiEngine } from "@psi/webPsiEngine";
 
 import {
   WAITING_STAGE_ID,
@@ -63,8 +61,6 @@ import { buildRunEvents } from "./runEvents";
 import { openHostedSftpRun } from "./hostedSftpRun";
 import { prepareAcceptorExchange } from "./acceptorExchange";
 import { useFailedRunRecord } from "./useFailedRunRecord";
-
-import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type {
   AcceptableInvitation,
@@ -321,9 +317,7 @@ async function resolveJobInputSource(
  * effect, and an effect keyed on the launch so a superseded launch aborts and
  * resets -- with the acceptor's own differences:
  *
- *  - The acceptor is the PSI INITIATOR ({@link handshakeRoleForRendezvousRole}), and the
- *    WASM library is awaited EARLY (before dialing, to fail fast) -- the inverse
- *    of the inviter's late await.
+ *  - The acceptor is the PSI INITIATOR ({@link handshakeRoleForRendezvousRole}).
  *  - It DIALS the inviter's derived id ({@link dialAsAcceptor}), which tears down
  *    its own peer on failure, so no redundant destroy here.
  *  - The prepared exchange adopts the invitation's terms with the committed name
@@ -517,8 +511,6 @@ export function useAcceptorExchange({
       );
     };
 
-    // The acceptor awaits the WASM library EARLY, to fail before it connects,
-    // the inverse of the inviter's late await.
     const prepareRun = async ({
       signal,
       onStages,
@@ -526,9 +518,12 @@ export function useAcceptorExchange({
       onRunNotice,
     }: Parameters<Acquire>[0]) => {
       const psi = loadPsiBackend(
-        { loadWasm: () => PSI() as Promise<PackedEngine> },
+        { loadWasm: loadWebPsiEngine },
         { isNode: false },
       ).then((selection) => selection.library);
+      // A preparation that throws first never reaches the await below; this
+      // keeps a load rejecting after it from being an unhandled rejection.
+      void psi.catch(() => undefined);
 
       // The exchange runs on the invitation's terms (adopted with this party's
       // identity), with the confirm-columns edits threaded in locally -- the

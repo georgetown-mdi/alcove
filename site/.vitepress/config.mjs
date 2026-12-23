@@ -208,7 +208,14 @@ export default {
   ],
   // With srcDir at the repository root, the default public directory would be
   // a top-level public/; the site's static files sit beside this config.
-  vite: { publicDir: resolve(repoRoot, "site/.vitepress/public") },
+  vite: {
+    publicDir: resolve(repoRoot, "site/.vitepress/public"),
+    // In kB. The search index is accepted: 3,305 kB minified, measured
+    // 2026-12-23, growing with the documentation, and fetched only when a
+    // reader opens the search box. Vite has no limit per file, so a page's
+    // chunk (the largest is 494 kB) warns only past this limit too.
+    build: { chunkSizeWarningLimit: 3500 },
+  },
   markdown: {
     // Raw HTML is shown as text, and HTML comments are dropped
     // (dropHtmlComments): a `<name>` placeholder in prose would otherwise reach

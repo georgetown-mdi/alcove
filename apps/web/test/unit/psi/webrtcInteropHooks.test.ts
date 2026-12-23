@@ -2,14 +2,19 @@ import { readFileSync } from "node:fs";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+
 import {
   dialAsAcceptor,
   listenAsInviter,
 } from "../../../src/psi/transport/rendezvous.js";
+import {
+  failureFor,
+  useInviterExchange,
+} from "../../../src/exchange/useInviterExchange.js";
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
 import { useAcceptorExchange } from "../../../src/exchange/useAcceptorExchange.js";
-import { useInviterExchange } from "../../../src/exchange/useInviterExchange.js";
 import { waitForIncomingConnection } from "../../../src/psi/transport/waitForConnection.js";
 
 import type * as ExchangeModule from "@alcove/core/exchange";
@@ -79,10 +84,10 @@ const sideVector = (side: RendezvousRole) => {
 /**
  * A one-render harness for a React hook. The unit project runs on `node` with no
  * DOM to mount a component in, and these hooks need none: each starts its run
- * from an effect and reports through callbacks, never through a re-render, so a
- * single render plus a flush of the effects it queued reaches the whole path
- * under test. State written by the run goes into the slots below and is never
- * read back here -- the rendered surface is the browser project's subject.
+ * from an effect, so a single render plus a flush of the effects it queued
+ * reaches the whole path under test. State written by the run goes into the
+ * slots below, and `reread` reads it back; the rendered surface is the browser
+ * project's subject.
  *
  * Only the four hooks these two flows use are substituted; anything else falls
  * through to React's own, which has no dispatcher outside a renderer.
@@ -126,6 +131,14 @@ const reactHarness = vi.hoisted(() => {
       cursor = 0;
       const rendered = hook();
       for (const effect of effects.splice(0)) effect();
+      return rendered;
+    },
+    /** Read the hook again over the state the run has written since, without
+     * running its effects a second time. */
+    reread<T>(hook: () => T): T {
+      cursor = 0;
+      const rendered = hook();
+      effects.length = 0;
       return rendered;
     },
   };
@@ -311,6 +324,45 @@ describe("the handshake role each one-shot web flow takes", () => {
       vectors.invitation.token.sharedSecret,
       vectors.invitation.token.expires,
     );
+  });
+});
+
+describe("a PSI library that fails to load", () => {
+  const LOAD_FAILURE = "the PSI library did not load";
+
+  test.each([
+    {
+      name: "inviter",
+      useFlow: () =>
+        useInviterExchange({
+          invitation: MINTED,
+          inviterName: "Interop Fixture Party",
+          channel: "browser",
+          inputSource: undefined,
+        }),
+    },
+    {
+      name: "acceptor",
+      useFlow: () => useAcceptorExchange({ launch: LAUNCH }),
+    },
+  ])("ends the $name's run before it connects", async ({ useFlow }) => {
+    scriptTransport();
+    vi.mocked(loadPsiBackend).mockRejectedValueOnce(new Error(LOAD_FAILURE));
+
+    reactHarness.render(useFlow);
+
+    const failure = await vi.waitFor(() => {
+      const reported = reactHarness.reread(useFlow).failure;
+      expect(reported).toBeDefined();
+      return reported;
+    });
+    expect(failure).toMatchObject(
+      failureFor("exchange", new Error(LOAD_FAILURE)),
+    );
+    expect(mockedListen).not.toHaveBeenCalled();
+    expect(mockedWaitForIncoming).not.toHaveBeenCalled();
+    expect(mockedDial).not.toHaveBeenCalled();
+    expect(mockedAuthenticate).not.toHaveBeenCalled();
   });
 });
 

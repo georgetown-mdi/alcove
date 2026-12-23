@@ -15,7 +15,8 @@ lives, and the coverage and mutation-testing rationale.
 The core, CLI, and web suites, and every run started from the repository root, print a test's console output only when the test fails (`silent: "passed-only"`).
 The core and CLI `test:stress` scripts and the web `test:live-webrtc` script pass `--silent=false`, so their output prints for passing tests too.
 For any other run, add `--silent=false` to see it for passing tests.
-A CLI test that runs a command writes the CLI's log lines straight to stderr, and those print either way.
+The CLI unit project sends what a test writes to `process.stderr`, the CLI's log lines included, through the same console output (`apps/cli/test/stderrAsConsole.setup.ts`).
+The other CLI projects write those lines straight to stderr, and they print either way, as does what a child process writes to an inherited stderr.
 
 ## Integration tests
 

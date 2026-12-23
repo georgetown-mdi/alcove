@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-// @ts-ignore this is really there
-import PSI from "@openmined/psi.js/psi_wasm_web";
-
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
@@ -152,6 +149,7 @@ import { undeclaredColumnsRunNotice } from "@psi/runWarnings";
 import { buildRunOutputs, recordDownloadUrls } from "@psi/runOutputs";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
 import { invitationUsable } from "@psi/formatting";
+import { loadWebPsiEngine } from "@psi/webPsiEngine";
 import { mintedInvitation } from "@psi/invitation";
 import { selectExchangeDriver } from "@psi/exchangeDriverSelection";
 import { tooLargeReadingOf } from "@psi/managed/managedRun";
@@ -193,7 +191,6 @@ import {
 } from "./exchangeRun";
 
 import type { DataConnection } from "peerjs";
-import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
@@ -1972,9 +1969,8 @@ export function useInviterExchange({
       );
     };
 
-    // The inviter is the PSI responder: it must attach its inbound listener
-    // before the WASM library resolves, so `psi` stays a pending promise here
-    // and the lifecycle awaits it late (after the message connection opens).
+    // The WASM library is awaited before the inviter listens, so a load that
+    // fails ends the run before any partner is waited for.
     const prepareRun = async ({
       signal,
       onStages,
@@ -1982,13 +1978,11 @@ export function useInviterExchange({
       onRunNotice,
     }: Parameters<Acquire>[0]) => {
       const psi = loadPsiBackend(
-        { loadWasm: () => PSI() as Promise<PackedEngine> },
+        { loadWasm: loadWebPsiEngine },
         { isNode: false },
       ).then((selection) => selection.library);
-      // The owner awaits `psi` late; if connection setup fails or the signal
-      // aborts first, that await is never reached. A fire-and-forget handler
-      // keeps a rejecting PSI() on a torn-down exchange from becoming an
-      // unhandled rejection -- the real `await psi` still throws.
+      // A preparation that throws first never reaches the await below; this
+      // keeps a load rejecting after it from being an unhandled rejection.
       void psi.catch(() => undefined);
 
       // The exchange runs on the very terms embedded in the token (the
@@ -2017,6 +2011,7 @@ export function useInviterExchange({
       onStages(stagesFor(prepared));
       const undeclaredNotice = undeclaredColumnsRunNotice(prepared);
       if (undeclaredNotice !== undefined) onRunNotice(undeclaredNotice);
+      await psi;
       return { psi, prepared };
     };
 

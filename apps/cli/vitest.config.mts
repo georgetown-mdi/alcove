@@ -100,6 +100,7 @@ export default defineConfig({
           name: "unit",
           include: ["test/unit/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
           setupFiles: [
+            "./test/stderrAsConsole.setup.ts",
             "./test/terminalFailureReporter.setup.ts",
             "./test/signingFolder.setup.ts",
           ],

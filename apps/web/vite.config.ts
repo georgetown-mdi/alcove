@@ -109,6 +109,15 @@ export const zodJitlessChunkOutput = {
   },
 };
 
+/**
+ * The page builds' chunk-size warning limit, in kB. The entry chunk is
+ * accepted: 543 kB minified in the hosted build and 541 kB in the console's,
+ * measured 2026-12-23, almost all of it React, Mantine, and the router, which
+ * every page needs. Vite has no limit per file, so this one is set just above
+ * that chunk, and any other chunk that passes it still warns.
+ */
+export const pageChunkSizeWarningLimitKb = 560;
+
 // The WASM PSI worker engine. It is imported only by src/psi/workers/psiCrypto.worker.ts, a
 // `new Worker(new URL(...))` entry Vite's dependency scanner does not traverse, so it
 // is not discovered at startup. Without pre-bundling it in `optimizeDeps.include`, the
