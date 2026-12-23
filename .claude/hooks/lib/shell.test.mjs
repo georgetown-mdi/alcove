@@ -6,12 +6,16 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   git,
+  isBackgroundAmpersand,
   leadingCdDestination,
   peelCommandPrefix,
+  peelHeredocs,
   readGitGlobalOptions,
   splitPipelines,
   splitSegments,
   splitStages,
+  statementsOf,
+  timeoutWrapper,
   timeoutWrapperSeconds,
   tokenize,
   tokenizeRaw,
@@ -253,6 +257,82 @@ describe("timeoutWrapperSeconds", () => {
     expect(seconds("timeout soon npm test")).toBeUndefined();
     expect(seconds("timeout 30")).toBeUndefined();
     expect(seconds("timeout -s")).toBeUndefined();
+  });
+});
+
+describe("timeoutWrapper", () => {
+  it("gives the index of the wrapped command past the options", () => {
+    expect(
+      timeoutWrapper(["timeout", "-k", "5", "10m", "npm", "test"]),
+    ).toEqual({ seconds: 600, commandIndex: 4 });
+    expect(timeoutWrapper(["npm", "test"])).toBeUndefined();
+  });
+});
+
+describe("isBackgroundAmpersand", () => {
+  it("tells a backgrounding ampersand from the operators that hold one", () => {
+    const backgrounding = (text) =>
+      [...text].flatMap((_, at) => (isBackgroundAmpersand(text, at) ? at : []));
+    expect(backgrounding("a & b")).toEqual([2]);
+    expect(backgrounding("a 2>&1& b")).toEqual([6]);
+    for (const text of [
+      "a && b",
+      "a 2>&1",
+      "a &> f",
+      "a >& f",
+      "a |& b",
+      "a <&3",
+    ])
+      expect(backgrounding(text), text).toEqual([]);
+  });
+});
+
+describe("statementsOf", () => {
+  const read = (command) =>
+    statementsOf(command).map(({ text, terminator }) => [
+      text.trim(),
+      terminator,
+    ]);
+
+  it("splits on every operator and states which one ended each statement", () => {
+    expect(read("a && b || c | d |& e; f & g\nh")).toEqual([
+      ["a", "&&"],
+      ["b", "||"],
+      ["c", "|"],
+      ["d", "|&"],
+      ["e", ";"],
+      ["f", "&"],
+      ["g", "\n"],
+      ["h", ""],
+    ]);
+  });
+
+  it("leaves quoted, escaped, redirecting and commented operators alone", () => {
+    expect(read("echo 'a & b; c' \"d | e\" f\\;g 2>&1 &> h # i & j")).toEqual([
+      ["echo 'a & b; c' \"d | e\" f\\;g 2>&1 &> h", ""],
+    ]);
+  });
+
+  it("states where each statement stands in the command", () => {
+    const command = "aa && bb & cc";
+    expect(
+      statementsOf(command).map(({ from, to }) => command.slice(from, to)),
+    ).toEqual(["aa ", " bb ", " cc"]);
+  });
+});
+
+describe("peelHeredocs", () => {
+  it("takes each body out of the command, whatever its delimiter's form", () => {
+    const { skeleton, bodies } = peelHeredocs(
+      "cat <<'A' > x\none & two\nA\ncat <<-B\n\tthree\n\tB\necho done",
+    );
+    expect(bodies).toEqual(["one & two", "\tthree"]);
+    expect(skeleton).not.toMatch(/two|three/);
+    expect(skeleton).toContain("echo done");
+  });
+
+  it("leaves a heredoc that never closes in the text", () => {
+    expect(peelHeredocs("cat <<EOF\nbody").skeleton).toBe("cat <<EOF\nbody");
   });
 });
 

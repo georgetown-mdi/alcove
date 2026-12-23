@@ -489,6 +489,20 @@ Bounding is judged on the loop's shape, not on what it waits for:
 an unbounded wait on `ps aux | grep "[e]slint"` matched an editor extension's command line for hours after the lint it watched had finished.
 A sleep under `MINIMUM_BLOCKED_SECONDS` is a settle, not a poll.
 
+### Loops that wait without sleep
+
+Refused a bare sleep, agents wrote loops that wait another way: on `timeout 5 tail -f /dev/null`, on `read -t`, or on a body of `:` that spins.
+Many opened with `timeout 550 tail --pid=0 -f /dev/null &`, a bound on that `tail` and on nothing else.
+One ran 11.5 hours.
+Another spun for about 6 hours 15 minutes after its agent had finished: the word it looked for was never printed, and its `pgrep -f` pattern matched the loop's own command line.
+So a `timeout` counts only when it encloses the loop.
+
+A `tail -f` outside a loop is left alone, since agents use `timeout 170 tail -f --pid=1 /dev/null` as an ordinary bounded pause.
+A loop on a plain `read` ends with its input and is not a wait.
+Replayed over the 104,209 Bash calls of 2026-12-09 to 12-23 on one machine, the wider rule refused 11 calls the `sleep` rule alone had admitted, every one a loop with no bound.
+
+Not seen: a loop that waits by some other command, such as `timeout 5 true` beside a test, and a pipe from a followed file into `while read`.
+
 ### Why the background rule takes any bound
 
 The Bash tool's own timeout does not apply to a background run, so the `timeout` wrapper is its only bound.
@@ -553,6 +567,40 @@ A wrapper at or under that is refused, and the refusal prints the wait to use in
 ### Why the largest wrapper, not the sum
 
 The rule the hook enforces asks for a chain past the limit to run as one call under one wrapper, so several short wrappers whose sum passes the limit are refused, and the refusal names the one-wrapper form.
+
+## Detached launch guard
+
+[`.claude/hooks/block-detached-launch.mjs`](../../.claude/hooks/block-detached-launch.mjs)
+
+### Why it exists
+
+On 2026-12-17 a subagent started long CPU work with `nohup`.
+The processes were reparented to PID 1, TaskStop on the subagent's task did not reach them, and no agent may stop a process itself, so only the owner could end them.
+`setsid` and `disown` release a process the same way.
+
+### Why `&` is refused only in a subagent, and only without a timeout
+
+The main session outlives its calls and uses `&` for a dev server it then queries.
+A subagent ends, and what it left in the background may run on.
+A `timeout <N>` on the backgrounded command ends it either way, so that form is admitted.
+The rule asks for a wrapper even when the call ends in `wait`, since that wait has no bound of its own; `timeout 600 sh -c 'a & b & wait'` bounds the whole call.
+Of the 19 unbounded `&` calls in the replay below, 16 also call `wait`.
+
+### Why a hook of its own
+
+`block-subagent-short-background.mjs` reads a `run_in_background` call and asks whether waiting in the turn is cheaper.
+This hook reads every call, the main session's included, and asks whether anything can end what it starts.
+
+### What it refuses in practice
+
+Replayed over the same 104,209 calls, it refused 31: 12 for `nohup` or `disown`, 9 of them the main session's, and 19 for a subagent's unbounded `&`.
+Of 43 calls that named one of the three words, the 31 that only mentioned it, in a `grep` pattern, a heredoc or a note, were admitted.
+
+### Stated limits
+
+- Quoted text is not read, so `bash -c 'nohup x'` and `sh -c 'x &'` pass, as do a launch in a script file, an `eval` string or a `$(...)`.
+- In a list, a group or a function, one bounded statement is enough: `npm run build && timeout 60 npm test &` passes though nothing bounds the build.
+- A program that puts itself in the background is not seen.
 
 ## Pull-request check timing
 

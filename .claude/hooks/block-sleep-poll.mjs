@@ -6,11 +6,16 @@
 // - A naked sleep: a command that is exactly `sleep <duration>`, when the
 //   duration is at least MINIMUM_BLOCKED_SECONDS. A sleep inside a larger
 //   command line is judged by the two rules below.
-// - An unbounded wait loop: an `until` or `while` loop that sleeps, in its
-//   condition or its body. It is bounded when a `timeout ... sh -c` wrapper
-//   encloses it, or when its condition or body does shell arithmetic
-//   (`$((n+=1))`, `((...))`, `let`, `expr`), reads `SECONDS`, or reads
-//   `date +%s`. A `for` loop over a finite list is not read.
+// - An unbounded wait loop: an `until` or `while` loop that waits, in its
+//   condition or its body, by `sleep`, `tail -f`, `read -t`, `inotifywait` or
+//   `cat /dev/zero`, or that spins on a body of `:` or `true`. It is bounded
+//   when a `timeout ... sh -c` wrapper encloses it, or when its condition or
+//   body does shell arithmetic (`$((n+=1))`, `((...))`, `let`, `expr`), reads
+//   `SECONDS`, or reads `date +%s`. A `timeout` before or after the loop, put
+//   in the background or not, is no bound on it. A `for` loop over a finite
+//   list is not read, nor, for the waits other than `sleep`, is a loop on a
+//   plain `read`, which ends with its input, or one in a comment, a heredoc or
+//   a quoted string that is not a `sh -c` script.
 // - An unbounded background command: split on `;`, `&&`, `||` and newline
 //   outside quotes, every element of a `run_in_background` call must be one
 //   of: setup (`cd DIR`, bare or exported assignments); a read-only pipeline
@@ -41,6 +46,8 @@ import { posix } from "node:path";
 
 import {
   DURATION_UNIT_SECONDS,
+  isBackgroundAmpersand,
+  peelHeredocs,
   timeoutWrapperSeconds,
   tokenizeRaw,
 } from "./lib/shell.mjs";
@@ -69,6 +76,10 @@ function nakedSleepSeconds(command) {
 const WAIT_LOOP =
   /\b(?:until|while)\s([\s\S]*?)(?:;|\n)\s*do\s([\s\S]*?)(?:;|\n)?\s*\bdone\b/g;
 const SLEEPS = /\bsleep\b/;
+const WAITS_WITHOUT_SLEEP =
+  /\btail\s(?:[^;&|\n]*\s)?(?:-[a-zA-Z0-9]*[fF]|--f)|\bread\s(?:[^;&|\n]*\s)?-[a-zA-Z]*t|\binotifywait\b|\bcat\s+\/dev\/(?:zero|u?random)\b/;
+const PLAIN_READ = /^(?:[A-Za-z_]\w*=\S*\s+)*read\b/;
+const NO_OP_BODY = /^\s*(?::|true)\s*$/;
 const COUNTS_OR_DEADLINE =
   /\$\(\(|\(\(|\blet\s|\bexpr\s|\bSECONDS\b|\bdate\s+['"]?\+%s\b/;
 const TIMEOUT_SHELL =
@@ -96,19 +107,50 @@ function insideTimeoutShell(command, loopIndex) {
   return closers % 2 === 0;
 }
 
-// True when the command holds a sleeping loop with no timeout wrapper enclosing
-// it and no counter or deadline inside it.
-function hasUnboundedWaitLoop(command) {
-  for (const match of command.matchAll(WAIT_LOOP)) {
+// Each span a shell does not run as code: a comment, or a quoted string, whose
+// first group is the `sh -c` in front of it when the string is a script.
+const QUOTED_OR_COMMENT =
+  /(\b(?:ba|da|z)?sh\s+(?:-\w+\s+)*-\w*c\s+)?('[^']*'|"(?:[^"\\]|\\.)*")|(?<=^|\s)#[^\n]*/g;
+
+// The command with heredoc bodies removed, and every comment and every quoted
+// string but a `sh -c` script overwritten with `_`.
+function runnableText(command) {
+  return peelHeredocs(command).skeleton.replace(
+    QUOTED_OR_COMMENT,
+    (span, shell) => (shell === undefined ? "_".repeat(span.length) : span),
+  );
+}
+
+// True when the text holds a loop that `waits` picks out by its condition and
+// body, with no timeout wrapper enclosing it and no counter or deadline inside.
+function hasUnboundedLoop(text, waits) {
+  for (const match of text.matchAll(WAIT_LOOP)) {
     const [, condition, body] = match;
-    if (!SLEEPS.test(condition) && !SLEEPS.test(body)) continue;
+    if (!waits(condition, body)) continue;
     if (COUNTS_OR_DEADLINE.test(condition) || COUNTS_OR_DEADLINE.test(body)) {
       continue;
     }
-    if (insideTimeoutShell(command, match.index)) continue;
+    if (insideTimeoutShell(text, match.index)) continue;
     return true;
   }
   return false;
+}
+
+function sleeps(condition, body) {
+  return SLEEPS.test(condition) || SLEEPS.test(body);
+}
+
+function waitsWithoutSleep(condition, body) {
+  if (WAITS_WITHOUT_SLEEP.test(condition)) return true;
+  if (PLAIN_READ.test(condition.trim())) return false;
+  return WAITS_WITHOUT_SLEEP.test(body) || NO_OP_BODY.test(body);
+}
+
+function hasUnboundedWaitLoop(command) {
+  return (
+    hasUnboundedLoop(command, sleeps) ||
+    hasUnboundedLoop(runnableText(command), waitsWithoutSleep)
+  );
 }
 
 // True when the command opens with `timeout <N>` (or `gtimeout <N>`), N a
@@ -163,12 +205,7 @@ function listSeparatorWidth(text, i) {
   if (pair === "&&" || pair === "||") return 2;
   const char = text[i];
   if (char === ";" || char === "\n") return 1;
-  if (char !== "&") return 0;
-  const before = text[i - 1];
-  const after = text[i + 1];
-  const inRedirection =
-    before === ">" || before === "<" || before === "|" || after === ">";
-  return inRedirection ? 0 : -1;
+  return isBackgroundAmpersand(text, i) ? -1 : 0;
 }
 
 function pipeSeparatorWidth(text, i) {
@@ -354,9 +391,9 @@ const BOUNDED_LOOP = "timeout 170 sh -c 'until <test>; do sleep 2; done'";
 
 function blockUnboundedLoop() {
   process.stderr.write(
-    "Blocked by block-sleep-poll hook: this loop sleeps with no upper bound, so if " +
+    "Blocked by block-sleep-poll hook: this loop waits with no upper bound, so if " +
       "what it waits for never happens it keeps running after this session has " +
-      "returned.\n" +
+      "returned. A `timeout` outside the loop does not bound it.\n" +
       "Bound the wait with a timeout wrapper -- " +
       `\`${BOUNDED_LOOP}\`, repeated until the test passes -- ` +
       "or an iteration counter -- " +
