@@ -296,7 +296,10 @@ describe("the Trivy scans of the release and of any signing job", () => {
           .filter((step) =>
             (step.uses ?? "").startsWith("aquasecurity/trivy-action@"),
           )
-          .map((step) => ({ site: `${path} ${name}`, cache: step.with?.cache })),
+          .map((step) => ({
+            site: `${path} ${name}`,
+            cache: step.with?.cache,
+          })),
       );
   });
 
