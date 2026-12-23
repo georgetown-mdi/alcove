@@ -1230,6 +1230,7 @@ async function validateOnlineInvite(
   const rows = await loadInputRows(input, {
     allowStdin: true,
     csvDelimiter,
+    runsExchange: true,
     allowMemoryShortfall: options.allowMemoryShortfall,
   });
   const dataSpec = authorTermsFromInput({

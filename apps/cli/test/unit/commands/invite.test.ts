@@ -16,6 +16,7 @@ import {
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   deriveAcceptedLinkageTerms,
   disclosedColumnNames,
+  failureCauseOf,
   getDefaultLinkageTerms,
   getLogger,
   inferMetadata,
@@ -412,6 +413,33 @@ test("validateInvite: online aborts on a pre-existing key file and leaves it unt
     }),
   ).rejects.toThrow(options.keyFile);
   expect(fs.readFileSync(options.keyFile, "utf8")).toBe(existing);
+});
+
+test("validateInvite: an input over the run's memory is refused online, where the exchange follows, and not offline", async () => {
+  const { input, options } = onlineFixture();
+  const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
+  try {
+    const refusal: unknown = await validateInvite({
+      resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
+      options,
+      acceptTimeout: 900,
+      log: silentLog,
+    }).catch((error: unknown) => error);
+    expect(failureCauseOf(refusal)).toMatchObject({
+      kind: "memory-shortfall",
+      check: "own-round",
+    });
+    await expect(
+      validateInvite({
+        resolved: { mode: "offline", input },
+        options,
+        acceptTimeout: 900,
+        log: silentLog,
+      }),
+    ).resolves.toBeDefined();
+  } finally {
+    limit.mockRestore();
+  }
 });
 
 test("validateInvite: online still aborts on a pre-existing config file", async () => {

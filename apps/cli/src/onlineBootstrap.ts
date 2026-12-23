@@ -86,7 +86,11 @@ import {
   establishHostKeyTrust,
   type HostKeyPersistence,
 } from "./hostKeyTrust";
-import { checkInputFitsMainThreadHeap } from "./inputHeapCheck";
+import {
+  checkInputFitsMainThreadHeap,
+  checkInputFitsRunMemory,
+  countCsvRecords,
+} from "./inputHeapCheck";
 import { openInputSource } from "./util/dataIo";
 import { InputNotFoundError } from "./util/exit";
 import { singleValue } from "./util/flags";
@@ -771,9 +775,13 @@ export { generateSharedSecret } from "@alcove/core";
  * unconditionally. `csvDelimiter` is the field-delimiter choice the party made
  * for this run, from its `--csv-delimiter` or its configuration; omitted, the
  * read takes a comma.
+ * `runsExchange` says the command goes on to run an exchange over these rows,
+ * so an input file whose matching and rows together need more memory than the
+ * process has is refused before it is read; the same check on the records read
+ * (`checkRunMemoryBudget`) covers stdin.
  * `allowMemoryShortfall` is the run's `--allow-memory-shortfall`: an input
- * the main thread's heap is estimated not to hold is read with a warning
- * rather than refused.
+ * that check or the main thread's heap is estimated not to hold is read with
+ * a warning rather than refused.
  *
  * A row-level parse fault rejects inside `loadCSVFile` (a `CsvRowParseError`,
  * which is a `UsageError` -> exit 64). A dataset with no data rows is refused
@@ -799,10 +807,12 @@ export async function loadInputRows(
   {
     allowStdin = false,
     csvDelimiter,
+    runsExchange = false,
     allowMemoryShortfall = false,
   }: {
     allowStdin?: boolean;
     csvDelimiter?: string;
+    runsExchange?: boolean;
     allowMemoryShortfall?: boolean;
   } = {},
 ): Promise<{
@@ -810,9 +820,13 @@ export async function loadInputRows(
   columns: string[];
   sanitizedColumnPositions: Array<number>;
 }> {
-  await checkInputFitsMainThreadHeap(input, {
+  let counted: Promise<number> | undefined;
+  const memoryCheck = {
     allowShortfall: allowMemoryShortfall,
-  });
+    countRecords: (path: string) => (counted ??= countCsvRecords(path)),
+  };
+  if (runsExchange) await checkInputFitsRunMemory(input, memoryCheck);
+  await checkInputFitsMainThreadHeap(input, memoryCheck);
   const csvResult = await loadCSVFile(
     openInputSource(input, { allowStdin }),
     undefined,

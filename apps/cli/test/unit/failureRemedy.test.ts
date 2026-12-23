@@ -81,6 +81,24 @@ const MEMORY_SHORTFALLS = [
   },
   {
     kind: "memory-shortfall",
+    check: "own-round",
+    records: 10_000_000,
+    needBytes: 11_000_000_000,
+    inputBytes: 7_572_000_000,
+    availableBytes: 4_395_630_592,
+    limitedBy: "heap",
+  },
+  {
+    kind: "memory-shortfall",
+    check: "partner-round",
+    partnerValues: 16_000_000,
+    needBytes: 30_000_000_000,
+    inputBytes: 24_730_000_000,
+    availableBytes: 4_395_630_592,
+    limitedBy: "heap",
+  },
+  {
+    kind: "memory-shortfall",
     check: "single-pass-partner",
     partnerRecords: 150_000,
     task: "masking-own-values",
@@ -1495,6 +1513,12 @@ test("a memory shortfall states the step for each check, with whose input to spl
     "Run the exchange on a host with more memory, or with a larger docker " +
       "run --memory, or ask your partner to split their input into smaller " +
       `files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
+    `Set NODE_OPTIONS=--max-old-space-size=${IMAGE_HEAP_LIMIT_MIB} in the ` +
+      "environment and run the exchange again, or split the input into " +
+      `smaller files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
+    "Set NODE_OPTIONS=--max-old-space-size=28611 in the environment and run " +
+      "the exchange again, or ask your partner to split their input into " +
+      `smaller files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
     "Run the exchange on a host with more memory, or split your input into " +
       `smaller files and run one exchange for each. ${OVERRIDE_PARTWAY}`,
     "Run the exchange on a host with more memory, or ask your partner to " +

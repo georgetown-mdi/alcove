@@ -1804,15 +1804,15 @@ Follow [Compromise response](SECURITY_DESIGN.md#compromise-response).
 
 ## Memory for a large exchange
 
-Every exchange-running command (the quick exchange, `alcove exchange`, the online `alcove invite`, and an `alcove accept` that runs the exchange) logs one line before it contacts the server or your partner, stating the heap limits the matching and the input reading run under, the memory a matching round over your input needs, and the memory the run has. It is at `debug` when the run has enough and at `info` when it does not:
+Every exchange-running command (the quick exchange, `alcove exchange`, the online `alcove invite`, and an `alcove accept` that runs the exchange) logs one line before it contacts the server or your partner, stating the heap limits the matching and the input reading run under, the memory matching your input and holding it need, and the memory of the machine and the container. It is at `debug` when the run has enough and at `info` when it does not:
 
 ```text
-memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; a round over this run's 1,000,000 records needs about 0.67 GB, and this process has 5.51 GB (host memory 25.42 GB, no container memory limit)
+memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; matching this run's 1,000,000 records needs about 0.67 GB and holding them as its input about 1.06 GB, with host memory 25.42 GB and no container memory limit
 ```
 
-What the run has is the least of the matching's heap limit, the machine's memory, and the container's memory limit. The need includes a fixed 358 MB, so a container memory limit below about 359 MB refuses every run without `--allow-memory-shortfall`. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
+The run needs the two together: 358 MB, plus about 1,367 bytes a record. What it has is the lesser of the machine's memory and the container's memory limit, so a container memory limit below 358 MB refuses every run without `--allow-memory-shortfall`. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
 
-**When the need is over what the run has**, the run exits 64 before any network contact, naming both figures. To go ahead:
+**When the need is over what the run has**, the run exits 64 before any network contact, naming both. An input file is checked before it is read, on its line count, so one with line breaks inside its fields can be refused though its records would fit; input from stdin is checked once it has been read. To go ahead:
 
 - **Give the run more memory.** In a container, raise `docker run --memory` or remove it ([Giving a run more memory](DEPLOYMENT.md#giving-a-run-more-memory)).
 - **Split the input** and run one exchange per file.

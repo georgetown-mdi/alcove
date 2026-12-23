@@ -14,6 +14,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   disclosedColumnNames,
   encodeInvitation,
+  failureCauseOf,
   generateSigningIdentity,
   getLogger,
   KeyFileSchema,
@@ -275,6 +276,51 @@ async function accept(params: {
 
 const sftpUrl = (): URL => new URL("sftp://host/drop");
 const fileUrl = (): URL => pathToFileURL(path.join(dir, "share"));
+
+describe("validateAccept: an input over the run's memory", () => {
+  const online = (input: string): Form => ({
+    mode: "online",
+    url: sftpUrl(),
+    input,
+  });
+  const shortOfMemory = { kind: "memory-shortfall", check: "own-round" };
+
+  beforeEach(() => {
+    vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
+  });
+  afterEach(() => {
+    vi.mocked(process.constrainedMemory).mockRestore();
+  });
+
+  test("is refused on each form that goes on to run the exchange", async () => {
+    const input = writeInput();
+    const forms = [
+      { token: requestingToken([], SFTP_ENDPOINT), form: online(input) },
+      { token: requestingToken([]), input },
+    ];
+    for (const form of forms)
+      expect(
+        failureCauseOf(await accept(form).catch((error: unknown) => error)),
+      ).toMatchObject(shortOfMemory);
+  });
+
+  test("is not refused where no exchange runs", async () => {
+    const input = writeInput();
+    await expect(
+      accept({
+        token: requestingToken([], SFTP_ENDPOINT),
+        form: online(input),
+        run: false,
+      }),
+    ).resolves.toBeDefined();
+    await expect(
+      accept({ token: requestingToken([]), input, run: false }),
+    ).resolves.toBeDefined();
+    await expect(
+      accept({ token: requestingToken([], SFTP_ENDPOINT), input }),
+    ).resolves.toMatchObject({ mode: "offline" });
+  });
+});
 
 describe("validateAccept: a configuration written from an input file", () => {
   test("lists the requested column unsent on every channel and form, beside inference's blocks", async () => {

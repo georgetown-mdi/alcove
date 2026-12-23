@@ -1771,6 +1771,7 @@ export async function validateAccept(params: {
     const rows = await loadInputRows(input, {
       allowStdin: consentToTerms,
       csvDelimiter,
+      runsExchange: run && !partnerSigns,
       allowMemoryShortfall: options.allowMemoryShortfall,
     });
     const dataSpec = acceptedDataSpec({
@@ -1991,6 +1992,11 @@ export async function validateAccept(params: {
       ? await loadInputRows(resolved.input, {
           allowStdin: consentToTerms,
           csvDelimiter,
+          runsExchange:
+            run &&
+            !partnerSigns &&
+            endpointRoleConnection.channel === "webrtc" &&
+            (!reuseExistingConfig || mayRunKept),
           allowMemoryShortfall: options.allowMemoryShortfall,
         })
       : undefined;

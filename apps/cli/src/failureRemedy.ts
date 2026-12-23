@@ -57,6 +57,7 @@ import {
   newSetupRemedy,
   type KeyStoreKind,
 } from "./keyStoreWords";
+import { suggestedHeapMiB } from "./psiMemoryBudget";
 
 /**
  * Which flag bounds this run's wait for the partner: `--accept-timeout` for an
@@ -244,16 +245,27 @@ const OR_OVERRIDE =
   "or pass --allow-memory-shortfall to run anyway; the exchange may then " +
   "run out of memory, which fails it for both parties.";
 
+const raiseHeapStep = (
+  cause: FailureCauseOfKind<"memory-shortfall"> & {
+    readonly check: "own-round" | "partner-round";
+  },
+): string =>
+  `Set NODE_OPTIONS=--max-old-space-size=${suggestedHeapMiB(cause.needBytes)} ` +
+  "in the environment and run the exchange again, or " +
+  `${memoryShortfallSplitStep(cause)}. ${OVERRIDE_PARTWAY}`;
+
 const memoryShortfall = (
   cause: FailureCauseOfKind<"memory-shortfall">,
 ): string => {
   switch (cause.check) {
     case "own-round":
+      if (cause.limitedBy === "heap") return raiseHeapStep(cause);
       return (
         "Give the run more memory - a larger host, or a larger docker run " +
         `--memory - or ${memoryShortfallSplitStep(cause)}. ${OVERRIDE_PARTWAY}`
       );
     case "partner-round":
+      if (cause.limitedBy === "heap") return raiseHeapStep(cause);
       return (
         "Run the exchange on a host with more memory, or with a larger " +
         `docker run --memory, or ${memoryShortfallSplitStep(cause)}. ` +

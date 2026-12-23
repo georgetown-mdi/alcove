@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   IMAGE_HEAP_LIMIT_MIB,
+  inputMemoryNeedBytes,
   psiRoundMemoryNeedBytes,
 } from "../../src/psiMemoryBudget";
 import {
@@ -70,12 +71,12 @@ export const GB = 1e9;
 export const MAIN_THREAD_BYTES_PER_RECORD = 754;
 
 /**
- * A file-sync party's need at `rows` records under the CLI's own round budget,
- * the main thread's peak beside it. A WebRTC party has a measured figure of its
- * own (webrtcCompletion.stress.test.ts).
+ * A file-sync party's need at `rows` records, as the CLI's own check weighs it.
+ * A WebRTC party has a measured figure of its own
+ * (webrtcCompletion.stress.test.ts).
  */
 export function cliPartyNeedBytes(rows: number): number {
-  return psiRoundMemoryNeedBytes(rows) + MAIN_THREAD_BYTES_PER_RECORD * rows;
+  return psiRoundMemoryNeedBytes(rows) + inputMemoryNeedBytes(rows);
 }
 
 /** The host a run's summary names. */

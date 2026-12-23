@@ -1,9 +1,24 @@
 import fs from "node:fs";
 import { getHeapStatistics } from "node:v8";
 
-import { formatCount, getLogger, UsageError } from "@alcove/core";
+import {
+  formatCount,
+  getLogger,
+  memoryShortfallFinding,
+  UsageError,
+} from "@alcove/core";
 
-import { IMAGE_HEAP_LIMIT_MIB } from "./psiMemoryBudget";
+import {
+  assessPsiMemory,
+  IMAGE_HEAP_LIMIT_MIB,
+  ownRoundShortfallCause,
+  ownRoundShortfallRefusal,
+  psiMemoryStatement,
+  readMemory,
+  type MemoryReadings,
+  type PsiMemoryAssessment,
+} from "./psiMemoryBudget";
+import { psiEngineRunsInWorker } from "./psiWorkerHost";
 
 /** Main-thread heap an input record takes, in bytes, through the first-round count. */
 export const MAIN_THREAD_HEAP_BYTES_PER_RECORD = 760;
@@ -135,7 +150,7 @@ export function inputHeapShortfallOverrideNotice(
  * at once. `offerOverride: false` is for a command with no override flag.
  * Reads nothing for stdin (`-`), and leaves a path it cannot stat or read to
  * the read that reports it. Files too small to hold more records than the heap
- * admits are not counted.
+ * admits are not counted; `countRecords` counts the others.
  */
 export async function checkInputFitsMainThreadHeap(
   inputs: string | readonly string[],
@@ -143,10 +158,12 @@ export async function checkInputFitsMainThreadHeap(
     allowShortfall = false,
     offerOverride = true,
     heapLimitBytes = getHeapStatistics().heap_size_limit,
+    countRecords = countCsvRecords,
   }: {
     allowShortfall?: boolean;
     offerOverride?: boolean;
     heapLimitBytes?: number;
+    countRecords?: (path: string) => Promise<number>;
   } = {},
 ): Promise<void> {
   const files: Array<{ path: string; bytes: number }> = [];
@@ -164,7 +181,7 @@ export async function checkInputFitsMainThreadHeap(
   if (mainThreadHeapNeedBytes(mostRecords) <= heapLimitBytes) return;
   let records = 0;
   try {
-    for (const file of files) records += await countCsvRecords(file.path);
+    for (const file of files) records += await countRecords(file.path);
   } catch {
     return;
   }
@@ -180,4 +197,58 @@ export async function checkInputFitsMainThreadHeap(
     return;
   }
   throw new UsageError(inputHeapShortfallMessage(shortfall, { offerOverride }));
+}
+
+/**
+ * Refuse, before it is read, the CSV input at `path` of a run whose matching
+ * and input together need more memory than the process has, as
+ * `checkPsiMemoryBudget` does, or with `allowShortfall` log it and return.
+ * The need is taken from the counted records, never fewer than the read
+ * parses, so an input holding line breaks inside quoted fields can be refused
+ * though its records would fit. Reads nothing for stdin (`-`), and leaves a
+ * path it cannot stat or read, and a pipe, to the same check on the records
+ * read. A file too small to hold more records than fit is not counted.
+ */
+export async function checkInputFitsRunMemory(
+  path: string,
+  {
+    allowShortfall = false,
+    readings = readMemory(psiEngineRunsInWorker()),
+    countRecords = countCsvRecords,
+  }: {
+    allowShortfall?: boolean;
+    readings?: MemoryReadings;
+    countRecords?: (path: string) => Promise<number>;
+  } = {},
+): Promise<void> {
+  if (path === "-") return;
+  const assess = (records: number): PsiMemoryAssessment =>
+    assessPsiMemory(
+      { roundElements: records, inputRecords: records },
+      readings,
+    );
+  const fits = ({ needBytes, availableBytes }: PsiMemoryAssessment): boolean =>
+    needBytes <= availableBytes;
+  let records: number;
+  try {
+    const stat = fs.statSync(path);
+    if (!stat.isFile()) return;
+    if (fits(assess(Math.floor(stat.size / SMALLEST_RECORD_BYTES)))) return;
+    records = await countRecords(path);
+  } catch {
+    return;
+  }
+  const assessment = assess(records);
+  if (fits(assessment)) return;
+  const log = getLogger("input");
+  if (allowShortfall) {
+    log.info(
+      "running with --allow-memory-shortfall: " +
+        `${memoryShortfallFinding(ownRoundShortfallCause(assessment))}. ` +
+        "The run may run out of memory while it reads the input.",
+    );
+    return;
+  }
+  log.info(psiMemoryStatement(assessment));
+  throw ownRoundShortfallRefusal(assessment);
 }

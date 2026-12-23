@@ -474,6 +474,7 @@ export async function prepareDataset(
     (await loadInputRows(input, {
       allowStdin: true,
       csvDelimiter,
+      runsExchange: true,
       allowMemoryShortfall,
     }));
 

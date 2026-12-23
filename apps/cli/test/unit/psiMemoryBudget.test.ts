@@ -24,6 +24,8 @@ import {
   checkPsiMemoryBudget,
   IMAGE_HEAP_LIMIT_MIB,
   inboundFrameMemoryCheck,
+  INPUT_BYTES_PER_RECORD,
+  inputMemoryNeedBytes,
   PSI_HEAP_CEILING_BYTES,
   PSI_HEAP_CEILING_MIB,
   PSI_ROUND_BYTES_PER_ELEMENT,
@@ -118,28 +120,88 @@ describe("the budget", () => {
     expect(psiRoundMemoryNeedBytes(1_000)).toBe(358_307_000);
   });
 
-  it("takes the least of the heap limit, host memory and container limit", () => {
+  it("covers the peak of the 2,000,000-record run the input's figure was set from", () => {
+    // docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round".
+    expect(INPUT_BYTES_PER_RECORD).toBe(1_060);
+    expect(
+      psiRoundMemoryNeedBytes(2_000_000) + inputMemoryNeedBytes(2_000_000),
+    ).toBeGreaterThanOrEqual(3_032_420_352);
+  });
+
+  it("counts the matching and the input a record", () => {
+    const { matchingBytes, inputBytes, needBytes } = assessPsiMemory(
+      { roundElements: 3_000, inputRecords: 1_000 },
+      {
+        engineHeapLimitBytes: 20e9,
+        engineInWorker: true,
+        mainThreadHeapLimitBytes: 20e9,
+        hostBytes: 64e9,
+        containerLimitBytes: undefined,
+      },
+    );
+    expect(matchingBytes).toBe(psiRoundMemoryNeedBytes(3_000));
+    expect(inputBytes).toBe(1_000 * INPUT_BYTES_PER_RECORD);
+    expect(needBytes).toBe(matchingBytes + inputBytes);
+  });
+
+  it("takes the least of host memory, the container limit and, with no worker, the heap limit", () => {
+    const round = { roundElements: 10, inputRecords: 10 };
     const readings: MemoryReadings = {
       engineHeapLimitBytes: 20e9,
-      engineInWorker: true,
+      engineInWorker: false,
       mainThreadHeapLimitBytes: 20e9,
       hostBytes: 64e9,
       containerLimitBytes: 8e9,
     };
-    expect(assessPsiMemory(10, readings)).toMatchObject({
+    expect(assessPsiMemory(round, readings)).toMatchObject({
       availableBytes: 8e9,
       limitedBy: "container",
     });
     expect(
-      assessPsiMemory(10, { ...readings, containerLimitBytes: undefined }),
+      assessPsiMemory(round, { ...readings, containerLimitBytes: undefined }),
     ).toMatchObject({ availableBytes: 20e9, limitedBy: "heap" });
     expect(
-      assessPsiMemory(10, {
+      assessPsiMemory(round, {
         ...readings,
         hostBytes: 4e9,
         containerLimitBytes: undefined,
       }),
     ).toMatchObject({ availableBytes: 4e9, limitedBy: "host" });
+  });
+
+  it("holds a worker's heap limit to the matching alone, and the main thread's to the input too", () => {
+    const records = 1_000_000;
+    const round = { roundElements: records, inputRecords: records };
+    const matching = psiRoundMemoryNeedBytes(records);
+    const readings: MemoryReadings = {
+      engineHeapLimitBytes: matching,
+      engineInWorker: true,
+      mainThreadHeapLimitBytes: 20e9,
+      hostBytes: 64e9,
+      containerLimitBytes: undefined,
+    };
+    expect(assessPsiMemory(round, readings)).toMatchObject({
+      needBytes: matching + inputMemoryNeedBytes(records),
+      availableBytes: 64e9,
+      limitedBy: "host",
+    });
+    expect(
+      assessPsiMemory(round, {
+        ...readings,
+        engineHeapLimitBytes: matching - 1,
+      }),
+    ).toMatchObject({
+      needBytes: matching,
+      availableBytes: matching - 1,
+      limitedBy: "heap",
+    });
+    expect(
+      assessPsiMemory(round, { ...readings, engineInWorker: false }),
+    ).toMatchObject({
+      needBytes: matching + inputMemoryNeedBytes(records),
+      availableBytes: matching,
+      limitedBy: "heap",
+    });
   });
 });
 
@@ -225,9 +287,9 @@ describe("the check", () => {
     expect(infos).toEqual([]);
     expect(debugs).toEqual([
       "memory: the PSI engine runs on this process's main thread under a " +
-        "heap limit of 4.40 GB; a round over this run's 1,000 records needs " +
-        "about 0.36 GB, and this process has 0.51 GB (host memory 2.00 GB, " +
-        "container memory limit 0.51 GB)",
+        "heap limit of 4.40 GB; matching this run's 1,000 records needs " +
+        "about 0.36 GB and holding them as its input about 0.00 GB, with " +
+        "host memory 2.00 GB and container memory limit 0.51 GB",
     ]);
   });
 
@@ -243,31 +305,38 @@ describe("the check", () => {
 
   it("states both threads' limits", () => {
     const statement = psiMemoryStatement(
-      assessPsiMemory(1_000, inWorker(20_102_250_496)),
+      assessPsiMemory(
+        { roundElements: 1_000, inputRecords: 1_000 },
+        inWorker(20_102_250_496),
+      ),
     );
     expect(statement).toBe(
       "memory: the PSI engine runs in a worker thread under a heap limit of " +
         "5.51 GB, and this process's main thread, which reads the input, " +
-        "under 20.10 GB; a round over this run's 1,000 records needs about " +
-        "0.36 GB, and this process has 5.51 GB (host memory 64.00 GB, no " +
-        "container memory limit)",
+        "under 20.10 GB; matching this run's 1,000 records needs about " +
+        "0.36 GB and holding them as its input about 0.00 GB, with host " +
+        "memory 64.00 GB and no container memory limit",
     );
   });
 
   it("states the main thread's limit as measured, below the ceiling too", () => {
     const statement = psiMemoryStatement(
-      assessPsiMemory(1_000, inWorker(4_395_630_592)),
+      assessPsiMemory(
+        { roundElements: 1_000, inputRecords: 1_000 },
+        inWorker(4_395_630_592),
+      ),
     );
-    expect(statement).toContain("under 4.40 GB; a round");
+    expect(statement).toContain("under 4.40 GB; matching");
   });
 
-  it("refuses a run short of memory, naming both figures and the override", () => {
+  it("refuses a run short of memory, naming both parts of the need and the override", () => {
     const { outcome, infos, warnings } = run(2_000_000, false);
     expect(outcome).toBeInstanceOf(UsageError);
     expect(shown(outcome)).toBe(
-      "This run needs about 0.97 GB of memory for a PSI round over its " +
-        "2,000,000 records, and this process has 0.51 GB (its container's " +
-        "memory limit), so nothing was sent.\nGive the run more memory - a larger host, or a " +
+      "This run needs about 0.97 GB of memory to match its 2,000,000 " +
+        "records, plus 2.12 GB to hold them as its input, 3.09 GB in all, " +
+        "and this process has 0.51 GB (its container's memory limit), so " +
+        "nothing was sent.\nGive the run more memory - a larger host, or a " +
         "larger docker run --memory - or split the input into smaller files " +
         "and run one exchange for each. Pass --allow-memory-shortfall to run " +
         "anyway; the exchange may then run out of memory partway through, " +
@@ -283,9 +352,9 @@ describe("the check", () => {
     expect(infos).toHaveLength(1);
     expect(warnings).toEqual([
       "running with --allow-memory-shortfall: this run needs about 0.97 GB " +
-        "of memory for a PSI round over its 2,000,000 records, and this " +
-        "process has 0.51 GB (its container's memory limit). The exchange " +
-        "may run out of memory partway through, which fails it for both " +
+        "of memory to match its 2,000,000 records, plus 2.12 GB to hold " +
+        "them as its input, 3.09 GB in all, and this process has 0.51 GB " +
+        "(its container's memory limit). The exchange may run out of memory partway through, which fails it for both " +
         "parties.",
     ]);
   });
@@ -300,12 +369,17 @@ describe("the partner's round", () => {
     containerLimitBytes: 512e6,
   };
 
-  function run(partnerRoundValues: number, allowShortfall: boolean) {
+  function run(
+    partnerRoundValues: number,
+    allowShortfall: boolean,
+    inputRecords = 1_000_000,
+  ) {
     const warnings: string[] = [];
     let outcome: unknown;
     try {
       outcome = checkPartnerRoundMemory({
         partnerRoundValues,
+        inputRecords,
         allowShortfall,
         readings: smallHost,
         onShortfallWarning: (m) => warnings.push(m),
@@ -317,9 +391,15 @@ describe("the partner's round", () => {
   }
 
   it("passes a partner round the process has memory for", () => {
-    const { outcome, warnings } = run(1_000, false);
+    const { outcome, warnings } = run(1_000, false, 1_000);
     expect(outcome).not.toBeInstanceOf(Error);
     expect(warnings).toEqual([]);
+  });
+
+  it("counts this party's own input beside the partner's round", () => {
+    expect(run(1_000, false, 1_000_000).outcome).toBeInstanceOf(
+      RoundCapacityError,
+    );
   });
 
   it("refuses a partner round short of memory as this party's capacity, naming both figures and the remedies", () => {
@@ -328,9 +408,9 @@ describe("the partner's round", () => {
     expect(outcome).toBeInstanceOf(UsageError);
     expect(shown(outcome)).toBe(
       "Your partner's set for one linkage key can hold up to 2,000,000 " +
-        "values, a PSI round over that many needs about 0.97 GB of memory, " +
-        "and this process has 0.51 GB (its container's memory limit), so the " +
-        "exchange stopped before any linkage key was sent and told your " +
+        "values, matching that many needs about 0.97 GB of memory, plus " +
+        "1.06 GB to hold your own input, 2.03 GB in all, and this process " +
+        "has 0.51 GB (its container's memory limit), so the exchange stopped before any linkage key was sent and told your " +
         "partner.\nRun the exchange on a host with more memory, or with a " +
         "larger docker run --memory, or ask your partner to split their " +
         "input into smaller files and run one exchange for each. Pass " +
@@ -340,14 +420,17 @@ describe("the partner's round", () => {
     expect(warnings).toEqual([]);
   });
 
-  it("passes the per-set maximum on a host with exactly the memory a round of it needs", () => {
+  it("passes the per-set maximum on a host with exactly the memory a round of it and this party's input need", () => {
     // The core figure is held to the per-set maximum, so a host sized for it
     // admits every partner.
-    const need = psiRoundMemoryNeedBytes(MAX_PSI_DECODE_ELEMENTS);
+    const need =
+      psiRoundMemoryNeedBytes(MAX_PSI_DECODE_ELEMENTS) +
+      inputMemoryNeedBytes(1_000_000);
     const warnings: string[] = [];
     expect(() =>
       checkPartnerRoundMemory({
         partnerRoundValues: MAX_PSI_DECODE_ELEMENTS,
+        inputRecords: 1_000_000,
         allowShortfall: false,
         readings: {
           engineHeapLimitBytes: need,
@@ -367,9 +450,9 @@ describe("the partner's round", () => {
     expect(outcome).not.toBeInstanceOf(Error);
     expect(warnings).toEqual([
       "running with --allow-memory-shortfall: your partner's set for one " +
-        "linkage key can hold up to 2,000,000 values, a PSI round over that " +
-        "many needs about 0.97 GB of memory, and this process has 0.51 GB " +
-        "(its container's memory limit). The exchange may run out of memory " +
+        "linkage key can hold up to 2,000,000 values, matching that many " +
+        "needs about 0.97 GB of memory, plus 1.06 GB to hold your own " +
+        "input, 2.03 GB in all, and this process has 0.51 GB (its container's memory limit). The exchange may run out of memory " +
         "partway through, which fails it for both parties.",
     ]);
   });
@@ -993,6 +1076,7 @@ describe("the partner's round in a cascade or count-only exchange", () => {
     expect(
       checkPartnerRoundMemory({
         partnerRoundValues: 4_000_000,
+        inputRecords: 0,
         allowShortfall: false,
         readings,
         onShortfallWarning: () => undefined,

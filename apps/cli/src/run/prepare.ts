@@ -378,8 +378,8 @@ export function warnUndeclaredColumns(params: {
 }
 
 /**
- * Log the memory a PSI round over this party's input needs against what the
- * process has, and refuse the run when the need is over it -- or, under
+ * Log the memory that matching this party's input and holding it need against
+ * what the process has, and refuse the run when the need is over it -- or, under
  * `--allow-memory-shortfall`, warn on stderr and the machine-interface stream
  * and continue. Decided from local inputs alone, so it runs before any
  * network contact. A caller that runs it passes `memoryBudgetReported` to

@@ -77,6 +77,9 @@ function memoryShortfallFields(
         check: cause.check,
         records: toStreamCount(cause.records),
         needBytes: toStreamCount(cause.needBytes),
+        ...(cause.inputBytes !== undefined && {
+          inputBytes: toStreamCount(cause.inputBytes),
+        }),
         availableBytes: toStreamCount(cause.availableBytes),
         limitedBy: cause.limitedBy,
       };
@@ -85,6 +88,9 @@ function memoryShortfallFields(
         check: cause.check,
         partnerValues: toStreamCount(cause.partnerValues),
         needBytes: toStreamCount(cause.needBytes),
+        ...(cause.inputBytes !== undefined && {
+          inputBytes: toStreamCount(cause.inputBytes),
+        }),
         availableBytes: toStreamCount(cause.availableBytes),
         limitedBy: cause.limitedBy,
       };

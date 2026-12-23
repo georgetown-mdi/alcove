@@ -17,6 +17,7 @@ import {
   csvDelimiterRefusal,
   deriveHistoryVerifier,
   encodeInvitation,
+  failureCauseOf,
   generateSigningIdentity,
   getDefaultLinkageTerms,
   getLogger,
@@ -4565,6 +4566,28 @@ test("prepareDataset: a header the strip emptied names the removal, not the trai
       ),
     ).toContain("column 2");
   }
+});
+
+test("prepareDataset: an input over the run's memory is refused before the prepare", async () => {
+  const input = writeInput("id,dob,city\n1,1990-01-02,Rome\n");
+  vi.mocked(prepareForExchange).mockClear();
+  const limit = vi.spyOn(process, "constrainedMemory").mockReturnValue(1);
+  try {
+    const refusal: unknown = await prepareDataset(
+      {},
+      "Test Party",
+      input,
+      undefined,
+      TEST_CONNECTION,
+    ).catch((error: unknown) => error);
+    expect(failureCauseOf(refusal)).toMatchObject({
+      kind: "memory-shortfall",
+      check: "own-round",
+    });
+  } finally {
+    limit.mockRestore();
+  }
+  expect(vi.mocked(prepareForExchange)).not.toHaveBeenCalled();
 });
 
 test("prepareDataset: the read's stripped positions reach prepareForExchange", async () => {

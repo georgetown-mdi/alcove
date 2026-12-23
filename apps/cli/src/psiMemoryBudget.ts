@@ -24,9 +24,9 @@ import { readRuntimeEnv, type RuntimeEnvSnapshot } from "./util/runtimeEnv";
 
 // The memory budget a CLI party's PSI round runs under: a heap ceiling sized to
 // the largest set the protocol admits, a check, before any network contact,
-// that this party's own input fits the memory the process has, and the same
-// check against the partner's round once the terms are exchanged. The
-// figures, their measurement, and the limits of the checks:
+// that matching this party's own input and holding it fit the memory the
+// process has, and the same check against the partner's round once the terms
+// are exchanged. The figures, their measurement, and the limits of the checks:
 // docs/spec/FILE_SYNC_MEMORY.md, "Memory a PSI round needs".
 
 /**
@@ -42,6 +42,12 @@ export const PSI_ROUND_BYTES_PER_ELEMENT = 307;
  * round (142.33 MB), the higher of the two roles' fits, rounded up.
  */
 export const PSI_ROUND_FIXED_BYTES = 358_000_000;
+
+/**
+ * Memory the main thread holds per record of this party's input beside a PSI
+ * round, in bytes (docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round").
+ */
+export const INPUT_BYTES_PER_RECORD = 1_060;
 
 /**
  * The peak memory a single-pass party reached per value slot of the two
@@ -72,6 +78,11 @@ export const PSI_TARGET_ELEMENTS = MAX_PSI_DECODE_ELEMENTS;
  */
 export function psiRoundMemoryNeedBytes(elements: number): number {
   return PSI_ROUND_FIXED_BYTES + elements * PSI_ROUND_BYTES_PER_ELEMENT;
+}
+
+/** The memory holding an input of `records` beside a PSI round needs, in bytes. */
+export function inputMemoryNeedBytes(records: number): number {
+  return records * INPUT_BYTES_PER_RECORD;
 }
 
 /**
@@ -183,11 +194,18 @@ export function readMemory(
 
 /** What a run needs against what it has, from {@link assessPsiMemory}. */
 export interface PsiMemoryAssessment {
-  /** The records this party's input holds, the element count the need is for. */
-  records: number;
-  /** {@link psiRoundMemoryNeedBytes} of {@link records}. */
+  /** The elements a side of the round the need is for. */
+  roundElements: number;
+  /** {@link psiRoundMemoryNeedBytes} of {@link roundElements}. */
+  matchingBytes: number;
+  /** {@link inputMemoryNeedBytes} of this party's records. */
+  inputBytes: number;
+  /**
+   * What {@link availableBytes} is compared with: the matching and the input,
+   * or the matching alone against the heap limit of a PSI worker.
+   */
   needBytes: number;
-  /** The least of the engine's heap limit, host memory and container limit. */
+  /** The least of the figures the need is held to. */
   availableBytes: number;
   /** Which figure {@link availableBytes} is. */
   limitedBy: "heap" | "host" | "container";
@@ -195,27 +213,82 @@ export interface PsiMemoryAssessment {
   readings: MemoryReadings;
 }
 
-/** Compare a round over `records` elements with the memory `readings` report. */
+/**
+ * Compare a round over `roundElements` a side, beside this party's input of
+ * `inputRecords`, with the memory `readings` report. The two together are held
+ * to the host's memory and the container's limit, and, with the engine on the
+ * main thread, to that thread's heap limit. A PSI worker's heap limit is held
+ * to the matching alone, and is the figure given where only it is exceeded.
+ */
 export function assessPsiMemory(
-  records: number,
+  {
+    roundElements,
+    inputRecords,
+  }: { roundElements: number; inputRecords: number },
   readings: MemoryReadings,
 ): PsiMemoryAssessment {
-  const candidates: Array<[PsiMemoryAssessment["limitedBy"], number]> = [
-    ["heap", readings.engineHeapLimitBytes],
+  const matchingBytes = psiRoundMemoryNeedBytes(roundElements);
+  const inputBytes = inputMemoryNeedBytes(inputRecords);
+  const figures = { roundElements, matchingBytes, inputBytes, readings };
+  const wholeRunLimits: Array<[PsiMemoryAssessment["limitedBy"], number]> = [
     ["host", readings.hostBytes],
   ];
+  if (!readings.engineInWorker)
+    wholeRunLimits.unshift(["heap", readings.engineHeapLimitBytes]);
   if (readings.containerLimitBytes !== undefined)
-    candidates.push(["container", readings.containerLimitBytes]);
-  const [limitedBy, availableBytes] = candidates.reduce((least, next) =>
+    wholeRunLimits.push(["container", readings.containerLimitBytes]);
+  const [limitedBy, availableBytes] = wholeRunLimits.reduce((least, next) =>
     next[1] < least[1] ? next : least,
   );
+  const needBytes = matchingBytes + inputBytes;
+  if (
+    readings.engineInWorker &&
+    needBytes <= availableBytes &&
+    matchingBytes > readings.engineHeapLimitBytes
+  )
+    return {
+      ...figures,
+      needBytes: matchingBytes,
+      availableBytes: readings.engineHeapLimitBytes,
+      limitedBy: "heap",
+    };
+  return { ...figures, needBytes, availableBytes, limitedBy };
+}
+
+/** The figures of `assessment` a round's memory-shortfall cause states. */
+function roundShortfallFigures(assessment: PsiMemoryAssessment): {
+  needBytes: number;
+  inputBytes?: number;
+  availableBytes: number;
+  limitedBy: PsiMemoryAssessment["limitedBy"];
+} {
+  const { needBytes, matchingBytes, inputBytes, availableBytes, limitedBy } =
+    assessment;
   return {
-    records,
-    needBytes: psiRoundMemoryNeedBytes(records),
+    needBytes,
+    ...(needBytes > matchingBytes && { inputBytes }),
     availableBytes,
     limitedBy,
-    readings,
   };
+}
+
+/** The `own-round` cause for an `assessment` over this party's records. */
+export function ownRoundShortfallCause(
+  assessment: PsiMemoryAssessment,
+): FailureCauseOfKind<"memory-shortfall"> {
+  return memoryShortfallCause({
+    check: "own-round",
+    records: assessment.roundElements,
+    ...roundShortfallFigures(assessment),
+  });
+}
+
+/** The refusal for an `assessment` over this party's records. */
+export function ownRoundShortfallRefusal(
+  assessment: PsiMemoryAssessment,
+): UsageError {
+  const cause = ownRoundShortfallCause(assessment);
+  return markFailureCause(new UsageError(failureCauseSentence(cause)), cause);
 }
 
 function gigabytes(bytes: number): string {
@@ -262,18 +335,18 @@ export function psiMemoryStatement(assessment: PsiMemoryAssessment): string {
     : `the PSI engine runs on this process's main thread under a heap ` +
       `limit of ${mainThread}`;
   return (
-    `memory: ${limits}; a round over this run's ` +
-    `${formatCount(assessment.records)} records needs about ` +
-    `${gigabytes(assessment.needBytes)}, and this process has ` +
-    `${gigabytes(assessment.availableBytes)} (host memory ` +
-    `${gigabytes(readings.hostBytes)}, ${container})`
+    `memory: ${limits}; matching this run's ` +
+    `${formatCount(assessment.roundElements)} records needs about ` +
+    `${gigabytes(assessment.matchingBytes)} and holding them as its input ` +
+    `about ${gigabytes(assessment.inputBytes)}, with host memory ` +
+    `${gigabytes(readings.hostBytes)} and ${container}`
   );
 }
 
 /**
  * Log this run's memory statement -- at debug when the process has what the
- * round needs, at info when it does not -- and hold its need to what the
- * process has: a need over it is a {@link UsageError} with the `own-round`
+ * matching and the input need, at info when it does not -- and hold the need
+ * to what the process has: a need over it is a {@link UsageError} with the `own-round`
  * memory-shortfall cause, or, with `allowShortfall`, a warning passed to
  * `onShortfallWarning` and the run continues. Returns the assessment.
  */
@@ -287,22 +360,19 @@ export function checkPsiMemoryBudget(params: {
   };
   onShortfallWarning: (message: string) => void;
 }): PsiMemoryAssessment {
-  const assessment = assessPsiMemory(params.records, params.readings);
+  const assessment = assessPsiMemory(
+    { roundElements: params.records, inputRecords: params.records },
+    params.readings,
+  );
   if (assessment.needBytes <= assessment.availableBytes) {
     params.log.debug(psiMemoryStatement(assessment));
     return assessment;
   }
   params.log.info(psiMemoryStatement(assessment));
-  const cause = memoryShortfallCause({
-    check: "own-round",
-    records: assessment.records,
-    needBytes: assessment.needBytes,
-    availableBytes: assessment.availableBytes,
-    limitedBy: assessment.limitedBy,
-  });
-  if (!params.allowShortfall)
-    throw markFailureCause(new UsageError(failureCauseSentence(cause)), cause);
-  params.onShortfallWarning(memoryShortfallOverrideWarning(cause));
+  if (!params.allowShortfall) throw ownRoundShortfallRefusal(assessment);
+  params.onShortfallWarning(
+    memoryShortfallOverrideWarning(ownRoundShortfallCause(assessment)),
+  );
   return assessment;
 }
 
@@ -505,29 +575,31 @@ export function checkSinglePassPartnerMemory(params: {
 /**
  * Hold the partner's round to what the process has, once the terms are
  * exchanged: `partnerRoundValues` is an upper bound on the values a
- * conforming partner's set for one linkage key holds, weighed at
- * {@link psiRoundMemoryNeedBytes} as the pre-contact check weighs this party's
- * own records. A need over it is a {@link RoundCapacityError} with the
+ * conforming partner's set for one linkage key holds, weighed beside this
+ * party's own `inputRecords` as the pre-contact check weighs its own round. A
+ * need over it is a {@link RoundCapacityError} with the
  * `partner-round` memory-shortfall cause, or, with `allowShortfall`, a
  * warning passed to `onShortfallWarning` and the run continues.
  */
 export function checkPartnerRoundMemory(params: {
   partnerRoundValues: number;
+  inputRecords: number;
   allowShortfall: boolean;
   readings: MemoryReadings;
   onShortfallWarning: (message: string) => void;
 }): PsiMemoryAssessment {
   const assessment = assessPsiMemory(
-    params.partnerRoundValues,
+    {
+      roundElements: params.partnerRoundValues,
+      inputRecords: params.inputRecords,
+    },
     params.readings,
   );
   if (assessment.needBytes <= assessment.availableBytes) return assessment;
   const cause = memoryShortfallCause({
     check: "partner-round",
-    partnerValues: assessment.records,
-    needBytes: assessment.needBytes,
-    availableBytes: assessment.availableBytes,
-    limitedBy: assessment.limitedBy,
+    partnerValues: assessment.roundElements,
+    ...roundShortfallFigures(assessment),
   });
   if (!params.allowShortfall)
     throw markFailureCause(
