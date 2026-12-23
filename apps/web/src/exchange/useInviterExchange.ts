@@ -585,6 +585,10 @@ export interface JobCreateRefusalContext {
   sftpServer?: RefusedSftpServer;
 }
 
+/** The docs/CONSOLE.md section on the signing identity's refusal. */
+const SIGNING_IDENTITY_GUIDE_SECTION =
+  "Signing a receipt, and noting where the result is filed";
+
 /**
  * The alert for each token a refused job create names, keyed so a token with
  * no copy does not compile. Each is about console state the intent does not
@@ -602,9 +606,7 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   // draft is in, so the copy is chosen here: naming a location the operator
   // never picked calls their only signing key a leftover and offers an action
   // they cannot take. Both claim presence alone -- the console reads the path
-  // and never the file. With no location picked, the shared folder is what
-  // changes, and how differs between a new run, an opened alcove.yaml and the
-  // native install, so the copy names the guide's section for the steps.
+  // and never the file.
   [SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL]: ({ identityLocationPicked }) => ({
     category: "config",
     title: "This exchange shares your signing identity's folder",
@@ -615,13 +617,15 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Move the file out of every folder you share with a partner. " +
         "If you moved the one you picked, pick it again in its new place. " +
-        "Then run the exchange again."
+        "Then run the exchange again. A key that was in that folder may " +
+        "already have been copied: the console guide says what to do, under " +
+        `"${SIGNING_IDENTITY_GUIDE_SECTION}".`
       : "The console did not start this exchange: a file at your signing " +
         "identity's path is in a folder the exchange shares with your " +
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Share a folder that does not hold that file, then run the " +
         "exchange again. The console guide shows how, under " +
-        '"Signing a receipt, and noting where the result is filed".',
+        `"${SIGNING_IDENTITY_GUIDE_SECTION}".`,
   }),
   // A direct sftp run refused over a remote directory its sftp:// URL cannot
   // state.

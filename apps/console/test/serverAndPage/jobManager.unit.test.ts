@@ -2598,6 +2598,15 @@ describe("a filedrop run that would publish the signing identity", () => {
       expect(alert.title).toBe(
         "This exchange shares your signing identity's folder",
       );
+      const section = /under "([^"]+)"\.$/.exec(alert.message)?.[1];
+      expect(
+        fs
+          .readFileSync(
+            new URL("../../../../docs/CONSOLE.md", import.meta.url),
+            "utf8",
+          )
+          .split("\n"),
+      ).toContain(`## ${section}`);
     }
   });
 
@@ -2626,7 +2635,9 @@ describe("a filedrop run that would publish the signing identity", () => {
         "partner, who could use a signing key there to sign receipts in your " +
         "name. Move the file out of every folder you share with a partner. " +
         "If you moved the one you picked, pick it again in its new place. " +
-        "Then run the exchange again.",
+        "Then run the exchange again. A key that was in that folder may " +
+          "already have been copied: the console guide says what to do, under " +
+          '"Signing a receipt, and noting where the result is filed".',
     );
   });
 

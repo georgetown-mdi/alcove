@@ -438,10 +438,9 @@ By default the identity lives in your working folder, so treat that folder as yo
 - To run, share a folder that does not hold the identity file:
   - In the container, mount the shared folder on its own at `/rendezvous`, or at the path `JOB_RENDEZVOUS_DIR` names.
   - For an `alcove.yaml` you opened, also name that folder in the file and open it again.
-  - In the native install, set `JOB_RENDEZVOUS_DIR` to a shared folder that does not hold your working folder.
 - With a location picked, the console also checks its default path in your working folder, where picking a location leaves the old file. A file there in a synced folder refuses the run: move it out, or remove it if you do not use it.
 - Moving your key is enough only where it was never in a folder your partner syncs. You can then move it to the secrets directory and pick it there under **Where your signing identity is kept**. Do not pick a file you do not recognise as your own.
-- A key that has been in a folder your partner syncs may already have been copied, wherever you move it. Once that folder no longer holds your identity file or is no longer synced, make a new key with the command under **About your signing identity**, and send your partners its new fingerprint. Each of them must trust it on their side.
+- A key that has been in a folder your partner syncs may already have been copied, wherever you move it. Once the place your identity is kept is in no folder your partner syncs, make a new key with the command under **About your signing identity**, and send your partners its new fingerprint. Each of them must trust it on their side.
 - The check reads the mount paths, their resolved real paths, and folder identity, and one fixed file name. A layout bound in again under another name, or a copy of the key under another name, is not seen; the console says beside the signing control what the check covers. A separate mount is what removes the risk.
 - An exchange over an `alcove.yaml` you kept in your folder runs as on the command line, which warns rather than refuses where that file's signing identity is in the shared folder; the console shows the command's warning with the run.
 
