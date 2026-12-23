@@ -9,7 +9,8 @@ Agents are the testers: no human usability session is run, and no partner is ask
 ## First
 
 1. Run in a Claude Code session on the host, the owner's machine, from the repository root.
-   The dev container cannot run an audit day: from it `staging.alcoveproject.org` does not answer (measured 2026-12-14), `signal.data-bridge.org` is outside its egress allowlist (`.devcontainer/init-firewall.sh`), and it has no browser and cannot download one (measured 2026-11-02).
+   The dev container runs Step 1's smoke, with the browser config under Step 1, Browser CLI (measured 2026-12-23; no trial testers were run there).
+   Its committed egress allowlists name neither `staging.alcoveproject.org` nor `signal.data-bridge.org`, so both answer only where the host's `.env` adds them to `ALCOVE_EGRESS_EXTRA_HOSTS`.
    A container session hands the day to the host with a hand-off brief (`.claude/orchestration/host-handoff-brief.md`) whose step is `/review-day` (or `/review-day --reproduce <id>` for a pain-point intake) and whose result file is the day's summary.
 2. Choose the day's scenario `S`, a directory under `.claude/audit/` holding a `journey.md`.
    A scenario's last run is the newest `scratch/audit-days/*/summary.md` with trial rows that names it; one naming no scenario ran `paired-web-exchange`.
@@ -29,6 +30,9 @@ At the first that fails, write `D/summary.md` naming it, and stop.
   The tool is pinned and run by npx, never added to a `package.json`: it enters no lockfile and no shipped artifact, so the new-dependency steps of `CONTRIBUTING.md`, Dependency Policy, do not apply.
   It is Apache-2.0, and neither it nor the `playwright` and `playwright-core` releases it pins exactly declares an install script (read from the registry 2026-11-02), so it runs under the repository's `strict-allow-scripts` (`docs/spec/THIRD_PARTY_CODE.md`, The install-script policy (`allowScripts`)).
   A version change edits this file and `.claude/agents/journey-tester.md` together.
+  In the dev container, each directory the CLI runs from needs its own `.playwright/cli.config.json` (a parent's is not read; measured 2026-12-23):
+  `{"browser": {"browserName": "chromium", "launchOptions": {"executablePath": "/ms-playwright/chromium-1259/chrome-linux-arm64/chrome", "args": ["--disable-features=WebRtcHideLocalIpsWithMdns"]}}}`
+  The path follows the image's Chromium revision and architecture; without `args` the two browsers do not connect.
 - **Staging.** `curl -sS -o /dev/null -w '%{http_code}\n' https://staging.alcoveproject.org/` prints `200`.
   The target is staging, never production (`docs/DEPLOYMENT.md` names both).
 - **Coordination server.** `curl -sS -m 10 https://signal.data-bridge.org/api/health` prints `ready`.
