@@ -20,6 +20,7 @@ import {
   auditWithRetry,
   isEndpointFailure,
 } from "./npm-audit-retry.mjs";
+import { libraryPackageDirs } from "./lib/libraryPackages.mjs";
 import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -288,9 +289,13 @@ describe("npm audit retry", () => {
     }
   });
 
-  it("audits every workspace a published image builds", () => {
-    const audited = AUDIT_ARGS.filter((_, i) => AUDIT_ARGS[i - 1] === "-w");
+  const audited = AUDIT_ARGS.filter((_, i) => AUDIT_ARGS[i - 1] === "-w");
 
+  it("audits every library package", () => {
+    expect(audited).toEqual(expect.arrayContaining(libraryPackageDirs()));
+  });
+
+  it("audits every workspace a published image builds", () => {
     expect(publishedImages).not.toEqual([]);
     for (const { file, workspaces } of publishedImages) {
       expect(workspaces, file).not.toEqual([]);
