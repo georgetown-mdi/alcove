@@ -810,9 +810,20 @@ The role reviewer measures the wording instead of the property, returns REFUTED 
 three of six refutations in the 2026-09-02 review program were of that kind, one role round each.
 The rule was already prose in [`review-round.md`](../../.claude/commands/review-round.md), and prose does not fail.
 
+### Why each claim cites a sentence
+
+A claim written from a hunk of the code can assert what the design excludes on purpose.
+Four role contracts on 2026-12-19 were refuted on exclusions the design documents already stated.
+A citation puts the author in the governing section before the round, and gives the reviewer the sentence under test.
+
+- The citation has no opt-out form: a property no document states is written into the governing document first.
+- The phrase is read from the last `[<path>: '` to the claim's closing `']`, so an apostrophe inside it needs no escape.
+- The double-quote rule does not read the citation, whose phrase is looked up in the cited file with whitespace collapsed;
+  `git grep` would miss a quoted span the file wraps across lines.
+
 ### Why double quotes and nothing else
 
-The convention is one rule with no marker to forget, and it fails loudly rather than silently:
+The quoting convention is one rule with no marker to forget, and it fails loudly rather than silently:
 an input written in double quotes is refused with the single-quote form named, so the author is told the way through when they need it.
 
 ### Why fail open
@@ -825,6 +836,11 @@ while a stray failure that blocked every Workflow call would cost the whole revi
 
 - Occurrence is anywhere in the tree at the ref: source, tests, docs, a changelog.
   It refuses a literal measured nowhere, not one measured in the wrong place.
+- A citation is checked for presence only: that the sentence states the property the claim tests,
+  and that its section and exclusions were read, is the author's to get right.
+  Any phrase holding a letter or digit, however short, from any tracked `.md` file passes.
+- A phrase is compared with the file's source text, so markup is copied as written,
+  and a phrase crossing a wrapped blockquote's `>` marker is not found.
 - A claims file on disk whose lines never reach a round: the claims read are the ones delivered in the Workflow's `args`, which is what the round runs on.
 - A target that is not a single resolvable ref passes, since the round cannot be placed against a tree;
   `require-clean-tree-for-review.mjs` already blocks a review round whose target does not resolve.
