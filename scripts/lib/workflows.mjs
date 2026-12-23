@@ -203,6 +203,12 @@ export function treeReferences(root) {
   };
 }
 
+/** The composite action every image vulnerability scan runs, as a step calls it. */
+export const IMAGE_SCAN_ACTION = `./${ACTION_DIR}/scan-image`;
+
+/** That action's definition, repo-relative. */
+export const IMAGE_SCAN_ACTION_FILE = `${ACTION_DIR}/scan-image/action.yml`;
+
 /** The composite action a required workflow decides its path scope with. */
 export const PATH_SCOPE_ACTION = `./${ACTION_DIR}/path-scope`;
 

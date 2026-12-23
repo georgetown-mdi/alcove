@@ -1,0 +1,50 @@
+# Writes one published image's scan to the job summary and the job log. The
+# scan writes its report to a file, so without this a failing gate shows
+# nothing it found. The remedy it states is not a pull request's: the tag moves
+# only at a release.
+name: "Record a published image's scan"
+description: "Write a published image's vulnerability scan to the job summary"
+
+inputs:
+  title:
+    description: "The summary section's heading."
+    required: true
+  image:
+    description: "The reference that was scanned."
+    required: true
+  report:
+    description: "The file the scan wrote its report to."
+    required: true
+  outcome:
+    description: "The scan step's outcome."
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Record the scan in the run summary
+      shell: bash
+      env:
+        TITLE: ${{ inputs.title }}
+        IMAGE: ${{ inputs.image }}
+        REPORT: ${{ inputs.report }}
+        SCAN_OUTCOME: ${{ inputs.outcome }}
+      run: |
+        set -euo pipefail
+        {
+          echo "## $TITLE"
+          echo
+          echo "Gate outcome: **$SCAN_OUTCOME**. Fixable HIGH and CRITICAL vulnerabilities in the OS and language packages of \`$IMAGE\`, with the exceptions in \`.github/trivyignore.yaml\` applied."
+          echo
+          if [ -s "$REPORT" ]; then
+            echo '```'
+            cat "$REPORT"
+            echo '```'
+          else
+            echo "The scanner left no report."
+          fi
+          echo
+          echo "The tag is published only from a version tag, so a finding a base or"
+          echo "lockfile bump on the default branch has already cleared stands here"
+          echo "until a release is cut (docs/RELEASES.md)."
+        } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1000,15 +1000,16 @@ Build products are declared rather than inferred: a push carries sources, never 
 
 ### Why it is a check
 
-The `github-actions` Dependabot block is configured against `.github/workflows`.
-The shared CI prologue composite, `.github/actions/setup/action.yml`, pins actions of its own on a path this repository does not rely on being scanned.
-Coverage reaches it transitively instead: every pin a composite has is identical to a pin a workflow has,
+The `github-actions` Dependabot block is configured against `.github/workflows` and the directory of each composite action holding a pin.
+The shared CI prologue composite, `.github/actions/setup/action.yml`, pins actions the workflows pin too.
+Coverage reaches it through them as well: each such pin is identical to the pin a workflow has,
 so a release or advisory showing on the workflow occurrence covers the composite one, and the bump answering it cannot land on the workflow and leave the composite behind.
 
 ### Why each rule
 
 - Rule A: a bump applied to some occurrences and not others, the shape a single-file dependency pull request has, fails rather than leaving a stale composite.
-- Rule B: a composite-only action has no occurrence on the configured path for a release or advisory to show on, so the check fails closed on it rather than passing a gap.
+- Rule B: a composite-only action in a directory the block does not list has no occurrence on any configured path for a release or advisory to show on, so the check fails closed on it rather than passing a gap.
+  One whose directory is listed passes: the scanner in `.github/actions/scan-image/action.yml` is pinned there alone.
 - Rule C: a reference naming no ref fixes no version, so nothing determines which code the step runs and no release or advisory has an occurrence to show on;
   neither tree may hold one, and rule A's mirror cannot be satisfied by one.
   Whether GitHub itself rejects the shape is unverified and the rule does not rest on it: if GitHub does, the rule never fires.
@@ -1019,7 +1020,7 @@ so a release or advisory showing on the workflow occurrence covers the composite
   so a comment naming a tag the commit does not carry, one spelling denoting different commits in different places, and whether a ref is a tag, a branch or a sha are outside it.
 - Which paths Dependabot in fact scans: it enforces the mirror invariant and confirms no tool's coverage.
 - An action reached other than by `uses:`: a `run:` line that fetches a release, or an image named in `container:` or `services:`.
-- Two workflows pinning an action no composite uses at differing refs: rule A binds only actions appearing in both trees.
+- Two workflows pinning an action no composite uses at differing refs: rule A binds only actions a composite names.
 
 ## Image dependencies of the support scripts
 

@@ -12,6 +12,8 @@ import {
   publishedCertificatePair,
 } from "./check-release-signing.mjs";
 import {
+  IMAGE_SCAN_ACTION,
+  IMAGE_SCAN_ACTION_FILE,
   WORKFLOW_DIR,
   parseWorkflow,
   readWorkflows,
@@ -293,9 +295,7 @@ describe("the Trivy scans of the release and of any signing job", () => {
       )
       .flatMap(([name, job]) =>
         (job.steps ?? [])
-          .filter((step) =>
-            (step.uses ?? "").startsWith("aquasecurity/trivy-action@"),
-          )
+          .filter((step) => step.uses === IMAGE_SCAN_ACTION)
           .map((step) => ({
             site: `${path} ${name}`,
             cache: step.with?.cache,
@@ -306,10 +306,23 @@ describe("the Trivy scans of the release and of any signing job", () => {
   it("fetch the scanner and database in the run", () => {
     expect(scans.length).toBeGreaterThan(0);
     for (const { site, cache } of scans) {
-      expect(cache, `${site}: set \`cache: "false"\` on the Trivy step`).toBe(
-        "false",
-      );
+      expect(
+        cache,
+        `${site}: set \`cache: "false"\` on the image scan step`,
+      ).toBe("false");
     }
+  });
+
+  it("hand the scanner the cache input their step passes", () => {
+    const scanner = workflowDocument(
+      repoRoot,
+      IMAGE_SCAN_ACTION_FILE,
+    ).runs.steps.filter((step) =>
+      (step.uses ?? "").startsWith("aquasecurity/trivy-action@"),
+    );
+    expect(scanner.map((step) => step.with.cache)).toEqual([
+      "${{ inputs.cache }}",
+    ]);
   });
 });
 
@@ -470,9 +483,7 @@ describe("the images built per architecture", () => {
 
   describe("the scan of each pushed image", () => {
     const image = scan.steps.find((step) => step.id === "image");
-    const trivy = scan.steps.filter((step) =>
-      (step.uses ?? "").startsWith("aquasecurity/trivy-action@"),
-    );
+    const scans = scan.steps.filter((step) => step.uses === IMAGE_SCAN_ACTION);
     const probe = scan.steps.find((step) =>
       (step.run ?? "").includes("image-engagement.mjs"),
     );
@@ -552,20 +563,18 @@ describe("the images built per architecture", () => {
     // linux/amd64 in an arm64 image's index on an arm64 host until it was
     // given the platform.
     it("scans that digest, for the leg's own platform, and fails on a finding", () => {
-      expect(trivy).toHaveLength(1);
-      const [step] = trivy;
+      expect(scans).toHaveLength(1);
+      const [step] = scans;
       expect(step.if).toBe(
         "${{ !cancelled() && steps.image.outcome == 'success' }}",
       );
       expect(step.env).toEqual({
         TRIVY_PLATFORM: "linux/${{ matrix.arch }}",
       });
-      expect(step.with).toMatchObject({
-        "scan-type": "image",
-        "image-ref": "${{ steps.image.outputs.reference }}",
-        "exit-code": "1",
-      });
-      expect(step.with).not.toHaveProperty("input");
+      expect(step["continue-on-error"]).toBeUndefined();
+      expect(step.with["image-ref"]).toBe(
+        "${{ steps.image.outputs.reference }}",
+      );
     });
 
     it("runs the FIPS probe inside the pushed FIPS image, on both architectures", () => {

@@ -302,11 +302,14 @@ updates:
   # below moves a pin in both trees in one pull request.
   #
   # scripts/check-action-pin-drift.mjs holds every composite pin identical to a
-  # workflow pin, so a bump cannot land on one tree and leave the other stale.
+  # workflow pin of the same action, so a bump cannot land on one tree and leave
+  # the other stale, and requires the directory of a composite action whose pin
+  # no workflow holds to be listed here.
   - package-ecosystem: github-actions
     directories:
       - "/"
       - "/.github/actions/path-scope"
+      - "/.github/actions/scan-image"
       - "/.github/actions/setup"
       - "/.github/actions/test-durations"
     target-branch: "staging"
