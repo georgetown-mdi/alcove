@@ -33,9 +33,9 @@
 // the other. apps/web does have src/console, so its climb to apps/console is
 // refused by the directories under that app (`../../console/src/x`).
 //
-// apps/console and the library packages also take the rule in
-// eslint.declared-imports.mjs, which resolves the path and refuses a package the
-// workspace does not declare.
+// apps/console, the library packages and the services that listen on the internet
+// also take the rule in eslint.declared-imports.mjs, which resolves the path and
+// refuses a package the workspace does not declare.
 //
 // Scope: static import and export specifiers, which is every cross-workspace
 // reference this repo writes. A specifier assembled at runtime and handed to a
@@ -140,7 +140,8 @@ export const RELAY_LIBRARY_MODULES = [
 /**
  * A `no-restricted-imports` pattern refusing every module of every library
  * package but `modules`. A `regex`, since a `group` cannot re-admit a file
- * under a folder it refuses.
+ * under a folder it refuses. It matches package names; a path into another
+ * workspace is refused by eslint.declared-imports.mjs.
  */
 export const libraryModulesBesides = (modules, listName) => ({
   regex: `^(?!(?:${modules.join("|")})$)(?:${libraryPackageNames().join("|")})(?:/|$)`,

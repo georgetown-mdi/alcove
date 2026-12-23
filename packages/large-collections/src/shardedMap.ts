@@ -2,7 +2,6 @@
  * The most entries one shard of a {@link ShardedMap} holds: a V8 `Map` holds
  * at most 2^24 (docs/spec/FILE_SYNC_MEMORY.md, Round set size limits), which the
  * stress tier checks against the running engine.
- *
  */
 export const MAX_MAP_SHARD_ENTRIES = 2 ** 24;
 
@@ -14,7 +13,6 @@ export const MAX_MAP_SHARD_ENTRIES = 2 ** 24;
  * map fits one shard. A value is never `undefined`, which a lookup reads as
  * absent. Entries are never deleted, which is what keeps every shard but the
  * last full.
- *
  */
 export class ShardedMap<K, V extends NonNullable<unknown>> {
   private readonly shards: Array<Map<K, V>> = [new Map()];

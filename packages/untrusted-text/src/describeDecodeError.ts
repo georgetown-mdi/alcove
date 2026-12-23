@@ -13,7 +13,6 @@ import type { Displayable } from "./sanitizeForDisplay.ts";
  * a single value's display budget. A segment can be a partner-written key bounded
  * only by the frame cap, and the path leads the description, so an unfitted one
  * would cut the refusal reason behind it.
- *not a stable public API.
  */
 export const fittedPathSegment = (segment: PropertyKey): string =>
   redactAndFitUnescaped(String(segment), DEFAULT_MAX_DISPLAY_LENGTH);

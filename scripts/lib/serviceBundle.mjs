@@ -39,7 +39,7 @@ const refuseOtherPackages = {
         .filter((name) => !BUNDLED_PACKAGES.includes(name));
       if (held.length > 0) {
         this.error(
-          `${file.fileName} holds ${held.join(", ")}; a service's file may hold ${BUNDLED_PACKAGES.join(", ")} and this repository's own modules alone. Import only the @alcove/core modules eslint.boundaries.mjs lists for the service.`,
+          `${file.fileName} holds ${held.join(", ")}; a service's file may hold ${BUNDLED_PACKAGES.join(", ")} and this repository's own modules alone. Import only the library modules eslint.boundaries.mjs lists for the service.`,
         );
       }
     }

@@ -3,7 +3,6 @@ import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "./shardedMap.ts";
 /**
  * How many values a per-record collection holds before it indexes them: below
  * it, a lookup compares the values one by one.
- *
  */
 export const SCAN_UP_TO_VALUES = 16;
 
@@ -33,7 +32,6 @@ export function valueHash(value: string): number {
  * The first `scanUpTo` values are compared one by one rather than indexed, for
  * the per-record collections that rarely hold more than one. Tests lower
  * `shardEntries` and `scanUpTo`.
- *
  */
 export class DistinctValues {
   /** The values, in the order first added; a value's position is its index. */

@@ -6,11 +6,12 @@ import repoConfig from "../eslint.config.mjs";
 import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
 import { libraryPackageDirs, packageManifest } from "./lib/libraryPackages.mjs";
 
-// The console and each library package may import what their package.json
-// declares and their own files, and only the console's test/serverAndPage may
-// also reach the web application (eslint.declared-imports.mjs,
-// eslint.config.mjs). Each case is linted through the repository's own config,
-// so a block that stops applying to a tree fails here.
+// The console, each library package and each service that listens on the
+// internet may import what their package.json declares and their own files, and
+// only the console's test/serverAndPage may also reach the web application
+// (eslint.declared-imports.mjs, eslint.config.mjs). Each case is linted through
+// the repository's own config, so a block that stops applying to a tree fails
+// here.
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,8 +31,8 @@ const SERVER_AND_PAGE =
 const SERVER_AND_PAGE_INTEROP =
   "apps/console/test/serverAndPage/interop/declaredImportsFixture.ts";
 
-/** The rule's messages for `source` linted as the repository's `file`. */
-async function messagesFor(file, source) {
+/** `ruleId`'s messages for `source` linted as the repository's `file`. */
+async function messagesFor(file, source, ruleId = RULE) {
   const [result] = await eslint.lintText(source, {
     filePath: resolve(repoRoot, file),
   });
@@ -39,7 +40,7 @@ async function messagesFor(file, source) {
   if (fatal.length > 0)
     throw new Error(`${file}: ${fatal.map((m) => m.message).join("; ")}`);
   return result.messages
-    .filter((message) => message.ruleId === RULE)
+    .filter((message) => message.ruleId === ruleId)
     .map((message) => message.message);
 }
 
@@ -222,4 +223,51 @@ describe("the library packages' import rule", { timeout: 60_000 }, () => {
           ),
         ).toHaveLength(1);
     });
+});
+
+/** Each service's directory, and a source file under each module list it takes. */
+const SERVICE_SOURCES = [
+  ["packages/peerjs-broker", "src/declaredImportsFixture.ts"],
+  ["packages/sftp-relay", "src/declaredImportsFixture.ts"],
+  ["packages/websocket-relay", "src/declaredImportsFixture.ts"],
+  ["packages/websocket-service", "src/declaredImportsFixture.ts"],
+  ["packages/websocket-service", "src/controlFrames.ts"],
+];
+
+describe("the services' import rules", { timeout: 60_000 }, () => {
+  for (const [dir, source] of SERVICE_SOURCES) {
+    const file = `${dir}/${source}`;
+
+    it(`refuse a path into another workspace from ${file}`, async () => {
+      for (const from of [file, `${dir}/test/declaredImportsFixture.ts`]) {
+        const messages = await messagesFor(
+          from,
+          FORMS.import("../../errors/src/errors.ts"),
+        );
+        expect(messages).toHaveLength(1);
+        expect(messages[0]).toMatch(BY_PATH);
+      }
+    });
+
+    it(`refuse a library module off the list, by name, from ${file}`, async () => {
+      const messages = await messagesFor(
+        file,
+        FORMS.import("@alcove/untrusted-text/logger"),
+        "no-restricted-imports",
+      );
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatch(/imports only the library modules/);
+    });
+
+    it(`take a development dependency in tests and not in ${file}`, async () => {
+      const refused = await messagesFor(file, FORMS.import("vitest"));
+      expect(refused).toHaveLength(1);
+      expect(
+        await messagesFor(
+          `${dir}/test/declaredImportsFixture.ts`,
+          FORMS.import("vitest"),
+        ),
+      ).toEqual([]);
+    });
+  }
 });

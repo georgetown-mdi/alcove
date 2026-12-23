@@ -27,6 +27,15 @@ import {
 
 const LIBRARY_SOURCES = librarySourceDirs().map((dir) => `${dir}/**/*.ts`);
 
+// The services that listen on the internet. Their module lists
+// (eslint.boundaries.mjs) match package names, so a path is refused separately.
+const SERVICE_PACKAGES = [
+  "packages/peerjs-broker",
+  "packages/sftp-relay",
+  "packages/websocket-relay",
+  "packages/websocket-service",
+];
+
 function scopeToDir(dir, configs, extensions = "ts,tsx,js,jsx") {
   return configs.map((config) => {
     if (config.ignores && !config.files) return config;
@@ -419,12 +428,12 @@ export default tseslint.config(
     plugins: { "relative-import": relativeImport },
     rules: { "relative-import/file-extension": "error" },
   },
-  // A library package imports only what its package.json declares, so one that
-  // does not declare @alcove/core cannot import it. Its shipped source takes
-  // the "dependencies" alone; everything else in it (tests, src/testing, tool
-  // configs) takes the development ones too, its own and the root's.
+  // A library package or a service imports only what its package.json declares,
+  // and no other workspace by a path. Shipped source takes the "dependencies"
+  // alone; everything else (tests, src/testing, tool configs) takes the
+  // development ones too, its own and the root's.
   // Coverage: scripts/eslint-declared-imports.test.mjs.
-  ...libraryPackageDirs().flatMap((dir) => [
+  ...[...libraryPackageDirs(), ...SERVICE_PACKAGES].flatMap((dir) => [
     {
       files: [`${dir}/**/*.{ts,tsx,js,jsx,mjs}`],
       plugins: { "declared-imports": declaredImports },
