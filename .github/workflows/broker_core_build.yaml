@@ -14,8 +14,10 @@ run-name: ${{ github.event_name == 'push' && format('Broker core build {0}', git
 # its verification under its own ref, and publishes nothing. Not a merge gate.
 #
 # Three jobs so each holds one permission: the build runs the repository's
-# dependencies with read access only, the signing job runs no repository code,
-# and the publishing job, the only one holding contents: write, runs neither.
+# dependencies with read access only; the signing job installs none, and runs
+# one script from its own checkout of the commit, which compares the archive
+# with it (scripts/check-relay-host-archive.mjs); and the publishing job, the
+# only one holding contents: write, runs no dependency and no repository code.
 
 on:
   push:
@@ -36,6 +38,8 @@ on:
       - ".github/actions/setup/**"
       - ".github/workflows/broker_core_build.yaml"
       - "scripts/pack-relay-host.mjs"
+      - "scripts/check-relay-host-archive.mjs"
+      - "scripts/lib/relayHostTree.mjs"
 
 # A run on main is never cancelled, so a publish is never cut off between its
 # upload and its pruning; a newer push waits for it.
@@ -97,7 +101,9 @@ jobs:
       # The OIDC token Fulcio issues the signing certificate against.
       id-token: write
     env:
-      ALCOVE_ARCHIVE: ${{ needs.build.outputs.archive }}
+      # In a directory of its own, so the artifact's files cannot land among the
+      # checkout's below.
+      ALCOVE_ARCHIVE: unsigned/${{ needs.build.outputs.archive }}
       ALCOVE_ARCHIVE_SHA256: ${{ needs.build.outputs.sha256 }}
     steps:
       - name: Install Cosign
@@ -107,6 +113,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: broker-core-unsigned
+          path: unsigned
 
       - name: Check the archive is the one the build produced
         run: |
@@ -120,6 +127,22 @@ jobs:
             echo "${ALCOVE_ARCHIVE} does not match the digest the build reported"
             exit 1
           fi
+
+      # The archive holds scripts the relay host runs as root, and the build job
+      # ran the repository's dependencies over the checkout it packed them from.
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Compare the archive with the commit
+        run: node source/scripts/check-relay-host-archive.mjs "${ALCOVE_ARCHIVE}"
 
       # Keyless, as release.yaml signs the images: the certificate names this
       # workflow's path and the ref the run came from, and the bundle written

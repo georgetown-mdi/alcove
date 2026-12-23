@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 
 import { PACKAGE_LIST_PREFIX } from "./lib/bundleNotices.mjs";
 import { serviceBundle } from "./lib/serviceBundle.mjs";
-import { SERVICES, buildService } from "./pack-relay-host.mjs";
+import { SERVICES } from "./lib/relayHostTree.mjs";
+import { buildService } from "./pack-relay-host.mjs";
 
 // What each service that ships as one file holds and loads. Each listens on the
 // internet, so the packages in its file are the packages an advisory can force

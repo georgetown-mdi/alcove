@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,17 +15,18 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { startUnitService } from "./lib/unitService.mjs";
 import {
   MANIFEST_NAME,
   SERVICES,
   TRACKED_PATHS,
   trackedFiles,
-} from "./pack-relay-host.mjs";
+} from "./lib/relayHostTree.mjs";
+import { startUnitService } from "./lib/unitService.mjs";
+import { archiveHostTree } from "./pack-relay-host.mjs";
 
 // The relay host's archive, packed by the command broker_core_build.yaml runs:
-// what it holds, the modes its files have, and both services run from it. The
-// command reads packages/core/dist.
+// what it holds, the modes its files have, both services run from it, and the
+// check the signing job holds it to. The command reads packages/core/dist.
 // host-pull.test.mjs takes the same archive through pull.sh.
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -195,6 +197,117 @@ describe.skipIf(process.platform !== "linux")(
       expect(answer.status).toBe(404);
       expect(await relay.stop()).toBe(0);
       expect(existsSync(join(state, "counters"))).toBe(true);
+    });
+
+    describe("checked before it is signed", () => {
+      // As the signing job has it: a checkout of what was packed, and no
+      // node_modules. Committed here from the files, so that an uncommitted
+      // edit is compared with itself.
+      let checkout;
+      beforeAll(() => {
+        const root = resolve(here, "..");
+        checkout = scratch();
+        const git = (...args) =>
+          execFileSync("git", ["-C", checkout, ...args], {
+            env: {
+              ...process.env,
+              GIT_CONFIG_GLOBAL: "/dev/null",
+              GIT_CONFIG_NOSYSTEM: "1",
+              GIT_AUTHOR_NAME: "Fixture",
+              GIT_AUTHOR_EMAIL: "fixture@example.com",
+              GIT_COMMITTER_NAME: "Fixture",
+              GIT_COMMITTER_EMAIL: "fixture@example.com",
+            },
+          });
+        const place = (name) => {
+          mkdirSync(dirname(join(checkout, name)), { recursive: true });
+          copyFileSync(join(root, name), join(checkout, name));
+        };
+        git("init", "-q");
+        const tracked = trackedFiles(root);
+        for (const { path } of tracked) place(path);
+        git("add", "-f", "--", ...TRACKED_PATHS);
+        for (const { path, mode } of tracked) {
+          const chmod = mode === 0o755 ? "+x" : "-x";
+          git("update-index", `--chmod=${chmod}`, "--", path);
+        }
+        git("commit", "-q", "-m", "packed");
+        place("scripts/check-relay-host-archive.mjs");
+        place("scripts/lib/relayHostTree.mjs");
+      }, 60_000);
+
+      const check = (...args) =>
+        spawnSync(
+          process.execPath,
+          [join(checkout, "scripts/check-relay-host-archive.mjs"), ...args],
+          { encoding: "utf8" },
+        );
+
+      it("passes the archive the packer writes", () => {
+        const result = check(packed.archive);
+        expect(result.stderr).toBe("");
+        expect(result.status).toBe(0);
+      });
+
+      it.each([
+        [
+          "one changed byte in an install script",
+          (dir) => {
+            const path = join(dir, "infra/relay/install.sh");
+            const bytes = readFileSync(path);
+            bytes[bytes.length - 2] ^= 1;
+            writeFileSync(path, bytes);
+          },
+          "infra/relay/install.sh does not hold what git records at HEAD.",
+        ],
+        [
+          "a changed mode",
+          (dir) => chmodSync(join(dir, "infra/broker/install.sh"), 0o644),
+          "infra/broker/install.sh is -rw-r--r--, and git records -rwxr-xr-x at HEAD.",
+        ],
+        [
+          "an extra file",
+          (dir, names) => {
+            writeFileSync(join(dir, "infra/relay/extra.sh"), "true\n");
+            return [...names, "infra/relay/extra.sh"];
+          },
+          "infra/relay/extra.sh is not a file the archive may hold.",
+        ],
+        [
+          "a missing file",
+          (dir, names) => names.filter((name) => name !== "NOTICE"),
+          "NOTICE is missing from the archive.",
+        ],
+        [
+          "a link",
+          (dir) => {
+            rmSync(join(dir, "NOTICE"));
+            symlinkSync("LICENSE.md", join(dir, "NOTICE"));
+          },
+          "NOTICE is not a regular file.",
+        ],
+      ])("refuses %s", (_label, change, fault) => {
+        const dir = scratch();
+        execFileSync("tar", ["-xzpf", packed.archive, "-C", dir]);
+        const names = change(dir, packed.printed) ?? packed.printed;
+        const archive = join(scratch(), "changed.tar.gz");
+        archiveHostTree(dir, names, archive);
+        const result = check(archive);
+        expect(result.stderr).toBe(`check-relay-host-archive: ${fault}\n`);
+        expect(result.status).toBe(1);
+      });
+
+      it("exits 1 on an archive it cannot read", () => {
+        const result = check(join(checkout, "gone.tar.gz"));
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain("check-relay-host-archive: ");
+      });
+
+      it("exits 1 with its usage given no archive", () => {
+        const result = check();
+        expect(result.status).toBe(1);
+        expect(result.stderr).toMatch(/^Usage: /);
+      });
     });
   },
 );

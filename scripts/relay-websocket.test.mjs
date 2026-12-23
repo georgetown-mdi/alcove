@@ -17,7 +17,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { startUnitService, unitDirective } from "./lib/unitService.mjs";
-import { SERVICES, buildService } from "./pack-relay-host.mjs";
+import { SERVICES } from "./lib/relayHostTree.mjs";
+import { buildService } from "./pack-relay-host.mjs";
 
 // The WebSocket relay's deployment in infra/relay: websocket-pair.py, verify.sh's
 // probe, driven against the real relay (packages/websocket-relay), built from
