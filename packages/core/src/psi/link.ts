@@ -84,6 +84,7 @@ import { abortOnResponseLengthRefusal } from "./responseLengthRefusal";
 import {
   MAX_ABORT_FRAME_AFTER_TERMS_BYTES,
   PSI_SET_TOO_LARGE_ABORT_REASON,
+  sendAbort,
 } from "../partnerAbortFrame";
 import {
   WORD_LIST_BODY_PREFIX_BYTES,
@@ -116,11 +117,7 @@ import {
   type PaceableSteps,
 } from "../utils/eventLoop";
 import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "./shardedMap";
-import {
-  receiveCountReport,
-  sendAbort,
-  sendCountReport,
-} from "../protocolSetup";
+import { receiveCountReport, sendCountReport } from "./countReport";
 import { fileSyncMessageFileBytes } from "../connection/fileSyncOutboundBound";
 import {
   runCountOnlyRounds,
@@ -1752,7 +1749,7 @@ export async function linkViaPSI(
  * engine; the sender learns nothing from the rounds themselves, so its only
  * route to the count is the count-report frame this function sends when
  * `reportCountToSender` is set. Both parties derive that flag from the same
- * agreed terms ({@link ./protocolSetup.reportsCountToSender}), so the frame
+ * agreed terms ({@link ./countReport.reportsCountToSender}), so the frame
  * is sent exactly when it is awaited.
  *
  * @param participant - Must have a resolved role, and its engine must be
@@ -1760,7 +1757,7 @@ export async function linkViaPSI(
  * @param data - One entry per round, in round order (`linkageRounds`), a
  *   record the round is not built for holding no value.
  * @param reportCountToSender - Whether the count-report frame is exchanged
- *   (see {@link ./protocolSetup.reportsCountToSender}); both parties pass
+ *   (see {@link ./countReport.reportsCountToSender}); both parties pass
  *   the same value.
  * @param maxCount - The largest legitimate count, for bounding the reported figure
  *   on the sender: the smaller of the two exchanged record counts.

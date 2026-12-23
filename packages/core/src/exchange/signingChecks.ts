@@ -15,9 +15,9 @@ import {
   PARTNER_CERTIFICATE_UNRECORDED_ABORT_REASON,
   PARTNER_CERTIFICATE_UNVERIFIED_ABORT_REASON,
   UNNAMED_PARTY_ABORT_REASON,
+  sendAbort,
   type AbortReasonAfterTerms,
 } from "../partnerAbortFrame.js";
-import { sendAbort } from "../protocolSetup.js";
 import { ReceiptVerificationError } from "../records/signedReceipt.js";
 import {
   boundedWireCertificateSchema,

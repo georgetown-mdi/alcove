@@ -6,6 +6,7 @@ import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
   MAX_RECORD_COUNT,
+  recordCountField,
 } from "../../src/connection/frameSize";
 import {
   psiElementBounds,
@@ -24,7 +25,6 @@ import {
   MAX_EFFECTIVE_KEY_COUNT,
   MAX_KEY_CANDIDATE_WIDTH,
 } from "../../src/fanOutFunctions";
-import { recordCountField } from "../../src/protocolSetup";
 
 // --- MAX_RECORD_COUNT: the slot-count gate's exact-product dependency -------
 // The slot-count gate (singlePassDatasetExceedsCap) decides effectiveKeyCount

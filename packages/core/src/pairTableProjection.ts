@@ -9,7 +9,7 @@ import type { ResolvedMatching } from "./linkageTermsPolicy.js";
  * the matching cardinality, the record counts the pair table's size follows
  * from, and the two output entitlements. Every field comes from authenticated
  * session state; the partner's count is bounded by `recordCountField`
- * (protocolSetup.ts) to {@link MAX_RECORD_COUNT}. {@link runExchange} hands it
+ * (connection/frameSize.ts) to {@link MAX_RECORD_COUNT}. {@link runExchange} hands it
  * to `onProtocolConfirmed`, so a front end reads what the run resolved.
  *
  * The entitlements are here because the cardinality alone cannot tell a party
@@ -71,7 +71,7 @@ export interface PairTableProjection {
   readonly exceedsAdvisoryBound: boolean;
 }
 
-// The bounds `recordCountField` (protocolSetup.ts) applies to a declared count.
+// The bounds `recordCountField` (connection/frameSize.ts) applies to a declared count.
 // Fails soft: an advisory is no reason to end an exchange.
 function isDeclarableRecordCount(count: number): boolean {
   return Number.isSafeInteger(count) && count >= 0 && count <= MAX_RECORD_COUNT;

@@ -5,8 +5,10 @@ import PSI from "@openmined/psi.js";
 import { prepareForExchange, runExchange } from "../src/exchange";
 import { createMessagePipe } from "../src/connection/messageConnection";
 import { PeerAbortError, ConnectionError } from "../src/errors";
-import { TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON } from "../src/partnerAbortFrame";
-import { sendAbort } from "../src/protocolSetup";
+import {
+  TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON,
+  sendAbort,
+} from "../src/partnerAbortFrame";
 import { getLogger } from "../src/utils/logger";
 
 import type { LinkageTerms } from "../src/config/linkageTermsSchema";

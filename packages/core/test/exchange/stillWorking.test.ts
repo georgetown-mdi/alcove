@@ -29,9 +29,10 @@ import {
   decisionOnlyAbortFrame,
   LOCAL_FAULT_ABORT_REASON,
   receiveAfterTerms,
+  sendLocalFaultAbort,
   throwIfPartnerAbort,
 } from "../../src/partnerAbortFrame";
-import { sendLocalFaultAbort, sendTermsAbort } from "../../src/protocolSetup";
+import { sendTermsAbort } from "../../src/protocolSetup";
 import {
   OLDER_PARTNER_AT_MATCHING_MESSAGE,
   PARTNER_PROGRESS_MIN_GAP_MS,

@@ -30,7 +30,7 @@ import { SHARED_SECRET_REGEX } from "./config/connection";
 import type { ConnectionConfig } from "./config/connection";
 import {
   MAX_PSI_DECODE_ELEMENTS,
-  MAX_RECORD_COUNT,
+  recordCountField,
 } from "./connection/frameSize";
 import { fromBase64Url, randomBytes, toBase64Url } from "./utils/crypto";
 import { isExpired, sharedSecretUnusableError } from "./auth";
@@ -70,12 +70,11 @@ import {
   boundedWireSuccessionSchema,
 } from "./records/signingIdentity";
 import {
-  connectionAndInners,
   decisionOnlyAbortFrame,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   receiveAfterTerms,
-  LOCAL_FAULT_ABORT_REASON,
-  type AbortReasonAfterTerms,
+  sendAbort,
+  sendAbortFrame,
 } from "./partnerAbortFrame";
 
 import type {
@@ -195,19 +194,6 @@ const successionField = z
       ? { value: parsed.data, malformed: false }
       : { value: undefined, malformed: true };
   });
-
-// Each party's declared record count, which rides the terms-exchange envelope
-// and feeds the role decision and every derived single-pass bound
-// (docs/spec/PROTOCOL.md, "The counts ride the terms exchange"). The
-// `.max(MAX_RECORD_COUNT)` bound is what keeps those bounds' products exact,
-// not input hygiene, so it is not relaxed without re-deriving them
-// (connection/frameSize.ts).
-/** @internal exported for the record-count decode-bound test. */
-export const recordCountField = z
-  .number()
-  .int()
-  .nonnegative()
-  .max(MAX_RECORD_COUNT);
 
 // Each party's receive ceiling: the most values one PSI set it receives may
 // hold, stated on the terms-exchange envelope so the partner holds every set
@@ -763,13 +749,10 @@ export interface ResponderAbortSlot {
 }
 
 /**
- * Best-effort delivery of an abort decision to the partner. The send is
- * wrapped so a transport failure coinciding with the abort condition is
- * swallowed: the partner falls back to its own receive timeout, and the
- * caller's subsequent throw -- which holds the real diagnostic -- is
- * always what shows. Pass `slot` when aborting from the responder's
- * message-2 slot, which must still hold `linkageTerms`; omit it for the
- * initiator's decision-only frame.
+ * Best-effort delivery of an abort decision to the partner, as
+ * {@link sendAbortFrame} delivers one. Pass `slot` when aborting from the
+ * responder's message-2 slot, which must still hold `linkageTerms`; omit it
+ * for the initiator's decision-only frame.
  *
  * The negotiated protocol version is the one envelope field that the
  * responder's abort states, and the `save` intent is not; which fields an
@@ -788,68 +771,17 @@ export async function sendTermsAbort(
   abortReasons: string[],
   slot?: ResponderAbortSlot,
 ): Promise<void> {
-  for (const aborted of connectionAndInners(conn))
-    connectionsAborted.add(aborted);
-  try {
-    await conn.send(
-      slot !== undefined
-        ? {
-            linkageTerms: slot.linkageTerms,
-            decision: "abort",
-            abortReasons,
-            protocolVersion: slot.protocolVersion,
-          }
-        : decisionOnlyAbortFrame(abortReasons),
-    );
-  } catch {
-    /* swallow: see doc comment */
-  }
-}
-
-/**
- * Best-effort delivery of a decision-only abort past the terms exchange, as
- * {@link sendTermsAbort} delivers one. The one reason is typed to
- * `ABORT_REASONS_AFTER_TERMS` (partnerAbortFrame.ts), so the read gate floor
- * computed over that list admits every frame this sends.
- *
- * Exported for the refusals that fire past the terms exchange, which
- * `runExchange` applies to the terms {@link exchangeTerms} returned: the
- * invitation-term binding (`assertPresentedDeduplicateMatchesInvitation`)
- * and the receipt bindings (`assertReceiptBindingsOrAbort`), the latter
- * again at the signature swap. Each is one-sided, so without the abort the
- * partner waits out its peer-inactivity budget.
- */
-export async function sendAbort(
-  conn: MessageConnection,
-  abortReasons: readonly [AbortReasonAfterTerms],
-): Promise<void> {
-  await sendTermsAbort(conn, [...abortReasons]);
-}
-
-// The connections an abort frame was sent on, so a run's own refusal and the
-// teardown of the run it ended do not send two: the partner stops at the first,
-// and never reads the second, which close() then waits on.
-const connectionsAborted = new WeakSet<MessageConnection>();
-
-/**
- * Tells a partner parked past the terms exchange that a fault ended this party's
- * run, unless an abort frame already did. Waits for the write at most `maxWaitMs`,
- * since a send waits on the partner reading this party's last message, and a
- * partner that has gone never will. Best-effort, as {@link sendAbort} is.
- */
-export async function sendLocalFaultAbort(
-  conn: MessageConnection,
-  maxWaitMs: number,
-): Promise<void> {
-  if (connectionsAborted.has(conn)) return;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, maxWaitMs);
-    }),
-  ]);
-  clearTimeout(timer);
+  await sendAbortFrame(
+    conn,
+    slot !== undefined
+      ? {
+          linkageTerms: slot.linkageTerms,
+          decision: "abort",
+          abortReasons,
+          protocolVersion: slot.protocolVersion,
+        }
+      : decisionOnlyAbortFrame(abortReasons),
+  );
 }
 
 // The lenient probe that extracts ONLY `protocolVersion` from a raw terms
@@ -1543,61 +1475,6 @@ export async function exchangeBootstrapSecret(
   }
   const msg = await receiveAfterTerms(conn, sharedSecretMessage);
   return msg.sharedSecret;
-}
-
-// --- Count-only report leg ---------------------------------------------------
-
-// The count-only round's report frame, over which the receiver reports its
-// tally to the sender. The bound the caller supplies as `maxCount`, and what
-// it does and does not buy, are in docs/spec/PSI_C.md ("Count reporting
-// and entitlement").
-const countReportMessage = (maxCount: number) =>
-  z.object({ intersectionCount: recordCountField.max(maxCount) });
-
-/**
- * Whether a count-only (`psi-c`) round's tally travels from the receiver
- * to the sender: exactly when both parties' agreed terms entitle them to
- * output.
- *
- * Symmetric in its arguments: each party calls it with the same agreed
- * pair (its own entitlement plus the partner's, cross-validated by
- * `validateCompatibility`), so the receiver's decision to send and the
- * sender's decision to await are always the same verdict. Why the frame is
- * suppressed entirely in the one-sided case rather than sent empty:
- * docs/spec/PSI_C.md ("Count reporting and entitlement").
- */
-export function reportsCountToSender(
-  localExpectsOutput: boolean,
-  partnerExpectsOutput: boolean,
-): boolean {
-  return localExpectsOutput && partnerExpectsOutput;
-}
-
-/**
- * Send the count-only round's tally to the sender. Called by the RECEIVER, and only
- * when {@link reportsCountToSender} holds.
- */
-export async function sendCountReport(
-  conn: MessageConnection,
-  intersectionCount: number,
-): Promise<void> {
-  await conn.send({ intersectionCount });
-}
-
-/**
- * Receive the count-only round's tally. Called by the SENDER, and only when
- * {@link reportsCountToSender} holds.
- *
- * @param maxCount The largest count this exchange could legitimately produce --
- *   the smaller of the two parties' record counts, both authenticated session state
- *   from the terms exchange. A larger figure is a protocol violation, not a result.
- */
-export async function receiveCountReport(
-  conn: MessageConnection,
-  maxCount: number,
-): Promise<number> {
-  const message = await receiveAfterTerms(conn, countReportMessage(maxCount));
-  return message.intersectionCount;
 }
 
 // --- Role resolution ---------------------------------------------------------

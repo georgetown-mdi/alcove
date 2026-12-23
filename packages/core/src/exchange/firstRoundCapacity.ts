@@ -8,8 +8,8 @@ import {
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
+  sendAbort,
 } from "../partnerAbortFrame.js";
-import { sendAbort } from "../protocolSetup.js";
 import {
   candidatesWithinWidth,
   countOnlyWidthsOfRounds,

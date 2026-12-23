@@ -415,3 +415,69 @@ export async function receiveAfterTerms<T>(
 ): Promise<T> {
   return parseAfterTerms(schema, await conn.receive());
 }
+
+/**
+ * Best-effort delivery of the abort frame `frame`, recording that `conn` and
+ * each connection under it have been sent one. A transport failure coinciding
+ * with the abort condition is swallowed: the partner falls back to its own
+ * receive timeout, and the caller's subsequent throw -- which holds the real
+ * diagnostic -- is always what shows.
+ */
+export async function sendAbortFrame(
+  conn: MessageConnection,
+  frame: unknown,
+): Promise<void> {
+  for (const aborted of connectionAndInners(conn))
+    connectionsAborted.add(aborted);
+  try {
+    await conn.send(frame);
+  } catch {
+    /* swallow: see doc comment */
+  }
+}
+
+/**
+ * Best-effort delivery of a decision-only abort past the terms exchange, as
+ * {@link sendAbortFrame} delivers one. The one reason is typed to
+ * {@link ABORT_REASONS_AFTER_TERMS}, so the read gate floor computed over that
+ * list admits every frame this sends.
+ *
+ * Exported for the refusals that fire past the terms exchange, which
+ * `runExchange` applies to the terms `exchangeTerms` returned: the
+ * invitation-term binding (`assertPresentedDeduplicateMatchesInvitation`)
+ * and the receipt bindings (`assertReceiptBindingsOrAbort`), the latter
+ * again at the signature swap. Each is one-sided, so without the abort the
+ * partner waits out its peer-inactivity budget.
+ */
+export async function sendAbort(
+  conn: MessageConnection,
+  abortReasons: readonly [AbortReasonAfterTerms],
+): Promise<void> {
+  await sendAbortFrame(conn, decisionOnlyAbortFrame([...abortReasons]));
+}
+
+// The connections an abort frame was sent on, so a run's own refusal and the
+// teardown of the run it ended do not send two: the partner stops at the first,
+// and never reads the second, which close() then waits on.
+const connectionsAborted = new WeakSet<MessageConnection>();
+
+/**
+ * Tells a partner parked past the terms exchange that a fault ended this party's
+ * run, unless an abort frame already did. Waits for the write at most `maxWaitMs`,
+ * since a send waits on the partner reading this party's last message, and a
+ * partner that has gone never will. Best-effort, as {@link sendAbort} is.
+ */
+export async function sendLocalFaultAbort(
+  conn: MessageConnection,
+  maxWaitMs: number,
+): Promise<void> {
+  if (connectionsAborted.has(conn)) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, maxWaitMs);
+    }),
+  ]);
+  clearTimeout(timer);
+}

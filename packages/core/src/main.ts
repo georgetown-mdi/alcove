@@ -1046,7 +1046,7 @@ export type {
   PinnedCertificateSelfSignature,
 } from "./exchange/signingChecks";
 export { assertFirstRoundWithinSetMaximum } from "./exchange/firstRoundCapacity";
-export { sendLocalFaultAbort } from "./protocolSetup";
+export { sendLocalFaultAbort } from "./partnerAbortFrame";
 export type { SinglePassPartnerSize } from "./exchange";
 export {
   exchangeRecordFromFailure,

@@ -111,9 +111,9 @@ export { StandardizedKeyIterable } from "./standardization.js";
 export {
   TERMS_ENVELOPE_FIELDS,
   exchangeTerms,
-  sendAbort,
   sendTermsAbort,
 } from "./protocolSetup.js";
+export { sendAbort } from "./partnerAbortFrame.js";
 export { PROTOCOL_VERSION } from "./versionHello.js";
 // The still-working layer a browser bench runs a PSI round through, outside
 // runExchange, to time the frames a hidden tab sends.

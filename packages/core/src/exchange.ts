@@ -54,6 +54,7 @@ import {
   PAYLOAD_RECEIVE_UNRECORDED_ABORT_REASON,
   TERMS_EXCHANGED_STEP_FAILED_ABORT_REASON,
   afterFirstFrameNotAbort,
+  sendAbort,
 } from "./partnerAbortFrame.js";
 import type { PsiProgressReporter } from "./psi/participant.js";
 import type { PsiEngine, PsiEngineMode } from "./psi/psiEngine.js";
@@ -61,7 +62,6 @@ import {
   exchangeTerms,
   exchangeBootstrapSecret,
   resolveRole,
-  sendAbort,
 } from "./protocolSetup.js";
 import type { TermsChange, TermsRotation } from "./protocolSetup.js";
 import { reconcileHostKeyFingerprints } from "./hostKeyReconciliation.js";
