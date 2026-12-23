@@ -425,10 +425,7 @@ async function buildCheck(walkCase: WalkCase) {
   return check;
 }
 
-const builtChecks = new Map<
-  WalkCase,
-  Awaited<ReturnType<typeof buildCheck>>
->();
+const builtChecks = new Map<WalkCase, Awaited<ReturnType<typeof buildCheck>>>();
 
 /** `walkCase`'s check, built once for its own test and the walk over all. */
 async function checkOf(walkCase: WalkCase) {
