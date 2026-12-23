@@ -9,11 +9,9 @@
  * docs/spec/MANAGED_EXCHANGE_RECORD.md).
  */
 
-import {
-  FormatMigrationError,
-  canonicalString,
-  deriveHistoryVerifier,
-} from "@alcove/core";
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { canonicalString } from "@alcove/core/utils/canonical";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 
 import {
   clearUnfiledExchangeFlag,
@@ -94,12 +92,12 @@ import { foldElapsedWindowsUnderResponse } from "./managedSchedule";
 
 import type {
   DivergentPartnerCertificate,
-  ExchangeSpec,
-  LinkageTerms,
   PartnerCertificateMove,
-  PartnerPredecessor,
-  RelayRegistrar,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { PartnerPredecessor } from "@alcove/core/config/signing";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
 
 import type {
   ManagedBackupLocation,

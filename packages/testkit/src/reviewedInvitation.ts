@@ -4,9 +4,13 @@
  * routes for a page test with no CLI.
  */
 
-import { decodeInvitation, isInvitationExpired } from "@alcove/core";
+import {
+  decodeInvitation,
+  isInvitationExpired,
+} from "@alcove/core/config/invitation";
 
-import type { InvitationToken, LinkageTerms } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { JobHeldInvitationResponse } from "@alcove/console-job-api/invitationFile";
 import type { ReviewedInvitation } from "@alcove/cli-contract";
 

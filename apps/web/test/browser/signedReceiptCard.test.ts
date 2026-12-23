@@ -12,7 +12,7 @@ import {
   computeCertificateFingerprint,
   parseSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
 
 import {
   IDENTITY_LIST_FAILED_MESSAGE,
@@ -45,7 +45,7 @@ import { clickSettled } from "./collapsePanels";
 import type * as SigningIdentityStore from "@psi/signingIdentityStore";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { RunOutputs } from "@psi/runOutputs";
-import type { SigningIdentity } from "@alcove/core";
+import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 
 /**
  * The hosted invite's signed-receipt setting on the browser transport, in

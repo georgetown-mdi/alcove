@@ -11,14 +11,12 @@ import { createElement } from "react";
 // the top bar, intercepting unrelated clicks.
 import "@mantine/core/styles.css";
 
-import {
-  CONFIRMING_PROTOCOL_STAGE_ID,
-  csvDelimiterRefusal,
-  encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
-import { minimalPreparedExchange } from "@alcove/core/testing";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
+import { csvDelimiterRefusal } from "@alcove/core/csvDelimiter";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
@@ -26,7 +24,8 @@ import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 
-import type { InvitationToken, PreparedExchange } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { PreparedExchange } from "@alcove/core/exchange";
 
 // Mounts the acceptor route tree and drives it end to end through the UI a
 // user touches (file select, consent action, Start), checking the handoff

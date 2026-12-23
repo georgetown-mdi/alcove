@@ -5,9 +5,9 @@ import { expect } from "vitest";
 import {
   DirectoryListingBoundsError,
   TransportOperationStalledError,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+} from "@alcove/core/errors";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import {
   MAX_DIRECTORY_ENTRIES,

@@ -16,7 +16,7 @@
  * written to the folder they granted.
  */
 
-import { formatCount } from "@alcove/core";
+import { formatCount } from "@alcove/core/utils/formatCount";
 
 import {
   MAX_PARKED_RESULT_BYTES,

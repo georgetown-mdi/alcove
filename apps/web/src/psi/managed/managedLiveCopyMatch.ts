@@ -13,8 +13,8 @@
 import {
   CanonicalEncodingError,
   canonicalString,
-  partnerBoundTerms,
-} from "@alcove/core";
+} from "@alcove/core/utils/canonical";
+import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 

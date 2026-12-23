@@ -6,9 +6,9 @@ import { commands } from "vitest/browser";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   MANAGED_EXCHANGE_DB_NAME,

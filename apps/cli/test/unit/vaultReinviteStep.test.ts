@@ -5,12 +5,12 @@
 
 import { describe, expect, test } from "vitest";
 
+import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
 import {
   failureCauseSentence,
   markFailureCause,
-  NEW_INVITATION_REMEDY,
-} from "@alcove/core";
-import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing";
+} from "@alcove/core/failureCause";
+import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing/failureCauseSamples";
 
 import {
   failureRemedy,

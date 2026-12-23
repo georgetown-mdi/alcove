@@ -10,14 +10,14 @@ import type {
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../connection/psiElementScan.ts";
+} from "../internal/connection/psiElementScan.ts";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
   markPsiLibraryFailure,
   PartnerProtocolRefusalError,
 } from "../errors.ts";
-import { DistinctValues } from "../utils/distinctValues.ts";
+import { DistinctValues } from "../internal/utils/distinctValues.ts";
 import {
   assertIndexTableNamesEachPseudonym,
   assertResponseElementsDistinct,
@@ -25,11 +25,11 @@ import {
   drawBlockOrders,
   HeldPermutation,
   PermutedCountReplay,
-} from "./countOnlyPermutation.ts";
+} from "../internal/psi/countOnlyPermutation.ts";
 import { chunkRangesOfSize, psiChunkRanges } from "./psiChunks.ts";
 
 import type { PsiChunkRange } from "./psiChunks.ts";
-import type { Config } from "./psiConfig.ts";
+import type { Config } from "../internal/psi/psiConfig.ts";
 
 export type { PackedEngine };
 

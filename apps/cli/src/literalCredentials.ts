@@ -1,13 +1,14 @@
-import type { ConnectionConfig, HttpAuth } from "@alcove/core";
-import {
-  decodeUrlComponent,
-  getLogger,
-  isTurnProviderEntry,
-  operatorSuppliedText,
-  redactAndRenderOperatorSuppliedText,
-  TURN_PROVIDER_NAMES,
-  UsageError,
-} from "@alcove/core";
+import type {
+  ConnectionConfig,
+  HttpAuth,
+} from "@alcove/core/config/connection";
+import { isTurnProviderEntry } from "@alcove/core/config/connection";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { UsageError } from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { decodeUrlComponent } from "@alcove/core/utils/urlComponents";
 
 /**
  * The credential fields a connection's `server` block and the matching

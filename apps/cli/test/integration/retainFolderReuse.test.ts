@@ -5,12 +5,12 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
-  FileSyncConnection,
-  sanitizeErrorForDisplay,
   type FileSyncOptions,
   type SFTPConnectionConfig,
-} from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+} from "@alcove/core/config/connection";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { runProtocol, type ProtocolConnectionConfig } from "../../src/protocol";

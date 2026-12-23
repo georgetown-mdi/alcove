@@ -1,16 +1,14 @@
+import { UsageError } from "@alcove/core/errors";
 import {
-  UsageError,
   deriveRelayExchangeId,
   deriveRelayKey,
   selectRunRelay,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
 
 import type { WebSocketRelayDial } from "./websocketRelayConnection";
-import type {
-  RendezvousRole,
-  RunRelayConnection,
-  WebRTCConnectionConfig,
-} from "@alcove/core";
+import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { RunRelayConnection } from "@alcove/core/relayCredential";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 /**
  * The refusal a run gets when its connection lists WebSocket relays and the

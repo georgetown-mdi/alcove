@@ -1,11 +1,9 @@
 import { expect, test } from "vitest";
-import {
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-  UsageError,
-} from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import { decodeAndValidateInvitation } from "../../src/invitationDecode";

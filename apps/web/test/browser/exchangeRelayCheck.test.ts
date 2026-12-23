@@ -11,8 +11,8 @@ import "@mantine/core/styles.css";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-  generateSharedSecret,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   EXCHANGE_RELAY_CHECK_OPEN_LABEL,
@@ -31,7 +31,7 @@ import type {
   ExchangeRelayCheckSubject,
   WebSocketRelayParking,
 } from "@psi/transport/exchangeRelayCheck";
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 // The web check of an exchange's relays in real Chromium: against the
 // browser project's loopback WebSocket relay, and a TURN url that never

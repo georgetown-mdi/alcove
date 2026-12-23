@@ -17,7 +17,7 @@ import type {
   JobApiClient,
   JobRunStatus,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { BuiltExchangeRecord } from "@alcove/core";
+import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { ExchangeDriverEvents } from "@psi/exchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";

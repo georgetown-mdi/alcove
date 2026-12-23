@@ -3,11 +3,11 @@ import { z } from "zod";
 import {
   boundedBase64UrlSchema,
   boundedMlDsa87SignatureSchema,
-} from "./boundedBase64Url.ts";
+} from "../internal/records/boundedBase64Url.ts";
 import { canonicalBytes } from "../utils/canonical.ts";
 import { safeParseLinkageTerms } from "../config/linkageTermsSchema.ts";
 import { migrateOnRead } from "../config/formatMigration.ts";
-import { canonicalHmacSha256 } from "../utils/canonicalHmac.ts";
+import { canonicalHmacSha256 } from "../internal/utils/canonicalHmac.ts";
 import { hkdfDerive, toBase64Url } from "../utils/crypto.ts";
 import { receiveAfterTerms } from "../partnerAbortFrame.ts";
 import {

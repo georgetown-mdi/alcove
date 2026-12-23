@@ -6,7 +6,7 @@ import {
   redactUrlCredentials,
 } from "../utils/urlComponents.ts";
 import { NAME_CONTROL_CHAR_PATTERN } from "../utils/nameControls.ts";
-import { DialPortSchema } from "./dialPort.ts";
+import { DialPortSchema } from "../internal/config/dialPort.ts";
 
 // The URL form: docs/CLI.md#configuration.
 

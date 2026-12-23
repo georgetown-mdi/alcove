@@ -1,14 +1,16 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
-  PeerAbortError,
-  ReceiptVerificationError,
   divergentPartnerCertificateMessage,
+} from "@alcove/core/exchange/signingChecks";
+import {
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+import { PeerAbortError } from "@alcove/core/errors";
+import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
 import {
   benignRerunOutcome,
@@ -44,7 +46,7 @@ import { managedRecordFixture } from "../../utils/managedRecordFixture";
 import type {
   DivergentPartnerCertificate,
   PartnerCertificateRefusalKind,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
 import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
@@ -56,7 +58,7 @@ const { DIVERGENCES } = vi.hoisted(() => ({
 
 // Core attaches the two fingerprints to the error it raises; a test error
 // takes them from this map instead.
-vi.mock("@alcove/core", async (importOriginal) => {
+vi.mock("@alcove/core/exchange/signingChecks", async (importOriginal) => {
   const core = await importOriginal<{
     divergentPartnerCertificate: (
       error: unknown,

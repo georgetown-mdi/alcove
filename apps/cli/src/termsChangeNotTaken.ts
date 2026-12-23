@@ -4,14 +4,14 @@
  * (`buildErrorEvent`, `./eventStream`).
  */
 
+import { causeChainSome } from "@alcove/core/errors";
 import {
   annotate,
   annotationKey,
   annotationOf,
-  causeChainSome,
-  TermsChangeRefusedError,
-} from "@alcove/core";
-import type { TermsDelta } from "@alcove/core";
+} from "@alcove/core/failureAnnotation";
+import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
+import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /**
  * How the partner's terms differ, and whether the run wrote them beside the

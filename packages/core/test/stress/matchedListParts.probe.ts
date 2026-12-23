@@ -28,11 +28,11 @@ import {
   receiveWordList,
   wordListEntryBytes,
   type WordListLayout,
-} from "../../src/psi/uint32ListParts.ts";
+} from "../../src/internal/psi/uint32ListParts.ts";
 import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture.ts";
 
 import type { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
-import type { BinaryListSource } from "../../src/psi/matchedListParts.ts";
+import type { BinaryListSource } from "../../src/internal/psi/matchedListParts.ts";
 
 export const PROBE_CASES = ["mappedElements", "payload"] as const;
 export type ProbeCase = (typeof PROBE_CASES)[number];

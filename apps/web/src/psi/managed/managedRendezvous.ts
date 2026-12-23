@@ -28,7 +28,7 @@
  * per-run peer-id derivation are unit-testable without a real broker.
  */
 
-import { WebRTCEndpointSchema } from "@alcove/core";
+import { WebRTCEndpointSchema } from "@alcove/core/config/invitation";
 
 import {
   BROKER_REGISTRATION_TIMEOUT_MS,
@@ -58,13 +58,11 @@ import type { ExchangeRelayCheckSubject } from "../transport/exchangeRelayCheck"
 import type { RunRelayPlan } from "../transport/runRelayPlan";
 import type { WebRtcPathFailure } from "../transport/relayFallback";
 
-import type {
-  ExchangeSpec,
-  TurnProviderTransport,
-  WebRTCEndpoint,
-} from "@alcove/core";
 import type { DataConnection } from "peerjs";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type Peer from "peerjs";
+import type { TurnProviderTransport } from "@alcove/core/turnProvider";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 

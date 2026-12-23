@@ -4,8 +4,8 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   replaceControlCharactersForDisplay,
   sanitizeForDisplay,
-} from "@alcove/core";
-import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/core/utils/partnerOriginText";
 
 import {
   createFetchJobApiClient,

@@ -1,10 +1,8 @@
-import {
-  OperatorConfigError,
-  certificateAuthorizesIdentity,
-  reasonTermsCannotStateIdentity,
-  redactAndDisplayPartyIdentity,
-} from "@alcove/core";
-import type { CertificateBody } from "@alcove/core";
+import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
+import { OperatorConfigError } from "@alcove/core/errors";
+import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";
+import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 
 // Compares the identity a signing certificate is bound to against
 // `linkage_terms.identity`, with the partner's own predicate: `alcove exchange`

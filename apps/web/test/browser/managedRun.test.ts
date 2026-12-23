@@ -3,18 +3,18 @@
 
 import {
   ConnectionError,
-  TermsChangeRefusedError,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  markStatesItsOwnNextStep,
-} from "@alcove/core";
-import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
-  createMessagePipe,
+  markStatesItsOwnNextStep,
+} from "@alcove/core/errors";
+import {
+  TermsChangeRefusedError,
   exchangeTerms,
-} from "@alcove/core/testing";
+} from "@alcove/core/protocolSetup";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   ManagedExchangeLockUnavailableError,
@@ -38,7 +38,7 @@ import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The re-run orchestration launched from a STORED record, against real Chromium
 // (real Web Locks and real IndexedDB), with the rendezvous/handshake/data-exchange

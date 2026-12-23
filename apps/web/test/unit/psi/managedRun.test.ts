@@ -3,14 +3,14 @@ import {
   ConnectionError,
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
-  NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PeerAbortError,
-  encodeInvitation,
-  generateSharedSecret,
-  getLogger,
   markStatesItsOwnNextStep,
-} from "@alcove/core";
+} from "@alcove/core/errors";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   ManagedExchangeExpiredError,

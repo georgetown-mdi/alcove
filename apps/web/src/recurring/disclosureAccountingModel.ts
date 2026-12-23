@@ -24,25 +24,25 @@
  */
 
 import {
-  LEGAL_AGREEMENT_FIELD_NOT_STATED,
-  displayPartyIdentity,
   displayText,
-  recordFileStamp,
   sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/core/consent/invitationSummary";
+import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 
 import { dateTimeLabel } from "@psi/formatting";
 
 import type {
-  Algorithm,
-  Displayable,
-  ExchangeRecord,
-  ExchangeRecordOutcome,
-} from "@alcove/core";
-import type {
   DisclosureAccounting,
   RecoveredDisclosureAccounting,
 } from "@psi/disclosureAccounting";
+import type {
+  ExchangeRecord,
+  ExchangeRecordOutcome,
+} from "@alcove/core/records/exchangeRecord";
+import type { Algorithm } from "@alcove/core/config/algorithm";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
 import type { UnfiledDisclosure } from "@psi/unfiledDisclosure";
 
 /**

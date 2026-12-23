@@ -3,8 +3,8 @@
 // refuse the same invitations
 // (docs/spec/CLI_EVENTS.md#the-invitation-review-line).
 
-import { UsageError } from "@alcove/core";
-import type { InvitationToken } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 
 import type { InvitationRefusalReason } from "@alcove/cli-contract";
 

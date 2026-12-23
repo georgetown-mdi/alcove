@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   HandlePermissionError,
@@ -32,12 +32,13 @@ import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirecto
 
 import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
-import type { ExchangeSpec, WebRTCExchangeLocator } from "@alcove/core";
 import type {
   HandlePermissionQuery,
   HandlePermissionState,
 } from "@psi/managed/managedInputHandle";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The platform half of the working folder's input read, exercised against real
 // Chromium: reading the one conventioned name from a FileSystemDirectoryHandle

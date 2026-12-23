@@ -2,12 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import {
-  disclosedColumnNames,
-  editSensitiveYamlDocument,
-  parseExchangeSpec,
-  snakeizeKeys,
-} from "@alcove/core";
+import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { editSensitiveYamlDocument } from "@alcove/core/sensitiveFile";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import {
   acceptorColumnsEditorState,
@@ -21,10 +19,12 @@ import { jobExchangeIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { acceptedConfigDocument } from "../utils/jobFixtures";
 
-import type { LinkageTerms, Metadata, Standardization } from "@alcove/core";
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { ServerJobExchangeTransport } from "@psi/jobClient/serverJobExchangeDriver";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 // The inviter-perspective terms an accepted invitation holds: the inviter is
 // the identity, it SENDS `program_code` and REQUESTS nothing back, and it shares

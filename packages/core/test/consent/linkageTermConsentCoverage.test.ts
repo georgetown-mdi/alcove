@@ -4,11 +4,11 @@ import {
   CONSENT_PROBE_TERMS,
   LINKAGE_TERM_CONSENT_CLASSIFICATION,
   consentRepresentationProbes,
-} from "../../src/consent/linkageTermConsentCoverage.ts";
+} from "../../src/testing/consent/linkageTermConsentCoverage.ts";
 import { declaredPositions } from "../utils/declaredPositions.ts";
 
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import type { ConsentRelevantTerm } from "../../src/consent/linkageTermConsentCoverage.ts";
+import type { ConsentRelevantTerm } from "../../src/testing/consent/linkageTermConsentCoverage.ts";
 
 /**
  * Every property path {@link LinkageTerms} and the structs nested under it

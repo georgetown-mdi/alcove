@@ -1,11 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  getDefaultLinkageTerms,
-  getDefaultStandardization,
-  inferMetadata,
-} from "@alcove/core";
-import { validateStandardizationAgainstTerms } from "@alcove/core/testing";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { validateStandardizationAgainstTerms } from "@alcove/core/linkageSatisfiability";
 
 import { composeManagedDocument } from "@exchange/manageOfferModel";
 
@@ -19,7 +17,8 @@ import { generateInvitation } from "../../../src/psi/invitation.js";
 import { prepareManagedRerunExchange } from "../../../src/psi/managed/managedPreparedExchange.js";
 import { setColumnTypeForMatching } from "../../../src/psi/metadataEditing.js";
 
-import type { CSVRow, LinkageTerms } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 /**
  * The guided key list over a file holding the contact and address columns: the

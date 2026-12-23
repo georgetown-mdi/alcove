@@ -8,16 +8,16 @@
 
 import {
   BilateralModeMismatchError,
-  DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
-  FileSyncConnection,
   InternalConsistencyError,
-  KEX_MESSAGE_MAX_BYTES,
-  deriveAbortToken,
-  failureCauseOf,
-  fromEventConnection,
-  getLogger,
   markStatesItsOwnNextStep,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { KEX_MESSAGE_MAX_BYTES } from "@alcove/core/connection/frameSize";
+import { deriveAbortToken } from "@alcove/core/auth";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
@@ -27,16 +27,14 @@ import { BrowserSftpFileHandlingMismatchError } from "./browserSftpFileHandlingM
 import { BrowserSftpTransport } from "./browserSsh/browserSftpTransport";
 import { browserSftpSignInRecovery } from "./browserSsh/browserSftpSignInRefusal";
 
-import type {
-  FileTransportClient,
-  HandshakeRole,
-  PresentedHostKey,
-  SFTPConnectionConfig,
-} from "@alcove/core";
 import type { BrowserHostKeyTrustDeps } from "./browserSsh/browserHostKeyTrust";
 import type { BrowserSftpTransportOptions } from "./browserSsh/browserSftpTransport";
 import type { BrowserSshCredential } from "./browserSsh/browserSshClient";
+import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { RunConnection } from "./runConnection";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 const log = getLogger("sftpRunConnection");
 

@@ -8,7 +8,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { HandshakeRole, TermsRotation } from "@alcove/core";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { TermsRotation } from "@alcove/core/protocolSetup";
 
 const mockState = vi.hoisted(() => ({
   warnings: [] as string[],
@@ -41,9 +42,29 @@ vi.mock("@openmined/psi.js", () => ({
   default: vi.fn().mockResolvedValue({}),
 }));
 
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
-  const { deriveNextSecret } = await import("@alcove/core/testing");
+vi.mock("@alcove/core/utils/logger", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/utils/logger")>();
+  return {
+    ...actual,
+    getLogger: () => ({
+      info: () => {},
+      warn: (msg: string, ...args: unknown[]) => {
+        mockState.warnings.push([msg, ...args.map(String)].join(" "));
+      },
+      error: () => {},
+      debug: () => {},
+      trace: () => {},
+    }),
+  };
+});
+
+vi.mock("@alcove/core/exchange", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+  const { ConnectionError } = await vi.importActual<
+    typeof import("@alcove/core/errors")
+  >("@alcove/core/errors");
+  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
   const runExchange = async (
     _conn: unknown,
     role: HandshakeRole,
@@ -61,14 +82,14 @@ vi.mock("@alcove/core", async (importActual) => {
       await rotation.store(nextSecret);
       mockState.initiatorStored?.();
       if (mockState.mode === "cut")
-        throw new actual.ConnectionError("the partner went away", "transport");
+        throw new ConnectionError("the partner went away", "transport");
       await mockState.responderStoredAt;
       await rotation.partnerStored?.();
     } else {
       rotation.partnerMayHoldNextSecret?.(true);
       await mockState.initiatorStoredAt;
       if (mockState.mode === "cut")
-        throw new actual.ConnectionError("the partner went away", "transport");
+        throw new ConnectionError("the partner went away", "transport");
       await rotation.store(nextSecret);
       mockState.responderStored?.();
     }
@@ -84,35 +105,40 @@ vi.mock("@alcove/core", async (importActual) => {
   };
   return {
     ...actual,
-    getLogger: () => ({
-      info: () => {},
-      warn: (msg: string, ...args: unknown[]) => {
-        mockState.warnings.push([msg, ...args.map(String)].join(" "));
-      },
-      error: () => {},
-      debug: () => {},
-      trace: () => {},
-    }),
     runExchange,
+    describeExchangeStages: vi.fn().mockReturnValue([]),
+  };
+});
+
+vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/exchange/failureRecords")>();
+  return {
+    ...actual,
     exchangeRecordFromFailure: vi.fn().mockReturnValue(undefined),
     exchangeRecordOwedButUnbuilt: vi.fn().mockReturnValue(false),
-    describeExchangeStages: vi.fn().mockReturnValue([]),
+  };
+});
+
+vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/payloadExchange")>();
+  return {
+    ...actual,
     buildOutputTableRows: vi
       .fn()
       .mockReturnValue({ headers: [], rowCount: 0, rows: [] }),
   };
 });
 
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
 import {
-  DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
-  deriveHistoryVerifier,
   LocalCopyBehindError,
   PartnerCopyBehindError,
-} from "@alcove/core";
-import {
-  minimalPreparedExchange,
-  TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-} from "@alcove/core/testing";
+} from "@alcove/core/errors";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { TERMINAL_FRAME_DRAIN_TIMEOUT_MS } from "@alcove/core/connection/fileSyncConnection";
+import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import {
   invitedKeyContents,

@@ -8,12 +8,10 @@ import type {
   RunCompletion,
   StageDefinition,
 } from "./exchangeLifecycle";
-import type {
-  HandshakeRole,
-  PsiProgress,
-  ResolvedMatching,
-  SigningKeyHandle,
-} from "@alcove/core";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { PsiProgress } from "@alcove/core/psi/participant";
+import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 /** The typed lifecycle events a driver emits over a single run, plus the run's
  * {@link AbortSignal}. This is the whole surface a consumer sees: a driver runs

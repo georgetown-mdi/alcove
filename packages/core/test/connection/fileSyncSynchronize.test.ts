@@ -18,7 +18,7 @@ import {
 } from "../../src/errors.ts";
 import { DISPLAY_TRUNCATION_MARKER } from "../../src/utils/sanitizeForDisplay.ts";
 import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
-import { withCapturedLogs } from "../../src/testing.ts";
+import { withCapturedLogs } from "../../src/testing/capturedLogs.ts";
 import { failureCauseOf } from "../../src/failureCause.ts";
 import {
   makeConnectedConn,

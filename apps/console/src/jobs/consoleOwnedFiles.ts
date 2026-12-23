@@ -2,14 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
-  MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
-  parseSensitiveJson,
-} from "@alcove/core";
-import {
   anchoredPath,
   resolveWrittenPath,
   settledPath,
 } from "@alcove/cli-contract/config-paths";
+import { MAX_SIGNING_IDENTITY_DOCUMENT_BYTES } from "@alcove/core/records/signingIdentity";
+import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
 
 import {
   CREDENTIAL_FILE_FIELDS,

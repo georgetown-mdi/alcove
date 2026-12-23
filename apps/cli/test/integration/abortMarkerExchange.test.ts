@@ -50,8 +50,11 @@ const fault = vi.hoisted(() => ({
   targetIdentity: undefined as string | undefined,
 }));
 
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
+vi.mock("@alcove/core/exchange", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+  const { ConnectionError } = await vi.importActual<
+    typeof import("@alcove/core/errors")
+  >("@alcove/core/errors");
   return {
     ...actual,
     runExchange: ((conn, role, prepared, options) => {
@@ -65,7 +68,7 @@ vi.mock("@alcove/core", async (importActual) => {
           if (firstSendThrown) return originalSend(data);
           firstSendThrown = true;
           return Promise.reject(
-            new actual.ConnectionError(
+            new ConnectionError(
               "synthetic mid-exchange transport fault",
               "transport",
             ),
@@ -77,8 +80,8 @@ vi.mock("@alcove/core", async (importActual) => {
   };
 });
 
-import { PeerAbortError, ConnectionError } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { PeerAbortError, ConnectionError } from "@alcove/core/errors";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { runProtocol, type ProtocolConnectionConfig } from "../../src/protocol";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";

@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 
-import { resolveRoundCandidatePairs } from "../../src/psi/roundResolution.ts";
+import { resolveRoundCandidatePairs } from "../../src/internal/psi/roundResolution.ts";
 import { InternalConsistencyError } from "../../src/errors.ts";
-import { runUnpaced } from "../../src/utils/eventLoop.ts";
+import { runUnpaced } from "../../src/internal/utils/eventLoop.ts";
 import { greedyRoundSweep } from "../utils/greedyRoundSweep.ts";
 import {
   canonicalOrder,

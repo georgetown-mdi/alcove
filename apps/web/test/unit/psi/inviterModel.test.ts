@@ -5,12 +5,11 @@ import {
   CONSENT_FACTS,
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
-  authoredLinkageFields,
-  derivedFieldSteps,
   missingFieldConditionStatement,
-  runPipeline,
-  snakeizeKeys,
-} from "@alcove/core";
+} from "@alcove/core/consent/consentFacts";
+import { derivedFieldSteps, runPipeline } from "@alcove/core/standardization";
+import { authoredLinkageFields } from "@alcove/core/defaults/builtInLinkageTerms";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import { importLinkageTerms } from "@psi/linkageTermsIO";
 
@@ -104,12 +103,12 @@ import {
 } from "../../utils/referenceFanOutConfiguration";
 
 import type {
-  FieldValueCoverage,
   LinkageField,
   LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
 import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { AcquiredCsv } from "@psi/inviterEditor";
+import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
 import type { InviterCreateGates } from "@psi/inviterModel";
 
 // A right-to-left override, written as an escape so the source holds no raw

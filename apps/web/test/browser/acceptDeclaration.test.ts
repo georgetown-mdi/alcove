@@ -13,12 +13,14 @@ import "@mantine/core/styles.css";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  MAX_DECLARED_NAMES_SHOWN,
-  MAX_NAME_LENGTH,
-  safeParseLinkageTerms,
   sanitizeForDisplay,
-} from "@alcove/core";
-import { MAX_PAYLOAD_ENTRIES } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
+  MAX_NAME_LENGTH,
+  MAX_PAYLOAD_ENTRIES,
+  safeParseLinkageTerms,
+} from "@alcove/core/config/linkageTermsSchema";
+import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/core/consent/declaredNameBound";
 
 import {
   acceptorColumnsEditorState,
@@ -41,7 +43,7 @@ import { applyDisclosure } from "@psi/metadataEditing";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // The confirm-columns step under an invitation whose declared payload set for this
 // party is NON-EMPTY and disagrees with the operator's marks. The empty-declaration

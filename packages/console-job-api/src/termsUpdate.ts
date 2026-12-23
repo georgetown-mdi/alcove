@@ -7,14 +7,17 @@
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  MAX_ENCODED_TERMS_UPDATE_LENGTH,
-  MAX_PAYLOAD_ENTRIES,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core/config/termsUpdate";
+import { MAX_PAYLOAD_ENTRIES } from "@alcove/core/config/linkageTermsSchema";
 
 import { isAdmissibleInputName } from "./workInputName.ts";
 
-import type { PayloadColumnsChange, TermsDelta } from "@alcove/core";
+import type {
+  PayloadColumnsChange,
+  TermsDelta,
+} from "@alcove/core/linkageTermsNegotiation";
 import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose.ts";
 

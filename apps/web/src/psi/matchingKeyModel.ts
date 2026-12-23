@@ -1,11 +1,11 @@
-import { matchingKeyUnavailableReason } from "@alcove/core";
+import { matchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 
 import type {
-  Algorithm,
   LinkageStrategy,
-  MatchingKeyUnavailableReason,
   Output,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { Algorithm } from "@alcove/core/config/algorithm";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 
 /**
  * The pure model behind the authoring surface's "Name the key each match was

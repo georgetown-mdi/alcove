@@ -1,20 +1,24 @@
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
+} from "@alcove/core/connection/frameSize";
+import {
+  PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
+} from "@alcove/core/partnerAbortFrame";
+import {
+  PSI_SET_PART_HEADER_BYTES,
+  psiSetByteBound,
+} from "@alcove/core/psi/psiSetParts";
+import {
   PeerAbortError,
   RoundCapacityError,
   RoundSetLimitError,
-} from "@alcove/core";
-import {
-  PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
-  PSIParticipant,
-  PSI_SET_PART_HEADER_BYTES,
-  psiSetByteBound,
-} from "@alcove/core/testing";
+} from "@alcove/core/errors";
 import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
+import { PSIParticipant } from "@alcove/core/psi/participant";
 
 import {
   PARTNER_REFUSED_SET_TITLE,
@@ -43,7 +47,7 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
 import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 // A browser party's refusal, at a set's first part, of a partner whose set for
 // a linkage key holds more values than this browser can match: its own

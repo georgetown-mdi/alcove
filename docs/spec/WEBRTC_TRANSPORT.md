@@ -599,7 +599,7 @@ partner calls the connection lost, and the two parties' holds add up
 - A cascade or count-only round builds its set, and a cascade round resolves
   its matches, in paced stretches. The pacer reads the clock every **1,024**
   records and yields to the event loop at the first record boundary after
-  **50 ms** of work (`packages/core/src/utils/eventLoop.ts`), so a stretch is
+  **50 ms** of work (`packages/core/src/internal/utils/eventLoop.ts`), so a stretch is
   bounded by 50 ms plus one stretch of records. The work between paced passes,
   such as the sorts, is not paced. Both values are arbitrary working values.
 - What still holds the thread on an open channel is bounded by one frame or

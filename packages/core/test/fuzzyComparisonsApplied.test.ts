@@ -8,9 +8,11 @@ import { expect, test, describe, afterEach, vi } from "vitest";
 // assertion on the row's fate while allocating the element's entire expansion.
 const fuzzyExpansions = vi.hoisted(() => ({ count: 0 }));
 
-vi.mock("../src/fuzzyComparisons.ts", async (importOriginal) => {
+vi.mock("../src/internal/fuzzyComparisons.ts", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../src/fuzzyComparisons.ts")>();
+    await importOriginal<
+      typeof import("../src/internal/fuzzyComparisons.ts")
+    >();
   return {
     ...original,
     expandFuzzyComparisons: (value: string, kind: GenerateFuzzyComparisons) => {

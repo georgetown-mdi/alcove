@@ -11,7 +11,7 @@ import {
   TextInput,
 } from "@mantine/core";
 
-import { sanitizeForDisplay } from "@alcove/core";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import styles from "@styles/app.module.css";
 

@@ -6,14 +6,14 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { missingFieldConditionStatement } from "@alcove/core";
+import { missingFieldConditionStatement } from "@alcove/core/consent/consentFacts";
 
 import { InvitationTerms } from "@components/InvitationTerms";
 
 import { createAppMount } from "./renderApp";
 import { readyDisclosures } from "./collapsePanels";
 
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // Measured with the Mantine stylesheet loaded, which the main InvitationTerms
 // suite does not load, so the gaps are the ones the app ships.

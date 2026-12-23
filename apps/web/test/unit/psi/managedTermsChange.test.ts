@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import {
-  TermsChangeRefusedError,
-  deriveAcceptedLinkageTerms,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
-import { validateCompatibility } from "@alcove/core/testing";
+import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import {
   MANAGED_LOCAL_STATE_VERSION,
@@ -54,8 +52,10 @@ import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
-import type { LinkageTerms, Metadata, TermsChange } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { TermsChange } from "@alcove/core/protocolSetup";
 
 vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => ({
   ...(await importOriginal<typeof ManagedExchangeStore>()),

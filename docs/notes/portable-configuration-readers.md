@@ -27,7 +27,7 @@ to see it happen: the file they get back is well-formed and one setting short.
 The fix is a comparison rather than a rewrite of forty schemas. `parseExchangeSpec`
 parses, then walks the document against its own parse result and reports every key
 the result does not hold, as the `unrecognized_keys` issue a strict object would
-have raised (`packages/core/src/config/unreadKeys.ts`). Two properties came out of
+have raised (`packages/core/src/internal/config/unreadKeys.ts`). Two properties came out of
 reporting it in Zod's own issue shape: the CLI renders it through the path it
 already renders schema failures through, and the web application's import wording,
 which already names an unrecognized key exactly as the file spells it, needed no

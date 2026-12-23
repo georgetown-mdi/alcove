@@ -8,10 +8,10 @@ import {
   DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
   DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
   DEFAULT_VAULT_KV_MOUNT,
-  snakeizeKey,
   type KeyStoreConfig,
-} from "@alcove/core";
-import { KeyStoreConfigSchema } from "@alcove/core/testing";
+  KeyStoreConfigSchema,
+} from "@alcove/core/config/keyStore";
+import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
 
 import {
   KEY_STORE_FLAGS,

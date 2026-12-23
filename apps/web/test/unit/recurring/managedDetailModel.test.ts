@@ -1,10 +1,10 @@
 import {
-  UNNAMED_PARTY_LABEL,
   assembleExchangeSpec,
   connectionFromLocator,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
 import { describe, expect, test } from "vitest";
+import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   DEFAULT_RELAY_REFUSAL_CAUSES,
@@ -43,7 +43,7 @@ import type {
   ManagedHeldAppUpdate,
 } from "@psi/managed/managedExchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The pure derivation behind the managed exchange detail view, tested in Node: the
 // read-only configuration rows (both sides), the run-history entries for the kept

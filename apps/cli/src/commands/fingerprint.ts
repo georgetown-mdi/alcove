@@ -6,38 +6,44 @@ import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { FingerprintOutput } from "@alcove/cli-contract";
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import {
-  BIDI_CONTROL_PATTERN,
+  MAX_TEXT_LENGTH,
+  PRIVATE_KEY_IDENTITY_MESSAGE,
+  reasonTermsCannotStateIdentity,
+  TEXT_CONTROL_CHAR_MESSAGE,
+  TEXT_CONTROL_CHAR_PATTERN,
+  TEXT_DIRECTION_MESSAGE,
+} from "@alcove/core/config/linkageTermsSchema";
+import { UsageError } from "@alcove/core/errors";
+import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
+import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import {
   computeCertificateFingerprint,
   createSuccessionStatement,
   generateSigningIdentity,
-  getLogger,
-  holdsPrivateKeyMaterial,
   isDualCertificate,
-  keepOperatorSuppliedText,
-  MAX_TEXT_LENGTH,
-  messageWithOperatorText,
-  operatorSuppliedText,
   parseSigningIdentity,
-  PRIVATE_KEY_IDENTITY_MESSAGE,
-  reasonTermsCannotStateIdentity,
-  redactAndDisplayPartyIdentity,
-  redactAndRenderOperatorSuppliedText,
-  RUNTIME_ML_DSA_87_SUPPORT,
   serializeCertificate,
   serializeSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
   signingKeyHandleFromIdentity,
-  TEXT_CONTROL_CHAR_MESSAGE,
-  TEXT_CONTROL_CHAR_PATTERN,
-  TEXT_DIRECTION_MESSAGE,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { getLogger } from "@alcove/core/utils/logger";
+import { BIDI_CONTROL_PATTERN } from "@alcove/core/utils/nameControls";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/core/utils/operatorSuppliedText";
+import {
+  holdsPrivateKeyMaterial,
+  redactAndRenderOperatorSuppliedText,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
-  MlDsa87Support,
   SigningCertificate,
   SigningIdentity,
   SigningIdentityV2,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
 
 import { DEFAULT_CONFIG_PATH, readConfigDocument } from "../config";
 import { resolveConfigFilePath } from "../config/configFilePaths";

@@ -4,7 +4,7 @@ import {
   AbortMarkerSubsystem,
   abortMarkerBody,
   abortMarkerName,
-} from "../../src/connection/abortMarker.ts";
+} from "../../src/internal/connection/abortMarker.ts";
 import type {
   FileInfo,
   FileTransportClient,

@@ -6,12 +6,12 @@ import logLibrary from "loglevel";
 import { afterEach, describe, expect, test } from "vitest";
 
 import {
-  DISPLAY_TRUNCATION_MARKER,
   getLogger,
   getLoggerForVerbosity,
   setDiagnosticSink,
   setLogLevel,
-} from "@alcove/core";
+} from "@alcove/core/utils/logger";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   SSH_WIRE_TRACE_LOGGER_NAME,

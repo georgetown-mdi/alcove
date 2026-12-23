@@ -6,7 +6,7 @@ import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
 } from "../../src/exchange/failureRecords.ts";
-import { buildOwedExchangeRecord } from "../../src/exchange/owedRecord.ts";
+import { buildOwedExchangeRecord } from "../../src/internal/exchange/owedRecord.ts";
 import { getLogger } from "../../src/utils/logger.ts";
 
 import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord.ts";

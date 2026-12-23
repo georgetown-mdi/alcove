@@ -5,12 +5,12 @@
  */
 
 import {
-  UsageError,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { UsageError } from "@alcove/core/errors";
 
-import type { FailureCauseOfKind } from "@alcove/core";
+import type { FailureCauseOfKind } from "@alcove/core/failureCause";
 
 /** The alert's title when the partner handles the SFTP files differently. */
 export const SFTP_FILE_HANDLING_MISMATCH_TITLE =

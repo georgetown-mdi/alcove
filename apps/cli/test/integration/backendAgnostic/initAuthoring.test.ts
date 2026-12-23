@@ -6,7 +6,8 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
-import { parseExchangeSpec, safeParseMetadata } from "@alcove/core";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { safeParseMetadata } from "@alcove/core/config/metadata";
 
 import { describeCliRun, startCli } from "../../cliProcess";
 import type { FinishedCli, RunningCli } from "../../cliProcess";

@@ -3,18 +3,17 @@ import fs from "node:fs";
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import type {
   ConnectionConfig,
-  ExchangeSpec,
   HttpAuth,
   ServerProvision,
   TurnProviderEntry,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   HOST_KEY_FINGERPRINT_REGEX,
-  InternalConsistencyError,
   isTurnProviderEntry,
-  TURN_PROVIDER_NAMES,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
 
 import { SFTP_CREDENTIAL_SETTING_NAMES } from "../config/configFilePaths";
 import { expandTilde } from "../fileUtils";

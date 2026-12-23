@@ -3,14 +3,15 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { authenticateConnection } from "@alcove/core/auth";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import {
-  FileSyncConnection,
   fromEventConnection,
-  authenticateConnection,
-  statesItsOwnNextStep,
-} from "@alcove/core";
-import { createMessagePipe } from "@alcove/core/testing";
-import type { HandshakeRole, MessageConnection } from "@alcove/core";
+  createMessagePipe,
+} from "@alcove/core/connection/messageConnection";
+import { statesItsOwnNextStep } from "@alcove/core/errors";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 import { LocalFSClient } from "../../../src/connection/localFSClient";
 

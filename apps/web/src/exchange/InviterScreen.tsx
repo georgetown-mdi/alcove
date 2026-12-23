@@ -10,13 +10,11 @@ import {
 import { Alert, Button, Group, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import {
-  decodeInvitation,
-  mintExchangeFile,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-  transformRefusalIn,
-} from "@alcove/core";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { transformRefusalIn } from "@alcove/core/linkageSatisfiability";
 
 import {
   ConsoleInvitationMintError,
@@ -383,14 +381,14 @@ import type {
 } from "./hostedSftpConnection";
 
 import type {
-  CSVRow,
-  SFTPConnectionConfig,
   SFTPEndpoint,
-  SemanticType,
-  Standardization,
-  TransformRefusal,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { CSVRow } from "@alcove/core/file";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { TransformRefusal } from "@alcove/core/linkageSatisfiability";
 
 /** Stable empty inputs for {@link useNonEmptyRates} before a file is acquired,
  * so the hook's controller is not rebuilt every render on a fresh `[]` identity

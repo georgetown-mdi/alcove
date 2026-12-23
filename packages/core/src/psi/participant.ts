@@ -1,22 +1,22 @@
 import * as z from "zod";
 
 import type { AssociationTable } from "./associationTable.ts";
-import type { Config } from "./psiConfig.ts";
+import type { Config } from "../internal/psi/psiConfig.ts";
 import type { MessageConnection } from "../connection/messageConnection.ts";
 import {
   MAX_PSI_DECODE_ELEMENTS,
   MAX_SINGLE_PASS_SET_ELEMENTS,
 } from "../connection/frameSize.ts";
-import type { PsiElementBounds } from "./singlePassSizing.ts";
+import type { PsiElementBounds } from "../internal/psi/singlePassSizing.ts";
 import {
   psiSetElementCount,
   type PsiMessageKind,
-} from "../connection/psiElementScan.ts";
+} from "../internal/connection/psiElementScan.ts";
 import {
   assertPartnerIndexCount,
   assertPartnerIndices,
   assertPartnerIndexTable,
-} from "../utils/partnerIndices.ts";
+} from "../internal/utils/partnerIndices.ts";
 import {
   ConnectionError,
   InternalConsistencyError,
@@ -32,16 +32,16 @@ import {
   atWidth,
   decodeIndexTable,
   encodeIndexTable,
-} from "./countOnlyPermutation.ts";
+} from "../internal/psi/countOnlyPermutation.ts";
 import {
   ONE_ELEMENT_PER_RECORD,
   type CountOnlyDeclaredCounts,
   type CountOnlyRoundWidths,
-} from "./countOnlyRounds.ts";
+} from "../internal/psi/countOnlyRounds.ts";
 import {
   decodePsiBinaryFrame,
   receivePsiBinaryFrame,
-} from "./psiBinaryFrame.ts";
+} from "../internal/psi/psiBinaryFrame.ts";
 import {
   InProcessPsiEngine,
   type PsiEngine,
@@ -59,15 +59,15 @@ import {
 import {
   abortOnResponseLengthRefusal,
   asResponseLengthRefusal,
-} from "./responseLengthRefusal.ts";
-import type { RoundGroupingField } from "./roundGrouping.ts";
+} from "../internal/psi/responseLengthRefusal.ts";
+import type { RoundGroupingField } from "../internal/psi/roundGrouping.ts";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
   sendRoundGrouping,
   sendRoundIndexList,
   type RoundGroupingSizeBounds,
-} from "./roundTableParts.ts";
+} from "../internal/psi/roundTableParts.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 

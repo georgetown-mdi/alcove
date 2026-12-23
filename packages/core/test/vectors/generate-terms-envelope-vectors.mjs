@@ -38,13 +38,13 @@
 
 import { readFileSync } from "node:fs";
 
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import {
-  PROTOCOL_VERSION,
   TERMS_ENVELOPE_FIELDS,
-  createMessagePipe,
   exchangeTerms,
   sendTermsAbort,
-} from "../../src/testing.ts";
+} from "../../src/protocolSetup.ts";
+import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
 
 // A compatible pair of minimal terms: two linkage keys, so the effective key
 // count the envelope holds is clearly the key count rather than colliding with

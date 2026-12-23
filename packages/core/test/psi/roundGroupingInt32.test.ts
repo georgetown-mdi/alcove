@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { InternalConsistencyError } from "../../src/errors.ts";
-import { describeLocalRoundGrouping } from "../../src/psi/roundGrouping.ts";
+import { describeLocalRoundGrouping } from "../../src/internal/psi/roundGrouping.ts";
 
 test("this party's own grouping refuses a row or a row total past 32 bits", () => {
   expect(() =>

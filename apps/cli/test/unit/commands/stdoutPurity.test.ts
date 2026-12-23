@@ -6,7 +6,7 @@ import type { Arguments } from "yargs";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
 
 import { handler as inviteHandler } from "../../../src/commands/invite";
 import { handler as initHandler } from "../../../src/commands/init";

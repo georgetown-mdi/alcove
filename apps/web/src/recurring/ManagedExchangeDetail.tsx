@@ -9,7 +9,7 @@ import {
   Textarea,
 } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
-import { sanitizeErrorForDisplay } from "@alcove/core";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { alertRoleFor } from "@theme";
 
@@ -143,7 +143,7 @@ import type {
 import type { ConfigRow } from "./managedDetailModel";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { DisclosureFact } from "./disclosureAccountingModel";
-import type { FormatMigrationError } from "@alcove/core";
+import type { FormatMigrationError } from "@alcove/core/config/formatMigration";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedReinviteFailureAlert } from "./managedRunRecoveryModel";
 import type { ManagedRunHolder } from "./managedRunHolder";

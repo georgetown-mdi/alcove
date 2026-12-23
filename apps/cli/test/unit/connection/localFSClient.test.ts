@@ -7,12 +7,12 @@ import { execFileSync, spawn } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   DirectoryListingBoundsError,
-  failureCauseOf,
   FrameSizeExceededError,
   InternalConsistencyError,
-  TimeoutError,
   UsageError,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { TimeoutError } from "@alcove/core/utils/promise";
 
 import {
   LocalFSClient,

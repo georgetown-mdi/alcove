@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 
-import { IGNORE_FILES_OLDER_THAN_INFINITE, formatSftpUrl } from "@alcove/core";
+import { IGNORE_FILES_OLDER_THAN_INFINITE } from "@alcove/core/config/connection";
+import { formatSftpUrl } from "@alcove/core/config/sftpUrl";
 
 import {
   CREDENTIAL_FILE_FIELD_SPELLINGS,

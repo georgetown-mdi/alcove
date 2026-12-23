@@ -3,12 +3,10 @@
  * terms, and the columns this party sends.
  */
 
-import {
-  UsageError,
-  deriveAcceptedLinkageTerms,
-  matchingKeyUnavailableReason,
-  termsStatingDeclaredPayloadSend,
-} from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { matchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import { termsStatingDeclaredPayloadSend } from "@alcove/core/config/metadata";
 
 import { z } from "zod";
 
@@ -16,15 +14,13 @@ import { applyDisclosure } from "../metadataEditing";
 
 import { parseManagedExchangeRecord } from "./managedExchangeRecord";
 
-import type {
-  ColumnMetadata,
-  ExchangeSpec,
-  LinkageTerms,
-  MatchingKeyUnavailableReason,
-  TermsUpdate,
-} from "@alcove/core";
+import type { ColumnMetadata } from "@alcove/core/config/metadata";
 import type { DisclosureChoice } from "../metadataEditing";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { TermsUpdate } from "@alcove/core/config/termsUpdate";
 
 /**
  * Record the `payload.receive` a run filled from the partner's declared send

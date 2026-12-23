@@ -1,70 +1,89 @@
 import { getFips } from "node:crypto";
 
+import { authenticateConnection, deriveAbortToken } from "@alcove/core/auth";
+import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import {
-  EncryptedMessageConnection,
+  InternalConsistencyError,
+  OperatorConfigError,
+  PeerAbortError,
+  causeChainSome,
+  ConnectionError,
+  isPeerWaitTimeout,
+  statesItsOwnNextStep,
+} from "@alcove/core/errors";
+import { describeExchangeStages, runExchange } from "@alcove/core/exchange";
+import {
+  exchangeRecordFromFailure,
+  exchangeRecordOwedButUnbuilt,
+} from "@alcove/core/exchange/failureRecords";
+import {
   annotate,
   annotationKey,
   annotationOf,
-  getLogger,
-  describeExchangeStages,
-  InternalConsistencyError,
-  runExchange,
-  runsSinglePassLink,
-  SINGLE_PASS_STAGE_IDS,
-  exchangeRecordFromFailure,
-  exchangeRecordOwedButUnbuilt,
-  describeResolvedMatching,
-  describeResolvedRunShape,
-  authenticateConnection,
-  describeKexSuite,
-  detectSupportedVersions,
-  deriveAbortToken,
-  OperatorConfigError,
-  PeerAbortError,
-  ReceiptVerificationError,
-  causeChainSome,
-  ConnectionError,
-  failureCauseOf,
-  isPeerWaitTimeout,
-  operatorSuppliedText,
-  payloadReceiveFilledNotice,
-  redactAndDisplayPartyIdentity,
-  redactAndRenderOperatorSuppliedText,
-  redactAndSanitizeForDisplay,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-  allowedRelaysLeaveOutInvitationRelay,
-  runEnrollsAtInvitationRegistrar,
-  selectRunRelay,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  statesItsOwnNextStep,
+} from "@alcove/core/failureAnnotation";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import {
   classifyFailure,
   isPartnerNextSecretStoreFailure,
   isTrustBoundaryFailure,
+} from "@alcove/core/failureClass";
+import { describeKexSuite, detectSupportedVersions } from "@alcove/core/kex";
+import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
+import {
+  describeResolvedMatching,
+  describeResolvedRunShape,
+} from "@alcove/core/pairTableProjection";
+import { sendLocalFaultAbort } from "@alcove/core/partnerAbortFrame";
+import {
   releasableTermsRotation,
-  sendLocalFaultAbort,
   breaksRoleTieOnIdentity,
-} from "@alcove/core";
+} from "@alcove/core/protocolSetup";
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
+import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import {
+  allowedRelaysLeaveOutInvitationRelay,
+  runEnrollsAtInvitationRegistrar,
+  selectRunRelay,
+} from "@alcove/core/relayCredential";
+import { getLogger } from "@alcove/core/utils/logger";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import {
+  redactAndRenderOperatorSuppliedText,
+  redactAndSanitizeForDisplay,
+  sanitizeErrorForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  sanitizeForDisplay,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import type { HandshakeSecretKind } from "@alcove/core/auth";
 import type {
   Authentication,
   ConnectionConfig,
-  HandshakeRole,
-  MessageConnection,
-  PartnerCertificateMoveRecorder,
-  PartnerCertificateMoveUnrecordedNotice,
-  PartnerCertificatePinRecorder,
-  PartnerPredecessor,
+} from "@alcove/core/config/connection";
+import type { PartnerPredecessor } from "@alcove/core/config/signing";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type {
   PayloadReceiveFillAnswer,
   PreparedExchange,
   ExchangeBootstrapResult,
   ExchangeStageDefinition,
-  SigningKeyHandle,
+} from "@alcove/core/exchange";
+import type {
+  PartnerCertificateMoveRecorder,
+  PartnerCertificateMoveUnrecordedNotice,
+  PartnerCertificatePinRecorder,
+} from "@alcove/core/exchange/signingChecks";
+import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type {
   ReleasableTermsRotation,
-  HandshakeSecretKind,
-  ImplementedKexSuite,
-  RotationHistoryEntry,
   TermsChange,
-} from "@alcove/core";
+} from "@alcove/core/protocolSetup";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 
 import {
   AUTHENTICATION_FAILED_EXIT_CODE,

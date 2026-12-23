@@ -11,14 +11,12 @@ import {
 } from "vitest";
 import { commands } from "vitest/browser";
 
-import {
-  AuthenticationError,
-  decodeInvitation,
-  prepareForExchange,
-} from "@alcove/core";
+import { AuthenticationError } from "@alcove/core/errors";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { prepareForExchange } from "@alcove/core/exchange";
 
 import {
   HOST_KEY_MISMATCH_TITLE,
@@ -56,14 +54,7 @@ import type {
   CliSftpPartyRequest,
   CliSftpPartyStart,
 } from "../devServer/sftpCliParty";
-import type {
-  ExchangeResult,
-  HandshakeRole,
-  InvitationToken,
-  PreparedExchange,
-  PresentedHostKey,
-  SFTPConnectionConfig,
-} from "@alcove/core";
+import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
 import type {
   RelayForwardedBytes,
   SshTarget,
@@ -72,7 +63,11 @@ import type {
 import type { BrowserSftpTransportOptions } from "@psi/transport/browserSsh/browserSftpTransport";
 import type { ExchangeFailure } from "@psi/exchangeLifecycle";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { PackedEngine } from "@openmined/psi.js/packed";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 /**
  * A browser party and the built `alcove` program completing one SFTP

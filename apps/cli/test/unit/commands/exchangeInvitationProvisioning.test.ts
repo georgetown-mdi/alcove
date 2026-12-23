@@ -5,12 +5,13 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
+import { encodeInvitation } from "@alcove/core/config/invitation";
 import {
   computeCertificateFingerprint,
-  encodeInvitation,
   generateSigningIdentity,
-} from "@alcove/core";
-import type { InvitationToken, LinkageTerms } from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 import { handler } from "../../../src/commands/exchange";
 import { runProtocol } from "../../../src/protocol";
@@ -30,8 +31,9 @@ const logged = vi.hoisted(() => ({
   errors: [] as string[],
 }));
 
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
+vi.mock("@alcove/core/utils/logger", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/utils/logger")>();
   return {
     ...actual,
     getLogger: (_name: string) => ({

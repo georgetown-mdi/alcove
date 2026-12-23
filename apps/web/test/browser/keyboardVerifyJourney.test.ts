@@ -9,10 +9,10 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  buildExchangeRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core";
-import { buildExchangeRecord } from "@alcove/core/testing";
+} from "@alcove/core/records/exchangeRecord";
 
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
@@ -20,7 +20,8 @@ import { activate, control, tabTo, typeInto } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectStepAccessible } from "./stepChecks";
 
-import type { ExchangeRecord, LinkageTerms } from "@alcove/core";
+import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // The verify flow driven from the keyboard alone (keyboardOnly.ts): the record
 // and its keys, the re-supplied files and terms, and the verdict, held to the

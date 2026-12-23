@@ -1,13 +1,13 @@
 import {
   countOnlyTransmitsColumn,
-  decideLinkageTermsVerdict,
-  fieldSourceColumnTypes,
   inferMetadataForEveryColumn,
-  isSilentEmpty,
-  isStepValid,
   overlongDisclosedColumnPositions,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+import { fieldSourceColumnTypes } from "@alcove/core/standardization";
+import { isSilentEmpty } from "@alcove/core/fieldCoverage";
+import { isStepValid } from "@alcove/core/standardizationStepParams";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 
@@ -37,16 +37,16 @@ import { fieldCleaningCard } from "@psi/authoring/advancedInviteValidation";
 import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 
 import type {
-  CSVRow,
-  Displayable,
-  FieldValueCoverage,
   LinkageField,
   LinkageKey,
-  LinkageKeyFitness,
   LinkageTerms,
-  Metadata,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { CSVRow } from "@alcove/core/file";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { LinkageKeyFitness } from "@alcove/core/linkageSatisfiability";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type {
   CleaningSettings,

@@ -2,20 +2,22 @@ import { describe, expect, test } from "vitest";
 
 import {
   CanonicalEncodingError,
-  FAN_OUT_FUNCTION_NAMES,
-  MAX_DISPLAYED_PARAMS,
-  MAX_INVITATION_LIFETIME_SECONDS,
-  MAX_NAME_LENGTH,
-  StandardizedField,
-  assertTransformsCompile,
   canonicalString,
-  isStepValid,
-  safeParseLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/utils/canonical";
 import {
-  DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
+  MAX_NAME_LENGTH,
+  safeParseLinkageTerms,
+} from "@alcove/core/config/linkageTermsSchema";
+import {
+  assertTransformsCompile,
   pipelineAlwaysDrops,
-} from "@alcove/core/testing";
+} from "@alcove/core/linkageSatisfiability";
+import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "@alcove/core/linkageTermsPolicy";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
+import { MAX_DISPLAYED_PARAMS } from "@alcove/core/config/transformParamDisplay";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { StandardizedField } from "@alcove/core/standardization";
+import { isStepValid } from "@alcove/core/standardizationStepParams";
 
 import {
   draftFromTerms,
@@ -28,9 +30,9 @@ import { validateAdvancedInvite } from "../../../src/psi/authoring/advancedInvit
 
 import type {
   LinkageStrategy,
-  StandardizationStep,
   TransformStep,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
 
 import type { AdvancedInviteDraft } from "../../../src/psi/authoring/advancedInviteTypes.js";
 

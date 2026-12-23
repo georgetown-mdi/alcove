@@ -2,18 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
-  FINGERPRINT_REGEX,
-  certificateFromIdentityDocument,
-  computeCertificateFingerprint,
-  parseBoundedJson,
-  parseSensitiveJson,
-} from "@alcove/core";
-import {
   anchoredPath,
   resolveWrittenPath,
   settledPath,
 } from "@alcove/cli-contract/config-paths";
+import {
+  certificateFromIdentityDocument,
+  computeCertificateFingerprint,
+} from "@alcove/core/records/signingIdentity";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
 
 import {
   SIGNING_CERTIFICATE_FILE_NAME,
@@ -32,7 +32,7 @@ import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
 import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
-import type { SigningCertificate } from "@alcove/core";
+import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 

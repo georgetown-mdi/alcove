@@ -4,12 +4,12 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 
 import {
-  decodeInvitation,
-  deriveHistoryVerifier,
-  parseExchangeSpec,
   parseSensitiveJson,
   parseSensitiveYaml,
-} from "@alcove/core";
+} from "@alcove/core/sensitiveFile";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";

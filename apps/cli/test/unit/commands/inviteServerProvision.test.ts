@@ -6,16 +6,14 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import {
-  decodeInvitation,
-  getDefaultLinkageTerms,
-  getLogger,
-  inferMetadata,
-  sanitizeErrorForDisplay,
-  UNALLOCATED_SERVER_HOST_MESSAGE,
-  UsageError,
-} from "@alcove/core";
-import type { ExchangeSpec } from "@alcove/core";
+import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/core/config/connection";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { loadConfig } from "../../../src/config/exchangeConfig";
 import {

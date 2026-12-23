@@ -6,11 +6,11 @@
 
 import {
   MAX_INVITATION_LIFETIME_SECONDS,
-  formatCount,
   hasExpiryInstantPassed,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { formatCount } from "@alcove/core/utils/formatCount";
 
-import type { Algorithm } from "@alcove/core";
+import type { Algorithm } from "@alcove/core/config/algorithm";
 
 import type { OutputDirection } from "./authoring/advancedInvite";
 

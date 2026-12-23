@@ -17,8 +17,9 @@ import {
   settledTrustFooter,
 } from "@exchange/trustFooter";
 
-import type { LinkageTerms, Metadata } from "@alcove/core";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { SaveExchangeFields } from "@exchange/saveExchangeModel";
 
 const terms = {

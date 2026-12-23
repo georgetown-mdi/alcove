@@ -9,7 +9,7 @@ import {
   FileSyncConnection,
   type FileTransportClient,
 } from "../../src/connection/fileSyncConnection.ts";
-import { DEFAULT_RENAME_REFUSED_GUIDANCE } from "../../src/connection/fileSyncWrite.ts";
+import { DEFAULT_RENAME_REFUSED_GUIDANCE } from "../../src/internal/connection/fileSyncWrite.ts";
 import { fromEventConnection } from "../../src/connection/messageConnection.ts";
 import {
   TransportOperationStalledError,
@@ -19,7 +19,7 @@ import {
 } from "../../src/errors.ts";
 import { exchangePayloads } from "../../src/payloadExchange.ts";
 import { makeMockClient } from "../utils/support.ts";
-import { abortMarkerName } from "../../src/connection/abortMarker.ts";
+import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";
 import {
   LOCK_HELLO_BODY,
   helloBodyFor,

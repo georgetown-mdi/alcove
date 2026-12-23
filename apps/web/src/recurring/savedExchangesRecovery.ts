@@ -26,7 +26,7 @@
  * the diagnostic entries hold display essentials only.
  */
 
-import { sanitizeErrorForDisplay } from "@alcove/core";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { dateLabel } from "@psi/formatting";
 

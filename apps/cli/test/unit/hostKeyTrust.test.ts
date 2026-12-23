@@ -5,25 +5,27 @@ import path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+  markFailureCause,
+  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
+} from "@alcove/core/failureCause";
+import {
+  getDiagnosticSink,
+  setDiagnosticSink,
+} from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  failureCauseOf,
-  failureCauseSentence,
-  getDiagnosticSink,
-  InternalConsistencyError,
-  markFailureCause,
-  MAX_ERROR_CAUSE_DEPTH,
-  sanitizeErrorForDisplay,
-  setDiagnosticSink,
-  SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
-  UsageError,
-} from "@alcove/core";
-import {
-  keyTypeFromBlob,
-  MAX_ENDPOINT_HOST_LENGTH,
-} from "@alcove/core/testing";
-import type { ConnectionConfig, PresentedHostKey } from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { MAX_ENDPOINT_HOST_LENGTH } from "@alcove/core/config/invitation";
+import { keyTypeFromBlob } from "@alcove/core/utils/sshHostKey";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 
 import {
   establishHostKeyTrust,

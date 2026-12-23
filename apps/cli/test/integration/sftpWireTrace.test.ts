@@ -7,8 +7,8 @@ import path from "node:path";
 import logLibrary from "loglevel";
 import ssh2 from "ssh2";
 import { describe, expect, test, vi } from "vitest";
-import { setLogLevel } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { setLogLevel } from "@alcove/core/utils/logger";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { probeHostKeyLines } from "../../src/commands/probeHostKey";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";

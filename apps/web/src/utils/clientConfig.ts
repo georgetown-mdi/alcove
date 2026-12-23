@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { authorityMovingSignalingField } from "@alcove/core";
+import { authorityMovingSignalingField } from "@alcove/core/rendezvous";
 
 import {
   SIGNALING_SCHEME_MISMATCH,

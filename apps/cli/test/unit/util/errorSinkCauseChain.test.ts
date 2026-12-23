@@ -2,14 +2,16 @@ import fs from "node:fs";
 
 import { afterEach, expect, test, vi } from "vitest";
 
+import { UsageError } from "@alcove/core/errors";
+import {
+  keepFirstPartyLineBreaks,
+  sanitizeErrorForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  keepFirstPartyLineBreaks,
-  sanitizeErrorForDisplay,
-  UsageError,
-} from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { EVENT_STREAM_FD, type ErrorEvent } from "@alcove/cli-contract";
 

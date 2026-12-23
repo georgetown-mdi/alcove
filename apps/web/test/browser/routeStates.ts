@@ -2,11 +2,9 @@
 
 import { createElement } from "react";
 
-import {
-  encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { SavedExchanges, SavedExchangesHome } from "@recurring/SavedExchanges";
 import {
@@ -22,7 +20,7 @@ import { NotFound } from "@components/NotFound";
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
-import type { InvitationToken } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ReactNode } from "react";
 
 // The state each route the app declares lands in, plus the error states a route

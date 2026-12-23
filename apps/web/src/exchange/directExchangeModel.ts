@@ -1,15 +1,19 @@
 import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
-  UsageError,
-  assertBothSidedDeduplicateImplemented,
+  getDefaultLinkageTerms,
+  precisionFloorSelectionStatement,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import {
   assessLinkageSatisfiability,
   decideLinkageTermsVerdict,
-  getDefaultLinkageTerms,
+} from "@alcove/core/linkageSatisfiability";
+import {
   inferMetadata,
   inferredRecordIdentifierStatement,
   overlongDisclosedColumnPositions,
-  precisionFloorSelectionStatement,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import { UsageError } from "@alcove/core/errors";
+import { assertBothSidedDeduplicateImplemented } from "@alcove/core/linkageTermsPolicy";
 
 import { payloadSendForMetadata } from "@psi/metadataEditing";
 
@@ -23,7 +27,11 @@ import {
 
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
 
-import type { LinkageStrategy, LinkageTerms, Metadata } from "@alcove/core";
+import type {
+  LinkageStrategy,
+  LinkageTerms,
+} from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 
 import type { AlertContent } from "@components/csvIntake";
 import type { LinkageRefusal } from "@psi/linkageRefusal";

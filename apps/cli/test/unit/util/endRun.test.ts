@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { UsageError } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
 
 import { UNAVAILABLE_EXIT_CODE, USAGE_EXIT_CODE } from "@alcove/cli-contract";
 

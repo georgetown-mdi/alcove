@@ -1,20 +1,20 @@
 import { expect, test, vi } from "vitest";
 
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import {
+  PeerJsFrameEncoder,
+  packCloseSentinel,
+  toFrameBytes,
+  packValue,
+} from "@alcove/core/connection/peerjsWire";
 import {
   BoundedInboundFrames,
-  ConnectionError,
-  PEERJS_CHUNK_MTU,
-  PeerJsFrameEncoder,
-  failureCauseOf,
-  generateSharedSecret,
-  packCloseSentinel,
-  sanitizeErrorForDisplay,
-  toFrameBytes,
-} from "@alcove/core";
-import {
   boundedInboundFramesWithBounds,
-  packValue,
-} from "@alcove/core/testing";
+} from "@alcove/core/connection/webrtcInboundBounds";
+import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
+import { ConnectionError } from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import {
   FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
   FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,

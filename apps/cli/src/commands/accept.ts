@@ -1,54 +1,64 @@
 import type { Argv, Arguments } from "yargs";
 
 import {
-  assertCountOnlyTransmitsNoColumn,
-  certificateAuthorizesIdentity,
   compatibilityMessage,
-  computeCertificateFingerprint,
-  CONNECTION_BLOCK_NOTICE,
+  quoteTermsValueList,
+} from "@alcove/core/config/compatibilityMessage";
+import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
-  disclosedColumnNames,
-  failureCauseOf,
-  getLogger,
-  InternalConsistencyError,
-  matchedFieldColumns,
+  turnUrlIsAllowed,
+  webSocketRelayUrlIsAllowed,
+} from "@alcove/core/config/connection";
+import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import {
   MAX_NAME_LENGTH,
-  parseExchangeSpec,
+  reasonTermsCannotStateIdentity,
+} from "@alcove/core/config/linkageTermsSchema";
+import {
+  assertCountOnlyTransmitsNoColumn,
+  disclosedColumnNames,
+} from "@alcove/core/config/metadata";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { resolveExchangeInputs } from "@alcove/core/exchange";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import {
+  certificateAuthorizesIdentity,
+  computeCertificateFingerprint,
+  signingKeyHandleFromIdentity,
+} from "@alcove/core/records/signingIdentity";
+import { matchedFieldColumns } from "@alcove/core/standardization";
+import { getLogger } from "@alcove/core/utils/logger";
+import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  quoteTermsValueList,
-  reasonTermsCannotStateIdentity,
+} from "@alcove/core/utils/operatorSuppliedText";
+import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
-  resolveExchangeInputs,
   sanitizeErrorForDisplay,
-  signingKeyHandleFromIdentity,
-  turnUrlIsAllowed,
-  UsageError,
-  webSocketRelayUrlIsAllowed,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
 import type {
   InvitationRefusalReason,
   ReviewedKeptConfiguration,
 } from "@alcove/cli-contract";
 import type {
   ConnectionConfig,
-  ExchangeDataSpec,
-  ExchangeSpec,
   FileDropConnectionConfig,
-  InvitationToken,
-  KeyStoreConfig,
-  LinkageTerms,
-  MessageWithOperatorText,
-  Metadata,
-  PreparedExchange,
-  SemanticType,
   ServerProvision,
-  SigningConfig,
-  SigningIdentity,
   WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { SigningConfig } from "@alcove/core/config/signing";
+import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
+import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type { MessageWithOperatorText } from "@alcove/core/utils/operatorSuppliedText";
 
 import {
   acceptedSigningBlock,

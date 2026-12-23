@@ -1,7 +1,7 @@
 import {
   safeParseFileSyncOptions,
   withRetainModeImplications,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
 
 import {
   PEER_ID_SHAPE_MESSAGE,

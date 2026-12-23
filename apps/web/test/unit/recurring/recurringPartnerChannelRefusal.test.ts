@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   failureCauseSentence,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 
 import {
   benignRerunOutcome,

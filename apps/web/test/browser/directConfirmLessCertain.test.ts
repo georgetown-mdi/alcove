@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 
 import { createElement } from "react";
 
-import { LESS_CERTAIN_KEY_COPY } from "@alcove/core";
+import { LESS_CERTAIN_KEY_COPY } from "@alcove/core/consent/consentFacts";
 
 import {
   DIRECT_DEDUPLICATE_DEFAULT,

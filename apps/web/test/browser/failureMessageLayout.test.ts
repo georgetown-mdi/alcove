@@ -10,11 +10,13 @@ import "@mantine/core/styles.css";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  errorWithPartnerCauseLinks,
-  joinErrorCauseChain,
-  partnerOriginText,
   replaceControlCharactersForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
+  errorWithPartnerCauseLinks,
+  partnerOriginText,
+} from "@alcove/core/utils/partnerOriginText";
+import { joinErrorCauseChain } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   FailureAlert,

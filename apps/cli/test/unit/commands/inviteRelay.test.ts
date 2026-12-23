@@ -9,17 +9,20 @@ import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
 import {
-  decodeInvitation,
-  deriveRelayKey,
-  getDefaultLinkageTerms,
-  getLogger,
-  inferMetadata,
   MAX_RELAY_LOCATOR_URL_LENGTH,
   MAX_RELAY_LOCATOR_URLS,
+} from "@alcove/core/config/connection";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import {
+  deriveRelayKey,
   mintRunRelayCredential,
-  UsageError,
-} from "@alcove/core";
-import type { ExchangeSpec, WebRTCConnectionConfig } from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { getLogger } from "@alcove/core/utils/logger";
+import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   builder as inviteBuilder,

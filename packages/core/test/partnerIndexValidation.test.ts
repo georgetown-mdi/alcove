@@ -35,13 +35,13 @@ async function withCandidateSetGate<T>(
 
 import { linkViaSinglePassPSI } from "../src/psi/link.ts";
 import type { LinkageCardinality } from "../src/linkageTermsPolicy.ts";
-import { readPartnerRoundGrouping } from "../src/psi/roundGrouping.ts";
+import { readPartnerRoundGrouping } from "../src/internal/psi/roundGrouping.ts";
 import { MAX_RECORD_COUNT } from "../src/connection/frameSize.ts";
-import { psiElementBounds } from "../src/psi/singlePassSizing.ts";
+import { psiElementBounds } from "../src/internal/psi/singlePassSizing.ts";
 import {
   assertPartnerIndices,
   resolveRunGroupedReturn,
-} from "../src/utils/partnerIndices.ts";
+} from "../src/internal/utils/partnerIndices.ts";
 import { fanOutFreeBounds } from "./utils/singlePassBounds.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import type { AssociationTable } from "../src/psi/associationTable.ts";

@@ -1,9 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  DEFAULT_PEER_TIMEOUT_MS,
-  DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
-} from "@alcove/core";
+import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/core/config/connection";
 
 import {
   peerWindowDurationPhrase,

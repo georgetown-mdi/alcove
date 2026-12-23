@@ -4,8 +4,9 @@
 // states for it (docs/spec/CLI_DOCTOR.md, The relay check).
 
 import type { CheckRemedy } from "@alcove/cli-contract";
-import { turnUrlRelay, turnUrlTransport } from "@alcove/core";
-import type { RelayRegistrarUnreachableFailure } from "@alcove/core";
+import { turnUrlRelay } from "@alcove/core/config/connection";
+import { turnUrlTransport } from "@alcove/core/relayCheck";
+import type { RelayRegistrarUnreachableFailure } from "@alcove/core/failureCause";
 
 /**
  * Why an invitation's relay or registrar was not reached, by class: no

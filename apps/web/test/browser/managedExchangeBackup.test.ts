@@ -2,7 +2,8 @@
 /// <reference types="vite/client" />
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   MANAGED_EXCHANGE_LOCAL_STORE_NAME,
@@ -60,7 +61,7 @@ import { disclosureRecord } from "../utils/disclosureFixtures";
 import type { ManagedExportDeps } from "@psi/managed/managedExchangeExport";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { WebRTCExchangeLocator } from "@alcove/core";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
  * record here is created with a shared secret, and the export, hand-off, and run

@@ -4,8 +4,8 @@ import net from "node:net";
 
 import logLibrary from "loglevel";
 import { describe, expect, test } from "vitest";
-import { setLogLevel } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { setLogLevel } from "@alcove/core/utils/logger";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { serverAuth, sftpServer } from "../sftpServer/testContext";

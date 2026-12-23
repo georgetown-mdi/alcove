@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { PEERJS_CHUNK_MTU, PeerJsFrameEncoder } from "@alcove/core";
+import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
+import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
 
 import { RELAY_MAX_MESSAGE_BYTES } from "../src/protocol.ts";
 

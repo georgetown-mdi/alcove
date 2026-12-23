@@ -3,7 +3,8 @@
  * party's re-invite, and a partner's fresh invitation taken in place.
  */
 
-import { InternalConsistencyError, connectionFromLocator } from "@alcove/core";
+import { InternalConsistencyError } from "@alcove/core/errors";
+import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
 
 import {
   MANAGED_RUN_CHANNEL,
@@ -25,12 +26,6 @@ import { setPendingRelayRegistration } from "./managedRecordRelayRegistration";
 import { signalingServerLocator } from "./managedRecordConnection";
 
 import type {
-  ConnectionConfig,
-  ExchangeSpec,
-  WebRTCEndpoint,
-  WebRTCExchangeLocator,
-} from "@alcove/core";
-import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
@@ -38,6 +33,10 @@ import type {
   ManagedExchangeRotation,
   RetiredSecret,
 } from "./managedRecordRotation";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /** A partner's fresh invitation taken in place: the
  * {@link ManagedExchangeRotation} fields plus what becomes of the partner

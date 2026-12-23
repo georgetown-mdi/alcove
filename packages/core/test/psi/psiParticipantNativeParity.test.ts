@@ -5,7 +5,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { sortAssociationTable } from "../../src/testing.ts";
+import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import {
   maskedSet,

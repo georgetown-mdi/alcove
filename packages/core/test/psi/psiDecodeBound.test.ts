@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { MAX_FRAME_SIZE_BYTES } from "../../src/connection/frameSize.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import { ProtocolRefusalError } from "../../src/errors.ts";
 import {
   prepareForExchange,
@@ -20,7 +20,7 @@ import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import type { PsiElementBounds } from "../../src/psi/singlePassSizing.ts";
+import type { PsiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 
 // A partner's PSI setup, request and response must each be a whole number of
 // PSI_ELEMENT_BYTES-byte elements, on every channel and strategy, and one

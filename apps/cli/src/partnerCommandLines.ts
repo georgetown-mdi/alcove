@@ -1,5 +1,5 @@
-import { partnerCommandLead } from "@alcove/core";
-import type { PartnerCommand } from "@alcove/core";
+import { partnerCommandLead } from "@alcove/core/partnerCommands";
+import type { PartnerCommand } from "@alcove/core/partnerCommands";
 
 /**
  * Each of `commands` on a line of its own after `indent`, this version's

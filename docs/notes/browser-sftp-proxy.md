@@ -177,7 +177,7 @@ The recommendation is the browser-local setting: the value sits where its only r
 The client must speak SSH and SFTP over a WebSocket-backed byte stream and implement core's `FileTransportClient` (`packages/core/src/connection/fileSyncConnection.ts`), so the file-sync stack above it runs unchanged.
 Candidates, and what spike S8 found of each in the browser on 2026-10-29 ([web-websocket-transport.md](web-websocket-transport.md#the-spikes)):
 
-- **`ssh2` bundled for the browser**, given a WebSocket-backed duplex through its `sock` option (named in `packages/core/src/connection/sftpConnect.ts`).
+- **`ssh2` bundled for the browser**, given a WebSocket-backed duplex through its `sock` option (named in `packages/core/src/internal/connection/sftpConnect.ts`).
   S8: it passed only against a server that also offers an ECDSA host key, running its session crypto in JavaScript polyfills; against an ed25519-only server it failed.
 - **A C SSH library compiled to WebAssembly.**
   S8 tried `@verdigris/libssh2.js` 0.1.9, which failed: it exports no host-key function and no signer callback.

@@ -18,8 +18,8 @@ import {
   splitDirectoriesAreWhole,
   splitDirectoriesDiffer,
   type FileSyncDirectories,
-} from "./fileSyncDirectories.ts";
-import { DialPortSchema } from "./dialPort.ts";
+} from "../internal/config/fileSyncDirectories.ts";
+import { DialPortSchema } from "../internal/config/dialPort.ts";
 import { parseBoundedJson } from "../utils/boundedJson.ts";
 import { fromBase64Url, toBase64Url } from "../utils/crypto.ts";
 import { UsageError } from "../errors.ts";

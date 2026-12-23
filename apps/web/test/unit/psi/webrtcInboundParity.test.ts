@@ -5,16 +5,20 @@ import {
   WEBRTC_CHUNK_SEQUENCE_FIXTURES,
   WEBRTC_INBOUND_FRAME_FIXTURES,
   WEBRTC_MALFORMED_DATAGRAM_FIXTURES,
-  boundedInboundFramesWithBounds,
   comparableVerdict,
   packWithLibrary,
   preScanVerdict,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 
 import { boundChunkReassembly } from "../../../src/psi/transport/boundedReassembly.js";
 
-import type { BoundedInboundFrames, ConnectionError } from "@alcove/core";
-import type { FrameVerdict, WebrtcFrameFixture } from "@alcove/core/testing";
+import type {
+  FrameVerdict,
+  WebrtcFrameFixture,
+} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
+import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import type { ConnectionError } from "@alcove/core/errors";
 import type { DataConnection } from "peerjs";
 
 // This app's receive path (src/psi/transport/boundedReassembly.ts) reads every

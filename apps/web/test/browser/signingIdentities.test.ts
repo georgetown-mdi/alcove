@@ -13,14 +13,14 @@ import {
   signReceiptBlock,
   signReceiptContent,
   verifyReceiptSignature,
-} from "@alcove/core/testing";
+} from "@alcove/core/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   isDualCertificate,
   parseSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
 
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
@@ -57,8 +57,8 @@ import { clickSettled } from "./collapsePanels";
 
 import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
-import type { ReceiptContent } from "@alcove/core/testing";
-import type { SigningIdentity } from "@alcove/core";
+import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
+import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 
 // What the next upgrade waits for, and the error it fails with instead of
 // running, before it delegates to the real upgradeSigningIdentity.

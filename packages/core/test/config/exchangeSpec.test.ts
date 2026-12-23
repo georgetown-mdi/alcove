@@ -20,7 +20,7 @@ import {
   payloadColumnWrittenIndexes,
   safeParseLinkageTermsTheReaderWrote,
 } from "../../src/config/linkageTermsSchema.ts";
-import { unreadKeyIssues } from "../../src/config/unreadKeys.ts";
+import { unreadKeyIssues } from "../../src/internal/config/unreadKeys.ts";
 import {
   camelizeKeys,
   MAX_NESTING_DEPTH,

@@ -5,14 +5,13 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import YAML from "yaml";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
 import {
-  decodeInvitation,
-  getLogger,
-  InternalConsistencyError,
-  UsageError,
   WEB_APP_ADDRESS_REFUSED,
   webAppOrigin,
-} from "@alcove/core";
+} from "@alcove/core/webAppSignaling";
 
 import {
   resolveInvitePositionals,

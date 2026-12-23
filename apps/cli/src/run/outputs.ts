@@ -1,14 +1,15 @@
+import { resultCsvDelimiter } from "@alcove/core/csvDelimiter";
+import { describeEntityClusters } from "@alcove/core/entityClusterReport";
 import {
-  getLogger,
   runExchange,
   countIsPartnerReported,
-  buildOutputTableRows,
-  resultCsvDelimiter,
   undeclaredColumnsForOwnResult,
-  describeEntityClusters,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
-import type { OutputTableRows, PreparedExchange } from "@alcove/core";
+} from "@alcove/core/exchange";
+import { buildOutputTableRows } from "@alcove/core/payloadExchange";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import type { OutputTableRows } from "@alcove/core/payloadExchange";
 
 import type { RecordDelivery, ResultDelivery } from "../exchangeOutcome";
 import type { FileSyncRuntimeOptions, SigningPersist } from "../protocol";

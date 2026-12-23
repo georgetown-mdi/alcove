@@ -1,4 +1,4 @@
-import { getLogger } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   CONSOLE_PROFILE,

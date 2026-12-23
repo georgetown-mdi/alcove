@@ -5,11 +5,9 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
-import {
-  editSensitiveYamlDocument,
-  getDefaultLinkageTerms,
-  snakeizeKeys,
-} from "@alcove/core";
+import { editSensitiveYamlDocument } from "@alcove/core/sensitiveFile";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import {
   ConfigurationLoadRefusedError,
@@ -53,7 +51,7 @@ import {
   validWebrtcIntent,
 } from "../utils/jobFixtures";
 
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 // The mount load's server half: what it reads, what it refuses, what it
 // discloses, and which settings it reports holding without an editor.

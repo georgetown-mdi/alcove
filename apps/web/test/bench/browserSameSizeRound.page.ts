@@ -6,7 +6,7 @@ import {
 import { download, upload } from "./benchSetTransfer";
 import { partyValues } from "./partyValues";
 
-import type { PsiEngine, PsiEngineMode } from "@alcove/core";
+import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
 import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
 
 // The page half of browserSameSizeRound.ts, bundled by it: the web app's own

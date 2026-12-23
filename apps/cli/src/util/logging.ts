@@ -9,16 +9,16 @@ import util from "node:util";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
 
+import { UsageError } from "@alcove/core/errors";
 import {
   type DiagnosticSink,
   formatLogPrefix,
   getDiagnosticSink,
   getLogger,
-  sanitizeErrorForDisplay,
   setDiagnosticSink,
   setLogLevel,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   restrictNewFileToOwnerOnWindows,

@@ -44,7 +44,7 @@ import {
   boundedBase64UrlSchema,
   boundedMlDsa87PublicKeySchema,
   boundedMlDsa87SignatureSchema,
-} from "./boundedBase64Url.ts";
+} from "../internal/records/boundedBase64Url.ts";
 import {
   migrateOnRead,
   readableFormatVersions,
@@ -52,7 +52,7 @@ import {
 import {
   signSuccessionStatement,
   verifySuccessionSignature,
-} from "./signingSuccession.ts";
+} from "../internal/records/signingSuccession.ts";
 
 import type { CanonicalValue } from "../utils/canonical.ts";
 import type { FormatMigrations } from "../config/formatMigration.ts";

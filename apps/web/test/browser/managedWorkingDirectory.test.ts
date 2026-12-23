@@ -1,11 +1,9 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import {
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   backUpUnattendedRun,
@@ -29,7 +27,7 @@ import { runResultsFileName } from "@psi/parkedResults";
 import { writeResultsToWorkingDirectory } from "@psi/managed/managedWorkingDirectory";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The platform half of the working-folder grant, exercised against real Chromium:
 // a directory handle held on the record across a fresh read of the store (which

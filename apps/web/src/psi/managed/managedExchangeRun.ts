@@ -56,11 +56,9 @@
  *   ({@link dropManagedExchangePreviousSecret}).
  */
 
-import {
-  InternalConsistencyError,
-  getLogger,
-  handshakeRoleForRendezvousRole,
-} from "@alcove/core";
+import { InternalConsistencyError } from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
+import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 
 import {
   ManagedExchangeSecretChangedError,
@@ -86,7 +84,8 @@ import { enterManagedWindowRun } from "./managedWindowRuns";
 import { runRotationPrevious } from "./managedRecordRotation";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
-import type { AuthResult, HandshakeRole } from "@alcove/core";
+import type { AuthResult } from "@alcove/core/auth";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 
 import type {
   ManagedExchangeLastRun,

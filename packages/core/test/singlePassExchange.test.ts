@@ -35,7 +35,7 @@ import {
 } from "./utils/support.ts";
 import { readPartFrame } from "./utils/matchedListPartFrames.ts";
 import { plainPayload } from "./utils/plainPayload.ts";
-import { RESOLVED_TABLE_LAYOUT } from "../src/psi/uint32ListParts.ts";
+import { RESOLVED_TABLE_LAYOUT } from "../src/internal/psi/uint32ListParts.ts";
 
 // Single-pass message 3, the resolved table a helper is or is not sent.
 const isResolvedTable = (frame: unknown): boolean =>

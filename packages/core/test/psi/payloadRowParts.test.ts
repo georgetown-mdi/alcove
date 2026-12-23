@@ -7,7 +7,7 @@ import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListParts,
   type ListPartContext,
-} from "../../src/psi/matchedListParts.ts";
+} from "../../src/internal/psi/matchedListParts.ts";
 import {
   NULL_VALUE_LENGTH,
   PAYLOAD_LENGTH_REFUSAL,
@@ -16,7 +16,7 @@ import {
   payloadRowsSource,
   readPayloadPartBody,
   type PayloadRowsToSend,
-} from "../../src/psi/payloadRowParts.ts";
+} from "../../src/internal/psi/payloadRowParts.ts";
 import { payloadBody } from "../utils/matchedListPartFrames.ts";
 import { plainPayload } from "../utils/plainPayload.ts";
 

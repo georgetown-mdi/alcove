@@ -7,8 +7,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { encodeInvitation, prepareForExchange } from "@alcove/core";
-import type { ConnectionConfig, ExchangeSpec } from "@alcove/core";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { prepareForExchange } from "@alcove/core/exchange";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { saveConfig } from "../../../src/config";
 import { saveKeyFile } from "../../../src/keyFile";

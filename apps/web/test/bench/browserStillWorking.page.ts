@@ -7,9 +7,10 @@ import { partyLog, runStillWorkingRound, wrapAsApp } from "./stillWorkingParty";
 import { dial } from "./wrappedRoundParty";
 import { partyValues } from "./partyValues";
 
-import type { MessageConnection, PsiEngine } from "@alcove/core";
 import type { PartyLog, PartyResult } from "./stillWorkingParty";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
+import type { PsiEngine } from "@alcove/core/psi/psiEngine";
 import type { RoundSide } from "./wrappedRoundParty";
 
 // The measured page of browserStillWorking.ts, bundled by it: the web app's own

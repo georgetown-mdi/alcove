@@ -14,7 +14,7 @@ import {
   DirectoryListingBoundsError,
   TransportOperationStalledError,
   UsageError,
-} from "@alcove/core";
+} from "@alcove/core/errors";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { MAX_FILENAME_BYTES } from "../../../src/connection/listingGuard";

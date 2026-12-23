@@ -8,13 +8,11 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import {
-  CONFIRMING_PROTOCOL_STAGE_ID,
-  encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
-import { minimalPreparedExchange } from "@alcove/core/testing";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
 import {
@@ -36,7 +34,8 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectStepAccessible } from "./stepChecks";
 
-import type { InvitationToken, LinkageTerms } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // The accept flow and the recurring setup that follows it, driven from the
 // keyboard alone (keyboardOnly.ts): each step's controls are reached by Tab and

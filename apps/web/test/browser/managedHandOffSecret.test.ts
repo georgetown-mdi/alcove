@@ -8,12 +8,10 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import {
-  encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
-import { minimalPreparedExchange } from "@alcove/core/testing";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import {
   clearManagedExchanges,
@@ -31,7 +29,7 @@ import { setOwnRelay } from "./connectionSettings";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { acceptorTerms } from "./acceptFixtures";
 
-import type { InvitationToken } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 
 // Saving a completed one-shot exchange as a recurring one hands it off to a
 // managed record. The record's secret is the one the completed run's handshake

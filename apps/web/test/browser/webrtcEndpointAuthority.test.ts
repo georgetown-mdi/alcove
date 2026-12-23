@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import Peer from "peerjs";
 
-import { generateSharedSecret } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   WEBRTC_ENDPOINT_HOST_REFUSED,
@@ -12,7 +12,7 @@ import {
   dialAsAcceptor,
 } from "@psi/transport/rendezvous";
 
-import type { WebRTCEndpoint } from "@alcove/core";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /**
  * What an invitation endpoint's `host` and `path` can do to the address the

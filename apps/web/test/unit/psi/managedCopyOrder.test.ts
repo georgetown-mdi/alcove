@@ -1,9 +1,7 @@
-import {
-  deriveHistoryVerifier,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
 import { describe, expect, test } from "vitest";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   buildManagedExchangeRecord,

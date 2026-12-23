@@ -2,28 +2,32 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import {
+  InternalConsistencyError,
+  markStatesItsOwnNextStep,
+  UsageError,
+} from "@alcove/core/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
-  InternalConsistencyError,
   markFailureCause,
-  markStatesItsOwnNextStep,
-  normalizeFiledropPath,
+} from "@alcove/core/failureCause";
+import {
   retryPromise,
   withTimeout,
   TimeoutError,
-  redactPrivateKeyMaterial,
-  DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/promise";
+import { redactPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import type {
   FileInfo,
   FileTransportClient,
-  FolderMissingCode,
   GetOptions,
   PutOptions,
   PutSource,
-} from "@alcove/core";
+} from "@alcove/core/connection/fileSyncConnection";
+import type { FolderMissingCode } from "@alcove/core/failureCause";
 
 import { InputNotFoundError } from "../util/exit";
 import { pathForSystem } from "../util/realPath";

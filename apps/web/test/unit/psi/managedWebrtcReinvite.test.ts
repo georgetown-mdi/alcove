@@ -2,12 +2,12 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   decodeInvitation,
-  deriveAcceptedLinkageTerms,
-  deriveHistoryVerifier,
   encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   applyManagedExchangeAcceptedReinvite,
@@ -30,11 +30,13 @@ import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRec
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 import { partnerReinviteTakenMessage } from "../../../src/recurring/partnerReinviteModel";
 
-import type { InvitationToken, LinkageTerms, RelayLocator } from "@alcove/core";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { RelayLocator } from "@alcove/core/config/connection";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>

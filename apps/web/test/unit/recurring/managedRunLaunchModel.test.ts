@@ -1,9 +1,9 @@
 import {
   ConnectionError,
   LinkageTermsUnsatisfiableError,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/errors";
 import { describe, expect, test } from "vitest";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { z } from "zod";
 
 import {

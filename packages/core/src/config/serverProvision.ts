@@ -26,7 +26,7 @@ import {
 import { readBoundedJsonBody } from "../utils/boundedJsonBody.ts";
 import { enc } from "../utils/crypto.ts";
 import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
-import { DialPortSchema } from "./dialPort.ts";
+import { DialPortSchema } from "../internal/config/dialPort.ts";
 import { isBareIpv6Address } from "./sftpUrl.ts";
 import {
   MAX_ENDPOINT_HOST_LENGTH,

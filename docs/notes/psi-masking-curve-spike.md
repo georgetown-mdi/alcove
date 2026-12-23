@@ -215,15 +215,15 @@ one-minute load of 5.60 from their own threads.
 Each item read in Alcove's source on the branch this note landed on.
 
 - **Element length.** `PSI_ELEMENT_BYTES`, 33
-  (`packages/core/src/connection/psiElementScan.ts`): the element scan refuses
+  (`packages/core/src/internal/connection/psiElementScan.ts`): the element scan refuses
   any element of another length, so it would be 49. The count-only response
-  check in `packages/core/src/psi/countOnlyPermutation.ts` reads elements at
+  check in `packages/core/src/internal/psi/countOnlyPermutation.ts` reads elements at
   this length.
 - **Encoded element.** `PSI_ENCODED_ELEMENT_BYTES`, `PSI_ELEMENT_BYTES + 2`
   (`packages/core/src/connection/webrtcOutboundBound.ts`): 35 to 51, matching
   the measured response. The set-part sizing in
   `packages/core/src/psi/psiSetParts.ts` and the single-pass sizing in
-  `packages/core/src/psi/singlePassSizing.ts` follow from it.
+  `packages/core/src/internal/psi/singlePassSizing.ts` follow from it.
 - **Single-pass set ceiling.** `MAX_SINGLE_PASS_SET_ELEMENTS`
   (`packages/core/src/connection/frameSize.ts`), derived from the encoded
   element: 122,713,351 to 84,215,044.

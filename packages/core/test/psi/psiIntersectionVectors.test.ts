@@ -6,7 +6,7 @@ import PSI from "@openmined/psi.js";
 
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import { sortAssociationTable } from "../../src/testing.ts";
+import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { makeParticipant, runCascade, tablesOf } from "../utils/support.ts";
 
 // Resolved intersection-and-association known-answer anchor for the vendored

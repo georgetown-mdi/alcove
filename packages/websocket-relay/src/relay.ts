@@ -6,7 +6,7 @@ import {
   checkWebSocketRelayProof,
   deriveWebSocketRelayProofKey,
   WebSocketRelayProofRefusedError,
-} from "@alcove/core/websocket-relay";
+} from "@alcove/core/websocketRelayProof";
 import {
   refusePlainRequest,
   refuseUpgrade,
@@ -49,7 +49,7 @@ import {
   readClientFrame,
 } from "./protocol.ts";
 
-import type { RendezvousRole } from "@alcove/core/websocket-relay";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import type { WebSocket } from "ws";

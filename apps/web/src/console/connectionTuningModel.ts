@@ -1,19 +1,21 @@
 import {
   CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS,
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
-  DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
-  DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
-  DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   LOW_POLLING_FREQUENCY_WARN_MS,
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
-  MAX_TIMER_MS,
+} from "@alcove/core/config/connection";
+import {
+  DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
+  DEFAULT_PEER_TIMEOUT_MS,
+  DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   PARTNER_SILENCE_BOUND_MS,
   defaultPollingFrequencyMs,
-} from "@alcove/core";
+} from "@alcove/core/config/waitDefaults";
+import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
 
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 import type { Transport } from "@psi/transportChooser";

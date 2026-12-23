@@ -4,7 +4,10 @@ import type {
   ConnectionEndpointRequest,
   GeneratedInvitation,
 } from "@psi/invitation";
-import type { ExchangeFileConnection, ExchangeFileInput } from "@alcove/core";
+import type {
+  ExchangeFileConnection,
+  ExchangeFileInput,
+} from "@alcove/core/config/exchangeFile";
 import type { PartnerResult } from "./trustFooter";
 import type { Transport } from "@psi/transportChooser";
 

@@ -5,7 +5,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {

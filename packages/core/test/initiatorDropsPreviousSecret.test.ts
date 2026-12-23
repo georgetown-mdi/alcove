@@ -17,7 +17,7 @@ import { randomBytes } from "../src/utils/crypto.ts";
 import { getLogger } from "../src/utils/logger.ts";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
-import type { PsiRole } from "../src/exchange/psiRole.ts";
+import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 
 // The initiator drops the previous secret it kept on the responder's first
 // frame after terms message 3 that is not an abort

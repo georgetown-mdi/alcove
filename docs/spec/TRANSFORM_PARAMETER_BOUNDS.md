@@ -14,7 +14,7 @@ Every net-new control specified here is subject to the explicit pre-release secu
 ## Transform-parameter declared types
 
 Every `transform.params` value a standardization function reads has one declared type, and a document declaring another type for it is **refused where the document is decoded**.
-The table is `packages/core/src/config/transformParamTypes.ts`, keyed by function name and then by the camelCase param name (`camelizeKeys` runs before validation, so a document's `include_original` is `includeOriginal` there).
+The table is `packages/core/src/internal/config/transformParamTypes.ts`, keyed by function name and then by the camelCase param name (`camelizeKeys` runs before validation, so a document's `include_original` is `includeOriginal` there).
 The types are the ones the reference states: text for every literal, pattern, and format (`replacement`, `char`, `algorithm`, `value`, `pattern`, `delimiter`, `inputFormat`, `outputFormat`, `default`), a list of text for `null_if`'s `values`, whole numbers for `substring`'s `start` and `length` and `pad_left`'s `length`, and true/false for `split_on`'s `includeOriginal`.
 A param no function reads is not typed at all, so a param name this build does not implement keeps whatever the document wrote and is bounded only by the entry count and string content bounds.
 An ABSENT param is how a step takes the function's documented default; `null` is a wrong type like any other, so "declared absent" has exactly one spelling.
@@ -96,7 +96,7 @@ What the bound removes is the partner's ability to size a row's value independen
 
 What that bound does not deliver by itself is a ceiling on the transformed value, which is the fourth member's job.
 It caps a param's content length, not the size of what a row derives from it, and three mechanisms amplify past the naive "cell plus one capped replacement per position" figure a 1000-character replacement suggests.
-First, a replacement is a substitution template rather than a literal: the `` $` `` and `$'` sequences re-insert the match's leading and trailing context (`packages/core/src/utils/linearRegex.ts`, `CompiledLinearRegex.replaceAll`), and an in-dialect pattern matching the empty string matches between every character, so the transformed value grows quadratically in the operator's own cell.
+First, a replacement is a substitution template rather than a literal: the `` $` `` and `$'` sequences re-insert the match's leading and trailing context (`packages/core/src/internal/utils/linearRegex.ts`, `CompiledLinearRegex.replaceAll`), and an in-dialect pattern matching the empty string matches between every character, so the transformed value grows quadratically in the operator's own cell.
 A replacement of `$'` repeated 500 times is exactly 1000 characters and parses; against `a*` it takes a 10-character cell to 27,510 characters, a 200-character cell to 10,050,200, and a 500-character cell to 62,625,500 (~125 MB UTF-16, ~125x the naive figure).
 `$&` re-inserts only the match itself and stays under the naive figure; `` $` `` and `$'` are the amplifying pair.
 Second, steps compose: an element has up to `MAX_TRANSFORM_STEPS` steps and each is fed the previous step's output, so a two-step element with both params inside the bound reaches 3,630,120 characters from that same 10-character cell.

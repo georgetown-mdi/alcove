@@ -1,11 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  canonicalString,
-  getDefaultLinkageTerms,
-  inferMetadata,
-  safeParseLinkageTerms,
-} from "@alcove/core";
+import { canonicalString } from "@alcove/core/utils/canonical";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { safeParseLinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 import {
   addElement,

@@ -1,10 +1,13 @@
 import {
   InvitationDecodeError,
   isInvitationExpired,
-  rawDecodeErrorDescription,
-  UsageError,
-} from "@alcove/core";
-import type { InvitationTextRefusal, InvitationToken } from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { UsageError } from "@alcove/core/errors";
+import { rawDecodeErrorDescription } from "@alcove/core/utils/describeDecodeError";
+import type {
+  InvitationTextRefusal,
+  InvitationToken,
+} from "@alcove/core/config/invitation";
 
 import type { InvitationRefusalReason } from "@alcove/cli-contract";
 

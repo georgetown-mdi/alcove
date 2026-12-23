@@ -17,14 +17,16 @@
 
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
   enrollRelayKey,
-  getLogger,
   registerRelayKey,
   relayRegistrarLabel,
   relayRegistrationNotice,
   relayRegistrationOutcomeDetail,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/relayRegistrarClient";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   clearManagedExchangeRelayRegistrationPending,
@@ -35,10 +37,10 @@ import { runnableManagedExchangeOrRefuse } from "./managedExchangeRecord";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
 import type {
-  RelayRegistrar,
   RelayRegistrationEnvironment,
   RelayRegistrationOutcome,
-} from "@alcove/core";
+} from "@alcove/core/relayRegistrarClient";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
 
 import type {
   ManagedExchangeRecord,

@@ -16,7 +16,8 @@ import {
   IconUpload,
 } from "@tabler/icons-react";
 
-import { fieldSourceColumnTypes, sanitizeForDisplay } from "@alcove/core";
+import { fieldSourceColumnTypes } from "@alcove/core/standardization";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   DISCLOSURE_LABELS,
@@ -28,9 +29,10 @@ import { importedConstraintDivergenceMessage } from "@psi/authoring/advancedInvi
 
 import { triggerBlobDownload } from "./blobDownload";
 
-import type { LinkageTerms, Standardization } from "@alcove/core";
 import type { CleaningNotLoaded } from "@psi/authoring/advancedInvite";
 import type { InviterEditor } from "@psi/inviterEditor";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 const IMPORT_SUCCESS = "Imported. Review the loaded terms before you continue.";
 

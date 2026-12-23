@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { getDefaultLinkageTerms, inferMetadata } from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 
-import type { CSVRow } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
 
 // The re-run's prepared-exchange assembly, tested in Node: the persisted document's
 // own-perspective terms bind to this run's rows, and the terms-side commitment is

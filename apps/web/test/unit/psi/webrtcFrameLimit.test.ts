@@ -6,19 +6,17 @@ import PSI from "@openmined/psi.js";
 import { util } from "peerjs";
 
 import {
-  InProcessPsiEngine,
-  MAX_WEBRTC_FRAME_BYTES,
   PEERJS_CHUNK_MTU,
-  RoundSetLimitError,
-  setOverLimitError,
-} from "@alcove/core";
-import {
-  PSIParticipant,
-  PSI_SET_PART_HEADER_BYTES,
   binaryPackByteStringLength,
-  boundedInboundFramesWithBounds,
   webrtcFrameReceiveCharge,
-} from "@alcove/core/testing";
+} from "@alcove/core/connection/webrtcOutboundBound";
+import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
+import { PSIParticipant } from "@alcove/core/psi/participant";
+import { PSI_SET_PART_HEADER_BYTES } from "@alcove/core/psi/psiSetParts";
+import { RoundSetLimitError } from "@alcove/core/errors";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { setOverLimitError } from "@alcove/core/failureCause";
 
 import { failureFor } from "@exchange/useInviterExchange";
 import { openPeerMessageConnection } from "@psi/transport/peerMessageConnection";

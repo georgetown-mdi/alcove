@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { ConnectionError, failureCauseOf, UsageError } from "@alcove/core";
+import { ConnectionError, UsageError } from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
 
 import {
   BROKER_ADDRESS_REFUSED,

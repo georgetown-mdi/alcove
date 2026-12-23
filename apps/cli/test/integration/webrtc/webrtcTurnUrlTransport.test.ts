@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { RTCPeerConnection } from "werift";
 import { beforeAll, expect, test } from "vitest";
 
-import { safeParseConnectionConfig } from "@alcove/core";
+import { safeParseConnectionConfig } from "@alcove/core/config/connection";
 
 import type { Socket as UdpSocket } from "node:dgram";
 import type { Server, Socket as TcpSocket } from "node:net";

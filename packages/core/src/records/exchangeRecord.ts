@@ -6,7 +6,7 @@ import {
   canonicalString,
   safeIntegerSchema,
 } from "../utils/canonical.ts";
-import { canonicalHmacSha256 } from "../utils/canonicalHmac.ts";
+import { canonicalHmacSha256 } from "../internal/utils/canonicalHmac.ts";
 import {
   bytesEqual,
   fromBase64Url,
@@ -24,7 +24,7 @@ import {
 } from "../config/linkageTermsSchema.ts";
 import { chainDetailCauses } from "../errors.ts";
 import { termsResolvingPayloadReceive } from "../config/recurringTerms.ts";
-import { boundedArray } from "../utils/boundedArray.ts";
+import { boundedArray } from "../internal/utils/boundedArray.ts";
 import { redactPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
 import {
   LINKAGE_CARDINALITIES,
@@ -33,7 +33,7 @@ import {
 
 import { migrateOnRead } from "../config/formatMigration.ts";
 import { AGREED_TERMS_VERSION } from "./agreedTerms.ts";
-import { boundedBase64UrlSchema } from "./boundedBase64Url.ts";
+import { boundedBase64UrlSchema } from "../internal/records/boundedBase64Url.ts";
 
 import type { AgreedTerms } from "./agreedTerms.ts";
 import type { FormatMigrations } from "../config/formatMigration.ts";

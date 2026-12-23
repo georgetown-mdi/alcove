@@ -6,7 +6,7 @@
  * no ceiling of its own).
  */
 
-import { MAX_CSV_FILE_BYTES } from "@alcove/core";
+import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
 
 /**
  * The largest results file a run with nobody present keeps in this browser; above

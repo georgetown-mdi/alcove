@@ -3,14 +3,16 @@ import path from "node:path";
 
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
-  isPeerHelloName,
-  isProtocolGrammarName,
-  lastPathSegment,
+  renderedDisplayCost,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
   ownPeerIdPredicate,
   parsePeerIdTemplate,
-  pathsResolveToSameDir,
-  renderedDisplayCost,
-} from "@alcove/core";
+} from "@alcove/core/config/peerIdTemplate";
+import { isPeerHelloName } from "@alcove/core/connection/fileSyncRendezvous";
+import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
+import { lastPathSegment } from "@alcove/core/config/folderName";
+import { pathsResolveToSameDir } from "@alcove/core/utils/pathCompare";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 import { browseSegment } from "@alcove/console-job-api/workInputName";

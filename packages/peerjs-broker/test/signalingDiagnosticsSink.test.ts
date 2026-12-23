@@ -6,7 +6,10 @@ import { randomBytes } from "node:crypto";
 import WebSocket, { WebSocketServer as WsServer } from "ws";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { getDiagnosticSink, setDiagnosticSink } from "@alcove/core";
+import {
+  getDiagnosticSink,
+  setDiagnosticSink,
+} from "@alcove/core/utils/logger";
 
 import {
   DIAGNOSTICS_PER_RATE_LIMIT_WINDOW,
@@ -25,7 +28,7 @@ import { brokerDiagnosticSink } from "./brokerDiagnosticSink.ts";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import type { AddressInfo } from "node:net";
-import type { DiagnosticSink } from "@alcove/core";
+import type { DiagnosticSink } from "@alcove/core/utils/logger";
 import type { IRealm } from "../src/contrib/models/realm.ts";
 
 // The sink behind the signaling server's `error` event: that a released socket

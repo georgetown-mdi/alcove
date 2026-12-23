@@ -4,34 +4,42 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import {
-  BROWSER_PSI_SET_MAX_ELEMENTS,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
-  InternalConsistencyError,
-  LinkageTermsUnsatisfiableError,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
-  PSI_SET_REFUSED_ABORT_REASON,
-  PSI_SET_TOO_LARGE_ABORT_REASON,
-  PeerAbortError,
-  RoundCapacityError,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
-  assertFirstRoundWithinSetMaximum,
-  divergentPartnerCertificate,
   failureCauseOf,
   failureCauseSentence,
-  getLogger,
-  handshakeRoleForRendezvousRole,
-  isPartnerProtocolRefusal,
+} from "@alcove/core/failureCause";
+import {
+  InternalConsistencyError,
+  LinkageTermsUnsatisfiableError,
+  PeerAbortError,
+  RoundCapacityError,
   isSetTooLargeError,
+} from "@alcove/core/errors";
+import {
+  PSI_SET_REFUSED_ABORT_REASON,
+  PSI_SET_TOO_LARGE_ABORT_REASON,
+} from "@alcove/core/partnerAbortFrame";
+import {
   joinErrorCauseChain,
-  loadPsiBackend,
-  prepareForExchange,
   sanitizeErrorChainLinks,
-  sanitizeForDisplay,
   sanitizeKeepingLineBreaks,
-  termsDifferenceRefusedBy,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import { getLogger } from "@alcove/core/utils/logger";
+import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
+import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { termsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
 import {
   ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,
@@ -189,11 +197,9 @@ import type { DataConnection } from "peerjs";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 
-import type {
-  DivergentPartnerCertificate,
-  SigningKeyHandle,
-} from "@alcove/core";
+import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { HostedSftpRun } from "./hostedSftpRun";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 import type {
   Acquire,

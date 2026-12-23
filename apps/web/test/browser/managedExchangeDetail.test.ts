@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   FormatMigrationError,
-  getDefaultLinkageTerms,
-  inferMetadata,
   migrateOnRead,
-} from "@alcove/core";
+} from "@alcove/core/config/formatMigration";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -100,7 +100,6 @@ import { captureDownloads } from "./captureDownloads";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 
-import type { FormatMigrations, WebRTCExchangeLocator } from "@alcove/core";
 import type {
   ManagedExchangeFailureKind,
   ManagedExchangeRecord,
@@ -109,11 +108,13 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type { ComponentProps } from "react";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
+import type { FormatMigrations } from "@alcove/core/config/formatMigration";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedReinviteFailureAlert } from "@recurring/managedRunRecoveryModel";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { ParkedResultsRead } from "@psi/parkedResultsStore";
 import type { UnfiledDisclosureRead } from "@psi/unfiledDisclosureStore";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The managed exchange detail sections, rendered: the read-only configuration with
 // its re-invite affordance (never an edit control over the terms), the editable

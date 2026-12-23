@@ -4,11 +4,9 @@ import { expect, inject, test } from "vitest";
 
 import Peer from "peerjs";
 
-import {
-  ConnectionError,
-  deriveRendezvousPeerId,
-  generateSharedSecret,
-} from "@alcove/core";
+import { ConnectionError } from "@alcove/core/errors";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY } from "@psi/transport/defaultRelaySwitch";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";

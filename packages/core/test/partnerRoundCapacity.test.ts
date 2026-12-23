@@ -9,7 +9,7 @@ import {
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../src/psi/singlePassSizing.ts";
+} from "../src/internal/psi/singlePassSizing.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import {
   INBOUND_FRAME_MEMORY_MULTIPLES,

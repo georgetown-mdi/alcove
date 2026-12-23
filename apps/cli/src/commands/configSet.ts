@@ -2,19 +2,18 @@ import type { Argv, Arguments } from "yargs";
 
 import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
-  InternalConsistencyError,
   MAX_RECONNECT_ATTEMPTS,
-  operatorSuppliedText,
-  redactAndRenderOperatorSuppliedText,
-  sanitizeForDisplay,
-  snakeizeKey,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 import type {
   ConnectionConfig,
   FileSyncOptions,
-  KeyStoreConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { isCredentialSetting } from "../config/credentialSettings";

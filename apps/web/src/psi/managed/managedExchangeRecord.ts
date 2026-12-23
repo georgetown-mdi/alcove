@@ -23,25 +23,29 @@
  */
 
 import {
-  FINGERPRINT_REGEX,
-  KEY_FILE_FIELD_SCHEMAS,
-  MAX_REGISTRAR_RETRY_AFTER_SECONDS,
   MAX_RELAY_LOCATOR_URLS,
-  MAX_SFTP_RELAY_URL_LENGTH,
-  ROTATION_HISTORY_MAX_ENTRIES,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
-  StoredRecordExchangeSpecSchema,
-  declaresLaterFormatVersion,
   isRelayUrlRefusalIssue,
   isTurnProviderEntry,
-  maxCodeUnits,
-  migrateOnRead,
   readRelayUrlValue,
-  sftpRelayUrlRefusal,
   splitRelayUrlValue,
   tokenMaxAgeDaysSchema,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import {
+  MAX_SFTP_RELAY_URL_LENGTH,
+  sftpRelayUrlRefusal,
+} from "@alcove/core/config/sftpRelayUrl";
+import {
+  declaresLaterFormatVersion,
+  migrateOnRead,
+} from "@alcove/core/config/formatMigration";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/core/config/keyFile";
+import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
+import { StoredRecordExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
 
 import { z } from "zod";
 
@@ -55,14 +59,9 @@ import { DEFAULT_RELAY_REFUSAL_CAUSES } from "../transport/defaultRelayRefusal";
 
 import type {
   ConnectionConfig,
-  DivergentPartnerCertificate,
-  ExchangeSpec,
-  FormatMigrations,
-  KeyFile,
   RelayRegistrar,
-  RotationHistoryEntry,
   SFTPConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
 import type {
   OwnRelay,
   OwnRelayRead,
@@ -70,6 +69,11 @@ import type {
 } from "../transport/ownRelaySetting";
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { DefaultRelayRefusalCause } from "../transport/defaultRelayRefusal";
+import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { FormatMigrations } from "@alcove/core/config/formatMigration";
+import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 import type { ZodType } from "zod";
 
 /**

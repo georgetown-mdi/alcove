@@ -41,7 +41,7 @@
 
 import { inspect } from "node:util";
 
-import { sanitizeForDisplay } from "@alcove/core";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 /** A console sink the sentinel gates. */
 export type ConsoleLevel = "log" | "warn" | "error";

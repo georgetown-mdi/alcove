@@ -39,9 +39,9 @@ import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import { partFrame, payloadBody } from "./utils/matchedListPartFrames.ts";
 import { plainPayload } from "./utils/plainPayload.ts";
-import { readPayloadPartBody } from "../src/psi/payloadRowParts.ts";
+import { readPayloadPartBody } from "../src/internal/psi/payloadRowParts.ts";
 import { MESSAGE_HEADER_BYTES } from "../src/connection/fileSyncFraming.ts";
-import { MATCHED_LIST_PART_HEADER_BYTES } from "../src/psi/matchedListParts.ts";
+import { MATCHED_LIST_PART_HEADER_BYTES } from "../src/internal/psi/matchedListParts.ts";
 
 // The most payload rows a test admits from its partner.
 const PAYLOAD_ROWS_ADMITTED = 1_000;

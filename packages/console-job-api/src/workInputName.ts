@@ -8,7 +8,10 @@
  * name under the mount.
  */
 
-import { MAX_FOLDER_NAME_LENGTH, isBareFolderName } from "@alcove/core";
+import {
+  MAX_FOLDER_NAME_LENGTH,
+  isBareFolderName,
+} from "@alcove/core/config/folderName";
 
 /** The maximum length of an admissible input file name (a single path segment). */
 export const MAX_INPUT_NAME_LENGTH = MAX_FOLDER_NAME_LENGTH;

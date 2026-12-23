@@ -3,14 +3,18 @@ import net from "node:net";
 import { afterEach, describe, expect, test } from "vitest";
 
 import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/core/failureCause";
+import {
+  redactPrivateKeyMaterial,
+  sanitizeErrorForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  failureCauseOf,
-  failureCauseSentence,
-  redactPrivateKeyMaterial,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
 
 import { failureRemedy } from "../../../src/failureRemedy";
 

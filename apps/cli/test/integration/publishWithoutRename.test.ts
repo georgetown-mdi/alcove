@@ -4,8 +4,9 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect } from "vitest";
-import { sanitizeErrorForDisplay, type FileSyncOptions } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { type FileSyncOptions } from "@alcove/core/config/connection";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { runProtocol, type ProtocolConnectionConfig } from "../../src/protocol";
 import { startInProcessSftpServer } from "../sftpServer";

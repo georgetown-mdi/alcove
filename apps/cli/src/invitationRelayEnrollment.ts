@@ -6,17 +6,15 @@
 // apps/web/src/psi/transport/defaultRelay.ts.
 
 import {
-  enrollRelayKeyWithinWait,
   INVITATION_RELAY_ENROLLMENT_WAIT_MS,
   invitationRelayEnrolledNotice,
   invitationRelayNotEnrolledStatement,
-  redactAndSanitizeForDisplay,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core";
-import type {
-  HandshakeSecretKind,
-  RelayEnrollmentWithinWait,
-} from "@alcove/core";
+} from "@alcove/core/relayCheck";
+import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+import type { HandshakeSecretKind } from "@alcove/core/auth";
+import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
 
 import type { EventStreamEmitter } from "./eventStream";
 

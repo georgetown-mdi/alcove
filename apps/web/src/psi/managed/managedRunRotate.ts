@@ -10,7 +10,7 @@
  * the control flow.
  */
 
-import { rotatedKeyExpires } from "@alcove/core";
+import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
 
 import type {
   ManagedExchangeFailureKind,

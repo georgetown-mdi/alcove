@@ -1,10 +1,10 @@
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import {
   displayText,
-  redactAndSanitizeForDisplay,
   sanitizeForDisplay,
-} from "@alcove/core/untrusted-text";
+} from "@alcove/core/utils/sanitizeForDisplay";
 
-import type { Displayable } from "@alcove/core/untrusted-text";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
 import type { EventEmitter } from "node:events";
 
 // The type below is derived from this list, so a source added here cannot

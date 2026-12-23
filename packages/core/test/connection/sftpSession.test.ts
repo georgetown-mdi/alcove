@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { SftpSession } from "../../src/connection/sftpSession.ts";
+import { SftpSession } from "../../src/internal/connection/sftpSession.ts";
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
 import type { SFTPConnectionConfig } from "../../src/config/connection.ts";

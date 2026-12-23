@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import { DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE } from "@alcove/core";
+import { DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE } from "@alcove/core/config/keyStore";
 
 import { configurationProblems } from "../../../src/commands/check";
 import { saveKeyFile } from "../../../src/keyFile";

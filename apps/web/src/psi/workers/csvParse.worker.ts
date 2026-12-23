@@ -1,6 +1,6 @@
 import "../../utils/zodJitless";
 
-import { loadCSVFile } from "@alcove/core";
+import { loadCSVFile } from "@alcove/core/file";
 
 import { replyBatchRows } from "./csvParseController";
 

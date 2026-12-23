@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { computeFieldCoverage } from "@alcove/core";
+import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
 
 import {
   NON_EMPTY_WORKER_CHAR_THRESHOLD,
@@ -16,7 +16,8 @@ import type {
   AggregateWorker,
 } from "../../../src/psi/workers/nonEmptyAggregateController.js";
 
-import type { CSVRow, Standardization } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 // A fake worker that mirrors the real one: it stores the seeded rows and, on a
 // compute request, runs the SAME pure function the real worker runs and posts the

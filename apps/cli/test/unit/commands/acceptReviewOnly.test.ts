@@ -4,19 +4,19 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
+import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
 import {
-  DEMO_SITE_ORIGIN,
   encodeInvitation,
   MAX_RAW_INVITATION_LENGTH,
-  redactAndSanitizeForDisplay,
-  UsageError,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { UsageError } from "@alcove/core/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
 import type {
   ConnectionEndpoint,
   InvitationToken,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
 
 import {
   INVITATION_REVIEW_OUTPUT_VERSION,

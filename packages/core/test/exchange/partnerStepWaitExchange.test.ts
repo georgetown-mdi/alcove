@@ -9,7 +9,7 @@ import {
   MAX_SINGLE_PASS_SET_ELEMENTS,
 } from "../../src/connection/frameSize.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { partnerStepWaitMs } from "../../src/connection/partnerStepWait.ts";
+import { partnerStepWaitMs } from "../../src/internal/connection/partnerStepWait.ts";
 import { runExchange } from "../../src/exchange.ts";
 import { prepared } from "../utils/support.ts";
 

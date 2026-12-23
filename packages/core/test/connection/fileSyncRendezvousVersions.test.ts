@@ -9,13 +9,13 @@ import {
   HELLO_VERSIONS_WHEN_ABSENT,
   HelloEnvelopeSchema,
   type HelloVersions,
-} from "../../src/connection/controlEnvelope.ts";
+} from "../../src/internal/connection/controlEnvelope.ts";
 import {
   HELLO_MAX_BYTES,
   helloEnvelope,
   selectRendezvousVersions,
 } from "../../src/connection/fileSyncRendezvous.ts";
-import { serializeEnvelope } from "../../src/connection/controlEnvelope.ts";
+import { serializeEnvelope } from "../../src/internal/connection/controlEnvelope.ts";
 import { PartnerProtocolRefusalError, UsageError } from "../../src/errors.ts";
 import { ENVELOPE_VERSION, PROTOCOL_VERSION } from "../../src/versionHello.ts";
 import {

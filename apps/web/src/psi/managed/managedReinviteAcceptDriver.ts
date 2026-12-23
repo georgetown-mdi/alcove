@@ -14,13 +14,13 @@
 
 import {
   decodeInvitation,
-  deriveHistoryVerifier,
-  describeDecodeError,
-  getLogger,
-  isDemoSiteLinkOrigin,
   readInvitationText,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { describeDecodeError } from "@alcove/core/utils/describeDecodeError";
+import { getLogger } from "@alcove/core/utils/logger";
+import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { defaultRelayBuild } from "@utils/clientConfig";
 
@@ -42,7 +42,6 @@ import { standingCompromiseResponse } from "./managedRecordLastRun";
 import { takesPartnerInvitationInPlace } from "./managedRecordReinvite";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
-import type { Displayable, InvitationToken } from "@alcove/core";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
@@ -54,6 +53,8 @@ import type {
   PartnerReinviteTakenSetting,
   PartnerSigningChange,
 } from "./managedReinviteAccept";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
 
 const log = getLogger("managedReinviteAcceptDriver");

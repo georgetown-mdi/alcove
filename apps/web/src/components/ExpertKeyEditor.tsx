@@ -24,11 +24,9 @@ import {
 } from "@tabler/icons-react";
 import { useReducedMotion } from "@mantine/hooks";
 
-import {
-  ONE_FIELD_KEY_COPY,
-  linkageKeyOneFieldMark,
-  sanitizeForDisplay,
-} from "@alcove/core";
+import { ONE_FIELD_KEY_COPY } from "@alcove/core/consent/consentFacts";
+import { linkageKeyOneFieldMark } from "@alcove/core/consent/oneFieldKey";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   KEY_CONDITION_CONTROL,
@@ -52,7 +50,11 @@ import { linkageFieldLabel } from "@psi/authoring/linkageFieldLabel";
 import { ConfirmedActionButton } from "@components/ConfirmedActionButton";
 import { StepListEditor } from "@components/StepListEditor";
 
-import type { LinkageField, LinkageKey, LinkageKeyElement } from "@alcove/core";
+import type {
+  LinkageField,
+  LinkageKey,
+  LinkageKeyElement,
+} from "@alcove/core/config/linkageTermsSchema";
 
 import type {
   AdvancedInviteDraft,

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core";
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core/config/connection";
 
 import { probeHostKeyLines } from "../../src/commands/probeHostKey";
 import { sftpServer } from "../sftpServer/testContext";

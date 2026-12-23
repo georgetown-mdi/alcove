@@ -15,7 +15,7 @@ import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   UsageError,
-} from "@alcove/core";
+} from "@alcove/core/errors";
 
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "./libraryIncompatibility";
 import { transportOperationStalledError } from "./sftpLivenessGuard";

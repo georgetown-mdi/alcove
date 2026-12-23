@@ -1322,7 +1322,7 @@ async function lateVerdictOutcome(
   }
 }
 
-// What `settleVerify` (packages/core/src/connection/sftpConnect.ts) guards and
+// What `settleVerify` (packages/core/src/internal/connection/sftpConnect.ts) guards and
 // `hostKeyBlob` reads: on the pinned stack a verdict delivered after the
 // handshake tore down returns without throwing, whichever way it tore down, so
 // the guard's swallow is defensive; and the host key arrives as a view into a

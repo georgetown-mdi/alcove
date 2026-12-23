@@ -45,7 +45,7 @@ import {
   findTransformRegexRefusal,
   MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE,
   transformPatternSizeMessage,
-} from "../../src/config/transformRegexDialect.ts";
+} from "../../src/internal/config/transformRegexDialect.ts";
 import { STANDARDIZATION_FUNCTION_DESCRIPTORS } from "../../src/standardization.ts";
 import {
   CanonicalEncodingError,
@@ -54,7 +54,7 @@ import {
 import { MAX_ENCODED_INVITATION_LENGTH } from "../../src/config/invitation.ts";
 import { pipelineAlwaysDrops } from "../../src/linkageSatisfiability.ts";
 import { describeDecodeError } from "../../src/utils/describeDecodeError.ts";
-import { transformParamTypeRows } from "../../src/config/transformParamTypes.ts";
+import { transformParamTypeRows } from "../../src/internal/config/transformParamTypes.ts";
 import { TRANSFORM_PARAM_COUNT_MESSAGE } from "../../src/config/transformParamDisplay.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import {

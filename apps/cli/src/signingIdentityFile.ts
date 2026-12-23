@@ -1,28 +1,30 @@
 import fs from "node:fs";
 
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
+import { UsageError } from "@alcove/core/errors";
 import {
   certificateFromIdentityDocument,
-  FormatMigrationError,
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
   MlDsa87SigningUnavailableError,
-  operatorSuppliedText,
   ownCertificateFingerprints,
   parseSigningIdentity,
   READABLE_SIGNING_IDENTITY_VERSIONS,
-  reasonTermsCannotStateIdentity,
   serializeSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/core/utils/operatorSuppliedText";
+import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
-  MessageWithOperatorText,
-  MlDsa87Support,
   OwnCertificateFingerprints,
   SigningCertificate,
   SigningIdentity,
   SigningIdentityV2,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import type { MessageWithOperatorText } from "@alcove/core/utils/operatorSuppliedText";
 
 import {
   rewriteFileOwnerOnly,

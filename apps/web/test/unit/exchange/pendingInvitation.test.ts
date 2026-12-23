@@ -3,12 +3,12 @@ import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
-  CSV_LINE_BYTE_CEILING,
-  MAX_ENCODED_INVITATION_LENGTH,
-  MAX_TEXT_LENGTH,
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { CSV_LINE_BYTE_CEILING } from "@alcove/core/file";
+import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/core/config/invitation";
+import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
 
 import {
   clearPendingInvitation,

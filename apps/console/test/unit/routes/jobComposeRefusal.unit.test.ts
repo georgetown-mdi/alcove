@@ -2,7 +2,8 @@ import fs from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { NodeCountExceededError, UsageError } from "@alcove/core";
+import { NodeCountExceededError } from "@alcove/core/utils/camelizeKeys";
+import { UsageError } from "@alcove/core/errors";
 
 import { tempDataRoot } from "@alcove/testkit/scratchDirs";
 

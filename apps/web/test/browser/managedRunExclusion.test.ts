@@ -3,7 +3,8 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   ManagedExchangeLockUnavailableError,
@@ -28,7 +29,7 @@ import type {
   ManagedScheduleTickSeams,
 } from "@psi/managed/managedScheduleRunner";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { WebRTCExchangeLocator } from "@alcove/core";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The two run paths against each other, on real Chromium Web Locks and real
 // IndexedDB: an attended Run and a scheduled attempt are the two contexts that

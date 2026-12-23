@@ -5,11 +5,11 @@ import { afterEach, expect, inject, test, vi } from "vitest";
 import Peer from "peerjs";
 
 import {
-  binaryBytes,
   failureCauseOf,
   failureCauseSentence,
-  generateSharedSecret,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { binaryBytes } from "@alcove/core/connection/binaryValue";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import { boundPeerSignaling } from "@psi/transport/signalingBounds";
@@ -20,7 +20,7 @@ import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 import { canReachServer } from "../utils/pspiFixtures.js";
 
 import type { PeerOptions } from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /**
  * The inviter waits for its partner's data channel in real Chromium over the

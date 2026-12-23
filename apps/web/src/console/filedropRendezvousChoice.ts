@@ -2,7 +2,7 @@
 import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 
 import type { AcceptKitEndpoint } from "@exchange/acceptKit";
-import type { FileDropEndpoint } from "@alcove/core";
+import type { FileDropEndpoint } from "@alcove/core/config/invitation";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 
 /**

@@ -4,7 +4,7 @@ import { readableFormatVersions } from "../config/formatMigration.ts";
 import {
   distinctMatchedRows,
   DistinctValues,
-} from "../utils/distinctValues.ts";
+} from "../internal/utils/distinctValues.ts";
 import {
   firstPartyNote,
   sanitizeForDisplay,

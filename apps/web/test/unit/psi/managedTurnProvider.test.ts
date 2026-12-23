@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   PROVIDER_TURN_CREDENTIAL_TTL_SECONDS,
-  failureCauseOf,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
   turnProviderMintRequest,
-} from "@alcove/core";
+} from "@alcove/core/turnProvider";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 

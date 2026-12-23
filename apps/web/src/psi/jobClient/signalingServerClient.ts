@@ -10,7 +10,7 @@ import type {
   JobOwnRelay,
   SignalingServerProjection,
 } from "@alcove/console-job-api/signalingServer";
-import type { RelayLocator } from "@alcove/core";
+import type { RelayLocator } from "@alcove/core/config/connection";
 
 /**
  * The browser-side client for the coordination server a console webrtc run

@@ -3,12 +3,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { default as EventEmitter } from "eventemitter3";
 
 import {
-  ConnectionError,
-  deriveRendezvousPeerId,
   failureCauseOf,
   failureCauseSentence,
-  generateSharedSecret,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { ConnectionError } from "@alcove/core/errors";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   BROKER_REGISTRATION_TIMEOUT_MS,
@@ -25,8 +25,9 @@ import { failureFor } from "../../../src/exchange/useInviterExchange.js";
 import { webRemedyForCause } from "../../../src/exchange/webFailureRemedy.js";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { FailureCause, WebRTCEndpoint } from "@alcove/core";
+import type { FailureCause } from "@alcove/core/failureCause";
 import type Peer from "peerjs";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 // A fake PeerJS data channel: just the events and methods the rendezvous touches.
 class FakeConn extends EventEmitter {

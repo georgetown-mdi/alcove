@@ -21,23 +21,31 @@
 import {
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
+  PeerAbortError,
+  RoundCapacityError,
+  isSetTooLargeError,
+} from "@alcove/core/errors";
+import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
+  divergentPartnerCertificate,
+} from "@alcove/core/exchange/signingChecks";
+import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
-  PeerAbortError,
-  ReceiptVerificationError,
-  RoundCapacityError,
+} from "@alcove/core/partnerAbortFrame";
+import {
   TermsChangeRefusedError,
+  termsDifferenceRefusedBy,
+} from "@alcove/core/protocolSetup";
+import {
   classifyFailure,
-  divergentPartnerCertificate,
-  failureCauseOf,
   isPartnerProtocolRefusal,
   isPartnerStopAtMatchingStart,
-  isSetTooLargeError,
   isShardStalled,
   isTrustBoundaryFailure,
-  termsDifferenceRefusedBy,
-} from "@alcove/core";
+} from "@alcove/core/failureClass";
+import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { failureCauseOf } from "@alcove/core/failureCause";
 
 import {
   PartnerSecretNotSavedError,
@@ -72,7 +80,8 @@ import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 
-import type { HandshakeRole, RoundSetLimitError } from "@alcove/core";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { RoundSetLimitError } from "@alcove/core/errors";
 
 import type {
   ManagedExchangeLastRun,

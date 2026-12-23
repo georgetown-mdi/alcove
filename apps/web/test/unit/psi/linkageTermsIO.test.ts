@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
-import { getDefaultLinkageTerms } from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   MAX_IMPORT_CHARS,
@@ -10,7 +10,7 @@ import {
   importLinkageTermsDocument,
 } from "../../../src/psi/linkageTermsIO.js";
 
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // A complete, valid terms object spanning the surface an expert can author:
 // multiple keys, a transformed element, and a swap.

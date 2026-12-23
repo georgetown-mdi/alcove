@@ -4,17 +4,14 @@
 // paths read through, so every inbound path applies one set of bounds in one
 // set of words.
 
-import {
-  BoundedInboundFrames,
-  ConnectionError,
-  MAX_WEBRTC_FRAME_BYTES,
-  asConnectionError,
-  binaryByteLength,
-  toFrameBytes,
-} from "@alcove/core";
+import { ConnectionError, asConnectionError } from "@alcove/core/errors";
+import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
+import { binaryByteLength } from "@alcove/core/connection/binaryValue";
+import { toFrameBytes } from "@alcove/core/connection/peerjsWire";
 
 import type { DataConnection } from "peerjs";
-import type { InboundOutcome } from "@alcove/core";
+import type { InboundOutcome } from "@alcove/core/connection/webrtcInboundBounds";
 
 /** A message handed to PeerJS's `_handleDataMessage`: `data` is what the data
  * channel delivered, binary for a PeerJS sender, but a data channel types each

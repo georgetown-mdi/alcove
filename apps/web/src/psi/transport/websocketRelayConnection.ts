@@ -1,38 +1,46 @@
 import {
-  BROWSER_PSI_SET_MAX_ELEMENTS,
   BROWSER_QUEUE_BYTE_CAPACITY,
-  BoundedInboundFrames,
-  ConnectionError,
-  DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
-  PeerJsFrameEncoder,
   QueuedMessageConnection,
-  WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
+} from "@alcove/core/connection/messageConnection";
+import {
+  ConnectionError,
   asConnectionError,
-  buildWebSocketRelayProof,
   chainDetailCauses,
-  failureCauseSentence,
-  markFailureCause,
+} from "@alcove/core/errors";
+import {
+  PeerJsFrameEncoder,
   packCloseSentinel,
-  parseBoundedJson,
   toFrameBytes,
-} from "@alcove/core";
+} from "@alcove/core/connection/peerjsWire";
+import {
+  WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
+  buildWebSocketRelayProof,
+} from "@alcove/core/websocketRelayProof";
 import {
   WebSocketRelayCloseCode,
   webSocketRelayCloseName,
   webSocketRelayRedialsOn,
-} from "@alcove/core/websocket-relay";
+} from "@alcove/core/websocketRelayCloseCodes";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/core/failureCause";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
+import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
 
 import { DEFAULT_PEER_CLOSE_TIMEOUT_MS } from "./waitForPeerClose";
 
 import type {
   FailureCause,
   FailureCauseOfKind,
-  MessageConnection,
-  ParkedRelay,
-  RendezvousRole,
-  WebSocketRelayProof,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { WebSocketRelayProof } from "@alcove/core/websocketRelayProof";
 
 /**
  * The wait for the partner's hello: the WebRTC rendezvous budget, since one

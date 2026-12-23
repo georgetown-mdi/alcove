@@ -3,15 +3,17 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
+import { UsageError } from "@alcove/core/errors";
+import { WEBSOCKET_RELAY_LINE_BELOW } from "@alcove/core/relayCheck";
 import {
-  checkWebSocketRelayProof,
   deriveRelayExchangeId,
   deriveRelayKey,
+} from "@alcove/core/relayCredential";
+import {
+  checkWebSocketRelayProof,
   deriveWebSocketRelayProofKey,
   parseWebSocketRelayProof,
-  UsageError,
-  WEBSOCKET_RELAY_LINE_BELOW,
-} from "@alcove/core";
+} from "@alcove/core/websocketRelayProof";
 
 import type { RTCIceServer } from "werift";
 

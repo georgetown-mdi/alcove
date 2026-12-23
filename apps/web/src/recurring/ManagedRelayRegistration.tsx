@@ -11,12 +11,12 @@ import {
 } from "@mantine/core";
 
 import {
-  RelayRegistrarSchema,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  relayRegistrarLabel,
-  sanitizeErrorForDisplay,
   sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { RelayRegistrarSchema } from "@alcove/core/config/connection";
+import { relayRegistrarLabel } from "@alcove/core/relayRegistrarClient";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   EXCHANGE_ID_PRIVACY,
@@ -40,7 +40,7 @@ import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
 import { relayRegistrationPendingLine } from "./savedExchangesModel";
 
 import type { ManagedRunHolder } from "./managedRunHolder";
-import type { RelayRegistrar } from "@alcove/core";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** The section's heading. */

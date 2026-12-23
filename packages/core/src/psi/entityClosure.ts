@@ -4,12 +4,12 @@ import {
 } from "../errors.ts";
 import { ISSUES_URL } from "../projectLinks.ts";
 import type { AssociationTable } from "./associationTable.ts";
-import { runUnpaced } from "../utils/eventLoop.ts";
+import { runUnpaced } from "../internal/utils/eventLoop.ts";
 import {
   groupDistinctByKey,
   indexInSorted,
   sortedDistinct,
-} from "./int32Groups.ts";
+} from "../internal/psi/int32Groups.ts";
 
 /**
  * One entity cluster of an association table: a connected component of the

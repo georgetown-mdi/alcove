@@ -9,11 +9,9 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
-import {
-  encodeInvitation,
-  generateSharedSecret,
-  sanitizeForDisplay,
-} from "@alcove/core";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";
@@ -27,7 +25,10 @@ import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
-import type { InvitationToken, SFTPEndpoint } from "@alcove/core";
+import type {
+  InvitationToken,
+  SFTPEndpoint,
+} from "@alcove/core/config/invitation";
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),

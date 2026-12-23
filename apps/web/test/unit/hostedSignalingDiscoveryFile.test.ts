@@ -9,9 +9,9 @@ import { createServer } from "vite";
 
 import {
   SIGNALING_DISCOVERY_PATH,
-  parseBoundedJson,
   signalingServerFromDiscoveryDocument,
-} from "@alcove/core";
+} from "@alcove/core/signalingDiscovery";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
 
 import { OWN_SIGNALING_PATH } from "@psi/transport/signalingAddress";
 

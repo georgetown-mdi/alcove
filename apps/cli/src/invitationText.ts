@@ -4,9 +4,12 @@ import {
   isInvitationTranscriptionFault,
   MAX_RAW_INVITATION_LENGTH,
   readInvitationText,
-  UsageError,
-} from "@alcove/core";
-import type { InvitationTextRefusal, InvitationToken } from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { UsageError } from "@alcove/core/errors";
+import type {
+  InvitationTextRefusal,
+  InvitationToken,
+} from "@alcove/core/config/invitation";
 
 /** What the CLI says for each text core's `readInvitationText` refuses. */
 export const INVITATION_TEXT_REFUSAL_TEXT = {

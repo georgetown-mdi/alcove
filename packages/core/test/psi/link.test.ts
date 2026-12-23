@@ -45,11 +45,11 @@ import { formatCount } from "../../src/utils/formatCount.ts";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../../src/psi/singlePassSizing.ts";
+} from "../../src/internal/psi/singlePassSizing.ts";
 import {
   singlePassCeilingBreach,
   singlePassDatasetExceedsCap,
-} from "../../src/singlePassSize.ts";
+} from "../../src/internal/singlePassSize.ts";
 import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection.ts";
 
 import {
@@ -79,17 +79,17 @@ import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
 } from "../../src/partnerAbortFrame.ts";
-import { sortAssociationTable } from "../../src/testing.ts";
+import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { ISSUES_URL } from "../../src/projectLinks.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 import { partFrame, readPartFrame } from "../utils/matchedListPartFrames.ts";
-import { sendMatchedList } from "../../src/psi/matchedListParts.ts";
+import { sendMatchedList } from "../../src/internal/psi/matchedListParts.ts";
 import {
   MAPPED_ELEMENT_LAYOUT,
   RESOLVED_TABLE_LAYOUT,
   RETURNED_ELEMENT_LAYOUT,
   receiveWordList,
-} from "../../src/psi/uint32ListParts.ts";
+} from "../../src/internal/psi/uint32ListParts.ts";
 import { mirrorCardinality } from "../utils/candidateSetBounds.ts";
 import { makeMockClient, makeParticipant } from "../utils/support.ts";
 

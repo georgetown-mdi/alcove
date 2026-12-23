@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { FormatMigrationError } from "@alcove/core";
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
 
 import {
   UNFILED_DISCLOSURE_VERSION,

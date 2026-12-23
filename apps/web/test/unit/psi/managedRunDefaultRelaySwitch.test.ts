@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { managedRunRelayPlan } from "@psi/managed/managedRendezvous";

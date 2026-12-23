@@ -5,13 +5,15 @@ import { Readable, Writable } from "node:stream";
 
 import { describe, expect, test, vi } from "vitest";
 import {
-  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   UsageError,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+} from "@alcove/core/utils/sanitizeForDisplay";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { SFTP_REDIAL_WARN_INTERVAL } from "../../../src/connection/sftpAdapterLedger";

@@ -8,7 +8,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { stringify as stringifyYaml } from "yaml";
 
-import { snakeizeKeys } from "@alcove/core";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import { JobManager } from "@jobs/jobManager";
 import { registerJobManagerShutdown } from "@jobs/index";

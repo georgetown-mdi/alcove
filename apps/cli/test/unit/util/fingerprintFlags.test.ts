@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 
-import { FINGERPRINT_REGEX } from "@alcove/core";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 
 import { buildCli } from "../../../src/cliParser";
 import {

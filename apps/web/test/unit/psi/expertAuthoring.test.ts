@@ -2,15 +2,13 @@ import { Readable } from "node:stream";
 
 import { describe, expect, test } from "vitest";
 
-import {
-  decodeInvitation,
-  deriveAcceptedLinkageTerms,
-  getDefaultStandardization,
-  inferMetadata,
-  prepareForExchange,
-  safeParseLinkageTerms,
-} from "@alcove/core";
-import { validateStandardizationAgainstTerms } from "@alcove/core/testing";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { safeParseLinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import { validateStandardizationAgainstTerms } from "@alcove/core/linkageSatisfiability";
 
 import {
   addElement,
@@ -31,12 +29,10 @@ import {
 import { generateInvitation } from "../../../src/psi/invitation.js";
 import { setColumnTypeForMatching } from "../../../src/psi/metadataEditing.js";
 
-import type {
-  CSVRow,
-  LinkageKeyElement,
-  Metadata,
-  Standardization,
-} from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { LinkageKeyElement } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type { AdvancedInviteDraft } from "../../../src/psi/authoring/advancedInvite.js";
 import type { InvitationLocation } from "../../../src/psi/invitation.js";

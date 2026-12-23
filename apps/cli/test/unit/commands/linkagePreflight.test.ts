@@ -1,15 +1,18 @@
 import { describe, expect, test } from "vitest";
+import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { inferMetadata } from "@alcove/core/config/metadata";
 import {
-  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  inferMetadata,
   LinkageTermsUnsatisfiableError,
-  MAX_ERROR_CAUSE_DEPTH,
-  MAX_NAME_LENGTH,
-  sanitizeErrorForDisplay,
   UsageError,
-} from "@alcove/core";
-import { CAUSE_DEPTH_ELISION_MARKER } from "@alcove/core/testing";
-import type { getLogger, LinkageTerms } from "@alcove/core";
+} from "@alcove/core/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+import {
+  sanitizeErrorForDisplay,
+  CAUSE_DEPTH_ELISION_MARKER,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { getLogger } from "@alcove/core/utils/logger";
 
 import {
   checkLinkageSatisfiability,

@@ -4,17 +4,13 @@ import { describe, expect, test } from "vitest";
 
 import {
   StandardizedField,
-  computeFieldCoverage,
-  inferMetadata,
-  lastNameColumn,
-  loadCSVFile,
-} from "@alcove/core";
-
-import {
   buildKeyStrings,
   buildStandardizedDataset,
-  personColumns,
-} from "@alcove/core/testing";
+} from "@alcove/core/standardization";
+import { lastNameColumn, personColumns } from "@alcove/core/personColumns";
+import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { loadCSVFile } from "@alcove/core/file";
 
 import {
   SAMPLE_INVITER_CSV,
@@ -30,7 +26,8 @@ import {
 import { editorFromCsv } from "@psi/inviterEditor";
 import { samplePartnerFile } from "@exchange/sampleData";
 
-import type { CSVRow, LinkageTerms } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 import type { AcquiredCsv } from "@psi/inviterEditor";
 

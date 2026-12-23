@@ -1,6 +1,7 @@
 import fs from "node:fs";
 
-import { FINGERPRINT_REGEX, parseSensitiveYaml } from "@alcove/core";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
 
 /**
  * What the console says about a first authenticated contact with a partner:

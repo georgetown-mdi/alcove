@@ -10,10 +10,10 @@ import { z } from "zod";
 
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
-  maxCodeUnits,
-  parseBoundedJson,
   sftpRelayUrlRefusal,
-} from "@alcove/core";
+} from "@alcove/core/config/sftpRelayUrl";
+import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
 
 /** The localStorage key the setting is written under. */
 const STORAGE_KEY = "alcove-own-sftp-relay";

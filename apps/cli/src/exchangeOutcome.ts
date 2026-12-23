@@ -1,10 +1,8 @@
 import logLibrary from "loglevel";
 
-import {
-  formatCount,
-  operatorSuppliedText,
-  redactAndRenderOperatorSuppliedText,
-} from "@alcove/core";
+import { formatCount } from "@alcove/core/utils/formatCount";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 /** Where this party's result went, as the output stage left it. */
 export type ResultDelivery =

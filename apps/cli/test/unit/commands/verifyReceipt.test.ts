@@ -14,46 +14,54 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Argv } from "yargs";
 import YAML from "yaml";
 
+import { UsageError } from "@alcove/core/errors";
+import {
+  MAX_AGREED_TERMS_FILE_BYTES,
+  serializeAgreedTerms,
+  AGREED_TERMS_VERSION,
+} from "@alcove/core/records/agreedTerms";
+import {
+  EXCHANGE_RECORD_VERSION,
+  serializeExchangeRecord,
+  serializeVerificationKeys,
+  buildExchangeRecord,
+} from "@alcove/core/records/exchangeRecord";
+import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
+import {
+  serializeDualSignedRecord,
+  SIGNED_RECEIPT_V2_VERSION,
+  SIGNED_RECEIPT_VERSION,
+  signReceiptBlock,
+  signReceiptContent,
+} from "@alcove/core/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   createSuccessionStatement,
+  generateSigningIdentity,
+  signingKeyHandleFromIdentity,
+  serializeSigningIdentity,
+  SIGNING_IDENTITY_VERSION,
+} from "@alcove/core/records/signingIdentity";
+import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  EXCHANGE_RECORD_VERSION,
-  generateSigningIdentity,
-  MAX_AGREED_TERMS_FILE_BYTES,
-  RUNTIME_ML_DSA_87_SUPPORT,
-  signingKeyHandleFromIdentity,
-  serializeAgreedTerms,
-  serializeDualSignedRecord,
-  serializeExchangeRecord,
-  serializeSigningIdentity,
-  serializeVerificationKeys,
-  SIGNED_RECEIPT_V2_VERSION,
-  SIGNED_RECEIPT_VERSION,
-  SIGNING_IDENTITY_VERSION,
-  UsageError,
-} from "@alcove/core";
-import {
-  AGREED_TERMS_VERSION,
-  buildExchangeRecord,
   firstPartyNote,
-  signReceiptBlock,
-  signReceiptContent,
-} from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
 import type {
-  AgreedTerms,
   DualSignedRecord,
+  ReceiptContent,
+} from "@alcove/core/records/signedReceipt";
+import type {
   DualSignedRecordVerificationReport,
-  LinkageTerms,
-  RecordVerificationReport,
-} from "@alcove/core";
+  SignedReceiptPartyReport,
+} from "@alcove/core/records/signedReceiptVerification";
 import type {
   CommittedPayload,
   ExchangeRecordInputs,
-  ReceiptContent,
-  SignedReceiptPartyReport,
-} from "@alcove/core/testing";
+} from "@alcove/core/records/exchangeRecord";
 
 import {
   RECEIPT_VERIFICATION_FAILED_EXIT_CODE,

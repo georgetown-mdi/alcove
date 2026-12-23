@@ -25,7 +25,7 @@ import { toBase64Url } from "../../src/utils/crypto.ts";
 import {
   abortMarkerBody,
   abortMarkerName,
-} from "../../src/connection/abortMarker.ts";
+} from "../../src/internal/connection/abortMarker.ts";
 import { abortNameFor } from "../utils/fileSyncConnectionFixture.ts";
 import { makeMockClient } from "../utils/support.ts";
 

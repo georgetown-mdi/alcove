@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
-import { getLogger } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import { triggerBlobDownload } from "@components/blobDownload";
 
@@ -88,7 +88,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
-import type { DivergentPartnerCertificate } from "@alcove/core";
+import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedCompromiseGate } from "./managedRunRecoveryModel";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";

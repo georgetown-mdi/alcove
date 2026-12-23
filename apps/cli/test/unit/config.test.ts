@@ -6,31 +6,34 @@ import YAML from "yaml";
 import { ZodError } from "zod";
 import {
   bareTermsValue,
-  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
-  getDefaultLinkageTerms,
+  quoteTermsValue,
+} from "@alcove/core/config/compatibilityMessage";
+import { MAX_TIMEOUT_SECONDS } from "@alcove/core/config/connection";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import {
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
-  MAX_NESTING_DEPTH,
-  MAX_TIMEOUT_SECONDS,
-  NestingDepthExceededError,
-  OperatorConfigError,
-  parseExchangeSpec,
-  PLACEHOLDER_SSH_USERNAME,
-  quoteTermsValue,
-  renderedDisplayCost,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-  snakeizeKeys,
-  StandardizedField,
-  UsageError,
-} from "@alcove/core";
-import {
   NAME_SHAPE_MESSAGE,
-  operatorSuppliedSpans,
-  validateCompatibility,
+} from "@alcove/core/config/linkageTermsSchema";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { OperatorConfigError, UsageError } from "@alcove/core/errors";
+import { StandardizedField } from "@alcove/core/standardization";
+import {
+  MAX_NESTING_DEPTH,
+  NestingDepthExceededError,
+  snakeizeKeys,
+} from "@alcove/core/utils/camelizeKeys";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+  renderedDisplayCost,
+  sanitizeForDisplay,
   controlCharacterMarker,
-} from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
 import {
   applyConnectionOverrides,
   assertNoConfigPlaceholder,
@@ -61,12 +64,12 @@ import type { RunnableConnectionConfig } from "../../src/connectionFromUrl";
 import type { ReconcileDiff } from "../../src/config";
 import type {
   ConnectionConfig,
-  ExchangeSpec,
   FileDropConnectionConfig,
-  LinkageTerms,
-  Metadata,
   SFTPConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 
 const baseSFTP: ConnectionConfig = {
   channel: "sftp",

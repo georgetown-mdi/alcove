@@ -29,8 +29,9 @@ import type {
   LocalDocumentFieldEdits,
   LocalDocumentFieldValues,
 } from "./localDocumentFieldsModel";
-import type { ExchangeSpec, MatchingKeyUnavailableReason } from "@alcove/core";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
 /** The record fields this draft edits: what a surface seeds it from. */

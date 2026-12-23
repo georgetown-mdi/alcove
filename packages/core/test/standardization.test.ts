@@ -28,12 +28,12 @@ import {
   ESC,
   PRINTABLE_ASCII,
   RLO,
-} from "../src/consent/displayEscapingFixtures.ts";
+} from "../src/testing/consent/displayEscapingFixtures.ts";
 import {
   UnknownStandardizationFunctionError,
   UsageError,
 } from "../src/errors.ts";
-import * as linearRegex from "../src/utils/linearRegex.ts";
+import * as linearRegex from "../src/internal/utils/linearRegex.ts";
 import { getLogger } from "../src/utils/logger.ts";
 import { snakeizeKey } from "../src/utils/camelizeKeys.ts";
 import { inferMetadata } from "../src/config/metadata.ts";

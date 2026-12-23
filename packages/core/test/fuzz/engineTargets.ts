@@ -10,7 +10,7 @@ import { createECDH } from "node:crypto";
 import loadWasm from "@openmined/psi.js";
 import loadNative from "@openmined/psi.js/psi_native_node.js";
 
-import { decodePsiBinaryFrame } from "../../src/psi/psiBinaryFrame.ts";
+import { decodePsiBinaryFrame } from "../../src/internal/psi/psiBinaryFrame.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { ShardedPsiEngine } from "../../src/psi/shardedPsiEngine.ts";

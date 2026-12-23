@@ -1,4 +1,4 @@
-import type { FormatMigrations } from "@alcove/core";
+import type { FormatMigrations } from "@alcove/core/config/formatMigration";
 
 /**
  * Step tables standing in for a format's own, so a suite drives migration on

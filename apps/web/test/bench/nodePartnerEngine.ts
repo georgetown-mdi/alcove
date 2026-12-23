@@ -1,4 +1,4 @@
-import type { InProcessPsiEngine } from "@alcove/core";
+import type { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import type { Page } from "playwright";
 
 // The Node half of a bench partner whose page drives its engine by calls to

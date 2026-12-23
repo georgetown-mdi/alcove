@@ -2,9 +2,11 @@ import { expect } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
-import { encodeInvitation, generateSharedSecret } from "@alcove/core";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
-import type { InvitationToken, LinkageTerms } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 /** Two single-element keys, one per name field: the acceptor's terms for a
  * journey that needs a plain, fully-resolved match. */

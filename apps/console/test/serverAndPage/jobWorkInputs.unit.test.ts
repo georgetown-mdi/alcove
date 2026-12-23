@@ -5,14 +5,10 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import {
-  MAX_TRANSFORM_PATTERN_LENGTH,
-  columnValues,
-  computeFieldCoverage,
-  inferDateFormat,
-  loadCSVFile,
-} from "@alcove/core";
-import { CSV_LINE_BYTE_CEILING } from "@alcove/core/testing";
+import { CSV_LINE_BYTE_CEILING, loadCSVFile } from "@alcove/core/file";
+import { columnValues, inferDateFormat } from "@alcove/core/utils/date";
+import { MAX_TRANSFORM_PATTERN_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
 
 import {
   JobInputCoverageAbortedError,
@@ -30,7 +26,7 @@ import { PREVIEW_SAMPLE_SIZE } from "@alcove/console-job-api/workInputResponses"
 import { sampleInputValues } from "@psi/columnSamples";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import type { Standardization } from "@alcove/core";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 const { scratchDir: tempDir, cleanup: removeScratchDirs } = trackScratchDirs();
 

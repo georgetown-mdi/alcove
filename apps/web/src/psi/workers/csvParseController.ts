@@ -1,4 +1,4 @@
-import { loadCSVFile } from "@alcove/core";
+import { loadCSVFile } from "@alcove/core/file";
 
 import { attachWorkerFailure, errorFromWorkerEvent } from "./workerEventError";
 

@@ -1,13 +1,15 @@
 import { describe, expect, test } from "vitest";
 
-import { AuthenticationError, FileSyncConnection } from "@alcove/core";
-import { computeHostKeyFingerprint } from "@alcove/core/testing";
+import { AuthenticationError } from "@alcove/core/errors";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { computeHostKeyFingerprint } from "@alcove/core/utils/sshHostKey";
 
 import { BrowserSshHostKeyRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { onHostKeyFromVerifier } from "@psi/transport/browserSsh/browserSshClient";
 
-import type { FileTransportClient, SFTPConnectionConfig } from "@alcove/core";
 import type { BrowserSshHostVerifier } from "@psi/transport/browserSsh/browserSshClient";
+import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 /**
  * Core's host-key pin check reaching the browser SSH client's `onHostKey`

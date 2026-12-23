@@ -3,27 +3,27 @@
 // with the relay-owner token are core's (`relayRegistrarClient.ts`), shared
 // with the web app, and re-exported here.
 
+import { hasMintedTurnEntry } from "@alcove/core/config/connection";
+import { ConnectionError } from "@alcove/core/errors";
 import {
-  ConnectionError,
   failureCauseSentence,
-  hasMintedTurnEntry,
   markFailureCause,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 import type {
   ConnectionConfig,
-  FailureCauseOfKind,
   RelayRegistrar,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { FailureCauseOfKind } from "@alcove/core/failureCause";
 
 export {
   enrollRelayKey,
   relayRegistrarLabel,
   relayRegistrationNotice,
-} from "@alcove/core";
+} from "@alcove/core/relayRegistrarClient";
 export type {
   RelayRegistrarTransport,
   RelayRegistrationOutcome,
-} from "@alcove/core";
+} from "@alcove/core/relayRegistrarClient";
 
 /**
  * The registrar a run registers its rotated relay key at: the connection's

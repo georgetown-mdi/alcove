@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button, Group, Modal, Text } from "@mantine/core";
-import { sanitizeForDisplay } from "@alcove/core";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import styles from "@styles/app.module.css";
 
@@ -9,7 +9,7 @@ import type {
   BrowserHostKeyServer,
   BrowserHostKeyTrustDeps,
 } from "@psi/transport/browserSsh/browserHostKeyTrust";
-import type { PresentedHostKey } from "@alcove/core";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { ReactElement } from "react";
 
 /** The question the dialog asks, as its title. */

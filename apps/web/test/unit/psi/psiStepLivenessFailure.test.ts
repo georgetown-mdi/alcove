@@ -1,16 +1,18 @@
 import {
   ConnectionError,
-  LOCAL_FAULT_ABORT_REASON,
-  OLDER_PARTNER_AT_MATCHING_MESSAGE,
-  PARTNER_STOPPED_RESPONDING_REMEDY,
+  PartnerProtocolRefusalError,
   PeerAbortError,
+  markStatesItsOwnNextStep,
+} from "@alcove/core/errors";
+import {
+  PARTNER_STOPPED_RESPONDING_REMEDY,
   failureCauseSentence,
   markFailureCause,
-  markStatesItsOwnNextStep,
-  shardStalledError,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 import { describe, expect, test, vi } from "vitest";
-import { PartnerProtocolRefusalError } from "@alcove/core/testing";
+import { LOCAL_FAULT_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+import { OLDER_PARTNER_AT_MATCHING_MESSAGE } from "@alcove/core/exchange/stillWorking";
+import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import {
   classifyManagedRunFailure,
@@ -27,7 +29,7 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
-import type { FailureCause } from "@alcove/core";
+import type { FailureCause } from "@alcove/core/failureCause";
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>
   (await import("../../utils/clientConfigMock")).clientConfigMock(

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
-import { generateSharedSecret } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   coordinationServerUnreachableMessage,
@@ -12,7 +12,7 @@ import {
 import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddress";
 
 import type Peer from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 // An inviter whose invitation names a coordination server other than the
 // build's, and whose registration there goes unanswered, fails naming that

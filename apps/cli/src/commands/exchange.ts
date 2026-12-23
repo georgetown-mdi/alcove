@@ -1,21 +1,17 @@
 import type { Argv, Arguments } from "yargs";
 
+import { matchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
 import {
-  getLogger,
-  InternalConsistencyError,
-  matchingKeyUnavailableReason,
   prepareForExchange,
   resolveExchangeInputs,
-  sanitizeErrorForDisplay,
-  signingKeyHandleFromIdentity,
-  UsageError,
-} from "@alcove/core";
-import type {
-  ExchangeDataSpec,
-  InvitationToken,
-  MatchingKeyUnavailableReason,
-  PreparedExchange,
-} from "@alcove/core";
+} from "@alcove/core/exchange";
+import { signingKeyHandleFromIdentity } from "@alcove/core/records/signingIdentity";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 
 import { acceptedPinNotice } from "../acceptedTermsRecords";
 import {
@@ -126,7 +122,7 @@ import {
   type SigningPersist,
 } from "../protocol";
 import { preflightRun } from "../run/prepare";
-import type { SigningConfig } from "@alcove/core";
+import type { SigningConfig } from "@alcove/core/config/signing";
 
 export function builder(cmd: Argv): Argv {
   return addSweepOptions(

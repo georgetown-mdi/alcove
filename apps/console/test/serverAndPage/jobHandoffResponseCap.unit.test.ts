@@ -2,7 +2,10 @@ import fs from "node:fs";
 
 import { describe, expect, test } from "vitest";
 
-import { MAX_NAME_LENGTH, MAX_TEXT_LENGTH } from "@alcove/core";
+import {
+  MAX_NAME_LENGTH,
+  MAX_TEXT_LENGTH,
+} from "@alcove/core/config/linkageTermsSchema";
 
 import { JobIntentUncomposableError, JobManager } from "@jobs/jobManager";
 import {
@@ -25,7 +28,8 @@ import {
   validSftpIntent,
 } from "../utils/jobFixtures";
 
-import type { Metadata, Standardization } from "@alcove/core";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 // The hand-off cap against the intent schema that decides what it must hold. The
 // template recomposes the create intent's own blocks, so a create the boundary

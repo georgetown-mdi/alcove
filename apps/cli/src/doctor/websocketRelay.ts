@@ -1,10 +1,8 @@
 import { lookup } from "node:dns/promises";
 
-import {
-  isWebSocketRelayRefusal,
-  RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES,
-} from "@alcove/core";
-import { WebSocketRelayCloseCode } from "@alcove/core/websocket-relay";
+import { RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES } from "@alcove/core/failureCause";
+import { isWebSocketRelayRefusal } from "@alcove/core/relayCheck";
+import { WebSocketRelayCloseCode } from "@alcove/core/websocketRelayCloseCodes";
 
 import {
   askSignalingCertificate,

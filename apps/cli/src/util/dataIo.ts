@@ -4,20 +4,22 @@
 
 import fs from "node:fs";
 
+import { DEFAULT_CSV_DELIMITER } from "@alcove/core/csvDelimiter";
+import { UsageError } from "@alcove/core/errors";
 import {
-  DEFAULT_CSV_DELIMITER,
   failureCauseSentence,
-  keepOperatorSuppliedText,
   markFailureCause,
+} from "@alcove/core/failureCause";
+import {
+  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  sanitizeForDisplay,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { createOwnerOnlyWriteStream } from "../fileUtils";
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
-import { redactUrlCredentials } from "@alcove/core";
+import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
 import { InputNotFoundError, withExitCode } from "./exit";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
 

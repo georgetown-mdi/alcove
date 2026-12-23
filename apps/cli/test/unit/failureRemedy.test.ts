@@ -3,33 +3,35 @@ import os from "node:os";
 import path from "node:path";
 
 import { expect, test } from "vitest";
+import { authenticateConnection } from "@alcove/core/auth";
 import {
-  authenticateConnection,
+  markStatesItsOwnNextStep,
+  OperatorConfigError,
+  PeerAbortError,
+  RoundCapacityError,
+  UsageError,
+} from "@alcove/core/errors";
+import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseSentence,
   markFailureCause,
-  markStatesItsOwnNextStep,
-  OperatorConfigError,
-  PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
-  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
-  PeerAbortError,
-  RoundCapacityError,
   setOverLimitError,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
-  UsageError,
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import {
+  PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+} from "@alcove/core/partnerAbortFrame";
 import {
   PARTNER_REFUSED_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
-import {
-  createMessagePipe,
-  resolvePartnerCertificateOrAbort,
-} from "@alcove/core/testing";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
 
 import {
   FILE_URL_SOURCE,

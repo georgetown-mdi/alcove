@@ -2,8 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { getLogger, UsageError } from "@alcove/core";
-import type { ExchangeSpec, WebRTCConnectionConfig } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
+import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { saveConfig } from "../../src/config";

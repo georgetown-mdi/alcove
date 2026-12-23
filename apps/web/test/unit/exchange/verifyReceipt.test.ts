@@ -3,31 +3,36 @@ import { describe, expect, test } from "vitest";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
+  firstPartyNote,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
   EXCHANGE_RECORD_VERSION,
+  buildExchangeRecord,
+  serializeExchangeRecord,
+  serializeVerificationKeys,
+} from "@alcove/core/records/exchangeRecord";
+import {
   SIGNED_RECEIPT_VERSION,
+  serializeDualSignedRecord,
+  signReceiptContent,
+} from "@alcove/core/records/signedReceipt";
+import {
   computeCertificateFingerprint,
-  deriveOurIdColumn,
-  generateSharedSecret,
   generateSigningIdentity,
-  getDefaultLinkageTerms,
+  serializeCertificate,
+  serializeSigningIdentity,
+  signingKeyHandleFromIdentity,
+} from "@alcove/core/records/signingIdentity";
+import {
+  deriveOurIdColumn,
   reconstructCommittedData,
   reproductionMismatchCauses,
-  sanitizeForDisplay,
-  serializeCertificate,
-  serializeDualSignedRecord,
-  serializeExchangeRecord,
-  serializeSigningIdentity,
-  serializeVerificationKeys,
-  signingKeyHandleFromIdentity,
   toRetainedResult,
   verifyExchangeRecord,
-} from "@alcove/core";
-
-import {
-  buildExchangeRecord,
-  firstPartyNote,
-  signReceiptContent,
-} from "@alcove/core/testing";
+} from "@alcove/core/records/recordVerification";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   OWN_CERTIFICATE_HINT,
@@ -56,24 +61,26 @@ import {
 import { applyManagedExchangeReplacedFingerprintRemoval } from "@psi/managed/managedRecordPartnerCertificate";
 
 import type {
-  DualSignedRecord,
-  DualSignedRecordVerificationReport,
-  ExchangeRecord,
-  LinkageTerms,
-  Metadata,
-  RecordVerificationReport,
-  SigningIdentity,
-  VerificationKeys,
-} from "@alcove/core";
-import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-
-import type {
-  AssociationTable,
-  CanonicalValue,
   CommittedPayload,
+  ExchangeRecord,
+  VerificationKeys,
+} from "@alcove/core/records/exchangeRecord";
+import type {
+  DualSignedRecord,
   ReceiptContent,
+} from "@alcove/core/records/signedReceipt";
+import type {
+  DualSignedRecordVerificationReport,
   SignedReceiptPartyReport,
-} from "@alcove/core/testing";
+} from "@alcove/core/records/signedReceiptVerification";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
+import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+
+import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { CanonicalValue } from "@alcove/core/utils/canonical";
 
 type ExchangeRecordInputs = Parameters<typeof buildExchangeRecord>[0];
 

@@ -3,7 +3,8 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   ManagedExchangeLockUnavailableError,
@@ -39,7 +40,7 @@ import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedScheduleTickSeams } from "@psi/managed/managedScheduleRunner";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { RelayRegistrar } from "@alcove/core";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
 
 // The stop a re-invite or a relay enrollment offers while a run of this
 // window waits for its partner, on real Chromium Web Locks and IndexedDB. The

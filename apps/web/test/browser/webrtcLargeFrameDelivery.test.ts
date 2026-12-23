@@ -4,12 +4,10 @@ import { expect, inject, test } from "vitest";
 
 import { pack } from "peerjs-js-binarypack";
 
-import {
-  MAX_WEBRTC_FRAME_BYTES,
-  encodeBinaryPackValue,
-  generateSharedSecret,
-} from "@alcove/core";
-import { boundedInboundFramesWithBounds } from "@alcove/core/testing";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { encodeBinaryPackValue } from "@alcove/core/connection/binaryPackEncode";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection.js";
 

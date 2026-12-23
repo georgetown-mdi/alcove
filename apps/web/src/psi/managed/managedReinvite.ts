@@ -55,8 +55,8 @@ import {
   INVITATION_LIFETIME_SECONDS,
   assertInvitationLifetimeSeconds,
   invitationExpires,
-  termsStatingDeclaredPayloadSend,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { termsStatingDeclaredPayloadSend } from "@alcove/core/config/metadata";
 
 import {
   NoSignalingAddressError,
@@ -81,7 +81,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../../src/connection/psiElementScan.ts";
+} from "../../src/internal/connection/psiElementScan.ts";
 
 test("a set of whole elements counts its elements, an empty set none", () => {
   for (const count of [0, 1, 2, 1000])

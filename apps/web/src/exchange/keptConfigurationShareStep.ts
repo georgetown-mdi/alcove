@@ -17,7 +17,7 @@ import { partnerResultOf } from "./trustFooter";
 
 import type { Transport, TransportRunMode } from "@psi/transportChooser";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { PartnerResult } from "./trustFooter";
 import type { SavedExchange } from "./SaveExchangeSection";
 

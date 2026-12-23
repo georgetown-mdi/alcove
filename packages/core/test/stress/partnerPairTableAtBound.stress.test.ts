@@ -4,7 +4,7 @@ import { ConnectionError, UsageError } from "../../src/errors.ts";
 import {
   assertPartnerPairTable,
   MAX_PARTNER_ROWS_OF_ONE_ROW,
-} from "../../src/utils/partnerIndices.ts";
+} from "../../src/internal/utils/partnerIndices.ts";
 import { stressMemory } from "./stressMemory.ts";
 
 // A both-sided table's partner rows paired with one of this party's rows are

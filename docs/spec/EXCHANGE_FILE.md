@@ -352,7 +352,7 @@ sharply:
   does not leave it there. It compares the document against its own parse result
   and reports every key the parse did not read as an `unrecognized_keys` issue at
   the block holding it, naming the key in the file's own snake_case spelling
-  (`packages/core/src/config/unreadKeys.ts`), so an older CLI reads a newer web
+  (`packages/core/src/internal/config/unreadKeys.ts`), so an older CLI reads a newer web
   app's added field as a load-time failure rather than running one field short.
   What makes the strip unacceptable on its own is the writer side: a consumer that
   loads a file, edits part of it, and saves it writes the PARSE RESULT, so a
@@ -736,7 +736,7 @@ per-party and local -- never exchanged, cross-checked, or folded into the
 agreed-terms hash -- and it is enforced at run time rather than merely recorded.
 
 `runExchange` holds the value the partner presents at the terms exchange to it
-(`assertPresentedDeduplicateMatchesInvitation`, `packages/core/src/exchange/termsRefusals.ts`)
+(`assertPresentedDeduplicateMatchesInvitation`, `packages/core/src/internal/exchange/termsRefusals.ts`)
 and aborts on a contradiction as an `InvitationTermDivergenceError` -- a
 `ConnectionError` of kind `protocol`, CLI exit 76 -- before any key or payload
 moves. The refusal is one-sided by construction: only the accepting party holds

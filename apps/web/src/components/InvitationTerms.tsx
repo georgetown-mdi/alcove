@@ -25,22 +25,28 @@ import {
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
   DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT,
-  LEGAL_AGREEMENT_FIELD_NOT_STATED,
   LESS_CERTAIN_KEY_COPY,
-  MAX_DECLARED_NAMES_SHOWN,
   ONE_FIELD_KEY_COPY,
   OUTBOUND_SEND_NO_PAYLOAD_SENTENCE,
   PROPOSED_NOT_APPLIED_NOTES,
   UNRECOGNIZED_TRANSFORM_NOTE,
   builtInRuleChoiceStatement,
   describeDeduplicatePair,
-  oneFieldTermsMark,
-  runsSinglePassLink,
+} from "@alcove/core/consent/consentFacts";
+import {
+  LEGAL_AGREEMENT_FIELD_NOT_STATED,
   summarizeInvitation,
-  turnUrlIsAllowed,
+} from "@alcove/core/consent/invitationSummary";
+import {
+  MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
+} from "@alcove/core/consent/declaredNameBound";
+import {
+  turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { oneFieldTermsMark } from "@alcove/core/consent/oneFieldKey";
+import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
 
 import { ColumnChips } from "@components/ColumnChips";
 import { LessCertainInfo } from "@components/LessCertainInfo";
@@ -63,13 +69,13 @@ import { keyFieldsLine } from "@psi/keyFieldsLine";
 import type { ReactNode, Ref } from "react";
 
 import type {
-  ConnectionEndpoint,
-  Displayable,
   InvitationConditionLine,
   InvitationKeySummary,
-  LinkageTerms,
-  OneFieldKeyMark,
-} from "@alcove/core";
+} from "@alcove/core/consent/invitationSummary";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { OneFieldKeyMark } from "@alcove/core/consent/oneFieldKey";
 
 function yesNo(value: boolean): string {
   return value ? "Yes" : "No";

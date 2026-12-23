@@ -6,12 +6,13 @@
  * Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Invite invocation".
  */
 
-import { MAX_ENCODED_INVITATION_LENGTH, isBareFolderName } from "@alcove/core";
+import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/core/config/invitation";
+import { isBareFolderName } from "@alcove/core/config/folderName";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { CapturedChildStop } from "./capturedCliChild";
-import type { PartnerOriginText } from "@alcove/core";
+import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
 
 /** The child's budget: it reads the whole input file to check it against the
  * terms, so a large mounted file takes a while. */

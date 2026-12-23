@@ -1,17 +1,15 @@
 /// <reference types="@vitest/browser-playwright/context" />
 /// <reference types="vite/client" />
 
-import {
-  ConnectionError,
-  decodeTermsUpdate,
-  deriveAcceptedLinkageTerms,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { ConnectionError } from "@alcove/core/errors";
+import { decodeTermsUpdate } from "@alcove/core/config/termsUpdate";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
-import { validateCompatibility } from "@alcove/core/testing";
+import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import {
   ManagedExchangeSecretChangedError,

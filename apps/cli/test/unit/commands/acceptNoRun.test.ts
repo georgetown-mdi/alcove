@@ -7,26 +7,28 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { KeyFileSchema } from "@alcove/core/config/keyFile";
+import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { UsageError } from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
 import {
   computeCertificateFingerprint,
-  DEFAULT_MAX_DISPLAY_LENGTH,
-  deriveHistoryVerifier,
-  DISPLAY_TRUNCATION_MARKER,
-  disclosedColumnNames,
-  encodeInvitation,
-  failureCauseOf,
   generateSigningIdentity,
-  getLogger,
-  KeyFileSchema,
-  parseExchangeSpec,
+} from "@alcove/core/records/signingIdentity";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { getLogger } from "@alcove/core/utils/logger";
+import {
+  DEFAULT_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 import type {
-  ConnectionConfig,
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<

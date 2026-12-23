@@ -8,15 +8,15 @@
 import fs from "node:fs";
 
 import { anchoredPath, besideFile } from "@alcove/cli-contract/config-paths";
+import { safeParseConnectionRelayUrls } from "@alcove/core/config/connection";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { UsageError } from "@alcove/core/errors";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  parseExchangeSpec,
-  safeParseConnectionRelayUrls,
-  UsageError,
-} from "@alcove/core";
-import type { ExchangeSpec } from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   describeConfigSchemaError,

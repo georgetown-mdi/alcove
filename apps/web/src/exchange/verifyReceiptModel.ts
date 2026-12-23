@@ -1,59 +1,63 @@
 import {
   AGREED_TERMS_VERSION,
+  parseAgreedTerms,
+} from "@alcove/core/records/agreedTerms";
+import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,
   EXCHANGE_RECORD_MIGRATIONS,
   EXCHANGE_RECORD_VERSION,
-  FINGERPRINT_REGEX,
-  FormatMigrationError,
-  InternalConsistencyError,
-  OWN_IDENTITY_UNMATCHED_SENTENCE,
+  parseExchangeRecord,
+  parseVerificationKeys,
+} from "@alcove/core/records/exchangeRecord";
+import {
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_VERSION,
+  readDualSignedRecord,
+} from "@alcove/core/records/signedReceipt";
+import {
   SIGNING_CERTIFICATE_V2_VERSION,
   SIGNING_CERTIFICATE_VERSION,
   SIGNING_IDENTITY_MIGRATIONS,
-  anchorsPhrase,
   computeCertificateFingerprint,
-  decideSignedReceiptVerdict,
-  parseAgreedTerms,
   parseCertificate,
-  parseExchangeRecord,
-  parseSensitiveJson,
-  parseVerificationKeys,
+} from "@alcove/core/records/signingIdentity";
+import {
+  anchorsPhrase,
+  decideSignedReceiptVerdict,
+  signedRecordExpectations,
+  verifyDualSignedRecord,
+} from "@alcove/core/records/signedReceiptVerification";
+import {
   partnerCommandsInline,
   partnerCommandsSentence,
   partnerFingerprintCommands,
-  readDualSignedRecord,
+} from "@alcove/core/partnerCommands";
+import {
   recordAlterationIsTheOnlyExplanation,
   recordedVersionMatches,
   recordedVersionReadable,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-  signedRecordExpectations,
-  termsAsTheRunStatedThem,
-  verificationTerms,
-  verifyDualSignedRecord,
-} from "@alcove/core";
+} from "@alcove/core/records/recordVerification";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { InternalConsistencyError } from "@alcove/core/errors";
+import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/core/receiptVerdictText";
+import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
+import { verificationTerms } from "@alcove/core/records/verificationTerms";
 
 import type {
-  AgreedTerms,
   AgreedTermsFileDifference,
+  VerificationTerms,
+} from "@alcove/core/records/verificationTerms";
+import type {
   AnchoredCertificateStatus,
   AssertedIdentityStatus,
   CertificateBindingStatus,
-  CommitmentName,
-  CommitmentStatus,
-  Displayable,
-  DualSignedRecord,
   DualSignedRecordVerificationReport,
-  ExchangeRecord,
-  LinkageTerms,
-  Metadata,
-  PartnerPredecessor,
   ReceiptSignatureStatus,
-  RecordVerificationReport,
-  ResultSizeStatus,
   RunBindingStatus,
   SignatureAlgorithms,
   SignedReceiptVerdictAnchor,
@@ -63,13 +67,27 @@ import type {
   SignedReceiptVerdictParty,
   SignedReceiptVerdictRunBinding,
   SignedRecordExpectationSources,
-  SigningCertificate,
-  TermsHashStatus,
   UnanchoredCertificateClause,
+} from "@alcove/core/records/signedReceiptVerification";
+import type {
+  CommitmentName,
+  ExchangeRecord,
   VerificationKeys,
-  VerificationTerms,
-} from "@alcove/core";
+} from "@alcove/core/records/exchangeRecord";
+import type {
+  CommitmentStatus,
+  RecordVerificationReport,
+  ResultSizeStatus,
+  TermsHashStatus,
+} from "@alcove/core/records/recordVerification";
+import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { PartnerPredecessor } from "@alcove/core/config/signing";
+import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
 
 /**
  * The pure model behind the "Verify an exchange record" console: it turns each

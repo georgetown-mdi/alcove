@@ -12,7 +12,7 @@
 
 import { pathToFileURL } from "node:url";
 
-import { formatSftpUrl } from "@alcove/core";
+import { formatSftpUrl } from "@alcove/core/config/sftpUrl";
 
 import {
   CREDENTIAL_FILE_FIELD_SPELLINGS,
@@ -23,7 +23,7 @@ import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
-import type { PartnerOriginText } from "@alcove/core";
+import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
 
 import type { ConfigSetSettings, ConfigSetTerms } from "./settingsChild";
 import type { AcceptedConnection } from "./intentConfig";

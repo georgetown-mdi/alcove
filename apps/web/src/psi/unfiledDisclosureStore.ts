@@ -26,11 +26,9 @@
  * transaction (see {@link ./managed/managedExchangeStore.ts}).
  */
 
-import {
-  FormatMigrationError,
-  getLogger,
-  parseExchangeRecord,
-} from "@alcove/core";
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { getLogger } from "@alcove/core/utils/logger";
+import { parseExchangeRecord } from "@alcove/core/records/exchangeRecord";
 
 import {
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
@@ -54,7 +52,7 @@ import type {
   StoredUnfiledDisclosures,
   UnfiledDisclosure,
 } from "./unfiledDisclosure";
-import type { ExchangeRecord } from "@alcove/core";
+import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { ManagedStoreTransaction } from "./managed/managedExchangeStore";
 import type { StoredDisclosureAccounting } from "./disclosureAccounting";
 

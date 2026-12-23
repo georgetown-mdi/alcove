@@ -19,7 +19,7 @@ import {
 } from "../../src/psi/link.ts";
 import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import { sortAssociationTable } from "../../src/testing.ts";
+import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { recordingConnection } from "../utils/recordingConnection.ts";
 import { readPartFrame } from "../utils/matchedListPartFrames.ts";
 import type { Column } from "../utils/candidateSetBounds.ts";

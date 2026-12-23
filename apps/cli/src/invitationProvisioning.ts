@@ -8,21 +8,19 @@
  * stored makes neither.
  */
 
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import {
-  computeCertificateFingerprint,
-  deriveAcceptedLinkageTerms,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  redactAndRenderOperatorSuppliedText,
-  UsageError,
-} from "@alcove/core";
-import type {
-  ExchangeDataSpec,
-  InvitationToken,
-  SigningConfig,
-  SigningKeyHandle,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { SigningConfig } from "@alcove/core/config/signing";
+import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 import {
   assertPartnerFingerprintRecordable,

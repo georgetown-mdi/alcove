@@ -3,14 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import {
-  DEFAULT_MAX_DISPLAY_LENGTH,
-  deriveRelayExchangeId,
-  getLogger,
-  redactAndSanitizeForDisplay,
-  serializeKeyFile,
-  UsageError,
-} from "@alcove/core";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { UsageError } from "@alcove/core/errors";
+import { deriveRelayExchangeId } from "@alcove/core/relayCredential";
+import { getLogger } from "@alcove/core/utils/logger";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
 
 import type { RTCIceServer } from "werift";
 

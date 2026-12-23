@@ -11,32 +11,39 @@
 
 import {
   AT_LEAST_TWO_CHARACTERS_LABEL,
-  FAN_OUT_FUNCTION_NAMES,
-  OperatorConfigError,
+  isAtLeastTwoCharactersFilter,
+} from "@alcove/core/config/transformParamDisplay";
+import { OperatorConfigError, UsageError } from "@alcove/core/errors";
+import {
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
-  StandardizationSchema,
-  UsageError,
+  derivedFieldSteps,
+  runPipeline,
+} from "@alcove/core/standardization";
+import {
   assertFanOutImplemented,
   coalesceSubstitutesConstant,
-  derivedFieldSteps,
-  descriptorFor,
-  isAtLeastTwoCharactersFilter,
-  isStepValid,
-  lastNameColumn,
-  runPipeline,
-  sanitizeForDisplay,
   stepCanEmptyRealizedValue,
-} from "@alcove/core";
+} from "@alcove/core/linkageSatisfiability";
+import {
+  descriptorFor,
+  isStepValid,
+} from "@alcove/core/standardizationStepParams";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
+import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
+import { lastNameColumn } from "@alcove/core/personColumns";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import type {
-  ColumnMetadata,
-  FieldValue,
   LinkageField,
   LinkageTerms,
+  TransformStep,
+} from "@alcove/core/config/linkageTermsSchema";
+import type {
   Standardization,
   StandardizationStep,
-  TransformStep,
-} from "@alcove/core";
+} from "@alcove/core/config/standardizationSchema";
+import type { ColumnMetadata } from "@alcove/core/config/metadata";
+import type { FieldValue } from "@alcove/core/standardization";
 
 /**
  * The operator's per-field authored step list, paired with the input column it was

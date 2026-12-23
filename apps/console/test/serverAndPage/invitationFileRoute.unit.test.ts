@@ -13,13 +13,13 @@ import {
 } from "vitest";
 
 import {
-  DEMO_SITE_ORIGIN,
   MAX_RAW_INVITATION_LENGTH,
   encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  partnerOriginText,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { partnerOriginText } from "@alcove/core/utils/partnerOriginText";
 
 import {
   DEMO_SITE_LINK_REFUSAL,

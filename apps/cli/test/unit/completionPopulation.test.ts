@@ -1,5 +1,5 @@
-import { prepareForExchange } from "@alcove/core";
-import { StandardizedKeyIterable } from "@alcove/core/testing";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { StandardizedKeyIterable } from "@alcove/core/standardization";
 import { describe, expect, it } from "vitest";
 
 import {

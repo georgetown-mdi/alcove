@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
 
 vi.mock("../../../src/signingIdentityLocation", async () => {
   const actual = await vi.importActual<

@@ -10,19 +10,21 @@
 
 import {
   CLOUDFLARE_TURN_HOST,
-  TURN_PROVIDER_NAMES,
-  failureCauseSentence,
-  markFailureCause,
   mintProviderTurnCredential,
   providerTurnEntryToMint,
   turnProviderMintFailureCause,
-} from "@alcove/core";
+} from "@alcove/core/turnProvider";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/core/failureCause";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
 
 import type {
   MintedTurnServer,
   TurnProviderMintOutcome,
   TurnProviderTransport,
-} from "@alcove/core";
+} from "@alcove/core/turnProvider";
 import type { OwnRelayProvider } from "./ownRelaySetting";
 
 /** Where an exchange's provider TURN key is set, as a failure names it. */

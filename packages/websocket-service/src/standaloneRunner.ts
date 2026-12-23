@@ -1,6 +1,6 @@
-import { redactAndSanitizeForDisplay } from "@alcove/core/untrusted-text";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
-import type { Displayable } from "@alcove/core/untrusted-text";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
 import type { Server } from "node:http";
 
 // What the standalone runners of the broker and the two relays share: the

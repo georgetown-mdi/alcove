@@ -11,10 +11,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 
 import {
-  KeyFileSchema,
   parseSensitiveJson,
   parseSensitiveYaml,
-} from "@alcove/core";
+} from "@alcove/core/sensitiveFile";
+import { KeyFileSchema } from "@alcove/core/config/keyFile";
 
 import {
   CREDENTIAL_FILE_FIELDS,

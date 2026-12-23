@@ -1,11 +1,14 @@
-import type { ConnectionConfig, ServerProvision } from "@alcove/core";
+import type {
+  ConnectionConfig,
+  ServerProvision,
+} from "@alcove/core/config/connection";
 import {
   safeParseConnectionConfig,
   safeParseFileSyncOptions,
   IGNORE_FILES_OLDER_THAN_INFINITE,
-  UsageError,
   withRetainModeImplications,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { UsageError } from "@alcove/core/errors";
 
 /**
  * The server/credential overrides {@link applyConnectionOverrides} writes into a

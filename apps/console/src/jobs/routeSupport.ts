@@ -1,9 +1,7 @@
-import {
-  MAX_RAW_INVITATION_LENGTH,
-  getLogger,
-  readBoundedJsonBody,
-  redactAndSanitizeForDisplay,
-} from "@alcove/core";
+import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core/config/invitation";
+import { getLogger } from "@alcove/core/utils/logger";
+import { readBoundedJsonBody } from "@alcove/core/utils/boundedJsonBody";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   MAX_TERMS_UPDATE_TEXT_LENGTH,
@@ -20,7 +18,7 @@ import {
 import { isValidJobId } from "./workdir";
 import { useJobManager } from "./index";
 
-import type { BoundedJsonBodyResult } from "@alcove/core";
+import type { BoundedJsonBodyResult } from "@alcove/core/utils/boundedJsonBody";
 import type { JobApiConfig } from "./gate";
 import type { JobManager } from "./jobManager";
 

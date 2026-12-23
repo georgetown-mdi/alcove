@@ -8,10 +8,10 @@ import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import {
-  ConnectionError,
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { ConnectionError } from "@alcove/core/errors";
 import { RELAY_PATH } from "@alcove/websocket-relay/protocol";
 import { attachWebSocketRelay } from "@alcove/websocket-relay";
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";

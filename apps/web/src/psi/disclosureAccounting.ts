@@ -25,14 +25,17 @@ import { z } from "zod";
 
 import {
   EXCHANGE_RECORD_VERSION,
+  parseExchangeRecord,
+} from "@alcove/core/records/exchangeRecord";
+import {
   FormatMigrationError,
   declaresLaterFormatVersion,
   formatVersionFollows,
   migrateOnRead,
-  parseExchangeRecord,
-} from "@alcove/core";
+} from "@alcove/core/config/formatMigration";
 
-import type { ExchangeRecord, FormatMigrations } from "@alcove/core";
+import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { FormatMigrations } from "@alcove/core/config/formatMigration";
 import type { ZodType } from "zod";
 
 /** The format version this build writes for a stored accounting. A reader

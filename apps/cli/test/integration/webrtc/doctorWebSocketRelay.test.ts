@@ -2,11 +2,11 @@ import net from "node:net";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { generateSharedSecret } from "@alcove/core/config/connection";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-  generateSharedSecret,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 
 import { parkWebSocketRelay } from "../../../src/connection/webrtc/websocketRelayConnection";
@@ -18,7 +18,7 @@ import { startWebSocketRelayProcess } from "../../signaling/websocketRelayProces
 import type { WebSocketRelayDial } from "../../../src/connection/webrtc/websocketRelayConnection";
 import type { TlsBrokerFront } from "../../signaling/tlsBrokerFront";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
-import type { RendezvousRole } from "@alcove/core";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 /**
  * `alcove relay check`'s question to a WebSocket relay, asked of the

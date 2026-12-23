@@ -3,9 +3,12 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, expect, test } from "vitest";
-import { buildOutputTable, loadCSVFile, toRetainedResult } from "@alcove/core";
-import type { Metadata } from "@alcove/core";
-import type { AssociationTable, PartnerPayload } from "@alcove/core/testing";
+import { loadCSVFile } from "@alcove/core/file";
+import { buildOutputTable } from "@alcove/core/payloadExchange";
+import { toRetainedResult } from "@alcove/core/records/recordVerification";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { PartnerPayload } from "@alcove/core/payloadExchange";
+import type { AssociationTable } from "@alcove/core/psi/associationTable";
 
 import { writeOutput } from "../../../src/util/dataIo";
 

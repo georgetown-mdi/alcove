@@ -3,8 +3,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   minimalExchangeResult,
   minimalPreparedExchange,
-} from "@alcove/core/testing";
-import { ProcessState } from "@alcove/core";
+} from "@alcove/core/testing/minimalExchange";
+import { ProcessState } from "@alcove/core/psi/participant";
 
 import {
   JobApiRequestError,
@@ -26,7 +26,6 @@ import { completionOutcome } from "@exchange/RunSurface";
 
 import { VALID_SHARED_SECRET, validLinkageTerms } from "../utils/jobFixtures";
 
-import type { ExchangeResult, Metadata, Standardization } from "@alcove/core";
 import type {
   FinalRunStatus,
   JobApiClient,
@@ -36,7 +35,10 @@ import type {
   ServerJobZeroSetupDriverConfig,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ObjectUrls, RunOutputs } from "@psi/runOutputs";
+import type { ExchangeResult } from "@alcove/core/exchange";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 /** The inline CSV content the reused config holds; the driver maps an `inline`

@@ -12,23 +12,23 @@ import {
   type PathToSave,
   type UnusablePathForm,
 } from "@alcove/cli-contract/config-paths";
+import { isTurnProviderEntry } from "@alcove/core/config/connection";
+import { UsageError } from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
 import {
-  getLogger,
-  isTurnProviderEntry,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  redactAndRenderOperatorSuppliedText,
-  sanitizeForDisplay,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 import type {
   ConnectionConfig,
-  ExchangeSpec,
   HttpAuth,
-  KeyStoreConfig,
   ServerProvision,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 
 import type { SavedConfigWarningOptions } from "../literalCredentials";
 

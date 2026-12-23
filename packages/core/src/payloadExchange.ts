@@ -27,17 +27,20 @@ import { readRowColumn } from "./file.ts";
 import type { CSVRow } from "./file.ts";
 import type { CommittedPayload } from "./records/exchangeRecord.ts";
 import type { MessageConnection } from "./connection/messageConnection.ts";
-import { receiveListParts, sendMatchedList } from "./psi/matchedListParts.ts";
+import {
+  receiveListParts,
+  sendMatchedList,
+} from "./internal/psi/matchedListParts.ts";
 import {
   ReceivedPayloadRows,
   payloadRowsSource,
   readPayloadPartBody,
   type PayloadPart,
   type PayloadRowsToSend,
-} from "./psi/payloadRowParts.ts";
-import { ShardedMap } from "./psi/shardedMap.ts";
+} from "./internal/psi/payloadRowParts.ts";
+import { ShardedMap } from "./internal/psi/shardedMap.ts";
 import { CanonicalArraySource } from "./utils/canonical.ts";
-import { distinctMatchedRows } from "./utils/distinctValues.ts";
+import { distinctMatchedRows } from "./internal/utils/distinctValues.ts";
 import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.ts";
 import { loneSurrogateIndex } from "./utils/wellFormedString.ts";
 import {

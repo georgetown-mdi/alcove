@@ -32,13 +32,11 @@ import type { AcceptorStep } from "./acceptorModel";
 import type { InvitationDecodeRefusal } from "./invitationDecodeRefusal";
 import type { ManageOfferState } from "./manageOfferModel";
 
-import type {
-  Metadata,
-  SemanticType,
-  SigningKeyHandle,
-  StandardizationStep,
-} from "@alcove/core";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
 
 import type {
   CleaningSettings,

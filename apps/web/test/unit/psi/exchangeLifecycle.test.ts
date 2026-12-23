@@ -6,28 +6,28 @@ import {
   AuthenticationError,
   ConnectionError,
   LinkageTermsUnsatisfiableError,
-  NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   OperatorConfigError,
   PeerAbortError,
-  UsageError,
-  computeCertificateFingerprint,
-  describeResolvedRunShape,
-  exchangeRecordFromFailure,
-  failureCauseSentence,
-  generateSharedSecret,
-  generateSigningIdentity,
-  getDefaultLinkageTerms,
-  packCloseSentinel,
-  runExchange,
-  signingKeyHandleFromIdentity,
-  statesItsOwnNextStep,
-} from "@alcove/core";
-
-import {
-  AEAD_ENVELOPE_VERSION,
   StandardizationTermsError,
-  StandardizedDataset,
-} from "@alcove/core/testing";
+  UsageError,
+  statesItsOwnNextStep,
+} from "@alcove/core/errors";
+import {
+  computeCertificateFingerprint,
+  generateSigningIdentity,
+  signingKeyHandleFromIdentity,
+} from "@alcove/core/records/signingIdentity";
+import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
+import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
+import { failureCauseSentence } from "@alcove/core/failureCause";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
+import { runExchange } from "@alcove/core/exchange";
+
+import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import { StandardizedDataset } from "@alcove/core/standardization";
 
 import {
   CLOSE_OUTCOME_WARNINGS,
@@ -70,19 +70,17 @@ import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
 import type {
-  BuiltExchangeRecord,
-  DualSignedRecord,
   ExchangeResult,
-  MessageConnection,
   PreparedExchange,
-  PsiProgress,
-  WebRTCEndpoint,
-} from "@alcove/core";
-import type {
-  ResolvedRunShape,
   RunExchangeOptions,
-} from "@alcove/core/testing";
+} from "@alcove/core/exchange";
+import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
+import type { PsiProgress } from "@alcove/core/psi/participant";
+import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 // runExchange, the open-handshake, and the authenticated key exchange are the
 // heavy operations the owner runs uniformly; mock them so the contract
@@ -107,16 +105,30 @@ const logCapture = vi.hoisted(() => ({
 // runExchange, which is mocked here.
 const attachedRecords = vi.hoisted(() => new WeakMap<object, unknown>());
 
-vi.mock("@alcove/core", async (importOriginal) => {
+vi.mock("@alcove/core/exchange", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     runExchange: vi.fn(),
+  };
+});
+
+vi.mock("@alcove/core/exchange/failureRecords", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     exchangeRecordFromFailure: vi.fn((error: unknown) =>
       typeof error === "object" && error !== null
         ? attachedRecords.get(error)
         : undefined,
     ),
+  };
+});
+
+vi.mock("@alcove/core/utils/logger", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
     // The module-level `log = getLogger("exchangeLifecycle")` is created at
     // import time, so withCapturedLogs cannot reach it; replace getLogger
     // instead. This routes the lifecycle's teardown / early-disconnect ERROR

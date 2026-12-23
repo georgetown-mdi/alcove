@@ -10,7 +10,7 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "../../src/connection/messageConnection.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import { PartnerProtocolRefusalError } from "../../src/errors.ts";
 import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";

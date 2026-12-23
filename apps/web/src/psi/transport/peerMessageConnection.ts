@@ -1,12 +1,11 @@
 import {
-  BROWSER_PSI_SET_MAX_ELEMENTS,
   BROWSER_QUEUE_BYTE_CAPACITY,
-  BoundedInboundFrames,
-  ConnectionError,
   QueuedMessageConnection,
-  asConnectionError,
-  failureCauseOf,
-} from "@alcove/core";
+} from "@alcove/core/connection/messageConnection";
+import { ConnectionError, asConnectionError } from "@alcove/core/errors";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
+import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { failureCauseOf } from "@alcove/core/failureCause";
 
 import {
   assertChunkReassemblySupported,
@@ -23,7 +22,7 @@ import { waitForConnectionOpen } from "./waitForOpen";
 import { waitForPeerClose } from "./waitForPeerClose";
 
 import type { DataConnection } from "peerjs";
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
 import type { WebRtcPathFailure } from "./relayFallback";
 

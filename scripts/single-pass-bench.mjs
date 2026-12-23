@@ -142,7 +142,7 @@ function abMB(bytes) {
 async function runRates(argv) {
   installWasmHeapProbe();
   const { default: PSI } = await import("@openmined/psi.js");
-  const { PSIParticipant } = await import("@alcove/core/testing");
+  const { PSIParticipant } = await import("@alcove/core/psi/participant");
   const lib = await PSI();
   const Ds = argv.length ? argv.map(Number) : [2000, 8000, 32000];
 
@@ -498,8 +498,8 @@ function ipcConnection() {
 async function runChildRole(role, rows, keys, overlap, groupSize) {
   installWasmHeapProbe();
   const { default: PSI } = await import("@openmined/psi.js");
-  const { PSIParticipant, linkViaSinglePassPSI } =
-    await import("@alcove/core/testing");
+  const { PSIParticipant } = await import("@alcove/core/psi/participant");
+  const { linkViaSinglePassPSI } = await import("@alcove/core/psi/link");
   const lib = await PSI();
 
   const bothSided = groupSize > 0;

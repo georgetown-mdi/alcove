@@ -1,8 +1,11 @@
-import { BROWSER_PSI_SET_MAX_ELEMENTS, prepareForExchange } from "@alcove/core";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
+import { prepareForExchange } from "@alcove/core/exchange";
 
 import { acceptorExchangeDataSpec } from "@psi/acceptInvitation";
 
-import type { CSVRow, LinkageTerms, PreparedExchange } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { PreparedExchange } from "@alcove/core/exchange";
 
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
 

@@ -4,7 +4,8 @@ import path from "node:path";
 import type { Arguments } from "yargs";
 import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
-import { generateSigningIdentity, setDiagnosticSink } from "@alcove/core";
+import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { setDiagnosticSink } from "@alcove/core/utils/logger";
 
 import { handler } from "../../../src/commands/fingerprint";
 import { saveSigningIdentity } from "../../../src/signingIdentityFile";

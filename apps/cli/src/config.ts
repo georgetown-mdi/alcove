@@ -1,13 +1,14 @@
 import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/cli-contract";
-import type { ConnectionConfig, ExchangeSpec } from "@alcove/core";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { UsageError } from "@alcove/core/errors";
+import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  serializeExchangeDocument,
-  snakeizeKey,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
 
 import {
   rebaseConfigFilePaths,

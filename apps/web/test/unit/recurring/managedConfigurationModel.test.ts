@@ -3,9 +3,9 @@ import { describe, expect, test, vi } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   configurationOnlyLead,
@@ -19,12 +19,10 @@ import {
 import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 import { showsReceiptSetting } from "@recurring/managedReceiptSettingModel";
 
-import type {
-  ExchangeLocator,
-  ExchangeSpec,
-  SFTPConnectionConfig,
-} from "@alcove/core";
+import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 const consoleBuild = vi.hoisted(() => ({ value: false }));
 

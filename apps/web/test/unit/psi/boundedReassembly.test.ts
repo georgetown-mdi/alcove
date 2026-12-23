@@ -2,19 +2,16 @@ import { describe, expect, test, vi } from "vitest";
 
 import { Peer } from "peerjs";
 
+import { ConnectionError, InternalConsistencyError } from "@alcove/core/errors";
 import {
-  ConnectionError,
-  InternalConsistencyError,
-  MAX_CSV_FILE_BYTES,
-  MAX_WEBRTC_STRING_BYTES,
   PeerJsFrameEncoder,
-  classifyFailure,
-  packCloseSentinel,
-} from "@alcove/core";
-import {
-  boundedInboundFramesWithBounds,
   chunkPacked,
-} from "@alcove/core/testing";
+  packCloseSentinel,
+} from "@alcove/core/connection/peerjsWire";
+import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { MAX_WEBRTC_STRING_BYTES } from "@alcove/core/connection/binaryPackBounds";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { classifyFailure } from "@alcove/core/failureClass";
 
 import {
   boundChunkReassembly,

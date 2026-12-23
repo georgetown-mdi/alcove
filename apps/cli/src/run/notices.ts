@@ -1,15 +1,13 @@
+import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/core/config/connection";
 import {
-  WRITE_WITHOUT_RENAMING_KEY,
   describeUndeclaredColumns,
   identifierTypedColumnNames,
-  redactPrivateKeyMaterial,
   termsStatingDeclaredPayloadSend,
-} from "@alcove/core";
-import type {
-  InactivityLimitSource,
-  PinnedCertificateSelfSignature,
-  PreparedExchange,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import { redactPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { InactivityLimitSource } from "@alcove/core/connection/messageConnection";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 
 import { lengthenInactivityWait } from "../connection/timeoutGuidance";
 

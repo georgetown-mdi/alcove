@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { DEMO_SITE_ORIGIN } from "@alcove/core";
+import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
 
 import { DEMO_SITE_LINK_REFUSAL } from "@exchange/invitationFile";
 import { Lobby } from "@exchange/Lobby";

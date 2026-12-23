@@ -18,8 +18,8 @@ import {
   expandFuzzyComparisons,
   fuzzyCandidateCeiling,
   MAX_FUZZY_EXPANSION_INPUT_LENGTH,
-} from "../../src/fuzzyComparisons.ts";
-import { elementValueWidthBound } from "../../src/keyElementWidth.ts";
+} from "../../src/internal/fuzzyComparisons.ts";
+import { elementValueWidthBound } from "../../src/internal/keyElementWidth.ts";
 import {
   buildKeyStrings,
   STANDARDIZATION_FUNCTION_NAMES,
@@ -42,7 +42,7 @@ import type {
 import type { Metadata } from "../../src/config/metadata.ts";
 import type { Standardization } from "../../src/config/standardizationSchema.ts";
 import type { CSVRow } from "../../src/file.ts";
-import type { PsiRole } from "../../src/exchange/psiRole.ts";
+import type { PsiRole } from "../../src/internal/exchange/psiRole.ts";
 
 const psiLibrary = await PSI();
 

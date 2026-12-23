@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { afterEach, expect, test } from "vitest";
 import type { Arguments } from "yargs";
-import { FileSyncConnection, INACTIVITY_TIMEOUT_KEY } from "@alcove/core";
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core/config/connection";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 
 import { applyConnectionOverrides } from "../../../src/config";
 import { LocalFSClient } from "../../../src/connection/localFSClient";

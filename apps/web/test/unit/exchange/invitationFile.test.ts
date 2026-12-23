@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
-  DEMO_SITE_ORIGIN,
   MAX_RAW_INVITATION_LENGTH,
   decodeInvitation,
   encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   DEMO_SITE_LINK_REFUSAL,

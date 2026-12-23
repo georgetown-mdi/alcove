@@ -6,32 +6,29 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import PSI from "@openmined/psi.js";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
-  deriveAcceptedLinkageTerms,
-  failureCauseOf,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  getLogger,
   inferMetadata,
-  OperatorConfigError,
-  parseExchangeSpec,
-  prepareForExchange,
-  runExchange,
-  TermsChangeRefusedError,
   termsStatingDeclaredPayloadSend,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { OperatorConfigError } from "@alcove/core/errors";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { failureCauseOf } from "@alcove/core/failureCause";
 import {
-  validateCompatibility,
-  createMessagePipe,
+  TermsChangeRefusedError,
   exchangeTerms,
-} from "@alcove/core/testing";
-import type {
-  ExchangeSpec,
-  LinkageTerms,
-  MessageConnection,
-  Metadata,
-  TermsChange,
-} from "@alcove/core";
+} from "@alcove/core/protocolSetup";
+import { getLogger } from "@alcove/core/utils/logger";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { TermsChange } from "@alcove/core/protocolSetup";
 
 vi.mock("../../src/util/prompt", async () => {
   const actual = await vi.importActual<typeof import("../../src/util/prompt")>(

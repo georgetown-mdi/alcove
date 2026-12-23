@@ -1,13 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {
-  deriveHistoryVerifier,
-  encodeInvitation,
-  getDefaultLinkageTerms,
-  serializeKeyFile,
-  UsageError,
-} from "@alcove/core";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { keyFileWriteFailure } from "../../src/failureRemedy";

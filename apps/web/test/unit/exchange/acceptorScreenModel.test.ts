@@ -21,16 +21,14 @@ import type {
   AcceptorScreenAction,
   AcceptorScreenState,
 } from "@exchange/acceptorScreenModel";
-import type {
-  LinkageTerms,
-  RelayLocator,
-  SigningKeyHandle,
-} from "@alcove/core";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorAcquiredCsv } from "@exchange/acceptorColumnsModel";
 import type { AlertContent } from "@components/csvIntake";
 import type { ConnectionSettingsText } from "@recurring/managedConnectionSettingsModel";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
+import type { RelayLocator } from "@alcove/core/config/connection";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 // Headers chosen from inferMetadata's exact-match alias table, as the acceptor
 // columns model's own fixture is: three linkage types and one unrecognized

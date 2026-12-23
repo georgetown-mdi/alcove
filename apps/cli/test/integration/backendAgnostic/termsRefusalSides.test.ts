@@ -4,14 +4,16 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { getLogger, inferMetadata, prepareForExchange } from "@alcove/core";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { getLogger } from "@alcove/core/utils/logger";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type {
-  LinkageTerms,
   PayloadReceiveFillAnswer,
   PreparedExchange,
-  TermsChange,
-} from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+} from "@alcove/core/exchange";
+import type { TermsChange } from "@alcove/core/protocolSetup";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<

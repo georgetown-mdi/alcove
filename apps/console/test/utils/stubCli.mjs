@@ -222,7 +222,7 @@ import path from "node:path";
 
 import YAML from "yaml";
 
-import { sanitizeForDisplay } from "@alcove/core/untrusted-text";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 // The token STUB_FD3_EVENTS spells the --config-file value with, paired with
 // STUB_CONFIG_FILE_TOKEN in ./jobFixtures.ts (this file is spawned as a

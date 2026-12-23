@@ -3,11 +3,11 @@ import { describe, expect, test } from "vitest";
 import {
   REGEX_STEP_PATTERN_PARAM,
   regexStepPatternParam,
-} from "../src/config/transformRegexDialect.ts";
+} from "../src/internal/config/transformRegexDialect.ts";
 import {
   declaredTransformParamType,
   transformParamTypeRefusals,
-} from "../src/config/transformParamTypes.ts";
+} from "../src/internal/config/transformParamTypes.ts";
 import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import {
   summarizeInvitation,

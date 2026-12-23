@@ -4,7 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
-import { partnerOriginText, snakeizeKeys } from "@alcove/core";
+import { partnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import { ConsoleShuttingDownError, JobManager } from "@jobs/jobManager";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";

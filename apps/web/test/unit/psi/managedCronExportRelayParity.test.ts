@@ -5,8 +5,9 @@ import {
   COMMAND_LINE_EXPORT_OWN_TURN_URL,
   COMMAND_LINE_EXPORT_RELAY_CASES,
   COMMAND_LINE_EXPORT_RELAY_REGISTRAR,
-} from "@alcove/core/testing";
-import { generateSharedSecret, parseSensitiveYaml } from "@alcove/core";
+} from "@alcove/core/testing/config/commandLineExportRelayDocuments";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
 
 import {
   buildManagedExchangeRecord,

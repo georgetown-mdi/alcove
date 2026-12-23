@@ -1,12 +1,9 @@
 import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import {
-  deriveAcceptedLinkageTerms,
-  prepareForExchange,
-  runExchange,
-} from "@alcove/core";
-import { createMessagePipe } from "@alcove/core/testing";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 
 import {
   buildAdvancedTerms,
@@ -18,7 +15,9 @@ import {
   validateAdvancedInvite,
 } from "../../../src/psi/authoring/advancedInvite.js";
 
-import type { CSVRow, LinkageTerms, PreparedExchange } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { PreparedExchange } from "@alcove/core/exchange";
 
 import type {
   AdvancedInviteDraft,

@@ -5,12 +5,12 @@
 import { Buffer } from "node:buffer";
 
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions.ts";
-import { receiveCountReport } from "../../src/psi/countReport.ts";
+import { receiveCountReport } from "../../src/internal/psi/countReport.ts";
 import {
   assertIndexTableNamesEachPseudonym,
   assertResponseElementsDistinct,
   decodeIndexTable,
-} from "../../src/psi/countOnlyPermutation.ts";
+} from "../../src/internal/psi/countOnlyPermutation.ts";
 import {
   decodeFixedWidthIndexTable,
   decodeRaggedIndexTable,
@@ -23,24 +23,24 @@ import {
   receivePsiSet,
   receivePsiSetInPieces,
 } from "../../src/psi/psiSetParts.ts";
-import { readPartnerRoundGrouping } from "../../src/psi/roundGrouping.ts";
+import { readPartnerRoundGrouping } from "../../src/internal/psi/roundGrouping.ts";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
-} from "../../src/psi/roundTableParts.ts";
+} from "../../src/internal/psi/roundTableParts.ts";
 import {
   MAPPED_ELEMENT_LAYOUT,
   receiveWordList,
   RETURNED_ELEMENT_LAYOUT,
   wordListEntryBytes,
-} from "../../src/psi/uint32ListParts.ts";
+} from "../../src/internal/psi/uint32ListParts.ts";
 import {
   assertPartnerIndices,
   assertPartnerIndexTable,
   assertPartnerPairTable,
   partnerProtocolError,
   resolveRunGroupedReturn,
-} from "../../src/utils/partnerIndices.ts";
+} from "../../src/internal/utils/partnerIndices.ts";
 import {
   EDGE_WORDS,
   listFrames,
@@ -60,7 +60,7 @@ import {
   settle,
 } from "./harness.ts";
 
-import type { RoundGroupingField } from "../../src/psi/roundGrouping.ts";
+import type { RoundGroupingField } from "../../src/internal/psi/roundGrouping.ts";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 import type { Ending, FuzzTarget, Random } from "./harness.ts";
 import type { ListRules, ReferenceList, WordEntry } from "./partFrames.ts";

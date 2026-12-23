@@ -5,11 +5,11 @@ import { dial, runRound, wrap } from "./wrappedRoundParty";
 import { partyValues } from "./partyValues";
 
 import type {
-  MessageConnection,
   PsiEngine,
   PsiProcessedElementsReporter,
-} from "@alcove/core";
+} from "@alcove/core/psi/psiEngine";
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
 
 // The measured page of browserWrappedRound.ts, bundled by it: the web app's own

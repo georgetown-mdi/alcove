@@ -4,8 +4,8 @@ import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   UsageError,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   SFTP_SESSION_CLOSED_MESSAGE,

@@ -1,31 +1,32 @@
+import { AcceptedTermsShapeError, UsageError } from "@alcove/core/errors";
 import {
-  AcceptedTermsShapeError,
-  UsageError,
   assertDeduplicateImplemented,
-  assertTransformsCompile,
   countOnlyShapeViolation,
+} from "@alcove/core/linkageTermsPolicy";
+import {
   decodeInvitation,
-  deriveAcceptedLinkageTerms,
-  isBareSftpHost,
   isInvitationExpired,
-  resolveLinkageCardinality,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { assertTransformsCompile } from "@alcove/core/linkageSatisfiability";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { isBareSftpHost } from "@alcove/core/config/sftpUrl";
+import { resolveLinkageCardinality } from "@alcove/core/exchange";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import type { DeploymentProfile } from "@utils/clientConfig";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
 
 import type {
   ConnectionEndpoint,
-  ExchangeDataSpec,
   FileDropEndpoint,
   InvitationToken,
-  LinkageTerms,
-  Metadata,
   SFTPEndpoint,
-  Standardization,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 /** The column metadata and standardization the acceptor authored in its
  * confirm-columns step; both are local to this party and never cross-checked

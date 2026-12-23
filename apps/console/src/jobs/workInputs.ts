@@ -5,15 +5,15 @@ import { z } from "zod";
 
 import {
   CsvLineByteCeilingError,
-  MAX_NAME_LENGTH,
-  StandardizationSchema,
-  createDateFormatInferrer,
-  createFieldCoverageAccumulator,
-  isProtocolGrammarName,
-  maxCodeUnits,
   readRowColumn,
   streamCSVRows,
-} from "@alcove/core";
+} from "@alcove/core/file";
+import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
+import { createDateFormatInferrer } from "@alcove/core/utils/date";
+import { createFieldCoverageAccumulator } from "@alcove/core/fieldCoverage";
+import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
+import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
 
 import { PREVIEW_SAMPLE_SIZE } from "@alcove/console-job-api/workInputResponses";
 
@@ -40,11 +40,9 @@ import type {
   JobInputProfile,
   JobInputProfileErrorCode,
 } from "@alcove/console-job-api/workInputResponses";
-import type {
-  DateFormatInferrer,
-  FieldValueCoverage,
-  Standardization,
-} from "@alcove/core";
+import type { DateFormatInferrer } from "@alcove/core/utils/date";
+import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 export {
   MAX_INPUT_NAME_LENGTH,

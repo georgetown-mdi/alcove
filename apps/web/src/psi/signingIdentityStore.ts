@@ -17,7 +17,6 @@ import { ZodError } from "zod";
 import {
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
   READABLE_SIGNING_IDENTITY_VERSIONS,
-  RUNTIME_ML_DSA_87_SUPPORT,
   SIGNING_IDENTITY_VERSION,
   assertSigningKeyHandle,
   certificateFromIdentityDocument,
@@ -26,14 +25,15 @@ import {
   generateSigningIdentity,
   isDualCertificate,
   parseCertificate,
-  parseSensitiveJson,
   parseSigningIdentity,
-  reasonTermsCannotStateIdentity,
   serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyPartnerSuccession,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
+import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
+import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
 
 import {
   MANAGED_EXCHANGE_STORE_NAME,
@@ -45,12 +45,12 @@ import {
 import { exchangeLabelFileFragment } from "./parkedResults";
 
 import type {
-  MlDsa87Support,
   SigningCertificate,
   SigningIdentity,
   SigningKeyHandle,
   SuccessionStatement,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 
 /** A signing identity held in this browser, its key checked against its
  * certificate. */

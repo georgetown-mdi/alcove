@@ -1,16 +1,18 @@
 import {
   AuthenticationError,
   ConnectionError,
-  NEXT_SECRET_STORE_FAILED_ABORT_REASON,
-  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PeerAbortError,
-  ReceiptVerificationError,
-  failureCauseSentence,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  markFailureCause,
-} from "@alcove/core";
+} from "@alcove/core/errors";
 import { beforeEach, describe, expect, test } from "vitest";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/core/failureCause";
+import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/core/partnerAbortFrame";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   ATTEMPT_PEER_WAIT_MS,

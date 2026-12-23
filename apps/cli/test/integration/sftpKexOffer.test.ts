@@ -12,7 +12,7 @@ import {
   test,
   vi,
 } from "vitest";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import {
   selectedBackend,

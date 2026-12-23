@@ -6,7 +6,7 @@ import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import type { CountOnlyRoundWidths } from "../../src/psi/countOnlyRounds.ts";
+import type { CountOnlyRoundWidths } from "../../src/internal/psi/countOnlyRounds.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { InProcessPsiEngine, type PsiEngine } from "../../src/psi/psiEngine.ts";
 import {

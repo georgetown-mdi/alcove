@@ -7,29 +7,32 @@ import type { Readable } from "node:stream";
 import Ssh2SftpClient from "ssh2-sftp-client";
 import type { SftpConnectConfig } from "ssh2-sftp-client";
 import type { WriteStreamOptions } from "ssh2";
+import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/core/config/connection";
 import {
-  DEFAULT_MAX_RECONNECT_ATTEMPTS,
-  DirectoryListingBoundsError,
   FileInfo,
   FileTransportClient,
-  FrameSizeExceededError,
   GetOptions,
-  InternalConsistencyError,
   PutOptions,
   PutSource,
-  SftpHeartbeat,
+} from "@alcove/core/connection/fileSyncConnection";
+import { isProtocolTempName } from "@alcove/core/connection/fileSyncNames";
+import { SftpHeartbeat } from "@alcove/core/connection/sftpHeartbeat";
+import {
+  DirectoryListingBoundsError,
+  FrameSizeExceededError,
+  InternalConsistencyError,
   TransportOperationStalledError,
   UsageError,
+} from "@alcove/core/errors";
+import {
   failureCauseOf,
   failureCauseSentence,
-  getLogger,
-  getLoggerForVerbosity,
-  isProtocolTempName,
   markFailureCause,
-  retryPromise,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
-import type { FailureCause } from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { getLogger, getLoggerForVerbosity } from "@alcove/core/utils/logger";
+import { retryPromise } from "@alcove/core/utils/promise";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { FailureCause } from "@alcove/core/failureCause";
 
 import { createCappedSink } from "./frameSizeGuard";
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "./libraryIncompatibility";

@@ -1,13 +1,15 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  SEMANTIC_TYPES,
   assertPayloadSendDisclosed,
+  preparePayload,
+} from "@alcove/core/payloadExchange";
+import {
   inferMetadata,
   inferMetadataForEveryColumn,
   isDisclosedToPartner,
-} from "@alcove/core";
-import { preparePayload } from "@alcove/core/testing";
+} from "@alcove/core/config/metadata";
+import { SEMANTIC_TYPES } from "@alcove/core/config/semanticType";
 
 import {
   SEMANTIC_TYPE_LABELS,
@@ -26,7 +28,8 @@ import {
   withIndefiniteArticle,
 } from "../../../src/psi/metadataEditing.js";
 
-import type { ColumnMetadata, Metadata, SemanticType } from "@alcove/core";
+import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
+import type { SemanticType } from "@alcove/core/config/semanticType";
 
 import type { DisclosureChoice } from "../../../src/psi/metadataEditing.js";
 

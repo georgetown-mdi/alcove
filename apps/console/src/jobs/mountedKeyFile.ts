@@ -14,8 +14,8 @@
 import {
   KeyFileSchema,
   keyFileRefusedAsNewer,
-  parseSensitiveJson,
-} from "@alcove/core";
+} from "@alcove/core/config/keyFile";
+import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 

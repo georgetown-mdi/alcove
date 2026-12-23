@@ -323,7 +323,7 @@ A stored receipt is verified per party, as in v1, and each party's report names 
 
 ### Bounds on the v2 fields
 
-`MAX_BASE64URL_LENGTH` (`packages/core/src/records/boundedBase64Url.ts`, 256 characters) is too small for the two ML-DSA-87 fields, so they take bounds of their own, beside it:
+`MAX_BASE64URL_LENGTH` (`packages/core/src/internal/records/boundedBase64Url.ts`, 256 characters) is too small for the two ML-DSA-87 fields, so they take bounds of their own, beside it:
 
 | Field | Size | Unpadded base64url | Bound |
 | ----- | ---- | ------------------ | ----- |

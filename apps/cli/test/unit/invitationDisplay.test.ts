@@ -1,53 +1,65 @@
 import { describe, expect, test, vi } from "vitest";
 import {
+  MAX_NAME_LENGTH,
+  MAX_PAYLOAD_ENTRIES,
+} from "@alcove/core/config/linkageTermsSchema";
+import {
   builtInRuleChoiceStatement,
   CONSENT_FACTS,
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
-  DEFAULT_LINKAGE_RULE_SET,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
   DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT,
-  DEFAULT_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
-  getLogger,
   LESS_CERTAIN_KEY_COPY,
-  linkageKeysAtPrecisionFloor,
-  MAX_DECLARED_NAMES_SHOWN,
-  MAX_NAME_LENGTH,
   missingFieldConditionStatement,
   ONE_FIELD_KEY_COPY,
   PROPOSED_NOT_APPLIED_NOTES,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-  summarizeInvitation,
   UNRECOGNIZED_TRANSFORM_NOTE,
-  unshownDeclaredNamesLine,
-  UsageError,
-} from "@alcove/core";
-import {
   ACCEPTOR_DEDUPLICATE_CONTROL_FACTS,
-  MAX_PAYLOAD_ENTRIES,
   SELF_AUTHORED_EXCHANGE_FACTS,
+} from "@alcove/core/consent/consentFacts";
+import {
+  MAX_DECLARED_NAMES_SHOWN,
+  unshownDeclaredNamesLine,
+} from "@alcove/core/consent/declaredNameBound";
+import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import {
+  DEFAULT_LINKAGE_RULE_SET,
+  linkageKeysAtPrecisionFloor,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  DEFAULT_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
   BEL,
-  CONSENT_PROBE_TERMS,
-  COUNT_ONLY_PROBE_TERMS,
   ESC,
   PRINTABLE_ASCII,
   RLO,
-  consentRepresentationProbes,
   hostileVariants,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/consent/displayEscapingFixtures";
+import {
+  CONSENT_PROBE_TERMS,
+  COUNT_ONLY_PROBE_TERMS,
+  consentRepresentationProbes,
+} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+import type { Algorithm } from "@alcove/core/config/algorithm";
 import type {
-  Algorithm,
   ConnectionEndpoint,
-  Displayable,
   InvitationToken,
+} from "@alcove/core/config/invitation";
+import type {
   LinkageKey,
   LinkageStrategy,
   LinkageTerms,
   TransformStep,
-} from "@alcove/core";
-import type { ConsentFact } from "@alcove/core/testing";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { ConsentFact } from "@alcove/core/consent/consentFacts";
 
 import { ALLOWED_RELAYS_SCOPE } from "../../src/allowedRelays";
 import { decodeAndValidateInvitation } from "../../src/invitationDecode";

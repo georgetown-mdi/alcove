@@ -4,13 +4,15 @@ import { beforeAll, expect, inject, test } from "vitest";
 
 import {
   CONFIRMING_PROTOCOL_STAGE_ID,
+  prepareForExchange,
+} from "@alcove/core/exchange";
+import {
   SHARED_SECRET_REGEX,
   generateSharedSecret,
-  prepareForExchange,
-} from "@alcove/core";
-import { sortAssociationTable } from "@alcove/core/testing";
+} from "@alcove/core/config/connection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
+import { sortAssociationTable } from "@alcove/core/testing/associationTableOrder";
 
 import {
   openOneShotPeerConnection,
@@ -30,14 +32,11 @@ import type {
   ExchangeOutputs,
   RunCompletion,
 } from "../../src/psi/exchangeLifecycle.js";
-import type {
-  ExchangeResult,
-  PreparedExchange,
-  ResolvedMatching,
-} from "@alcove/core";
+import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
 import type { DataConnection } from "peerjs";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
+import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
 
 // This suite drives the app's own exchange orchestrator, runExchangeLifecycle,
 // over a real WebRTC data channel for BOTH roles -- the boundary ExchangeView depends

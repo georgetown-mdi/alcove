@@ -5,12 +5,12 @@
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
-import { psiElementBounds } from "../../src/psi/singlePassSizing.ts";
+import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 import {
   createMessagePipe,
   type MessageConnection,
 } from "../../src/connection/messageConnection.ts";
-import { runPsiPhase } from "../../src/exchange/psiPhase.ts";
+import { runPsiPhase } from "../../src/internal/exchange/psiPhase.ts";
 import {
   declaredEffectiveKeyCount,
   declaredKeyWidth,

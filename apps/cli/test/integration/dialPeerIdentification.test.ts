@@ -2,9 +2,9 @@ import net from "node:net";
 import type { AddressInfo, Socket } from "node:net";
 
 import { expect, test } from "vitest";
-import { FileSyncConnection } from "@alcove/core";
-import type { SFTPConnectionConfig } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { failureRemedy } from "../../src/failureRemedy";

@@ -2,8 +2,11 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { expect } from "vitest";
-import { TransportOperationStalledError, UsageError } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import {
+  TransportOperationStalledError,
+  UsageError,
+} from "@alcove/core/errors";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { startInProcessSftpServer } from "../sftpServer";

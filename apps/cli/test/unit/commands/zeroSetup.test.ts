@@ -12,25 +12,24 @@ import path from "node:path";
 import type { Readable } from "node:stream";
 import yargs, { type Arguments } from "yargs";
 import YAML from "yaml";
-import {
-  assertFirstRoundWithinSetMaximum,
-  CONSENT_FACTS,
-  disclosedColumnNames,
-  getLogger,
-  MAX_NAME_LENGTH,
-  prepareForExchange,
-  RoundSetLimitError,
-  sanitizeErrorForDisplay,
-  UsageError,
-} from "@alcove/core";
+import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
+import { RoundSetLimitError, UsageError } from "@alcove/core/errors";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
-  ExchangeBootstrapResult,
   FileDropConnectionConfig,
-  LinkageTerms,
-  PreparedExchange,
   SFTPConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type {
+  ExchangeBootstrapResult,
+  PreparedExchange,
+} from "@alcove/core/exchange";
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
 import {
@@ -50,7 +49,7 @@ import {
   applyConnectionCredentials,
   readConnectionCredentials,
 } from "../../../src/util/atSignRefs";
-import { redactUrlCredentials } from "@alcove/core";
+import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
 import { PLACEHOLDER_IDENTITY } from "../../../src/partyIdentity";
 import { runProtocol } from "../../../src/protocol";
 import type { RunProtocolOptions } from "../../../src/protocol";
@@ -111,11 +110,21 @@ vi.mock("../../../src/hostKeyTrust", () => ({
 // below needs to observe when the handler reaches it, while every test in the
 // file -- the refusal the ordering pair's second half drives included -- keeps
 // running the real prepare behind it.
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
+vi.mock("@alcove/core/exchange", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core/exchange")>();
   return {
     ...actual,
     prepareForExchange: vi.fn(actual.prepareForExchange),
+  };
+});
+
+vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+  const actual =
+    await importActual<
+      typeof import("@alcove/core/exchange/firstRoundCapacity")
+    >();
+  return {
+    ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
       actual.assertFirstRoundWithinSetMaximum,
     ),

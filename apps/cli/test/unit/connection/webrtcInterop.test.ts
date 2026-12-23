@@ -14,13 +14,13 @@ import { webRtcDialFrom } from "../../../src/run/prepare";
 import { withWebRTCPeerRole } from "../../../src/webrtcPeerRole";
 
 import type { RTCPeerConnection } from "werift";
+import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
 import type {
-  HandshakeRole,
   InvitationToken,
-  RendezvousRole,
-  WebRTCConnectionConfig,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 /**
  * The CLI half of the CLI<->web WebRTC interop conformance check.

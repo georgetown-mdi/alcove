@@ -5,14 +5,14 @@ import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import {
-  getDefaultLinkageTerms,
-  getLogger,
-  inferMetadata,
   LinkageTermsUnsatisfiableError,
-  sanitizeErrorForDisplay,
   UsageError,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 // The two steps an online invitation reaches after its linkage gate, spied so a
 // refusal can be pinned as arriving before either: `runOnlineBootstrap` is the

@@ -3,11 +3,9 @@ import { describe, expect, test, vi } from "vitest";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core";
-import {
-  createMessagePipe,
-  resolvePartnerCertificateOrAbort,
-} from "@alcove/core/testing";
+} from "@alcove/core/records/signingIdentity";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
 
 import { classifyManagedRunFailure } from "@recurring/managedRunLaunchModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -15,7 +13,7 @@ import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
-import type { SigningCertificate } from "@alcove/core";
+import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>
   (await import("../../utils/clientConfigMock")).clientConfigMock(

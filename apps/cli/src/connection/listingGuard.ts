@@ -1,13 +1,15 @@
+import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
 import {
-  DirectoryListingBoundsError,
-  DISPLAY_TRUNCATION_MARKER,
   fittedCauseLink,
   MAX_DIRECTORY_ENTRIES,
-  MAX_FILE_NAME_BYTES,
   MAX_LISTING_READDIR_BATCHES,
-  redactPrivateKeyMaterial,
+} from "@alcove/core/connection/transportOperationBounds";
+import {
+  DirectoryListingBoundsError,
   type TransportOperationStalledError,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { redactPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { transportOperationStalledError } from "./sftpLivenessGuard";
 

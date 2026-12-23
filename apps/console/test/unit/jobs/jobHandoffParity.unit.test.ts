@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import { parseExchangeSpec, serializeExchangeDocument } from "@alcove/core";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
 import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
@@ -24,7 +25,8 @@ import type {
   JobSftpExchangeIntent,
   JobZeroSetupSftpIntent,
 } from "@alcove/console-job-api/intentSchemas";
-import type { Metadata, Standardization } from "@alcove/core";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 /**
  * The graduation invariant, pinned against drift: everything the console lets an

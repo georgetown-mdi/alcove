@@ -180,7 +180,7 @@ export const ENCRYPTING_MODULES = [
     reason: "the application-layer AEAD over every frame sent to the partner",
   },
   {
-    file: "packages/core/src/connection/chunkedAead.ts",
+    file: "packages/core/src/internal/connection/chunkedAead.ts",
     count: 1,
     reason: "the same AEAD's chunked envelope, version 2",
   },

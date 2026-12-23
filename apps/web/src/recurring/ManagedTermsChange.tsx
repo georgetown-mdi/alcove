@@ -12,8 +12,9 @@ import {
   termsProposalText,
 } from "./managedTermsChangeModel";
 
-import type { MatchingKeyUnavailableReason, TermsChange } from "@alcove/core";
 import type { ManagedTermsProposal } from "@psi/managed/managedLocalStateShape";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { TermsChange } from "@alcove/core/protocolSetup";
 
 /**
  * The question an attended run asks at the terms exchange when the partner's

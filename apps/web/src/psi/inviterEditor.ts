@@ -9,10 +9,10 @@
 import {
   PRECISION_FLOORS,
   authoredLinkageFields,
-  derivedFieldSteps,
   getDefaultLinkageTerms,
   precisionFloorLabel,
-} from "@alcove/core";
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { derivedFieldSteps } from "@alcove/core/standardization";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -55,16 +55,16 @@ import type {
 } from "./authoring/advancedInvite";
 
 import type {
-  CSVRow,
   LinkageField,
   LinkageKey,
   LinkageStrategy,
   LinkageTerms,
-  Metadata,
-  PrecisionFloorSelection,
-  SemanticType,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { CSVRow } from "@alcove/core/file";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type { DisclosureChoice } from "./metadataEditing";
 

@@ -3,7 +3,7 @@
  * core's `readInvitationText` found no invitation in.
  */
 
-import type { InvitationTextRefusal } from "@alcove/core";
+import type { InvitationTextRefusal } from "@alcove/core/config/invitation";
 
 /** The error for each text core's `readInvitationText` refuses, a blank one
  * aside, which each reader words for itself. */

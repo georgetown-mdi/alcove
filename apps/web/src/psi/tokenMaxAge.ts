@@ -1,4 +1,4 @@
-import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core";
+import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core/config/connection";
 
 /**
  * The maximum-age policy for a stored shared secret, as every surface that

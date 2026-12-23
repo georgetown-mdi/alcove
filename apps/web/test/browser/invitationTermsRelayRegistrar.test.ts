@@ -6,11 +6,9 @@ import { page } from "vitest/browser";
 
 import { createElement } from "react";
 
-import {
-  CONSENT_FACTS,
-  decodeInvitation,
-  generateSharedSecret,
-} from "@alcove/core";
+import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   ACCEPTED_INVITATION_ALLOWED_RELAYS_SCOPE,
@@ -23,7 +21,8 @@ import { InvitationTerms } from "@components/InvitationTerms";
 import { createAppMount } from "./renderApp";
 import { readyDisclosures } from "./collapsePanels";
 
-import type { ConnectionEndpoint, LinkageTerms } from "@alcove/core";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // The registrar an invitation's relay names, and the marks the exchange's
 // allowed relays put on its TURN urls, on the accept screen of each build. A

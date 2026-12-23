@@ -16,21 +16,26 @@ import {
   USAGE_EXIT_CODE,
 } from "@alcove/cli-contract";
 import {
+  LocalCopyBehindError,
+  statesItsOwnNextStep,
+} from "@alcove/core/errors";
+import {
   annotate,
   annotationKey,
   annotationOf,
+} from "@alcove/core/failureAnnotation";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import {
   classifyFailure,
-  failureCauseOf,
   firstLinkBehindTransportWraps,
-  getLogger,
-  ISSUES_URL,
-  LocalCopyBehindError,
   olderVersionOf,
-  partnerCertificateCondition,
-  sanitizeErrorForDisplay,
-  statesItsOwnNextStep,
-} from "@alcove/core";
-import type { FailureClass, OlderVersionSide } from "@alcove/core";
+} from "@alcove/core/failureClass";
+import { ISSUES_URL } from "@alcove/core/projectLinks";
+import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { OlderVersionSide } from "@alcove/core/errors";
+import type { FailureClass } from "@alcove/core/failureClass";
 
 import {
   configLeftWithoutKeyOf,

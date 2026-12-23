@@ -4,19 +4,23 @@ import { parse as parseYaml } from "yaml";
 
 import {
   MAX_NAME_LENGTH,
+  MAX_TRANSFORM_PATTERN_LENGTH,
+} from "@alcove/core/config/linkageTermsSchema";
+import {
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
-  MAX_TIMER_MS,
   MAX_TOKEN_MAX_AGE_DAYS,
-  MAX_TRANSFORM_PATTERN_LENGTH,
+} from "@alcove/core/config/connection";
+import {
   disclosedColumnNames,
-  editSensitiveYamlDocument,
-  parseSftpUrl,
-  runPipeline,
-  safeParseExchangeSpec,
   safeParseMetadata,
-  selectRunRelay,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
+import { editSensitiveYamlDocument } from "@alcove/core/sensitiveFile";
+import { parseSftpUrl } from "@alcove/core/config/sftpUrl";
+import { runPipeline } from "@alcove/core/standardization";
+import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { selectRunRelay } from "@alcove/core/relayCredential";
 
 import {
   ZeroSetupRemoteDirectoryError,
@@ -68,13 +72,13 @@ import {
 } from "../../utils/jobFixtures";
 
 import type {
-  Metadata,
-  RelayLocator,
   Standardization,
   StandardizationStep,
-} from "@alcove/core";
+} from "@alcove/core/config/standardizationSchema";
 import type { AcceptedConnection } from "@jobs/intentConfig";
 import type { JobWebrtcExchangeIntent } from "@alcove/console-job-api/intentSchemas";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { RelayLocator } from "@alcove/core/config/connection";
 
 // The intent schema is the ONLY channel from the client into a CLI invocation.
 // These pin its injection-closure: unknown/injection-shaped values are rejected,

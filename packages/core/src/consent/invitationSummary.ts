@@ -25,7 +25,7 @@ import {
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "../utils/frozenLookupTable.ts";
+} from "../internal/utils/frozenLookupTable.ts";
 import { redactAndSanitizeForDisplay } from "../utils/sanitizeErrorForDisplay.ts";
 import { redactAndDisplayPartyIdentity } from "../records/partyIdentityDisplay.ts";
 

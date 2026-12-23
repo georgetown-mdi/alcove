@@ -29,22 +29,30 @@ import PSI from "@openmined/psi.js/psi_wasm_web";
 import {
   InternalConsistencyError,
   PeerAbortError,
-  TermsChangeRefusedError,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  assertFirstRoundWithinSetMaximum,
-  breaksRoleTieOnIdentity,
   causeChainSome,
+} from "@alcove/core/errors";
+import {
+  TermsChangeRefusedError,
+  breaksRoleTieOnIdentity,
+  releasableTermsRotation,
+} from "@alcove/core/protocolSetup";
+import {
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
   describeResolvedRunShape,
+  projectPairTable,
+} from "@alcove/core/pairTableProjection";
+import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-  getLogger,
-  loadPsiBackend,
-  payloadReceiveFilledNotice,
-  projectPairTable,
-  releasableTermsRotation,
-  runExchange,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/exchange/failureRecords";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { getLogger } from "@alcove/core/utils/logger";
+import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
+import { runExchange } from "@alcove/core/exchange";
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
@@ -102,23 +110,25 @@ import { acquireValidatedManagedInput } from "./managedInputHandle";
 import type {
   BuiltExchangeRecord,
   ExchangeRecord,
-  ExchangeResult,
-  HandshakeRole,
-  ImplementedKexSuite,
-  LinkageTerms,
-  MessageConnection,
-  NextSecretInputs,
+} from "@alcove/core/records/exchangeRecord";
+import type {
   PartnerCertificateMoveRecorder,
   PartnerCertificateMoveUnrecordedNotice,
   PinnedCertificateSelfSignature,
-  RelayRegistrar,
-  ResolvedMatching,
-  SigningKeyHandle,
-  TermsChange,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
 import type { DataConnection } from "peerjs";
+import type { ExchangeResult } from "@alcove/core/exchange";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { NextSecretInputs } from "@alcove/core/nextSecret";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { TermsChange } from "@alcove/core/protocolSetup";
 
 import type { ObjectUrls, RunOutputs } from "../runOutputs";
 import type { PairTableFactors } from "../resultSizeProjection";

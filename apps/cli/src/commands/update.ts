@@ -6,14 +6,16 @@ import { TERMS_UPDATE_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { TermsUpdateOutput } from "@alcove/cli-contract";
 
 import {
-  assertTermsRunnable,
   encodeTermsUpdate,
-  operatorSuppliedText,
+  termsUpdateFor,
+} from "@alcove/core/config/termsUpdate";
+import { assertTermsRunnable } from "@alcove/core/exchange";
+import { partnerTermsApplyCommands } from "@alcove/core/partnerCommands";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-  partnerTermsApplyCommands,
-  termsUpdateFor,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   DEFAULT_CONFIG_PATH,

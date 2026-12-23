@@ -6,7 +6,8 @@
  * application's relay check.
  */
 
-import { RELAY_CHECK_BOUND_MS, deriveRelayKey } from "@alcove/core";
+import { RELAY_CHECK_BOUND_MS } from "@alcove/core/relayCheck";
+import { deriveRelayKey } from "@alcove/core/relayCredential";
 
 import { relayPlanForRun, runRelayHosts } from "./runRelayPlan";
 import { parkWebSocketRelayConnection } from "./websocketRelayConnection";
@@ -22,7 +23,7 @@ import type {
   RunRelayPlanDependencies,
 } from "./runRelayPlan";
 import type { DefaultRelayRefusal } from "./defaultRelayRefusal";
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { RelayUrls } from "./ownRelaySetting";
 
 /** The message the check passes through a relay. */

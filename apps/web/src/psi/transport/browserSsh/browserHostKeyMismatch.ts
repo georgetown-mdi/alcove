@@ -4,7 +4,7 @@
  * name the refusal without loading the SSH client.
  */
 
-import { AuthenticationError, causeChainSome } from "@alcove/core";
+import { AuthenticationError, causeChainSome } from "@alcove/core/errors";
 
 /**
  * The recovery step a browser party is given when the server's host key

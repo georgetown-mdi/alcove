@@ -3,7 +3,7 @@ import Papa from "papaparse";
 import type { LocalFile } from "papaparse";
 
 import { CSV_DELIMITER_DETECT, DEFAULT_CSV_DELIMITER } from "./csvDelimiter.ts";
-import { decodedCSVTextSource } from "./csvTextSource.ts";
+import { decodedCSVTextSource } from "./internal/csvTextSource.ts";
 import { InternalConsistencyError, UsageError } from "./errors.ts";
 import { stripNameControlChars } from "./utils/nameControls.ts";
 
@@ -234,8 +234,7 @@ export interface CSVParseMeta extends Papa.ParseMeta {
  * omits it. An own-property check, so a column named after an
  * `Object.prototype` member (`toString`, `constructor`, ...) never reads the
  * inherited function. Every by-name row read goes through here.
- *
- * @internal not a supported public entry point.
+ *not a supported public entry point.
  */
 export function readRowColumn(row: CSVRow, column: string): string | undefined {
   return Object.hasOwn(row, column) ? row[column] : undefined;

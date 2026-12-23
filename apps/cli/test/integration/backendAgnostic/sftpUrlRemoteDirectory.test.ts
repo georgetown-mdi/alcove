@@ -5,7 +5,8 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
-import { formatSftpUrl, parseExchangeSpec } from "@alcove/core";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { formatSftpUrl } from "@alcove/core/config/sftpUrl";
 
 import { describeCliRun, startCli } from "../../cliProcess";
 

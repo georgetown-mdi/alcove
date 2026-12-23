@@ -1,25 +1,27 @@
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
-  classifyFailure,
-  describeYamlSyntaxPosition,
-  getLogger,
   InternalConsistencyError,
+  OperatorConfigError,
+  UsageError,
+} from "@alcove/core/errors";
+import { classifyFailure } from "@alcove/core/failureClass";
+import { describeYamlSyntaxPosition } from "@alcove/core/sensitiveFile";
+import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { getLogger } from "@alcove/core/utils/logger";
+import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
-  OperatorConfigError,
   operatorSuppliedText,
-  parseExchangeSpec,
-  PLACEHOLDER_SSH_USERNAME,
-  redactAndRenderOperatorSuppliedText,
-  snakeizeKey,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
-  ExchangeDataSpec,
-  ExchangeSpec,
   FileSyncOptions,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeDataSpec } from "@alcove/core/exchange";
 
 import { applyConnectionOverrides, assertNoConfigPlaceholder } from "../config";
 import {

@@ -27,7 +27,7 @@ import { formatCount } from "../src/utils/formatCount.ts";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../src/psi/singlePassSizing.ts";
+} from "../src/internal/psi/singlePassSizing.ts";
 import { MAX_LINKAGE_ENTRIES } from "../src/config/linkageTermsSchema.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import { UsageError, ConnectionError } from "../src/errors.ts";

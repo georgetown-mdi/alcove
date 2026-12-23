@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button, PasswordInput } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
-import { describeResolvedMatching } from "@alcove/core";
+import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 
 import {
   OPENED_EXCHANGE_CONTINUES,

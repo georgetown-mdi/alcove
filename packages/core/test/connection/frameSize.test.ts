@@ -14,7 +14,7 @@ import {
   singlePassRequestByteCap,
   singlePassIrreducibleReplyBytes,
   singlePassValueSlotCeiling,
-} from "../../src/psi/singlePassSizing.ts";
+} from "../../src/internal/psi/singlePassSizing.ts";
 import {
   psiSetByteBound,
   psiSetPartPayloadBytes,

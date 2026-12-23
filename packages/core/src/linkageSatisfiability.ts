@@ -21,14 +21,14 @@ import type {
 } from "./config/linkageTermsSchema.ts";
 import { inferMetadata } from "./config/metadata.ts";
 import type { ColumnMetadata } from "./config/metadata.ts";
-import { DEFAULT_DATE_OUTPUT_FORMAT } from "./keyElementWidth.ts";
+import { DEFAULT_DATE_OUTPUT_FORMAT } from "./internal/keyElementWidth.ts";
 import { declaredFanOutFunction } from "./fanOutFunctions.ts";
 import {
   candidateSetIsImplementedForStrategy,
   countOnlyStandardizationFanOutMessage,
   termsCandidateSetRefusal,
 } from "./linkageTermsPolicy.ts";
-import { frozenLookupTable } from "./utils/frozenLookupTable.ts";
+import { frozenLookupTable } from "./internal/utils/frozenLookupTable.ts";
 import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.ts";
 import {
   applyStep,
@@ -465,8 +465,7 @@ const VALUE_PRESERVING_FUNCTION_NAMES: ReadonlySet<string> = new Set([
 /**
  * Whether `step` can leave a realized value empty: the position half of
  * {@link coalesceSubstitutesConstant}.
- *
- * @internal exported for the drift test that checks the classification
+ *exported for the drift test that checks the classification
  * against the real functions.
  */
 export function stepCanEmptyRealizedValue(step: TransformStep): boolean {

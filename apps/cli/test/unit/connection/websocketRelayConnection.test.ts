@@ -1,27 +1,35 @@
 import { expect, test, vi } from "vitest";
 
 import {
-  BoundedInboundFrames,
-  ConnectionError,
-  PEERJS_CHUNK_MTU,
   PeerJsFrameEncoder,
+  packCloseSentinel,
+  packValue,
+} from "@alcove/core/connection/peerjsWire";
+import {
+  BoundedInboundFrames,
+  boundedInboundFramesWithBounds,
+} from "@alcove/core/connection/webrtcInboundBounds";
+import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
+import {
+  ConnectionError,
   UsageError,
-  checkWebSocketRelayProof,
-  deriveRelayExchangeId,
-  deriveRelayKey,
-  deriveWebSocketRelayProofKey,
+  statesItsOwnNextStep,
+} from "@alcove/core/errors";
+import {
   failureCauseOf,
   failureCauseSentence,
-  packCloseSentinel,
-  parseWebSocketRelayProof,
-  sanitizeErrorForDisplay,
-  statesItsOwnNextStep,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 import {
-  boundedInboundFramesWithBounds,
-  packValue,
-} from "@alcove/core/testing";
-import { WebSocketRelayCloseCode } from "@alcove/core/websocket-relay";
+  deriveRelayExchangeId,
+  deriveRelayKey,
+} from "@alcove/core/relayCredential";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  checkWebSocketRelayProof,
+  deriveWebSocketRelayProofKey,
+  parseWebSocketRelayProof,
+} from "@alcove/core/websocketRelayProof";
+import { WebSocketRelayCloseCode } from "@alcove/core/websocketRelayCloseCodes";
 
 import {
   FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
@@ -45,8 +53,9 @@ import type {
   WebSocketRelayConnectionOptions,
   WebSocketRelayDial,
 } from "../../../src/connection/webrtc/websocketRelayConnection";
-import type { FailureCause, MessageConnection } from "@alcove/core";
-import type { InboundBoundOverrides } from "@alcove/core/testing";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { FailureCause } from "@alcove/core/failureCause";
+import type { InboundBoundOverrides } from "@alcove/core/connection/webrtcInboundBounds";
 
 /**
  * A WebSocket stand-in with the surface the relay transport uses, standing in

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { getDefaultLinkageTerms } from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   connectionSettingsEdits,
@@ -13,7 +13,7 @@ import {
 } from "@recurring/managedConnectionSettingsModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
-import type { WebRTCExchangeLocator } from "@alcove/core";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 const OWN_TURN = "turns:relay.example.org:443?transport=tcp";
 

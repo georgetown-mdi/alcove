@@ -7,7 +7,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { stringify as stringifyYaml } from "yaml";
 
-import { snakeizeKeys } from "@alcove/core";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import {
   ERROR_MESSAGE_CHAIN_FIELD,

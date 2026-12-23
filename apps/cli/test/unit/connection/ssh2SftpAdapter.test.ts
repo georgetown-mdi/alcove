@@ -9,10 +9,12 @@ import {
   InternalConsistencyError,
   TransportOperationStalledError,
   UsageError,
+} from "@alcove/core/errors";
+import {
   failureCauseOf,
   failureCauseSentence,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import {

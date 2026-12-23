@@ -12,7 +12,7 @@ import {
   signWithMlDsa87,
   verifyWithMlDsa87,
 } from "../../src/records/mlDsa87.ts";
-import { ML_DSA_87_PROBE_VECTOR } from "../../src/records/mlDsa87ProbeVector.ts";
+import { ML_DSA_87_PROBE_VECTOR } from "../../src/internal/records/mlDsa87ProbeVector.ts";
 import { SigningError } from "../../src/records/signingKeys.ts";
 import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
 

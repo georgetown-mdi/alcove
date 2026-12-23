@@ -1,12 +1,12 @@
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { loadPsiBackend } from "@alcove/core";
+import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 import type {
   PsiBackendOptions,
   PsiBackendSelection,
-  PsiWorkerInit,
-} from "@alcove/core";
+} from "@alcove/core/psi/psiBackend";
+import type { PsiWorkerInit } from "@alcove/core/psi/psiWorkerEngine";
 
 /**
  * Loads the native N-API PSI addon when a prebuild is available for this

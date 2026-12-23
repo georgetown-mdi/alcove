@@ -20,27 +20,27 @@
  */
 
 import {
-  MAX_WEBRTC_FRAME_BYTES,
-  PARTNER_SILENCE_BOUND_MS,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
-  WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT,
   failureCauseOf,
   failureCauseSentence,
+} from "@alcove/core/failureCause";
+import {
   isPartnerStopAtMatchingStart,
   isShardStalled,
   olderVersionOf,
-  shardStalledError,
-} from "@alcove/core";
+} from "@alcove/core/failureClass";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
+import { PARTNER_SILENCE_BOUND_MS } from "@alcove/core/config/waitDefaults";
+import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 import { isConsoleBuild } from "@utils/clientConfig";
+import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import { BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS } from "../workers/psiShardPolicy";
 
-import type {
-  DivergentPartnerCertificate,
-  OlderVersionSide,
-  TermsDifferenceRefusedBy,
-} from "@alcove/core";
+import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { OlderVersionSide } from "@alcove/core/errors";
+import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
 import type {
   ManagedExchangeRecord,

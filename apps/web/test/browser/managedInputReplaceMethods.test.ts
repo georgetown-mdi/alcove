@@ -1,11 +1,9 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import {
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   clearManagedExchanges,
@@ -23,7 +21,7 @@ import {
 
 import type { CSVParseRows } from "@psi/workers/csvParseController";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // What a run reads from a persisted working folder after the input file in it
 // is replaced, exercised against real Chromium: the three ways an export job,

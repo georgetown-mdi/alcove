@@ -5,23 +5,26 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import PSI from "@openmined/psi.js";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { OperatorConfigError } from "@alcove/core/errors";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { getLogger } from "@alcove/core/utils/logger";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import {
+  redactAndRenderOperatorSuppliedText,
+  redactAndSanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  getDefaultLinkageTerms,
-  getLogger,
-  inferMetadata,
-  OperatorConfigError,
-  operatorSuppliedText,
-  parseExchangeSpec,
-  prepareForExchange,
-  redactAndRenderOperatorSuppliedText,
-  redactAndSanitizeForDisplay,
-  runExchange,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core";
-import { createMessagePipe } from "@alcove/core/testing";
-import type { ExchangeSpec, MessageConnection, Metadata } from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 vi.mock("../../src/util/prompt", async () => {
   const actual = await vi.importActual<typeof import("../../src/util/prompt")>(

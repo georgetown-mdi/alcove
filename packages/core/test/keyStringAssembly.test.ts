@@ -16,7 +16,7 @@ import {
   ESC,
   PRINTABLE_ASCII,
   RLO,
-} from "../src/consent/displayEscapingFixtures.ts";
+} from "../src/testing/consent/displayEscapingFixtures.ts";
 import {
   UnknownStandardizationFunctionError,
   UsageError,

@@ -2,18 +2,19 @@ import {
   CONTACT_AND_LOCATION_FIELD_TYPES,
   DEFAULT_LINKAGE_RULE_SET,
   DEFAULT_PRECISION_FLOOR_SELECTION,
-  INVITATION_LIFETIME_SECONDS,
   authoredLinkageFields,
-  columnValues,
-  fieldSourceColumnTypes,
   getDefaultLinkageTerms,
-  getDefaultStandardization,
-  inferDateFormat,
+  linkageTermsFromRuleSet,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { columnValues, inferDateFormat } from "@alcove/core/utils/date";
+import {
   inferMetadataForEveryColumn,
   linkageDateOfBirthColumn,
-  linkageTermsFromRuleSet,
-  referencedLinkageFieldNames,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import { INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { fieldSourceColumnTypes } from "@alcove/core/standardization";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { referencedLinkageFieldNames } from "@alcove/core/config/linkageTermsSchema";
 
 import {
   cleaningSettingsOf,
@@ -29,16 +30,18 @@ import {
 import { directionForOutput } from "./advancedInviteTypes";
 
 import type {
-  CSVRow,
   LinkageField,
   LinkageKey,
   LinkageKeyElement,
   LinkageTerms,
+} from "@alcove/core/config/linkageTermsSchema";
+import type {
   Metadata,
   OwnColumnSelection,
-  PrecisionFloorSelection,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import type { CSVRow } from "@alcove/core/file";
+import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type {
   AdvancedInviteDraft,

@@ -20,7 +20,7 @@ import {
 import {
   ADVERTISE_HELLO_RETRY_ATTEMPTS,
   cancellableDelay,
-} from "../../src/connection/fileSyncConstants.ts";
+} from "../../src/internal/connection/fileSyncConstants.ts";
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
@@ -49,12 +49,12 @@ import {
   isHelloTempName,
   parseSizedControlName,
 } from "../../src/connection/fileSyncNames.ts";
-import { abortMarkerName } from "../../src/connection/abortMarker.ts";
+import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";
 import { computeHostKeyFingerprint } from "../../src/utils/sshHostKey.ts";
 import { sanitizeForDisplay } from "../../src/utils/sanitizeForDisplay.ts";
 import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
 import { fromEventConnection } from "../../src/connection/messageConnection.ts";
-import { withCapturedLogs } from "../../src/testing.ts";
+import { withCapturedLogs } from "../../src/testing/capturedLogs.ts";
 import logLibrary from "loglevel";
 import {
   driveUntilError,

@@ -1,4 +1,4 @@
-import type { Connection } from "./transportConnection.ts";
+import type { Connection } from "../internal/connection/transportConnection.ts";
 import { ConnectionError, asConnectionError } from "../errors.ts";
 import { MAX_WEBRTC_FRAME_BYTES } from "./binaryPackBounds.ts";
 import { binaryByteLength } from "./binaryValue.ts";

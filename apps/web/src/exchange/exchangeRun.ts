@@ -1,19 +1,16 @@
 import {
   CONFIRMING_PROTOCOL_STAGE_ID,
-  ProcessState,
-  SINGLE_PASS_STAGE_IDS,
   describeExchangeStages,
-  formatCount,
-} from "@alcove/core";
+} from "@alcove/core/exchange";
+import { ProcessState } from "@alcove/core/psi/participant";
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
+import { formatCount } from "@alcove/core/utils/formatCount";
 import { isProgressPercent } from "@alcove/cli-contract";
 
-import type {
-  PreparedExchange,
-  PsiOperation,
-  PsiProgress,
-  ResolvedMatching,
-  SinglePassStageId,
-} from "@alcove/core";
+import type { PsiOperation, PsiProgress } from "@alcove/core/psi/participant";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { SinglePassStageId } from "@alcove/core/psi/link";
 import type { StageDefinition } from "@psi/exchangeLifecycle";
 
 /**

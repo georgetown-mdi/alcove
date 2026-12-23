@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { parseIceServers } from "werift";
 
-import { UsageError, mintRunRelayCredential } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
+import { mintRunRelayCredential } from "@alcove/core/relayCredential";
 
 import {
   NO_STUN_URL_WARNING,

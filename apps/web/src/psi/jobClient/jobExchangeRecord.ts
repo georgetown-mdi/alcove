@@ -7,7 +7,8 @@
  * body"; docs/spec/EXCHANGE_RECORD.md, "When a record is owed").
  */
 
-import { EXCHANGE_RECORD_OUTCOMES, recordFileStamp } from "@alcove/core";
+import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/core/records/exchangeRecord";
+import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 
 import {
   askUntilAnswered,
@@ -15,7 +16,7 @@ import {
 } from "@psi/jobClient/jobStatusAsk";
 import { delayUntilAborted } from "@psi/delayUntilAborted";
 
-import type { ExchangeRecordOutcome } from "@alcove/core";
+import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
 import type { RecordDownloads } from "../exchangeLifecycle";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 

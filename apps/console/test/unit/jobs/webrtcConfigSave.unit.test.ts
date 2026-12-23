@@ -4,7 +4,8 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
-import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import { configSetArgv, runConfigSetChild } from "@jobs/settingsChild";
 import { handBackSettings } from "@jobs/jobManager";
@@ -15,7 +16,7 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { STUB_CLI_PATH } from "../../utils/jobFixtures";
 
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobConfigurationHandBack } from "@alcove/console-job-api/intentSchemas";
 
 // The save of an opened webrtc configuration runs `alcove config set` on it:

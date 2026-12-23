@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { UNNAMED_PARTY_LABEL } from "@alcove/core";
+import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 
 import {
   ACCEPTOR_CLEANING_OPTIONAL,
@@ -33,11 +33,11 @@ import { isolatedColumnName } from "@components/ColumnName";
 import type {
   FileDropEndpoint,
   InvitationToken,
-  LinkageTerms,
-  Metadata,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 
 /** The "How it runs" label the ledger tests pass through; the acceptor screen
  * computes it from the endpoint and consults the ledger with it. */

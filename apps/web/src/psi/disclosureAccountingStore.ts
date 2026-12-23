@@ -29,7 +29,7 @@
  * which this page being behind is enough to explain.
  */
 
-import { parseExchangeRecord } from "@alcove/core";
+import { parseExchangeRecord } from "@alcove/core/records/exchangeRecord";
 
 import {
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
@@ -45,7 +45,7 @@ import type {
   DisclosureAccounting,
   RefusedDisclosureAccounting,
 } from "./disclosureAccounting";
-import type { ExchangeRecord } from "@alcove/core";
+import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
 
 /** Read the stored accounting value under `id`, unparsed, or `undefined` when the
  * exchange has none. The one place the disclosure store is read from: every

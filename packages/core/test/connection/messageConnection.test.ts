@@ -7,7 +7,7 @@ import { expect, test, vi } from "vitest";
 import { z } from "zod";
 
 import { MAX_WEBRTC_FRAME_BYTES } from "../../src/connection/binaryPackBounds.ts";
-import { CHUNKED_ENVELOPE_VERSION } from "../../src/connection/chunkedAead.ts";
+import { CHUNKED_ENVELOPE_VERSION } from "../../src/internal/connection/chunkedAead.ts";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   aeadEnvelopeOverheadBytes,
@@ -18,16 +18,16 @@ import {
   MAX_PSI_DECODE_ELEMENTS,
 } from "../../src/connection/frameSize.ts";
 import { failureCauseOf } from "../../src/failureCause.ts";
-import { matchedListPartByteBound } from "../../src/psi/matchedListParts.ts";
+import { matchedListPartByteBound } from "../../src/internal/psi/matchedListParts.ts";
 import {
   psiSetByteBound,
   psiSetPartPayloadBytes,
 } from "../../src/psi/psiSetParts.ts";
-import { roundGroupingBound } from "../../src/psi/roundTableParts.ts";
+import { roundGroupingBound } from "../../src/internal/psi/roundTableParts.ts";
 import {
   INDEX_LIST_LAYOUT,
   wordListEntryBytes,
-} from "../../src/psi/uint32ListParts.ts";
+} from "../../src/internal/psi/uint32ListParts.ts";
 import {
   BROWSER_PSI_SET_WEBRTC_FRAMES,
   BROWSER_QUEUE_BYTE_CAPACITY,
@@ -52,7 +52,7 @@ import type {
 import {
   EVENT_LOOP_HOLD_MS,
   EventLoopPacer,
-} from "../../src/utils/eventLoop.ts";
+} from "../../src/internal/utils/eventLoop.ts";
 
 import { expectRejectionKind } from "../utils/expectRejection.ts";
 import { PassthroughConnection } from "../utils/passthroughConnection.ts";

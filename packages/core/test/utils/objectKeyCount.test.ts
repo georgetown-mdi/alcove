@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { exceedsOwnKeyCount } from "../../src/utils/objectKeyCount.ts";
+import { exceedsOwnKeyCount } from "../../src/internal/utils/objectKeyCount.ts";
 
 test("returns false at or below the bound, true above it", () => {
   expect(exceedsOwnKeyCount({}, 0)).toBe(false);

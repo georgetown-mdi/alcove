@@ -1,16 +1,13 @@
 import { createReadStream } from "node:fs";
 
-import {
-  FileSyncConnection,
-  decodeInvitation,
-  fromEventConnection,
-  loadCSVFile,
-  loadPsiBackend,
-  prepareForExchange,
-  runExchange,
-} from "@alcove/core";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { loadCSVFile } from "@alcove/core/file";
+import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 
 import {
   acceptedInvitationPin,
@@ -28,15 +25,12 @@ import { prepareAcceptorExchange } from "@exchange/acceptorExchange";
 
 import { HarnessFileDropClient } from "./fileDropTransport";
 
-import type {
-  CSVRow,
-  ExchangeResult,
-  HandshakeRole,
-  MessageConnection,
-  PreparedExchange,
-  SigningKeyHandle,
-} from "@alcove/core";
+import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type { CSVRow } from "@alcove/core/file";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 /** The CSV a party links on, parsed through the same core reader both runtimes
  * use, so a divergence here cannot be mistaken for a protocol one. */

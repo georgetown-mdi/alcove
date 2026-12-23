@@ -4,18 +4,19 @@
 import { stringify as stringifyYaml } from "yaml";
 
 import {
-  JsonStructureBoundError,
   parseSensitiveJson,
   parseSensitiveYaml,
-  safeParseLinkageTerms,
-  safeParseMetadata,
-  safeParseStandardizationTheReaderWrote,
-  sanitizeForDisplay,
-  snakeizeKey,
-  snakeizeKeys,
-} from "@alcove/core";
+} from "@alcove/core/sensitiveFile";
+import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { JsonStructureBoundError } from "@alcove/core/utils/boundedJson";
+import { safeParseLinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import { safeParseMetadata } from "@alcove/core/config/metadata";
+import { safeParseStandardizationTheReaderWrote } from "@alcove/core/config/standardizationSchema";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
-import type { LinkageTerms, Metadata, Standardization } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 import type { ZodError } from "zod";
 
 /**

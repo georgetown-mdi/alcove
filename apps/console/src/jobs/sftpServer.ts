@@ -6,10 +6,9 @@ import { z } from "zod";
 import {
   ConnectionConfigSchema,
   HOST_KEY_FINGERPRINT_REGEX,
-  SftpPortSchema,
-  isBareSftpHost,
   withRetainModeImplications,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { SftpPortSchema, isBareSftpHost } from "@alcove/core/config/sftpUrl";
 
 import {
   CREDENTIAL_FILE_FIELDS,

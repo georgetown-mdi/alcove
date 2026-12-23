@@ -26,8 +26,8 @@ import {
   ProtocolRefusalError,
 } from "../../src/errors.ts";
 import { classifyFailure } from "../../src/failureClass.ts";
-import { candidatePositionCount } from "../../src/psi/roundGrouping.ts";
-import { singlePassReplyByteCap } from "../../src/psi/singlePassSizing.ts";
+import { candidatePositionCount } from "../../src/internal/psi/roundGrouping.ts";
+import { singlePassReplyByteCap } from "../../src/internal/psi/singlePassSizing.ts";
 import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts.ts";
 import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
@@ -38,7 +38,7 @@ import {
   receiveHandPlayedRoundTable,
   sendHandPlayedOriginalIndexList,
 } from "../utils/matchedListPartFrames.ts";
-import { RETURNED_ELEMENT_LAYOUT } from "../../src/psi/uint32ListParts.ts";
+import { RETURNED_ELEMENT_LAYOUT } from "../../src/internal/psi/uint32ListParts.ts";
 import { mirrorCardinality } from "../utils/candidateSetBounds.ts";
 import {
   makeParticipant,

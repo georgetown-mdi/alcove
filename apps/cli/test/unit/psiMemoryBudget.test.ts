@@ -5,16 +5,18 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/core/connection/frameSize";
 import {
   INBOUND_FRAME_MEMORY_MULTIPLES,
-  MAX_PSI_DECODE_ELEMENTS,
-  RoundCapacityError,
   WEBRTC_PART_MEMORY_MULTIPLES,
-  UsageError,
-  failureCauseOf,
-  statesItsOwnNextStep,
   type InboundPsiFrameUse,
-} from "@alcove/core";
+} from "@alcove/core/connection/inboundFrameMemory";
+import {
+  RoundCapacityError,
+  UsageError,
+  statesItsOwnNextStep,
+} from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
 
 import {
   assessPsiMemory,

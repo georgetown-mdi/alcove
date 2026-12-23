@@ -21,7 +21,7 @@ import {
   type Pair,
 } from "./largestPairingOracle.ts";
 import { readPartFrame } from "./matchedListPartFrames.ts";
-import { RESOLVED_TABLE_LAYOUT } from "../../src/psi/uint32ListParts.ts";
+import { RESOLVED_TABLE_LAYOUT } from "../../src/internal/psi/uint32ListParts.ts";
 import { recordingConnection } from "./recordingConnection.ts";
 import { makeParticipant, runCascade, tablesOf } from "./support.ts";
 

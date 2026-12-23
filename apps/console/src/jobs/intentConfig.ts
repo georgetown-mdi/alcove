@@ -3,18 +3,16 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   ExchangeSpecSchema,
   atLowestExchangeFileVersion,
-  mintExchangeSpec,
-  serializeExchangeDocument,
-  snakeizeKeys,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeSpec";
+import { mintExchangeSpec } from "@alcove/core/config/exchangeFile";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 
-import type {
-  ExchangeFileInput,
-  ExchangeSpec,
-  FileSyncOptions,
-} from "@alcove/core";
+import type { ExchangeFileInput } from "@alcove/core/config/exchangeFile";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { FileSyncOptions } from "@alcove/core/config/connection";
 
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 

@@ -7,7 +7,7 @@ import {
 import { resolveWrittenPath } from "@alcove/cli-contract/config-paths";
 
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 
 /**

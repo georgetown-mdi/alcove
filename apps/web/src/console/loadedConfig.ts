@@ -32,11 +32,11 @@ import {
 } from "@components/csvDelimiterChoice";
 import {
   CanonicalEncodingError,
-  DEFAULT_LINKAGE_RULE_SET,
   canonicalString,
-  isDisclosedToPartner,
-  partnerBoundTerms,
-} from "@alcove/core";
+} from "@alcove/core/utils/canonical";
+import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/core/defaults/builtInLinkageTerms";
+import { isDisclosedToPartner } from "@alcove/core/config/metadata";
+import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
 
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
 import { OWN_COLUMNS_DEFAULT } from "@psi/ownColumnsModel";
@@ -58,22 +58,21 @@ import { EMPTY_SFTP_FORM, hostKeyFingerprintField } from "./sftpConnectionForm";
 import { EXCHANGE_FILES_DEFAULT } from "./exchangeFilesModel";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type {
-  ColumnMetadata,
-  LinkageField,
-  LinkageTerms,
-  Metadata,
-  Standardization,
-} from "@alcove/core";
+import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
 import type {
   DisclosedExchangeDocument,
   DisclosedFileSyncOptions,
   DisclosedSftpServer,
 } from "@alcove/console-job-api/disclosedConfiguration";
+import type {
+  LinkageField,
+  LinkageTerms,
+} from "@alcove/core/config/linkageTermsSchema";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { ReceiptsSigningMode } from "@psi/receiptsModel";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type {
   ConnectionTuningDraft,

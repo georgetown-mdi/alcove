@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   boundIdentityOf,
   certificateOnlyLoadCases,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/records/signingIdentityDocuments";
 
 import { loadSigningCertificate } from "../../src/signingIdentityFile";
 

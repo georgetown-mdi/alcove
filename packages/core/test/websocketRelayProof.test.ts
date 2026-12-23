@@ -18,7 +18,7 @@ import type {
   WebSocketRelayProof,
   WebSocketRelayProofRefusal,
 } from "../src/websocketRelayProof.ts";
-import { webSocketRelayProofRefusalFixtures } from "../src/websocketRelayProofFixtures.ts";
+import { webSocketRelayProofRefusalFixtures } from "../src/testing/websocketRelayProofFixtures.ts";
 
 interface RelayProofVectors {
   inputs: {

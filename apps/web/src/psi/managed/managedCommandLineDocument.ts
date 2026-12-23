@@ -33,11 +33,9 @@
  * it never enters a message.
  */
 
-import {
-  connectionFromLocator,
-  getDefaultLinkageTerms,
-  snakeizeKey,
-} from "@alcove/core";
+import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -49,11 +47,11 @@ import { composeManagedExchangeFile } from "./managedRecordBuild";
 
 import type {
   ConnectionConfig,
-  ExchangeLocator,
-  ExchangeSpec,
   HttpAuth,
   SFTPConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeFileComposition } from "./managedRecordBuild";
 
 /** A channel a credential-free locator exists for: every channel the shared

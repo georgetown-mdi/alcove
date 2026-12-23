@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { readInvitationText } from "@alcove/core";
+import { readInvitationText } from "@alcove/core/config/invitation";
 
 import { acceptedInvitationIdOf } from "./workingFolderExchangeFiles";
 

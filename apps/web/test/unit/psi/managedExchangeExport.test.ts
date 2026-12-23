@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  assembleExchangeSpec,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   ManagedRelayUrlHeldError,

@@ -1,13 +1,14 @@
 import { describe, expect, test } from "vitest";
 
-import { ConnectionError, supportedVersions } from "@alcove/core";
 import {
+  ConnectionError,
   PartnerProtocolRefusalError,
-  createMessagePipe,
-  runKex,
-  selectRendezvousVersions,
-} from "@alcove/core/testing";
-import type { OlderVersionSide, SupportedVersions } from "@alcove/core";
+} from "@alcove/core/errors";
+import { supportedVersions, runKex } from "@alcove/core/kex";
+import { selectRendezvousVersions } from "@alcove/core/connection/fileSyncRendezvous";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import type { OlderVersionSide } from "@alcove/core/errors";
+import type { SupportedVersions } from "@alcove/core/versionHello";
 
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 

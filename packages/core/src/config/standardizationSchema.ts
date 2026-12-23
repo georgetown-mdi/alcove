@@ -5,18 +5,18 @@ import {
   MAX_NAME_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
 } from "./linkageTermsSchema.ts";
-import { safeParseCamelized } from "./safeParseCamelized.ts";
-import { droppedSettingIssues } from "./unreadKeys.ts";
+import { safeParseCamelized } from "../internal/config/safeParseCamelized.ts";
+import { droppedSettingIssues } from "../internal/config/unreadKeys.ts";
 import { transformParamDisplayRefusals } from "./transformParamDisplay.ts";
 import {
   transformParamAbsenceRefusals,
   transformParamTypeRefusals,
-} from "./transformParamTypes.ts";
+} from "../internal/config/transformParamTypes.ts";
 import {
   emptyMatchingDelimiterMessage,
   splitDelimiterMatchesEmptyString,
-} from "./transformRegexDialect.ts";
-import { patternConformsToDialect } from "../utils/linearRegex.ts";
+} from "../internal/config/transformRegexDialect.ts";
+import { patternConformsToDialect } from "../internal/utils/linearRegex.ts";
 
 // --- Standardizing step ------------------------------------------------------
 

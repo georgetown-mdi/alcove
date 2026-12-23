@@ -11,12 +11,12 @@ import {
 import type {
   DivergentPartnerCertificate,
   PartnerCertificateMove,
-  PartnerPredecessor,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { PartnerPredecessor } from "@alcove/core/config/signing";
 
 /**
  * Record the partner certificate fingerprint a run adopted at its first

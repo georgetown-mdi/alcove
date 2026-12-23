@@ -5,12 +5,13 @@ import {
 import {
   authorityMovingSignalingField,
   isBareSignalingHost,
-} from "@alcove/core";
+} from "@alcove/core/rendezvous";
 
 import { signalingServerSetting } from "@utils/clientConfig";
 
-import type { SignalingLocationField, WebRTCEndpoint } from "@alcove/core";
+import type { SignalingLocationField } from "@alcove/core/rendezvous";
 import type { SignalingServerSetting } from "@utils/clientConfig";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /**
  * Where this app's browser parties reach the PeerJS signaling server. `path`

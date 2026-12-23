@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { Alert, Anchor, Button, Text, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
-import { MAX_CSV_FILE_BYTES, getLogger } from "@alcove/core";
 import { Dropzone } from "@mantine/dropzone";
+import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   CSV_DELIMITER_LOCAL_NOTICE,

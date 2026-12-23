@@ -1,13 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import {
-  EXCHANGE_RECORD_VERSION,
-  FormatMigrationError,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  getLogger,
-} from "@alcove/core";
-import {
   afterEach,
   beforeEach,
   describe,
@@ -16,7 +9,12 @@ import {
   test,
   vi,
 } from "vitest";
+import { EXCHANGE_RECORD_VERSION } from "@alcove/core/records/exchangeRecord";
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
 import { ZodError } from "zod";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   LATER_VERSION_RECORDS_CAUSE,
@@ -74,8 +72,8 @@ import {
 } from "../utils/storedFormatMigrations";
 import { disclosureRecord } from "../utils/disclosureFixtures";
 
-import type * as AlcoveCore from "@alcove/core";
 import type * as DisclosureAccountingModule from "@psi/disclosureAccounting";
+import type * as ExchangeRecordModule from "@alcove/core/records/exchangeRecord";
 import type * as ManagedExchangeRecordModule from "@psi/managed/managedExchangeRecord";
 import type * as UnfiledDisclosureModule from "@psi/unfiledDisclosure";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
@@ -93,8 +91,8 @@ import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
  * table is its real one.
  */
 
-vi.mock("@alcove/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof AlcoveCore>();
+vi.mock("@alcove/core/records/exchangeRecord", async (importOriginal) => {
+  const actual = await importOriginal<typeof ExchangeRecordModule>();
   const { previousVersionMigrations } =
     await import("../utils/storedFormatMigrations");
   const table = previousVersionMigrations(

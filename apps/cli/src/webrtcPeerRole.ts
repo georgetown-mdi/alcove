@@ -1,8 +1,8 @@
 import type {
   ConnectionConfig,
-  RendezvousRole,
   WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 /**
  * Return `connection` holding `role`: `alcove invite` stamps `inviter` and

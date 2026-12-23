@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
 import { expectWireVectorSet, WIRE_VECTORS } from "../utils/wireVectors.ts";
 

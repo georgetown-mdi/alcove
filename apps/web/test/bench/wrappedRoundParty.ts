@@ -1,20 +1,16 @@
 import Peer from "peerjs";
 
-import {
-  EncryptedMessageConnection,
-  deriveRendezvousPeerId,
-} from "@alcove/core";
-import { PSIParticipant, linkViaSinglePassPSI } from "@alcove/core/testing";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { PSIParticipant } from "@alcove/core/psi/participant";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { linkViaSinglePassPSI } from "@alcove/core/psi/link";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type {
-  HandshakeRole,
-  MessageConnection,
-  PsiEngine,
-  PsiEngineMode,
-} from "@alcove/core";
+import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 // The page side both parties of browserWrappedRound.ts share, bundled into each

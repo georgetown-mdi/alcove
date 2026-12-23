@@ -70,7 +70,7 @@ It does not see what SSH encrypts: the user authentication request, with the acc
 
 ## The chunked envelope, version 2
 
-Envelope version 2 encrypts a frame as a run of AES-GCM chunks, so a frame is not held to the most one `crypto.subtle` call encrypts (2^31 - 18 bytes, [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md#inbound-frame-size-bound), "The AEAD's limit on one frame"), and neither party copies the whole frame to encrypt or decrypt it. The keys, the type tag and the sequence number are those of version 1; the layout and the nonce are these (`packages/core/src/connection/chunkedAead.ts`):
+Envelope version 2 encrypts a frame as a run of AES-GCM chunks, so a frame is not held to the most one `crypto.subtle` call encrypts (2^31 - 18 bytes, [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md#inbound-frame-size-bound), "The AEAD's limit on one frame"), and neither party copies the whole frame to encrypt or decrypt it. The keys, the type tag and the sequence number are those of version 1; the layout and the nonce are these (`packages/core/src/internal/connection/chunkedAead.ts`):
 
 ```
 envelope  = version || seq || chunk_0 || ... || chunk_(n-1)

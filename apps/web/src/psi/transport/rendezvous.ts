@@ -1,13 +1,12 @@
 import Peer from "peerjs";
 
+import { ConnectionError, markStatesItsOwnNextStep } from "@alcove/core/errors";
 import {
-  ConnectionError,
-  deriveRendezvousPeerId,
   failureCauseSentence,
-  getLogger,
   markFailureCause,
-  markStatesItsOwnNextStep,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import { isDiagnosticMode, whenDiagnostic } from "@utils/diagnostics";
 import { peerjsDebugLevel } from "@utils/clientConfig";
@@ -38,11 +37,9 @@ import { mintedTurnIceServers } from "./providerTurn";
 import { turnIceServer } from "./turnIceServer";
 
 import type { DataConnection, PeerOptions } from "peerjs";
-import type {
-  FailureCause,
-  MintedTurnServer,
-  WebRTCEndpoint,
-} from "@alcove/core";
+import type { FailureCause } from "@alcove/core/failureCause";
+import type { MintedTurnServer } from "@alcove/core/turnProvider";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 import type { WebRtcPathFailure } from "./relayFallback";
 
 const log = getLogger("rendezvous");

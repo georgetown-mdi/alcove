@@ -3,11 +3,13 @@ import { describe, expect, test } from "vitest";
 import {
   assertFanOutImplemented,
   assertStandardizationMatchesTerms,
+} from "@alcove/core/linkageSatisfiability";
+import {
   disclosedColumnNames,
-  getDefaultLinkageTerms,
   inferMetadataForEveryColumn,
-  termsUpdateFor,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { termsUpdateFor } from "@alcove/core/config/termsUpdate";
 
 import {
   CONFIG_EXCHANGE_FILES,
@@ -111,13 +113,14 @@ import {
 import { testSftpServerEntry } from "../utils/jobFixtures";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type { ColumnMetadata, LinkageTerms, Metadata } from "@alcove/core";
+import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
 import type {
   JobInputSource,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
 import type { InviterScreenState } from "@exchange/inviterScreenModel";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { OutputDirection } from "@psi/authoring/advancedInvite";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";

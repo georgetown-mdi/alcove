@@ -7,10 +7,10 @@ import { page } from "vitest/browser";
 import { createElement } from "react";
 
 import {
-  ConnectionError,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { ConnectionError } from "@alcove/core/errors";
 
 import "@mantine/core/styles.css";
 
@@ -22,7 +22,7 @@ import { initialRun } from "@exchange/exchangeRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
-import type { FailureCause } from "@alcove/core";
+import type { FailureCause } from "@alcove/core/failureCause";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { RunFailure } from "@exchange/useInviterExchange";
 

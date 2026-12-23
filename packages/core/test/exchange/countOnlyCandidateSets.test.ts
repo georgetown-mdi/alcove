@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import { DEFAULT_LINKAGE_RULE_SET } from "../../src/defaults/builtInLinkageTerms.ts";
 import { UsageError } from "../../src/errors.ts";
 import { prepareForExchange } from "../../src/exchange.ts";
@@ -11,11 +11,11 @@ import {
   declaredFanOutFunction,
   declaredKeyWidth,
 } from "../../src/fanOutFunctions.ts";
-import { expandsOnReceiverOnly } from "../../src/fuzzyComparisons.ts";
+import { expandsOnReceiverOnly } from "../../src/internal/fuzzyComparisons.ts";
 import {
   countOnlyRoundWidths,
   countOnlyWidthsOfRounds,
-} from "../../src/psi/countOnlyRounds.ts";
+} from "../../src/internal/psi/countOnlyRounds.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   servePsiWorker,

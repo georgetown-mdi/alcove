@@ -15,7 +15,7 @@ import {
   PSI_STEP_RATE_MARGIN,
   SLOWEST_RECORDED_PSI_STEP,
   partnerStepWaitMs,
-} from "../../src/connection/partnerStepWait.ts";
+} from "../../src/internal/connection/partnerStepWait.ts";
 import { failureCauseOf } from "../../src/failureCause.ts";
 import { MAX_TIMER_MS } from "../../src/utils/promise.ts";
 

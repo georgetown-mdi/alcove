@@ -16,25 +16,29 @@
 import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
+import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
+import { UsageError } from "@alcove/core/errors";
+import { classifyFailure } from "@alcove/core/failureClass";
+import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
 import {
-  classifyFailure,
-  compareTerms,
   deriveHistoryVerifier,
+  pruneRotationHistory,
+} from "@alcove/core/rotationHistory";
+import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  pruneRotationHistory,
-  rotatedKeyExpires,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
 import type {
   ConnectionConfig,
-  ConnectionEndpoint,
-  ExchangeSpec,
-  InvitationToken,
-  LinkageTerms,
   RelayLocator,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type {
+  ConnectionEndpoint,
+  InvitationToken,
+} from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 import { writeFileInPlace } from "./fileUtils";
 import { fileKeyStore, type KeyStore } from "./keyStore";

@@ -10,5 +10,5 @@ export {
   parseSensitiveJson,
   SensitiveYamlParseError,
   describeYamlSyntaxPosition,
-} from "@alcove/core";
-export type { SensitiveFileLabel } from "@alcove/core";
+} from "@alcove/core/sensitiveFile";
+export type { SensitiveFileLabel } from "@alcove/core/sensitiveFile";

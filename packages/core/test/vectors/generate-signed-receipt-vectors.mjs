@@ -44,8 +44,9 @@ import { fileURLToPath } from "node:url";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "../../src/main.ts";
-import { canonicalBytes, deriveReceiptBinder } from "../../src/testing.ts";
+} from "../../src/records/signingIdentity.ts";
+import { deriveReceiptBinder } from "../../src/records/signedReceipt.ts";
+import { canonicalBytes } from "../../src/utils/canonical.ts";
 
 const RECORD_VERSION = "alcove-signed-receipt/v1";
 const CONTENT_DOMAIN = "alcove-signed-receipt-content/v1";

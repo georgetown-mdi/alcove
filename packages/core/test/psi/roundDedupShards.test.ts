@@ -5,7 +5,10 @@ import {
   removeDuplicatesAndUndefineds,
   RoundSetCounter,
 } from "../../src/psi/link.ts";
-import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "../../src/psi/shardedMap.ts";
+import {
+  MAX_MAP_SHARD_ENTRIES,
+  ShardedMap,
+} from "../../src/internal/psi/shardedMap.ts";
 
 import type { KeyCandidates } from "../../src/fanOutFunctions.ts";
 

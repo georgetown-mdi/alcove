@@ -15,12 +15,10 @@ import {
   managedStoreReadsReducer,
 } from "./managedSurfaceReadsModel";
 
-import type {
-  Displayable,
-  MatchingKeyUnavailableReason,
-  ResolvedMatching,
-  TermsChange,
-} from "@alcove/core";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { TermsChange } from "@alcove/core/protocolSetup";
 
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { RunOutputs } from "@psi/runOutputs";

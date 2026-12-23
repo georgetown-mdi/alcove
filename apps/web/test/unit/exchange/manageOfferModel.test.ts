@@ -1,13 +1,11 @@
-import {
-  MAX_TEXT_LENGTH,
-  connectionFromLocator,
-  deriveAcceptedLinkageTerms,
-  deriveHistoryVerifier,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
 import { describe, expect, test } from "vitest";
+import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   LABEL_GUIDANCE,
@@ -34,7 +32,8 @@ import { rotationHistoryAfterRetiring } from "@psi/managed/managedRecordRotation
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
-import type { ColumnMetadata, WebRTCEndpoint } from "@alcove/core";
+import type { ColumnMetadata } from "@alcove/core/config/metadata";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 import type {
   ManagedDepositInputs,

@@ -2,26 +2,30 @@ import { describe, expect, test } from "vitest";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
-  KEX_HANDSHAKE_TIMEOUT_MESSAGE,
-  PeerAbortError,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
-  errorWithPartnerCauseLinks,
   failureCauseFromUntrusted,
   failureCauseSentence,
-  keepFirstPartyLineBreaks,
   markFailureCause,
-  partnerOriginText,
-  sanitizeErrorForDisplay,
   setOverLimitError,
   setOverLimitRemedy,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 import {
   PARTNER_REFUSED_EXIT_CODE,
   failureCauseStreamField,
 } from "@alcove/cli-contract";
-import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing";
+import {
+  errorWithPartnerCauseLinks,
+  partnerOriginText,
+} from "@alcove/core/utils/partnerOriginText";
+import {
+  keepFirstPartyLineBreaks,
+  sanitizeErrorForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
+import { PeerAbortError } from "@alcove/core/errors";
+import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing/failureCauseSamples";
 
 import {
   CONNECTION_TUNING_HEADING,
@@ -50,7 +54,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 import type { FailureContext } from "@exchange/useInviterExchange";
 
 // Every kind is a key, so a cause core adds fails to compile here until it

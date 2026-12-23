@@ -7,7 +7,7 @@ import { parseDocument, parse as parseYaml } from "yaml";
 import {
   MAX_ENCODED_INVITATION_LENGTH,
   MAX_INVITATION_LIFETIME_SECONDS,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
 
 import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,

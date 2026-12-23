@@ -15,8 +15,8 @@ import {
 } from "vitest";
 import YAML from "yaml";
 
-import { parseExchangeSpec } from "@alcove/core";
-import type { SFTPConnectionConfig } from "@alcove/core";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 import { describeCliRun, startCli } from "../cliProcess";
 import type { FinishedCli } from "../cliProcess";

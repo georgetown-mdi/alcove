@@ -10,7 +10,7 @@ import {
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../../src/connection/psiElementScan.ts";
+} from "../../src/internal/connection/psiElementScan.ts";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
@@ -21,11 +21,11 @@ import {
   drawBlockOrders,
   encodeIndexTable,
   PermutedCountReplay,
-} from "../../src/psi/countOnlyPermutation.ts";
+} from "../../src/internal/psi/countOnlyPermutation.ts";
 import type {
   CountOnlyDeclaredCounts,
   CountOnlyRoundWidths,
-} from "../../src/psi/countOnlyRounds.ts";
+} from "../../src/internal/psi/countOnlyRounds.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   InProcessPsiEngine,
@@ -38,7 +38,7 @@ import {
   type PsiWorkerHandle,
   type PsiWorkerResponse,
 } from "../../src/psi/psiWorkerEngine.ts";
-import { maximumMatchingSize } from "../../src/psi/roundResolution.ts";
+import { maximumMatchingSize } from "../../src/internal/psi/roundResolution.ts";
 import {
   ShardedPsiEngine,
   shardHelperMode,

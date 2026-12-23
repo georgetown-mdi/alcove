@@ -5,8 +5,8 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MockInstance } from "vitest";
 
-import { prepareForExchange } from "@alcove/core";
-import type { ExchangeSpec } from "@alcove/core";
+import { prepareForExchange } from "@alcove/core/exchange";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { buildCli } from "../../../src/cliParser";
 import { saveConfig } from "../../../src/config";

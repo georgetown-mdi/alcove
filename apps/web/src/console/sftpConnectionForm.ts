@@ -1,13 +1,15 @@
 import {
   ConnectionConfigSchema,
   HOST_KEY_FINGERPRINT_REGEX,
+  withRetainModeImplications,
+} from "@alcove/core/config/connection";
+import {
   isBareSftpHost,
   isSftpPort,
   parseSftpUrl,
   sftpUrlDirectoryFault,
-  withRetainModeImplications,
-} from "@alcove/core";
-import type { SftpUrlFields } from "@alcove/core";
+} from "@alcove/core/config/sftpUrl";
+import type { SftpUrlFields } from "@alcove/core/config/sftpUrl";
 
 import type {
   AuthoredSftpConnectionRequest,

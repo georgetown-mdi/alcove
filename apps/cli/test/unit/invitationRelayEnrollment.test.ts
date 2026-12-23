@@ -1,11 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  REMOVED_EXCHANGE_ID_TEXT,
-  REMOVED_RELAY_KEY_TEXT,
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import {
+  REMOVED_EXCHANGE_ID_TEXT,
+  REMOVED_RELAY_KEY_TEXT,
+} from "@alcove/core/relayRegistrarClient";
 import type { EventStreamEmitter } from "../../src/eventStream";
 
 import {

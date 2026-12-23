@@ -1,47 +1,54 @@
+import { isTurnProviderEntry } from "@alcove/core/config/connection";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
 import {
-  CLOUDFLARE_TURN_HOST,
-  INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
-  InternalConsistencyError,
-  isTurnProviderEntry,
   LATER_TURN_URL_NOT_CONTACTED,
+  RELAY_CHECK_BOUND_MS,
+  RELAY_CHECK_ENROLLMENT_ID,
+  registrarNotContactedReason,
+  relayCheckHeadline,
+  relayCheckPlan as relayCheckHostPlan,
+  TURN_SERVER_NOT_REACHED_CODE,
+  turnUrlTransport,
+  WEBSOCKET_RELAY_LINE_BELOW,
+  webSocketRelayCheckId,
+} from "@alcove/core/relayCheck";
+import {
+  INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
   ownRelayEnrollAction,
   partnerEnrollRelayKeyWords,
   partnerStepSentence,
-  providerTurnEntryToMint,
-  RELAY_CHECK_BOUND_MS,
-  RELAY_CHECK_ENROLLMENT_ID,
   RELAY_REFUSES_UNTIL_ENROLLED_AT_REGISTRAR,
-  registrarNotContactedReason,
-  relayCheckHeadline,
-  relayCheckPlan as relayCheckHostPlan,
-  selectRunRelay,
-  TURN_PROVIDER_NAMES,
   TURN_RELAY_CAUSE_NOT_REPORTED_MEANING,
-  TURN_SERVER_NOT_REACHED_CODE,
   turnRelayCauseNotReportedAction,
-  turnUrlTransport,
-  UsageError,
-  WEBSOCKET_RELAY_LINE_BELOW,
   WEBSOCKET_RELAY_NOT_REACHED_ACTION,
   WEBSOCKET_RELAY_NOT_REACHED_MEANING,
-  webSocketRelayCheckId,
   webSocketRelayRefusalWords,
   webSocketRelayUnexpectedMessageWords,
-} from "@alcove/core";
+} from "@alcove/core/relayCheckWords";
+import { selectRunRelay } from "@alcove/core/relayCredential";
+import {
+  CLOUDFLARE_TURN_HOST,
+  providerTurnEntryToMint,
+} from "@alcove/core/turnProvider";
 import type {
   ConnectionConfig,
+  TurnProviderEntry,
+  WebRTCConnectionConfig,
+} from "@alcove/core/config/connection";
+import type {
   RelayCheckContact,
   RelayCheckHeadlineOptions,
   RelayCheckPlan as RelayCheckHostPlan,
-  RelayCheckWords,
   RelayCheckWebSocketRelay,
+} from "@alcove/core/relayCheck";
+import type { RelayCheckWords } from "@alcove/core/relayCheckWords";
+import type {
   RelayCredential,
   RunRelayConnection,
   RunTurnServer,
-  TurnProviderEntry,
-  WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
 import type { RTCIceServer } from "werift";
 
 import type { ProviderTurnRun } from "../connection/webrtc/providerTurn";

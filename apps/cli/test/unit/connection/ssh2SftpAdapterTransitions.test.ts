@@ -3,7 +3,8 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, test, vi } from "vitest";
-import { TransportOperationStalledError, markFailureCause } from "@alcove/core";
+import { TransportOperationStalledError } from "@alcove/core/errors";
+import { markFailureCause } from "@alcove/core/failureCause";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { SFTP_REDIAL_WARN_INTERVAL } from "../../../src/connection/sftpAdapterLedger";

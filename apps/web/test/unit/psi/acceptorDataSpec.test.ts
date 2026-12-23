@@ -1,13 +1,14 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  assessLinkageSatisfiability,
-  getDefaultStandardization,
   inferMetadata,
   inferMetadataForEveryColumn,
-  prepareForExchange,
-} from "@alcove/core";
-import { computeTermsHash, validateCompatibility } from "@alcove/core/testing";
+} from "@alcove/core/config/metadata";
+import { assessLinkageSatisfiability } from "@alcove/core/linkageSatisfiability";
+import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import {
   disclosedColumnNames,
@@ -17,7 +18,9 @@ import {
 } from "../../../src/psi/metadataEditing.js";
 import { acceptorExchangeDataSpec } from "../../../src/psi/acceptInvitation.js";
 
-import type { ExchangeDataSpec, LinkageTerms, Metadata } from "@alcove/core";
+import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 
 // Two single-field keys, so the acceptor's columns can satisfy both, one, or
 // neither depending on how the metadata binds them.

@@ -1,19 +1,19 @@
 import {
   callProvisionEndpoint,
-  InternalConsistencyError,
   provisionEndpointLabel,
   provisionModeOf,
   provisionRequest,
-  redactAndSanitizeForDisplay,
   requestProvisionedServerAddress,
   serverProvisionOf,
-} from "@alcove/core";
+} from "@alcove/core/config/serverProvision";
+import { InternalConsistencyError } from "@alcove/core/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
   ConnectionConfigAwaitingAddress,
-  ProvisionedServerAddress,
   ServerProvision,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
 
 import {
   provisionPathsAsWritten,

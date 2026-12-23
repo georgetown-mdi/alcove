@@ -1,16 +1,16 @@
 import { expect, test } from "vitest";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import { rawDecodeErrorDescription } from "@alcove/core/utils/describeDecodeError";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  decodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  rawDecodeErrorDescription,
-  sanitizeErrorForDisplay,
   sanitizeForDisplay,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
 
 import { decodeAndValidateInvitation } from "../../src/invitationDecode";
 import { encodeRawInvitation } from "../support";

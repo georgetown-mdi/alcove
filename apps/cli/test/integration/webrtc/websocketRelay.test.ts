@@ -2,17 +2,17 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { authenticateConnection } from "@alcove/core/auth";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
+import { ConnectionError } from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
 import {
-  ConnectionError,
-  EncryptedMessageConnection,
-  PeerJsFrameEncoder,
-  authenticateConnection,
   deriveRelayExchangeId,
   deriveRelayKey,
-  failureCauseOf,
-  generateSharedSecret,
-  handshakeRoleForRendezvousRole,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 
 import { SEND_WINDOW_BYTES } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import {
@@ -29,7 +29,8 @@ import type {
   WebSocketRelayDial,
 } from "../../../src/connection/webrtc/websocketRelayConnection";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
-import type { MessageConnection, RendezvousRole } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 /**
  * The CLI's relay transport end to end: two parties dialing the repository's

@@ -14,8 +14,8 @@ import { SEMANTIC_TYPES } from "./semanticType.ts";
 import { COUNT_ONLY_SHAPE_REFUSALS } from "../linkageTermsPolicy.ts";
 import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.ts";
 import type { LinkageTerms } from "./linkageTermsSchema.ts";
-import { safeParseCamelized } from "./safeParseCamelized.ts";
-import { droppedSettingIssues } from "./unreadKeys.ts";
+import { safeParseCamelized } from "../internal/config/safeParseCamelized.ts";
+import { droppedSettingIssues } from "../internal/config/unreadKeys.ts";
 
 import type { Algorithm } from "./algorithm.ts";
 import type { SemanticType } from "./semanticType.ts";

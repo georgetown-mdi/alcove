@@ -2,12 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import {
-  assembleExchangeSpec,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  serializeExchangeDocument,
-} from "@alcove/core";
+import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
 import {
   ManagedConfigurationRefusedError,
@@ -32,7 +30,7 @@ import { savedExchangeRow } from "../../../src/recurring/savedExchangesModel";
 import { sftpPlaceholderExportNote } from "../../../src/recurring/managedCronExportModel";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { SFTPConnectionConfig } from "@alcove/core";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 /**
  * The files an exchange that runs over SFTP from this browser moves through:

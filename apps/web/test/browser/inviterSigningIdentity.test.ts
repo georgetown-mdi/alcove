@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { decodeInvitation } from "@alcove/core";
+import { decodeInvitation } from "@alcove/core/config/invitation";
 
 import {
   createSigningIdentity,

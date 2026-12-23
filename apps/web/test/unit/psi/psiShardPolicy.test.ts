@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { PSI_CHUNK_MAX_ELEMENTS } from "@alcove/core";
+import { PSI_CHUNK_MAX_ELEMENTS } from "@alcove/core/psi/psiChunks";
 
 import {
   BROWSER_PSI_REPORT_GAP_MS_PER_ELEMENT,

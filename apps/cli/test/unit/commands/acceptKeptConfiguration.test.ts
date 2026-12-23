@@ -5,23 +5,22 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { KeyFileSchema, serializeKeyFile } from "@alcove/core/config/keyFile";
 import {
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
-  deriveHistoryVerifier,
-  encodeInvitation,
-  generateSigningIdentity,
-  KeyFileSchema,
-  serializeKeyFile,
-  UsageError,
-} from "@alcove/core";
-import { ESC, RLO } from "@alcove/core/testing";
+} from "@alcove/core/consent/consentFacts";
+import { UsageError } from "@alcove/core/errors";
+import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { ESC, RLO } from "@alcove/core/testing/consent/displayEscapingFixtures";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type {
   ConnectionEndpoint,
-  ExchangeSpec,
   InvitationToken,
-  KeyFile,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { KeyFile } from "@alcove/core/config/keyFile";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<

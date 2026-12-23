@@ -1,13 +1,13 @@
 import { describe, expect, test } from "vitest";
 
-import { STUN_CHOICE_CASES } from "@alcove/core/testing";
+import { STUN_CHOICE_CASES } from "@alcove/core/testing/config/stunChoiceCases";
 
 import {
   CLI_BUILT_IN_STUN_URI,
   stunExportLine,
 } from "@recurring/managedCronExportModel";
 
-import type { ConnectionConfig } from "@alcove/core";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 
 // The web half of the STUN choice parity set (`@alcove/core/testing`, whose
 // module header states what it holds). `apps/web` may not import `apps/cli`,

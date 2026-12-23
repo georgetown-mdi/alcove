@@ -2,8 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { sanitizeErrorForDisplay } from "@alcove/core";
-import { operatorSuppliedSpans } from "@alcove/core/testing";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
 
 import { loadConfig } from "../../src/config/exchangeConfig";
 import { readConfigHints } from "../../src/commands/fingerprint";

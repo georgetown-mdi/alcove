@@ -7,9 +7,9 @@ import { createElement } from "react";
 import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
@@ -30,8 +30,8 @@ import { mintedInvitationResponse } from "./consoleMint";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-  LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ReactNode } from "react";
 import type { RouteState } from "./routeStates";
 

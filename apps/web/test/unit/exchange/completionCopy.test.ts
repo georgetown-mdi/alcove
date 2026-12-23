@@ -35,9 +35,10 @@ import {
   RECEIPT_UNANSWERED_NOTICE,
 } from "@exchange/ReceiptDownload";
 
-import { EXCHANGE_RECORD_OUTCOMES, describeEntityClusters } from "@alcove/core";
+import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/core/records/exchangeRecord";
+import { describeEntityClusters } from "@alcove/core/entityClusterReport";
 
-import type { ExchangeRecordOutcome } from "@alcove/core";
+import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
 import type { RunOutputs } from "@psi/runOutputs";
 
 const matched = (matchedRecordCount?: number): RunOutputs => ({

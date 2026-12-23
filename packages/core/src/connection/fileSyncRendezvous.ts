@@ -60,18 +60,18 @@ import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
   IGNORE_FILES_OLDER_THAN_KEY,
 } from "../config/connection.ts";
-import { classifyRetainLeftovers } from "./fileSyncLeftovers.ts";
+import { classifyRetainLeftovers } from "../internal/connection/fileSyncLeftovers.ts";
 import {
   ADVERTISE_HELLO_RETRY_ATTEMPTS,
   cancellableDelay,
-} from "./fileSyncConstants.ts";
+} from "../internal/connection/fileSyncConstants.ts";
 import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
-import { joinFileSyncPath } from "./fileSyncPath.ts";
-import { renameOwnTemp } from "./fileSyncWrite.ts";
+import { joinFileSyncPath } from "../internal/connection/fileSyncPath.ts";
+import { renameOwnTemp } from "../internal/connection/fileSyncWrite.ts";
 import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
-} from "./namedCountRead.ts";
+} from "../internal/connection/namedCountRead.ts";
 import {
   LOCK_SUFFIX,
   ackMarkerName,
@@ -93,7 +93,7 @@ import {
   serializeEnvelope,
   type HelloEnvelope,
   type HelloVersions,
-} from "./controlEnvelope.ts";
+} from "../internal/connection/controlEnvelope.ts";
 import { OLDER_SIDE_MUST_UPDATE, selectLayerVersion } from "../versionHello.ts";
 import type { FileInfo, FileTransportClient } from "./fileSyncConnection.ts";
 

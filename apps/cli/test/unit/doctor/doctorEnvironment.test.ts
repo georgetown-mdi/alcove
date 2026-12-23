@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { UsageError } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
 
 import {
   readSmbMountInput,

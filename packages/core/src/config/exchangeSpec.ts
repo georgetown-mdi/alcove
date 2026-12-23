@@ -10,8 +10,8 @@ import {
   withoutOldDefaults,
   type FormatVersionPolicy,
 } from "./formatVersion.ts";
-import { safeParseCamelized } from "./safeParseCamelized.ts";
-import { droppedSettingIssues } from "./unreadKeys.ts";
+import { safeParseCamelized } from "../internal/config/safeParseCamelized.ts";
+import { droppedSettingIssues } from "../internal/config/unreadKeys.ts";
 import {
   LinkageTermsSchema,
   MAX_PARAMS_ENTRIES,

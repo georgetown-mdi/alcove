@@ -5,18 +5,20 @@ import { beforeEach, expect, inject, test } from "vitest";
 import Peer from "peerjs";
 
 import {
-  BoundedInboundFrames,
   deriveRelayExchangeId,
   deriveRelayKey,
-  deriveRendezvousPeerId,
+} from "@alcove/core/relayCredential";
+import {
   failureCauseOf,
   failureCauseSentence,
-  generateSharedSecret,
-  prepareForExchange,
-} from "@alcove/core";
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/testing";
+} from "@alcove/core/failureCause";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { prepareForExchange } from "@alcove/core/exchange";
 
 import {
   MAX_SIGNALING_FRAME_BYTES,
@@ -40,19 +42,17 @@ import {
 } from "../utils/pspiFixtures.js";
 
 import type {
-  FailureCause,
-  PreparedExchange,
-  RendezvousRole,
-} from "@alcove/core";
-import type {
   WebRtcPathFailure,
   WebRtcPathHooks,
 } from "@psi/transport/relayFallback";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
+import type { FailureCause } from "@alcove/core/failureCause";
 import type { ForwardedMessage } from "../devServer/websocketRelay.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";
 import type { PeerOptions } from "peerjs";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { WebSocketRelayForRun } from "@psi/transport/runRelayPlan";
 

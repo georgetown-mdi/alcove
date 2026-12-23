@@ -1,6 +1,6 @@
 import { fromBase64Url, toBase64Url } from "../utils/crypto.ts";
 import { SigningError } from "./signingKeys.ts";
-import { ML_DSA_87_PROBE_VECTOR } from "./mlDsa87ProbeVector.ts";
+import { ML_DSA_87_PROBE_VECTOR } from "../internal/records/mlDsa87ProbeVector.ts";
 
 // ML-DSA-87 (FIPS 204) through crypto.subtle: the key and signature encodings
 // the v2 certificate and identity pin, the calls that sign and verify, and the

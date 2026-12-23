@@ -6,14 +6,14 @@ import { afterEach, describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 import {
-  MAX_TEXT_LENGTH,
-  MAX_TOKEN_MAX_AGE_DAYS,
   certificateAuthorizesIdentity,
   computeCertificateFingerprint,
   generateSigningIdentity,
-  safeParseExchangeSpec,
   serializeSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core/config/connection";
+import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   HANDOFF_SHARED_DIRECTORY_PLACEHOLDER,
@@ -100,16 +100,14 @@ import {
 } from "../utils/jobFixtures";
 
 import type {
-  CertificateBody,
-  LinkageTerms,
-  MlDsa87Support,
-} from "@alcove/core";
-import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
+import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 import type { ComposedJobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 // The console's receipt-signing and retention authoring surface, end to end: what

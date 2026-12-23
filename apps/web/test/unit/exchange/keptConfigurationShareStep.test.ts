@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { getDefaultLinkageTerms } from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   committedMint,
@@ -15,8 +15,9 @@ import { editorFromCsv } from "@psi/inviterEditor";
 import { inviterLedgerRows } from "@psi/ledger";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type { ConnectionEndpoint, LinkageTerms } from "@alcove/core";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { SavedExchange } from "@exchange/SaveExchangeSection";
 import type { Transport } from "@psi/transportChooser";
 

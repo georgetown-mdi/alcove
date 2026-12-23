@@ -2,16 +2,15 @@ import { RTCPeerConnection } from "werift";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
+import { authenticateConnection } from "@alcove/core/auth";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import {
-  EncryptedMessageConnection,
-  authenticateConnection,
   deriveRelayExchangeId,
   deriveRelayKey,
-  generateSharedSecret,
-  handshakeRoleForRendezvousRole,
-  setDiagnosticSink,
-  setLogLevel,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { setDiagnosticSink, setLogLevel } from "@alcove/core/utils/logger";
 
 import { openWebRtcWithRelayFallback } from "../../../src/connection/webrtc/relayFallback";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";
@@ -23,7 +22,8 @@ import { startRefusingStunServer } from "./refusingStunServer";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { MessageConnection, RendezvousRole } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 import type { RTCIceServer } from "werift";
 
 /**

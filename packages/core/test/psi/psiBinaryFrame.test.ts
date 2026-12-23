@@ -14,10 +14,10 @@ import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
 } from "../../src/partnerAbortFrame.ts";
-import { decodePsiBinaryFrame } from "../../src/psi/psiBinaryFrame.ts";
+import { decodePsiBinaryFrame } from "../../src/internal/psi/psiBinaryFrame.ts";
 import { PsiOperationStoppedError } from "../../src/psi/psiWorkerEngine.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import { maskedSet } from "../utils/packedPsiReference.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";

@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { ConnectionError } from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
 import {
-  ConnectionError,
   deriveRelayExchangeId,
   deriveRelayKey,
-  failureCauseOf,
-  generateSharedSecret,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
 
 import { parkWebSocketRelay } from "../../../src/connection/webrtc/websocketRelayConnection";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";

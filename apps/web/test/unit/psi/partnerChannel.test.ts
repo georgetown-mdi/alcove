@@ -2,7 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
-import { failureCauseOf, failureCauseSentence } from "@alcove/core";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/core/failureCause";
 
 import { partnerChannelRefusal } from "../../../src/psi/transport/partnerChannel.js";
 import { waitForConnectionOpen } from "../../../src/psi/transport/waitForOpen.js";

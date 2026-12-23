@@ -15,7 +15,7 @@ import * as valueConstraintWarnings from "../../../src/commands/valueConstraintW
 import { applyConnectionOverrides } from "../../../src/config";
 
 import type { PreflightId } from "@alcove/testkit/preflightInventory";
-import type { ConnectionConfig } from "@alcove/core";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 
 // This is the CLI half of the preflight parity inventory
 // (`@alcove/testkit/preflightInventory`, whose header holds the whole

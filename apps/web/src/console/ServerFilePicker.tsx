@@ -13,7 +13,8 @@ import {
 } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import { formatCount, sanitizeForDisplay } from "@alcove/core";
+import { formatCount } from "@alcove/core/utils/formatCount";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   fetchJobInputProfile,

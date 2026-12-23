@@ -3,19 +3,21 @@ import * as vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
-  DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DirectoryListingBoundsError,
   FrameSizeExceededError,
   InternalConsistencyError,
+  TransportOperationStalledError,
+  UsageError,
+} from "@alcove/core/errors";
+import {
   MAX_DIRECTORY_ENTRIES,
-  MAX_FILE_NAME_BYTES,
   MAX_LISTING_READDIR_BATCHES,
   SFTP_HEARTBEAT_INTERVAL_MS,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
-  TransportOperationStalledError,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/connection/transportOperationBounds";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
 
 import {
   BrowserSftpConnectTimeoutError,

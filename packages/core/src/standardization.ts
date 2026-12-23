@@ -10,26 +10,26 @@ import { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay.ts"
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "./utils/frozenLookupTable.ts";
-import { compileLinearRegex } from "./utils/linearRegex.ts";
+} from "./internal/utils/frozenLookupTable.ts";
+import { compileLinearRegex } from "./internal/utils/linearRegex.ts";
 import {
   EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE,
   emptyMatchingDelimiterMessage,
   patternRefusal,
   splitDelimiterMatchesEmptyString,
   transformPatternSizeMessage,
-} from "./config/transformRegexDialect.ts";
-import type { PatternRefusal } from "./config/transformRegexDialect.ts";
+} from "./internal/config/transformRegexDialect.ts";
+import type { PatternRefusal } from "./internal/config/transformRegexDialect.ts";
 import {
   declaredTransformParamType,
   transformParamEntryTypeMessage,
   transformParamRequiredMessage,
   transformParamTypeMessage,
-} from "./config/transformParamTypes.ts";
-import type { TransformParamType } from "./config/transformParamTypes.ts";
-import { usStateCode } from "./usStateCodes.ts";
-import { uspsStreetName } from "./uspsStreetName.ts";
-import type { ScanBudget } from "./utils/linearRegex.ts";
+} from "./internal/config/transformParamTypes.ts";
+import type { TransformParamType } from "./internal/config/transformParamTypes.ts";
+import { usStateCode } from "./internal/usStateCodes.ts";
+import { uspsStreetName } from "./internal/uspsStreetName.ts";
+import type { ScanBudget } from "./internal/utils/linearRegex.ts";
 import type {
   NullIfLastName,
   Standardization,
@@ -48,7 +48,7 @@ import {
   MAX_DATE_FORMAT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
 } from "./config/linkageTermsSchema.ts";
-import { isFillerDateOfBirth } from "./defaults/dateOfBirthFiller.ts";
+import { isFillerDateOfBirth } from "./internal/defaults/dateOfBirthFiller.ts";
 import { roundRequiresMissingField } from "./linkageKeyCondition.ts";
 import type { LinkageRound } from "./linkageKeyCondition.ts";
 import {
@@ -62,27 +62,30 @@ import {
   SSN4_FROM_SSN_STEPS,
   SSN_MAX_PEOPLE_PER_VALUE,
   SSN_STEPS,
-} from "./defaults/ssnSteps.ts";
+} from "./internal/defaults/ssnSteps.ts";
 import { readRowColumn } from "./file.ts";
-import { DistinctValues, SCAN_UP_TO_VALUES } from "./utils/distinctValues.ts";
+import {
+  DistinctValues,
+  SCAN_UP_TO_VALUES,
+} from "./internal/utils/distinctValues.ts";
 import {
   droppedSharedValues,
   type DroppedSharedValues,
   type PersonComponent,
-} from "./sharedValueScreen.ts";
+} from "./internal/sharedValueScreen.ts";
 import type { CSVRow } from "./file.ts";
-import { isCalendarDateValid } from "./utils/calendarDate.ts";
+import { isCalendarDateValid } from "./internal/utils/calendarDate.ts";
 import { replaceLoneSurrogates } from "./utils/wellFormedString.ts";
 import {
   assertFuzzyExpansionAccepts,
   checksInputWithoutExpanding,
   expandFuzzyComparisons,
   expandsOnReceiverOnly,
-} from "./fuzzyComparisons.ts";
+} from "./internal/fuzzyComparisons.ts";
 import {
   DEFAULT_DATE_OUTPUT_FORMAT,
   SOUNDEX_CODE_LENGTH,
-} from "./keyElementWidth.ts";
+} from "./internal/keyElementWidth.ts";
 import {
   declaredKeyWidth,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
@@ -102,7 +105,7 @@ export {
   localFanOutFactor,
   termsDeclareCandidateSet,
 } from "./fanOutFunctions.ts";
-export { DEFAULT_DATE_OUTPUT_FORMAT } from "./keyElementWidth.ts";
+export { DEFAULT_DATE_OUTPUT_FORMAT } from "./internal/keyElementWidth.ts";
 
 /**
  * The `parse_date` input format used when none is supplied or inferred: the

@@ -1,24 +1,27 @@
 import {
-  DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
-  DISPLAY_TRUNCATION_MARKER,
   DirectoryListingBoundsError,
   FrameSizeExceededError,
   InternalConsistencyError,
+  TransportOperationStalledError,
+  UsageError,
+} from "@alcove/core/errors";
+import {
   MAX_DIRECTORY_ENTRIES,
-  MAX_FILE_NAME_BYTES,
   MAX_LISTING_READDIR_BATCHES,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
-  SftpHeartbeat,
-  TimeoutError,
-  TransportOperationStalledError,
-  UsageError,
-  failureCauseSentence,
   fittedCauseLink,
+} from "@alcove/core/connection/transportOperationBounds";
+import { TimeoutError, withTimeout } from "@alcove/core/utils/promise";
+import {
+  failureCauseSentence,
   markFailureCause,
-  redactPrivateKeyMaterial,
-  withTimeout,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
+import { SftpHeartbeat } from "@alcove/core/connection/sftpHeartbeat";
+import { redactPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { SFTP_MAX_READ_BYTES, SftpClient } from "./sftp/sftpClient";
 import {
@@ -40,12 +43,14 @@ import type {
 import type {
   FailureCause,
   FailureCauseOfKind,
+} from "@alcove/core/failureCause";
+import type {
   FileInfo,
   FileTransportClient,
   GetOptions,
   PutOptions,
   PutSource,
-} from "@alcove/core";
+} from "@alcove/core/connection/fileSyncConnection";
 import type { SftpChannel } from "./sftp/sftpClient";
 
 /**

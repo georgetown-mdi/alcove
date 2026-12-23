@@ -1,18 +1,22 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  ConnectionError,
-  PEERJS_CHUNK_MTU,
   PeerJsFrameEncoder,
+  packCloseSentinel,
+} from "@alcove/core/connection/peerjsWire";
+import {
   checkWebSocketRelayProof,
   deriveWebSocketRelayProofKey,
+  parseWebSocketRelayProof,
+} from "@alcove/core/websocketRelayProof";
+import {
   failureCauseOf,
   failureCauseSentence,
-  packCloseSentinel,
-  parseWebSocketRelayProof,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
-import { boundedInboundFramesWithBounds } from "@alcove/core/testing";
+} from "@alcove/core/failureCause";
+import { ConnectionError } from "@alcove/core/errors";
+import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   openWebSocketRelayConnection,
@@ -20,11 +24,12 @@ import {
 } from "../../../src/psi/transport/websocketRelayConnection.js";
 import { webFailureMessage } from "../../../src/exchange/webFailureRemedy.js";
 
-import type { FailureCause, MessageConnection } from "@alcove/core";
 import type {
   ParkedWebSocketRelayConnection,
   WebSocketRelayConnectionOptions,
 } from "../../../src/psi/transport/websocketRelayConnection.js";
+import type { FailureCause } from "@alcove/core/failureCause";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
 
 /** The relay key of the secret of bytes 0x00..0x1f (docs/spec/RELAY_CREDENTIALS.md). */

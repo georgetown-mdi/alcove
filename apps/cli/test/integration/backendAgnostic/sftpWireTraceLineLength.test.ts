@@ -3,12 +3,12 @@ import ssh2 from "ssh2";
 import type { Connection } from "ssh2";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { setLogLevel } from "@alcove/core/utils/logger";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  setLogLevel,
-} from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import {

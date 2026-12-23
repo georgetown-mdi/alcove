@@ -7,7 +7,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { serializeKeyFile, UsageError } from "@alcove/core";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { UsageError } from "@alcove/core/errors";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 

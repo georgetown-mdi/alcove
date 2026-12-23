@@ -1,18 +1,20 @@
 import {
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  describeUndeclaredColumns,
   failureCauseSentence,
+} from "@alcove/core/failureCause";
+import {
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { describeUndeclaredColumns } from "@alcove/core/config/metadata";
 
 import type {
-  Displayable,
-  FailureCauseOfKind,
   PartnerCertificateMove,
   PinnedCertificateSelfSignature,
-  PreparedExchange,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { FailureCauseOfKind } from "@alcove/core/failureCause";
+import type { PreparedExchange } from "@alcove/core/exchange";
 
 /**
  * Fold one driver `onWarning` message into a seat's accumulated run warnings.

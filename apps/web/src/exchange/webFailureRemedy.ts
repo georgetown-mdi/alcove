@@ -13,19 +13,21 @@ import {
   PARTNER_STOPPED_RESPONDING_REMEDY,
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
-  TURN_PROVIDER_NAMES,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseOf,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
-  sanitizeErrorForDisplay,
-  sanitizeErrorForDisplayWithStep,
-  sanitizeForDisplay,
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import {
+  sanitizeErrorForDisplay,
+  sanitizeErrorForDisplayWithStep,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
@@ -42,7 +44,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 
 /** The title over a run whose partner's messages arrived faster than this
  * computer read them; shared by the one-shot exchange and the console. */

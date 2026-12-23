@@ -2,12 +2,12 @@ import * as childProcess from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { getLogger } from "@alcove/core/utils/logger";
 import {
-  getLogger,
   joinErrorCauseChain,
   sanitizeErrorForDisplay,
-} from "@alcove/core";
-import { operatorSuppliedSpans } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -1907,7 +1907,8 @@ async function runWindowsAclCheckFresh(
   keyFilePath: string = path.join(dir, "secret"),
 ): Promise<{ commands: string[]; warnings: string[] }> {
   vi.resetModules();
-  const { getLogger: freshGetLogger } = await import("@alcove/core");
+  const { getLogger: freshGetLogger } =
+    await import("@alcove/core/utils/logger");
   const warnings = captureWarnings(freshGetLogger("file-utils"));
   const fresh = await import("../../src/fileUtils");
   answerAclCommands(replies);

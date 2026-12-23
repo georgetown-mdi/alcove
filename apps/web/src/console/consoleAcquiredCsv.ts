@@ -1,6 +1,6 @@
 import type { AcceptorAcquiredCsv } from "@exchange/acceptorColumnsModel";
 import type { AcquiredCsv } from "@psi/inviterEditor";
-import type { CSVRow } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
 import type { ProfiledDateInputFormats } from "@psi/authoring/advancedInvite";
 
 /**

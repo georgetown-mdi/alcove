@@ -1,9 +1,9 @@
+import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import {
   annotate,
   annotationKey,
   annotationOf,
-  normalizeFiledropPath,
-} from "@alcove/core";
+} from "@alcove/core/failureAnnotation";
 
 /**
  * What named each shared folder a run opens -- a configuration setting, a

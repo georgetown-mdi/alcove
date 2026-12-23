@@ -1,7 +1,7 @@
 import logLibrary from "loglevel";
 import { afterEach, expect, test } from "vitest";
 
-import { withCapturedLogs } from "../../src/testing.ts";
+import { withCapturedLogs } from "../../src/testing/capturedLogs.ts";
 import { getLoggerForVerbosity } from "../../src/utils/logger.ts";
 
 // The limitation withCapturedLogs documents, driven rather than asserted in

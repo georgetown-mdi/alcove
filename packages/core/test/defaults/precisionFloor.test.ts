@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-import * as core from "../../src/main.ts";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   DEFAULT_PRECISION_FLOOR_SELECTION,

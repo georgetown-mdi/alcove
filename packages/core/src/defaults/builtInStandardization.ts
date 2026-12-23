@@ -17,9 +17,13 @@ import type {
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "../utils/frozenLookupTable.ts";
-import { SSN4_STEPS, SSN_MAX_PEOPLE_PER_VALUE, SSN_STEPS } from "./ssnSteps.ts";
-import { SECONDARY_UNIT_DESIGNATORS } from "./secondaryUnitDesignators.ts";
+} from "../internal/utils/frozenLookupTable.ts";
+import {
+  SSN4_STEPS,
+  SSN_MAX_PEOPLE_PER_VALUE,
+  SSN_STEPS,
+} from "../internal/defaults/ssnSteps.ts";
+import { SECONDARY_UNIT_DESIGNATORS } from "../internal/defaults/secondaryUnitDesignators.ts";
 
 // --- Step arrays -------------------------------------------------------------
 

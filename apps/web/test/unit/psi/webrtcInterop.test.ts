@@ -4,11 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
-import {
-  ConnectionError,
-  handshakeRoleForRendezvousRole,
-  supportedVersions,
-} from "@alcove/core";
+import { ConnectionError } from "@alcove/core/errors";
+import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { supportedVersions } from "@alcove/core/kex";
 
 import {
   dialAsAcceptor,
@@ -21,13 +19,13 @@ import { webrtcEndpointFromAddress } from "../../../src/psi/invitation.js";
 
 import type { DataConnection, PeerOptions } from "peerjs";
 import type {
-  HandshakeRole,
   InvitationToken,
-  MessageConnection,
-  RendezvousRole,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type Peer from "peerjs";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 /**
  * The web half of the CLI<->web WebRTC interop conformance check: the web app

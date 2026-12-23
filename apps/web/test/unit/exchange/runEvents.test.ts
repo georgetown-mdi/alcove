@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { ProcessState } from "@alcove/core";
+import { ProcessState } from "@alcove/core/psi/participant";
 import { WARNING_SOURCES } from "@alcove/cli-contract";
 
 import {
@@ -20,7 +20,7 @@ import type {
   JobRunStatus,
   JobStatusProbe,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { BuiltExchangeRecord } from "@alcove/core";
+import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RunOutputs } from "@psi/runOutputs";
 

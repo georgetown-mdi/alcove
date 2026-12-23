@@ -2,21 +2,20 @@
 
 import { expect, inject, test } from "vitest";
 
-import { EncryptedMessageConnection, generateSharedSecret } from "@alcove/core";
-import {
-  PSIParticipant,
-  boundedInboundFramesWithBounds,
-  linkViaPSI,
-} from "@alcove/core/testing";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
+import { PSIParticipant } from "@alcove/core/psi/participant";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { linkViaPSI } from "@alcove/core/psi/link";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection.js";
 
 import { canReachServer } from "../utils/pspiFixtures.js";
 import { connectRendezvousPair } from "../utils/rendezvousPair.js";
 
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 /**

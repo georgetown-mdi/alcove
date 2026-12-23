@@ -3,11 +3,9 @@
  * operator set, and the invitation endpoint it mints from it. No React.
  */
 
-import {
-  RelayRegistrarSchema,
-  publishedSignalingServerURL,
-  sanitizeForDisplay,
-} from "@alcove/core";
+import { RelayRegistrarSchema } from "@alcove/core/config/connection";
+import { publishedSignalingServerURL } from "@alcove/core/signalingDiscovery";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   EXCHANGE_ID_PRIVACY,
@@ -32,9 +30,10 @@ import type {
   JobOwnRelay,
   SignalingServerProjection,
 } from "@alcove/console-job-api/signalingServer";
-import type { RelayRegistrar, WebRTCEndpoint } from "@alcove/core";
 import type { InvitationReach } from "@exchange/invitationReach";
 import type { JobSignalingServerEndpoint } from "@alcove/console-job-api/intentSchemas";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /** The public Alcove web app, which publishes the coordination server it uses
  * at `/alcove.json`. The console fills it in only when the operator asks. */

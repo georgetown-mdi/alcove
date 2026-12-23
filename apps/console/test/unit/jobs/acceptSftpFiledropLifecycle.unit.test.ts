@@ -11,7 +11,7 @@ import {
   SftpUnavailableError,
 } from "@jobs/jobManager";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
-import { encodeInvitation } from "@alcove/core";
+import { encodeInvitation } from "@alcove/core/config/invitation";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -31,7 +31,7 @@ import {
   validSftpAcceptanceIntent,
 } from "../../utils/jobFixtures";
 
-import type { ConnectionEndpoint } from "@alcove/core";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { HeldInvitations } from "@jobs/heldInvitations";
 import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";

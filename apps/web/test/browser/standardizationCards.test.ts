@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
-import { authoredLinkageFields } from "@alcove/core";
+import { authoredLinkageFields } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   MAX_PEOPLE_PER_VALUE_REFUSAL,
@@ -18,8 +18,9 @@ import { columnSamplesFromRows } from "@psi/columnSamples";
 import { createAppMount } from "./renderApp";
 import { expandFieldCards } from "./fieldCards";
 
-import type { Metadata, Standardization } from "@alcove/core";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 const app = createAppMount();
 

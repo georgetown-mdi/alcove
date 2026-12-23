@@ -3,17 +3,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { UsageError } from "@alcove/core/errors";
 import {
   SIGNING_CERTIFICATE_VERSION,
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
-  UsageError,
   computeCertificateFingerprint,
   generateSigningIdentity,
-  getLogger,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
-import type { SigningIdentity } from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 import { nextStepBeneathFailure } from "../../src/util/exit";
 import * as signingIdentityFile from "../../src/signingIdentityFile";
 import {

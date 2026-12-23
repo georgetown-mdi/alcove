@@ -1,11 +1,11 @@
 import {
   MAX_NAME_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-  MetadataSchema,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
 import { describe, expect, test } from "vitest";
+import { MetadataSchema } from "@alcove/core/config/metadata";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   COVERAGE_UNAVAILABLE_MESSAGE,
@@ -31,11 +31,9 @@ import { safeParseManagedExchangeRecord } from "@psi/managed/managedExchangeReco
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
-import type {
-  Metadata,
-  Standardization,
-  WebRTCExchangeLocator,
-} from "@alcove/core";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /**
  * The three whole-document points that refuse a document over one column name --

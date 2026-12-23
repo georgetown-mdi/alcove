@@ -1,6 +1,6 @@
 import { UsageError } from "../errors.ts";
 import { fittedPathSegment } from "./describeDecodeError.ts";
-import { exceedsOwnKeyCount } from "./objectKeyCount.ts";
+import { exceedsOwnKeyCount } from "../internal/utils/objectKeyCount.ts";
 
 /**
  * Maximum nesting depth {@link transformKeysDeep} descends before rejecting the
@@ -131,7 +131,6 @@ export function camelizeKey(key: string): string {
  * an acronym (`URL`) renders `u_r_l`, which an operator's free-form `params`
  * key may hit.
  *
- * @internal
  */
 export function snakeizeKey(key: string): string {
   return key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
@@ -284,7 +283,6 @@ export function camelizeKeys(
  *
  * @throws {NestingDepthExceededError} at {@link MAX_NESTING_DEPTH} levels.
  * @throws {NodeCountExceededError} past {@link MAX_NODE_COUNT} nodes.
- * @internal
  */
 export function snakeizeKeys(value: unknown): unknown {
   return transformKeysDeep(value, 0, {

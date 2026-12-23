@@ -12,7 +12,7 @@ import {
   compileLinearRegex,
   patternConformsToDialect,
   patternWeightedSize,
-} from "../../src/utils/linearRegex.ts";
+} from "../../src/internal/utils/linearRegex.ts";
 import { goldenCases, goldenProfile } from "./linearRegexGoldenCases.ts";
 
 const core = {

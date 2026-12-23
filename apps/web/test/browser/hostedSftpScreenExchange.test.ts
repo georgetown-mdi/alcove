@@ -9,7 +9,7 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
-import { decodeInvitation } from "@alcove/core";
+import { decodeInvitation } from "@alcove/core/config/invitation";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
@@ -31,7 +31,7 @@ import { createAppMount } from "./renderApp";
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
 import type { CliSftpPartyRerunOptions } from "../devServer/sftpCliParty";
-import type { HandshakeRole } from "@alcove/core";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 declare module "vitest/internal/browser" {

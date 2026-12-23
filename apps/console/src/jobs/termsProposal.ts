@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core";
+import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core/config/termsUpdate";
 
 import {
   JOB_FILE_NAMES,

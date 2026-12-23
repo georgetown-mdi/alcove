@@ -5,24 +5,24 @@ import { Writable } from "node:stream";
 
 import { expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
+import { MAX_RECONNECT_ATTEMPTS } from "@alcove/core/config/connection";
 import {
   AuthenticationError,
   ConnectionError,
-  failureCauseOf,
   InternalConsistencyError,
-  loadCSVFile,
-  MAX_RECONNECT_ATTEMPTS,
-  MAX_TIMER_MS,
   PeerAbortError,
-  StandardizedField,
   UsageError,
-} from "@alcove/core";
+  UnknownStandardizationFunctionError,
+} from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { loadCSVFile } from "@alcove/core/file";
 import {
+  StandardizedField,
   buildKeyStrings,
   StandardizedDataset,
-  UnknownStandardizationFunctionError,
-} from "@alcove/core/testing";
-import type { ConnectionErrorKind } from "@alcove/core";
+} from "@alcove/core/standardization";
+import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
+import type { ConnectionErrorKind } from "@alcove/core/errors";
 
 import {
   AUTHENTICATION_FAILED_EXIT_CODE,

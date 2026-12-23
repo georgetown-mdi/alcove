@@ -24,7 +24,7 @@ import {
 } from "../src/failureClass.ts";
 import type { LinkageTerms, Output } from "../src/config/linkageTermsSchema.ts";
 import type { PresentedHostKey } from "../src/utils/sshHostKey.ts";
-import type { PsiRole } from "../src/exchange/psiRole.ts";
+import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 
 import {
   createMessagePipe,

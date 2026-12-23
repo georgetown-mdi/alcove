@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 
+import { packValue } from "@alcove/core/connection/peerjsWire";
 import {
   WEBRTC_INBOUND_FRAME_FIXTURES,
-  packValue,
   packWithLibrary,
   unpackWithLibrary,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
 
 // The outbound counterpart of webrtcInboundParity.test.ts: the shared frame set
 // is decoded and re-encoded, once by the pinned `peerjs-js-binarypack` packer a

@@ -4,7 +4,7 @@ import { nodeEngine } from "./benchNodeEngine";
 
 import type { PartyLog, PartyResult } from "./stillWorkingParty";
 import type { DataConnection } from "peerjs";
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { RoundSide } from "./wrappedRoundParty";
 
 // The partner's page of browserStillWorking.ts, bundled by it: the other end of

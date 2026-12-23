@@ -2,12 +2,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
-import {
-  deriveRendezvousPeerId,
-  enrollRelayKeyWithinWait,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   BROKER_REGISTRATION_TIMEOUT_MS,
@@ -26,13 +24,11 @@ import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { defaultRelayNotEnrolledNotice } from "@psi/transport/defaultRelayRefusal";
 
-import type {
-  ExchangeSpec,
-  WebRTCEndpoint,
-  WebRTCExchangeLocator,
-} from "@alcove/core";
 import type { DataConnection } from "peerjs";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type Peer from "peerjs";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 import type {
   ManagedRendezvousFlows,

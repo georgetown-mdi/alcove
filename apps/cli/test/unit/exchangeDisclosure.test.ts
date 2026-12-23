@@ -6,33 +6,31 @@ import logLibrary from "loglevel";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import {
+  inferMetadata,
+  inferredRecordIdentifierStatement,
+} from "@alcove/core/config/metadata";
+import {
   CONSENT_FACTS,
-  getLogger,
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
-  inferMetadata,
-  inferredRecordIdentifierStatement,
   LESS_CERTAIN_KEY_COPY,
   missingFieldConditionStatement,
   ONE_FIELD_KEY_COPY,
-  setDiagnosticSink,
-  summarizeInvitation,
-} from "@alcove/core";
+  SELF_AUTHORED_EXCHANGE_FACTS,
+} from "@alcove/core/consent/consentFacts";
+import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { getLogger, setDiagnosticSink } from "@alcove/core/utils/logger";
 import {
   COUNT_ONLY_PROBE_TERMS,
-  SELF_AUTHORED_EXCHANGE_FACTS,
   consentRepresentationProbes,
-} from "@alcove/core/testing";
-import type {
-  ExchangeDataSpec,
-  LinkageTerms,
-  Metadata,
-  PreparedExchange,
-  Standardization,
-} from "@alcove/core";
-import type { ConsentFact } from "@alcove/core/testing";
+} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
+import type { ConsentFact } from "@alcove/core/consent/consentFacts";
 
 import { prepareDataset } from "../../src/commands/exchange";
 import {

@@ -6,18 +6,18 @@ import {
   MAX_WEBRTC_FRAME_BYTES,
   MAX_WEBRTC_STRING_BYTES,
   scanFrameStructure,
-} from "@alcove/core";
+} from "@alcove/core/connection/binaryPackBounds";
 
 import {
-  boundedInboundFramesWithBounds,
   normalizeBinary,
   packWithLibrary,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 
 import { boundChunkReassembly } from "../../../src/psi/transport/boundedReassembly.js";
 
 import type { Packable, Unpackable } from "peerjs-js-binarypack";
-import type { ConnectionError } from "@alcove/core";
+import type { ConnectionError } from "@alcove/core/errors";
 import type { DataConnection } from "peerjs";
 
 // This suite is the differential counterpart to boundedReassembly.test.ts: rather

@@ -1,11 +1,11 @@
 import {
-  ConnectionError,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { ConnectionError } from "@alcove/core/errors";
 
 import type { DataConnection } from "peerjs";
-import type { FailureCause } from "@alcove/core";
+import type { FailureCause } from "@alcove/core/failureCause";
 
 const PARTNER_CHANNEL_NOT_RELIABLE: FailureCause = {
   kind: "partner-channel-not-reliable",

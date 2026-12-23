@@ -5,7 +5,7 @@ import PSI from "@openmined/psi.js";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { partFrame } from "../utils/matchedListPartFrames.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
-import { encodeIndexTable } from "../../src/psi/countOnlyPermutation.ts";
+import { encodeIndexTable } from "../../src/internal/psi/countOnlyPermutation.ts";
 import {
   InternalConsistencyError,
   ProtocolRefusalError,
@@ -14,14 +14,14 @@ import {
 
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
-import { sortAssociationTable } from "../../src/testing.ts";
+import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 import { asOnePsiSetPart } from "../utils/psiSetPart.ts";
 import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts.ts";
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../../src/connection/psiElementScan.ts";
+} from "../../src/internal/connection/psiElementScan.ts";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { makeParticipant } from "../utils/support.ts";

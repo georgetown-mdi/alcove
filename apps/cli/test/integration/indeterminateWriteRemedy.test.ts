@@ -5,12 +5,12 @@ import path from "node:path";
 
 import { expect } from "vitest";
 import {
-  DISPLAY_TRUNCATION_MARKER,
   TransportWriteIndeterminateError,
   UsageError,
-  getLogger,
-} from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+} from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { runProtocol, type ProtocolConnectionConfig } from "../../src/protocol";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";

@@ -1,5 +1,6 @@
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core";
-import type { PreparedExchange, PsiProgressReporter } from "@alcove/core";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PsiProgressReporter } from "@alcove/core/psi/participant";
 
 const passedFirstRoundCheck = new WeakSet<PreparedExchange>();
 

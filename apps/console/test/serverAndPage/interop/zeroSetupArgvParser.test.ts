@@ -7,8 +7,8 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
-  MAX_TIMER_MS,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
 
 import {
   CONNECTION_TUNING_DEFAULT,

@@ -9,7 +9,7 @@ import { Buffer } from "node:buffer";
 
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
-import { psiElementBounds } from "../../src/psi/singlePassSizing.ts";
+import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 import {
   declaredKeyWidths,
   mirrorCardinality,

@@ -9,7 +9,7 @@ import {
 import { BROWSER_SIGNING_OFF } from "@psi/browserSigning";
 
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
-import type { SigningKeyHandle } from "@alcove/core";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 const OWN = `${"S".repeat(42)}A`;
 const OTHER = `${"O".repeat(42)}A`;

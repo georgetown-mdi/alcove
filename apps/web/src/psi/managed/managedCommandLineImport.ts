@@ -72,22 +72,28 @@ import { ZodError } from "zod";
 
 import {
   KeyFileSchema,
-  ROTATION_HISTORY_MAX_ENTRIES,
-  documentValueAt,
-  isBareSftpHost,
-  isTurnProviderEntry,
   keyFileRefusedAsNewer,
   keyFileUnreadFieldNames,
+} from "@alcove/core/config/keyFile";
+import {
+  documentValueAt,
   namedFieldList,
-  parseExchangeSpec,
-  parseSensitiveJson,
-  parseSensitiveYaml,
-  providerTurnEntryToMint,
   refusedDocumentFields,
   refusesUnallocatedServerHost,
   relayUrlRefusalSentences,
+} from "@alcove/core/config/exchangeDocumentRefusal";
+import {
+  isTurnProviderEntry,
   turnServerEntries,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import {
+  parseSensitiveJson,
+  parseSensitiveYaml,
+} from "@alcove/core/sensitiveFile";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
+import { isBareSftpHost } from "@alcove/core/config/sftpUrl";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
 
 import {
   MAX_RELAY_URLS,
@@ -110,13 +116,11 @@ import { buildManagedExchangeRecord } from "./managedRecordBuild";
 
 import type {
   ConnectionConfig,
-  ExchangeSpec,
-  KeyFile,
   RelayRegistrar,
   SFTPConnectionConfig,
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
 import type {
   ManagedExchangeKeyFields,
   ManagedExchangeRecord,
@@ -124,6 +128,8 @@ import type {
   ManagedSigningIdentityField,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { KeyFile } from "@alcove/core/config/keyFile";
 import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { z } from "zod";

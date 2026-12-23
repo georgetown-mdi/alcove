@@ -4,12 +4,14 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   DISPLAY_TRUNCATION_MARKER,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
   decodeInvitation,
   encodeInvitation,
-  getDefaultLinkageTerms,
-  inferMetadata,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   ConsoleInvitationMintError,
@@ -38,7 +40,7 @@ import type {
   InvitationLocation,
 } from "@psi/invitation";
 import type { ConsoleInvitationRefusal } from "@psi/jobClient/consoleInvitationClient";
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 /** A shared secret of the length a real one has. */
 const VALID_SHARED_SECRET = "A".repeat(43);

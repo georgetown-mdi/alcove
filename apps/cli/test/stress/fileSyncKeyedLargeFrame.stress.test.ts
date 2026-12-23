@@ -5,11 +5,9 @@ import { performance } from "node:perf_hooks";
 
 import { expect, test } from "vitest";
 
-import {
-  EncryptedMessageConnection,
-  FileSyncConnection,
-  fromEventConnection,
-} from "@alcove/core";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { fromEventConnection } from "@alcove/core/connection/messageConnection";
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
 import { stressMemory } from "./stressMemory";

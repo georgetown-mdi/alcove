@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
-  ConnectionError,
   MATCHES_OVER_LIMIT_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
@@ -11,11 +10,12 @@ import {
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
   markFailureCause,
-  sanitizeErrorForDisplay,
   setOverLimitError,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core";
-import { createMessagePipe } from "@alcove/core/testing";
+} from "@alcove/core/failureCause";
+import { ConnectionError } from "@alcove/core/errors";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   webFailureMessage,
@@ -26,7 +26,7 @@ import { BrowserSftpConnectTimeoutError } from "@psi/transport/browserSsh/browse
 import { TEMPORARY_CONNECTION_PROBLEM } from "@console/consoleFailureCause";
 import { failureFor } from "@exchange/useInviterExchange";
 
-import type { FailureCause } from "@alcove/core";
+import type { FailureCause } from "@alcove/core/failureCause";
 
 const SPLIT =
   "Split the input into smaller files and run one exchange for each.";

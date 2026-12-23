@@ -7,7 +7,7 @@ import {
 import { buildAcceptKit } from "@exchange/acceptKit";
 
 import type { AcceptKitExchange } from "@exchange/acceptKit";
-import type { InvitationToken } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 
 type MintedToken = Pick<

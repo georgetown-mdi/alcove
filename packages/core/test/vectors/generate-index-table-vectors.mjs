@@ -44,8 +44,8 @@
 // the tail -- the record count and the table -- each cut as a PSI set is
 // (docs/spec/LINKAGE_MESSAGES.md, Single-pass messages in parts).
 
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions.ts";
 import {
-  FAN_OUT_CANDIDATES_PER_ELEMENT,
   decodeFixedWidthIndexTable,
   decodeInt32LE,
   decodeRaggedIndexTable,
@@ -55,7 +55,7 @@ import {
   encodeSinglePassReplyTail,
   getSortedDistinctValueIndices,
   singlePassReplyParts,
-} from "../../src/testing.ts";
+} from "../../src/psi/link.ts";
 
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 const fromHex = (text) => Uint8Array.from(Buffer.from(text, "hex"));

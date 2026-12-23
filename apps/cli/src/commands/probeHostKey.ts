@@ -1,15 +1,13 @@
 import type { Argv, Arguments } from "yargs";
 
-import {
-  FileSyncConnection,
-  HOST_KEY_FINGERPRINT_REGEX,
-  InternalConsistencyError,
-  UsageError,
-  parseSftpServerAddress,
-  redactAndSanitizeForDisplay,
-  redactUrlCredentials,
-} from "@alcove/core";
-import type { PresentedHostKey, SFTPConnectionConfig } from "@alcove/core";
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core/config/connection";
+import { parseSftpServerAddress } from "@alcove/core/config/sftpUrl";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { PeerIdentificationDiagnosis } from "../connection/sftpPeerIdentification";
 
 import { channelFromURL } from "../connectionFromUrl";

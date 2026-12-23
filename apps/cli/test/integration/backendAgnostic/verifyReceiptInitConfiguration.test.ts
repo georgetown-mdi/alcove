@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { MockInstance } from "vitest";
 import YAML from "yaml";
-import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/core";
+import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { buildCli } from "../../../src/cliParser";
 import { saveKeyFile } from "../../../src/keyFile";

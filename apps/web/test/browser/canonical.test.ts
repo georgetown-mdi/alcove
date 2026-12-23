@@ -3,9 +3,11 @@
 
 import { describe, expect, test } from "vitest";
 
-import { CanonicalEncodingError, canonicalString } from "@alcove/core";
-import { canonicalBytes } from "@alcove/core/testing";
-
+import {
+  CanonicalEncodingError,
+  canonicalBytes,
+  canonicalString,
+} from "@alcove/core/utils/canonical";
 // The companion to packages/core/test/utils/canonical.test.ts: it runs the SAME
 // checked-in vectors through the browser build of @alcove/core in real
 // Chromium. The Node suite proves Node matches the vectors and this suite

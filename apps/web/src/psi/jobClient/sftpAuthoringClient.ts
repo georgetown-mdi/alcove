@@ -1,7 +1,5 @@
-import {
-  DISPLAY_TRUNCATION_MARKER,
-  HOST_KEY_FINGERPRINT_REGEX,
-} from "@alcove/core";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core/config/connection";
 
 import {
   MAX_JOB_LISTING_RESPONSE_BYTES,

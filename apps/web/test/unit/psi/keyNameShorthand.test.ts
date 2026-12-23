@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/core";
+import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { KEY_NAME_SHORTHAND_INFO } from "@psi/inviterEditor";
 

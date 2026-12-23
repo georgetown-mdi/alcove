@@ -1,8 +1,13 @@
-import { EXCHANGE_RECORD_VERSION } from "@alcove/core";
-import { buildExchangeRecord } from "@alcove/core/testing";
+import {
+  EXCHANGE_RECORD_VERSION,
+  buildExchangeRecord,
+} from "@alcove/core/records/exchangeRecord";
 
-import type { ExchangeRecord, LinkageTerms } from "@alcove/core";
-import type { CommittedPayload } from "@alcove/core/testing";
+import type {
+  CommittedPayload,
+  ExchangeRecord,
+} from "@alcove/core/records/exchangeRecord";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 /**
  * Real exchange records for the accounting-of-disclosures suites, built through

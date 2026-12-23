@@ -3,12 +3,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { default as EventEmitter } from "eventemitter3";
 
 import {
-  ConnectionError,
   getDiagnosticSink,
   getLogger,
-  raceWebRtcAgainstRelays,
   setDiagnosticSink,
-} from "@alcove/core";
+} from "@alcove/core/utils/logger";
+import { ConnectionError } from "@alcove/core/errors";
+import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
 
 import {
   PartnerNoShowError,
@@ -22,12 +22,12 @@ import { RunRelayWatch } from "@psi/transport/runRelayWatch";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
 
 import type {
-  MessageConnection,
   ParkedRelay,
-  RendezvousRole,
   WebRtcPathFailure,
-} from "@alcove/core";
+} from "@alcove/core/connection/relayFallback";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type Peer from "peerjs";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { WebRtcPathHooks } from "@psi/transport/relayFallback";
 

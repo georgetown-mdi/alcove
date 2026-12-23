@@ -1,14 +1,14 @@
+import { UsageError } from "@alcove/core/errors";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
 import type {
   CertificateBody,
-  MessageWithOperatorText,
   SigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import type { MessageWithOperatorText } from "@alcove/core/utils/operatorSuppliedText";
 
 import { assertIdentityMatchesAgreedTerms } from "./signingIdentityDivergence";
 import { loadSigningIdentity } from "./signingIdentityFile";

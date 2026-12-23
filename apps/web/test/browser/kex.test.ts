@@ -5,24 +5,28 @@ import { describe, expect, test } from "vitest";
 
 import {
   agreedHandshake,
-  behindNotice,
   computeKexKeys,
-  createMessagePipe,
   deriveKeyAgreement,
-  deriveNextSecret,
   detectMlKem1024,
-  historyProof,
-  historyVerifierBytes,
-  importRotationValue,
+  detectSupportedVersions,
   initiatorConfirmTag,
   keyAgreementFixedInfo,
   responderConfirmTag,
   responderMessage2,
   runKex,
+} from "@alcove/core/kex";
+import {
+  behindNotice,
+  historyProof,
+  historyVerifierBytes,
+} from "@alcove/core/rotationHistory";
+import {
+  deriveNextSecret,
+  importRotationValue,
   unwrapRotationValue,
   wrapRotationValue,
-} from "@alcove/core/testing";
-import { detectSupportedVersions } from "@alcove/core";
+} from "@alcove/core/nextSecret";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 
 import vectorsRaw from "../../../../packages/core/test/vectors/kex-vectors.json?raw";
 

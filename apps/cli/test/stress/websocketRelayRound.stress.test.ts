@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { EncryptedMessageConnection } from "@alcove/core";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 
 import { openWebSocketRelayMessageConnection } from "../../src/connection/webrtc/websocketRelayConnection";
 import { startWebSocketRelayProcess } from "../signaling/websocketRelayProcess";
@@ -22,7 +22,8 @@ import { startWebSocketRelayProcess } from "../signaling/websocketRelayProcess";
 import { GB, hostDescription } from "./completionRun";
 import { stressMemory } from "./stressMemory";
 
-import type { MessageConnection, RendezvousRole } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 import type { WebSocketRelayProcess } from "../signaling/websocketRelayProcess";
 

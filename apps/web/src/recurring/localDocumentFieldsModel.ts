@@ -14,7 +14,8 @@
  * (docs/spec/MANAGED_EXCHANGE_RECORD.md, "Local settings of the document").
  */
 
-import { DEFAULT_CSV_DELIMITER, selectRunRelay } from "@alcove/core";
+import { DEFAULT_CSV_DELIMITER } from "@alcove/core/csvDelimiter";
+import { selectRunRelay } from "@alcove/core/relayCredential";
 
 import {
   CSV_DELIMITER_OPTIONS,
@@ -33,9 +34,10 @@ import { matchingKeyWithheldReason } from "@psi/matchingKeyModel";
 import { ownColumnsActionable } from "@psi/ownColumnsModel";
 import { retentionNoteValue } from "@exchange/manageOfferModel";
 
-import type { ExchangeSpec, MatchingKeyUnavailableReason } from "@alcove/core";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
 /** The five controls' values as the operator has them. */

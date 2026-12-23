@@ -17,7 +17,7 @@ import { getLogger } from "../../src/utils/logger.ts";
 import {
   compileLinearRegex,
   patternWeightedSize,
-} from "../../src/utils/linearRegex.ts";
+} from "../../src/internal/utils/linearRegex.ts";
 
 import type {
   LinkageKey,

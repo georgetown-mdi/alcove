@@ -1,35 +1,37 @@
 import fs from "node:fs";
 
+import type { ConnectionConfigAwaitingAddress } from "@alcove/core/config/connection";
+import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
 import type {
-  ConnectionConfigAwaitingAddress,
-  KeyStoreConfig,
-  LinkageTerms,
-  Metadata,
   PartnerPredecessor,
-  ProvisionedServerAddress,
   SigningConfig,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/signing";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import { safeParseConnectionConfigAwaitingAddress } from "@alcove/core/config/connection";
+import { safeParseKeyStoreConfig } from "@alcove/core/config/keyStore";
+import { safeParseLinkageTermsTheReaderWrote } from "@alcove/core/config/linkageTermsSchema";
+import { safeParseMetadataTheReaderWrote } from "@alcove/core/config/metadata";
 import {
-  CSV_DELIMITER_DETECT,
-  csvDelimiterRefusal,
-  InternalConsistencyError,
-  isCsvDelimiterChoice,
-  normalizeCsvDelimiter,
-  operatorSuppliedText,
-  rawDecodeErrorDescription,
-  redactAndRenderOperatorSuppliedText,
-  safeParseConnectionConfigAwaitingAddress,
-  safeParseKeyStoreConfig,
   safeParsePartnerFingerprint,
   safeParsePartnerPredecessor,
   safeParseSigningConfig,
-  safeParseLinkageTermsTheReaderWrote,
-  safeParseMetadataTheReaderWrote,
-  safeParseStandardizationTheReaderWrote,
-  sanitizeForDisplay,
-  snakeizeKey,
-} from "@alcove/core";
+} from "@alcove/core/config/signing";
+import { safeParseStandardizationTheReaderWrote } from "@alcove/core/config/standardizationSchema";
+import {
+  CSV_DELIMITER_DETECT,
+  csvDelimiterRefusal,
+  isCsvDelimiterChoice,
+  normalizeCsvDelimiter,
+} from "@alcove/core/csvDelimiter";
+import { InternalConsistencyError } from "@alcove/core/errors";
+import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { rawDecodeErrorDescription } from "@alcove/core/utils/describeDecodeError";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { parseSensitiveYaml, SensitiveYamlParseError } from "../sensitiveFile";
 

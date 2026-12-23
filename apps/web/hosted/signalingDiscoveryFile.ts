@@ -1,7 +1,7 @@
 import {
   SIGNALING_DISCOVERY_PATH,
   signalingDiscoveryDocumentSource,
-} from "@alcove/core";
+} from "@alcove/core/signalingDiscovery";
 
 import type { Plugin } from "vite";
 

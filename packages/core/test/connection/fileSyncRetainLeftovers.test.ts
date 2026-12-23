@@ -11,7 +11,7 @@ import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import {
   answeredHelloStems,
   classifyRetainLeftovers,
-} from "../../src/connection/fileSyncLeftovers.ts";
+} from "../../src/internal/connection/fileSyncLeftovers.ts";
 import {
   ackMarkerName,
   sizedControlName,
@@ -20,13 +20,13 @@ import {
   safeParseFileSyncOptions,
   type FileSyncOptions,
 } from "../../src/config/connection.ts";
-import { serializeEnvelope } from "../../src/connection/controlEnvelope.ts";
+import { serializeEnvelope } from "../../src/internal/connection/controlEnvelope.ts";
 import { helloEnvelope } from "../../src/connection/fileSyncRendezvous.ts";
 import { UsageError, isPeerWaitTimeout } from "../../src/errors.ts";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "../../src/utils/sanitizeForDisplay.ts";
 import { failureCauseOf } from "../../src/failureCause.ts";
 import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
-import { withCapturedLogs } from "../../src/testing.ts";
+import { withCapturedLogs } from "../../src/testing/capturedLogs.ts";
 import { makeMockClient } from "../utils/support.ts";
 
 const DIR = "/x";

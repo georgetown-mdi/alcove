@@ -1,31 +1,30 @@
 import {
-  FileSyncConnection,
-  fromEventConnection,
-  DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
-  INACTIVITY_TIMEOUT_KEY,
-  KEX_MESSAGE_MAX_BYTES,
-  getLogger,
-  InternalConsistencyError,
-  isDualCertificate,
   assertSharedSecretReadyForHandshake,
-  handshakeRoleForRendezvousRole,
   offerablePrevious,
-  redactAndSanitizeForDisplay,
-  RUNTIME_ML_DSA_87_SUPPORT,
-  selectRunRelay,
-  UsageError,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core";
+} from "@alcove/core/auth";
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core/config/connection";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { KEX_MESSAGE_MAX_BYTES } from "@alcove/core/connection/frameSize";
+import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
+import { isDualCertificate } from "@alcove/core/records/signingIdentity";
+import { selectRunRelay } from "@alcove/core/relayCredential";
+import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { getLogger } from "@alcove/core/utils/logger";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
 import type {
-  HandshakeRole,
-  MessageConnection,
-  MlDsa87Support,
-  PreparedExchange,
   FileDropConnectionConfig,
-  RelayCredential,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
+import type { RelayCredential } from "@alcove/core/relayCredential";
 
 import { allowedRelaysRunNotice } from "../allowedRelays";
 import { LocalFSClient } from "../connection/localFSClient";

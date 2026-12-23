@@ -1,25 +1,29 @@
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 
 import { IMAGE_HEAP_LIMIT_MIB, suggestedHeapMiB } from "@alcove/cli-contract";
+import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
+import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/core/connection/frameSize";
 import {
-  MAX_PSI_DECODE_ELEMENTS,
-  RoundCapacityError,
-  UsageError,
-  failureCauseSentence,
-  formatCount,
   inboundPsiFramePeakBytes,
-  markFailureCause,
-  markStatesItsOwnNextStep,
-  memoryShortfallFinding,
   webRtcMessageReadBytes,
   webRtcMessageSendBytes,
   webRtcSinglePassHandOffBytes,
+} from "@alcove/core/connection/inboundFrameMemory";
+import {
+  RoundCapacityError,
+  UsageError,
+  markStatesItsOwnNextStep,
+} from "@alcove/core/errors";
+import { type SinglePassPartnerSize } from "@alcove/core/exchange";
+import {
+  failureCauseSentence,
+  markFailureCause,
+  memoryShortfallFinding,
   type FailureCauseOfKind,
-  type InboundFrameMemoryCheck,
   type MemoryShortfallFailure,
-  type PsiBackendSelection,
-  type SinglePassPartnerSize,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { type PsiBackendSelection } from "@alcove/core/psi/psiBackend";
+import { formatCount } from "@alcove/core/utils/formatCount";
 
 import { readRuntimeEnv, type RuntimeEnvSnapshot } from "./util/runtimeEnv";
 

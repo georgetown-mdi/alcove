@@ -5,17 +5,16 @@ import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { OperatorConfigError, UsageError } from "@alcove/core/errors";
 import {
   computeCertificateFingerprint,
-  decodeInvitation,
   generateSigningIdentity,
-  getDefaultLinkageTerms,
-  getLogger,
-  inferMetadata,
-  OperatorConfigError,
-  UsageError,
-} from "@alcove/core";
-import type { SigningConfig } from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { getLogger } from "@alcove/core/utils/logger";
+import type { SigningConfig } from "@alcove/core/config/signing";
 
 import {
   handler as inviteHandler,

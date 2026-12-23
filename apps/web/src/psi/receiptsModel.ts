@@ -1,10 +1,10 @@
 import {
   MAX_TEXT_LENGTH,
-  MAX_TOKEN_MAX_AGE_DAYS,
   reasonTermsCannotStateIdentity,
-  redactAndDisplayPartyIdentity,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core/config/connection";
+import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   IDENTITY_NAME_PLACEHOLDER,

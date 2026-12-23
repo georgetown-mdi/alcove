@@ -15,13 +15,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import {
-  FINGERPRINT_REGEX,
-  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
-  decodeInvitation,
   generateSigningIdentity,
-  parseSensitiveYaml,
   serializeSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
 
 import {
   createSigningIdentity,

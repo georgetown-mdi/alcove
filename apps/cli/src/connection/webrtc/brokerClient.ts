@@ -1,18 +1,20 @@
 import { randomBytes } from "node:crypto";
 
+import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
 import {
   AuthenticationError,
-  bareSignalingAuthority,
   chainDetailCauses,
-  fittedCauseLink,
   ConnectionError,
+  markStatesItsOwnNextStep,
+  UsageError,
+} from "@alcove/core/errors";
+import {
   failureCauseSentence,
   markFailureCause,
-  markStatesItsOwnNextStep,
-  parseBoundedJson,
-  UsageError,
-} from "@alcove/core";
-import type { FailureCause } from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { bareSignalingAuthority } from "@alcove/core/rendezvous";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import type { FailureCause } from "@alcove/core/failureCause";
 
 import {
   askSignalingCertificate,

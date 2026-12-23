@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import { getLogger } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import { whenDiagnostic } from "@utils/diagnostics";
 
