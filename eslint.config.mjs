@@ -9,9 +9,9 @@ import webConfig, {
   sharedSyntaxBans,
 } from "./apps/web/eslint.config.js";
 import {
-  BROKER_CORE_MODULES,
-  RELAY_CORE_MODULES,
-  coreModulesBesides,
+  BROKER_LIBRARY_MODULES,
+  RELAY_LIBRARY_MODULES,
+  libraryModulesBesides,
   crossWorkspaceImportBans,
   noBareRootLoglevelEmit,
   noBareStringLengthBound,
@@ -411,9 +411,11 @@ export default tseslint.config(
   },
   {
     // Coverage: scripts/eslint-relative-import-extension.test.mjs.
-    files: [...libraryPackageDirs(), "packages/cli-contract"].map(
-      (dir) => `${dir}/**/*.{ts,tsx}`,
-    ),
+    files: [
+      ...libraryPackageDirs(),
+      "packages/cli-contract",
+      "packages/testkit",
+    ].map((dir) => `${dir}/**/*.{ts,tsx}`),
     plugins: { "relative-import": relativeImport },
     rules: { "relative-import/file-extension": "error" },
   },
@@ -646,8 +648,7 @@ export default tseslint.config(
   },
   {
     // The signaling broker's share of the three bans above. It reaches their
-    // chokepoints through the `@alcove/core` dependency this workspace already
-    // declares (packages/peerjs-broker/package.json), so unlike the core and CLI
+    // chokepoints through its `@alcove/untrusted-text` dependency, so unlike the core and CLI
     // blocks it carves out no exemption of its own: it owns no chokepoint.
     //
     // The untrusted-JSON ban is the one with a live adversary behind it: the
@@ -688,8 +689,8 @@ export default tseslint.config(
       // Close the named-import bypass (`import { parse } from "yaml"`); the
       // chokepoint imports the YAML default, so this never hits legitimate code.
       //
-      // The core pattern beside it holds this workspace to the core modules
-      // that reach no package (BROKER_CORE_MODULES in eslint.boundaries.mjs).
+      // The library pattern beside it holds this workspace to the library modules
+      // that reach no package (BROKER_LIBRARY_MODULES in eslint.boundaries.mjs).
       "no-restricted-imports": [
         "error",
         {
@@ -703,7 +704,10 @@ export default tseslint.config(
           ],
           patterns: [
             ...crossWorkspaceImportBans.packages,
-            coreModulesBesides(BROKER_CORE_MODULES, "BROKER_CORE_MODULES"),
+            libraryModulesBesides(
+              BROKER_LIBRARY_MODULES,
+              "BROKER_LIBRARY_MODULES",
+            ),
           ],
         },
       ],
@@ -725,13 +729,13 @@ export default tseslint.config(
     // The WebSocket relay's share of the same bans, for the same reason as the
     // broker's: its hello handler parses text any internet client can send
     // before the proof is checked, and a parser abort there ends every pairing
-    // the process holds. It reaches the chokepoints through its `@alcove/core`
+    // the process holds. It reaches the chokepoints through its `@alcove/untrusted-text`
     // dependency and owns none.
     //
-    // The core pattern holds this workspace to RELAY_CORE_MODULES
+    // The library pattern holds this workspace to RELAY_LIBRARY_MODULES
     // (eslint.boundaries.mjs), as the broker is held to its own list. The SFTP
     // relay takes the same block: it also listens for any browser, and reaches
-    // core through the same modules.
+    // the libraries through the same modules.
     files: [
       "packages/websocket-relay/src/**/*.ts",
       "packages/sftp-relay/src/**/*.ts",
@@ -763,7 +767,10 @@ export default tseslint.config(
           ],
           patterns: [
             ...crossWorkspaceImportBans.packages,
-            coreModulesBesides(RELAY_CORE_MODULES, "RELAY_CORE_MODULES"),
+            libraryModulesBesides(
+              RELAY_LIBRARY_MODULES,
+              "RELAY_LIBRARY_MODULES",
+            ),
           ],
         },
       ],

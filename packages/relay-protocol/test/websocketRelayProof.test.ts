@@ -2,9 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, test } from "vitest";
 
-import { deriveRelayKey } from "../src/relayCredential.ts";
-import { deriveRelayRegistrarProofKey } from "@alcove/relay-protocol/relayRegistrarProof";
-import type { RendezvousRole } from "../src/rendezvous.ts";
+import { deriveRelayRegistrarProofKey } from "../src/relayRegistrarProof.ts";
+import type { RendezvousRole } from "../src/rendezvousRoles.ts";
 import { toHex } from "@alcove/crypto-primitives/crypto";
 import {
   buildWebSocketRelayProof,
@@ -13,16 +12,15 @@ import {
   parseWebSocketRelayProof,
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   WebSocketRelayProofRefusedError,
-} from "@alcove/relay-protocol/websocketRelayProof";
+} from "../src/websocketRelayProof.ts";
 import type {
   WebSocketRelayProof,
   WebSocketRelayProofRefusal,
-} from "@alcove/relay-protocol/websocketRelayProof";
-import { webSocketRelayProofRefusalFixtures } from "@alcove/relay-protocol/testing/websocketRelayProofFixtures";
+} from "../src/websocketRelayProof.ts";
+import { webSocketRelayProofRefusalFixtures } from "../src/testing/websocketRelayProofFixtures.ts";
 
 interface RelayProofVectors {
   inputs: {
-    sharedSecret: string;
     madeAtSeconds: number;
     ttlSeconds: number;
     expiresAtSeconds: number;
@@ -85,10 +83,8 @@ describe("the WebSocket relay proof key", () => {
     ]);
   });
 
-  test("derives the relay key and the proof key the vectors pin", async () => {
-    const relayKey = await deriveRelayKey(inputs.sharedSecret);
-    expect(relayKey).toBe(derived.relayKeyHex);
-    expect(toHex(await deriveWebSocketRelayProofKey(relayKey))).toBe(
+  test("derives the proof key the vectors pin", async () => {
+    expect(toHex(await deriveWebSocketRelayProofKey(derived.relayKeyHex))).toBe(
       derived.proofKeyHex,
     );
   });

@@ -42,11 +42,13 @@
 // text, so this is a ban on the shapes a contributor writes, not a proof that
 // the workspace graph is acyclic.
 
+import { libraryPackageNames } from "./scripts/lib/libraryPackages.mjs";
+
 const PACKAGE_MESSAGE =
   "a package must not import from an app: apps consume packages, never the reverse. Move the shared code into a packages/ workspace and import it from the app.";
 
 const appMessage = (app) =>
-  `${app} must not import from another app: the apps share code only through packages/. Move the shared code into a packages/ workspace, packages/core/src where core is its subject.`;
+  `${app} must not import from another app: the apps share code only through packages/. Move the shared code into the packages/ workspace whose subject it is.`;
 
 const cliGroup = [
   "**/apps/cli",
@@ -115,32 +117,33 @@ export const crossWorkspaceImportBans = {
 };
 
 /**
- * The core modules each service that listens on the internet may import, as
- * subpaths of `@alcove/core`. A service's runtime closure is the set of
+ * The library modules each service that listens on the internet may import, by
+ * the name an import gives. A service's runtime closure is the set of
  * packages an advisory can force a redeploy of it over, and each module here
  * reaches none, which scripts/service-bundles.test.mjs holds by building every
  * one. The broker's list also covers packages/websocket-service, which it runs.
  */
-export const BROKER_CORE_MODULES = [
-  "utils/boundedJson",
-  "utils/sanitizeErrorForDisplay",
-  "utils/sanitizeForDisplay",
+export const BROKER_LIBRARY_MODULES = [
+  "@alcove/untrusted-text/boundedJson",
+  "@alcove/untrusted-text/sanitizeErrorForDisplay",
+  "@alcove/untrusted-text/sanitizeForDisplay",
 ];
-export const RELAY_CORE_MODULES = [
-  "relayRegistrarProof",
-  "rendezvousRoles",
-  "utils/boundedJson",
-  "websocketRelayCloseCodes",
-  "websocketRelayProof",
+export const RELAY_LIBRARY_MODULES = [
+  "@alcove/relay-protocol/relayRegistrarProof",
+  "@alcove/relay-protocol/rendezvousRoles",
+  "@alcove/relay-protocol/websocketRelayCloseCodes",
+  "@alcove/relay-protocol/websocketRelayProof",
+  "@alcove/untrusted-text/boundedJson",
 ];
 
 /**
- * A `no-restricted-imports` pattern refusing every core module but `modules`.
- * A `regex`, since a `group` cannot re-admit a file under a folder it refuses.
+ * A `no-restricted-imports` pattern refusing every module of every library
+ * package but `modules`. A `regex`, since a `group` cannot re-admit a file
+ * under a folder it refuses.
  */
-export const coreModulesBesides = (modules, listName) => ({
-  regex: `^@alcove/core(?!/(?:${modules.join("|")})$)(?:/|$)`,
-  message: `This process listens on the internet, so it imports only the core modules that reach no package: ${modules.join(", ")}. Add another that reaches none to ${listName} in eslint.boundaries.mjs.`,
+export const libraryModulesBesides = (modules, listName) => ({
+  regex: `^(?!(?:${modules.join("|")})$)(?:${libraryPackageNames().join("|")})(?:/|$)`,
+  message: `This process listens on the internet, so it imports only the library modules that reach no third-party package: ${modules.join(", ")}. Add another that reaches none to ${listName} in eslint.boundaries.mjs.`,
 });
 
 // Ban emitting through loglevel's bare root logger (the `logLibrary` default

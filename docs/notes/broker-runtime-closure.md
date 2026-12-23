@@ -45,7 +45,7 @@ Dependabot still resolve core's own dependencies under the broker.
 ## The modules it reads
 
 The broker imports each core module it calls by its path, and
-`BROKER_CORE_MODULES` in `eslint.boundaries.mjs` lists the ones it may: the two
+`BROKER_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists the ones it may: the two
 that escape untrusted text for an operator, and the one that parses untrusted
 JSON under structural bounds. ESLint refuses every other core module.
 

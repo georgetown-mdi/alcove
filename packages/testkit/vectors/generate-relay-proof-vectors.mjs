@@ -1,4 +1,4 @@
-// Independent generator for test/vectors/relay-proof-vectors.json.
+// Independent generator for packages/testkit/vectors/relay-proof-vectors.json.
 //
 // Reimplements the WebSocket relay proof (docs/spec/RELAY_CREDENTIALS.md, "The
 // WebSocket relay proof") with Node's OpenSSL-backed `crypto` (hkdfSync,
@@ -31,7 +31,7 @@ const ANCHOR_REGISTRAR_PROOF_KEY =
   "4044b292b68d07e7d1dcbc69635477d8bfbc8839bad3232949526928bf8551a2";
 
 const hex = (b) => Buffer.from(b).toString("hex");
-// HKDF-SHA-256 with a 32-byte zero salt, as utils/crypto.ts hkdfDerive.
+// HKDF-SHA-256 with a 32-byte zero salt, as @alcove/crypto-primitives/crypto's hkdfDerive.
 const hkdf = (ikm, info, len) =>
   Buffer.from(
     hkdfSync("sha256", ikm, Buffer.alloc(32), Buffer.from(info, "utf8"), len),

@@ -1,6 +1,6 @@
-// Core imports no PSI engine: each caller of loadPsiBackend supplies its own
-// loaders, so a browser bundle of `@alcove/core` reaches neither the node WASM
-// entry nor the native addon through core. Each source file is read as it runs,
+// No library package imports a PSI engine: each caller of loadPsiBackend supplies its own
+// loaders, so a browser bundle of one reaches neither the node WASM
+// entry nor the native addon through it. Each source file is read as it runs,
 // with its types stripped: an `import type` is gone, an `import { type A }` is
 // still a load.
 
@@ -12,7 +12,9 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import ts from "typescript";
 
-const sourceDir = fileURLToPath(new URL("../src/", import.meta.url));
+import { librarySourceDirs } from "../../../scripts/lib/libraryPackages.mjs";
+
+const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 
 const importsWhenRun = (source: string) =>
   ts
@@ -20,11 +22,17 @@ const importsWhenRun = (source: string) =>
     .importedFiles.map(({ fileName }) => fileName);
 
 const specifiersByFile = new Map(
-  readdirSync(sourceDir, { recursive: true, encoding: "utf8" })
+  librarySourceDirs()
+    .flatMap((dir) =>
+      readdirSync(join(repositoryRoot, dir), {
+        recursive: true,
+        encoding: "utf8",
+      }).map((name) => join(dir, name)),
+    )
     .filter((name) => name.endsWith(".ts"))
     .map((name) => [
       name,
-      importsWhenRun(readFileSync(join(sourceDir, name), "utf8")),
+      importsWhenRun(readFileSync(join(repositoryRoot, name), "utf8")),
     ]),
 );
 

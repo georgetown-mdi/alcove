@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, test } from "vitest";
 
 import {
@@ -36,6 +38,19 @@ const NOW = new Date("2026-01-01T00:00:00Z");
 describe("deriveRelayKey", () => {
   test("matches the known-answer key for a fixed secret", async () => {
     expect(await deriveRelayKey(FIXED_SECRET)).toBe(FIXED_RELAY_KEY);
+  });
+
+  test("derives the relay key the relay proof vectors start from", async () => {
+    const { inputs, derived } = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../testkit/vectors/relay-proof-vectors.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ) as { inputs: { sharedSecret: string }; derived: { relayKeyHex: string } };
+    expect(await deriveRelayKey(inputs.sharedSecret)).toBe(derived.relayKeyHex);
   });
 
   test("is 32 bytes of lowercase hex, the same for the same secret", async () => {

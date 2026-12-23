@@ -13,7 +13,7 @@ On the project's broker, a bound here is part of the wire it keeps for each supp
 
 ## Signaling-server inbound frame bound
 
-The decode-layer bound in [Application-layer parsed-input bounds](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds) lives in `@alcove/core` and covers the AEAD application channel and the file-sync transport - a self-limited adversary (the authenticated counterparty, or a hostile server admin).
+The decode-layer bound in [Application-layer parsed-input bounds](PARSED_INPUT_BOUNDS.md#application-layer-parsed-input-bounds) lives in `@alcove/untrusted-text` and covers the AEAD application channel and the file-sync transport - a self-limited adversary (the authenticated counterparty, or a hostile server admin).
 The PeerJS signaling broker (`packages/peerjs-broker`) is a separate surface with a broader adversary: it runs in production as a public service to broker the WebRTC rendezvous, and its only authentication gate is the well-known default key `peerjs` (the id and token are free strings), so its inbound parse is reachable by ANY unauthenticated internet client.
 Its `socket.on("message")` handler in `packages/peerjs-broker/src/contrib/services/webSocketServer/index.ts` decodes each frame as JSON, the same uncatchable-V8-abort class as the core bound - a single wide-enough object or long-enough array drives `JSON.parse` into a process-terminating internal engine limit that no `try`/`catch` can intercept.
 Because the broker process is shared by every peer, that abort is an availability loss for all of them, not one self-controlled session; and even short of the crash ceiling, a single oversized frame is independently a memory pin.
@@ -104,7 +104,7 @@ Each inbound frame is capped at the `ws` layer so an over-cap frame is refused (
 This control and its constant (`MAX_SIGNALING_PAYLOAD_BYTES`, in the vendored `services/webSocketServer/index.ts`) are specified above under [Signaling-server inbound frame bound](#signaling-server-inbound-frame-bound), alongside the file-sync frame-size bound; it is one of this surface's bounds, closing the single-oversized-frame crash and memory pin from an unauthenticated peer.
 
 **Structural parse bound.**
-Within that byte cap, each frame is decoded through `@alcove/core`'s `parseBoundedJson`, which refuses a body whose structure exceeds the per-object key, per-array element or nesting-depth ceiling before `JSON.parse` sees it.
+Within that byte cap, each frame is decoded through `@alcove/untrusted-text`'s `parseBoundedJson`, which refuses a body whose structure exceeds the per-object key, per-array element or nesting-depth ceiling before `JSON.parse` sees it.
 The relay's reconnect queue reconstitutes a held payload through the same chokepoint.
 Specified above under [Signaling-server inbound frame bound](#signaling-server-inbound-frame-bound), which states which of the three ceilings a within-cap frame can reach.
 

@@ -52,7 +52,7 @@ const COMPUTED_PATH_IMPORTS = [
   "apps/web/test/liveWebrtc/legCommands.ts",
 ];
 
-// The packages whose sources those modules import; core is loaded built.
+// The packages whose sources those modules import, besides core's closure.
 const SOURCE_PACKAGES = [
   "peerjs-broker",
   "sftp-relay",

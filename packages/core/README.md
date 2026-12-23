@@ -2,6 +2,8 @@
 
 The shared Alcove library consumed by the CLI and web apps. It is a workspace-internal package; the apps are its only consumers.
 
+It is being divided into packages by subject. `@alcove/crypto-primitives`, `@alcove/errors`, `@alcove/large-collections`, `@alcove/untrusted-text` and `@alcove/relay-protocol` have left it, and none of them imports it.
+
 The package ships TypeScript source with no build step of its own: an import path names a file under `src/`, so `@alcove/core/config/invitation` is `src/config/invitation.ts`. There is no index file.
 
 - `src/internal/` holds the modules only core uses. `exports` refuses them to every other package.

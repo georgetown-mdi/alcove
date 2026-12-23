@@ -962,6 +962,33 @@ describe("the facts read from this repository", () => {
     }
   });
 
+  it.each([
+    [
+      "packages/untrusted-text/src/internal/jsonStructureBound.ts",
+      "packages/untrusted-text",
+    ],
+    ["packages/untrusted-text/src/logger.ts", "packages/untrusted-text"],
+    ["packages/errors/src/errors.ts", "packages/errors"],
+    [
+      "packages/large-collections/src/distinctValues.ts",
+      "packages/large-collections",
+    ],
+    ["packages/crypto-primitives/src/crypto.ts", "packages/crypto-primitives"],
+    [
+      "packages/relay-protocol/src/relayRegistrarProof.ts",
+      "packages/relay-protocol",
+    ],
+  ])(
+    "runs for a change to %s the tests of its own package alone",
+    async (path, own) => {
+      const { run } = planChecks(
+        { paths: [path] },
+        await repositoryFacts(ROOT),
+      ).tests;
+      expect(run.map((entry) => entry.project)).toEqual([own]);
+    },
+  );
+
   it("resolves the web app's aliases, source extensions and the workspace packages' names", async () => {
     const real = await repositoryFacts(ROOT);
     const tracked = new Set(real.files);

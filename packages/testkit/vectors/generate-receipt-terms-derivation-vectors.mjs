@@ -1,4 +1,4 @@
-// Independent generator for test/vectors/receipt-terms-derivation-vectors.json.
+// Independent generator for packages/testkit/vectors/receipt-terms-derivation-vectors.json.
 //
 // Known answers for the values derived from a secret that no other vectors file
 // pins: the signed receipt's per-direction payload MAC keys and payload MACs

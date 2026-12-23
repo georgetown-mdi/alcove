@@ -81,7 +81,7 @@ And it has no runtime half, the sentinel failing on a byte outside printable ASC
 
 The strip therefore has three sinks, and the unit it runs over differs at each.
 At the error renderer it runs per cause-chain link (`sanitizeErrorForDisplay`).
-At the diagnostic log it runs per argument, in core's log prefixer (`setLogPrefixer` in `packages/untrusted-text/src/logger.ts`) rather than in a consumer's diagnostic sink.
+At the diagnostic log it runs per argument, in the shared log prefixer (`setLogPrefixer` in `packages/untrusted-text/src/logger.ts`) rather than in a consumer's diagnostic sink.
 The prefixer sits upstream of both CLI routings (stderr and `--log-file`) and of the browser console the web app keeps, and it also covers a line logged before a consumer installs its sink, which a sink-side pass would miss entirely.
 The prefixer is handed raw `unknown[]` and the sink owns its own formatting, so the pass rewrites only the members that are already strings and passes every other member through by reference - an object argument prints exactly as it would without the pass.
 The CLI's fd-3 warning event is the third (`buildWarningEvent` in `apps/cli/src/eventStream.ts`), because that stream is a persisted machine sink whose terminal error event is already redacted through `sanitizeErrorForDisplay`; leaving its one other free-text field unredacted would make the stream the exception.

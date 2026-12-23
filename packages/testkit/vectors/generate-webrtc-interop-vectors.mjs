@@ -1,4 +1,4 @@
-// Independent generator for test/vectors/webrtc-interop-vectors.json.
+// Independent generator for packages/testkit/vectors/webrtc-interop-vectors.json.
 //
 // The vectors pin the parts of a CLI<->web WebRTC exchange that BOTH apps
 // construct independently from a shared core: the invitation encoding, the
@@ -43,7 +43,7 @@ const CHECKSUM_BYTES = 4;
 const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 
-/** Mirrors utils/crypto.ts hkdfDerive: HKDF-SHA-256, 32-byte zero salt, named info. */
+/** Mirrors @alcove/crypto-primitives/crypto's hkdfDerive: HKDF-SHA-256, 32-byte zero salt, named info. */
 const hkdfApp = (ikm, info, lengthBytes) =>
   Buffer.from(
     hkdfSync(

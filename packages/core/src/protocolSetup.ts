@@ -293,7 +293,7 @@ function partnerAbortReasons(reasons: string[]): PartnerAbortReasons {
 }
 
 // Branded at the decode, so a reason reaches the operator only behind the
-// label errorWithPartnerCauseLinks puts on it (utils/partnerOriginText.ts):
+// label errorWithPartnerCauseLinks puts on it (@alcove/untrusted-text/partnerOriginText):
 // the reasons are partner-written free text, and a plain `string[]` leaves
 // every composition site free to join them into first-party copy, where one
 // reason's planted marker or unbounded length spends the display budget the

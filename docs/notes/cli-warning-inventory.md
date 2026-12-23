@@ -84,7 +84,7 @@ No other row has changed.
 
 The inventory starts from the CLI's emitters, not from a search for the word "warning":
 
-- **The logger's warn level.** `getLogger(...).warn` (core's `utils/logger.ts`) writes `[ISO] [WARN] [CONTEXT]` lines to stderr, or to the `--log-file` sink (`util/logging.ts`).
+- **The logger's warn level.** `getLogger(...).warn` (`packages/untrusted-text/src/logger.ts`) writes `[ISO] [WARN] [CONTEXT]` lines to stderr, or to the `--log-file` sink (`util/logging.ts`).
   Every `.warn(` call in non-test code under `apps/cli/src` (140) and `packages/core/src` (22) was read, and each warn sink passed as a callback was followed to the text it receives: `csvDelimiterForRun`, the SFTP adapter's paced ledger, `brokerLocationFromConnection`, `buildPeerConfiguration`, the held warnings of `provision.ts`, and the warning lists of the reconcile diffs.
 - **The consent-surface sink at warn.** `consentSurfaceSink({ level: "warn" })` (`invitationDisplay.ts`) prints plain lines to stderr and records them at warn in a separate `--log-file`; it is used for the exchange disclosure, an unattended terms change, and two acceptance notices.
 - **The fd-3 event stream.** Every `warning` event goes through `buildWarningEvent` (`eventStream.ts`), under one of the 18 `source` values of `WARNING_SOURCES` (`packages/cli-contract/src/warningSources.ts`); every call of the stream's `warning`, `logFileLoss`, `invitationRelayEnrollment` and `payloadReceiveTaken` methods, and of `reportPersistenceLoss`, was traced to its text.

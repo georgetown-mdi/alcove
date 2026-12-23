@@ -81,7 +81,7 @@ describe("test-path classification", () => {
 
   it("refuses a fixture it cannot read as test code", () => {
     for (const path of [
-      "packages/testkit/vectors/psi-intersection-vectors.json",
+      "packages/core/test/fixtures/psi-intersection-vectors.json",
       "apps/cli/test/sftpServer/host.key",
       "apps/web/test/browser/page.html",
       "apps/cli/test/fixtures/input.csv",
@@ -325,11 +325,11 @@ describe("against a real git repository", () => {
 
   it("refuses a binary path under a test directory", () => {
     const { git, write, commit } = makeFixture();
-    write("packages/testkit/vectors/blob.ts", "const a = 1;\n");
+    write("packages/core/test/fixtures/blob.ts", "const a = 1;\n");
     const attested = commit("Base");
 
     write(
-      "packages/testkit/vectors/blob.ts",
+      "packages/core/test/fixtures/blob.ts",
       Buffer.from([99, 0, 100]).toString("binary"),
     );
     const head = commit("Make it binary");
@@ -337,7 +337,7 @@ describe("against a real git repository", () => {
     expect(
       reasonFor(
         collectVerdicts({ attested, head, git }),
-        "packages/testkit/vectors/blob.ts",
+        "packages/core/test/fixtures/blob.ts",
       ),
     ).toMatch(/binary file/);
   });
@@ -371,13 +371,13 @@ describe("against a real git repository", () => {
     write("packages/core/test/psi/engine.test.ts", "const b = 2;\n");
     const attested = commit("Base");
 
-    write("packages/testkit/vectors/added.json", '{ "a": 1 }\n');
+    write("packages/core/test/fixtures/added.json", '{ "a": 1 }\n');
     const head = commit("Add a vector");
 
     expect(
       reasonFor(
         collectVerdicts({ attested, head, git }),
-        "packages/testkit/vectors/added.json",
+        "packages/core/test/fixtures/added.json",
       ),
     ).toMatch(/TypeScript or JavaScript/);
   });

@@ -293,7 +293,7 @@ describe("the script tests against the shared paths", () => {
     "dist/hosted",
     "apps/web/dist",
     "apps/console/dist",
-    "test/vectors",
+    "testkit/vectors",
     "VECTORS_DIRECTORY",
   ];
 
@@ -310,7 +310,6 @@ describe("the script tests against the shared paths", () => {
   // string they assert on, and read nothing from it.
   const MENTIONS_ONLY = [
     ".claude/hooks/block-worktree-deletions.test.mjs",
-    ".claude/scripts/verify-additive-test-delta.test.mjs",
     "scripts/check-deploy-trigger-graph.test.mjs",
     "scripts/check-web-config-image-load.test.mjs",
     "scripts/list-app-layout.test.mjs",

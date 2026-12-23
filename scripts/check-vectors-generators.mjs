@@ -180,6 +180,7 @@ export const vectorsInputs = () => ({
     ...GENERATED_VECTORS.map(
       ({ generator }) => `${VECTORS_DIRECTORY}/${generator}`,
     ),
+    "packages/testkit/package.json",
     ...packageSourceInputs("packages/core"),
   ],
 });

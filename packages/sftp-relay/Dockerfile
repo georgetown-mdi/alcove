@@ -10,23 +10,26 @@ ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 
 WORKDIR /build
 
-# The lockfile-exact install of the workspaces the bundle reads: core, the
-# WebSocket service and the relay with its build tools. The root .npmrc puts the
+# The lockfile-exact install of the workspaces the bundle reads: the WebSocket
+# service, the packages it imports, and the relay with its build tools. The root .npmrc puts the
 # install-script policy in force here as in CI.
 COPY .npmrc package.json package-lock.json ./
-COPY packages/core/package.json packages/core/
+COPY packages/crypto-primitives/package.json packages/crypto-primitives/
+COPY packages/errors/package.json packages/errors/
+COPY packages/untrusted-text/package.json packages/untrusted-text/
 COPY packages/websocket-service/package.json packages/websocket-service/
 COPY packages/sftp-relay/package.json packages/sftp-relay/
 COPY lib lib
 RUN --mount=type=cache,target=/root/.npm \
-  npm ci -w packages/core -w packages/sftp-relay
+  npm ci -w packages/crypto-primitives -w packages/errors -w packages/untrusted-text -w packages/sftp-relay
 
 COPY tsconfig.base.json tsconfig.library.json tsconfig.json ./
 # The relay's build configuration, and the plugin that heads each chunk of the
 # relay build with the license text of each package the chunk inlines.
 COPY scripts/lib/bundleNotices.mjs scripts/lib/serviceBundle.mjs scripts/lib/transpileTypeScript.mjs scripts/lib/
-COPY packages/core/tsconfig.json packages/core/
-COPY packages/core/src packages/core/src/
+COPY packages/crypto-primitives/src packages/crypto-primitives/src/
+COPY packages/errors/src packages/errors/src/
+COPY packages/untrusted-text/src packages/untrusted-text/src/
 COPY packages/websocket-service/src packages/websocket-service/src/
 COPY packages/sftp-relay/rollup.config.mjs packages/sftp-relay/
 COPY packages/sftp-relay/src packages/sftp-relay/src/

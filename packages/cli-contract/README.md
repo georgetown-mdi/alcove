@@ -24,7 +24,7 @@ A named path is returned whether or not a file is there, so it is never replaced
 It is Node-only for the same reason.
 
 This is a workspace-internal package.
-It imports `@alcove/core` and nothing from an application.
+It imports `@alcove/core`, `@alcove/errors` and `@alcove/untrusted-text`, and nothing from an application.
 
 The package ships TypeScript source with no build step of its own.
 

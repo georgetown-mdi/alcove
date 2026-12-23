@@ -118,7 +118,7 @@ const AGREED_TERMS_DOMAIN = "alcove-agreed-terms/v3";
 
 // computeCommitment, verifyCommitmentOpening and computeTermsHash stay
 // exported: an independent implementation reproducing a record
-// (test/vectors/exchange-record-vectors.json) recomputes them directly.
+// (packages/testkit/vectors/exchange-record-vectors.json) recomputes them directly.
 
 /**
  * The commitment to `data` of the given kind under `salt`. `data` is in the

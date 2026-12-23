@@ -53,6 +53,11 @@ const WEB_CONFIG = "apps/web/vite.config.ts";
 const CONFIGS = [
   "vitest.config.mts",
   "packages/core/vitest.config.ts",
+  "packages/crypto-primitives/vitest.config.ts",
+  "packages/errors/vitest.config.ts",
+  "packages/large-collections/vitest.config.ts",
+  "packages/untrusted-text/vitest.config.ts",
+  "packages/relay-protocol/vitest.config.ts",
   "packages/cli-contract/vitest.config.ts",
   "packages/printed-run-commands/vitest.config.ts",
   "packages/console-job-api/vitest.config.ts",

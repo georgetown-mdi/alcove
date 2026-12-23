@@ -389,7 +389,7 @@ export default [
           object: "JSON",
           property: "parse",
           message:
-            "Parse JSON this app did not produce -- a request body, a relayed CLI line, a persisted record -- through @alcove/core's parseBoundedJson (a secret-bearing document through parseSensitiveJson); a raw JSON.parse is unbounded and can echo a leading span of the source. A value this process serialized itself: eslint-disable-next-line with a one-line justification.",
+            "Parse JSON this app did not produce -- a request body, a relayed CLI line, a persisted record -- through @alcove/untrusted-text's parseBoundedJson (a secret-bearing document through parseSensitiveJson); a raw JSON.parse is unbounded and can echo a leading span of the source. A value this process serialized itself: eslint-disable-next-line with a one-line justification.",
         },
         {
           property: "json",

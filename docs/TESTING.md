@@ -1111,21 +1111,22 @@ declares ([The console server's tests](#the-console-servers-tests)).
 A helper that more than one workspace's test tree needs has two channels, and
 which one it takes is decided by what it imports, not by what it is about.
 
-`packages/core/src/testing/` is the channel for a helper that needs nothing
-`packages/core` does not already declare in its own `dependencies`. A test
+A library package's `src/testing/` is the channel for a helper of that package's
+subject that needs nothing the package does not already declare in its own
+`dependencies`. A test
 imports each file by its path (`@alcove/untrusted-text/testing/capturedLogs`), and
 `check:internal-imports` refuses such an import in product code.
 
 `@alcove/testkit` is the channel for a helper that cannot meet that condition:
 a private workspace of test material alone, consumed as TypeScript source like
 every other package. It may import anything the repository declares, including a
-dependency `packages/core` does not -- which is the whole reason it exists, since
-core's source is held to the packages core declares.
+dependency no library does -- which is the whole reason it exists, since a
+library's source is held to the packages it declares.
 
 Its admission rule, which is narrow on purpose: material goes in only when a
-second workspace's test tree needs it AND it cannot go in core's `testing/`
-folder, and it is exported one explicit subpath at a time. Nothing moves in for
-tidiness, and what is in core's `testing/` folder stays there.
+second workspace's test tree needs it AND it cannot go in a library's
+`testing/` folder, and it is exported one explicit subpath at a time. Nothing moves in for
+tidiness, and what is in a library's `testing/` folder stays with that package.
 
 Anything a single workspace needs stays in that workspace's own test tree,
 whichever channel it would qualify for. The decision, the alternatives measured
@@ -1134,11 +1135,11 @@ against it, and what each file in core's `testing/` folder is are in
 
 ### Checked-in vectors
 
-A vector file is shared test DATA rather than a helper, so it takes neither
-route above: each one lives in `packages/testkit/vectors/` beside the
+A vector file is shared test DATA rather than a helper, and suites of several
+packages and apps read one, so all of them are in the testkit: each one lives in `packages/testkit/vectors/` beside the
 generator that produces it, and a suite in any workspace reads it by relative
 path -- the Node suites with `node:fs`, the browser suites with Vite's `?raw`.
-Nothing about it enters `packages/core/src` or a shipped bundle.
+None enters a package's `src/` or a shipped bundle.
 
 The suites assert that the code reproduces the checked-in JSON;
 `npm run check:vectors` asserts the other direction on every pull request, so a

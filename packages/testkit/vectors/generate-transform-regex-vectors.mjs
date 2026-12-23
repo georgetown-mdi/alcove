@@ -1,4 +1,4 @@
-// Independent generator for test/vectors/transform-regex-vectors.json.
+// Independent generator for packages/testkit/vectors/transform-regex-vectors.json.
 //
 // Each vector is one partner transform step (a `tier: "regex"` function or
 // `parse_date`) run on one input. The EXPECTED output is computed here with the

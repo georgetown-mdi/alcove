@@ -1,4 +1,4 @@
-// Independent generator for test/vectors/transform-regex-divergent-vectors.json.
+// Independent generator for packages/testkit/vectors/transform-regex-divergent-vectors.json.
 //
 // Companion to generate-transform-regex-vectors.mjs, covering the OPPOSITE
 // domain. That file pins the patterns/inputs where re2js and `new RegExp` AGREE

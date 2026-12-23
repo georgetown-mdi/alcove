@@ -1296,7 +1296,7 @@ test("deriveAeadKey rejects a context outside the fixed set", async () => {
 // binary envelope -- version marker, IV, ciphertext, and tag -- for a JSON
 // and a binary payload. Expected bytes came from an independent oracle
 // (Node's crypto.hkdfSync/createCipheriv, not the decorator's WebCrypto),
-// checked in at test/vectors/aead-envelope-vectors.json (wire format:
+// checked in at packages/testkit/vectors/aead-envelope-vectors.json (wire format:
 // docs/spec/CHANNEL_SECURITY.md), compared as a literal, never a round-trip.
 
 interface AeadEnvelopeVector {

@@ -47,7 +47,7 @@ Nothing in the tree is specific to Alpine Linux.
 | Has a `-fips` variant on a validated module | `Dockerfile.fips`; `docs/RELEASES.md` | None. The native install is a non-FIPS artifact and makes the default image's claim: it embeds no validated cryptographic module |
 | Is signed with Cosign and has a build provenance attestation | `docs/RELEASES.md`, Verifying a Release | A build provenance attestation on the release asset, as the hosted web manifest has, plus an Authenticode signature ([Signing, distribution and updates](#signing-distribution-and-updates)) |
 
-The CLI bundle and the PSI worker file each hold the code of `@alcove/core` and `@alcove/cli-contract` they use, so the tree has no copy of either package and no link to one (measured on a staged runtime).
+The CLI bundle and the PSI worker file each hold the code of the workspace packages they use, so the tree has no copy of one and no link to one (measured on a staged runtime).
 The links left in the production tree are npm's `.bin` links.
 A Windows archive or installer does not keep them as links (advisory), so the packaging step copies their targets in place.
 

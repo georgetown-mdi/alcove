@@ -1,4 +1,4 @@
-// Independent generator for test/vectors/kex-vectors.json.
+// Independent generator for packages/testkit/vectors/kex-vectors.json.
 //
 // Reimplements the alcove-kex-v3 key schedule from scratch using Node's
 // OpenSSL-backed `crypto` (createHash/createHmac/hkdfSync/createECDH) -- a
@@ -87,7 +87,7 @@ const sha256 = (d) => createHash("sha256").update(d).digest();
 const hmac = (k, d) => createHmac("sha256", k).update(d).digest();
 // Canonical single-byte encoding of a request-encryption flag for the transcript.
 const flagByte = (requested) => Buffer.from([requested ? 1 : 0]);
-// Mirrors utils/crypto.ts hkdfDerive: HKDF-SHA-256, 32-byte zero salt, named info.
+// Mirrors @alcove/crypto-primitives/crypto's hkdfDerive: HKDF-SHA-256, 32-byte zero salt, named info.
 const hkdfApp = (ikm, info, len) =>
   Buffer.from(
     hkdfSync("sha256", ikm, Buffer.alloc(32), Buffer.from(info, "utf8"), len),

@@ -1,4 +1,4 @@
-// Independent generator for test/vectors/psi-p384-masking-vectors.json: the
+// Independent generator for packages/testkit/vectors/psi-p384-masking-vectors.json: the
 // expected P-384 masked, re-masked and unmasked points under Alcove's tag, and
 // the encodings a P-384 engine must refuse.
 //

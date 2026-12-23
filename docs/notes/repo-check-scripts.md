@@ -1221,7 +1221,7 @@ Running each check whole costs about 85 CPU-seconds, so each runs by one of thre
 
 routetree runs its regeneration command alone, without the probe and restore around it.
 No route sees a native addon's reads, the bundler's and its resolver's among them.
-The reads of core's source by config-integrity and bundle-notices, whose configs load it, are excused in the test (`UNDECLARED`).
+The reads by config-integrity and bundle-notices, whose configs load core, of its source and that of the packages it depends on are excused in the test (`CORE_UNDECLARED`).
 
 The test is selected like any script test, by a change to a declaring check, a module one imports, the recorder or `check-changed.mjs`; so also by a change to `run-checks.mjs` or `lib/checkCaches.mjs`, which `check-changed.mjs` imports.
 

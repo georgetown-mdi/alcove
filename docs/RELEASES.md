@@ -298,7 +298,7 @@ Then, on the release branch, rename the section to `[X.Y.Z] - YYYY-MM-DD`, or `[
 ### 4. Review and audit dependencies
 
 ```sh
-npm audit --omit=dev -w packages/console-job-api -w packages/core -w packages/page-serving -w packages/printed-run-commands -w packages/sample-data -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay
+npm audit --omit=dev -w packages/console-job-api -w packages/core -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/page-serving -w packages/printed-run-commands -w packages/relay-protocol -w packages/sample-data -w packages/untrusted-text -w apps/cli -w apps/web -w apps/console -w packages/sftp-relay
 ```
 
 Resolve any high-severity findings before proceeding. For any dependency added since the last release, verify license compatibility (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
