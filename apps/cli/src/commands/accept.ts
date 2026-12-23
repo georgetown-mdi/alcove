@@ -12,6 +12,7 @@ import {
   getLogger,
   InternalConsistencyError,
   matchedFieldColumns,
+  MAX_NAME_LENGTH,
   parseExchangeSpec,
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -42,6 +43,7 @@ import type {
   MessageWithOperatorText,
   Metadata,
   PreparedExchange,
+  SemanticType,
   ServerProvision,
   SigningConfig,
   SigningIdentity,
@@ -183,6 +185,7 @@ import { configureLogging } from "../util/logging";
 import { promptConfirmOrClosed } from "../util/prompt";
 import {
   checkLinkageSatisfiability,
+  columnTypesLeftToDeclare,
   RUN_BLOCK_CONSEQUENCE,
   warnColumnsTheInvitationWillNotAccept,
   type LinkagePreflightMessaging,
@@ -817,8 +820,8 @@ type AcceptReady = {
   | {
       /**
        * An acceptance that writes its configuration and key file and stops:
-       * the offline form, and the online form under `--no-run` or with a
-       * requested column unsent (see {@link AcceptStop}).
+       * the offline form, and the online form where a stop applies (see
+       * {@link AcceptStop}).
        */
       mode: "offline";
       token: InvitationToken;
@@ -849,6 +852,11 @@ type AcceptReady = {
        * configuration holds no metadata to read it from.
        */
       unsentRequestedColumns: ReadonlyArray<string>;
+      /**
+       * The types the operator sets on a column of the configuration this
+       * acceptance writes before it can run; empty where none is missing.
+       */
+      columnTypesToSet: ReadonlyArray<SemanticType>;
       /** Why an acceptance that had everything a run needs did not run. */
       stop?: AcceptStop;
       /**
@@ -913,21 +921,24 @@ interface AcceptSigning {
 
 /**
  * Why an acceptance that could run the exchange stops after writing its
- * files: the operator passed `--no-run`, or the configuration the run would
+ * files: the operator passed `--no-run`, or no input column has a type the
+ * terms match on that the operator sets, or the configuration the run would
  * use does not send a column the invitation requests, so the inviting party
  * would refuse the run until the operator declares it, or the invitation's
  * inviter signs receipts and the configuration does not, so both parties
  * would refuse the run until this one signs too.
  */
-type AcceptStop = "noRun" | "requestedColumns" | "partnerSigns";
+type AcceptStop = "noRun" | "columnTypes" | "requestedColumns" | "partnerSigns";
 
 /** The stop an acceptance that could run takes, if any. */
 function acceptStop(
   run: boolean,
+  columnTypesToSet: ReadonlyArray<SemanticType>,
   unsentRequestedColumns: ReadonlyArray<string>,
   partnerSigns: boolean,
 ): AcceptStop | undefined {
   if (!run) return "noRun";
+  if (columnTypesToSet.length > 0) return "columnTypes";
   if (unsentRequestedColumns.length > 0) return "requestedColumns";
   return partnerSigns ? "partnerSigns" : undefined;
 }
@@ -972,19 +983,31 @@ function keptDataBlocks(
  * `rows` under the invitation's terms, listing every requested column. An
  * input is first graded against those terms on the verdict the run boundary
  * enforces, and a requested column it lacks is refused.
+ *
+ * Where a new configuration's input lacks only a column type the operator
+ * sets, `columnTypesToSet` names it and nothing is refused. The metadata then
+ * lists every column, so the one to type is there to edit, and no
+ * standardization is stated: one written before the column has its type would
+ * leave that column uncleaned, where a run given none infers it.
  */
 function acceptedDataSpec(params: {
   myTerms: LinkageTerms;
   myIdentity: string;
   rows: Awaited<ReturnType<typeof loadInputRows>> | undefined;
+  /** This acceptance keeps a configuration already at the path. */
+  keepsConfiguration: boolean;
   keptBlocks: ReturnType<typeof keptDataBlocks>;
   requestedColumns: ReadonlyArray<string>;
   csvDelimiter: string | undefined;
-}): ResolvedDataSpec {
+}): {
+  dataSpec: ResolvedDataSpec;
+  columnTypesToSet: ReadonlyArray<SemanticType>;
+} {
   const {
     myTerms,
     myIdentity,
     rows,
+    keepsConfiguration,
     keptBlocks,
     requestedColumns,
     csvDelimiter,
@@ -1002,25 +1025,49 @@ function acceptedDataSpec(params: {
       rows.columns,
       rows.sanitizedColumnPositions,
     ).metadata;
+  const columnTypesToSet =
+    rows !== undefined && !keepsConfiguration
+      ? columnTypesLeftToDeclare(rows.columns, myTerms)
+      : [];
   if (rows !== undefined) {
-    checkLinkageSatisfiability(
-      rows.columns,
-      myTerms,
-      INVITATION_PREFLIGHT_MESSAGING,
-      kept?.standardization,
-      kept?.metadata,
-    );
+    if (columnTypesToSet.length === 0)
+      checkLinkageSatisfiability(
+        rows.columns,
+        myTerms,
+        INVITATION_PREFLIGHT_MESSAGING,
+        kept?.standardization,
+        kept?.metadata,
+      );
     refuseRequestedColumnsTheInputLacks(requestedColumns, rows.columns);
   }
+  const delimiter = csvDelimiter !== undefined ? { csvDelimiter } : {};
+  if (rows !== undefined && columnTypesToSet.length > 0) {
+    const { linkageTerms, metadata } = buildDataSpec({
+      terms: myTerms,
+      identity: myIdentity,
+      rows,
+      // A configuration naming a longer column does not load.
+      listColumns: rows.columns.filter(
+        (name) => name.length <= MAX_NAME_LENGTH,
+      ),
+    });
+    return {
+      dataSpec: { linkageTerms, metadata, ...delimiter },
+      columnTypesToSet,
+    };
+  }
   return {
-    ...(kept ??
-      buildDataSpec({
-        terms: myTerms,
-        identity: myIdentity,
-        rows,
-        listColumns: requestedColumns,
-      })),
-    ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    dataSpec: {
+      ...(kept ??
+        buildDataSpec({
+          terms: myTerms,
+          identity: myIdentity,
+          rows,
+          listColumns: requestedColumns,
+        })),
+      ...delimiter,
+    },
+    columnTypesToSet,
   };
 }
 
@@ -1789,10 +1836,11 @@ export async function validateAccept(params: {
       runsExchange: run && !partnerSigns,
       allowMemoryShortfall: options.allowMemoryShortfall,
     });
-    const dataSpec = acceptedDataSpec({
+    const { dataSpec, columnTypesToSet } = acceptedDataSpec({
       myTerms,
       myIdentity,
       rows,
+      keepsConfiguration: keptConfig !== undefined,
       keptBlocks,
       requestedColumns,
       csvDelimiter,
@@ -1801,7 +1849,12 @@ export async function validateAccept(params: {
       requestedColumns,
       dataSpec.metadata,
     );
-    const stop = acceptStop(run, unsentRequestedColumns, partnerSigns);
+    const stop = acceptStop(
+      run,
+      columnTypesToSet,
+      unsentRequestedColumns,
+      partnerSigns,
+    );
     // Fail closed on a count-only invitation this party's own columns would
     // transmit a column under: the algorithm has no payload in either
     // direction, so the marked columns are not dropped to bring the run into
@@ -1841,6 +1894,7 @@ export async function validateAccept(params: {
         ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
         dataSpec,
         unsentRequestedColumns,
+        columnTypesToSet,
         stop,
         reuseExistingConfig,
         ...keptKeyStoreField,
@@ -1887,6 +1941,7 @@ export async function validateAccept(params: {
           : {}),
         dataSpec,
         unsentRequestedColumns,
+        columnTypesToSet,
         reuseExistingConfig,
         ...keptAllowedRelays,
         ...keptPinReplacement,
@@ -2015,10 +2070,11 @@ export async function validateAccept(params: {
           allowMemoryShortfall: options.allowMemoryShortfall,
         })
       : undefined;
-  const dataSpec = acceptedDataSpec({
+  const { dataSpec, columnTypesToSet } = acceptedDataSpec({
     myTerms,
     myIdentity,
     rows,
+    keepsConfiguration: keptConfig !== undefined,
     keptBlocks,
     requestedColumns,
     csvDelimiter,
@@ -2027,7 +2083,12 @@ export async function validateAccept(params: {
     requestedColumns,
     dataSpec.metadata,
   );
-  const stop = acceptStop(run, unsentRequestedColumns, partnerSigns);
+  const stop = acceptStop(
+    run,
+    columnTypesToSet,
+    unsentRequestedColumns,
+    partnerSigns,
+  );
   // The connection this acceptance can run the exchange on itself, rather than
   // writing a configuration for a later `alcove exchange`: only a webrtc
   // connection is self-contained (the invitation's endpoint is the coordination
@@ -2230,6 +2291,7 @@ export async function validateAccept(params: {
     ...(endpointDirectories !== undefined ? { endpointDirectories } : {}),
     dataSpec,
     unsentRequestedColumns,
+    columnTypesToSet,
     ...((endpointCanRunExchange || keptCanRunExchange) && stop !== undefined
       ? { stop }
       : {}),
@@ -3122,6 +3184,29 @@ function holdsFiledropFolderName(connection: ConnectionConfig): boolean {
 }
 
 /**
+ * The next step of an acceptance whose terms match on a column type no input
+ * column has: set it in the configuration written, then `alcove exchange`.
+ * Where that is what stopped an acceptance that would have run, it says so
+ * first.
+ */
+function columnTypesNote(params: {
+  columnTypesToSet: ReadonlyArray<SemanticType>;
+  configPath: string;
+  stoppedForThem: boolean;
+}): string {
+  const types = params.columnTypesToSet.join(" or ");
+  return (
+    (params.stoppedForThem
+      ? "this acceptance did not run the exchange: "
+      : "") +
+    `the invitation's terms match on a column of type ${types}, and no column ` +
+    "of your input file has that type. In the metadata block of " +
+    `${shownPath(params.configPath)}, set type: ${types} and role: linkage on ` +
+    "the column to match on, then run 'alcove exchange' with your input file."
+  );
+}
+
+/**
  * The next step of an acceptance whose configuration -- the one it wrote, or
  * the one it kept -- does not send a column the inviting party requests: name
  * each such column and the edit that sends it, then `alcove exchange`. Where
@@ -3901,7 +3986,8 @@ export async function handler(argv: Arguments): Promise<void> {
             operatorSuppliedText(configPath),
           )}, seeding the connection block from the ` +
             "invitation's endpoint; it needs no credentials of your own." +
-            (ready.unsentRequestedColumns.length === 0
+            (ready.unsentRequestedColumns.length === 0 &&
+            ready.columnTypesToSet.length === 0
               ? ` ${RUN_EXCHANGE_NEXT}`
               : ""),
         );
@@ -3910,7 +3996,8 @@ export async function handler(argv: Arguments): Promise<void> {
           `wrote config to ${redactAndRenderOperatorSuppliedText(
             operatorSuppliedText(configPath),
           )}, with the connection from the URL and your connection flags.` +
-            (ready.unsentRequestedColumns.length === 0
+            (ready.unsentRequestedColumns.length === 0 &&
+            ready.columnTypesToSet.length === 0
               ? ` ${RUN_EXCHANGE_NEXT}`
               : ""),
         );
@@ -3944,6 +4031,14 @@ export async function handler(argv: Arguments): Promise<void> {
             operatorSuppliedText(configPath),
           )}; fill in the connection block before ` +
             `running 'alcove exchange'. ${CONNECTION_BLOCK_NOTICE}`,
+        );
+      if (ready.columnTypesToSet.length > 0)
+        log.info(
+          columnTypesNote({
+            columnTypesToSet: ready.columnTypesToSet,
+            configPath,
+            stoppedForThem: ready.stop === "columnTypes",
+          }),
         );
       if (ready.unsentRequestedColumns.length > 0)
         log.info(

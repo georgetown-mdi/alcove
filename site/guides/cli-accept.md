@@ -101,6 +101,8 @@ Accepting writes no entry for a column Alcove does not recognize: add your ID co
 
 If your file has no column of that name, accepting stops instead and names it: add the column to your file, or ask your partner for a new invitation. A column not listed in `metadata`, or listed with `is_payload: false`, is not sent.
 
+**A common ID.** If accepting says no column of your file has the type `common_id`, find the column with the ID number you and your partner both have in the `metadata` block, and set `type: common_id` and `role: linkage` on it. On WebRTC, accepting then stops without running the exchange.
+
 A column you do not use, such as `Program`, prints a warning at every run. To stop the warning, give it an entry with `type: other`, `role: ignored` and `is_payload: false`.
 
 ### 4. Fill in the connection

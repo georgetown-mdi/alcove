@@ -17,6 +17,7 @@ import {
 import type {
   LinkageTerms,
   LinkageTermsStanding,
+  LinkageTermsVerdict,
   Metadata,
   SemanticType,
   Standardization,
@@ -127,6 +128,47 @@ function fitDetailLinks(details: string[], overflowNoun: string): string[] {
   ];
 }
 
+/** The unsatisfied fields of `verdict` that cost it a key. */
+function blockingFieldColumns(
+  verdict: LinkageTermsVerdict,
+): LinkageTermsVerdict["unsatisfiedFieldColumns"] {
+  const names = new Set(
+    verdict.unsatisfiableKeys.flatMap((key) => linkageKeyFieldNames(key)),
+  );
+  return verdict.unsatisfiedFieldColumns.filter(({ field }) =>
+    names.has(field.name),
+  );
+}
+
+/** Whether a missing column is supplied by typing one in a metadata block. */
+function needsDeclaredType({
+  field,
+  column,
+}: LinkageTermsVerdict["unsatisfiedFieldColumns"][number]): boolean {
+  return (
+    column === undefined && SEMANTIC_TYPES_DECLARED_IN_METADATA.has(field.type)
+  );
+}
+
+/**
+ * The types to declare on this CSV's columns, where that is all it needs to
+ * satisfy every linkage key of `terms`; empty where it satisfies them already
+ * or falls short in any other way, a header read as one column with a
+ * separator in it included. Graded on name inference, as an acceptance writing
+ * its first configuration is.
+ */
+export function columnTypesLeftToDeclare(
+  columns: string[],
+  terms: LinkageTerms,
+): ReadonlyArray<SemanticType> {
+  if (columns.length === 1 && /[;|\t]/.test(columns[0])) return [];
+  const verdict = decideLinkageTermsVerdict(columns, terms);
+  const blocking = blockingFieldColumns(verdict);
+  if (verdict.deadKeys.length > 0 || !blocking.every(needsDeclaredType))
+    return [];
+  return [...new Set(blocking.map(({ field }) => field.type))];
+}
+
 /**
  * Pre-flight a CSV's `columns` against the linkage `terms` it will be exchanged
  * under: refuse (throw {@link LinkageTermsUnsatisfiableError}, exit 64) unless the
@@ -196,18 +238,14 @@ export function checkLinkageSatisfiability(
   // what to add; dead keys and unsatisfiable keys follow. Each name is
   // redacted where it is interpolated, so a private-key marker in one costs
   // that name and not the first-party text composed after it.
-  const blockingFieldNames = new Set(
-    verdict.unsatisfiableKeys.flatMap((key) => linkageKeyFieldNames(key)),
-  );
+  const blockingUnsatisfied = blockingFieldColumns(verdict);
   const details = [
-    ...verdict.unsatisfiedFieldColumns
-      .filter(({ field }) => blockingFieldNames.has(field.name))
-      .map(({ field, column }) => {
-        const fieldName = redactPrivateKeyMaterial(field.name);
-        return column === undefined
-          ? `this CSV has no column of type ${field.type} for linkage field ${fieldName}`
-          : `this CSV has no column ${redactPrivateKeyMaterial(column)}, which linkage field ${fieldName} (${field.type}) reads`;
-      }),
+    ...blockingUnsatisfied.map(({ field, column }) => {
+      const fieldName = redactPrivateKeyMaterial(field.name);
+      return column === undefined
+        ? `this CSV has no column of type ${field.type} for linkage field ${fieldName}`
+        : `this CSV has no column ${redactPrivateKeyMaterial(column)}, which linkage field ${fieldName} (${field.type}) reads`;
+    }),
     ...verdict.deadKeys.map(
       (key) =>
         `linkage key that drops every record: ${redactPrivateKeyMaterial(key.name)}`,
@@ -220,17 +258,8 @@ export function checkLinkageSatisfiability(
 
   // A missing column is fixed in the CSV, unless its type is one a metadata
   // block declares, and a dead key only in the terms.
-  const needsDeclaredType = (field: { type: SemanticType }, column?: string) =>
-    column === undefined && SEMANTIC_TYPES_DECLARED_IN_METADATA.has(field.type);
-  const blockingUnsatisfied = verdict.unsatisfiedFieldColumns.filter(
-    ({ field }) => blockingFieldNames.has(field.name),
-  );
-  const declareType = blockingUnsatisfied.some(({ field, column }) =>
-    needsDeclaredType(field, column),
-  );
-  const csvStillCovers = blockingUnsatisfied.some(
-    ({ field, column }) => !needsDeclaredType(field, column),
-  );
+  const declareType = blockingUnsatisfied.some(needsDeclaredType);
+  const csvStillCovers = !blockingUnsatisfied.every(needsDeclaredType);
   const deadKeyRemedy = "correct the cleaning steps those keys declare";
   const remedies: string[] = [];
   if (verdict.unsatisfiableKeys.length > 0 && (!declareType || csvStillCovers))

@@ -13,6 +13,7 @@ import type { getLogger, LinkageTerms } from "@alcove/core";
 
 import {
   checkLinkageSatisfiability,
+  columnTypesLeftToDeclare,
   RUN_BLOCK_CONSEQUENCE,
   warnColumnsTheInvitationWillNotAccept,
   type LinkagePreflightMessaging,
@@ -259,6 +260,50 @@ describe("a key over a type whose column is declared in metadata", () => {
     }
     return remedyOf(sanitizeErrorForDisplay(thrown).split("\ncaused by: "));
   };
+
+  test.each([
+    ["the type alone is missing", ["dob", "member_number"], ["common_id"]],
+    ["a column's name gives the type", ["dob", "CIN"], []],
+    ["another field is missing too", ["member_number"], []],
+  ])("the types left to declare where %s", (_label, columns, types) => {
+    expect(columnTypesLeftToDeclare(columns, commonIdTerms)).toEqual(types);
+  });
+
+  test("no type is left to declare beside a key that drops every record", () => {
+    const [key] = commonIdTerms.linkageKeys;
+    expect(
+      columnTypesLeftToDeclare(["dob", "member_number"], {
+        ...commonIdTerms,
+        linkageKeys: [
+          key,
+          {
+            name: "dead",
+            elements: [
+              {
+                field: "dob",
+                transform: [
+                  { function: "parse_date", params: { inputFormat: "YYYY" } },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  test("a one-column file is an ID list, unless its header holds a separator", () => {
+    const idOnly: LinkageTerms = {
+      ...commonIdTerms,
+      linkageFields: [{ name: "member_number", type: "common_id" }],
+      linkageKeys: [{ name: "member", elements: [{ field: "member_number" }] }],
+    };
+    expect(columnTypesLeftToDeclare(["member_no"], idOnly)).toEqual([
+      "common_id",
+    ]);
+    for (const header of ["member_no;dob", "member_no|dob", "member_no\tdob"])
+      expect(columnTypesLeftToDeclare([header], idOnly)).toEqual([]);
+  });
 
   test("the remedy is the declaration step, then the seat's own closing", () => {
     expect(remedyFor(messaging, ["dob"])).toBe(
