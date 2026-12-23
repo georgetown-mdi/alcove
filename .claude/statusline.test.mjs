@@ -113,7 +113,7 @@ describe("statusline", () => {
 });
 
 describe("statusline usage log", () => {
-  const reading = (used_percentage, resets_at = 1798214400) => ({
+  const reading = (used_percentage, resets_at = 4102444800) => ({
     session_id: "session-a",
     rate_limits: { seven_day: { used_percentage, resets_at } },
   });
@@ -142,11 +142,11 @@ describe("statusline usage log", () => {
     ]);
     expect(entry).toMatchObject({
       weeklyUsedPercent: 33.6,
-      resetsAt: 1798214400,
+      resetsAt: 4102444800,
       session: "session-a",
     });
     expect(new Date(entry.t).toISOString()).toBe(entry.t);
-    expect(last()).toBe("33.6|1798214400");
+    expect(last()).toBe("33.6|4102444800");
   });
 
   it("does not append the same reading again", () => {
@@ -158,15 +158,21 @@ describe("statusline usage log", () => {
   it("appends when the percent or the reset time changes", () => {
     render(reading(33));
     render(reading(34));
-    render(reading(34, 1798819200));
+    render(reading(34, 4103049600));
     expect(
       logged().map((entry) => [entry.weeklyUsedPercent, entry.resetsAt]),
     ).toEqual([
-      [33, 1798214400],
-      [34, 1798214400],
-      [34, 1798819200],
+      [33, 4102444800],
+      [34, 4102444800],
+      [34, 4103049600],
     ]);
-    expect(last()).toBe("34|1798819200");
+    expect(last()).toBe("34|4103049600");
+  });
+
+  it("writes nothing for a reading whose reset time has passed", () => {
+    const { status } = render(reading(98, 1000000000));
+    expect(status).toBe(0);
+    expect(readdirSync(claudeDir())).toEqual([]);
   });
 
   it("writes null for a reset time and session the payload lacks", () => {

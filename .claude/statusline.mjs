@@ -11,10 +11,14 @@ const READINGS = join(homedir(), ".claude", "usage-readings.jsonl");
 const LAST_READING = join(homedir(), ".claude", "usage-readings.last");
 
 // The weekly share is account-wide, so a reading covers every session. The log
-// is what scripts/retro/review-day.mjs reads, taking differences between lines.
+// is what .claude/scripts/retro/review-day.mjs reads, taking differences
+// between lines.
 function logWeeklyReading(status) {
   const weekly = status.rate_limits?.seven_day;
   if (!Number.isFinite(weekly?.used_percentage)) return;
+  // A session idle across a reset still holds the old week's reading.
+  const { resets_at: resetsAt } = weekly;
+  if (Number.isFinite(resetsAt) && resetsAt * 1000 <= Date.now()) return;
   const key = `${weekly.used_percentage}|${weekly.resets_at ?? ""}`;
   try {
     let last = "";
