@@ -11,6 +11,8 @@ import {
 } from "../../hosted/headersFile";
 import { headersForPath, parseHeadersFile } from "../staticHost/headersFile";
 
+import { hostedBuildAvailable } from "./hostedBuildGate";
+
 const appRoot = fileURLToPath(new URL("../..", import.meta.url));
 const builtHeadersFile = `${appRoot}dist/hosted/_headers`;
 
@@ -41,13 +43,9 @@ describe("the hosted _headers file", () => {
     expect(existsSync(`${appRoot}public/_headers`)).toBe(false);
   });
 
-  // Needs `npm run build -w apps/web` first.
-  test.skipIf(!existsSync(builtHeadersFile))(
-    "is what the hosted build wrote",
-    () => {
-      expect(readFileSync(builtHeadersFile, "utf8")).toBe(
-        hostedHeadersFileSource(),
-      );
-    },
-  );
+  test.skipIf(!hostedBuildAvailable())("is what the hosted build wrote", () => {
+    expect(readFileSync(builtHeadersFile, "utf8")).toBe(
+      hostedHeadersFileSource(),
+    );
+  });
 });

@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -17,6 +17,8 @@ import {
 import { routeDocumentFileName } from "../../hosted/routeDocuments";
 import { serviceWorkerStringArray } from "../../hosted/serviceWorkerSource";
 
+import { hostedBuildAvailable } from "./hostedBuildGate";
+
 interface ManifestChunk {
   file: string;
   src?: string;
@@ -27,8 +29,7 @@ const appRoot = fileURLToPath(new URL("../..", import.meta.url));
 const outDirectory = `${appRoot}dist/hosted/`;
 const manifestPath = `${outDirectory}.vite/manifest.json`;
 
-// Needs `npm run build -w apps/web` first.
-describe.skipIf(!existsSync(manifestPath))("the built route documents", () => {
+describe.skipIf(!hostedBuildAvailable())("the built route documents", () => {
   const readManifest = () =>
     JSON.parse(readFileSync(manifestPath, "utf8")) as Record<
       string,

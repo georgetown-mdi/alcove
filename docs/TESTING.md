@@ -396,6 +396,11 @@ The dev-server-backed spec (`securityHeaders`) runs either way. Neither root `np
 neither is affected by the build requirement; `test:integration:browser` does
 run it, and so needs the build.
 
+A few web unit tests read the hosted build too, through `hostedBuildAvailable`
+(`apps/web/test/unit/hostedBuildGate.ts`). Without a build they skip on a
+workstation and fail under `CI`, whose web unit leg builds the app first;
+`ALCOVE_ALLOW_MISSING_TEST_PREREQUISITES=1` skips them there too.
+
 For a faster inner loop you can keep a warm server running across many runs:
 `test:integration` detects an already-running server, reuses it, and leaves it
 up rather than stopping it.

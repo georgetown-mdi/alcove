@@ -21,6 +21,8 @@ import devConfig, {
 } from "../../vite.config";
 import { hostedSignalingDiscoveryFile } from "../../hosted/signalingDiscoveryFile";
 
+import { hostedBuildAvailable } from "./hostedBuildGate";
+
 import type { Plugin, ResolvedConfig } from "vite";
 import type { AddressInfo } from "node:net";
 
@@ -91,8 +93,7 @@ describe("the hosted build's published coordination server", () => {
     );
   });
 
-  // Needs `npm run build -w apps/web` first.
-  test.skipIf(!existsSync(builtDiscoveryFile))(
+  test.skipIf(!hostedBuildAvailable())(
     "is in the hosted build's output, in a form the CLI reads",
     () => {
       const document = parseBoundedJson(

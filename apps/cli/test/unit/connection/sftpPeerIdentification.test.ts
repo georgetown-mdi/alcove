@@ -597,7 +597,7 @@ describe("peerProbeTargetFromConnectOptions follows the dial it diagnoses", () =
   // with the config behind them, so this is the one derivation of the endpoint.
   // The port a portless dial reaches is not written here: it is whatever the
   // pinned stack dials, and the integration assumption reads that off a
-  // portless dial's own rejection and holds this to it, where a number written
+  // portless dial's own socket and holds this to it, where a number written
   // here would be a second assumption nothing checks.
   test("reads the endpoint the connect options hold", () => {
     expect(
