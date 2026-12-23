@@ -7,12 +7,9 @@ export const ALLOW_MISSING_PREREQUISITES_ENV =
  * runners are provisioned to a spec, so a missing prerequisite there is a
  * failure; anywhere else it is a fact about the machine.
  *
- * Shared by every prerequisite gate that decides this the same way: the web
- * suites' gate (`apps/web/test/requireTestPrerequisites.ts`), the broker
- * suite's (`packages/peerjs-broker/test/requireLoopbackTlsCert.ts`) and the
- * CLI's live one-command acceptance leg, which read it directly for their own
- * `openssl` prerequisite, so an operator whose machine cannot supply one sets
- * the single opt-out for all three.
+ * Every gate that decides this the same way calls it, so the one opt-out covers
+ * them all: a missing `openssl`, and the hosted web build the web unit tests
+ * read.
  */
 export function prerequisitesAreRequired(
   env: NodeJS.ProcessEnv = process.env,
