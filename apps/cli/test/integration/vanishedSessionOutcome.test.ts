@@ -5,11 +5,11 @@ import path from "node:path";
 
 import { expect } from "vitest";
 import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/core/config/connection";
+import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/core/connection/transportOperationBounds";
 import { TransportOperationStalledError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
-import { SFTP_HEARTBEAT_INTERVAL_MS } from "../../src/connection/sftpHeartbeat";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";

@@ -14,6 +14,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/core/failureCause";
+import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/core/connection/transportOperationBounds";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
@@ -27,10 +28,7 @@ import {
   SFTP_SLOW_OPERATION_NOTICE_MS,
   SFTP_STALL_DEADLINE_MS,
 } from "../../../src/connection/sftpLivenessGuard";
-import {
-  SFTP_HEARTBEAT_INTERVAL_MS,
-  SFTP_TCP_KEEPALIVE_DELAY_MS,
-} from "../../../src/connection/sftpHeartbeat";
+import { SFTP_TCP_KEEPALIVE_DELAY_MS } from "../../../src/connection/sftpHeartbeat";
 import {
   deferredCleanupPaths,
   protocolTempPath,
