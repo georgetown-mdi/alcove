@@ -72,8 +72,8 @@ check off it. Beside them:
 - `release-publishes-image.mjs`, the decision `image_smoke.yaml`'s weekly scan
   of the published SFTP relay image makes, from the release tags' workflows,
   on whether a release has published it yet;
-- `release-sbom.mjs`, which names the release SBOM's root component for the
-  release, which `release.yaml` runs on the SBOM it generates;
+- `release-sbom.mjs`, the release SBOM's writer, which `release.yaml` and a
+  release done by hand run;
 - `hosted-site-manifest.mjs`, the hosted web application's manifest writer,
   which `release.yaml` runs on the builds it deploys and a partner runs to
   compare a served site against the signed manifest;

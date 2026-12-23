@@ -728,10 +728,10 @@ jobs:
           tag_image ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.fips_digest }} "${FIPS_TAGS}"
           tag_image ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.index.outputs.sftp_relay_digest }} "${SFTP_RELAY_TAGS}"
 
-  # The release's SBOM, written from a clean install of the committed lockfile
-  # by a job that can only read the repository. It waits on no job, and the
-  # publish job waits on it. The launchers job attaches it to the draft release;
-  # a dry run writes it and attaches nothing.
+  # The release's SBOM, written from a production install of the committed
+  # lockfile by a job that can only read the repository. It waits on no job, and
+  # the publish job waits on it. The launchers job attaches it to the draft
+  # release; a dry run writes it and attaches nothing.
   sbom:
     name: Write the release's SBOM
     runs-on: ubuntu-26.04
@@ -750,12 +750,10 @@ jobs:
           node-version: "26"
       - name: Verify vendored native tarball integrity
         run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
-      # npm sbom reads each package's licence from the installed tree.
-      - name: Install from the lockfile
-        run: npm ci
-      # The version is the tag's. A dry run has no tag, so it names the version
-      # apps/cli/package.json holds. scripts/release-sbom.mjs names the root
-      # component from that file, so a tag that disagrees with it fails here.
+      # scripts/release-sbom.mjs installs a copy of this checkout, so the job
+      # installs nothing here. The version is the tag's. A dry run has no tag, so
+      # it names the version apps/cli/package.json holds. The script names the
+      # root component from that file, so a tag that disagrees fails here.
       - name: Write the SBOM and check what it names
         id: write
         env:
@@ -769,7 +767,6 @@ jobs:
             version="$(node -p "require('./apps/cli/package.json').version")"
           fi
           file="alcove-${version}.cdx.json"
-          npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console >"${file}"
           node scripts/release-sbom.mjs "${file}"
           ref="pkg:github/georgetown-mdi/alcove@v${version}"
           if ! jq -e --arg ref "${ref}" \

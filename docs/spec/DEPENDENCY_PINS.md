@@ -294,25 +294,13 @@ with those scripts skipped is unmeasured.
 
 ## npm resolution residuals
 
-Four records of what npm's resolver leaves behind in this workspace: the
-packages the release SBOM omits, what a root `overrides` block does to the
+Three records of what npm's resolver leaves behind in this workspace: what a root `overrides` block does to the
 lockfile it is added to or removed from and to later installs, the one override
 the root `package.json` holds, and the `brace-expansion` copy the development
 tree holds. Their normative residue is short -- the root `package.json` holds
 one `overrides` entry, for the project site's `vite`, and two CI checks watch
 what an `overrides` block leaves behind, the out-of-range edges and the split
 hoist. The measurement behind each is kept so the dead ends are not re-walked.
-
-### The release SBOM's hoisting residual
-
-The release workflow runs `npm sbom` with no workaround flag ([RELEASES.md](../RELEASES.md#software-bill-of-materials-sbom)), and its BOM omits a few packages the shipped tree holds. Re-driven 2026-12-23 against the tree `npm ci` installed from the lockfile as committed (the figures depend on the npm version, 11.20.0):
-
-- `npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console` exits 0 at 111 components, and the same command without `-w apps/web -w apps/console` exits 0 at 55. Every one of those 55 also appears in the 111, by name and version, so the full-scope command closes the web console's runtime set into the BOM rather than dropping it.
-- With `--package-lock-only` added, the command lists the same 111 components with the same dependency graph, and no licence for `ssh2`, `cpu-features` and `buildcheck`, which declare theirs only in the older `licenses` array that the lockfile does not record.
-- `npm ls --all --omit=dev` exits 0, so the tree reports no peer conflict.
-- `yaml` 2.9.1 is installed in the shipped tree, per `npm ls yaml --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console`, and absent from that command's component list.
-
-The residual is a property of how `npm sbom` walks a hoisted entry shared with a dev-only consumer, and RELEASES.md states the query that checks one package's presence when the BOM lacks it.
 
 ### What a root `overrides` block changes about later installs
 
