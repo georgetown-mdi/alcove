@@ -72,6 +72,39 @@ The update banner's Reload keeps its order and ignores both holds: the operator'
 
 One load lags a worker-logic change, by construction: the confirming reload's own navigation is dispatched while the outgoing worker is still the controller -- the takeover message posts at `pagehide`, after that navigation has begun -- so the first page after a confirmation is fetched under the old worker's rules until the new one activates and claims it. The network-first document and content-hashed assets make that invisible for content; only a change to the worker's own fetch handling arrives one step late, governing from the claim onward and fully at the next load. No in-page ordering removes this: posting before the reload is what re-created the declined-reload harm this path exists to avoid.
 
+## The emergency worker
+
+A stored build file is served without a check, so script that ran in the origin can leave a copy of itself there and be served after a fixed build is deployed. Per-deployment storage does not end it: until the new worker takes over the old one still serves the script, which copies itself into the new storage. So a second worker, `apps/web/hosted/emergencyServiceWorker.js`, is kept for that case and deployed at the normal worker's URL by one constant (`apps/web/hosted/deployedServiceWorker.ts`). The steps are in [INCIDENT_RESPONSE.md](../INCIDENT_RESPONSE.md#clear-stored-files-from-users-browsers).
+
+What shaped it:
+
+- **It takes over at once.** Every other rule on this page keeps a new worker waiting for the sake of open pages; here the open pages are what runs the script.
+- **It deletes storage on every request, not only at the takeover.** A page can write as it unloads. It stops once a successor is installing, which would otherwise lose what it has just stored.
+- **It fetches build files past the HTTP cache.** They are served with a one-year lifetime, so a harmful deploy's copy would otherwise answer for a URL the fixed build still uses.
+- **The normal worker returns under a new storage name.** Its install keeps an entry it finds already stored, so a copy left under the old name would be served.
+
+Measured in Chromium, headless, against the built app, on 2026-12-23. The cases marked "tested" are in `apps/web/test/integration/emergencyServiceWorker.test.ts`; the others were run once.
+
+| The script | What happened |
+| ---------- | ------------- |
+| Copies itself into every store on a timer and as the page unloads, in two tabs | Ended in both; storage empty; each page reloaded once (tested) |
+| Blocks its page for 1.5 s while unloading, then writes (tested), or blocks it 0.9 s of every second | Ended; the second took 22 s |
+| Calls `window.stop()` every millisecond and cancels navigation events | Ended |
+| Is in the back/forward cache at the takeover | Ended; going back loaded a clean page |
+| Registers a planted file as a worker | Refused: the browser fetches a worker's script from the server (tested) |
+| Registers `/serviceWorker.js` again with a query | Ended |
+| Registers `/serviceWorker.js` for a narrower scope, with a page open in it | Survives in that page, which the emergency worker for the wider scope cannot reload, until the page is closed (tested) |
+| Asks to stay at the leave-page prompt, and the user does | Survives in that page until it is closed (tested) |
+| Keeps the old worker busy with route warms | Held the takeover back 305 s, then ended |
+| Runs in a shared worker, plain | Ended with the page |
+| Runs in a shared worker with an extended lifetime | Went on writing to storage for 296 s after the pages reloaded, then ended |
+| Is left in storage after its registration was removed, and the normal worker returns | Runs under the same storage name, not under a new one (tested) |
+| Is in a browser that did not load the app while the emergency worker was deployed | Runs after the return, whatever the storage name (tested) |
+| Was served by the deploy under a URL the fixed build uses | Ended for a file the app loaded again (tested); a route's file it did not load again ran after the return |
+| Came with a worker of its own at another path | Survives, unless the emergency file is served at that path too |
+
+Other browsers are not measured.
+
 ## Hand-written, not generated
 
 `vite-plugin-pwa` and Workbox are the obvious alternative, and their central benefit is a build-time precache manifest: the exact asset list, injected into a generated worker.

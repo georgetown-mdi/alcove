@@ -10,7 +10,8 @@
        types `self` as a Window rather than a ServiceWorkerGlobalScope and would
        reject the worker's own globals. Its behavior is covered by
        test/unit/utils/serviceWorker.test.ts, which drives the real handlers. */
-    "public/serviceWorker.js"
+    "public/serviceWorker.js",
+    "hosted/emergencyServiceWorker.js"
   ],
   "exclude": ["node_modules"],
   "compilerOptions": {

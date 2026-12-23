@@ -2,7 +2,11 @@ import { resolve } from "node:path";
 
 import { startStaticHost } from "../staticHost/server.js";
 
+import { serviceWorkerSource } from "../../hosted/serviceWorkerSource.js";
+
 import { hasHostedBuild, hostedOutput } from "./prodServer.js";
+
+import type { StaticHost, StaticHostOptions } from "../staticHost/server.js";
 
 /** A running deployment: its origin and how to stop it. */
 export interface Served {
@@ -21,6 +25,18 @@ export interface Deployment {
   readonly serve: () => Promise<Served>;
 }
 
+/** Serves the hosted static site with the normal service worker, whichever
+ * one the build wrote, so the suites that rely on it pass while the emergency
+ * worker is the one deployed (`hosted/deployedServiceWorker.ts`). */
+export function startHostedSite(
+  options: StaticHostOptions = {},
+): Promise<StaticHost> {
+  return startStaticHost(hostedOutput, {
+    files: new Map([["/serviceWorker.js", serviceWorkerSource()]]),
+    ...options,
+  });
+}
+
 /** The hosted static site (`dist/hosted`) behind the static-host harness. */
 export const deployments: ReadonlyArray<Deployment> = [
   {
@@ -28,7 +44,7 @@ export const deployments: ReadonlyArray<Deployment> = [
     available: hasHostedBuild,
     assetsDirectory: resolve(hostedOutput, "assets"),
     async serve() {
-      const host = await startStaticHost(hostedOutput);
+      const host = await startHostedSite();
       return { base: host.origin, stop: host.close };
     },
   },

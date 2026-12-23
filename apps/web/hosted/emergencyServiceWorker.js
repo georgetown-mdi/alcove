@@ -1,0 +1,57 @@
+/*
+ * The emergency service worker. It is deployed in place of
+ * `public/serviceWorker.js`, at the same URL, after a build that may have left
+ * a harmful script in the browser's stored files. When and how to deploy it:
+ * docs/INCIDENT_RESPONSE.md, "Clear stored files from users' browsers".
+ *
+ * It takes over at once, deletes every cache of the origin, and reloads each
+ * open page. It answers no request from storage, and leaves IndexedDB and the
+ * rest of the browser's storage alone. It cannot stop script already running
+ * in a page that does not reload; what survives it is measured in
+ * `apps/web/test/integration/emergencyServiceWorker.test.ts`.
+ */
+
+"use strict";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(takeOver());
+});
+
+self.addEventListener("fetch", (event) => {
+  // A page on its way out can write a cache after the takeover, so every
+  // request deletes again, until the normal worker that replaces this one is
+  // installing and filling its own.
+  if (
+    self.registration.installing === null &&
+    self.registration.waiting === null
+  )
+    event.waitUntil(deleteAllCaches());
+  const request = event.request;
+  if (request.method !== "GET" || request.mode === "navigate") return;
+  if (new URL(request.url).origin !== self.location.origin) return;
+  // Build files are served with a year-long lifetime, so without this the
+  // browser's HTTP cache could answer with what a harmful deploy served.
+  event.respondWith(fetch(request, { cache: "reload" }));
+});
+
+async function takeOver() {
+  await deleteAllCaches();
+  await self.clients.claim();
+  const pages = await self.clients.matchAll({ type: "window" });
+  // Not awaited: a page's reload is itself held until this activation ends.
+  for (const page of pages) page.navigate(page.url).catch(() => undefined);
+}
+
+/** Never rejects, so a browser that refuses storage still gets the takeover. */
+async function deleteAllCaches() {
+  try {
+    const names = await caches.keys();
+    await Promise.all(names.map((name) => caches.delete(name)));
+  } catch {
+    // Storage is switched off or failing, so there is nothing to serve from it.
+  }
+}

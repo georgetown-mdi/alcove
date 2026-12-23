@@ -17,18 +17,17 @@ import { cliEntry } from "@alcove/testkit/cliParty";
 import { browserDisableFeaturesSwitch } from "../../vite.config.ts";
 import { requireFreshCliBundle } from "../../../../scripts/lib/distFreshness.mjs";
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
-import { startStaticHost } from "../staticHost/server.ts";
 
 import {
   getFreePort,
   hasConsoleBuild,
   hasHostedBuild,
-  hostedOutput,
   spawnConsoleServer,
   stopProdServer,
   waitForRoot,
 } from "./prodServer.ts";
 import { WarningRecorder } from "./warningDetector.ts";
+import { startHostedSite } from "./deployments.ts";
 
 import type { Browser, BrowserContext, Page } from "playwright";
 import type { ChildProcess } from "node:child_process";
@@ -275,7 +274,7 @@ describe.skipIf(!hasHostedBuild)("the hosted build's default flows", () => {
   const contexts: Array<BrowserContext> = [];
 
   beforeAll(async () => {
-    host = await startStaticHost(hostedOutput);
+    host = await startHostedSite();
     broker = await startStandaloneBroker("signaling broker setup failure:");
     // The headless shell ignores the secure-origin switch; full Chromium,
     // which `playwright install chromium` provisions beside it, honours it.

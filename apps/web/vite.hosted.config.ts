@@ -7,6 +7,10 @@ import viteReact from "@vitejs/plugin-react";
 import { bundleNoticesFile } from "../../scripts/lib/bundleNotices.mjs";
 
 import {
+  DEPLOYED_SERVICE_WORKER,
+  deployedServiceWorkerFile,
+} from "./hosted/deployedServiceWorker.ts";
+import {
   browserSshDedupe,
   browserSshDependencyAliases,
   requireHostedSignalingServer,
@@ -52,6 +56,7 @@ const hostedConfig = {
     hostedRouteDocuments(template),
     hostedHeadersFile(),
     hostedSignalingDiscoveryFile(),
+    deployedServiceWorkerFile(DEPLOYED_SERVICE_WORKER),
     clientModuleGraphGuard(),
     notices.client,
   ],

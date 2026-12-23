@@ -57,6 +57,9 @@ export interface StaticHostOptions {
    * there in {@link StaticHost.cspReports}. The policy's other directives are
    * sent unchanged. */
   readonly collectCspReports?: boolean;
+  /** Text served at a path in place of the output's file there, read on each
+   * request, so a test can redeploy by changing the map. */
+  readonly files?: ReadonlyMap<string, string>;
 }
 
 /** A running static host. */
@@ -153,8 +156,13 @@ export async function startStaticHost(
         .end(error instanceof Error ? error.message : String(error));
       return;
     }
-    const file = resolveStaticFile(root, pathname);
-    const body = readFileSync(file);
+    const replacement = options.files?.get(pathname);
+    const file =
+      replacement === undefined ? resolveStaticFile(root, pathname) : pathname;
+    const body =
+      replacement === undefined
+        ? readFileSync(file)
+        : Buffer.from(replacement, "utf8");
     response.setHeader(
       "Content-Type",
       CONTENT_TYPES[extname(file)] ?? "application/octet-stream",

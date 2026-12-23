@@ -27,6 +27,10 @@ The build emits the file rather than keeping it in `public/`, so the console, wh
 
 With `_headers`, the headers reach every response, assets included. `/api/*` on the static host answers with the root document and 200, since the hosted app calls no API; `apiNamespace.test.ts` holds that the build writes nothing a host would serve there.
 
+## Which service worker it writes
+
+The build copies `public/serviceWorker.js`, unless `DEPLOYED_SERVICE_WORKER` in `hosted/deployedServiceWorker.ts` names the emergency worker, which it then writes in its place ([app-shell-service-worker.md](app-shell-service-worker.md#the-emergency-worker)). The integration suites that load the built app are served the normal worker either way, so the deploy gate passes with the emergency one in the build.
+
 ## Server-only modules
 
 The build fails if the browser bundle or a worker bundle imports a `node:` builtin, `env-schema` or `dotenv` (`hosted/moduleGraphGuard.ts`). A production browser build gives every Node builtin one shared stub id, so the guard records the import specifiers as well as the resolved ids. A bare builtin without the `node:` prefix is not refused: `@openmined/psi.js` imports `url`, which the build stubs.

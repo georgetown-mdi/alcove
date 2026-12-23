@@ -379,7 +379,7 @@ relies on; the list, and what of it was measured on Pages, is in
 [docs/notes/hosted-static-build.md](notes/hosted-static-build.md#static-host-harness).
 It refuses to start on an output holding `_redirects` or `404.html`, and on
 `_headers` syntax outside that subset. `appShellWarm`,
-`offlineUnvisitedRoute`, `csvWorkerProd`, `securityHeaders`,
+`offlineUnvisitedRoute`, `emergencyServiceWorker`, `csvWorkerProd`, `securityHeaders`,
 `contentSecurityPolicyExchange`, the hosted half of `apiNamespace`, and the
 hosted half of `defaultFlowWarnings` run against it; the last also routes
 signaling to the standalone broker.
