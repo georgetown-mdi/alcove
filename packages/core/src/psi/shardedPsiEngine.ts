@@ -88,14 +88,17 @@ export function shardStalledError(timeoutMs: number): ShardStalledError {
 // through its whole part, and the ticks the others sent meanwhile are read
 // only after it settles.
 class ShardProgressWatch {
+  private readonly shards: number;
+  private readonly timeoutMs: number;
+
   readonly stalled: Promise<never>;
   private fail: (error: Error) => void = () => undefined;
   private readonly timers: Array<ReturnType<typeof setTimeout> | undefined>;
 
-  constructor(
-    private readonly shards: number,
-    private readonly timeoutMs: number,
-  ) {
+  constructor(shards: number, timeoutMs: number) {
+    this.shards = shards;
+    this.timeoutMs = timeoutMs;
+
     this.stalled = new Promise<never>((_resolve, reject) => {
       this.fail = reject;
     });

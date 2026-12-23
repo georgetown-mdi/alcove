@@ -361,7 +361,7 @@ describe("the built @alcove/core/untrusted-text closure", () => {
 
   it("holds none of the packages core declares", () => {
     // The named form of the same measurement, derived from core's manifest so
-    // the list cannot go stale: zod, papaparse, yaml, luxon, the PSI bindings
+    // the list cannot go stale: zod, papaparse, yaml, the PSI bindings
     // and the rest are each absent by name rather than by byte count.
     const reached = resolvedClosure(requireBuiltDist("untrusted-text.esm.js"));
     expect(reached.filter((name) => coreDependencies.includes(name))).toEqual(

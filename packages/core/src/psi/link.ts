@@ -853,6 +853,9 @@ function* candidatesOfRows(
 // the round drives both sides from its own output instead: the partner's is
 // then the one-owner-per-position partition an absent grouping states.
 class RoundGrouping implements RoundGroupingExchange {
+  private readonly candidates: RoundCandidates;
+  private readonly sides: MultiplicitySides;
+
   private localGrouping: LocalRoundGrouping | undefined;
   private partnerOwnership: RoundOwnership | undefined;
   private partnerField: RoundGroupingField | undefined;
@@ -860,11 +863,14 @@ class RoundGrouping implements RoundGroupingExchange {
 
   constructor(
     participantId: string,
-    private readonly candidates: RoundCandidates,
-    private readonly sides: MultiplicitySides,
+    candidates: RoundCandidates,
+    sides: MultiplicitySides,
     maxPositionsPerRecord: number,
     partnerRecordCount: number,
   ) {
+    this.candidates = candidates;
+    this.sides = sides;
+
     this.partnerSizeBounds = {
       participantId,
       maxPositionsPerRecord,
@@ -2710,7 +2716,11 @@ export interface KeyCells {
 // A party that declares no fan-out: one index per record, -1 where the record has
 // no value for the key. Zero-copy over the decoded frame's own Int32Array.
 class FixedWidthKeyCells implements KeyCells {
-  constructor(private readonly indices: ArrayLike<number>) {}
+  private readonly indices: ArrayLike<number>;
+
+  constructor(indices: ArrayLike<number>) {
+    this.indices = indices;
+  }
   count(row: number): number {
     return this.indices[row] < 0 ? 0 : 1;
   }
@@ -2723,10 +2733,13 @@ class FixedWidthKeyCells implements KeyCells {
 // `row`'s slice of `values`, so a record with no value for the key is an empty
 // slice rather than a marker value.
 class RaggedKeyCells implements KeyCells {
-  constructor(
-    private readonly starts: Int32Array | Float64Array,
-    private readonly values: Int32Array,
-  ) {}
+  private readonly starts: Int32Array | Float64Array;
+  private readonly values: Int32Array;
+
+  constructor(starts: Int32Array | Float64Array, values: Int32Array) {
+    this.starts = starts;
+    this.values = values;
+  }
   count(row: number): number {
     return this.starts[row + 1] - this.starts[row];
   }
@@ -3097,7 +3110,11 @@ function dropRecurring(
 // keeps, each against the one candidate row holding it.
 /** @internal exported for the round-value participation differential test. */
 export class RoundValueParticipation {
-  private constructor(private readonly firstRow: ShardedMap<number, number>) {}
+  private readonly firstRow: ShardedMap<number, number>;
+
+  private constructor(firstRow: ShardedMap<number, number>) {
+    this.firstRow = firstRow;
+  }
 
   static forRound(
     cells: KeyCells,
@@ -3127,10 +3144,16 @@ class RoundValueOwners {
   // "many" party it holds the ascending group behind every value more than one of
   // its candidate rows contributed, which is the only case that allocates past the
   // single-owner map.
+  private readonly firstRow: ShardedMap<number, number>;
+  private readonly groups: ShardedMap<number, Array<number>> | undefined;
+
   private constructor(
-    private readonly firstRow: ShardedMap<number, number>,
-    private readonly groups: ShardedMap<number, Array<number>> | undefined,
-  ) {}
+    firstRow: ShardedMap<number, number>,
+    groups: ShardedMap<number, Array<number>> | undefined,
+  ) {
+    this.firstRow = firstRow;
+    this.groups = groups;
+  }
 
   static forRound(
     cells: KeyCells,
@@ -3193,7 +3216,11 @@ export interface MatchedValueLookup {
 // partner's index table can name, reads as no match.
 /** @internal exported for the past-the-Map-limit tests. */
 export class MatchedValues implements MatchedValueLookup {
-  private constructor(private readonly receiverValueOf: Int32Array) {}
+  private readonly receiverValueOf: Int32Array;
+
+  private constructor(receiverValueOf: Int32Array) {
+    this.receiverValueOf = receiverValueOf;
+  }
 
   static of(
     senderValueIds: ArrayLike<number>,

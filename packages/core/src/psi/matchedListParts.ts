@@ -181,14 +181,17 @@ function partStarts(
 
 /** A list whose parts total more bytes than the bound it was to be sent within. */
 export class MatchedListOverBoundError extends Error {
-  constructor(
-    readonly listBytes: number,
-    readonly maxListBytes: number,
-  ) {
+  readonly listBytes: number;
+  readonly maxListBytes: number;
+
+  constructor(listBytes: number, maxListBytes: number) {
     super(
       `a matched-record list of ${listBytes} bytes is over the ` +
         `${maxListBytes} bytes this party sends a list in`,
     );
+    this.listBytes = listBytes;
+    this.maxListBytes = maxListBytes;
+
     this.name = "MatchedListOverBoundError";
   }
 }

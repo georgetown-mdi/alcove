@@ -37,7 +37,7 @@ runtime dependency.
 
 The package root reaches everything core declares, so the broker's closure
 became core's: the schema validator, the regex engine, the CSV and YAML parsers,
-the date library, the id generator, the event emitter and the PSI bindings. None
+the id generator, the event emitter and the PSI bindings. None
 of that is an exploitable path -- the broker calls none of it -- and that is the
 point. A closure here is the packages it can reach at run time: the packages its
 built code actually loads and executes, as distinct from the packages its

@@ -180,9 +180,13 @@ export function describeFrameStructureRefusal(
  * `RangeError` past the end, which the scan treats as a malformed/truncated
  * frame. */
 class ByteCursor {
+  private readonly b: Uint8Array;
+
   private i = 0;
 
-  constructor(private readonly b: Uint8Array) {}
+  constructor(b: Uint8Array) {
+    this.b = b;
+  }
 
   remaining(): number {
     return this.b.length - this.i;

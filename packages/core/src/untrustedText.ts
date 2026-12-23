@@ -6,7 +6,7 @@
 // library behind the main entry point. The standalone signaling broker is that
 // consumer: it is a network-facing process whose runtime closure is the set of
 // packages an advisory can force a redeploy over, and every name below resolves
-// without zod, papaparse, yaml, luxon, uuid, re2js or the PSI bindings
+// without zod, papaparse, yaml, uuid, re2js or the PSI bindings
 // (scripts/broker-core-reach.test.mjs measures that closure and holds this
 // entry to it).
 //

@@ -126,11 +126,14 @@ export interface DeserializedMessage {
  * partner on an incompatible Alcove version, which the read path reports.
  */
 export class IncompatibleEnvelopeVersionError extends Error {
-  constructor(
-    readonly foundVersion: number,
-    readonly expectedVersion: number,
-  ) {
+  readonly foundVersion: number;
+  readonly expectedVersion: number;
+
+  constructor(foundVersion: number, expectedVersion: number) {
     super(`unsupported message envelope version ${foundVersion}`);
+    this.foundVersion = foundVersion;
+    this.expectedVersion = expectedVersion;
+
     this.name = "IncompatibleEnvelopeVersionError";
   }
 }
