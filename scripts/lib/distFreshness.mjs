@@ -22,8 +22,8 @@ export const ALLOW_STALE_ENV = "ALCOVE_ALLOW_STALE_DIST";
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 /**
- * `apps/cli`: the two files rollup writes, the \`entries\`, and the \`sources\` its
- * build reads, relative to \`dir\`: its own, and those of every workspace package
+ * `apps/cli`: the two files rollup writes, the `entries`, and the `sources` its
+ * build reads, relative to `dir`: its own, and those of every workspace package
  * the bundle inlines. No package.json: npm rewrites it during some install
  * flows, which would report staleness the build cannot resolve.
  */

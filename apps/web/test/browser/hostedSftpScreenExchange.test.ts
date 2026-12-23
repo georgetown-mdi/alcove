@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { commands, page, userEvent } from "vitest/browser";
 
@@ -124,6 +124,8 @@ const TEST_PASSWORD = "example-test-password";
 
 const app = createAppMount();
 const cleanups: Array<() => Promise<void>> = [];
+
+beforeAll(() => commands.requireFreshCliBuild());
 
 /** The screen reaches its completion heading and the CLI party exits 0; a
  * screen that stops first fails with the CLI party's own output, which states

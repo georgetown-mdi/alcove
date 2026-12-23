@@ -949,9 +949,10 @@ file that outran it and the rebuild:
 npm run build -w apps/cli
 ```
 
-Those suites are the interop and live WebRTC projects, the browser suite's SFTP
-exchange file, the web integration project's console default flows, and the CLI's
-real-worker, memory-probe, and stress files. A run that uses no bundle needs none.
+Those suites are the interop and live WebRTC projects, the browser suite's two
+SFTP exchange files, the web integration project's console default flows, and the
+CLI's real-worker, memory-probe, and stress files. A run that uses no bundle
+needs none.
 
 Set `ALCOVE_ALLOW_STALE_DIST=1` to run them against the bundle as it stands.
 
@@ -1129,7 +1130,7 @@ A vector file is shared test DATA rather than a helper, so it takes neither
 route above: each one lives in `packages/core/test/vectors/` beside the
 generator that produces it, and a suite in any workspace reads it by relative
 path -- the Node suites with `node:fs`, the browser suites with Vite's `?raw`.
-Nothing about it enters `packages/core/src` or ships in `dist/testing.*`.
+Nothing about it enters `packages/core/src` or a shipped bundle.
 
 The suites assert that the code reproduces the checked-in JSON;
 `npm run check:vectors` asserts the other direction on every pull request, so a
