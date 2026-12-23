@@ -6,7 +6,7 @@ import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 
 /**
  * The vitest `globalSetup` entry point. The HTTPS legs of
- * `signalingUpgradeTimeout.test.ts` skips when no loopback certificate can be
+ * `signalingUpgradeTimeout.test.ts` skip when no loopback certificate can be
  * minted; where the environment must supply `openssl` (CI) that is a failed run
  * rather than a skip, and elsewhere the skipped-leg reporter names the legs.
  */

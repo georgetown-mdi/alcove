@@ -58,6 +58,8 @@ ACME_ENV="${ALCOVE_BROKER_ACME_ENV:-/etc/alcove-relay/acme.env}"
 
 [ -x "$ROOT/usr/local/bin/npm" ] || die "alcove-broker.service runs /usr/local/bin/npm, which this host does not have; see README.md, Install"
 [ -x "$SRC/node_modules/.bin/tsx" ] || die "no broker workspace install at $SRC; see README.md, Install"
+[ -e "$SRC/node_modules/@alcove/websocket-service/package.json" ] \
+  || die "the workspace install at $SRC has no @alcove/websocket-service, which the broker imports: it predates this checkout. Install again; see README.md, Install"
 [ -s "$SRC/packages/core/dist/untrusted-text.esm.js" ] \
   || die "$SRC has no built core entry point the broker imports; see README.md, Install"
 [ "$(command -v docker || true)" = "$ROOT/usr/bin/docker" ] \

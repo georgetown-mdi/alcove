@@ -482,6 +482,7 @@ const brokerHost = ({
     unitDir,
     join(root, "usr/local/bin"),
     join(src, "node_modules/.bin"),
+    join(src, "node_modules/@alcove/websocket-service"),
     join(src, "packages/core/dist"),
     join(state, "loaded"),
     join(state, "started"),
@@ -492,6 +493,10 @@ const brokerHost = ({
   mkdirSync(etc, { recursive: true, mode: 0o700 });
   writeStub(join(root, "usr/local/bin/npm"), "exit 0");
   writeStub(join(src, "node_modules/.bin/tsx"), "exit 0");
+  writeFileSync(
+    join(src, "node_modules/@alcove/websocket-service/package.json"),
+    "{}\n",
+  );
   writeFileSync(join(src, "packages/core/dist/untrusted-text.esm.js"), "//\n");
 
   const calls = join(root, "calls.log");
@@ -941,6 +946,21 @@ describeOnScriptHost("install.sh", { timeout: SCRIPT_TIMEOUT }, () => {
     expect(host.tmpfilesCalls()).toEqual([
       `systemd-tmpfiles --create ${installed}`,
     ]);
+  });
+
+  it("refuses a workspace install without the package the broker imports, before touching anything", () => {
+    const host = brokerHost();
+    rmSync(
+      join(
+        host.root,
+        "opt/alcove-broker/src/node_modules/@alcove/websocket-service/package.json",
+      ),
+    );
+    const result = host.run();
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("has no @alcove/websocket-service");
+    expect(result.calls).toEqual([]);
+    expect(existsSync(join(host.unitDir, BROKER_UNIT))).toBe(false);
   });
 
   it("creates the account the broker's unit runs as before installing the unit, and only once", () => {
