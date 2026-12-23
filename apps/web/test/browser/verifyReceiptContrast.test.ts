@@ -21,9 +21,9 @@ import { buildExchangeRecord, signReceiptContent } from "@alcove/core/testing";
 
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
-import { clickSettled } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { sweepContrast, textContrast } from "./contrastSweep";
+import { clickSettled } from "./collapsePanels";
 
 import type { DualSignedRecord, LinkageTerms } from "@alcove/core";
 import type { ReceiptContent } from "@alcove/core/testing";
