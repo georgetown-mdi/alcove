@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Names the root component of the release SBOM, run by release step 9 in
-// docs/RELEASES.md on the file `npm sbom` wrote, from the workspace root.
+// Names the root component of the release SBOM, run by the sbom job of
+// .github/workflows/release.yaml on the file `npm sbom` wrote, from the
+// workspace root.
 //
 // `npm sbom` names the root component after the checkout's directory and gives
 // it the root manifest's version, 0.0.0, with a bom-ref and package URL from
