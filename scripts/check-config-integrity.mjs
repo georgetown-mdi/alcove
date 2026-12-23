@@ -101,7 +101,7 @@ export const GUARDED_VITEST_CONFIGS = [
       "scripts",
     ],
   },
-  { directory: "packages/core", projects: ["unit", "stress"] },
+  { directory: "packages/core", projects: ["unit", "corpus", "stress"] },
   { directory: "packages/cli-contract", projects: ["unit"] },
   { directory: "packages/peerjs-broker", projects: ["unit"] },
   { directory: "packages/websocket-relay", projects: ["unit"] },

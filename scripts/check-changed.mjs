@@ -8,7 +8,8 @@
 // node_modules/.cache/check-changed); runs the check:all checks the diff
 // reaches; and runs the changed test files, those importing a changed file
 // directly, and those the selection rules add. A test the change reaches only
-// through another module, a built package included, is left to CI.
+// through another module, a built package included, is left to CI, as is a
+// workspace's `corpus` project, except the files of it the diff changes.
 // It prints what it selected and what it skipped, each with its reason, runs
 // past a failure, and exits 1 if anything failed, 2 on a usage error or a
 // missing base. `--plan` prints the selection and runs nothing. CI runs every
@@ -56,11 +57,18 @@ import {
  * does not load, every test there counts as a unit test.
  */
 export function inUnitProject(path, dir, unit) {
-  if (!unit) return true;
+  return !unit || matchesProject(path, dir, unit);
+}
+
+/**
+ * Whether the vitest project of the workspace at `dir` with the `include` and
+ * `exclude` globs given runs the test file `path`.
+ */
+export function matchesProject(path, dir, { include, exclude }) {
   const relative = posix.relative(dir, path);
   return (
-    unit.include.some((glob) => posix.matchesGlob(relative, glob)) &&
-    !unit.exclude.some((glob) => posix.matchesGlob(relative, glob))
+    include.some((glob) => posix.matchesGlob(relative, glob)) &&
+    !exclude.some((glob) => posix.matchesGlob(relative, glob))
   );
 }
 
@@ -282,9 +290,9 @@ export function builtPackageFacts(root, pkg) {
 
 /**
  * The facts the selection reads, derived from the repository: its files, the
- * workspaces and what each consumes, the unit and script test projects, the
- * tsc projects `npm run typecheck` runs, the built packages, the eslint
- * configs and the checks with the scripts each runs.
+ * workspaces and what each consumes, the unit, corpus and script test
+ * projects, the tsc projects `npm run typecheck` runs, the built packages, the
+ * eslint configs and the checks with the scripts each runs.
  */
 export async function repositoryFacts(root = repositoryRoot()) {
   const git = (args) =>
@@ -355,13 +363,17 @@ export async function repositoryFacts(root = repositoryRoot()) {
   for (const dir of unitDirs) {
     const config = configOf(dir);
     let unit;
+    let corpus;
     try {
-      if (config)
-        unit = projectGlobs(await loadVitestConfig(root, config), "unit");
+      if (config) {
+        const loaded = await loadVitestConfig(root, config);
+        unit = projectGlobs(loaded, "unit");
+        corpus = projectGlobs(loaded, "corpus");
+      }
     } catch {
       // Left without globs; the project's own run reports the load failure.
     }
-    unitWorkspaces.push({ dir, config, unit });
+    unitWorkspaces.push({ dir, config, unit, corpus });
   }
 
   const typecheck = scripts.typecheck.split("&&").map((part) => {
@@ -737,6 +749,23 @@ export function planChecks(change, facts) {
     );
   };
 
+  // The `corpus` project files of each workspace, and those of them the diff
+  // changes, which are the only ones run here.
+  const corpusFiles = new Map(
+    facts.unitWorkspaces
+      .filter((workspace) => workspace.corpus)
+      .map((workspace) => [
+        workspace.dir,
+        testFiles.filter(
+          (test) =>
+            ownerOf(test) === workspace.dir &&
+            matchesProject(test, workspace.dir, workspace.corpus),
+        ),
+      ]),
+  );
+  const inCorpus = new Set([...corpusFiles.values()].flat());
+  const changedCorpus = new Set(existing.filter((path) => inCorpus.has(path)));
+
   // A workspace test its `unit` project does not run is listed as skipped,
   // not handed to `vitest run --project unit`, which would drop it.
   const outsideUnit = (path) => {
@@ -751,12 +780,14 @@ export function planChecks(change, facts) {
   const outside = new Map();
   const derived = new Map();
   const add = (test, why) => {
+    if (changedCorpus.has(test)) return;
     if (outsideUnit(test)) {
       if (!outside.has(test)) outside.set(test, why);
     } else if (!derived.has(test)) derived.set(test, why);
   };
   for (const path of existing)
-    if (outsideUnit(path)) outside.set(path, "it changed");
+    if (outsideUnit(path) && !changedCorpus.has(path))
+      outside.set(path, "it changed");
   const scriptModules = facts.files.filter(
     (file) => hasExtension(file, SCRIPT_EXTENSIONS) && !TEST_FILE.test(file),
   );
@@ -823,12 +854,15 @@ export function planChecks(change, facts) {
     const tests = [...derived.entries()].filter(
       ([test]) => ownerOf(test) === project.key,
     );
+    // The config names its corpus files to leave them out of `unit`, so a
+    // change to one does not reach the whole project.
     const configChange = paths.find(
       (path) =>
-        project.configFiles.includes(path) ||
-        project.configTexts.some((text, index) =>
-          configNames(text, project.configDirs[index], path),
-        ),
+        !inCorpus.has(path) &&
+        (project.configFiles.includes(path) ||
+          project.configTexts.some((text, index) =>
+            configNames(text, project.configDirs[index], path),
+          )),
     );
     const manifest =
       project.dir === "." ? "package.json" : `${project.dir}/package.json`;
@@ -888,6 +922,27 @@ export function planChecks(change, facts) {
         reason: `its other ${left} unit test file(s), which neither changed nor import a changed file directly; CI runs them`,
       });
   }
+  for (const [dir, files] of corpusFiles) {
+    const changed = files.filter((test) => changedCorpus.has(test));
+    const reached =
+      reachedBy.has(dir) ||
+      changed.length > 0 ||
+      plan.tests.run.some((run) => run.project === dir);
+    if (changed.length > 0)
+      plan.tests.run.push({
+        project: dir,
+        cwd: dir,
+        projects: ["corpus"],
+        scope: "files",
+        files: changed,
+        reasons: [`${changed.length} changed`],
+      });
+    if (reached && files.length > changed.length)
+      plan.tests.skipped.push({
+        project: dir,
+        reason: `its corpus project, ${files.length - changed.length} test file(s), which CI runs; a corpus file runs here only when the diff changes it`,
+      });
+  }
   return plan;
 }
 
@@ -934,7 +989,10 @@ export function formatPlan(plan, source) {
       tests.scope === "whole"
         ? "the whole unit project"
         : `${tests.files.length} test file(s)`;
-    run.push(`tests      ${tests.project}: ${what}, because`);
+    const of = tests.projects
+      ? ` of the ${tests.projects.join(", ")} project`
+      : "";
+    run.push(`tests      ${tests.project}: ${what}${of}, because`);
     for (const reason of tests.reasons) run.push(`             ${reason}`);
   }
   for (const tests of plan.tests.skipped)
@@ -1000,12 +1058,11 @@ export function planCommands(plan, root) {
   }
   steps.push({ checks: plan.checks.run.map(({ check }) => check) });
   for (const tests of plan.tests.run) {
-    const projectFlags = (tests.scriptProjects ?? ["unit"]).flatMap((name) => [
-      "--project",
-      name,
-    ]);
+    const names = tests.projects ?? tests.scriptProjects ?? ["unit"];
+    const projectFlags = names.flatMap((name) => ["--project", name]);
+    const label = tests.projects ? ` (${tests.projects.join(", ")})` : "";
     steps.push({
-      script: `tests ${tests.project}`,
+      script: `tests ${tests.project}${label}`,
       cwd: at(tests.cwd),
       command:
         tests.scope === "whole"

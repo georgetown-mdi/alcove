@@ -38,9 +38,10 @@
     "pretest": "npm run build",
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
+    "test:corpus": "vitest run --project corpus",
     "test:stress": "vitest run --project stress",
     "precoverage": "npm run build",
-    "coverage": "vitest run --project unit --coverage"
+    "coverage": "vitest run --project unit --project corpus --coverage"
   },
   "files": [
     "dist"
