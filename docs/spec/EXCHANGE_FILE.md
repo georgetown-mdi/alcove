@@ -476,6 +476,7 @@ Limits:
   deploy until the next promotion of `staging` to `main`; an exchange file,
   invitation, or terms update holding `other_id` is not readable, by the
   maintainer's decision, and no format version moved for the rename.
+  A page or build from before the rename likewise refuses `common_id`.
 
 ## What a consumer does with a setting it cannot honor
 

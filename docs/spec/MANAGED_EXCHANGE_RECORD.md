@@ -841,6 +841,7 @@ Limit: production served the `common_id` type as `other_id` from the
 2026-12-23 deploy until the next promotion of `staging` to `main`; a record
 holding `other_id` is not readable, by the maintainer's decision, and
 `schemaVersion` did not move for the rename.
+A page from before the rename likewise refuses a record holding `common_id`.
 
 The persisted document inside the record states its own format version and is
 read under the exchange file's policy (see

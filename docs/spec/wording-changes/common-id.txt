@@ -22,3 +22,5 @@
 - - -> Limit: production served the `common_id` type as `other_id` from the 2026-12-23 deploy until the next promotion of `staging` to `main`; a record holding `other_id` is not readable, by the maintainer's decision, and `schemaVersion` did not move for the rename.
 - - -> Production served the `common_id` type as `other_id` from the 2026-12-23 deploy until the next promotion of `staging` to `main`; an exchange file, invitation, or terms update holding `other_id` is not readable, by the maintainer's decision, and no format version moved for the rename.
 - - -> `alcove accept` given an input file names the bound column beside Common ID on its `matched on` line.
+- - -> A page or build from before the rename likewise refuses `common_id`.
+- - -> A page from before the rename likewise refuses a record holding `common_id`.

@@ -11,7 +11,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Added
 
 - `alcove config show` prints each setting of a configuration with its value, where the value comes from, and any problem, and a `--json` form for a program. See `docs/CLI.md`.
-- A linkage field of type `common_id` (Common ID) matches on an identifier both partners hold, such as a program or client number, cleaned by default to its letters and digits in upper case. A column named `CIN` or `Medicaid ID` gets the type. Such a column is then neither the record identifier nor sent to the partner by a quick exchange. A configuration with no `metadata` block also stops using a `Medicaid ID` column as its record identifier: to keep it, add a `metadata` block that lists every column the exchange uses and gives that one `type: identifier` and `role: identifier`. Anything saved with the type under its earlier name, Other ID (`other_id`), cannot be read and has to be set up again. An earlier Alcove refuses an invitation, terms update or exchange file that uses the type. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
+- A linkage field of type `common_id` (Common ID) matches on an identifier both partners hold. A column named `CIN` or `Medicaid ID` gets the type, so neither is inferred as your record identifier. The type is renamed from `other_id`, and data saved under that name is not read. See `docs/EXCHANGE_REFERENCE.md`.
 - `alcove check` reports, before a run, each file or folder a configuration names that this machine cannot use, with the setting and what to do, and a `--json` form for a program. See `docs/CLI.md`.
 
 ### Changed

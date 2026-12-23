@@ -19,6 +19,7 @@ import {
   reasonTermsCannotStateIdentity,
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
+  resolveExchangeInputs,
   sanitizeErrorForDisplay,
   signingKeyHandleFromIdentity,
   turnUrlIsAllowed,
@@ -43,7 +44,6 @@ import type {
   ServerProvision,
   SigningConfig,
   SigningIdentity,
-  Standardization,
   WebRTCConnectionConfig,
 } from "@alcove/core";
 
@@ -756,9 +756,6 @@ type AcceptReady = {
   /** The kept configuration groups this party's own records
    * (`linkage_terms.deduplicate: true`), which its runs keep. */
   keptOwnDeduplicate?: true;
-  /** The kept configuration's `standardization`, which its exchanges bind
-   * columns by; absent where this acceptance's own run uses `dataSpec`. */
-  keptStandardization?: Standardization;
 } & (
   | {
       mode: "online";
@@ -949,17 +946,17 @@ function requestedColumnsNotSent(
 }
 
 /**
- * The data blocks of a kept configuration that governs what its exchanges
- * send: its `metadata` and `standardization`, where it declares a `metadata`
- * block. Undefined where it declares none, so the acceptance infers them from
- * its input as `alcove exchange` would.
+ * The data blocks a kept configuration declares, which govern what its
+ * exchanges match on and send. Undefined where it declares neither, so the
+ * acceptance infers both from its input.
  */
 function keptDataBlocks(
   kept: ExchangeSpec | undefined,
-): { metadata: Metadata; standardization?: Standardization } | undefined {
-  if (kept?.metadata === undefined) return undefined;
+): Pick<ExchangeSpec, "metadata" | "standardization"> | undefined {
+  if (kept?.metadata === undefined && kept?.standardization === undefined)
+    return undefined;
   return {
-    metadata: kept.metadata,
+    ...(kept.metadata !== undefined ? { metadata: kept.metadata } : {}),
     ...(kept.standardization !== undefined
       ? { standardization: kept.standardization }
       : {}),
@@ -969,10 +966,11 @@ function keptDataBlocks(
 /**
  * This party's data spec for an acceptance, for the URL-driven and offline
  * forms alike: the kept configuration's own data blocks where it declares
- * them, else the spec {@link buildDataSpec} infers from `rows` under the
- * invitation's terms, listing every requested column. An input is first
- * graded against those terms on the verdict the run boundary enforces, and a
- * requested column it lacks is refused.
+ * either, its metadata resolved from `rows` as `alcove exchange` resolves it
+ * where it declares none, else the spec {@link buildDataSpec} infers from
+ * `rows` under the invitation's terms, listing every requested column. An
+ * input is first graded against those terms on the verdict the run boundary
+ * enforces, and a requested column it lacks is refused.
  */
 function acceptedDataSpec(params: {
   myTerms: LinkageTerms;
@@ -990,25 +988,37 @@ function acceptedDataSpec(params: {
     requestedColumns,
     csvDelimiter,
   } = params;
+  const kept =
+    keptBlocks !== undefined
+      ? { linkageTerms: myTerms, ...keptBlocks }
+      : undefined;
+  // Without the requested columns buildDataSpec lists: a listed column has
+  // `role: payload`, which no standardization can bind to a linkage field.
+  if (kept !== undefined && kept.metadata === undefined && rows !== undefined)
+    kept.metadata = resolveExchangeInputs(
+      kept,
+      myIdentity,
+      rows.columns,
+      rows.sanitizedColumnPositions,
+    ).metadata;
   if (rows !== undefined) {
     checkLinkageSatisfiability(
       rows.columns,
       myTerms,
       INVITATION_PREFLIGHT_MESSAGING,
-      keptBlocks?.standardization,
-      keptBlocks?.metadata,
+      kept?.standardization,
+      kept?.metadata,
     );
     refuseRequestedColumnsTheInputLacks(requestedColumns, rows.columns);
   }
   return {
-    ...(keptBlocks !== undefined
-      ? { linkageTerms: myTerms, ...keptBlocks }
-      : buildDataSpec({
-          terms: myTerms,
-          identity: myIdentity,
-          rows,
-          listColumns: requestedColumns,
-        })),
+    ...(kept ??
+      buildDataSpec({
+        terms: myTerms,
+        identity: myIdentity,
+        rows,
+        listColumns: requestedColumns,
+      })),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
   };
 }
@@ -1543,10 +1553,6 @@ export async function validateAccept(params: {
     keptConfig?.linkageTerms.deduplicate === true
       ? { keptOwnDeduplicate: true as const }
       : {};
-  const keptStandardization =
-    keptConfig?.standardization !== undefined
-      ? { keptStandardization: keptConfig.standardization }
-      : {};
   const takesKept = keptConfig !== undefined && keptKey !== undefined;
   // Ahead of the identity question, which neither the connection nor the
   // invitation's folders depend on, so a refusal asks the operator nothing.
@@ -1841,7 +1847,6 @@ export async function validateAccept(params: {
         ...signingField,
         ...partnerSignsFact,
         ...keptOwnDeduplicate,
-        ...keptStandardization,
         ...keptConfigurationTake,
       };
     }
@@ -1885,7 +1890,6 @@ export async function validateAccept(params: {
         ...keptPinReplacement,
         ...signingField,
         ...keptOwnDeduplicate,
-        ...keptStandardization,
         ...keptConfigurationTake,
         keptRun,
       };
@@ -2229,7 +2233,6 @@ export async function validateAccept(params: {
     ...signingField,
     ...partnerSignsFact,
     ...keptOwnDeduplicate,
-    ...keptStandardization,
     ...keptConfigurationTake,
     ...(keptRun !== undefined ? { keptRun } : {}),
   };
@@ -3346,7 +3349,7 @@ export async function handler(argv: Arguments): Promise<void> {
           ? matchedFieldColumns(
               ownMetadata,
               ready.token.linkageTerms,
-              ready.keptStandardization ?? ready.dataSpec.standardization,
+              ready.dataSpec.standardization,
             )
           : undefined;
       // The coordination server this acceptance will dial itself, stated above
