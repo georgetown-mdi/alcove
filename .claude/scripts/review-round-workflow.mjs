@@ -262,6 +262,24 @@ if (
 }
 const base = typeof input.base === "string" ? input.base.trim() : null;
 
+// The model a security-reviewer round can name in place of its Opus default. The
+// key is unquoted because require-workflow-fable-approval.mjs asks the owner about
+// every call whose script text quotes the name; only the call's own args may.
+const SECURITY_ROUND_MODELS = Object.keys({ fable: true });
+const roundModel = input.model ?? null;
+if (roundModel !== null) {
+  if (!SECURITY_ROUND_MODELS.includes(roundModel)) {
+    throw new Error(
+      `model must be ${SECURITY_ROUND_MODELS.join(" or ")}, or null for the round's default models; got ${JSON.stringify(roundModel)}.`,
+    );
+  }
+  if (input.role !== "security-reviewer") {
+    throw new Error(
+      `model ${roundModel} is for a security-reviewer round only; pass no model with ${input.role ? `the role ${JSON.stringify(input.role)}` : "a lens round"}.`,
+    );
+  }
+}
+
 const docsClause =
   input.docs && input.docs.length
     ? "First read these docs for design context: " +
@@ -361,14 +379,24 @@ Anything else you find in this diff that is worth the caller knowing goes in fin
 
 ${requiredKeysClause(ROLE_SCHEMA)}`;
 
-  const result = await agent(rolePrompt, {
-    label: input.role,
-    phase: "Review",
-    agentType: input.role,
-    schema: ROLE_SCHEMA,
-    model: "opus",
-    effort: "high",
-  });
+  const result =
+    roundModel === null
+      ? await agent(rolePrompt, {
+          label: input.role,
+          phase: "Review",
+          agentType: input.role,
+          schema: ROLE_SCHEMA,
+          model: "opus",
+          effort: "high",
+        })
+      : await agent(rolePrompt, {
+          label: "security-reviewer",
+          phase: "Review",
+          agentType: "security-reviewer",
+          schema: ROLE_SCHEMA,
+          model: roundModel,
+          effort: "high",
+        });
   if (!result) throw new Error(salvage(input.role));
 
   const answered = result.claims.map((entry) =>

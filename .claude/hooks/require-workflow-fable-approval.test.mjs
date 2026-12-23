@@ -25,7 +25,7 @@ function assertAsks(out) {
   expect(parsed.hookSpecificOutput.hookEventName).toBe("PreToolUse");
   expect(parsed.hookSpecificOutput.permissionDecision).toBe("ask");
   expect(parsed.hookSpecificOutput.permissionDecisionReason).toBe(
-    "This Workflow's script requests the Fable tier for one of its agents, which " +
+    "This Workflow call requests the Fable tier for one of its agents, which " +
       "needs your approval " +
       "(`.claude/orchestration/ruleset.md`, Models and spawns). Approve to run it " +
       "on Fable, or deny and it will be re-issued on a cheaper tier.",
@@ -158,6 +158,51 @@ describe("require-workflow-fable-approval hook", () => {
       expect(
         runHook({ tool_name: "Workflow", tool_input: { scriptPath: dir } }),
       ).toBe("");
+    });
+  });
+
+  // The call .claude/commands/review-round.md, Step 2, has the session make.
+  describe("a /review-round call", () => {
+    const scriptPath = fileURLToPath(
+      new URL("../scripts/review-round-workflow.mjs", import.meta.url),
+    );
+    const roundArgs = (fields) => ({
+      targetRef: "a-branch",
+      worktreePath: null,
+      docs: [],
+      role: null,
+      claims: [],
+      base: null,
+      model: null,
+      ...fields,
+    });
+    const securityRound = {
+      role: "security-reviewer",
+      claims: ["the key is erased [docs/spec/X.md: 'erased']"],
+    };
+    const deliveries = [(args) => args, (args) => JSON.stringify(args)];
+
+    it("asks when a security round names Fable as its model", () => {
+      for (const deliver of deliveries) {
+        const args = deliver(roundArgs({ ...securityRound, model: "fable" }));
+        assertAsks(
+          runHook({ tool_name: "Workflow", tool_input: { scriptPath, args } }),
+        );
+      }
+    });
+
+    it("passes through a round on the default models", () => {
+      for (const deliver of deliveries) {
+        for (const fields of [{}, securityRound]) {
+          const args = deliver(roundArgs(fields));
+          expect(
+            runHook({
+              tool_name: "Workflow",
+              tool_input: { scriptPath, args },
+            }),
+          ).toBe("");
+        }
+      }
     });
   });
 

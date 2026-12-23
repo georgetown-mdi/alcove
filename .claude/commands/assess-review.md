@@ -472,7 +472,9 @@ is itself only comments and markdown HOLDS. That last verdict says only that the
 merged range happened to be quiet, so the route does not branch on it: a base
 sync takes a round whatever the verifier reports. Re-run the branch's standing
 refutation contract in full at the merge head
-(`/review-round --role <role> --claims <file> --target <branch>`). The standing
+(`/review-round --role <role> --claims <file> --target <branch>`, adding
+`--model fable` to an encryption PR's `security-reviewer` round:
+`.claude/orchestration/ruleset.md`, Models and spawns). The standing
 contract is the union of the claims the branch's role rounds have run -- each
 ledger row records its claims verbatim, so the union survives a lost claims
 file -- and never the last row's delta subset.
