@@ -293,7 +293,6 @@ describe("the script tests against the shared paths", () => {
     "dist/hosted",
     "apps/web/dist",
     "apps/console/dist",
-    "packages/core/dist",
     "test/vectors",
     "VECTORS_DIRECTORY",
   ];
@@ -305,10 +304,6 @@ describe("the script tests against the shared paths", () => {
     "scripts/check-protocol-version-bump.test.mjs",
     "scripts/check-vectors-generators.test.mjs",
     "scripts/engine-masking-vectors.test.mjs",
-    "scripts/host-pull.test.mjs",
-    "scripts/pack-relay-host.test.mjs",
-    "scripts/relay-websocket.test.mjs",
-    "scripts/service-bundles.test.mjs",
   ];
 
   // Tests that name a shared path only inside a fixture, a message or a
@@ -317,9 +312,7 @@ describe("the script tests against the shared paths", () => {
     ".claude/hooks/block-worktree-deletions.test.mjs",
     ".claude/scripts/verify-additive-test-delta.test.mjs",
     "scripts/check-deploy-trigger-graph.test.mjs",
-    "scripts/host-pull-rollback.test.mjs",
     "scripts/check-web-config-image-load.test.mjs",
-    "scripts/lib/distFreshness.test.mjs",
     "scripts/list-app-layout.test.mjs",
     "scripts/stage-runtime.test.mjs",
   ];
@@ -369,7 +362,7 @@ describe("the script tests against the shared paths", () => {
 
     expect(
       naming,
-      "a script test names a shared path (the route tree, the committed vectors, the core dist or the web build) that this list does not classify: decide whether it reads the path from the real tree, and add it to READERS or MENTIONS_ONLY. A reader is safe only while no independent check writes that path; docs/notes/repo-check-scripts.md, Check runner",
+      "a script test names a shared path (the route tree, the committed vectors or the web build) that this list does not classify: decide whether it reads the path from the real tree, and add it to READERS or MENTIONS_ONLY. A reader is safe only while no independent check writes that path; docs/notes/repo-check-scripts.md, Check runner",
     ).toEqual([...READERS, ...MENTIONS_ONLY].sort());
   });
 

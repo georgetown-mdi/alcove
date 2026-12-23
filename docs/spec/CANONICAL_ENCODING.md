@@ -439,7 +439,7 @@ function giving each element, which it encodes as the array of those elements,
 checking each as it is made; `canonicalString` and `canonicalBytes` refuse one.
 The chunked writer descends one call per nesting level where `canonicalize` keeps its own stack, so a value nested more deeply than a few thousand levels exhausts the call stack and throws `CanonicalEncodingError` there while `canonicalBytes` still encodes it (measured on Node 26.10: depth 3000 encodes both ways, depth 5000 only through `canonicalBytes`). The record and receipt values nest at most 3 levels.
 
-The `canonicalize` package is inlined into `@alcove/core`'s built artifacts
+The `canonicalize` package is inlined into every build that holds `@alcove/core`
 rather than resolved at runtime; why, and what that costs when an advisory
 lands against it, are in
 [THIRD_PARTY_CODE.md](THIRD_PARTY_CODE.md#inlined-dependencies-and-their-remediation-path).

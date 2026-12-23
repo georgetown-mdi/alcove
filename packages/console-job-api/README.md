@@ -10,7 +10,6 @@ No module imports a Node built-in or React: the browser bundle loads them all.
 `apps/web/test/unit/consoleJobApiBrowserSafe.test.ts` follows every import and refuses a server-only one.
 
 The package ships TypeScript source with no build step of its own.
-It reads `@alcove/core` and `@alcove/cli-contract` from their `dist/`, so build both before testing it.
 
 ## Tests
 

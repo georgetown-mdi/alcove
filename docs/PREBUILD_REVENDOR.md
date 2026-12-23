@@ -200,7 +200,7 @@ repos/georgetown-mdi/alcove/compare/<commit>...staging --jq .status` prints
    npm run check:prebuild-provenance
    npx vitest run --project scripts scripts/verify-prebuild-provenance.test.mjs
    npx vitest run --project scripts scripts/vendored-psi-deps.test.mjs
-   npm run build -w packages/core && npm test
+   npm test
    ```
 
 7. **Open the pull request** stating the release run URL, the source commit,

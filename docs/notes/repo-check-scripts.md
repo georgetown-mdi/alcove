@@ -197,7 +197,6 @@ a process-group kill mid-run leaves that file's probe mtime and any in-place wri
   so whether the generator wrote the file is observed rather than assumed, and must agree with its declared shape.
 - The excused-value probe requires each mask to fire the same non-zero number of times on both sides, counted per key,
   so a mask that has stopped matching fails instead of excusing the whole file.
-- The built-core probe fails when `packages/core/dist` is older than its sources, since a stale dist makes the comparison meaningless.
 
 ### The masked values
 
@@ -219,7 +218,7 @@ The producer value records which openssl signed the checked-in bytes, history a 
 
 - Whether a vectors file is correct. A generator and a file wrong together pass.
 - A hand-edited input in an in-place generator's file, preserved by design so a deliberate re-pin is reviewable as a diff.
-- What another dependency version would produce: the comparison is against the locally installed packages and the locally built core, the same limit `npm run check:routetree` has.
+- What another dependency version would produce: the comparison is against the locally installed packages, the same limit `npm run check:routetree` has.
 - Formatting drift from a prettier upgrade.
   The generator's output is formatted through the repository's prettier before comparing, so a reflow moves both sides and shows up as a formatcheck failure instead.
 - Another process writing the same files concurrently, which can leave either copy in place.
@@ -551,7 +550,7 @@ and the change that should have taken the version decision ships past it.
   The digest is over parsed JSON, so reformatting does not move it, but reordering keys or renaming a hand-authored vector does,
   which fails toward taking the version decision.
 - Whether the version decision taken was right: it fails a moved pin with no bump, and cannot judge a bump that was not needed.
-- A `PROTOCOL_VERSION` that is not an integer literal, which fails rather than being guessed, since the check reads source instead of importing the built package.
+- A `PROTOCOL_VERSION` that is not an integer literal, which fails rather than being guessed, since the check reads the source text instead of importing the constant.
 
 ## WebRTC `provider_options` unread
 
@@ -1109,7 +1108,7 @@ and the route tree check would then pass on the regenerated file.
 In the independent group they run after it, when the tree is already known to be fresh,
 or the run is already red: a rewrite then does not change that the run fails, though it may add a failure in a script test that reads the tree while it is rewritten, and it leaves the regenerated tree in the working tree.
 
-The rule for the shared paths (the route tree, the committed vectors, the core `dist/`, the hosted web build) is that shared checks write them and independent checks only read them.
+The rule for the shared paths (the route tree, the committed vectors, the hosted web build) is that shared checks write them and independent checks only read them.
 The test `is told of every script test that names a shared path, so each is classified` in `scripts/run-checks.test.mjs` names the script tests that read them, and fails when a new one appears unclassified;
 a second test fails when any script test names `apps/web/dist/hosted`.
 That an independent check starts writing a shared path, and so must be reclassified shared, is not checked mechanically.
@@ -1157,8 +1156,8 @@ Other sessions shared the machine, so each figure holds only near the load it wa
   Among the other checks, config-integrity took 38 s and bundle-notices 27 s; routetree took 5.4 s warm and each web-config load 2.3 s.
 - Within an app, `vitest related` selected 59 of 241 cli test files (25 s against 79 s for the suite) and 154 of 437 web files (40 s against 218 s).
   A one-file web selection still took 28 s, the cost of loading the web config.
-- The apps import core and cli-contract from their built `dist/`, so a core source change selects no app test.
-  Run against the dist entries, core selects 241 of 241 cli files and 375 of 437 web files, and cli-contract 241 and 161, so a built-package change costs about a full run.
+- Following the whole import graph through a package's entry, core selects 241 of 241 cli files and 375 of 437 web files, and cli-contract 241 and 161.
+- Counting an index file as an import like any other, a change to core's `config/invitation.ts` and `main.ts` selects 181 cli, 175 web and 63 console tests beside core's 23 (2026-12-23), and leaving the index files out, core's 23 alone.
 - On changed files, prettier took about 1 s against 50 s for the tree, eslint 11 s cold against 58 s (2 s with a warm cache), and tsc 12 to 28 s cold against 55 s (16 s warm, incremental).
 - `psiEngineCountOnlyPermuted.test.ts` (38 s) dynamically imported `src/main`, so nearly every core change selected it.
   Its export-surface test is in a file of its own, so `related src/relayCheck.ts` selects 6 of 321 core files in 4.3 s.
@@ -1169,15 +1168,16 @@ Other sessions shared the machine, so each figure holds only near the load it wa
 
 Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.mjs`.
 
-- A changed source of a built package (`BUILT_PACKAGES` in `scripts/lib/distFreshness.mjs`) rebuilds it, unless its dist is already newer than its sources (`describeDistStaleness` there).
-  A stale dist is rebuilt whatever the diff reaches, as after a rebase over a core change: checks that always run (`check:vectors`, `check:init-template-coverage`) and core's built-entry tests read it.
-  Every workspace consuming it, by its `package.json` dependencies and through other workspace packages, is typechecked against the dist's declarations, so a changed source with a stale dist always needs the rebuild.
+- Every workspace consuming a changed package, by its `package.json` dependencies and through other workspace packages, is typechecked against the package's source.
   A change to a package's own tests reaches no consumer.
+- Nothing is built. The suites that run the built CLI are not among those selected here, and each refuses a bundle older than its sources ([TESTING.md](../TESTING.md#a-stale-cli-bundle-fails-the-suites-that-run-it)).
 - A unit test runs when it changed or imports a changed file directly.
   A specifier is resolved by TypeScript (`ts.resolveModuleName`) under the workspace's `tsconfig.json`, the root one for the script projects, so a `paths` alias (`@psi/...`), a `.js` name for a `.ts` or `.tsx` source and a workspace package's name count.
   A relative specifier naming a tracked file is that file, whatever TypeScript would place it at.
   An alias a vite config declares and the tsconfig does not is not resolved.
   A type-only import does not count, since the typecheck covers it.
+  An index file of core or cli-contract selects no test of another workspace: nearly every app test imports one, and it changes with most changes to its package.
+  An index file is a file their `exports` name that does nothing but re-export, and core's `./testing`, which declares test helpers too (`INDEXES_BY_EXPORT_NAME` in `scripts/check-changed.mjs`); any other exported module selects like any changed file.
   A test helper is a changed file like any other, so the tests importing it run.
   The tests of `test:scripts` are selected the same way.
 - A test that lists a directory and names a `src` root (`wcagSourceChecks`, `managedExchangeLockHolders`, `unattendedRuntimeBoundaries`) runs whenever its workspace has a changed source file.
@@ -1187,10 +1187,9 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   In this rule and the one above, a test names a file when its own text does, or the text of a module it imports by a relative path that itself imports `vitest`, such as `scripts/lib/relayFixture.mjs`.
   Such a module is test support; a module the shipped scripts import does not import `vitest`, so a name there selects nothing.
   A name several files share, such as `README.md`, counts only in a file naming its directory too or holding a relative path that resolves to it.
-- A change to a workspace's vitest config, a file that config names by path (a setup file, `distFreshness.mjs`), or its `package.json` runs that whole project.
+- A change to a workspace's vitest config, a file that config names by path (a setup file), or its `package.json` runs that whole project.
   A change to the root `package.json` runs the script projects whole, since about twenty script tests read it.
-  A change to the lockfile rebuilds every built package, since a bundle inlines third-party packages, and runs every project whole.
-  It rebuilds a fresh dist too, since freshness reads the package's own sources and not the lockfile.
+  A change to the lockfile runs every project whole.
 - Only test files the workspace's `unit` project runs are selected, by the `include` and `exclude` globs of the `unit` project in the workspace's vitest config, which is loaded on each run.
   An integration, interop, browser or stress test that a rule above selects, or that changed itself, is listed under Skips, since `vitest run --project unit` would drop it.
   One that only imports a changed module is not listed.
@@ -1207,7 +1206,7 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
 Each declaring script exports paths and globs, built where it can from the constants the check itself reads.
 The modules a declared path imports by a relative path count with it, an extension or `index` left off included, as do the scripts the check's script imports, `package.json`, `.npmrc` and the lockfile.
 `addedOrDeletedInputs` names the folders where only an added or deleted file changes what a check reports.
-A check that loads core's dist declares what the dist is built from (`builtPackageInputs` in `scripts/lib/checkInputs.mjs`).
+A check that loads core declares its whole source (`packageSourceInputs` in `scripts/lib/checkInputs.mjs`).
 `check:spec-citations`, `check:linkcheck` and `check:comment-narration` declare nothing, since they list the whole tree, and neither do the checks under half a CPU-second.
 What bundle-notices inlines is known only from the bundler's module graph, which only the check's own in-memory builds produce, so a new package import in workspace source stands for it.
 
@@ -1222,7 +1221,7 @@ Running each check whole costs about 85 CPU-seconds, so each runs by one of thre
 
 routetree runs its regeneration command alone, without the probe and restore around it.
 No route sees a native addon's reads, the bundler's and its resolver's among them.
-The reads of core's dist by config-integrity and bundle-notices, and the CLI sources bundle-notices lists, are excused in the test (`UNDECLARED`).
+The reads of core's source by config-integrity and bundle-notices, whose configs load it, are excused in the test (`UNDECLARED`).
 
 The test is selected like any script test, by a change to a declaring check, a module one imports, the recorder or `check-changed.mjs`; so also by a change to `run-checks.mjs` or `lib/checkCaches.mjs`, which `check-changed.mjs` imports.
 
@@ -1248,7 +1247,7 @@ The load average counts the whole virtual machine: on 2026-12-22 it read 20 whil
 
 ### Why direct imports and not the import graph
 
-`vitest related` follows the whole import graph, and a core change reached nearly every app test through core's dist.
+`vitest related` follows the whole import graph, and a core change reached nearly every app test through core's index file.
 Of the `check:changed` runs of its first day (2026-12-22), 34 had a failed test stage, and none prevented a red draft: most failures were the container's own, a stale build or a timeout under load, and CI or a repo check also caught each defect of a branch.
 Test stages for one changed file, measured 2026-12-22 in the 10-CPU dev container with other work beside them:
 
@@ -1270,8 +1269,8 @@ CI runs every check and every suite on the draft pull request, so each of these 
 
 ### What is kept by hand
 
-The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, and the tsc projects other than the library packages' (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
-Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the built packages and whether each dist is fresh, the scripts each check runs, and most of each declared list, held by the test above.
+The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, the index files that declare names of their own (`INDEXES_BY_EXPORT_NAME` in `scripts/check-changed.mjs`), and the tsc projects other than the library packages' (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the index files core and cli-contract export that only re-export, the scripts each check runs, and most of each declared list, held by the test above.
 
 ## Check caches
 
@@ -1287,7 +1286,7 @@ Each tool's own cache key is not enough, so each cache file is also named by a d
 - Every cache: the Node version, `package-lock.json` and `node_modules/.package-lock.json`, for a tool or plugin version no key records.
 - The eslint caches: also the eslint configs and the local rules they import.
 - `apps/web` and the packages linted under its rules (`WEB_RULE_PACKAGES` in `scripts/lib/libraryPackages.mjs`): its TanStack config turns on rules that read types (`no-unnecessary-condition` among them), so a file's result there changes with other files that eslint's cache does not watch.
-  They are linted together in a run of their own, whose cache is named by every source of their TypeScript programs, the built declarations included.
+  They are linted together in a run of their own, whose cache is named by every source of their TypeScript programs, the workspace packages' included.
   A change to any of them lints all of them again.
 
 The test fails if a file outside those directories takes such a rule or an `import/` one, or if one of their programs gains a source the digest does not read.
@@ -1303,15 +1302,12 @@ Nothing is linked from it: a worktree copies what it can use, and each shared fi
 
 | Kind | Copied | Why |
 |---|---|---|
-| core and cli-contract dist | where one was built from byte-identical inputs | the digest names the sources, configs and installed dependencies; `describeDistStaleness` confirms the copy |
 | eslint | yes, paths rewritten | entries are keyed by absolute path, with content hashes under `--cache-strategy content` |
 | tsc build info | yes, paths rewritten | files are named relative to the build info, and `node_modules` links into the primary |
 | prettier | no | the file's absolute path is inside each entry's options hash, so no copied entry hits |
 | vitest module cache | no, and no longer linked | its keys hold the tree's root, so no entry hits in another tree |
 
-The primary's own `packages/*/dist` is not a source: nothing records what it was built from.
-
-The copy is filled by whoever runs these, in any checkout of the clone: `worktree-init.sh` for each dist it has to build, `npm run lint` and `typecheck` for their caches, and `check:changed` for each tsc project it checks, and for eslint when it lints the whole tree.
+The copy is filled by whoever runs these, in any checkout of the clone: `npm run lint` and `typecheck` for their caches, and `check:changed` for each tsc project it checks, and for eslint when it lints the whole tree.
 A clone where none of them has run since the last `npm ci` has nothing to give, and the new tree's first runs are cold.
 
 ### Measured
@@ -1334,3 +1330,5 @@ Copied as written, the tsc build info saved nothing.
 | then `check:changed`, one edit each in `apps/cli` and `apps/web` | 196 | not measured | 163 |
 
 The second run's wall time fell from 175 s to 103 s, its two typechecks from 96 s to 35 s.
+The `worktree-init.sh` row is from when it built core and cli-contract.
+With no package to build, a run with nothing shared took 3 CPU-seconds and 6 s, against 23 and 27 s for the building one just before it (2026-12-23).

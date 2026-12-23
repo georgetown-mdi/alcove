@@ -11,8 +11,7 @@ name: Static Checks
 #
 # `npm run typecheck` runs each workspace's noEmit tsconfig, including the
 # tsconfig.test.json files that cover test sources (the build/composite configs
-# exclude test/ so test code never reaches the emitted dist). It resolves
-# @alcove/core from the built package, so packages/core is built first.
+# exclude test/ so test code never reaches the emitted dist).
 #
 # Two jobs, two required-status-check identities. `Typecheck, Lint, Format`
 # carries only the three checks it names, so the context holding the merge
@@ -28,7 +27,7 @@ name: Static Checks
 # token that can read them, and states a skip when it does not.
 #
 # Both jobs pay the setup action, since the second holds every check that reads
-# node_modules and the vectors check that reads the @alcove/core build.
+# node_modules.
 
 on:
   pull_request:
@@ -51,9 +50,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Pins Node, installs from the lockfile, and builds @alcove/core (built
-      # first so the CLI and web typechecks resolve its declarations from dist,
-      # the same way the apps consume it).
+      # Pins Node and installs from the lockfile.
       - uses: ./.github/actions/setup
       - name: Typecheck
         run: npm run typecheck
@@ -80,10 +77,8 @@ jobs:
           # and that check fails rather than passing an empty range, so this
           # job takes the full history. The job beside it keeps the default.
           fetch-depth: 0
-      # Pins Node, installs from the lockfile, and builds @alcove/core. Most of
-      # the checks below read their parsers and fixtures out of the install; the
-      # vectors check reads the built dist, since its generators import the
-      # package the way the apps do.
+      # Pins Node and installs from the lockfile. Most of the checks below read
+      # their parsers and fixtures out of the install.
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/docker-hub-mirror
       # The relay schema test among the checks below runs the coturn image

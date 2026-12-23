@@ -86,10 +86,9 @@ export type { RotationHistoryPruneFixture } from "./rotationHistoryPruneFixtures
 export { reconcileHostKeyFingerprints } from "./hostKeyReconciliation.ts";
 
 // The wire pieces the known-answer vector generators under test/vectors build
-// their documents from. Those generators are plain Node scripts, so they read
-// the built package rather than this source tree, and each of these encodes or
-// decodes one layer of the protocol below what a caller ever composes: a caller
-// runs an exchange, not a table encoding or a terms envelope.
+// their documents from. Each of these encodes or decodes one layer of the
+// protocol below what a caller ever composes: a caller runs an exchange, not a
+// table encoding or a terms envelope.
 export {
   decodeFixedWidthIndexTable,
   decodeInt32LE,
@@ -105,7 +104,7 @@ export {
 } from "./psi/link.ts";
 export { FAN_OUT_CANDIDATES_PER_ELEMENT } from "./fanOutFunctions.ts";
 // The single-pass link a sweep of scripts/single-pass-bench.mjs runs on each
-// side, which also reads the built package.
+// side.
 export { linkViaSinglePassPSI } from "./psi/link.ts";
 export { StandardizedKeyIterable } from "./standardization.ts";
 export {

@@ -263,8 +263,7 @@ there is the one the brief describes.
   tier `.claude/orchestration/ruleset.md`, Models and spawns, sets for that
   brief. A branch mixing both sizes takes one spawn, tiered by its larger fix,
   with the small edits written out inside the same brief.
-- The brief ends by ordering the verification and the commit: build core
-  (`npm run build -w packages/core`) if the fix touched it, then the tests
+- The brief ends by ordering the verification and the commit: the tests
   covering what the fix changed, then a commit to the branch -- never staging
   or main -- following `CONTRIBUTING.md`, Commit Messages (no markdown, no
   top-level lists, no self-attribution), then the fix pass's `check:changed`

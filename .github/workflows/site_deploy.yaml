@@ -73,7 +73,7 @@ jobs:
       # Uncached off a pull request: a push or dispatch build is the one
       # deployed, so it installs from the lockfile rather than a cache entry
       # any run in the repository could have written.
-      - name: Set up and build core
+      - name: Set up
         uses: ./.github/actions/setup
         with:
           cache: ${{ github.event_name == 'pull_request' }}

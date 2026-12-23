@@ -18,8 +18,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { builtPackageInputs } from "./lib/checkInputs.mjs";
-import { CORE_PACKAGE } from "./lib/distFreshness.mjs";
+import { packageSourceInputs } from "./lib/checkInputs.mjs";
 
 const SPLIT_DIRECTORY =
   "A split-directory deployment, which also needs retain_files; alcove accept adopts the pair from the invitation.";
@@ -441,7 +440,7 @@ export const initTemplateInputs = () => ({
   inputs: [
     CONFIG_TEMPLATE,
     "apps/cli/package.json",
-    ...builtPackageInputs(CORE_PACKAGE),
+    ...packageSourceInputs("packages/core"),
   ],
 });
 

@@ -15,7 +15,6 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { DIST_INPUTS } from "../worktree-seed.mjs";
 import { wholeTreeRuns } from "../cached-checks.mjs";
 import { importClosure } from "../check-changed.mjs";
 import {
@@ -40,7 +39,6 @@ import {
   typecheckCommand,
   webTypeFiles,
 } from "./checkCaches.mjs";
-import { BUILT_PACKAGES } from "./distFreshness.mjs";
 import { WEB_RULE_PACKAGES } from "./libraryPackages.mjs";
 
 // The caches hide nothing: each case drives the real eslint, prettier and tsc,
@@ -589,22 +587,4 @@ describe("what the cache names cover in this repository", () => {
     },
     120_000,
   );
-
-  it("names each shared dist by everything its package says it is built from", () => {
-    const read = (path) => readFileSync(join(REPO, path), "utf8");
-    for (const { name, sources } of BUILT_PACKAGES) {
-      const dir = name.split("/")[1];
-      const { paths } = DIST_INPUTS[dir];
-      const wanted = sources.map((source) => `packages/${dir}/${source}`);
-      expect(paths).toEqual(expect.arrayContaining(wanted));
-    }
-    const files = new Set(tracked(["*.ts", "*.mjs"]));
-    expect(DIST_INPUTS.core.paths).toEqual(
-      expect.arrayContaining(
-        importClosure("packages/core/rollup.config.ts", read, (path) =>
-          files.has(path),
-        ),
-      ),
-    );
-  });
 });

@@ -127,8 +127,10 @@ export class Party {
   readonly received: Received[] = [];
   readonly closed: Promise<Closed>;
   private readonly waiters: Array<() => void> = [];
+  readonly socket: WebSocket;
 
-  constructor(readonly socket: WebSocket) {
+  constructor(socket: WebSocket) {
+    this.socket = socket;
     socket.on("message", (data, isBinary) => {
       const bytes = data as Buffer;
       this.received.push(

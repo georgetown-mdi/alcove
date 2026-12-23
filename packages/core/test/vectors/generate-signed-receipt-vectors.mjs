@@ -1,8 +1,6 @@
 // Regenerates signed-receipt-vectors.json: the cross-implementation vectors for
-// the signed-receipt step. Run from the repo root AFTER building core, with
-// `openssl` on PATH:
+// the signed-receipt step. Run from the repo root, with `openssl` on PATH:
 //
-//   npm run build -w packages/core
 //   node packages/core/test/vectors/generate-signed-receipt-vectors.mjs
 //   npm run format
 //
@@ -46,8 +44,8 @@ import { fileURLToPath } from "node:url";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "../../dist/core.esm.js";
-import { canonicalBytes, deriveReceiptBinder } from "../../dist/testing.esm.js";
+} from "../../src/main.ts";
+import { canonicalBytes, deriveReceiptBinder } from "../../src/testing.ts";
 
 const RECORD_VERSION = "alcove-signed-receipt/v1";
 const CONTENT_DOMAIN = "alcove-signed-receipt-content/v1";

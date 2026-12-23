@@ -2,14 +2,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // The sources and tests import `@alcove/core`, which resolves to core's
-    // built dist, and no `pretest` rebuilds it: the guard fails the run before
-    // any test when that dist is missing or older than core's sources. The
-    // certificate guard fails a CI run in which the HTTPS legs would skip.
-    globalSetup: [
-      "../../scripts/lib/coreDistFreshness.mjs",
-      "./test/requireLoopbackTlsCert.ts",
-    ],
+    // The certificate guard fails a CI run in which the HTTPS legs would skip.
+    globalSetup: ["./test/requireLoopbackTlsCert.ts"],
     reporters: [
       "default",
       "../../scripts/lib/skippedLegReporter.mjs",

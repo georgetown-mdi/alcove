@@ -85,21 +85,19 @@ users. No further entries are required.
 
 ---
 
-Eight builds copy npm packages into their output rather than loading them at
+Seven builds copy npm packages into their output rather than loading them at
 runtime, and each includes the license text, and any NOTICE file, of every
 package it copies, written when it is built by scripts/lib/bundleNotices.mjs:
 
-- The @alcove/core build (packages/core/dist), the command line application
-  (apps/cli/dist, in the container images), the console server
-  (apps/console/dist/console-server/main.mjs, in the container images), and the
-  SFTP relay (/app/sftp-relay.mjs in its image). Each file begins with the
-  text. The last three include core's build, and the packages it copies with
-  it.
+- The command line application (apps/cli/dist, in the container images), the
+  console server (apps/console/dist/console-server/main.mjs, in the container
+  images), and the SFTP relay (/app/sftp-relay.mjs in its image). Each file
+  begins with the text.
 - The signaling broker and the WebSocket relay (services/broker.mjs and
   services/websocket-relay.mjs in a relay host's signed archive). Each file
   begins with the text.
 - The hosted web app (apps/web/dist/hosted) and the console's browser app
-  (apps/console/dist/console, in the container images), core's build included.
+  (apps/console/dist/console, in the container images).
   The text is in third-party-licenses.txt at the root of each, served beside
   the app's pages, and covers the app's workers too.
 
@@ -118,11 +116,11 @@ https://github.com/microsoft/dev-tunnels-ssh.git.
 
 ---
 
-The command line application's build copies no other npm package: it keeps its
-own npm dependencies and core's external (apps/cli/rollup.config.ts). The
-container images load them at runtime from /app/node_modules, each package
-there with the license file it ships, and carry this file and the OS-package
-lists below in /app/.
+The command line application's build copies no other npm package: it keeps the
+rest of its own npm dependencies and core's external
+(apps/cli/rollup.config.mjs). The container images load them at runtime from
+/app/node_modules, each package there with the license file it ships, and carry
+this file and the OS-package lists below in /app/.
 Two packages the CLI loads ship no license file, so each notice is the license,
 author, and source its package.json declares:
 

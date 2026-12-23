@@ -81,7 +81,7 @@ function fixture() {
     writeFile(join(checkout, path), JSON.stringify(manifest));
   }
   for (const path of [
-    "packages/core/dist/index.js",
+    "packages/core/src/main.ts",
     "apps/cli/dist/index.js",
     "apps/cli/dist/psiWorker.worker.js",
     "apps/cli/dist/unshipped.js.map",

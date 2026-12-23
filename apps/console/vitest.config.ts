@@ -7,13 +7,8 @@ const resolve = { tsconfigPaths: true };
 
 export default defineConfig({
   test: {
-    // The dist guard fails the run when the built @alcove/core or
-    // @alcove/cli-contract these suites import is older than its sources. The
-    // reporter names every skipped test at the end of the run.
-    globalSetup: [
-      "../../scripts/lib/realTmpdir.mjs",
-      "../../scripts/lib/distFreshness.mjs",
-    ],
+    // The reporter names every skipped test at the end of the run.
+    globalSetup: ["../../scripts/lib/realTmpdir.mjs"],
     reporters: [
       "default",
       "../../scripts/lib/skippedLegReporter.mjs",

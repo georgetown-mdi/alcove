@@ -8,7 +8,7 @@
     "alcove": "./dist/index.js"
   },
   "scripts": {
-    "build": "rollup -c rollup.config.ts --configPlugin \"@rollup/plugin-typescript={tsconfig:'tsconfig.rollup.json'}\"",
+    "build": "rollup -c rollup.config.mjs",
     "dev": "PKG_DIR=$(pwd) && cd \"$INIT_CWD\" && node --expose-gc --import=tsx \"$PKG_DIR/dist/index.js\"",
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
@@ -26,7 +26,6 @@
     "loglevel": "^1.9.2",
     "ssh2": "^1.17.0",
     "ssh2-sftp-client": "^13.0.1",
-    "tslib": "^2.9.1",
     "werift": "^0.29.4",
     "yaml": "^2.9.1",
     "yargs": "^18.2.1",
@@ -37,11 +36,11 @@
     "@rollup/plugin-commonjs": "^29.1.2",
     "@rollup/plugin-json": "^6.2.0",
     "@rollup/plugin-node-resolve": "^16.1.0",
-    "@rollup/plugin-typescript": "^12.4.0",
     "@types/ssh2": "~1.15.6",
     "@types/yargs": "^17.0.33",
     "rollup": "^4.71.0",
     "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
     "vitest": "^5.0.5"
   }
 }

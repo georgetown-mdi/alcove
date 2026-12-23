@@ -9,7 +9,7 @@ the reference configuration is in [docs/DEPLOYMENT.md](../../docs/DEPLOYMENT.md#
 and the design behind it is in [docs/notes/browser-sftp-proxy.md](../../docs/notes/browser-sftp-proxy.md).
 
 The package ships TypeScript source.
-It reads `@alcove/core/websocket-relay` from that workspace's `dist/`, so build core (`npm run build -w packages/core`) before running or testing it.
+It reads core through `@alcove/core/websocket-relay` alone.
 It takes its pre-upgrade bounds, its forwarding toward the browser, its fault reports and its control-frame limit from [`@alcove/websocket-service`](../websocket-service/README.md).
 
 ## Running it standalone

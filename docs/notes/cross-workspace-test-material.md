@@ -96,6 +96,11 @@ therefore meets the `@alcove/core/testing` condition and takes that channel
 admission rule in docs/TESTING.md, Shared test material, and the testkit
 declares no packer.
 
+Later (2026-12-23): core is consumed as TypeScript source and has no build, so
+the three constraints below no longer hold as written. What is left of
+constraint 1 is the dependency rule itself: a package that core's source imports
+and core does not declare reaches every bundle that holds core.
+
 ## The constraints, and where they bite
 
 Each is a property of configuration this repository already has, so each is

@@ -51,20 +51,19 @@
 # The mirroring trick: external deps are shared from the primary by absolute
 # symlink, but a workspace package's own RELATIVE symlink (e.g. @alcove/core ->
 # ../../packages/core) is copied verbatim, so it resolves to the worktree's own
-# packages/core -- the worktree builds and tests its own core while sharing every
+# packages/core -- the worktree runs and tests its own core while sharing every
 # external dep. npm does not hoist everything (apps/web keeps its own @mantine), so
 # each workspace's own node_modules is mirrored too. Cache directories are never
 # linked, so two trees do not write one file. Idempotent: safe to re-run.
 #
 # A new tree takes what it can from the shared copy in the primary checkout
-# (scripts/worktree-seed.mjs): a core or cli-contract dist built from
-# byte-identical inputs, and the eslint and tsc caches. Prettier's cache and
+# (scripts/worktree-seed.mjs): the eslint and tsc caches. Prettier's cache and
 # vitest's module cache are keyed by absolute path and would not hit, so neither
 # is copied. What is measured and who fills the copy:
 # docs/notes/repo-check-scripts.md, Check caches.
 #
 # Sharing an install means inheriting its state, so what is mirrored is checked
-# against the worktree's own package-lock.json before anything is built: a primary
+# against the worktree's own package-lock.json before anything runs on it: a primary
 # that has fallen behind its lockfile otherwise hands every worktree the wrong
 # package versions with no signal at all. check-node-modules-drift.mjs runs npm to
 # decide that, and this script acts on its verdict rather than building on top of
@@ -242,10 +241,7 @@ elif [ "$check_status" -ne 0 ]; then
   install_from_lockfile
 fi
 
-# The CLI imports @alcove/cli-contract from its built dist/, as the apps do core.
-node "$SEED" "$WORKTREE" dists
-# After the builds: the type-aware lint cache is named by the built declarations.
-node "$SEED" "$WORKTREE" caches ||
+node "$SEED" "$WORKTREE" ||
   echo "worktree-init: no cache was copied, so the first lint and typecheck here run cold." >&2
 echo "worktree-init: done. @alcove/core and @alcove/cli-contract resolve to $WORKTREE/packages."
 # Last, so a caller that keeps only the tail of this output still sees it.

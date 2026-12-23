@@ -307,10 +307,10 @@ hoist. The measurement behind each is kept so the dead ends are not re-walked.
 
 Release step 9 in [RELEASES.md](../RELEASES.md#9-generate-and-attach-the-sbom) runs `npm sbom` with no workaround flag, and its BOM omits a few packages the shipped tree holds. Re-driven 2026-12-23 against the tree `npm ci` installed from the lockfile as committed (the figures depend on the npm version, 11.20.0):
 
-- `npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console` exits 0 at 110 components, and the same command without `-w apps/web -w apps/console` exits 0 at 55. Every one of those 55 also appears in the 110, by name and version, so the full-scope command closes the web console's runtime set into the BOM rather than dropping it.
-- With `--package-lock-only` added, the command lists the same 110 components with the same dependency graph, and no licence for `ssh2`, `cpu-features` and `buildcheck`, which declare theirs only in the older `licenses` array that the lockfile does not record.
+- `npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console` exits 0 at 111 components, and the same command without `-w apps/web -w apps/console` exits 0 at 55. Every one of those 55 also appears in the 111, by name and version, so the full-scope command closes the web console's runtime set into the BOM rather than dropping it.
+- With `--package-lock-only` added, the command lists the same 111 components with the same dependency graph, and no licence for `ssh2`, `cpu-features` and `buildcheck`, which declare theirs only in the older `licenses` array that the lockfile does not record.
 - `npm ls --all --omit=dev` exits 0, so the tree reports no peer conflict.
-- `yaml` 2.9.1 and `tslib` 2.9.1 are installed in the shipped tree, per `npm ls yaml tslib --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console`, and absent from the step 9 command's component list, which holds no `tslib` at all.
+- `yaml` 2.9.1 is installed in the shipped tree, per `npm ls yaml --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console`, and absent from the step 9 command's component list.
 
 The residual is a property of how `npm sbom` walks a hoisted entry shared with a dev-only consumer, and RELEASES.md states the query that checks one package's presence when the BOM lacks it.
 

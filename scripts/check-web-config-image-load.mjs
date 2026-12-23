@@ -30,7 +30,7 @@ import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  builtPackageInputs,
+  packageSourceInputs,
   filesIn,
   workspaceFiles,
 } from "./lib/checkInputs.mjs";
@@ -41,7 +41,6 @@ import {
   loadThroughVite,
   runChildLoad,
 } from "./lib/configLoadHarness.mjs";
-import { CORE_PACKAGE } from "./lib/distFreshness.mjs";
 
 /** The Dockerfile whose builder stage decides what the image build can read. */
 export const DOCKERFILE = "Dockerfile";
@@ -143,7 +142,7 @@ export const webConfigImageLoadInputs = (root) => ({
       readFileSync(resolve(root, DOCKERFILE), "utf8"),
     ).flatMap((copy) => copy.sources),
     ...workspaceFiles(root, "package.json"),
-    ...builtPackageInputs(CORE_PACKAGE),
+    ...packageSourceInputs("packages/core"),
   ],
   addedOrDeletedInputs: filesIn([WEB_TEST_TREE]),
 });

@@ -22,8 +22,7 @@ import { buildService } from "./pack-relay-host.mjs";
 
 // The WebSocket relay's deployment in infra/relay: websocket-pair.py, verify.sh's
 // probe, driven against the real relay (packages/websocket-relay), built from
-// its source and packages/core/dist into the file alcove-relay-websocket.service
-// runs, and started as it starts it, with keys written by
+// its source and core's into the file alcove-relay-websocket.service runs, and started as it starts it, with keys written by
 // register-exchange.sh, behind a TLS server here standing in for the 443
 // front's WebSocket relay server; and the unit and install.sh as text. No
 // nginx or systemd runs here; the front and the unit on the host are the host

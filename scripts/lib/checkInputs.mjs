@@ -4,7 +4,7 @@
 // scripts/check-inputs.test.mjs holds each declaration to what the check reads.
 
 import { readFileSync } from "node:fs";
-import { posix, relative, resolve } from "node:path";
+import { posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = resolve(
@@ -27,17 +27,14 @@ export const LIBRARY_LISTING = {
 };
 
 /**
- * What stands for the built package `pkg`, an entry of `BUILT_PACKAGES`, in the
- * inputs of a check that loads its untracked dist: the sources the dist is
- * built from, the manifest that says which built file a name loads, and the
- * tsconfigs it is compiled under.
+ * What a check that loads the package at `dir`, relative to the root, reads of
+ * it besides what its import graph names: every source file, the manifest that
+ * says which file a name loads, and the tsconfigs its sources are read under.
  */
-export function builtPackageInputs(pkg) {
-  const dir = relative(repositoryRoot, pkg.dir).split("\\").join("/");
+export function packageSourceInputs(dir) {
   return [
-    ...[...pkg.sources, "package.json", "tsconfig*.json"].map(
-      (path) => `${dir}/${path}`,
-    ),
+    `${dir}/src/**`,
+    `${dir}/package.json`,
     ...tsconfigChain(repositoryRoot, `${dir}/tsconfig.json`),
   ];
 }

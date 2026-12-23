@@ -8,12 +8,12 @@
 //
 //   node scripts/pack-relay-host.mjs <tree-dir> <archive>
 //
-// Reads core's dist, so build core first. Writes the tree to <tree-dir>, which
-// must not exist, and its archive to <archive>, and prints each member, the
-// manifest last. A file is 755 where git records it as executable and 644
-// otherwise, whatever the umask or the checkout's own modes; owner, group and
-// times are fixed, so a rebuild of one commit gives the same archive whenever
-// the files are the same. Exit 0 on success, 1 on a refusal. GNU tar.
+// Writes the tree to <tree-dir>, which must not exist, and its archive to
+// <archive>, and prints each member, the manifest last. A file is 755 where git
+// records it as executable and 644 otherwise, whatever the umask or the
+// checkout's own modes; owner, group and times are fixed, so a rebuild of one
+// commit gives the same archive whenever the files are the same. Exit 0 on
+// success, 1 on a refusal. GNU tar.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

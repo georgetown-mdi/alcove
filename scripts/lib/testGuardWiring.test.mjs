@@ -16,8 +16,6 @@ import { beforeAll, describe, expect, test } from "vitest";
 // driving vitest, and the guards' behavior is covered by their own suites.
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const DIST_GUARD = resolve(REPO_ROOT, "scripts/lib/distFreshness.mjs");
-const CORE_DIST_GUARD = resolve(REPO_ROOT, "scripts/lib/coreDistFreshness.mjs");
 const SKIPPED_LEG_REPORTER = resolve(
   REPO_ROOT,
   "scripts/lib/skippedLegReporter.mjs",
@@ -51,32 +49,18 @@ async function loadTestConfig(configPath) {
 
 const WEB_CONFIG = "apps/web/vite.config.ts";
 
-// Every config that owns a run. The apps import the built @alcove/core and
-// @alcove/cli-contract, so they hold the dist guard; packages/cli-contract tests
-// its own sources against core's built dist, so it holds the core-only guard,
-// as packages/printed-run-commands does; packages/console-job-api imports both;
-// packages/page-serving and packages/sample-data import neither;
-// packages/core builds its own dist in `pretest` and tests its sources, and the
-// root config runs no suite of its own.
+// Every config that owns a run.
 const CONFIGS = [
-  { path: "vitest.config.mts", distGuard: false },
-  { path: "packages/core/vitest.config.ts", distGuard: false },
-  {
-    path: "packages/cli-contract/vitest.config.ts",
-    distGuard: true,
-    guardModule: CORE_DIST_GUARD,
-  },
-  {
-    path: "packages/printed-run-commands/vitest.config.ts",
-    distGuard: true,
-    guardModule: CORE_DIST_GUARD,
-  },
-  { path: "packages/console-job-api/vitest.config.ts", distGuard: true },
-  { path: "packages/page-serving/vitest.config.ts", distGuard: false },
-  { path: "packages/sample-data/vitest.config.ts", distGuard: false },
-  { path: "apps/cli/vitest.config.mts", distGuard: true },
-  { path: WEB_CONFIG, distGuard: true },
-  { path: "apps/console/vitest.config.ts", distGuard: true },
+  "vitest.config.mts",
+  "packages/core/vitest.config.ts",
+  "packages/cli-contract/vitest.config.ts",
+  "packages/printed-run-commands/vitest.config.ts",
+  "packages/console-job-api/vitest.config.ts",
+  "packages/page-serving/vitest.config.ts",
+  "packages/sample-data/vitest.config.ts",
+  "apps/cli/vitest.config.mts",
+  WEB_CONFIG,
+  "apps/console/vitest.config.ts",
 ];
 
 // The configs whose tests use the temporary folder.
@@ -105,7 +89,7 @@ const loadedConfigs = new Map();
 // case pays it, and charging it to a hook with a bound of its own leaves each
 // case asserting wiring at no cost, under the default the assertions deserve.
 beforeAll(async () => {
-  const paths = [...CONFIGS.map(({ path }) => path), ...TEMP_FOLDER_CONFIGS];
+  const paths = [...CONFIGS, ...TEMP_FOLDER_CONFIGS];
   for (const path of new Set(paths))
     loadedConfigs.set(path, await loadTestConfig(path));
 }, CONFIG_LOAD_TIMEOUT_MS);
@@ -117,7 +101,7 @@ function loadedConfig(path) {
   return config;
 }
 
-describe.each(CONFIGS)("$path", ({ path, distGuard, guardModule }) => {
+describe.each(CONFIGS)("%s", (path) => {
   test("registers the skipped-leg reporter alongside the default one", () => {
     const { reporters } = loadedConfig(path);
     expect(reporters).toContain("default");
@@ -127,14 +111,6 @@ describe.each(CONFIGS)("$path", ({ path, distGuard, guardModule }) => {
   test("registers the JSON report reporter CI keeps per-file timings from", () => {
     const { reporters } = loadedConfig(path);
     expect(reporters).toContain(JSON_REPORT_REPORTER);
-  });
-
-  test(`${distGuard ? "guards" : "does not need a guard for"} the built dists`, () => {
-    const { globalSetup } = loadedConfig(path);
-    const guards = globalSetup.filter(
-      (entry) => entry === DIST_GUARD || entry === CORE_DIST_GUARD,
-    );
-    expect(guards).toEqual(distGuard ? [guardModule ?? DIST_GUARD] : []);
   });
 });
 

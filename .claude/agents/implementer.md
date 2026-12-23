@@ -25,8 +25,8 @@ caller, and treat a later message from the caller as new input.
   with `ls node_modules`), run `bash .claude/scripts/worktree-init.sh` before your
   first edit rather than before your first build, and wait for it to exit: its last
   line is `worktree-init: ready`. The harness cuts the tree from the
-  default branch, and the script re-points it onto `origin/staging`, provisions deps
-  and builds core. Once the tree holds a commit or an edit the script leaves the
+  default branch, and the script re-points it onto `origin/staging` and provisions
+  deps. Once the tree holds a commit or an edit the script leaves the
   base alone and only reports it, so moving the work onto `origin/staging` is then
   yours to do by hand.
 - Keep scratch -- measurement files, repro probes, one-off scripts,
@@ -77,8 +77,8 @@ caller, and treat a later message from the caller as new input.
   - Once, in the foreground: `npm run check:changed`. Commit when those tests
     pass, run it on that commit, put what it reformats and the fix for any
     failure in a further commit, rerunning only what failed, then report: the
-    caller pushes on your report. It rebuilds a built package whose dist is
-    stale, formats, lints and typechecks what changed, and runs the repo
+    caller pushes on your report. It formats, lints and typechecks what changed,
+    and runs the repo
     checks the diff reaches and the unit tests that changed, import a changed
     file directly, or are added by its rules. Its output names what it leaves
     to CI, such as the app tests a core change reaches through `@alcove/core`.

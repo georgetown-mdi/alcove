@@ -198,7 +198,6 @@ describe("the workflow path filters", () => {
       source,
       `${MADE_UP}/package.json`,
       `${MADE_UP}/tsconfig.json`,
-      `${MADE_UP}/rollup.config.ts`,
     ]) {
       expect(deploy.matches(file), file).toBe(true);
     }

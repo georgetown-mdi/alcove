@@ -1,29 +1,26 @@
 #!/usr/bin/env node
 // Bundle notice check: `npm run check:bundle-notices`. Every shipped build
 // that inlines third-party packages must have the license text of each
-// package it inlines: each chunk of core's dist, the CLI's two files, the SFTP
-// relay's image file, the relay host's signaling broker and WebSocket relay
-// files and the console server at its head, and the hosted app and the console
-// client, workers included, in the third-party-licenses.txt beside the page.
+// package it inlines: the CLI's two files, the SFTP relay's image file, the
+// relay host's signaling broker and WebSocket relay files and the console server
+// at its head, and the hosted app and the console client, workers included, in
+// the third-party-licenses.txt beside the page.
 // Each bundle is built in memory from its own config, and the packages a chunk
 // inlines are read off the bundler's output record (`moduleIds`): a module under
-// node_modules names its package, and a module from core's dist brings what
-// core's own in-memory build put in that file. A package that ships no license
-// file fails the build itself (scripts/lib/bundleNotices.mjs).
+// node_modules names its package. A package that ships no license file fails the
+// build itself (scripts/lib/bundleNotices.mjs).
 //
 // The CLI build keeps every third-party dependency external, its own and those
-// of the workspace packages it inlines (apps/cli/rollup.config.ts), apart from
-// what core's dist already inlines; the container images load them from
-// /app/node_modules, each with the license file it ships. A package the CLI
+// of the workspace packages it inlines (apps/cli/rollup.config.mjs), apart from
+// INLINED_PACKAGES (scripts/lib/cliBundle.mjs); the container images load them
+// from /app/node_modules, each with the license file it ships. A package the CLI
 // loads that ships none must have its declared notice in NOTICE, and npm's
 // listing of the images' production install names those packages.
 //
-// Reads core's dist and cli-contract's from disk for the downstream bundles, so
-// a stale core dist fails here as a missing notice and a missing one stops it;
-// rebuild core first. Writes no bundle to disk, though the web builds write
-// apps/web/.tanstack/ when it is absent or stale. The hosted build is given a
-// placeholder coordination server when VITE_SIGNALING_SERVER_URL is unset.
-// Exit 0 clean, 1 when a notice is missing, core's dist is, or a build fails.
+// Writes no bundle to disk, though the web builds write apps/web/.tanstack/ when
+// it is absent or stale. The hosted build is given a placeholder
+// coordination server when VITE_SIGNALING_SERVER_URL is unset.
+// Exit 0 clean, 1 when a notice is missing or a build fails.
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
@@ -44,16 +41,12 @@ import { workspaceFiles } from "./lib/checkInputs.mjs";
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
 /**
- * The bundles main() builds, each by workspace and config file. A Rollup config
- * exporting several builds has its first one read, core's others writing
- * declaration files, unless `everyBuild` is set.
+ * The bundles main() builds, each by workspace and config file.
  */
 export const BUNDLES = {
-  core: { workspace: "packages/core", config: "rollup.config.ts" },
   cli: {
     workspace: "apps/cli",
-    config: "rollup.config.ts",
-    everyBuild: true,
+    config: "rollup.config.mjs",
   },
   sftpRelay: { workspace: "packages/sftp-relay", config: "rollup.config.mjs" },
   broker: { workspace: "packages/peerjs-broker", config: "rollup.config.mjs" },
@@ -93,9 +86,6 @@ export function bundleNoticesInputs(root = repoRoot) {
   };
 }
 
-const REBUILD_CORE =
-  "rebuild core (npm run build -w packages/core) if its dist is missing or older than its sources";
-
 /** Text compared with every run of whitespace collapsed: Rolldown re-indents
  * comment lines. */
 const flatten = (text) => text.replace(/\s+/g, " ");
@@ -112,7 +102,7 @@ async function inDir(dir, fn) {
   }
 }
 
-async function rollupChunks({ workspace, config: configFile, everyBuild }) {
+async function rollupChunks({ workspace, config: configFile }) {
   const { rollup } = await import("rollup");
   const dir = join(repoRoot, workspace);
   return inDir(dir, async () => {
@@ -120,7 +110,7 @@ async function rollupChunks({ workspace, config: configFile, everyBuild }) {
       (await import(pathToFileURL(join(dir, configFile)).href)).default,
     ].flat();
     const chunks = [];
-    for (const config of everyBuild ? builds : builds.slice(0, 1)) {
+    for (const config of builds) {
       const bundle = await rollup({ ...config, onwarn: () => {} });
       for (const output of [config.output].flat()) {
         const { output: files } = await bundle.generate(output);
@@ -199,25 +189,17 @@ async function clientChunks(profile, { workspace, config }, outDir) {
   }));
 }
 
-/** The package directories a chunk inlines, directly or through `upstream`. */
-const chunkPackageDirs = (chunk, upstream) =>
-  new Set([
-    ...inlinedPackageDirs(chunk.moduleIds),
-    ...chunk.moduleIds.flatMap((id) => upstream.get(id) ?? []),
-  ]);
-
 /**
  * The packages missing a notice: one line per gap. A chunk with `noticesPath`
  * has its notices in that file, whose text is its `code`; any other has them
- * in its own code. `upstream` maps a built file's real path to the package
- * directories its build inlined.
+ * in its own code.
  */
-export function missingNotices(chunks, upstream = new Map()) {
+export function missingNotices(chunks) {
   const gaps = new Map();
   for (const chunk of chunks) {
     const code = flatten(chunk.code);
     const written = chunk.noticesPath ? (t) => t : commentSafe;
-    for (const dir of chunkPackageDirs(chunk, upstream)) {
+    for (const dir of inlinedPackageDirs(chunk.moduleIds)) {
       const key = `${chunk.noticesPath ?? chunk.path}\0${dir}`;
       if (gaps.has(key)) continue;
       const notice = packageNotice(dir);
@@ -235,25 +217,6 @@ export function missingNotices(chunks, upstream = new Map()) {
     }
   }
   return [...gaps.values()];
-}
-
-/**
- * Maps the real path of each of core's built files to the package directories
- * its build inlined, or names the first file missing from core's dist.
- */
-export function coreUpstream(chunks) {
-  const upstream = new Map();
-  for (const chunk of chunks) {
-    let real;
-    try {
-      real = realpathSync(chunk.path);
-    } catch (error) {
-      if (error?.code === "ENOENT") return { missing: chunk.path };
-      throw error;
-    }
-    upstream.set(real, inlinedPackageDirs(chunk.moduleIds));
-  }
-  return { upstream };
 }
 
 /**
@@ -329,17 +292,8 @@ async function main() {
   console.log(
     `check:bundle-notices: ${cliDirs.length} package(s) the CLI loads each ship a license file or have their notice in NOTICE`,
   );
-  const core = await rollupChunks(BUNDLES.core);
-  const { upstream, missing } = coreUpstream(core);
-  if (missing) {
-    console.error(
-      `check:bundle-notices: ${relative(repoRoot, missing)} does not exist; ${REBUILD_CORE}.`,
-    );
-    process.exit(1);
-  }
   process.env.VITE_SIGNALING_SERVER_URL ??= "wss://signaling.example.org/api/";
   const chunks = [
-    ...core,
     ...(await rollupChunks(BUNDLES.cli)),
     ...(await rollupChunks(BUNDLES.sftpRelay)),
     ...(await rollupChunks(BUNDLES.broker)),
@@ -352,13 +306,13 @@ async function main() {
       "../console/dist/console",
     )),
   ];
-  const gaps = missingNotices(chunks, upstream);
+  const gaps = missingNotices(chunks);
   if (gaps.length > 0) {
     console.error(
       "check:bundle-notices: a build inlines a package without its license text. " +
         "Add bundleNotices() from scripts/lib/bundleNotices.mjs to a server " +
         "bundle's config, or bundleNoticesFile() to a client build's plugins " +
-        `and worker plugins, and ${REBUILD_CORE}.`,
+        "and worker plugins.",
     );
     for (const gap of gaps) console.error(`  ${gap}`);
     process.exit(1);
@@ -367,7 +321,7 @@ async function main() {
   for (const chunk of chunks) {
     const where = chunk.noticesPath ?? chunk.path;
     const dirs = counts.get(where) ?? new Set();
-    for (const dir of chunkPackageDirs(chunk, upstream)) dirs.add(dir);
+    for (const dir of inlinedPackageDirs(chunk.moduleIds)) dirs.add(dir);
     counts.set(where, dirs);
   }
   for (const [where, dirs] of counts) {

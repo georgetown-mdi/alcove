@@ -122,8 +122,7 @@ jobs:
       - uses: ./.github/actions/tested-sha
         with:
           ref: ${{ github.event_name == 'schedule' && 'staging' || github.ref }}
-      # Pins Node, installs from the lockfile, and builds @alcove/core so the
-      # stress tests run against the compiled fork in dist/.
+      # Pins Node and installs from the lockfile.
       - uses: ./.github/actions/setup
       # The verbose reporter prints each test's duration as it finishes; naming
       # a reporter replaces the config's list, so the skipped-test reporter is

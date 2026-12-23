@@ -553,7 +553,7 @@ for (const {
         .filter(({ inst }) => inst === "COPY")
         .flatMap(({ rest }) => normalize(rest).split(" ").slice(0, -1));
       for (const importer of [
-        "apps/cli/rollup.config.ts",
+        "apps/cli/rollup.config.mjs",
         "scripts/stage-runtime.mjs",
       ]) {
         const modules = [

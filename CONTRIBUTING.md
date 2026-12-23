@@ -21,13 +21,13 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 | Path             | Description                                                                                |
 | ---------------- | ------------------------------------------------------------------------------------------ |
 | `packages/core/` | Shared library: PSI primitive, exchange orchestration, file-sync transport, config schemas |
-| `packages/peerjs-broker/` | The PeerJS-compatible WebRTC signaling broker, derived from peerjs-server, and its standalone entry point (`npm start -w packages/peerjs-broker`). TypeScript source with no `build` script, packed as one file for the relay host by `scripts/pack-relay-host.mjs`, reading `@alcove/core/untrusted-text` -- the whole of its reach into core -- from that workspace's `dist/`; the web app's dev loop and tests run it beside the dev server |
-| `packages/websocket-service/` | The server code the signaling broker, the WebSocket relay, the SFTP relay and the console server share (`@alcove/websocket-service`): the standalone runner, the bounds before an upgrade, request refusal, forwarding with backpressure, the control-frame limit and fault reports. It starts no program. Ships TypeScript source with no build step of its own, reading `@alcove/core/untrusted-text` from that workspace's `dist/` |
-| `packages/websocket-relay/` | The WebSocket relay that pairs two parties of one exchange by a per-exchange proof and forwards their frames unread, for networks that stop TURN (`npm start -w packages/websocket-relay`). TypeScript source with no `build` script, packed as one file for the relay host by `scripts/pack-relay-host.mjs`, reading `@alcove/core/websocket-relay` -- the whole of its reach into core -- from that workspace's `dist/` |
+| `packages/peerjs-broker/` | The PeerJS-compatible WebRTC signaling broker, derived from peerjs-server, and its standalone entry point (`npm start -w packages/peerjs-broker`). TypeScript source with no `build` script, packed as one file for the relay host by `scripts/pack-relay-host.mjs`, reading `@alcove/core/untrusted-text` -- the whole of its reach into core; the web app's dev loop and tests run it beside the dev server |
+| `packages/websocket-service/` | The server code the signaling broker, the WebSocket relay, the SFTP relay and the console server share (`@alcove/websocket-service`): the standalone runner, the bounds before an upgrade, request refusal, forwarding with backpressure, the control-frame limit and fault reports. It starts no program. Ships TypeScript source with no build step of its own, reading `@alcove/core/untrusted-text` |
+| `packages/websocket-relay/` | The WebSocket relay that pairs two parties of one exchange by a per-exchange proof and forwards their frames unread, for networks that stop TURN (`npm start -w packages/websocket-relay`). TypeScript source with no `build` script, packed as one file for the relay host by `scripts/pack-relay-host.mjs`, reading `@alcove/core/websocket-relay` -- the whole of its reach into core |
 | `packages/sftp-relay/` | The SFTP relay an SFTP server's operator runs so a browser can reach that one server: it upgrades a WebSocket only from an allowed origin and forwards it, unread, to the target fixed at its start (`npm start -w packages/sftp-relay`). Ships TypeScript source, and a container image (`packages/sftp-relay/Dockerfile`) built from a bundle of it |
-| `packages/cli-contract/` | The CLI's machine interface (`@alcove/cli-contract`): the fd-3 event schema, warning sources, named exit codes and failure-cause field the CLI emits, specified in [docs/spec/CLI_EVENTS.md](docs/spec/CLI_EVENTS.md). Built to `dist/` by `tsc`, after core and before the CLI |
-| `packages/console-job-api/` | The console server's HTTP contract (`@alcove/console-job-api`), which the server and its browser client both import: the job intent and its Zod schemas, the response shapes, artifact names and refusal tokens. No Node import and no React. Ships TypeScript source with no build step of its own, reading core and cli-contract from their `dist/` |
-| `packages/printed-run-commands/` | The command lines Alcove shows an operator to copy (`@alcove/printed-run-commands`): the `docker run` and `podman run` argv, the account and image they name, the paths they mount, and quoting for each shell. Ships TypeScript source with no build step of its own, reading core from its `dist/` |
+| `packages/cli-contract/` | The CLI's machine interface (`@alcove/cli-contract`): the fd-3 event schema, warning sources, named exit codes and failure-cause field the CLI emits, specified in [docs/spec/CLI_EVENTS.md](docs/spec/CLI_EVENTS.md). Ships TypeScript source with no build step of its own |
+| `packages/console-job-api/` | The console server's HTTP contract (`@alcove/console-job-api`), which the server and its browser client both import: the job intent and its Zod schemas, the response shapes, artifact names and refusal tokens. No Node import and no React. Ships TypeScript source with no build step of its own |
+| `packages/printed-run-commands/` | The command lines Alcove shows an operator to copy (`@alcove/printed-run-commands`): the `docker run` and `podman run` argv, the account and image they name, the paths they mount, and quoting for each shell. Ships TypeScript source with no build step of its own |
 | `packages/page-serving/` | What every server of Alcove's pages reads (`@alcove/page-serving`): the port and log level from its environment, and the security headers of its responses. Ships TypeScript source with no build step of its own |
 | `packages/sample-data/` | The two synthetic record files behind the sample-data walkthrough (`@alcove/sample-data`), and the pairs of rows that are the same person. Ships TypeScript source with no build step of its own |
 | `packages/testkit/` | Test-only material shared by more than one workspace's test tree (`@alcove/testkit`), consumed as raw TypeScript with no build step; what qualifies and why: [docs/TESTING.md](docs/TESTING.md#shared-test-material) and [docs/notes/cross-workspace-test-material.md](docs/notes/cross-workspace-test-material.md) |
@@ -62,27 +62,23 @@ The OpenMined PSI module is vendored at `lib/openmined-psi.js-2.0.6-alcove.6.tgz
 git clone git@github.com:georgetown-mdi/alcove.git alcove
 cd alcove
 npm install
-npm run build -w packages/core   # core must be built before the apps and the broker
-npm run build -w packages/cli-contract   # then the CLI contract, before the CLI
 ```
 
 For work that spans `packages/core` and the web app, run the dev loop from the repository root:
 
 ```sh
-npm run dev            # core's build watcher + the signaling broker + the web dev server
-npm run dev:console    # build watchers for core, cli-contract, and the CLI + the console Node server (apps/console), its client served through Vite middleware
+npm run dev            # the signaling broker + the web dev server
+npm run dev:console    # the CLI's build watcher + the console Node server (apps/console), its client served through Vite middleware
 ```
 
-The apps consume `@alcove/core` from its built `dist/`, so a core edit made while a bare `npm run dev -w apps/web` is running never reaches the page. The root script brings `dist/` up to date before the server starts and rebuilds it on every later change; any one of its processes exiting stops the others. The console runs the built CLI, so `dev:console` does the same for `@alcove/cli-contract` and `apps/cli`. The web app mounts no signaling broker, so `npm run dev` also starts the standalone one (`packages/peerjs-broker`) on loopback and the dev server forwards `/api/` to it; a bare `npm run dev -w apps/web` has no signaling.
+The apps, the packages, the scripts and the tests all read `@alcove/core` and the other workspace packages from their TypeScript source, so an edit to one needs no build. The built CLI holds its own copy of the packages it uses, and the console runs it, so `dev:console` brings `apps/cli/dist/` up to date before the server starts and rebuilds it on every later change. Any one of a root script's processes exiting stops the others. The web app mounts no signaling broker, so `npm run dev` also starts the standalone one (`packages/peerjs-broker`) on loopback and the dev server forwards `/api/` to it; a bare `npm run dev -w apps/web` has no signaling.
 
 No additional environment variables are required for local development or the tests. The CLI SFTP integration suite starts its own server; set `ALCOVE_SFTP_BACKEND=native` to run it against a native OpenSSH `sshd` instead of the in-process default (see [docs/TESTING.md](docs/TESTING.md), which documents the variable).
 
 ## Building
 
 ```sh
-npm run build -w packages/core   # must build before the apps and the broker; rebuild after any core change
-npm run build -w packages/cli-contract   # after core, before the CLI; rebuild after any change to it
-npm run build -w apps/cli        # -> apps/cli/dist/, core and cli-contract bundled in; rebuild after either; Docker image built separately (docs/RELEASES.md)
+npm run build -w apps/cli        # -> apps/cli/dist/, core and cli-contract bundled in; rebuild after a change to either; Docker image built separately (docs/RELEASES.md)
 VITE_SIGNALING_SERVER_URL=wss://signaling.example.org/api/ npm run build -w apps/web  # -> apps/web/dist/hosted/, a static site; names the broker (docs/DEPLOYMENT.md)
 npm run site:build               # -> site/.vitepress/dist/, the project site built from site/ and docs/ (infra/hosted/README.md)
 ```

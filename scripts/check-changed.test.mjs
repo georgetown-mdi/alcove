@@ -18,7 +18,6 @@ import {
   CHECK_INPUTS,
   REPLACED_CHECKS,
   addedPackageImports,
-  builtPackageFacts,
   consumersOf,
   directImports,
   formatPlan,
@@ -29,6 +28,7 @@ import {
   isShippedSource,
   matchesProject,
   moduleResolver,
+  onlyReExports,
   parseArguments,
   planChecks,
   planCommands,
@@ -195,15 +195,7 @@ function facts(texts = TEXTS) {
       dir: dirname(tsconfig),
       command: ["tsc", "-p", tsconfig],
     })),
-    builtPackages: [
-      {
-        name: "@fixture/lib",
-        dir: "packages/lib",
-        sources: ["packages/lib/src", "packages/lib/rollup.config.ts"],
-        buildCommand: ["npm", "run", "build", "-w", "packages/lib"],
-        fresh: false,
-      },
-    ],
+    indexFiles: ["packages/lib/src/main.ts"],
     eslintConfigs: ["eslint.config.mjs", "eslint.rules.mjs"],
     checks: [
       check("test:scripts"),
@@ -223,12 +215,6 @@ function facts(texts = TEXTS) {
 
 const plan = (paths, change = {}, texts = TEXTS) =>
   planChecks({ paths, ...change }, facts(texts));
-// The fixture with its built package's dist as new as its sources.
-const planFresh = (paths) => {
-  const built = facts();
-  built.builtPackages[0].fresh = true;
-  return planChecks({ paths }, built);
-};
 const testRun = (result, project) =>
   result.tests.run.find((run) => run.project === project);
 const testedProjects = (result) => result.tests.run.map((run) => run.project);
@@ -239,7 +225,6 @@ const typechecked = (result) => result.typecheck.run.map((run) => run.dir);
 describe("a diff that reaches nothing", () => {
   it("plans nothing for an empty diff", () => {
     const result = plan([]);
-    expect(result.builds).toEqual([]);
     expect(result.tests.run).toEqual([]);
     expect(result.checks.run).toEqual([]);
     expect(formatPlan(result, "no paths")).toMatch(/nothing runs/);
@@ -351,123 +336,68 @@ describe("the format, lint and typecheck steps", () => {
   });
 });
 
-describe("the built packages", () => {
-  it("rebuild a changed one, typecheck its consumers against it, and leave their tests to CI", () => {
+describe("the workspace packages", () => {
+  it("have a changed one's consumers typechecked, and their tests left to CI", () => {
     const result = plan(["packages/lib/src/a.ts"]);
-    expect(result.builds.map((build) => build.command.join(" "))).toEqual([
-      "npm run build -w packages/lib",
-    ]);
     expect(typechecked(result)).toEqual([
       "packages/lib",
       "packages/broker",
       "apps/web",
     ]);
     expect(testedProjects(result)).toEqual(["packages/lib"]);
-    expect(testRun(result, "packages/lib")).toMatchObject({
-      files: ["packages/lib/test/a.test.ts"],
-      reasons: ["1 import packages/lib/src/a.ts"],
-    });
-    expect(
-      result.tests.skipped.find((entry) => entry.project === "apps/web").reason,
-    ).toMatch(/consumes @fixture\/lib, where .*a\.ts changed.*CI runs all \d/);
   });
 
-  it("skip the rebuild when the dist is newer than the sources, and rebuild a stale or missing one", () => {
-    const root = mkdtempSync(join(tmpdir(), "check-changed-dist-"));
-    try {
-      const at = (path, day) => {
-        const file = join(root, "packages/lib", path);
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, "{}");
-        const time = new Date(`2026-01-0${day}T00:00:00Z`);
-        utimesSync(file, time, time);
-      };
-      const planned = (paths) =>
-        planChecks(
-          { paths },
-          {
-            ...facts(),
-            builtPackages: [
-              builtPackageFacts(root, {
-                name: "@fixture/lib",
-                dir: join(root, "packages/lib"),
-                sources: ["src"],
-                buildCommand: "npm run build -w packages/lib",
-              }),
-            ],
-          },
-        );
-      const source = ["packages/lib/src/a.ts"];
-      at("src/a.ts", 1);
-      at("package.json", 1);
-      writeFileSync(
-        join(root, "packages/lib/package.json"),
-        JSON.stringify({ exports: { ".": "./dist/lib.js" } }),
-      );
-      expect(planned(source).builds).toHaveLength(1);
-
-      at("dist/lib.js", 2);
-      const fresh = planned(source);
-      expect(fresh.builds).toEqual([]);
-      expect(formatPlan(fresh, "fixture")).toContain(
-        "@fixture/lib: its dist is newer than its sources",
-      );
-      expect(typechecked(fresh)).toContain("apps/web");
-      expect(planned(["package-lock.json"]).builds).toHaveLength(1);
-
-      at("src/a.ts", 3);
-      const stale = planned(source);
-      expect(stale.builds.map((build) => build.command.join(" "))).toEqual([
-        "npm run build -w packages/lib",
-      ]);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("rebuild a stale dist for a docs-only diff, which reaches no consumer", () => {
-    const result = plan(["docs/UNNAMED.md"]);
-    expect(result.builds).toEqual([
-      {
-        name: "@fixture/lib",
-        command: ["npm", "run", "build", "-w", "packages/lib"],
-        reason: "its dist is older than its sources",
-      },
-    ]);
-    expect(planCommands(result, "/repo")[0].script).toBe("build @fixture/lib");
-  });
-
-  it("do not rebuild a fresh dist whose sources the diff leaves alone", () => {
-    for (const path of ["docs/UNNAMED.md", "packages/broker/src/b.ts"]) {
-      const result = planFresh([path]);
-      expect(result.builds, path).toEqual([]);
-      expect(result.freshBuilds, path).toEqual([]);
-    }
-  });
-
-  it("do not rebuild for a file outside the build's sources, and reach no consumer for a non-module", () => {
-    const result = planFresh(["packages/lib/README.md"]);
-    expect(result.builds).toEqual([]);
-    expect(testedProjects(result)).toEqual([]);
-  });
-
-  it("reach no consumer and no script test for a change to a package's own tests", () => {
+  it("reach no consumer for a change to a non-module or to a package's own tests", () => {
+    expect(testedProjects(plan(["packages/lib/README.md"]))).toEqual([]);
     for (const path of [
       "packages/lib/test/a.test.ts",
       "packages/broker/test/b.test.ts",
     ]) {
-      const result = planFresh([path]);
-      expect(result.builds, path).toEqual([]);
+      const result = plan([path]);
       expect(testedProjects(result), path).toEqual([dirname(dirname(path))]);
       expect(typechecked(result), path).toEqual([dirname(dirname(path))]);
     }
   });
 
-  it("typecheck the consumers of a changed unbuilt workspace package, and build nothing", () => {
-    const result = planFresh(["packages/broker/src/b.ts"]);
-    expect(result.builds).toEqual([]);
-    expect(typechecked(result)).toEqual(["packages/broker", "apps/web"]);
-    expect(testedProjects(result)).toEqual(["packages/broker"]);
+  it("have a changed index file run its own package's tests that import it, and no other's", () => {
+    const index = "packages/lib/src/main.ts";
+    const change = (indexFiles) =>
+      planChecks(
+        { paths: [index] },
+        {
+          ...facts({
+            [index]: "export const a = 1;",
+            "packages/lib/test/a.test.ts":
+              'import { a } from "../src/main.ts";',
+            "packages/broker/test/b.test.ts":
+              'import { a } from "../../lib/src/main.ts";',
+          }),
+          indexFiles,
+        },
+      );
+    expect(testedProjects(change([index]))).toEqual(["packages/lib"]);
+    expect(testedProjects(change([]))).toEqual([
+      "packages/lib",
+      "packages/broker",
+    ]);
+  });
+});
+
+describe("an index file", () => {
+  it("does nothing but import and re-export", () => {
+    for (const text of [
+      'export * from "./a.ts";\n',
+      'import type { A } from "./a.ts";\nimport "./b.ts";\nexport type { A };\nexport { c } from "./c.ts";\n',
+    ])
+      expect(onlyReExports("index.ts", text), text).toBe(true);
+    for (const text of [
+      'export * from "./a.ts";\nexport const b = 1;\n',
+      "export function c() {}\n",
+      "export interface D {}\n",
+      'import { e } from "./e.ts";\nexport default e;\n',
+      'import { f } from "./f.ts";\nf();\n',
+    ])
+      expect(onlyReExports("module.ts", text), text).toBe(false);
   });
 });
 
@@ -692,18 +622,11 @@ describe("the test files the rules add", () => {
     expect(testRun(plan(["apps/cli/src/main.ts"]), "apps/cli")).toBe(undefined);
   });
 
-  it("run every project whole when the lockfile changes, after rebuilding every built package", () => {
+  it("run every project whole when the lockfile changes", () => {
     const result = plan(["package-lock.json"]);
     expect(result.tests.run.map((run) => run.scope)).toEqual(
       Array(5).fill("whole"),
     );
-    expect(result.builds).toEqual([
-      {
-        name: "@fixture/lib",
-        command: ["npm", "run", "build", "-w", "packages/lib"],
-        reason: "package-lock.json changed",
-      },
-    ]);
   });
 
   it("run no test for a deleted module, and typecheck what could import it", () => {
@@ -942,7 +865,7 @@ describe("the arguments", () => {
 });
 
 describe("the facts read from this repository", () => {
-  it("finds the workspaces, the script projects, the tsc projects and the built packages", async () => {
+  it("finds the workspaces, the script projects and the tsc projects", async () => {
     const real = await repositoryFacts(ROOT);
     expect(real.unitWorkspaces.map((workspace) => workspace.dir)).toEqual(
       expect.arrayContaining(["packages/core", "apps/cli", "apps/web"]),
@@ -959,10 +882,8 @@ describe("the facts read from this repository", () => {
     expect(real.typecheck.map((project) => project.dir)).toEqual(
       expect.arrayContaining(["packages/core", "apps/cli", "apps/web"]),
     );
-    expect(real.builtPackages.map((pkg) => pkg.dir)).toEqual([
-      "packages/core",
-      "packages/cli-contract",
-    ]);
+    expect(real.indexFiles).toContain("packages/core/src/main.ts");
+    expect(real.files).toEqual(expect.arrayContaining(real.indexFiles));
     expect(real.eslintConfigs).toEqual(
       expect.arrayContaining(["eslint.config.mjs", "eslint.boundaries.mjs"]),
     );
@@ -1008,6 +929,32 @@ describe("the facts read from this repository", () => {
     ).toContain(integration);
   });
 
+  it("tells core's and cli-contract's index files from the modules they export", async () => {
+    const real = await repositoryFacts(ROOT);
+    expect(real.indexFiles).toEqual(
+      expect.arrayContaining([
+        "packages/core/src/main.ts",
+        "packages/core/src/testing.ts",
+        "packages/cli-contract/src/index.ts",
+      ]),
+    );
+
+    const location = "packages/cli-contract/src/signingIdentityLocation.ts";
+    expect(real.indexFiles).not.toContain(location);
+    const cli = planChecks({ paths: [location] }, real).tests.run.find(
+      (run) => run.project === "apps/cli",
+    );
+    expect(cli.files).toEqual(
+      expect.arrayContaining([
+        "apps/cli/test/unit/commands/check.test.ts",
+        "apps/cli/test/unit/namedFolderJoins.test.ts",
+      ]),
+    );
+
+    const main = planChecks({ paths: ["packages/core/src/main.ts"] }, real);
+    expect(main.tests.run.map((run) => run.project)).toEqual(["packages/core"]);
+  });
+
   it("resolves the web app's aliases, source extensions and the workspace packages' names", async () => {
     const real = await repositoryFacts(ROOT);
     const tracked = new Set(real.files);
@@ -1031,7 +978,9 @@ describe("the facts read from this repository", () => {
     expect(resolved('import "@alcove/testkit/waitFor";')).toEqual([
       "packages/testkit/src/waitFor.ts",
     ]);
-    expect(resolved('import "@alcove/core"; import "react";')).toEqual([]);
+    expect(resolved('import "@alcove/core"; import "react";')).toEqual([
+      "packages/core/src/main.ts",
+    ]);
   });
 
   it("predicts the files vitest lists for each workspace's unit and corpus projects", async () => {
@@ -1232,7 +1181,7 @@ describe("the inputs the skippable checks derive", () => {
     );
   });
 
-  it("skip for a core source change what neither scans core nor loads its dist", () => {
+  it("skip for a core source change what neither scans core nor loads it", () => {
     expect(skipped("packages/core/src/main.ts")).toEqual(
       declaring([
         "check:alert-roles",
@@ -1272,8 +1221,8 @@ describe("the inputs the skippable checks derive", () => {
     for (const path of [
       "apps/web/vite.hosted.config.ts",
       "apps/web/hosted/headersFile.ts",
-      "packages/core/rollup.config.ts",
-      "apps/cli/rollup.config.ts",
+      "scripts/lib/transpileTypeScript.mjs",
+      "apps/cli/rollup.config.mjs",
       "scripts/lib/cliBundle.mjs",
       "apps/web/package.json",
       "package-lock.json",

@@ -19,7 +19,6 @@ import {
 } from "./check-changed.mjs";
 import { REGENERATE_COMMAND } from "./check-routetree-fresh.mjs";
 import { globPathspec, matchPaths } from "./lib/changedPaths.mjs";
-import { BUILT_PACKAGES } from "./lib/distFreshness.mjs";
 
 // Holds each check's declared inputs to what the check reads: a read outside
 // them is a change check:changed would skip the check over. Running every check
@@ -67,7 +66,7 @@ const READ_RUNS = {
   ),
   "check:bundle-notices": program(
     "check-bundle-notices.mjs",
-    `for (const name of ["core", "cli", "sftpRelay", "broker", "websocketRelay"]) {
+    `for (const name of ["cli", "sftpRelay", "broker", "websocketRelay"]) {
   const { workspace, config } = check.BUNDLES[name];
   process.chdir(root + "/" + workspace);
   await import(root + "/" + workspace + "/" + config);
@@ -124,9 +123,7 @@ const UNDECLARED = {
   },
   "check:bundle-notices": {
     "packages/core":
-      "core's packages reach a bundle by a new import, which newPackageImports covers",
-    "apps/cli":
-      "loading the CLI's bundle config has TypeScript list the sources, which reach the bundle by an import",
+      "loading a config runs core, whose packages reach a bundle by a new import, which newPackageImports covers",
   },
 };
 
@@ -142,13 +139,18 @@ beforeAll(async () => {
       .split("\0")
       .filter((path) => path !== ""),
   );
-  const read = (path) => readFileSync(resolve(ROOT, path), "utf8");
+  const texts = new Map();
+  const read = (path) => {
+    if (!texts.has(path))
+      texts.set(path, readFileSync(resolve(ROOT, path), "utf8"));
+    return texts.get(path);
+  };
   checks = await checksWithInputs(ROOT, {
     read,
     exists: (path) => files.has(path),
     packageSource: packageSources([...files], read),
   });
-});
+}, 60_000);
 const declared = (script) => checks.find((check) => check.script === script);
 
 /** What the command `run` read, every process it started included. */
@@ -195,8 +197,8 @@ function recordReads({ argv, skip = "" }) {
 
 /**
  * The repository paths a record holds: `contents`, the files whose text counts,
- * and `names`, those only looked up. `listed` is the folders listed. A built package's dist stands for its sources, and a
- * loaded module for the manifest Node reads its format from.
+ * and `names`, those only looked up. `listed` is the folders listed. A loaded
+ * module stands also for the manifest Node reads its format from.
  */
 function repositoryReads(record) {
   const contents = new Set();
@@ -213,14 +215,6 @@ function repositoryReads(record) {
     dir === "" || [...files].some((file) => file.startsWith(`${dir}/`));
   for (const place of places([...record.opened, ...record.loaded])) {
     if (files.has(place)) contents.add(place);
-    for (const pkg of BUILT_PACKAGES) {
-      const dir = inRepository(pkg.dir);
-      if (!place.startsWith(`${dir}/dist/`)) continue;
-      for (const source of pkg.sources) {
-        if (files.has(`${dir}/${source}`)) contents.add(`${dir}/${source}`);
-        else contents.add(`${dir}/${source}/any-file`);
-      }
-    }
   }
   for (const place of places(record.loaded)) {
     let dir = posix.dirname(place);

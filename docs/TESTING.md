@@ -274,7 +274,6 @@ A relay host runs the signaling broker and the WebSocket relay as one built file
 `ALCOVE_TEST_SERVICES_DIR` runs the CLI's suites and the WebSocket relay's standalone test against the built files instead; it names the `services` directory of a packed tree, by an absolute path:
 
 ```sh
-npm run build -w packages/core
 packed="$(mktemp -d)"
 node scripts/pack-relay-host.mjs "${packed}/tree" "${packed}/tree.tar.gz"
 export ALCOVE_TEST_SERVICES_DIR="${packed}/tree/services"
@@ -926,60 +925,39 @@ What a file's duration includes is stated in the header of
 ## What a run did not cover
 
 A run that quietly covers less than the suite does is worse than a red one: its
-green is read as evidence. Three guards keep the gap visible, each a run-level
-vitest option -- read once for a run rather than per project, so a project added
-later is covered without registering anything of its own. The dist guard is in
-every app config, the prerequisite guard in `apps/web`'s, and the reporter in
-every workspace config and in the root `vitest.config.mts` as well, since
-reporters belong to the config that starts a run rather than to a project it
-reaches.
+green is read as evidence. Three guards keep the gap visible. The bundle guard is
+called by each suite that runs the built CLI. The other two are run-level vitest
+options -- read once for a run rather than per project, so a project added later
+is covered without registering anything of its own: the prerequisite guard in
+`apps/web`'s config, and the reporter in every workspace config and in the root
+`vitest.config.mts` as well, since reporters belong to the config that starts a
+run rather than to a project it reaches.
 
-### A stale `@alcove/core` or `@alcove/cli-contract` dist fails the run
+### A stale CLI bundle fails the suites that run it
 
-The apps import the built packages, never a package's `src`, so a run whose
-`dist/` is older than the sources it was built from exercises yesterday's
-library and reports failures that belong to the build. Before any app suite
-runs, the `dist/` entries each package's `package.json` publishes are compared
-against what its build reads -- `packages/core/src` and `rollup.config.ts`;
-`packages/cli-contract/src`, `tsconfig.build.json`, and the `tsconfig.json` it
-extends, leaving out the shared `tsconfig.base.json` since it sits outside the
-package directory -- and a dist that is missing or older fails the run, naming
-the file that outran it and the rebuild, core first since the cli-contract build
-reads core's declarations:
+Every suite imports `@alcove/core` and the other workspace packages from their
+source, so a run needs no build of them and cannot test an older one.
+`apps/cli/dist` is the exception: it holds its own copy of the packages it uses,
+so a suite that runs the built CLI or its PSI worker first compares the bundle's
+two files with what they were built from -- the source of `apps/cli` and of every
+workspace package the bundle inlines, `rollup.config.mjs`, and the `scripts/lib`
+modules that config imports (`CLI_BUNDLE` in `scripts/lib/distFreshness.mjs`). A
+bundle that is older, or missing one of its two files, fails the run, naming the
+file that outran it and the rebuild:
 
 ```sh
-npm run build -w packages/core
-npm run build -w packages/cli-contract
+npm run build -w apps/cli
 ```
 
-`packages/cli-contract`'s own suite imports its `src` but reaches
-`@alcove/core` through core's dist, and has no `pretest` to rebuild it, so it
-runs the same guard over core's dist alone, as `packages/printed-run-commands`
-does. `packages/console-job-api` imports both, so its suite runs the app guard.
-`packages/core`'s suite needs none:
-`pretest` rebuilds, and its tests import `src`. A run that selects no app
-project and none of those three pays nothing -- `npm run test:scripts`
-needs no build and never asks for one.
+Those suites are the interop and live WebRTC projects, the browser suite's two
+SFTP exchange files, the web integration project's console default flows, and the
+CLI's real-worker, memory-probe, and stress files. A run that uses no bundle
+needs none.
 
-`apps/cli/dist` holds a copy of both packages, so a suite that runs the built CLI
-or its PSI worker also compares that bundle with what it was built from --
-`apps/cli/src`, `rollup.config.ts`, the two `tsconfig` files, the two
-`scripts/lib` modules that config imports, and the built `dist/` of core and
-cli-contract -- and fails the same way, naming `npm run build -w apps/cli`.
-Those are the interop and live WebRTC projects, the browser suite's SFTP exchange
-file, the web integration project's console default flows, and the CLI's
-real-worker, memory-probe, and stress files. A run that uses no bundle needs
-none.
-
-Set `ALCOVE_ALLOW_STALE_DIST=1` to run the app suites and the cli-contract suite
-against the dists, the CLI's included, as they stand. The opt-out does not reach
-the two core tests that assert properties of the built dist itself
-(`builtEntryPointsShareState.test.mjs`, `builtEntryPointsShareTypes.test.mjs`):
-they fail on a stale or missing dist regardless, since running them would
-assert a known-stale artifact.
+Set `ALCOVE_ALLOW_STALE_DIST=1` to run them against the bundle as it stands.
 
 The comparison is over modification times, so it catches the ordinary staleness
--- an edited source, or a checkout that rewound one -- and not a dist built from
+-- an edited source, or a checkout that rewound one -- and not a bundle built from
 a source since reverted to identical bytes.
 
 ### A missing environment prerequisite is named, and fails in CI
@@ -1126,17 +1104,14 @@ which one it takes is decided by what it imports, not by what it is about.
 
 `@alcove/core/testing`, whose subjects live in `packages/core/src`, is the
 channel for a helper that needs nothing `packages/core` does not already declare
-in its own `dependencies`. Everything it holds is built into `dist/testing.*`
-and published with `@alcove/core`, so a fixture put there ships to consumers.
+in its own `dependencies`. It is one of `@alcove/core`'s own entry points, so any
+consumer can import a fixture put there.
 
 `@alcove/testkit` is the channel for a helper that cannot meet that condition:
-a private, never-published workspace with no build and no `dist`, whose
-`exports` map points at its `./src/*.ts` and which is therefore consumed as raw
-TypeScript and typechecked inside each consumer's own program. It may import
-anything the repository declares, including a dependency `packages/core` does
-not -- which is the whole reason it exists, since core's build resolves its
-externals from `dependencies` alone, so an import of anything else either fails
-that build or is inlined into the package core publishes.
+a private workspace of test material alone, consumed as TypeScript source like
+every other package. It may import anything the repository declares, including a
+dependency `packages/core` does not -- which is the whole reason it exists, since
+core's source is held to the packages core declares.
 
 Its admission rule, which is narrow on purpose: material goes in only when a
 second workspace's test tree needs it AND it cannot take the
@@ -1155,7 +1130,7 @@ A vector file is shared test DATA rather than a helper, so it takes neither
 route above: each one lives in `packages/core/test/vectors/` beside the
 generator that produces it, and a suite in any workspace reads it by relative
 path -- the Node suites with `node:fs`, the browser suites with Vite's `?raw`.
-Nothing about it enters `packages/core/src` or ships in `dist/testing.*`.
+Nothing about it enters `packages/core/src` or a shipped bundle.
 
 The suites assert that the code reproduces the checked-in JSON;
 `npm run check:vectors` asserts the other direction on every pull request, so a
@@ -1332,7 +1307,7 @@ on, each of them reading as covered while nothing pins it.
 npm run test:mutation
 ```
 
-It runs against an installed tree (`npm ci` plus the core build). Only the test
+It runs against an installed tree (`npm ci`). Only the test
 files whose imports reach a mutated file run (`related` in the configuration),
 129 of the tier's 317 on 2026-12-23: the rest cannot tell a mutant from the
 original, and many of the slow PSI masking tests are among them. At 4 test

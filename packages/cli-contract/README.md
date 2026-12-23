@@ -26,20 +26,10 @@ It is Node-only for the same reason.
 This is a workspace-internal package.
 It imports `@alcove/core` and nothing from an application.
 
-## Building
-
-The package compiles to `dist/` with `tsc`, which reads core's types, so build core first.
-The CLI reads the package from `dist/`, so build it before the CLI:
-
-```sh
-npm run build -w packages/core
-npm run build -w packages/cli-contract
-```
+The package ships TypeScript source with no build step of its own.
 
 ## Running tests
 
 ```sh
 npm test -w packages/cli-contract
 ```
-
-The suite imports `src/`, so it needs no build of this package.

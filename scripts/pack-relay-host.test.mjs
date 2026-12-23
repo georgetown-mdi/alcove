@@ -26,7 +26,7 @@ import { archiveHostTree } from "./pack-relay-host.mjs";
 
 // The relay host's archive, packed by the command broker_core_build.yaml runs:
 // what it holds, the modes its files have, both services run from it, and the
-// check the signing job holds it to. The command reads packages/core/dist.
+// check the signing job holds it to.
 // host-pull.test.mjs takes the same archive through pull.sh.
 
 const here = dirname(fileURLToPath(import.meta.url));

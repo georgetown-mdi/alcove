@@ -1,5 +1,5 @@
 // The `.mts` extension is load-bearing. This workspace ships a CommonJS bundle
-// (rollup.config.ts emits `format: "cjs"` to the `bin` entry), so its
+// (rollup.config.mjs emits `format: "cjs"` to the `bin` entry), so its
 // package.json carries no `"type": "module"` and a `.ts` config here resolves as
 // CommonJS. Vite's `configLoader: 'native'`, announced as a future default,
 // hands the config to Node's own loader, which rejects ESM syntax in a file it
@@ -67,15 +67,9 @@ export default defineConfig({
     // than per project, so every project below -- and every project added later
     // -- is covered without registering anything of its own.
     //
-    // The dist guard fails the run when the built @alcove/core or
-    // @alcove/cli-contract these suites import is older than its sources,
-    // instead of letting the run report failures that belong to the build. The
-    // reporter names every skipped test at the end of the run, so a leg that
+    // The reporter names every skipped test at the end of the run, so a leg that
     // quietly stopped running is visible rather than folded into a count.
-    globalSetup: [
-      "../../scripts/lib/realTmpdir.mjs",
-      "../../scripts/lib/distFreshness.mjs",
-    ],
+    globalSetup: ["../../scripts/lib/realTmpdir.mjs"],
     reporters: [
       "default",
       "../../scripts/lib/skippedLegReporter.mjs",

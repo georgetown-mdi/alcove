@@ -28,7 +28,7 @@ import { CHECKS } from "./run-checks.mjs";
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 // Nothing here runs the REAL generators, by design: the whole set of them is
-// ~1.7s of WASM, openssl, and core-dist work per invocation, and running them
+// ~1.7s of WASM, openssl, and core work per invocation, and running them
 // inside a parallel vitest worker would put that beside every other repo-script
 // suite for no signal this file cannot get from an injected runner. Their real
 // run has its own home -- the `Vectors against their generators` step in
@@ -177,7 +177,6 @@ describe("the check against injected generators", () => {
       verifiers: [],
       ungenerated: [],
       format: (text) => text,
-      coreDistStaleness: () => null,
       runGenerator: ({ generatorPath }) => {
         ran.push(generatorPath);
         if (generatorPath.endsWith("generate-written.mjs")) {
@@ -342,31 +341,6 @@ describe("the check against injected generators", () => {
     expect(result.ok).toBe(false);
     expect(result.coverage.missing).toEqual(["gone-vectors.json"]);
   });
-
-  it("does not run the generators at all when the core dist is stale", async () => {
-    const result = await run({
-      generated: [{ ...writtenEntry, needsCoreDist: true }],
-      coreDistStaleness: () => ({
-        kind: "stale",
-        source: { path: "src/main.ts", mtimeMs: 2 },
-        dist: { path: "dist/core.esm.js", mtimeMs: 1 },
-      }),
-    });
-    expect(result.ok).toBe(false);
-    expect(ran).toEqual([]);
-    expect(result.report).toContain("npm run build -w packages/core");
-  });
-
-  it("does not consult the core dist when no generator needs it", async () => {
-    let consulted = false;
-    await run({
-      coreDistStaleness: () => {
-        consulted = true;
-        return null;
-      },
-    });
-    expect(consulted).toBe(false);
-  });
 });
 
 describe("excused values", () => {
@@ -391,7 +365,6 @@ describe("excused values", () => {
       verifiers: [],
       ungenerated: [],
       format: (text) => text,
-      coreDistStaleness: () => null,
       runGenerator: () => produced,
     });
 
@@ -473,7 +446,6 @@ describe("an excused value recorded from the host", () => {
       verifiers: [],
       ungenerated: [],
       format: (text) => text,
-      coreDistStaleness: () => null,
       runGenerator: () => produced,
     });
 
@@ -538,7 +510,6 @@ describe("an entry excusing more than one key", () => {
       verifiers: [],
       ungenerated: [],
       format: (text) => text,
-      coreDistStaleness: () => null,
       runGenerator: () => produced,
     });
 

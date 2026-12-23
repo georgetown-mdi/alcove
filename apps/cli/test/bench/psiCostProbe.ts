@@ -43,7 +43,7 @@ import {
 
 // The memory one party's PSI operations take in the CLI's own worker, for the
 // figures of docs/spec/FILE_SYNC_MEMORY.md, The measured costs. One role a
-// process, one JSON line a run. Build core, cli-contract and the CLI first.
+// process, one JSON line a run. Build the CLI first.
 //
 //   node --import tsx apps/cli/test/bench/psiCostProbe.ts \
 //     --role joiner|starter --backend native|wasm --elements 1048576 \

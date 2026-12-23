@@ -1,8 +1,7 @@
 // Regenerates signing-cert-vectors.json: the cross-implementation vectors for
-// the signing certificate and identity file. Run from the repo root AFTER
-// building core, with `openssl` on PATH:
+// the signing certificate and identity file. Run from the repo root, with
+// `openssl` on PATH:
 //
-//   npm run build -w packages/core
 //   node packages/core/test/vectors/generate-signing-cert-vectors.mjs
 //   npm run format
 //
@@ -46,8 +45,8 @@ import { fileURLToPath } from "node:url";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "../../dist/core.esm.js";
-import { canonicalBytes } from "../../dist/testing.esm.js";
+} from "../../src/main.ts";
+import { canonicalBytes } from "../../src/testing.ts";
 
 const CERTIFICATE_VERSION = "alcove-signing-cert/v1";
 const IDENTITY_VERSION = "alcove-signing-identity/v1";

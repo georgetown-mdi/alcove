@@ -2,7 +2,6 @@
 // association known-answer vectors for the vendored @openmined/psi.js engine as
 // Alcove drives it. Run from the repo root:
 //
-//   npm run build -w packages/core   # the generator imports the built dist below
 //   node packages/core/test/vectors/generate-psi-intersection-vectors.mjs
 //   npm run format                   # apply the repo's JSON layout
 //
@@ -38,7 +37,7 @@ import {
   StandardizedKeyIterable,
   createMessagePipe,
   linkViaPSI,
-} from "../../dist/testing.esm.js";
+} from "../../src/testing.ts";
 
 // PSI element-count bounds that never reject; mirrors
 // test/utils/psiElementBounds.ts. These tests exercise PSI correctness, not the

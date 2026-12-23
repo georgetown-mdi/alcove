@@ -1,7 +1,6 @@
 // Regenerates exchange-record-vectors.json: the cross-implementation known-answer
-// vectors for buildExchangeRecord. Run from the repo root AFTER building core:
+// vectors for buildExchangeRecord. Run from the repo root:
 //
-//   npm run build -w packages/core
 //   node packages/core/test/vectors/generate-exchange-record-vectors.mjs
 //   npm run format            # this script emits one array element per line;
 //                             # format applies the repo's compact JSON layout
@@ -19,7 +18,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { buildExchangeRecord } from "../../dist/testing.esm.js";
+import { buildExchangeRecord } from "../../src/testing.ts";
 
 // Node's Buffer decodes unpadded base64url directly, so the regenerator does not
 // depend on any core base64 export.

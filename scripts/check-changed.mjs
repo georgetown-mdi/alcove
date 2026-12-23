@@ -2,13 +2,12 @@
 // `npm run check:changed [-- [--base <ref>] [--plan]]`: the local run
 // over what a diff reaches. The diff is the merge base of <ref> (default
 // origin/staging) and HEAD against the working tree, plus untracked files. In
-// order it rebuilds every built package whose dist is older than its sources,
-// whether or not the diff touches them; formats, lints and typechecks the
+// order it formats, lints and typechecks the
 // changed files and the tsc projects owning them (with the caches in
 // scripts/lib/checkCaches.mjs); runs the check:all checks the diff
 // reaches; and runs the changed test files, those importing a changed file
 // directly, and those the selection rules add. A test the change reaches only
-// through another module, a built package included, is left to CI, as is a
+// through another module, a package entry point included, is left to CI, as is a
 // workspace's `corpus` project, except the files of it the diff changes.
 // It prints what it selected and what it skipped, each with its reason, runs
 // past a failure, and exits 1 if anything failed, 2 on a usage error or a
@@ -45,7 +44,6 @@ import {
   mergeBase,
   untrackedPaths,
 } from "./lib/changedPaths.mjs";
-import { BUILT_PACKAGES, describeDistStaleness } from "./lib/distFreshness.mjs";
 import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
@@ -139,6 +137,32 @@ export const REPLACED_CHECKS = {
     "the script projects' tests run below, selected like the workspaces'",
 };
 
+/**
+ * The packages whose `exports` name index files among their modules: the files
+ * doing nothing but re-export, and those of INDEXES_BY_EXPORT_NAME. Nearly
+ * every app test imports an index, and it changes with most changes to its
+ * package, so a change to one selects no test of another workspace. A change to
+ * any other exported module does.
+ */
+const INDEXED_PACKAGES = ["packages/core", "packages/cli-contract"];
+
+// Indexes that declare test helpers of their own beside their re-exports.
+const INDEXES_BY_EXPORT_NAME = { "packages/core": ["./testing"] };
+
+/**
+ * Whether the module `text` at `path` does nothing but re-export: every
+ * top-level statement is an import, an `export ... from` or an `export { }`
+ * list.
+ */
+export function onlyReExports(path, text) {
+  return ts
+    .createSourceFile(path, text, ts.ScriptTarget.Latest)
+    .statements.every(
+      (statement) =>
+        ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement),
+    );
+}
+
 /** The reason given for a check that declares no inputs. */
 export const ALWAYS = "declares no inputs, so always runs";
 
@@ -223,8 +247,16 @@ export const isShippedSource = (path) =>
   hasExtension(path, MODULE_EXTENSIONS) &&
   !isTestPath(path);
 
-const loadedSpecifiers = (text) =>
-  [...text.matchAll(LOADED_IMPORT)].map(([, specifier]) => specifier);
+// By text: the closures of many checks' inputs each reach all of core's source.
+const specifiersOf = new Map();
+const loadedSpecifiers = (text) => {
+  if (!specifiersOf.has(text))
+    specifiersOf.set(
+      text,
+      [...text.matchAll(LOADED_IMPORT)].map(([, specifier]) => specifier),
+    );
+  return specifiersOf.get(text);
+};
 const isRelative = (specifier) => /^\.{1,2}(?:\/|$)/.test(specifier);
 const fromDirectoryOf = (from, specifier) =>
   posix.normalize(posix.join(posix.dirname(from), specifier));
@@ -232,12 +264,15 @@ const fromDirectoryOf = (from, specifier) =>
 /**
  * A function placing a workspace package's specifier at the source file its
  * `exports` map names, relative to the root `read` and `files` answer for, or at
- * nothing for any other specifier.
+ * nothing for any other specifier. A specifier of one of the
+ * {@link INDEXED_PACKAGES} is such an other: their indexes reach the whole
+ * package, so a check that reads one of them says so in its `inputs`.
  */
 export function packageSources(files, read) {
   const byName = new Map(
     files
       .filter((path) => /^packages\/[^/]+\/package\.json$/.test(path))
+      .filter((path) => !INDEXED_PACKAGES.includes(posix.dirname(path)))
       .map((path) => {
         const { name, exports: map = {} } = JSON.parse(read(path));
         return [name, { dir: posix.dirname(path), map }];
@@ -373,22 +408,6 @@ function nameTokens(text) {
 }
 
 /**
- * What the selection reads of the built package `pkg`, an entry of
- * `BUILT_PACKAGES`, its paths relative to `root`. `fresh` is whether its dist
- * is at least as new as its sources.
- */
-export function builtPackageFacts(root, pkg) {
-  const dir = posix.relative(slashed(root), slashed(pkg.dir));
-  return {
-    name: pkg.name,
-    dir,
-    sources: pkg.sources.map((source) => `${dir}/${source}`),
-    buildCommand: pkg.buildCommand.split(" "),
-    fresh: describeDistStaleness(pkg) === null,
-  };
-}
-
-/**
  * The entries of CHECKS, each with the scripts it runs (`scriptFiles`) and what
  * it declares in CHECK_INPUTS. `read` and `exists` answer for a path relative to
  * `root`.
@@ -430,7 +449,7 @@ export async function checksWithInputs(root, { read, exists, packageSource }) {
 /**
  * The facts the selection reads, derived from the repository: its files, the
  * workspaces and what each consumes, the unit, corpus and script test
- * projects, the tsc projects `npm run typecheck` runs, the built packages, the
+ * projects, the tsc projects `npm run typecheck` runs, the
  * eslint configs and the checks with the scripts each runs.
  */
 export async function repositoryFacts(root = repositoryRoot()) {
@@ -514,8 +533,15 @@ export async function repositoryFacts(root = repositoryRoot()) {
     unitWorkspaces.push({ dir, config, unit, corpus });
   }
 
-  const builtPackages = BUILT_PACKAGES.map((pkg) =>
-    builtPackageFacts(root, pkg),
+  const indexFiles = INDEXED_PACKAGES.flatMap((dir) =>
+    Object.entries(JSON.parse(read(`${dir}/package.json`)).exports)
+      .map(([name, target]) => [name, posix.join(dir, target)])
+      .filter(
+        ([name, file]) =>
+          INDEXES_BY_EXPORT_NAME[dir]?.includes(name) ||
+          onlyReExports(file, read(file)),
+      )
+      .map(([, file]) => file),
   );
 
   const realRoot = realpathSync(root);
@@ -535,6 +561,7 @@ export async function repositoryFacts(root = repositoryRoot()) {
     files,
     read,
     resolveModule,
+    indexFiles,
     packages,
     unitWorkspaces,
     scriptProjects: {
@@ -545,7 +572,6 @@ export async function repositoryFacts(root = repositoryRoot()) {
       config: "vitest.config.mts",
     },
     typecheck: TYPECHECK_PROJECTS,
-    builtPackages,
     eslintConfigs: files
       .filter((path) => ESLINT_CONFIG.test(path))
       .flatMap((path) => importClosure(path, read, exists)),
@@ -617,7 +643,7 @@ function importsOf(test, owner, facts, tracked) {
 }
 
 /**
- * What a change reaches, as a plan: `builds`, `format`, `lint`, `typecheck`,
+ * What a change reaches, as a plan: `format`, `lint`, `typecheck`,
  * `checks` and `tests`, each with what it selected and skipped and why.
  * `change` holds the changed `paths`, the `addedOrDeleted` among them, and the
  * package imports the diff adds (`packageImports`, from
@@ -629,8 +655,6 @@ export function planChecks(change, facts) {
   const existing = paths.filter((path) => fileSet.has(path));
   const plan = {
     paths,
-    builds: [],
-    freshBuilds: [],
     format: null,
     lint: null,
     typecheck: { run: [], skipped: [] },
@@ -645,15 +669,11 @@ export function planChecks(change, facts) {
 
   // Workspace packages with a changed module, and who consumes each. A
   // deleted module counts: what imported it has to change too. A consumer
-  // sees a built package only through its build, and no package's tests.
+  // sees no package's tests.
   const consumers = consumersOf(facts.packages);
   const unitOf = new Map(
     facts.unitWorkspaces.map((workspace) => [workspace.dir, workspace.unit]),
   );
-  const builtSource = (path) =>
-    facts.builtPackages.some((pkg) =>
-      pkg.sources.some((source) => path === source || under(path, source)),
-    );
   const reachedBy = new Map();
   const reach = (dir, why) => {
     if (!reachedBy.has(dir)) reachedBy.set(dir, []);
@@ -671,36 +691,10 @@ export function planChecks(change, facts) {
     );
     if (inPackage.length === 0) continue;
     reach(pkg.dir, `${inPackage[0]} changed`);
-    const built = facts.builtPackages.some((entry) => entry.dir === pkg.dir);
-    const exposed = inPackage.find((path) =>
-      built ? builtSource(path) : !isTestPath(path),
-    );
+    const exposed = inPackage.find((path) => !isTestPath(path));
     if (!exposed) continue;
     for (const dir of consumers.get(pkg.dir))
       reach(dir, `it consumes ${pkg.name}, where ${exposed} changed`);
-  }
-
-  // Builds. A stale dist is rebuilt whatever the diff reaches: checks that
-  // always run and core's own tests refuse one. A lockfile change rebuilds
-  // every package, fresh or not: a bundle inlines third-party packages, which
-  // `fresh` does not read.
-  for (const pkg of facts.builtPackages) {
-    const source = lockfile
-      ? LOCKFILE
-      : paths.find((path) =>
-          pkg.sources.some((entry) => path === entry || under(path, entry)),
-        );
-    if (pkg.fresh && !lockfile) {
-      if (source) plan.freshBuilds.push(pkg.name);
-      continue;
-    }
-    plan.builds.push({
-      name: pkg.name,
-      command: pkg.buildCommand,
-      reason: source
-        ? `${source} changed`
-        : "its dist is older than its sources",
-    });
   }
 
   // Format and lint.
@@ -959,6 +953,8 @@ export function planChecks(change, facts) {
   const changedFiles = new Set(
     existing.filter((path) => hasExtension(path, GRAPH_EXTENSIONS)),
   );
+  const indexOfAnother = (path, owner) =>
+    facts.indexFiles.includes(path) && !under(path, owner);
   const reachedTests = new Map(projects.map(({ key }) => [key, new Map()]));
   const unitTests = new Map(projects.map(({ key }) => [key, 0]));
   for (const test of testFiles) {
@@ -968,8 +964,8 @@ export function planChecks(change, facts) {
     const changedFile = changedFiles.has(test)
       ? test
       : changedFiles.size > 0 &&
-        importsOf(test, owner, facts, fileSet).find((path) =>
-          changedFiles.has(path),
+        importsOf(test, owner, facts, fileSet).find(
+          (path) => changedFiles.has(path) && !indexOfAnother(path, owner),
         );
     if (changedFile) reachedTests.get(owner).set(test, changedFile);
   }
@@ -1083,12 +1079,6 @@ export function formatPlan(plan, source) {
   }
   const run = [];
   const skipped = [];
-  for (const build of plan.builds)
-    run.push(`build      ${build.name}: ${build.reason}`);
-  for (const name of plan.freshBuilds)
-    skipped.push(`build      ${name}: its dist is newer than its sources`);
-  if (plan.builds.length + plan.freshBuilds.length === 0)
-    skipped.push("build      no built package's source changed");
   for (const [tool, step] of [
     ["format", plan.format],
     ["lint", plan.lint],
@@ -1141,8 +1131,6 @@ export function formatPlan(plan, source) {
 export function planCommands(plan, root, caches = cachePaths(root)) {
   const steps = [];
   const at = (path) => resolve(root, path);
-  for (const build of plan.builds)
-    steps.push({ script: `build ${build.name}`, command: build.command });
   if (plan.format.scope !== "none") {
     const targets = plan.format.scope === "all" ? ["."] : plan.format.files;
     steps.push(

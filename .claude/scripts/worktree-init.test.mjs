@@ -36,7 +36,6 @@ const HELPERS = [
   "check-node-modules-drift.mjs",
   "worktree-seed.mjs",
   "lib/checkCaches.mjs",
-  "lib/distFreshness.mjs",
   "lib/libraryPackages.mjs",
 ];
 const SCRIPT_IN_TREE = ".claude/scripts/worktree-init.sh";
@@ -270,6 +269,15 @@ function runInit(cwd, env = {}, script = SCRIPT) {
   }
 }
 
+/** The tree's @fixture packages are its own folders, not the primary's. */
+const expectOwnPackages = (tree) => {
+  for (const name of ["core", "cli-contract"])
+    expect(
+      realpathSync(join(tree, "node_modules", "@fixture", name)),
+      name,
+    ).toBe(join(realpathSync(tree), "packages", name));
+};
+
 const lastLines = (output, count) => output.trimEnd().split("\n").slice(-count);
 
 beforeAll(() => {
@@ -283,20 +291,14 @@ beforeAll(() => {
   seed = join(root, "seed");
   mkdirSync(join(seed, "packages", "core"), { recursive: true });
   writeRootManifest(seed, "1.0.0");
-  mkdirSync(join(seed, "packages", "core", "src"), { recursive: true });
-  writeFileSync(join(seed, "packages", "core", "src", "main.txt"), "one\n");
   writeFileSync(
     join(seed, "packages", "core", "package.json"),
     JSON.stringify({
       name: "@fixture/core",
       version: "0.0.0",
       private: true,
-      exports: { ".": "./dist/built.txt" },
-      scripts: {
-        // The build records which pass of the script reached it, which is the
-        // only place the handover after a re-point shows from outside.
-        build: `node -e "const fs=require('node:fs');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/built.txt',process.env.ALCOVE_WORKTREE_INIT_REPOINTED?'built after the re-point':'built in the first pass')"`,
-      },
+      // The control revision below ends by building core.
+      scripts: { build: "node -e 0" },
     }),
   );
   mkdirSync(join(seed, "packages", "cli-contract"), { recursive: true });
@@ -306,13 +308,9 @@ beforeAll(() => {
       name: "@fixture/cli-contract",
       version: "0.0.0",
       private: true,
-      exports: { ".": "./dist/built.txt" },
-      scripts: {
-        build: `node -e "const fs=require('node:fs');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/built.txt','built');fs.writeFileSync('dist/built.d.ts','export {}')"`,
-      },
     }),
   );
-  writeFileSync(join(seed, ".gitignore"), "node_modules\ndist\n");
+  writeFileSync(join(seed, ".gitignore"), "node_modules\n");
   writeFileSync(join(seed, "README.md"), "fixture\n");
   npm(["install"], seed);
 
@@ -401,12 +399,7 @@ describe("the base a worktree starts on", () => {
     expect(output).not.toContain("WARNING");
     expect(lastLines(output, 1)).toEqual(["worktree-init: ready"]);
     expect(head(tree)).toBe(staging);
-    expect(
-      existsSync(join(tree, "packages", "core", "dist", "built.txt")),
-    ).toBe(true);
-    expect(
-      existsSync(join(tree, "packages", "cli-contract", "dist", "built.txt")),
-    ).toBe(true);
+    expectOwnPackages(tree);
   }, 180_000);
 
   it("leaves a tree already on the base ref where it is", () => {
@@ -435,9 +428,7 @@ describe("the base a worktree starts on", () => {
     expect(output).toContain("ALCOVE_WORKTREE_BASE_REF");
     expect(head(tree)).toBe(before);
     expect(readFileSync(join(tree, "work.txt"), "utf8")).toBe("in flight\n");
-    expect(
-      existsSync(join(tree, "packages", "core", "dist", "built.txt")),
-    ).toBe(true);
+    expectOwnPackages(tree);
   }, 180_000);
 
   it("keeps the uncommitted files of a tree it declines to move", () => {
@@ -483,9 +474,7 @@ describe("the base a worktree starts on", () => {
     expect(status).toBe(0);
     expect(output).not.toContain("NOT re-pointing");
     expect(head(tree)).toBe(before);
-    expect(
-      existsSync(join(tree, "packages", "core", "dist", "built.txt")),
-    ).toBe(true);
+    expectOwnPackages(tree);
   }, 180_000);
 });
 
@@ -676,9 +665,6 @@ describe("a re-point that replaces the script the shell is running", () => {
     IN_PLACE_RESET_TARGET: join(tree, SCRIPT_IN_TREE),
   });
 
-  const built = (tree) =>
-    readFileSync(join(tree, "packages", "core", "dist", "built.txt"), "utf8");
-
   it("provisions the tree from the base ref's own copy of the script", () => {
     const tree = worktree("handover", "origin/swap");
 
@@ -689,7 +675,7 @@ describe("a re-point that replaces the script the shell is running", () => {
     expect(output).toContain("swap base-ref marker");
     expect(output).not.toContain("swap started-on marker");
     expect(output).toContain("worktree-init: done");
-    expect(built(tree)).toBe("built after the re-point");
+    expectOwnPackages(tree);
   }, 180_000);
 
   it("provisions from the revision it started on without the handover", () => {
@@ -700,7 +686,7 @@ describe("a re-point that replaces the script the shell is running", () => {
     expect(head(tree)).toBe(git(["rev-parse", "origin/control-base"], primary));
     expect(output).toContain("control started-on marker");
     expect(output).not.toContain("control base-ref marker");
-    expect(built(tree)).toBe("built in the first pass");
+    expectOwnPackages(tree);
   }, 180_000);
 
   it("provisions across a reset that rewrites the running file in place", () => {
@@ -713,7 +699,7 @@ describe("a re-point that replaces the script the shell is running", () => {
     expect(output).toContain("swap base-ref marker");
     expect(output).not.toContain("swap started-on marker");
     expect(output).toContain("worktree-init: done");
-    expect(built(tree)).toBe("built after the re-point");
+    expectOwnPackages(tree);
   }, 180_000);
 
   it("breaks on that in-place rewrite without the handover", () => {
@@ -723,9 +709,6 @@ describe("a re-point that replaces the script the shell is running", () => {
 
     expect(status).not.toBe(0);
     expect(output).not.toContain("worktree-init: done");
-    expect(
-      existsSync(join(tree, "packages", "core", "dist", "built.txt")),
-    ).toBe(false);
   }, 180_000);
 
   it("re-points once and reconciles nothing on the second pass", () => {
@@ -748,7 +731,7 @@ describe("a re-point that replaces the script the shell is running", () => {
     expect(output).toContain("is at origin/swap-base");
     expect(output).not.toContain("taking over after the re-point");
     expect(output).toContain("swap base-ref marker");
-    expect(built(tree)).toBe("built in the first pass");
+    expectOwnPackages(tree);
   }, 180_000);
 
   it("stops with its own message when the base ref holds no script", () => {
@@ -771,67 +754,16 @@ describe("a re-point that replaces the script the shell is running", () => {
 });
 
 describe("what a new tree takes from the primary's shared copy", () => {
-  const built = (tree, name) =>
-    readFileSync(join(tree, "packages", name, "dist", "built.txt"), "utf8");
   const provisioned = (name) => {
     const tree = worktree(name, "origin/staging");
     const result = runInit(tree);
     expect(result.status, result.output).toBe(0);
     return { tree, ...result };
   };
-  const bothBuilt = (output) => {
-    expect(output).toContain("building @alcove/core ...");
-    expect(output).toContain("building @alcove/cli-contract ...");
-    expect(output).not.toContain("copied @alcove/core's dist");
-  };
-
-  it("builds both packages and copies no cache when nothing is shared", () => {
+  it("copies no cache when nothing is shared", () => {
     const { output } = provisioned("nothing-shared");
 
-    bothBuilt(output);
     expect(output).toContain("0 lint and typecheck cache(s) copied");
-  }, 180_000);
-
-  it("copies the dist a build from the same inputs shared", () => {
-    const first = provisioned("first-build");
-    writeFileSync(
-      join(first.tree, "packages", "core", "dist", "built.txt"),
-      "edited after it was shared",
-    );
-
-    const { tree, output } = provisioned("second-copy");
-
-    expect(output).toContain("copied @alcove/core's dist");
-    expect(output).toContain("copied @alcove/cli-contract's dist");
-    expect(output).not.toContain("building");
-    expect(built(tree, "core")).toBe("built in the first pass");
-  }, 180_000);
-
-  it("builds where the shared dist is from other sources", () => {
-    provisioned("older-sources");
-    const tree = worktree("newer-sources", "origin/staging");
-    writeFileSync(join(tree, "packages", "core", "src", "main.txt"), "two\n");
-    commitAll(tree, "Change a core source");
-
-    const { status, output } = runInit(tree);
-
-    expect(status).toBe(0);
-    expect(output).toContain("building @alcove/core ...");
-    expect(output).not.toContain("copied @alcove/core's dist");
-  }, 180_000);
-
-  it("copies nothing from a primary whose own dist is stale", () => {
-    const dist = join(primary, "packages", "core", "dist");
-    mkdirSync(dist, { recursive: true });
-    writeFileSync(join(dist, "built.txt"), "the primary's stale dist");
-    try {
-      const { tree, output } = provisioned("stale-primary");
-
-      bothBuilt(output);
-      expect(built(tree, "core")).toBe("built in the first pass");
-    } finally {
-      rmSync(dist, { recursive: true, force: true });
-    }
   }, 180_000);
 
   it("copies a shared cache with its paths moved to the new tree", () => {

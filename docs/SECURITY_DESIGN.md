@@ -439,7 +439,7 @@ It does not see:
 - a scheme outside `http`, `https`, `stun`, `stuns`, `turn`, and `turns`, so a `wss://` beacon or a protocol-relative `//host` reference is not matched;
 - a host assembled at runtime from configuration or an operator-supplied value, which is what the SFTP server and the signaling endpoint legitimately are;
 - egress introduced by build configuration, which sits at a workspace root outside the scanned trees even though what it emits ships;
-- a URL literal in a file the repository ignores, which the scan's listing excludes along with build output; none of the ignored trees an install and a core build leave behind (`node_modules` and the workspace `dist` trees) sits under a scanned tree;
+- a URL literal in a file the repository ignores, which the scan's listing excludes along with build output; none of the ignored trees an install and a build leave behind (`node_modules` and the workspace `dist` trees) sits under a scanned tree;
 - egress originating inside a dependency, which is the dependency review's ground;
 - a URL an author split across fragments, encoded past the scheme, or wrote into a regular-expression literal; an escape the language itself removes is not one of these, since a literal is read as the value it evaluates to.
 
