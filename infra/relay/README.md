@@ -1004,10 +1004,8 @@ host uses 10 GB, $0.90. Unset, there is no budget.
 - **What it does not stop.** A flood of STUN requests, or of the front, the
   broker or the registrar, goes on through a pause and still reaches the
   shutoff alarms.
-- **What an outsider gains.** Where enrollment without a token is on, anyone can
-  fill the budget in under two minutes and keep relayed exchanges off for about
-  a day, as often as they like. Each time costs the project under a dollar.
-  Exchanges that connect directly keep working.
+- **What users see in a pause.** An exchange that needs a relay fails until the
+  pause ends. One that connects directly keeps working.
 - **A lost count.** Where the count file is missing or damaged, the count starts
   at 0 and a pause ends. The shutoff alarms do not depend on it. A disk too full
   to create the pause file leaves the relays running, and the unit tries again
