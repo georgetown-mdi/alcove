@@ -177,7 +177,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "the refusal for a certificate bound to a label a terms document cannot " +
       "state names `agreedIdentity`, whose provenance the entry below " +
       "reaches, and `unstatable`, one of the fixed clauses " +
-      "reasonTermsCannotStateIdentity returns (config/linkageTermsSchema.ts), " +
+      "reasonTermsCannotStateIdentity returns (@alcove/linkage-terms's linkageTermsSchema.ts), " +
       "each naming a class and no value; the bound label is not quoted here " +
       "at all.",
   },
