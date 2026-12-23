@@ -1667,16 +1667,12 @@ export class JobManager {
     // A run over a minted pair is not checked: the mint checked the credential
     // it wrote into that pair's alcove.yaml. A run in place is not checked:
     // its credential line is the operator's, which the load warns about.
-    if (
-      serverEntry !== undefined &&
-      consoleOwnedCredentialField(
+    if (serverEntry !== undefined)
+      this.refuseConsoleOwnedCredential(
         runCredentials,
         runWorkdir,
-        { folder: this.dataRoot, secrets: this.jobSecretsDir },
-        [identityPath, signingIdentityPath(this.dataRoot)],
-      ) !== undefined
-    )
-      throw new JobSftpCredentialConsoleOwnedError();
+        identityPath,
+      );
     this.slot = {
       phase: "starting",
       id,
@@ -2520,15 +2516,11 @@ export class JobManager {
       if (serverEntry === undefined) throw new SftpUnavailableError();
       // Every run of the invitation uses the credential this alcove.yaml
       // names, whatever connection the console holds by then.
-      if (
-        consoleOwnedCredentialField(
-          serverEntry,
-          this.dataRoot,
-          { folder: this.dataRoot, secrets: this.jobSecretsDir },
-          [identityPath, signingIdentityPath(this.dataRoot)],
-        ) !== undefined
-      )
-        throw new JobSftpCredentialConsoleOwnedError();
+      this.refuseConsoleOwnedCredential(
+        serverEntry,
+        this.dataRoot,
+        identityPath,
+      );
       return composedFromIntent(() =>
         serializeExchangeDocument(
           composeSftpConfigSpec(intent, serverEntry, identityPath),
@@ -2549,6 +2541,28 @@ export class JobManager {
         ),
       ),
     );
+  }
+
+  /**
+   * Refuse a create or a mint whose connection names one of the console's own
+   * files as a credential, each reference judged from `referenceBase`.
+   *
+   * @throws {JobSftpCredentialConsoleOwnedError} where one is.
+   */
+  private refuseConsoleOwnedCredential(
+    credentials: Partial<Record<CredentialFileField, string>>,
+    referenceBase: string,
+    identityPath: string,
+  ): void {
+    if (
+      consoleOwnedCredentialField(
+        credentials,
+        referenceBase,
+        { folder: this.dataRoot, secrets: this.jobSecretsDir },
+        [identityPath, signingIdentityPath(this.dataRoot)],
+      ) !== undefined
+    )
+      throw new JobSftpCredentialConsoleOwnedError();
   }
 
   /**
@@ -3174,12 +3188,7 @@ export class JobManager {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     if (this.singleFlightsRunning.has("relayCheck"))
       throw new RelayCheckBusyError();
-    const running = this.activeSlotRecord();
-    if (
-      this.slot?.phase === "starting" ||
-      (running !== null && running.terminal === null)
-    )
-      return { kind: "exchange-running" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
     const offer = relayCheckOffer(this.dataRoot);
     if (offer.kind === "unavailable") return offer;
     if (offer.configurationDigest !== args.configurationDigest)
@@ -3855,11 +3864,7 @@ export class JobManager {
       return WORKING_FOLDER_FLIGHT_REFUSALS.configSave.saveRefusal;
     // A run in the slot may read the file, so none may see it change
     // mid-run.
-    const running = this.activeSlotRecord();
-    if (
-      this.slot?.phase === "starting" ||
-      (running !== null && running.terminal === null)
-    )
+    if (this.exchangeRunning())
       return { kind: "refused", message: EXCHANGE_RUNNING_SAVE_MESSAGE };
     if (holder !== undefined)
       return WORKING_FOLDER_FLIGHT_REFUSALS[holder].saveRefusal;
@@ -3912,6 +3917,40 @@ export class JobManager {
   }
 
   /**
+   * The opened configuration and the working folder's file paths a terms
+   * update is made, applied, or previewed with, or why none may run: a child
+   * holds the files, a run is starting or its child has not exited, the file
+   * is not the bytes this console opened or last saved, or a path does not
+   * resolve.
+   *
+   * @throws {ConsoleShuttingDownError} after {@link shutdown}.
+   */
+  private openedPairForTermsUpdate():
+    | {
+        kind: "opened";
+        opened: OpenedMountedConfiguration;
+        configPath: string;
+        keyPath: string;
+      }
+    | {
+        kind: "busy" | "exchange-running" | "configuration-changed" | "failed";
+      } {
+    if (this.shuttingDown) throw new ConsoleShuttingDownError();
+    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
+    if (this.exchangeRunning()) return { kind: "exchange-running" };
+    const opened = this.openedConfiguration;
+    if (
+      opened === undefined ||
+      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
+    )
+      return { kind: "configuration-changed" };
+    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
+    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
+    if (configPath === null || keyPath === null) return { kind: "failed" };
+    return { kind: "opened", opened, configPath, keyPath };
+  }
+
+  /**
    * Make a terms update from the opened configuration by running
    * `alcove terms update` on the working folder's `alcove.yaml` and
    * `.alcove.key` ({@link runTermsUpdateChild}), one request at a time. Nothing
@@ -3929,18 +3968,9 @@ export class JobManager {
    * @throws {ConsoleShuttingDownError} after {@link shutdown}.
    */
   async makeTermsUpdate(): Promise<TermsUpdateMakeResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
-    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
-    if (this.exchangeRunning()) return { kind: "exchange-running" };
-    const opened = this.openedConfiguration;
-    if (
-      opened === undefined ||
-      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
-    )
-      return { kind: "configuration-changed" };
-    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
-    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
-    if (configPath === null || keyPath === null) return { kind: "failed" };
+    const gate = this.openedPairForTermsUpdate();
+    if (gate.kind !== "opened") return gate;
+    const { opened, configPath, keyPath } = gate;
     return this.runSingleFlight("termsUpdate", async (stop) => {
       const result = await runTermsUpdateChild({
         binaryPath: this.binaryPath,
@@ -3975,18 +4005,9 @@ export class JobManager {
     update,
     previewDigest,
   }: JobTermsApplyRequest): Promise<PastedTermsApplyResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
-    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
-    if (this.exchangeRunning()) return { kind: "exchange-running" };
-    const opened = this.openedConfiguration;
-    if (
-      opened === undefined ||
-      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
-    )
-      return { kind: "configuration-changed" };
-    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
-    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
-    if (configPath === null || keyPath === null) return { kind: "failed" };
+    const gate = this.openedPairForTermsUpdate();
+    if (gate.kind !== "opened") return gate;
+    const { opened, configPath, keyPath } = gate;
     return this.runSingleFlight("termsApply", async (stop) => {
       const childArgs = {
         binaryPath: this.binaryPath,
@@ -4034,18 +4055,9 @@ export class JobManager {
     source: TermsUpdateSource,
     requestSignal?: AbortSignal,
   ): Promise<PastedTermsPreviewResult> {
-    if (this.shuttingDown) throw new ConsoleShuttingDownError();
-    if (this.workingFolderFilesHolder() !== undefined) return { kind: "busy" };
-    if (this.exchangeRunning()) return { kind: "exchange-running" };
-    const opened = this.openedConfiguration;
-    if (
-      opened === undefined ||
-      !mountedConfigurationUnchanged(this.dataRoot, opened.source)
-    )
-      return { kind: "configuration-changed" };
-    const configPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.config);
-    const keyPath = resolveWorkdirFile(this.dataRoot, JOB_FILE_NAMES.key);
-    if (configPath === null || keyPath === null) return { kind: "failed" };
+    const gate = this.openedPairForTermsUpdate();
+    if (gate.kind !== "opened") return gate;
+    const { opened, configPath, keyPath } = gate;
     const text =
       source.kind === "pasted"
         ? { kind: "text" as const, update: source.update }
