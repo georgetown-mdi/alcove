@@ -842,7 +842,7 @@ What it does not reach:
 
 Core's slow, exhaustive sweeps are a vitest project of their own, `corpus`: the linkage-quality corpus, the cascade candidate-set corpus, the two halves of the largest-pairing differential, and the sharded engine's count-only-permuted differential at the shipped shard size. Its files are in `packages/core/test/corpus/`; the `unit` project leaves that folder out, so `npm test` does not run them. `npm run test:corpus -w packages/core` does. As with the stress files, the sweeps sit apart from the modules they exercise.
 
-CI runs the project on every pull request that changes `packages/core`, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, and the release's test job runs it too. `npm run coverage` and the mutation run include these files, and `npm run check:changed` runs one only when the diff changes it.
+CI runs the project on every pull request that changes `packages/core`, as a suite leg of its own in `.github/workflows/web_build_and_test.yaml`, and the release's test job runs it too. `npm run coverage` includes these files, the mutation run leaves them out, and `npm run check:changed` runs one only when the diff changes it.
 
 Put a file in that folder when it is both slow and exhaustive, a sweep over a generated or enumerated set of inputs. A module's quick tests and checked-in vectors stay in `unit`, so a slow sweep in a module's test file moves to a file of its own.
 
@@ -1293,11 +1293,12 @@ changes), never an absolute whole-repo percentage -- and even that stays opt-in.
 A nightly leg mutates the four core security-bearing files --
 `packages/core/src/auth.ts`, `src/connection/abortMarker.ts`,
 `src/connection/chunkedAead.ts`, and
-`src/connection/encryptedMessageConnection.ts` -- and re-runs `packages/core`'s
-unit tier against every mutant. It measures something the coverage report above
-cannot: a line can be executed by a test that passes just as happily when the
-line's behavior is changed, and the mutation score counts only the mutants some
-test actually distinguishes. That is the gap it exists for -- a
+`src/connection/encryptedMessageConnection.ts` -- and runs against every mutant
+the tests of `packages/core`'s unit tier that reach it. It measures something
+the coverage report above cannot: a line can be executed by a test that passes
+just as happily when the line's behavior is changed, and the mutation score
+counts only the mutants some test actually distinguishes. That is the gap it
+exists for -- a
 domain-separation label, a fail-closed guard, an error `kind` a caller branches
 on, each of them reading as covered while nothing pins it.
 
@@ -1305,12 +1306,15 @@ on, each of them reading as covered while nothing pins it.
 npm run test:mutation
 ```
 
-It runs against an installed tree (`npm ci` plus the core build). On the
-nightly's Ubuntu runner, at the 4 test runners Stryker picks there, the four
-files' 613 mutants took about 29 minutes on 2026-11-29, about 9 of them the
-initial run of the whole core unit tier, which the configuration caps at 15
-(`dryRunTimeoutMinutes`). Stryker is not a repository dependency by design -- it
-drags in a second copy of Vitest and its own TypeScript -- so
+It runs against an installed tree (`npm ci` plus the core build). Only the test
+files whose imports reach a mutated file run (`related` in the configuration),
+129 of the tier's 317 on 2026-12-23: the rest cannot tell a mutant from the
+original, and many of the slow PSI masking tests are among them. At 4 test
+runners on a busy 10-core machine that day, the four files' 616 mutants took
+about 14 minutes, five and a half of them the initial run of those test files,
+which the configuration caps at 15 (`dryRunTimeoutMinutes`). Stryker is not a
+repository dependency by design -- it drags in a second copy of Vitest and its
+own TypeScript -- so
 `scripts/stryker-security.mjs` installs it into a private prefix under the work
 directory: `$RUNNER_TEMP` in CI, the system temp directory locally, and
 `ALCOVE_STRYKER_WORK_DIR` overrides both. The HTML and JSON reports are written
@@ -1338,7 +1342,9 @@ file's score reads.
 ### The CLI's accept command
 
 `apps/cli/stryker.config.mjs` mutates `apps/cli/src/commands/accept.ts` against
-the CLI unit tier, through `apps/cli/vitest.stryker.config.mts`. That tier runs
+the CLI unit tier, through `apps/cli/vitest.stryker.config.mts`. As in the core
+leg, only the test files whose imports reach the mutated file run, 32 of the
+tier's 246 on 2026-12-23. That tier runs
 without the integration suites' SFTP server or broker, so accept behavior only
 they exercise counts as surviving. Stryker's vitest runner forces the threads
 pool, where `process.chdir` and `process.umask` throw and a worker's
@@ -1353,12 +1359,10 @@ npm run test:mutation:cli
 ```
 
 It keeps its sandbox and reports under `cli/` in the same work directory, so
-the two legs' reports do not overwrite each other. On 2026-12-18 its 2347
-mutants took 67 minutes at concurrency 9 on a 10-core machine under a load
-average of 17 to 20, 5.5 of them the initial run of the unit tier. The 42
-static mutants, each run against the whole tier, executed 59% of the tests the
-run executed. The file scored 76.10% against its floor of 75%: most survivors
-are help and message text, and the rest include
+the two legs' reports do not overwrite each other. On the nightly's runner, at
+4 test runners, its 2379 mutants took 89 minutes on 2026-12-23, one of them the
+initial run. The file scored 76.12% against its floor of 75%, with no mutant
+timed out: most survivors are help and message text, and the rest include
 a removed call to the count-only column check on the online path, which
 `prepareForOnlineExchange` repeats with the same refusal.
 

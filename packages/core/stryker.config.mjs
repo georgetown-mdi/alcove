@@ -30,23 +30,22 @@ export default {
   testRunner: "vitest",
   vitest: {
     configFile: "packages/core/vitest.stryker.config.ts",
-    // Stryker's default is to run only the tests vitest reports as related to a
-    // mutated file, which it cannot resolve inside the sandbox copy ("Vitest
-    // failed to find test files related to mutated files"). Running the whole
-    // core suite, narrowed per mutant by the perTest coverage analysis below,
-    // is what works.
-    related: false,
+    // Runs only the test files whose imports reach a mutated file. A file
+    // that reaches none cannot tell a mutant from the original, and many of
+    // the slow PSI masking tests are in such files.
+    related: true,
   },
   mutate: Object.keys(scoreFloors),
-  // Per-mutant test selection from the dry-run coverage, rather than the whole
-  // suite per mutant.
+  // Per-mutant test selection from the dry-run coverage, rather than every
+  // related test per mutant.
   coverageAnalysis: "perTest",
   // A mutant's covering tests run in seconds; a mutant that reaches two
   // minutes is a hang, not a slow test.
   timeoutMS: 120000,
   timeoutFactor: 3,
-  // The dry run is the whole suite under perTest coverage, which measures six
-  // to eleven minutes in CI. Stryker's default cap for it is five.
+  // The dry run is one serial pass of the related test files, five and a half
+  // minutes on a busy 10-core machine on 2026-12-23. Stryker's default cap for
+  // it is five.
   dryRunTimeoutMinutes: 15,
   reporters: ["clear-text", "progress", "html", "json"],
   // No `thresholds.break`: Stryker's thresholds are whole-run, and the gate
