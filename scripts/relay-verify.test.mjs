@@ -1,0 +1,535 @@
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  BASH,
+  HEX64,
+  KEY_A,
+  KEY_LISTED,
+  REALM,
+  REGISTRAR_TOKEN,
+  certDir,
+  fixtureHost,
+  listed,
+  registrarEnv,
+  relay,
+  removeFixtureHosts,
+  runningAsRoot,
+  startOpenRegistrar,
+  startRegistrar,
+  useRegistrarFixtures,
+} from "./lib/relayFixture.mjs";
+
+// verify.sh run on a fixture host (lib/relayFixture.mjs): the registrar probe,
+// the wait for the relay, the probes through the front on 443 and the TURNS
+// client, and the cleanup. relay-verify-websocket.test.mjs drives the WebSocket
+// relay probe.
+
+afterEach(removeFixtureHosts);
+useRegistrarFixtures();
+
+// Runs on first call; the tests that read the same verify.sh run share it.
+const once = (run) => {
+  let result;
+  return () => (result ??= run());
+};
+
+const plainRun = once(() => {
+  const host = fixtureHost();
+  const result = host.verify();
+  return {
+    result,
+    rows: host.rows(),
+    mapping: host.mapping(),
+    runtimeRuns: host.runtimeRuns(),
+  };
+});
+
+describe.skipIf(runningAsRoot)(
+  "verify.sh registrar probe",
+  { timeout: 60000 },
+  () => {
+    it("says it skipped the registrar on a host with no token", () => {
+      const { result } = plainRun();
+      expect(result.stdout).toContain(
+        "SKIP     the registrar is not configured on this host",
+      );
+    });
+
+    it("passes against a registrar that refuses without the token and writes with it", async () => {
+      const host = fixtureHost();
+      const { port } = await startRegistrar(host);
+      const result = spawnSync(BASH, [join(relay, "verify.sh")], {
+        encoding: "utf8",
+        env: {
+          ...registrarEnv(host),
+          https_proxy: "http://127.0.0.1:1",
+          HTTPS_PROXY: "http://127.0.0.1:1",
+          no_proxy: "",
+          NO_PROXY: "",
+          ALCOVE_RELAY_REGISTRAR_PORT: String(port),
+          ALCOVE_RELAY_VERIFY_CONNECT: "127.0.0.1",
+          ALCOVE_RELAY_VERIFY_WAIT: "0",
+          CURL_CA_BUNDLE: join(certDir, "fullchain.pem"),
+        },
+      });
+      const registrarLines = result.stdout.slice(
+        result.stdout.lastIndexOf(
+          "\n",
+          result.stdout.indexOf("a registration with the token"),
+        ) + 1,
+      );
+      const expected = [
+        "PASS     a registration with the token was answered 200",
+        "PASS     the registration is in the mapping and the secrets table",
+        "PASS     a registration with no token was answered 401",
+        "PASS     a registration with a wrong token was answered 401",
+        "PASS     a revocation with no token was answered 401",
+        "PASS     the refused calls left the mapping and the secrets table unchanged",
+        "PASS     a revocation with the token was answered 200",
+        "PASS     the revocation removed the key from the mapping and the secrets table",
+      ];
+      expect(
+        registrarLines
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => /^(PASS|FAIL|UNCLEAR)/.test(line)),
+      ).toEqual(expected);
+      expect(registrarLines).not.toMatch(/FAIL|UNCLEAR/);
+      for (const stream of [result.stdout, result.stderr]) {
+        expect(stream).not.toMatch(HEX64);
+        expect(stream).not.toContain(REGISTRAR_TOKEN);
+      }
+      expect(host.mapping()).toEqual([]);
+      expect(host.rows()).toEqual([listed(KEY_LISTED)]);
+    });
+
+    it("asks a registrar enrolling without a token to enroll the registered id under another key and under its own", async () => {
+      const host = fixtureHost();
+      const { port } = await startOpenRegistrar(host);
+      const result = spawnSync(BASH, [join(relay, "verify.sh")], {
+        encoding: "utf8",
+        env: {
+          ...registrarEnv(host),
+          ALCOVE_RELAY_REGISTRAR_PORT: String(port),
+          ALCOVE_RELAY_REGISTRAR_TOKENLESS_ENROLLMENT: "on",
+          ALCOVE_RELAY_VERIFY_CONNECT: "127.0.0.1",
+          ALCOVE_RELAY_VERIFY_WAIT: "0",
+          CURL_CA_BUNDLE: join(certDir, "fullchain.pem"),
+        },
+      });
+      const registrarLines = result.stdout.slice(
+        result.stdout.lastIndexOf(
+          "\n",
+          result.stdout.indexOf("a registration with the token"),
+        ) + 1,
+      );
+      expect(
+        registrarLines
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => /^(PASS|FAIL|UNCLEAR)/.test(line)),
+      ).toEqual([
+        "PASS     a registration with the token was answered 200",
+        "PASS     the registration is in the mapping and the secrets table",
+        "PASS     a registration with no token was answered 401",
+        "PASS     a registration with a wrong token was answered 401",
+        "PASS     a revocation with no token was answered 401",
+        "PASS     an enrollment without a token naming another key was answered 409",
+        "PASS     an enrollment without a token naming the registered key was answered 200",
+        "PASS     the refused calls left the mapping and the secrets table unchanged",
+        "PASS     a revocation with the token was answered 200",
+        "PASS     the revocation removed the key from the mapping and the secrets table",
+      ]);
+      expect(registrarLines).not.toMatch(/FAIL|UNCLEAR/);
+      for (const stream of [result.stdout, result.stderr]) {
+        expect(stream).not.toMatch(HEX64);
+      }
+      expect(host.mapping()).toEqual([]);
+      expect(host.rows()).toEqual([listed(KEY_LISTED)]);
+    });
+
+    it("reports a registrar that does not answer as unclear", () => {
+      const host = fixtureHost();
+      const result = spawnSync(BASH, [join(relay, "verify.sh")], {
+        encoding: "utf8",
+        env: {
+          ...registrarEnv(host),
+          ALCOVE_RELAY_REGISTRAR_PORT: "1",
+          ALCOVE_RELAY_VERIFY_CONNECT: "127.0.0.1",
+          ALCOVE_RELAY_VERIFY_WAIT: "0",
+        },
+      });
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        "UNCLEAR  a registration with the token got no answer",
+      );
+      expect(result.stdout).not.toContain("SKIP     the registrar");
+    });
+
+    // No front runs here, so nothing answers on 443: the probe's target is
+    // what the line names.
+    it("asks the registrar through the front on 443 where it has a name of its own", () => {
+      const host = fixtureHost();
+      const result = spawnSync(BASH, [join(relay, "verify.sh")], {
+        encoding: "utf8",
+        env: {
+          ...registrarEnv(host),
+          ALCOVE_RELAY_REGISTRAR_NAME: "registrar.example.org",
+          ALCOVE_RELAY_REGISTRAR_PORT: "1",
+          ALCOVE_RELAY_VERIFY_CONNECT: "127.0.0.1",
+          ALCOVE_RELAY_VERIFY_WAIT: "0",
+        },
+      });
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        "UNCLEAR  a registration with the token got no answer from 127.0.0.1:443",
+      );
+    });
+  },
+);
+
+describe.skipIf(runningAsRoot)("verify.sh cleanup", { timeout: 60000 }, () => {
+  it("removes every key the run registered from the table", () => {
+    const { result, rows, mapping } = plainRun();
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain("WARNING");
+    expect(rows).toEqual([listed(KEY_LISTED)]);
+    expect(mapping).toEqual([]);
+  });
+
+  it("replaces a key an earlier run left under its id, then removes it", () => {
+    const host = fixtureHost();
+    host.register("alcove-verify-a", KEY_A, "none", {
+      ALCOVE_RELAY_VERIFY_RUN: "1",
+    });
+    const result = host.verify();
+    expect(result.stderr).not.toContain("WARNING");
+    expect(host.rows()).toEqual([listed(KEY_LISTED)]);
+    expect(host.mapping()).toEqual([]);
+  });
+
+  it("warns naming the exchange id, not the key, when the table cannot be written", () => {
+    const host = fixtureHost();
+    host.register("alcove-verify-a", KEY_A, "none", {
+      ALCOVE_RELAY_VERIFY_RUN: "1",
+    });
+    host.makeTableReadOnly();
+    const result = host.verify();
+    expect(result.stdout).toContain(
+      "could not register alcove-verify-a for this run",
+    );
+    expect(result.stderr).toContain(
+      "WARNING: could not revoke alcove-verify-a",
+    );
+    for (const stream of [result.stdout, result.stderr]) {
+      expect(stream).not.toMatch(HEX64);
+    }
+  });
+});
+
+describe.skipIf(runningAsRoot)(
+  "verify.sh waiting for the relay",
+  { timeout: 60000 },
+  () => {
+    // An openssl whose s_client fails its first `failures` runs and then
+    // completes, logging each run's arguments; every other subcommand is the
+    // real openssl. Its s_client reads its input to the end, as the real one
+    // does: verify.sh pipes `echo` into it under pipefail, so a stub that
+    // exited unread could fail the pipeline on the writer's SIGPIPE.
+    const verifyWithHandshakes = (failures, wait, { realSleep } = {}) => {
+      const host = fixtureHost();
+      const stubDir = join(host.root, "openssl-stub");
+      mkdirSync(stubDir);
+      const log = join(host.root, "s_client.log");
+      writeFileSync(log, "");
+      const realOpenssl = process.env.PATH.split(":")
+        .map((dir) => join(dir, "openssl"))
+        .find(existsSync);
+      writeFileSync(
+        join(stubDir, "openssl"),
+        [
+          "#!/bin/bash",
+          'if [ "$1" = s_client ]; then',
+          "  cat >/dev/null",
+          `  printf '%s\\n' "$*" >> '${log}'`,
+          `  [ "$(grep -c . '${log}')" -gt ${failures} ] && exit 0`,
+          "  exit 1",
+          "fi",
+          `exec ${realOpenssl} "$@"`,
+          "",
+        ].join("\n"),
+      );
+      chmodSync(join(stubDir, "openssl"), 0o755);
+      // Without the pause the retries would spin until the budget is spent.
+      if (realSleep) symlinkSync("/bin/sleep", join(stubDir, "sleep"));
+      const result = host.verify({
+        PATH: `${stubDir}:${host.env.PATH}`,
+        ALCOVE_RELAY_VERIFY_WAIT: String(wait),
+      });
+      return {
+        result,
+        runs: readFileSync(log, "utf8").split("\n").filter(Boolean),
+      };
+    };
+    const waitRun = `s_client -connect 127.0.0.1:443 -servername ${REALM}`;
+
+    it("retries a TLS handshake for the realm through 443 until it completes, then probes", () => {
+      const { result, runs } = verifyWithHandshakes(2, 20);
+      expect(runs.slice(0, 3)).toEqual([waitRun, waitRun, waitRun]);
+      expect(runs[3]).toBe(`${waitRun} -verify_return_error`);
+      expect(result.stdout).not.toContain("no TLS handshake through");
+    });
+
+    it("fails once the budget is spent and still runs the probes", () => {
+      const { result, runs } = verifyWithHandshakes(1000, 2, {
+        realSleep: true,
+      });
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        "FAIL     no TLS handshake through 127.0.0.1:443 after 2s",
+      );
+      const waits = runs.indexOf(`${waitRun} -verify_return_error`);
+      expect(waits).toBeGreaterThanOrEqual(2);
+      expect(runs.slice(0, waits).every((run) => run === waitRun)).toBe(true);
+      expect(result.stdout).toContain(`FAIL     TLS handshake on ${REALM}:443`);
+    });
+  },
+);
+
+describe.skipIf(runningAsRoot)(
+  "verify.sh client address",
+  { timeout: 60000 },
+  () => {
+    // A python3 that answers for stun-binding.py as the test chooses, and
+    // runs every other script on the real python3.
+    // With `unanswered`, the first that many runs exit 3, as a Binding the
+    // front closed while coturn was starting does.
+    const verifyWithProbe = (
+      line,
+      status,
+      { unanswered = 0, wait = 0 } = {},
+    ) => {
+      const host = fixtureHost();
+      const stubDir = join(host.root, "probe-stub");
+      mkdirSync(stubDir);
+      const argv = join(host.root, "probe-argv.log");
+      writeFileSync(argv, "");
+      const realPython = process.env.PATH.split(":")
+        .map((dir) => join(dir, "python3"))
+        .find(existsSync);
+      writeFileSync(
+        join(stubDir, "python3"),
+        [
+          "#!/bin/bash",
+          'case "${2:-}" in',
+          "  */stun-binding.py)",
+          `    printf '%s\\n' "$*" >> '${argv}'`,
+          `    [ "$(grep -c . '${argv}')" -gt ${unanswered} ] || exit 3`,
+          `    printf '%s\\n' '${line}'`,
+          `    exit ${status} ;;`,
+          "esac",
+          `exec ${realPython} "$@"`,
+          "",
+        ].join("\n"),
+      );
+      chmodSync(join(stubDir, "python3"), 0o755);
+      // A front whose TLS handshake completes, so the wait reaches the Binding;
+      // it reads its input as the stub in the waiting tests above does.
+      const realOpenssl = process.env.PATH.split(":")
+        .map((dir) => join(dir, "openssl"))
+        .find(existsSync);
+      writeFileSync(
+        join(stubDir, "openssl"),
+        [
+          "#!/bin/bash",
+          'if [ "$1" = s_client ]; then cat >/dev/null; exit 0; fi',
+          `exec ${realOpenssl} "$@"`,
+          "",
+        ].join("\n"),
+      );
+      chmodSync(join(stubDir, "openssl"), 0o755);
+      const result = host.verify({
+        PATH: `${stubDir}:${host.env.PATH}`,
+        ALCOVE_RELAY_VERIFY_WAIT: String(wait),
+      });
+      return {
+        result,
+        runs: readFileSync(argv, "utf8").split("\n").filter(Boolean),
+      };
+    };
+
+    it("retries a Binding the front closed unanswered until coturn answers it", () => {
+      const { result, runs } = verifyWithProbe(
+        "XOR-MAPPED-ADDRESS 10.0.0.5:40000",
+        0,
+        { unanswered: 2, wait: 20 },
+      );
+      expect(runs).toHaveLength(3);
+      expect(result.stdout).toContain(
+        "PASS     coturn answered a Binding through the front with this client's address",
+      );
+    });
+
+    const ownAddressRun = once(() =>
+      verifyWithProbe("XOR-MAPPED-ADDRESS 10.0.0.5:40000", 0),
+    );
+
+    it("asks through the front on 443 under the realm's name", () => {
+      const { runs } = ownAddressRun();
+      expect(runs).toHaveLength(1);
+      expect(runs[0]).toMatch(
+        new RegExp(`^-B \\S+/stun-binding\\.py 127\\.0\\.0\\.1 443 ${REALM}$`),
+      );
+    });
+
+    it("passes on this client's own address", () => {
+      const { result } = ownAddressRun();
+      expect(result.stdout).toContain(
+        "PASS     coturn answered a Binding through the front with this client's address",
+      );
+    });
+
+    it("fails on a loopback address", () => {
+      const { result } = verifyWithProbe(
+        "XOR-MAPPED-ADDRESS 127.0.0.1:45732 (loopback)",
+        5,
+      );
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        "FAIL     coturn answered a Binding through the front with a loopback address",
+      );
+      expect(result.stdout).toContain("XOR-MAPPED-ADDRESS 127.0.0.1:45732");
+    });
+
+    it("is unclear when the Binding got no answer", () => {
+      const { result } = verifyWithProbe("no answer within 15 s", 3);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        "UNCLEAR  could not ask coturn for this client's address through the front",
+      );
+    });
+  },
+);
+
+describe.skipIf(runningAsRoot)(
+  "verify.sh TURNS client runs",
+  { timeout: 60000 },
+  () => {
+    const clientRuns = (runtimeRuns) =>
+      runtimeRuns.filter((run) => run.includes("turnutils_uclient"));
+
+    it("keep podman's event log off, so no credential reaches the journal", () => {
+      const host = fixtureHost();
+      host.useRuntime("podman");
+      host.verify();
+      const runs = clientRuns(host.runtimeRuns());
+      expect(runs.length).toBeGreaterThan(0);
+      for (const run of runs) {
+        expect(run).toMatch(/^podman --events-backend=none run --rm /);
+      }
+    });
+
+    it("pass docker no podman-only flag", () => {
+      const runs = clientRuns(plainRun().runtimeRuns);
+      expect(runs.length).toBeGreaterThan(0);
+      for (const run of runs) {
+        expect(run).toMatch(/^docker run --rm /);
+      }
+    });
+  },
+);
+
+describe.skipIf(runningAsRoot)(
+  "verify.sh TLS floor",
+  { timeout: 60000 },
+  () => {
+    // A docker whose openssl runs print `transcript`, the lines the image's
+    // openssl s_client printed against the front on 2026-11-10; every other
+    // run is the fixture host's recording stub.
+    const REFUSED =
+      "error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:../ssl/record/rec_layer_s3.c:918:SSL alert number 70\nNew, (NONE), Cipher is (NONE)";
+    const COMPLETED =
+      "New, TLSv1.0, Cipher is ECDHE-ECDSA-AES256-SHA\nSSL-Session:\n    Protocol  : TLSv1.1";
+    const NOT_SENT =
+      "error:0A0000BF:SSL routines:tls_setup_handshake:no protocols available:../ssl/statem/statem_lib.c:155:\nNew, (NONE), Cipher is (NONE)";
+    const verifyWithFront = (transcript) => {
+      const host = fixtureHost();
+      const stubDir = join(host.root, "floor-stub");
+      mkdirSync(stubDir);
+      const log = join(host.root, "floor-argv.log");
+      writeFileSync(log, "");
+      const body = join(stubDir, "transcript");
+      writeFileSync(body, `${transcript}\n`);
+      writeFileSync(
+        join(stubDir, "docker"),
+        [
+          "#!/bin/bash",
+          'case " $* " in',
+          "  *' --entrypoint openssl '*)",
+          `    printf '%s\\n' "$*" >> '${log}'`,
+          `    cat '${body}'`,
+          "    exit 1 ;;",
+          "esac",
+          `exec '${join(host.root, "docker")}' "$@"`,
+          "",
+        ].join("\n"),
+      );
+      chmodSync(join(stubDir, "docker"), 0o755);
+      const result = host.verify({ PATH: `${stubDir}:${host.env.PATH}` });
+      return {
+        result,
+        runs: readFileSync(log, "utf8").split("\n").filter(Boolean),
+      };
+    };
+
+    const refusedRun = once(() => verifyWithFront(REFUSED));
+
+    it("asks for TLS 1.0 and 1.1 through 443 under the realm's name, with a client that offers them", () => {
+      const { runs } = refusedRun();
+      expect(runs).toEqual(
+        ["-tls1", "-tls1_1"].map(
+          (flag) =>
+            `run --rm --network host --entrypoint openssl localhost/alcove-relay:installed s_client -connect 127.0.0.1:443 -servername ${REALM} ${flag} -cipher DEFAULT:@SECLEVEL=0`,
+        ),
+      );
+    });
+
+    it("passes on the front's protocol_version alert", () => {
+      const { result } = refusedRun();
+      expect(result.stdout).toContain(
+        `PASS     the front refused a TLS 1.0 handshake on ${REALM}:443`,
+      );
+      expect(result.stdout).toContain(
+        `PASS     the front refused a TLS 1.1 handshake on ${REALM}:443`,
+      );
+    });
+
+    it("fails on a completed handshake, naming the protocol", () => {
+      const { result } = verifyWithFront(COMPLETED);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        `FAIL     the front completed a TLS 1.1 handshake on ${REALM}:443`,
+      );
+      expect(result.stdout).toContain("Protocol  : TLSv1.1");
+    });
+
+    it("is unclear when the client sent no handshake", () => {
+      const { result } = verifyWithFront(NOT_SENT);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        `UNCLEAR  could not ask the front for a TLS 1.0 handshake on ${REALM}:443`,
+      );
+      expect(result.stdout).not.toContain("PASS     the front refused");
+    });
+  },
+);

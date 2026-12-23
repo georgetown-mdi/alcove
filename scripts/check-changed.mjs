@@ -719,21 +719,45 @@ export function planChecks(change, facts) {
     const name = posix.basename(file);
     basenameCounts.set(name, (basenameCounts.get(name) ?? 0) + 1);
   }
-  // A name several files share (README.md) counts only in a test naming its
+  // The files a test's relative specifiers can name, extensionless ones
+  // included. Resolving as `importsOf` does costs seconds over every test.
+  const importedCache = new Map();
+  const importedBy = (test) => {
+    if (!importedCache.has(test))
+      importedCache.set(
+        test,
+        relativeImports(test, facts.read(test))
+          .flatMap((imported) => [
+            imported,
+            ...MODULE_EXTENSIONS.map((ext) => `${imported}${ext}`),
+          ])
+          .filter((file) => fileSet.has(file)),
+      );
+    return importedCache.get(test);
+  };
+  // Importing vitest is what marks a module as test support.
+  const isSupport = (file) =>
+    loadedSpecifiers(facts.read(file)).includes("vitest");
+  // A name several files share (README.md) counts only in a file naming its
   // directory too, or one holding a relative path that resolves to it.
   const naming = (path) => {
     const name = posix.basename(path);
     const shared = (basenameCounts.get(name) ?? 0) > 1;
     const qualified = `${posix.basename(posix.dirname(path))}/${name}`;
-    const pointsAt = (test) =>
-      [...facts.read(test).matchAll(RELATIVE_PATH)].some(
+    const pointsAt = (file) =>
+      [...facts.read(file).matchAll(RELATIVE_PATH)].some(
         ([, relativePath]) =>
-          posix.join(posix.dirname(test), relativePath) === path,
+          posix.join(posix.dirname(file), relativePath) === path,
       );
+    // The substring test spares tokenizing every file the tests import.
+    const names = (file) =>
+      facts.read(file).includes(name) &&
+      tokensOf(file).has(name) &&
+      (!shared || facts.read(file).includes(qualified) || pointsAt(file));
     return testFiles.filter(
       (test) =>
-        tokensOf(test).has(name) &&
-        (!shared || facts.read(test).includes(qualified) || pointsAt(test)),
+        names(test) ||
+        importedBy(test).some((file) => names(file) && isSupport(file)),
     );
   };
 

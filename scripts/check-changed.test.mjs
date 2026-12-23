@@ -530,6 +530,29 @@ describe("the test files the rules add", () => {
     ]);
   });
 
+  it("read a name in a module a test imports directly only when that module imports vitest", () => {
+    const texts = {
+      ...TEXTS,
+      "infra/table.py": "",
+      "infra/other.py": "",
+      "scripts/lib/tableFixture.mjs":
+        'import { expect } from "vitest";\nexport const TABLE = "table.py";\n',
+      "scripts/lib/names.mjs": 'export const OTHER = "other.py";\n',
+      "scripts/table.test.mjs":
+        'import { TABLE } from "./lib/tableFixture.mjs";\nimport { OTHER } from "./lib/names.mjs";\n',
+      "apps/web/test/unit/table.test.ts": 'import "../utils/table";\n',
+      "apps/web/test/utils/table.ts": 'import "vitest";\n"table.py";\n',
+    };
+    const result = plan(["infra/table.py"], {}, texts);
+    expect(testRun(result, "scripts").files).toEqual([
+      "scripts/table.test.mjs",
+    ]);
+    expect(testRun(result, "apps/web").files).toEqual([
+      "apps/web/test/unit/table.test.ts",
+    ]);
+    expect(plan(["infra/other.py"], {}, texts).tests.run).toEqual([]);
+  });
+
   it("run the scripts project whole when the root manifest changes, which its tests read", () => {
     const result = plan(["package.json"]);
     expect(testRun(result, "scripts")).toMatchObject({

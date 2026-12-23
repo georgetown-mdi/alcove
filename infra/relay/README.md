@@ -78,7 +78,8 @@ such as log forwarding or backups, is the operator's to state.
   Setting: a file at `/etc/alcove-relay/registrar-token` turns the registrar
   on, and `ALCOVE_RELAY_REGISTRAR_TOKENLESS_ENROLLMENT=on` in `relay.env`
   turns on enrollment without a token, which is off by default. Check:
-  [`scripts/relay-exchange-keys.test.mjs`](../../scripts/relay-exchange-keys.test.mjs).
+  [`scripts/relay-registrar.test.mjs`](../../scripts/relay-registrar.test.mjs) and
+  [`scripts/relay-registrar-tokenless.test.mjs`](../../scripts/relay-registrar-tokenless.test.mjs).
 - **The WebSocket relay**, where `relay.env` sets
   `ALCOVE_RELAY_WEBSOCKET_NAME`, logs to the journal a line at each start, a
   warning when it cannot read the relay's table of keys, and a warning when

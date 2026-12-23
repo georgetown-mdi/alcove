@@ -115,6 +115,18 @@ const fixtureHost = ({ region = "us-west-2", websocketName = "" } = {}) => {
     ].join("\n"),
   );
   chmodSync(join(bin, "aws"), 0o755);
+  // The publisher sends a heartbeat on the first run of each UTC day, so a
+  // test that ran across midnight on the real clock would see one more.
+  writeFileSync(
+    join(bin, "date"),
+    [
+      "#!/bin/bash",
+      `[ "$*" = '-u +%F' ] || { echo "date stub: unexpected arguments: $*" >&2; exit 2; }`,
+      "echo 2026-10-15",
+      "",
+    ].join("\n"),
+  );
+  chmodSync(join(bin, "date"), 0o755);
   const envFile = join(root, "relay.env");
   writeFileSync(
     envFile,

@@ -702,7 +702,7 @@ anywhere. An entry is dropped once its window (600 s) or its row (70 minutes)
 has ended and a later enrollment without a token arrives; on a
 registrar that receives none, it stays until one does or the registrar
 restarts.
-`scripts/relay-exchange-keys.test.mjs` holds the format, the outcomes, and the
+`scripts/relay-registrar.test.mjs` holds the format, the outcomes, and the
 absence of any address, key, token or proof in the whole journal across
 registrations, revocations, refusals and a connection error.
 
