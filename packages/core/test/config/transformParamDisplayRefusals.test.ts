@@ -7,12 +7,12 @@ import {
   MAX_TRANSFORM_PARAM_LENGTH,
   safeParseLinkageTerms,
   safeParseLinkageTermsTheReaderWrote,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   LinkageTerms,
   TransformStep,
-} from "../../src/config/linkageTermsSchema.ts";
-import { safeParseStandardization } from "../../src/config/standardizationSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 import {
   MAX_DISPLAYED_PARAMS,
   NULL_IF_BOTH_VALUE_PARAMS_MESSAGE,
@@ -22,7 +22,7 @@ import {
   TRANSFORM_PARAM_COUNT_MESSAGE,
   describedTransformParamEntry,
   transformParamDisplayRefusals,
-} from "../../src/config/transformParamDisplay.ts";
+} from "@alcove/linkage-terms/transformParamDisplay";
 
 /** The engine's ceiling on one string's length, which a displayed line of a
  * param at that width passes on the concatenation alone. */

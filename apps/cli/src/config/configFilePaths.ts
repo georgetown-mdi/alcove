@@ -12,7 +12,7 @@ import {
   type PathToSave,
   type UnusablePathForm,
 } from "@alcove/cli-contract/config-paths";
-import { isTurnProviderEntry } from "@alcove/core/config/connection";
+import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -26,7 +26,7 @@ import type {
   ConnectionConfig,
   HttpAuth,
   ServerProvision,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 

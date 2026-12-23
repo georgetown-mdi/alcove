@@ -1,5 +1,5 @@
-import { isTurnProviderEntry } from "@alcove/core/config/connection";
-import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
+import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   LATER_TURN_URL_NOT_CONTACTED,
@@ -36,7 +36,7 @@ import type {
   ConnectionConfig,
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type {
   RelayCheckContact,
   RelayCheckHeadlineOptions,

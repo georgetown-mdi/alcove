@@ -21,7 +21,7 @@
  * its value.
  */
 
-import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import {
   channelThisAppDoesNotRun,

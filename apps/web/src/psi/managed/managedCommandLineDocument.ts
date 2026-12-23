@@ -35,7 +35,7 @@
 
 import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -49,7 +49,7 @@ import type {
   ConnectionConfig,
   HttpAuth,
   SFTPConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ManagedExchangeFileComposition } from "./managedRecordBuild";

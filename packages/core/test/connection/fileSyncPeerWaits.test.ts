@@ -20,7 +20,7 @@ import {
   LOCAL_FAULT_ABORT_REASON,
   sendAbort,
 } from "../../src/partnerAbortFrame.ts";
-import { MAX_TIMEOUT_SECONDS } from "../../src/config/connection.ts";
+import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
 import { messageLoopInternals } from "../utils/fileSyncConnectionFixture.ts";
 import { makeMockClient } from "../utils/support.ts";
 
@@ -29,7 +29,7 @@ import type { InactivityLimitSource } from "../../src/connection/messageConnecti
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
-} from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 
 const CEILING_MS = MAX_TIMEOUT_SECONDS * 1000;
 const BOUND_MS = 60_000;

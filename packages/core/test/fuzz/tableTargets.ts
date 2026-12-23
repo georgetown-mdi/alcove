@@ -4,7 +4,7 @@
 
 import { Buffer } from "node:buffer";
 
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions.ts";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
 import { receiveCountReport } from "../../src/internal/psi/countReport.ts";
 import {
   assertIndexTableNamesEachPseudonym,

@@ -15,13 +15,13 @@ import type {
   RunExchangeOptions,
   SinglePassPartnerSize,
 } from "../src/exchange.ts";
-import type { CSVRow } from "../src/file.ts";
+import type { CSVRow } from "@alcove/csv/file";
 import type {
   LinkageKey,
   LinkageStrategy,
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { prepared } from "./utils/support.ts";
 
 const psiLibrary = await PSI();

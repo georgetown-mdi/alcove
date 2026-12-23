@@ -154,7 +154,7 @@ A `bearer` or `password` in the block's `auth` may be an `@path` reference, reso
 
 ## A relay entry listing several urls
 
-A `stun` entry or a `turn` entry's `url`, in the connection block or in `connection.invitation_relay`, may list several urls separated by commas, as may a `stun` or `turn` url of an invitation's relay locator. A comma cannot occur in a hostname, so a reader splits the value at each comma and checks each part as its own url, except that a value is read as one url, with no comma a separator, when a part naming no scheme of its own follows a part holding a query string (`splitRelayUrlValue` and `relayUrlListSchema` in `packages/core/src/config/connection.ts`).
+A `stun` entry or a `turn` entry's `url`, in the connection block or in `connection.invitation_relay`, may list several urls separated by commas, as may a `stun` or `turn` url of an invitation's relay locator. A comma cannot occur in a hostname, so a reader splits the value at each comma and checks each part as its own url, except that a value is read as one url, with no comma a separator, when a part naming no scheme of its own follows a part holding a query string (`splitRelayUrlValue` and `relayUrlListSchema` in `packages/connection-settings/src/connection.ts`).
 
 - **Scheme.** A part that names no scheme takes the first part's, so `stun:a.org:3478,b.org` is read as `stun:a.org:3478` and `stun:b.org`. A part such as `b.org:3478` is a host and a port, not a scheme.
 - **TURN credentials.** Each url split from a `turn` entry keeps that entry's `username`, `credential` and `credential_type`.
@@ -187,7 +187,7 @@ that promises, and what it does not, is bounded:
 - **Not round-trippable: the file's own presentation.** An operator's own
   comments, their key order, their quoting and flow style, and a `tab` or `\t`
   `csv_delimiter` spelling `normalizeCsvDelimiter`
-  (`packages/core/src/csvDelimiter.ts`) folds to the character are
+  (`packages/csv/src/csvDelimiter.ts`) folds to the character are
   properties of the file rather than of the document, and a read-and-write
   cycle states the document. The promise is a file byte-compatible with what
   Alcove writes for those settings, not with an arbitrary hand-authored file.
@@ -245,7 +245,7 @@ versions 1, 2, 3 and 4 (`EXCHANGE_FILE_VERSION_POLICY`,
 `packages/core/src/config/exchangeSpec.ts`).
 
 The format's version table (`FormatVersionPolicy`,
-`packages/core/src/config/formatVersion.ts`) lists each field a version after
+`packages/document-schema/src/formatVersion.ts`) lists each field a version after
 the first adds: its path, the version that adds it, the value an older
 reader takes its absence to mean, where it has one, and whether a file
 declaring an earlier version may hold it.
@@ -352,7 +352,7 @@ sharply:
   does not leave it there. It compares the document against its own parse result
   and reports every key the parse did not read as an `unrecognized_keys` issue at
   the block holding it, naming the key in the file's own snake_case spelling
-  (`packages/core/src/internal/config/unreadKeys.ts`), so an older CLI reads a newer web
+  (`packages/document-schema/src/unreadKeys.ts`), so an older CLI reads a newer web
   app's added field as a load-time failure rather than running one field short.
   What makes the strip unacceptable on its own is the writer side: a consumer that
   loads a file, edits part of it, and saves it writes the PARSE RESULT, so a
@@ -669,7 +669,7 @@ that passes.
 
 A party states, in the terms it sends at every terms exchange, the columns its
 metadata discloses (`termsStatingDeclaredPayloadSend`,
-`packages/core/src/config/metadata.ts`), whether its terms leave `payload.send`
+`packages/linkage-terms/src/metadata.ts`), whether its terms leave `payload.send`
 unset or name other columns in it; a present `send` naming exactly those
 columns, an explicit empty list included, is sent as authored. A count-only (`psi-c`) document and a party with `output.share_with_partner:
 false` state nothing, since no payload moves to the partner under either. The
@@ -683,7 +683,7 @@ to the partner's stated send set, the list the fill below records
 
 A recurring run whose terms leave `payload.receive` unset, and whose partner
 can send it payload (`payloadReceiveFillsOnFirstRun`,
-`packages/core/src/config/recurringTerms.ts`), fills the list from the
+`packages/linkage-terms/src/recurringTerms.ts`), fills the list from the
 partner's stated `send` once the terms exchange's refusals have all passed --
 the receipt bindings, the partner-certificate pin, the matching cardinality,
 the count-only shape and the payload-disclosure directions -- and before the
@@ -887,7 +887,7 @@ file, and each party provisions its own `.alcove.key` from the code:
   (`apps/cli/src/config.ts`) or another writer. The 256-bit setup secret an
   invitation holds
   (`SHARED_SECRET_REGEX`: 43 base64url characters encoding 32 bytes,
-  `packages/core/src/config/connection.ts`) is confidential and travels only on
+  `packages/connection-settings/src/connection.ts`) is confidential and travels only on
   the encoded invitation code, over a trusted out-of-band channel.
 - **The three provisioning paths.** An offline `alcove invite` writes the
   inviter's key file (secret plus expiry), while an online `invite` writes it

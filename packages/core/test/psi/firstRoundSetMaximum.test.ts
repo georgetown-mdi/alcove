@@ -25,7 +25,7 @@ import {
 } from "../../src/standardization.ts";
 
 import type { PreparedExchange } from "../../src/exchange.ts";
-import type { CSVRow } from "../../src/file.ts";
+import type { CSVRow } from "@alcove/csv/file";
 import {
   distinctFirstName,
   prepared,

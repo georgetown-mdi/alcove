@@ -1,7 +1,7 @@
 import { getFips } from "node:crypto";
 
 import { authenticateConnection, deriveAbortToken } from "@alcove/core/auth";
-import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
+import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import {
   InternalConsistencyError,
@@ -29,7 +29,7 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
 import { describeKexSuite, detectSupportedVersions } from "@alcove/core/kex";
-import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
+import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
@@ -62,7 +62,7 @@ import type { HandshakeSecretKind } from "@alcove/core/auth";
 import type {
   Authentication,
   ConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";

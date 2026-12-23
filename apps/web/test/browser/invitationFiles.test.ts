@@ -12,7 +12,7 @@ import {
   decodeInvitation,
   encodeInvitation,
 } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
   DEMO_SITE_LINK_REFUSAL,

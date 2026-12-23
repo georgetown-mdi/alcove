@@ -4,7 +4,7 @@
 // handler.
 
 import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";
-import type { RelayLocator } from "@alcove/core/config/connection";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type {
   ConnectionEndpoint,
   InvitationToken,
@@ -14,7 +14,7 @@ import type {
   LinkageKey,
   LinkageTerms,
   TransformStep,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { INVITATION_REVIEW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type {

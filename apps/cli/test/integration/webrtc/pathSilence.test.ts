@@ -1,7 +1,7 @@
 import { RTCPeerConnection } from "werift";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { openWebRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";

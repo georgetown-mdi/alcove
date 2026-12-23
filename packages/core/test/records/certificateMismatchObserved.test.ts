@@ -26,7 +26,7 @@ import type {
   CommittedPayload,
   ExchangeRecordInputs,
 } from "../../src/records/exchangeRecord.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The record's certificate-mismatch marker, arm by arm. Every arm drives the
 // real check that refuses -- the signed-receipt swap for the certificate ones,

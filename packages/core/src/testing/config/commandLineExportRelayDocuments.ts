@@ -9,8 +9,11 @@
 // the document through its own config loader. The set holds the inputs, the
 // documents and the expected answer only; each leg drives its own code.
 
-import type { LinkageTerms } from "../../config/linkageTermsSchema.ts";
-import type { RelayLocator, RelayRegistrar } from "../../config/connection.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type {
+  RelayLocator,
+  RelayRegistrar,
+} from "@alcove/connection-settings/connection";
 import type { WebRTCEndpoint } from "../../config/invitation.ts";
 
 /**

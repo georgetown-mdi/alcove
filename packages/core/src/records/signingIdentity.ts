@@ -1,15 +1,15 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
-import { camelizeKeys } from "../utils/camelizeKeys.ts";
+import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import {
   annotate,
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
 import { partnerPinIsPresent } from "../config/signing.ts";
-import { MAX_TEXT_LENGTH } from "../config/linkageTermsSchema.ts";
-import { canonicalBytes } from "../utils/canonical.ts";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { canonicalBytes } from "@alcove/document-schema/canonical";
 import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 import {
   bytesEqual,
@@ -52,14 +52,14 @@ import {
 import {
   migrateOnRead,
   readableFormatVersions,
-} from "../config/formatMigration.ts";
+} from "@alcove/document-schema/formatMigration";
 import {
   signSuccessionStatement,
   verifySuccessionSignature,
 } from "../internal/records/signingSuccession.ts";
 
-import type { CanonicalValue } from "../utils/canonical.ts";
-import type { FormatMigrations } from "../config/formatMigration.ts";
+import type { CanonicalValue } from "@alcove/document-schema/canonical";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type {
   MlDsa87PrivateJwk,
   MlDsa87PublicJwk,

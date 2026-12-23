@@ -43,7 +43,7 @@ import {
   stillWorkingLayer,
   type StillWorkingLayer,
 } from "../../src/exchange/stillWorking.ts";
-import { PARTNER_SILENCE_BOUND_MS } from "../../src/config/waitDefaults.ts";
+import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { runPsiPhase } from "../../src/internal/exchange/psiPhase.ts";
 import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
 import {

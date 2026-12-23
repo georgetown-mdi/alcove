@@ -74,7 +74,7 @@ const REFUSED = [
 const ACCEPTED = [
   [SRC, "node:fs"],
   [SRC, "fs/promises"],
-  [SRC, "@alcove/core/file"],
+  [SRC, "@alcove/csv/file"],
   [SRC, "@alcove/untrusted-text/testing/capturedLogs"],
   [SRC, "@jobs/jobManager"],
   [SRC, "./main"],
@@ -166,7 +166,7 @@ describe("the console's import rule", { timeout: 60_000 }, () => {
 const LIBRARY_ACCEPTED = [
   ["packages/core/src", "@alcove/untrusted-text/boundedJson"],
   ["packages/core/src", "./file"],
-  ["packages/core/test", "@alcove/core/file"],
+  ["packages/core/test", "@alcove/csv/file"],
   ["packages/untrusted-text/test", "zod"],
   ["packages/untrusted-text/test", "vitest"],
   ["packages/untrusted-text/src/testing", "vitest"],
@@ -175,7 +175,7 @@ const LIBRARY_ACCEPTED = [
 const LIBRARY_REFUSED = [
   [
     "packages/untrusted-text/src",
-    "@alcove/core/file",
+    "@alcove/csv/file",
     /is not declared in packages\/untrusted-text\/package\.json/,
   ],
   [
@@ -219,7 +219,7 @@ describe("the library packages' import rule", { timeout: 60_000 }, () => {
         expect(
           await messagesFor(
             fixture(`${dir}/${tree}`),
-            FORMS.import("@alcove/core/file"),
+            FORMS.import("@alcove/csv/file"),
           ),
         ).toHaveLength(1);
     });

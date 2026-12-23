@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   FormatMigrationError,
   migrateOnRead,
-} from "@alcove/core/config/formatMigration";
+} from "@alcove/document-schema/formatMigration";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {

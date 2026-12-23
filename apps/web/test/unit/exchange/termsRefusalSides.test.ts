@@ -5,7 +5,7 @@ import { exchangeTerms } from "@alcove/core/protocolSetup";
 
 import { failureFor } from "@exchange/useInviterExchange";
 
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A browser exchange the linkage terms stop: each party's alert states the
 // difference from its own side. The responder refuses on the algorithm, and the

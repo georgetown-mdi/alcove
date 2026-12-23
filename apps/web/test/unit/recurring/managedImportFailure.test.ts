@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { stringify as stringifyYaml } from "yaml";
 
@@ -44,7 +44,7 @@ import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRec
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture

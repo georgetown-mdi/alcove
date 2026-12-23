@@ -19,7 +19,7 @@ import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PsiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 
 // A partner's PSI setup, request and response must each be a whole number of

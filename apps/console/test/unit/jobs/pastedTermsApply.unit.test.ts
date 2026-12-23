@@ -9,8 +9,8 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_PAYLOAD_ENTRIES } from "@alcove/core/config/linkageTermsSchema";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {

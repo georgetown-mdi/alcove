@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { RTCPeerConnection } from "werift";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { BROKER_MESSAGE } from "../../../src/connection/webrtc/brokerClient";
 import { readIceStats } from "../../../src/connection/webrtc/iceDiagnostics";

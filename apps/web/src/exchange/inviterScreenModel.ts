@@ -66,14 +66,14 @@ import type {
   ConfigurationTerms,
   OwnSettings,
 } from "@console/configurationHandBack";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LoadedEnforcementRecords } from "@console/loadedConfig";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { Transport } from "@psi/transportChooser";
 
 import type { AlertContent } from "@components/csvIntake";

@@ -10,7 +10,7 @@ import { InProcessPsiEngine } from "../src/psi/psiEngine.ts";
 import { PsiOperationStoppedError } from "../src/psi/psiWorkerEngine.ts";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import type { PsiEngine } from "../src/psi/psiEngine.ts";
 

@@ -18,12 +18,12 @@ import styles from "@styles/app.module.css";
 import type {
   Standardization,
   StandardizationStep,
-} from "@alcove/core/config/standardizationSchema";
+} from "@alcove/linkage-terms/standardizationSchema";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
-import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OverlongColumnName } from "@psi/columnNames";
 
 /**

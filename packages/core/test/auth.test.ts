@@ -18,7 +18,7 @@ import { failureCauseOf, failureCauseSentence } from "../src/failureCause.ts";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import type { RotationState } from "../src/auth.ts";
 import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection.ts";
-import type { Authentication } from "../src/config/connection.ts";
+import type { Authentication } from "@alcove/connection-settings/connection";
 import { toBase64Url } from "@alcove/crypto-primitives/crypto";
 
 // A well-formed shared secret: 43 base64url characters whose final character is

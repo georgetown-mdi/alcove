@@ -1,7 +1,7 @@
 import {
   PLACEHOLDER_IDENTITY,
   unnamedPartyIdentity,
-} from "@alcove/core/config/partyIdentityLabel";
+} from "@alcove/linkage-terms/partyIdentityLabel";
 import { UsageError } from "@alcove/errors/errors";
 
 import { promptFreeText, writePromptLine } from "./util/prompt";

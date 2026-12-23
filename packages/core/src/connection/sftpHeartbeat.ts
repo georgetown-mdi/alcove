@@ -1,4 +1,4 @@
-import { unrefTimer } from "../utils/promise.ts";
+import { unrefTimer } from "@alcove/connection-settings/promise";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { SFTP_HEARTBEAT_INTERVAL_MS } from "./transportOperationBounds.ts";
 

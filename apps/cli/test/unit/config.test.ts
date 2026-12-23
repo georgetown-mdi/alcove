@@ -7,15 +7,15 @@ import { ZodError } from "zod";
 import {
   bareTermsValue,
   quoteTermsValue,
-} from "@alcove/core/config/compatibilityMessage";
-import { MAX_TIMEOUT_SECONDS } from "@alcove/core/config/connection";
+} from "@alcove/linkage-terms/compatibilityMessage";
+import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
   NAME_SHAPE_MESSAGE,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import { StandardizedField } from "@alcove/core/standardization";
@@ -23,7 +23,7 @@ import {
   MAX_NESTING_DEPTH,
   NestingDepthExceededError,
   snakeizeKeys,
-} from "@alcove/core/utils/camelizeKeys";
+} from "@alcove/document-schema/camelizeKeys";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -66,10 +66,10 @@ import type {
   ConnectionConfig,
   FileDropConnectionConfig,
   SFTPConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 const baseSFTP: ConnectionConfig = {
   channel: "sftp",

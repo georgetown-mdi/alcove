@@ -7,7 +7,7 @@
  * configuration's, as the CLI copied it.
  */
 
-import { safeParseLinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { isRecord } from "./jobClient/jobApiBody";
 
@@ -18,7 +18,7 @@ import type {
   ReviewedRetainModeSetting,
 } from "@alcove/cli-contract";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
-import type { RelayLocator } from "@alcove/core/config/connection";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
 
 import type { AcceptedInvitationTerms } from "./acceptInvitation";
 

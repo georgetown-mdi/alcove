@@ -50,7 +50,7 @@ import {
   SensitiveYamlParseError,
   describeYamlSyntaxPosition,
   parseSensitiveYaml,
-} from "@alcove/core/sensitiveFile";
+} from "@alcove/document-schema/sensitiveFile";
 import {
   namedFieldList,
   refusedDocumentFields,
@@ -63,7 +63,7 @@ import {
 } from "@alcove/core/config/exchangeSpec";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { selectRunRelay } from "@alcove/core/relayCredential";
-import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -109,7 +109,7 @@ import type {
 } from "@alcove/console-job-api/disclosedConfiguration";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { FileSyncOptions } from "@alcove/core/config/connection";
+import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 import type { MountedKeyFileFault } from "./mountedKeyFile";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";

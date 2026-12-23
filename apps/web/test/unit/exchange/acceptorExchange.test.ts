@@ -9,9 +9,9 @@ import {
 import { prepareAcceptorExchange } from "@exchange/acceptorExchange";
 
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
-import type { CSVRow } from "@alcove/core/file";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { CSVRow } from "@alcove/csv/file";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 // Two single-element name keys plus a payload the inviter sends, adopted verbatim
 // from the invitation. The identity is the INVITER's; the acceptor substitutes its

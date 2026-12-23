@@ -60,7 +60,7 @@ describe("the CLI bundle's freshness", () => {
 
   test.each([
     ["the CLI's source", "src/deep/new.ts"],
-    ["core's source", "../../packages/core/src/config/connection.ts"],
+    ["core's source", "../../packages/connection-settings/src/connection.ts"],
     ["cli-contract's source", "../../packages/cli-contract/src/index.ts"],
     ["its build config", "rollup.config.mjs"],
     ["the transpile plugin", "../../scripts/lib/transpileTypeScript.mjs"],

@@ -6,8 +6,8 @@
  * for it (see docs/spec/CANONICAL_ENCODING.md).
  *
  * The single reading of "well-formed" for the whole package: the canonical
- * encoder refuses such a string (utils/canonical.ts) and the linkage-terms
- * schema refuses a document holding one (config/linkageTermsSchema.ts), so
+ * encoder refuses such a string (@alcove/document-schema/canonical) and the linkage-terms
+ * schema refuses a document holding one (@alcove/linkage-terms/linkageTermsSchema), so
  * the boundary that rejects and the encoder that would have thrown cannot
  * disagree about which strings are encodable.
  *

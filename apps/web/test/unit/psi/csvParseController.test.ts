@@ -18,7 +18,7 @@ import type {
   CSVParseWorker,
 } from "../../../src/psi/workers/csvParseController.js";
 
-// The header meta a well-formed reply holds -- what core's loadCSVFile puts in
+// The header meta a well-formed reply holds -- what @alcove/csv's loadCSVFile puts in
 // meta.fields. Shared by the result fixtures and the streamed done message.
 const META: CSVParseResult["meta"] = {
   delimiter: ",",
@@ -30,7 +30,7 @@ const META: CSVParseResult["meta"] = {
   sanitizedColumnPositions: [],
 };
 
-// A well-formed result, matching what core's loadCSVFile resolves (data plus
+// A well-formed result, matching what @alcove/csv's loadCSVFile resolves (data plus
 // meta.fields). The worker streams it back as batches + a done message; the controller
 // reassembles it, so a minimal-but-valid ParseResult is enough to assert the plumbing.
 const OK_RESULT: CSVParseResult = {
@@ -99,7 +99,7 @@ class FakeCSVParseWorker implements CSVParseWorker {
 describe("loadCSVFileOffMainThread: inline fallback", () => {
   test("parses a Node readable stream inline, without a worker", async () => {
     // The CLI/test input is a Node stream, which is not structured-cloneable,
-    // so it always parses inline through core's loadCSVFile.
+    // so it always parses inline through @alcove/csv's loadCSVFile.
     const result = await loadCSVFileOffMainThread(Readable.from("a,b\n1,2\n"));
     expect(result.data).toEqual([{ a: "1", b: "2" }]);
     expect(result.meta.fields).toEqual(["a", "b"]);
@@ -281,7 +281,7 @@ describe("loadCSVFileOffMainThread: worker dispatch", () => {
   });
 
   test("exposes a worker parse rejection as an Error the consumer can display", async () => {
-    // The worker runs core's loadCSVFile verbatim, so its guards -- including the
+    // The worker runs @alcove/csv's loadCSVFile verbatim, so its guards -- including the
     // non-string-header guard -- reject inside the worker exactly as inline. A real
     // File cannot produce a non-string header, so the guard's own firing is pinned in
     // core's browser suite; here the guard's exact rejection is brought back over the

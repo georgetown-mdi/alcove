@@ -1,7 +1,7 @@
 import {
   safeParseFileSyncOptions,
   withRetainModeImplications,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 import {
   PEER_ID_SHAPE_MESSAGE,
@@ -145,7 +145,7 @@ function toggleValue(toggle: FileSyncToggle): boolean | undefined {
  * when the operator changed nothing (so the intent omits the block and the
  * composed config holds no `options` at all).
  *
- * Retain mode's implications are resolved through core's
+ * Retain mode's implications are resolved through @alcove/connection-settings's
  * {@link withRetainModeImplications}: turning retain on and leaving the other two
  * on `auto` yields all three, exactly as `--retain-files` alone does at the
  * command line. An explicitly-off toggle is left as the operator stated it, so

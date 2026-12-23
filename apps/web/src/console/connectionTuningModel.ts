@@ -7,15 +7,15 @@ import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   PARTNER_SILENCE_BOUND_MS,
   defaultPollingFrequencyMs,
-} from "@alcove/core/config/waitDefaults";
-import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
+} from "@alcove/connection-settings/waitDefaults";
+import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
 import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 import type { Transport } from "@psi/transportChooser";
@@ -347,7 +347,7 @@ function durationMs(field: DurationField): number | undefined | null {
 }
 
 /**
- * The poll interval's value in milliseconds, held to core's
+ * The poll interval's value in milliseconds, held to @alcove/connection-settings's
  * {@link MAX_TIMER_MS}: the CLI refuses a longer `--polling-frequency` with a
  * usage error (exit 64), so a job holding one would exit at once. `null` for
  * either refusal, distinguished by {@link connectionTuningProblems}.

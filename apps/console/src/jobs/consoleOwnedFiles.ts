@@ -7,7 +7,7 @@ import {
   settledPath,
 } from "@alcove/cli-contract/config-paths";
 import { MAX_SIGNING_IDENTITY_DOCUMENT_BYTES } from "@alcove/core/records/signingIdentity";
-import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
+import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
 import {
   CREDENTIAL_FILE_FIELDS,

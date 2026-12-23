@@ -11,7 +11,7 @@ import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 import { failedRun } from "./managedRunRotate";
 
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeLastRun } from "./managedExchangeRecord";
 
 /**

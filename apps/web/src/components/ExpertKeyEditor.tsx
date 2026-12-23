@@ -54,7 +54,7 @@ import type {
   LinkageField,
   LinkageKey,
   LinkageKeyElement,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type {
   AdvancedInviteDraft,

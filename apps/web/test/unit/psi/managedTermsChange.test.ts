@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import {
@@ -52,9 +52,9 @@ import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { TermsChange } from "@alcove/core/protocolSetup";
 
 vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => ({

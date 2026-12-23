@@ -4,7 +4,7 @@
 
 import fs from "node:fs";
 
-import { DEFAULT_CSV_DELIMITER } from "@alcove/core/csvDelimiter";
+import { DEFAULT_CSV_DELIMITER } from "@alcove/csv/csvDelimiter";
 import { UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
@@ -19,12 +19,12 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { createOwnerOnlyWriteStream } from "../fileUtils";
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
-import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
+import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { InputNotFoundError, withExitCode } from "./exit";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
 
 /**
- * Resolve a CSV input positional to the readable stream core's `loadCSVFile`
+ * Resolve a CSV input positional to the readable stream @alcove/csv's `loadCSVFile`
  * consumes: `process.stdin` when `input` is `-`, otherwise the file at
  * `input`, opened with `fs.createReadStream` after confirming it exists.
  *

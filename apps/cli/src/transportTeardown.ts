@@ -3,7 +3,7 @@
 
 import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/core/transportTeardownNotice";
 
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 
 import { settleWithinCeiling, type CeilingOutcome } from "./util/ceiling";
 import { heldResourceKinds } from "./util/exitGate";

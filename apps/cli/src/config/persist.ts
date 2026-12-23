@@ -4,21 +4,24 @@ import path from "node:path";
 import type {
   ConnectionConfig,
   RelayLocator,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type {
   LinkageTerms,
   Payload,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { removeUnsetPayloadReceiveNote } from "@alcove/core/config/exchangeDocument";
-import { payloadReceiveFillsOnFirstRun } from "@alcove/core/config/recurringTerms";
+import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
 import {
   FINGERPRINT_REGEX,
   partnerPinIsPresent,
 } from "@alcove/core/config/signing";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
-import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import {
+  snakeizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

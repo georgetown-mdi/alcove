@@ -4,9 +4,9 @@ import { prepareForExchange } from "../src/exchange.ts";
 import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
 import { assertLinkageTermsSatisfiable } from "../src/linkageSatisfiability.ts";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
-import type { Metadata } from "../src/config/metadata.ts";
-import type { CSVRow } from "../src/file.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { CSVRow } from "@alcove/csv/file";
 
 // A check reading this party's own configuration or data fires where that data
 // is first bound, and again at the run, because the binding can be redone

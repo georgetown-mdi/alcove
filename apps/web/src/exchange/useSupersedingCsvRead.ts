@@ -32,7 +32,7 @@ export type CsvReadOutcome =
  * new read or `discard` aborts the parse worker of the read before it, and a
  * read that was replaced resolves as `superseded` instead of clobbering
  * current state; unmounting discards. A header with an empty column name is
- * refused before `accept` runs, or core's inferMetadata would throw when the
+ * refused before `accept` runs, or @alcove/linkage-terms's inferMetadata would throw when the
  * screen seeds its editor.
  */
 export function useSupersedingCsvRead(): {

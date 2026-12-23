@@ -7,9 +7,9 @@ import {
   serializeKeyFile,
 } from "@alcove/core/config/keyFile";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { stringify as stringifyYaml } from "yaml";
 
@@ -60,7 +60,7 @@ import type {
   ManagedReplaceOutcome,
 } from "@psi/managed/managedExchangeStore";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
-import type { FormatMigrations } from "@alcove/core/config/formatMigration";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { ManagedPairImportDeps } from "@psi/managed/managedExchangeImport";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 

@@ -17,7 +17,7 @@
  */
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { defaultRelayInUse } from "../transport/defaultRelay";
 import { ownRelayForInvitation } from "../transport/ownRelaySetting";

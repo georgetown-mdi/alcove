@@ -4,7 +4,7 @@ import { default as EventEmitter } from "eventemitter3";
 
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {

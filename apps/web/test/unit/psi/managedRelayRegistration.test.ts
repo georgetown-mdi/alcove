@@ -1,7 +1,7 @@
 import {
   RelayRegistrarSchema,
   generateSharedSecret,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
@@ -49,7 +49,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { ManagedRelayRegistrationStore } from "@psi/managed/managedRelayRegistration";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 const TEST_RETIRED = { verifier: "A".repeat(43), at: 0 };
 

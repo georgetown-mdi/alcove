@@ -7,7 +7,7 @@ import {
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
-import { reasonTermsCannotStateIdentity } from "../config/linkageTermsSchema.ts";
+import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { partnerPinIsPresent } from "../config/signing.ts";
 import {
   partnerCommandsInline,
@@ -36,7 +36,7 @@ import {
   withPartnerCertificateCondition,
 } from "../records/signingIdentity.ts";
 
-import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   PartnerPredecessor,
   SigningConfig,
@@ -194,7 +194,7 @@ export function assertSignedReceiptNamesBothParties(
  * last, after the remedy.
  *
  * A certificate bound to a label a terms document cannot state
- * ({@link reasonTermsCannotStateIdentity}, config/linkageTermsSchema.ts)
+ * ({@link reasonTermsCannotStateIdentity}, @alcove/linkage-terms/linkageTermsSchema)
  * takes a message of its own: no terms document can name that label, so the
  * remedy above is one its holder cannot perform, and the exit is a re-key
  * under a label the terms admit followed by a re-pin at every partner. It

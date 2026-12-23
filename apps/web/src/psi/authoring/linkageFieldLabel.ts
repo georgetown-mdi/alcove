@@ -2,7 +2,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { SEMANTIC_TYPE_LABELS } from "../metadataEditing";
 
-import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * The label a linkage field takes in the expert key editor's field choices:

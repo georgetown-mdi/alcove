@@ -6,7 +6,7 @@ import logLibrary from "loglevel";
 import { expect, test, vi } from "vitest";
 
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
@@ -18,7 +18,7 @@ import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { validateInvite } from "../../src/commands/invite";
 import { saveConfig } from "../../src/config";

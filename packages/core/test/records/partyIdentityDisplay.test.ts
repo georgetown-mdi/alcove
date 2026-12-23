@@ -12,7 +12,7 @@ import {
   RLO,
 } from "../../src/testing/consent/displayEscapingFixtures.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * `linkage_terms.identity` is optional, so every surface that shows a

@@ -22,8 +22,8 @@ import {
 } from "@alcove/core/protocolSetup";
 import { matchedFieldColumns } from "@alcove/core/standardization";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
 import { partnerCommandBlock } from "./partnerCommandLines";

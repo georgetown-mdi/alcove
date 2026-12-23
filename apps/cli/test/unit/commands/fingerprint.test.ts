@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Arguments } from "yargs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { UsageError } from "@alcove/errors/errors";
 import {
   SIGNING_IDENTITY_V2_VERSION,

@@ -6,7 +6,7 @@ import Peer from "peerjs";
 
 import { ConnectionError } from "@alcove/errors/errors";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY } from "@psi/transport/defaultRelaySwitch";
 import { dialAsAcceptor } from "@psi/transport/rendezvous";

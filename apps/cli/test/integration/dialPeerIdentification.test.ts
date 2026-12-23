@@ -3,7 +3,7 @@ import type { AddressInfo, Socket } from "node:net";
 
 import { expect, test } from "vitest";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";

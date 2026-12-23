@@ -5,14 +5,23 @@ import {
   ExchangeSpecSchema,
   atLowestExchangeFileVersion,
 } from "./exchangeSpec.ts";
-import type { FormatInfoBlock, FormatVersionPolicy } from "./formatVersion.ts";
+import type {
+  FormatInfoBlock,
+  FormatVersionPolicy,
+} from "@alcove/document-schema/formatVersion";
 import type { ExchangeSpec } from "./exchangeSpec.ts";
-import type { ConnectionConfig, FileSyncOptions } from "./connection.ts";
-import type { LinkageTerms } from "./linkageTermsSchema.ts";
-import type { Metadata, OwnColumnSelection } from "./metadata.ts";
+import type {
+  ConnectionConfig,
+  FileSyncOptions,
+} from "@alcove/connection-settings/connection";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type {
+  Metadata,
+  OwnColumnSelection,
+} from "@alcove/linkage-terms/metadata";
 import type { SigningConfig } from "./signing.ts";
-import type { Standardization } from "./standardizationSchema.ts";
-import { snakeizeKeys } from "../utils/camelizeKeys.ts";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { PLACEHOLDER_SSH_USERNAME } from "./endpointProducer.ts";
 import { WebRTCEndpointSchema } from "./invitation.ts";
 import type { WebRTCEndpoint } from "./invitation.ts";
@@ -126,7 +135,7 @@ interface ExchangeSpecAssembly {
   retentionDisposition?: string;
   /**
    * Which of this party's own columns its result file includes
-   * (`ownResultColumnNames`, `config/metadata.ts`). Local like
+   * (`ownResultColumnNames`, `@alcove/linkage-terms/metadata`). Local like
    * {@link retentionDisposition}. The schema refuses it beside `psi-c`.
    */
   includeOwnColumns?: OwnColumnSelection;
@@ -134,7 +143,7 @@ interface ExchangeSpecAssembly {
    * Whether this party's result file ends with the `matched_on_key` column.
    * Local like {@link includeOwnColumns}. The schema refuses `true` beside
    * terms that give this party no matched key to name
-   * (`config/matchingKeyAvailability.ts`).
+   * (`@alcove/linkage-terms/matchingKeyAvailability`).
    */
   includeMatchingKey?: boolean;
   /**

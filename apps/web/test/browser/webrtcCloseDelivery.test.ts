@@ -2,7 +2,7 @@
 
 import { expect, inject, test } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
   CLOSE_OUTCOME_WARNINGS,

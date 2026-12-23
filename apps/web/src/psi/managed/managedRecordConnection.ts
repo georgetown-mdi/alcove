@@ -3,7 +3,7 @@
  * pins, its coordination server, and its allowed relays.
  */
 
-import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core/config/connection";
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 import { WebRTCEndpointSchema } from "@alcove/core/config/invitation";
 

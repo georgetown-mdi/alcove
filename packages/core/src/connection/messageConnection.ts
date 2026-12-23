@@ -7,7 +7,7 @@ import {
   partnerStoppedRespondingError,
   unreadMessagesOverLimitError,
 } from "../failureCause.ts";
-import { MAX_TIMER_MS } from "../utils/promise.ts";
+import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
 /**
  * Pull-based transport abstraction. A consumer drives the conversation by

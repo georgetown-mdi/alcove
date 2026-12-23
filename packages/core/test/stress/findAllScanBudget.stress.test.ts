@@ -17,12 +17,12 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   compileLinearRegex,
   patternWeightedSize,
-} from "../../src/internal/utils/linearRegex.ts";
+} from "@alcove/linkage-terms/linearRegex";
 
 import type {
   LinkageKey,
   TransformStep,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The figures docs/spec/TRANSFORM_REGEX_DIALECT.md states for the regex search charge
 // and for the work budget's dearest charged unit. Rescanning shapes are

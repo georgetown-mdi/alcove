@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { inferMetadataForEveryColumn } from "@alcove/core/config/metadata";
+import { inferMetadataForEveryColumn } from "@alcove/linkage-terms/metadata";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type {
   ConnectionEndpoint,

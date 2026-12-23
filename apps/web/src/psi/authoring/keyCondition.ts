@@ -5,7 +5,7 @@
  * (`keyConditionRefusal`); the refusal text is this app's own.
  */
 
-import { admitsMissingFieldConditionType } from "@alcove/core/linkageKeyCondition";
+import { admitsMissingFieldConditionType } from "@alcove/linkage-terms/linkageKeyCondition";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { MATCHING_METHOD_LABEL, MATCHING_METHOD_LABELS } from "../formatting";
@@ -15,11 +15,11 @@ import { linkageFieldLabel } from "./linkageFieldLabel";
 import type {
   KeyConditionRule,
   keyConditionRefusal,
-} from "@alcove/core/linkageKeyCondition";
+} from "@alcove/linkage-terms/linkageKeyCondition";
 import type {
   LinkageField,
   LinkageKey,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { DraftKey } from "./advancedInviteTypes";
 
 /** The control's label, description and empty-choice placeholder. Under

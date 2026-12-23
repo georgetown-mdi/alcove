@@ -7,7 +7,7 @@ import {
   linkageDateOfBirthColumn,
   undeclaredColumnNames,
   termsStatingDeclaredPayloadSend,
-} from "./config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
 import {
   assertBothSidedDeduplicateImplemented,
   assertCountOnlyTermsShape,
@@ -17,9 +17,9 @@ import {
   runsSinglePassLink,
   termsResolveCandidateSets,
   withholdsSenderAssociationTable,
-} from "./linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import { getDefaultLinkageTerms } from "./defaults/builtInLinkageTerms.ts";
-import { quoteTermsValue } from "./config/compatibilityMessage.ts";
+import { quoteTermsValue } from "@alcove/linkage-terms/compatibilityMessage";
 import { getDefaultStandardization } from "./defaults/builtInStandardization.ts";
 import { lastNameColumn, personColumns } from "./personColumns.ts";
 import {
@@ -34,7 +34,7 @@ import {
 import {
   assertKeyConditionsAdmitted,
   linkageRounds,
-} from "./linkageKeyCondition.ts";
+} from "@alcove/linkage-terms/linkageKeyCondition";
 import {
   assertFanOutImplemented,
   assertLinkageTermsSatisfiable,
@@ -47,8 +47,8 @@ import {
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
-import { snakeizeKey } from "./utils/camelizeKeys.ts";
-import type { CSVRow } from "./file.ts";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import type { CSVRow } from "@alcove/csv/file";
 import {
   PREVIOUS_SECRET_DROP_FAILED_ABORT_REASON,
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
@@ -81,7 +81,7 @@ import { psiSetPartPayloadBytes } from "./psi/psiSetParts.ts";
 import type {
   LinkageCardinality,
   ResolvedMatching,
-} from "./linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { EntityClusterSummary } from "./psi/entityClosure.ts";
 import type { ResolvedRunShape } from "./pairTableProjection.ts";
 import {
@@ -115,7 +115,7 @@ import type { PayloadWireMessage } from "./payloadExchange.ts";
 import {
   payloadReceiveFill,
   termsResolvingChangedPayloadReceive,
-} from "./config/recurringTerms.ts";
+} from "@alcove/linkage-terms/recurringTerms";
 import { computeTermsHash } from "./records/exchangeRecord.ts";
 import {
   buildReceiptContent,
@@ -133,15 +133,15 @@ import type {
   Metadata,
   MetadataInferenceMode,
   OwnColumnSelection,
-} from "./config/metadata.ts";
-import type { Standardization } from "./config/standardizationSchema.ts";
-import { safeParseLinkageTerms } from "./config/linkageTermsSchema.ts";
-import type { LinkageTerms } from "./config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { StandardizedDataset } from "./standardization.ts";
 import type { HandshakeRole } from "./connection/handshakeRole.ts";
 import type { AssociationTable } from "./psi/associationTable.ts";
 import type { PsiRole } from "./internal/exchange/psiRole.ts";
-import type { Algorithm } from "./config/algorithm.ts";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import { partnerStepWaitMs } from "./internal/connection/partnerStepWait.ts";
 import type { MessageConnection } from "./connection/messageConnection.ts";
 import type { PresentedHostKey } from "./utils/sshHostKey.ts";

@@ -17,7 +17,7 @@ import {
 } from "../src/nextSecret.ts";
 import type { NextSecretInputs } from "../src/nextSecret.ts";
 import { PROTOCOL_VERSION } from "../src/versionHello.ts";
-import { SHARED_SECRET_REGEX } from "../src/config/connection.ts";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import {
@@ -38,7 +38,7 @@ import {
   randomBytes,
   toBase64Url,
 } from "@alcove/crypto-primitives/crypto";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { recordingConnection } from "./utils/recordingConnection.ts";
 
 // The rotation step of the terms exchange: the responder's value on terms

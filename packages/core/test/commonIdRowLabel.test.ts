@@ -4,12 +4,12 @@ import PSI from "@openmined/psi.js";
 import {
   inferMetadata,
   inferredRecordIdentifierStatement,
-} from "../src/config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
 import type {
   Metadata,
   MetadataInferenceMode,
-} from "../src/config/metadata.ts";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import {

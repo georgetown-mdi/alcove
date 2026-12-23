@@ -66,12 +66,12 @@ import type {
 import type {
   LinkageField,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ReactNode } from "react";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
-import type { SemanticType } from "@alcove/core/config/semanticType";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The operator's OWN CSV headers as the declaration notice lists them: through the
@@ -137,7 +137,7 @@ export function AcceptorColumnsStep({
   /** The acceptor's own CSV column names. */
   columns: Array<string>;
   /** The 1-based positions of the columns whose name lost control characters
-   * at the parse, from core's `CSVParseMeta.sanitizedColumnPositions`. Empty for a
+   * at the parse, from @alcove/csv's `CSVParseMeta.sanitizedColumnPositions`. Empty for a
    * header that held none. */
   sanitizedColumnPositions: Array<number>;
   columnsState: AcceptorColumnsState;

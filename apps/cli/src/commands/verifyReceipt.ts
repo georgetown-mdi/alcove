@@ -3,7 +3,7 @@ import fs from "node:fs";
 
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/core/receiptVerdictText";
 import {
@@ -49,8 +49,8 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { FormatMigrations } from "@alcove/core/config/formatMigration";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type {

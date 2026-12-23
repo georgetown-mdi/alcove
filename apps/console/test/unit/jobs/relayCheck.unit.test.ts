@@ -14,7 +14,7 @@ import {
   relayHostStatementLines,
 } from "@alcove/core/relayCheck";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {
   ConsoleShuttingDownError,

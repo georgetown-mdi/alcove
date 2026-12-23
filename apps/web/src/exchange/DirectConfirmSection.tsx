@@ -14,9 +14,9 @@ import {
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
-import { LinkageStrategySchema } from "@alcove/core/config/linkageTermsSchema";
+import { LinkageStrategySchema } from "@alcove/linkage-terms/linkageTermsSchema";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
+import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 import { InvitationTerms } from "@components/InvitationTerms";
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
@@ -57,7 +57,7 @@ import {
   previewInferredTerms,
 } from "./directExchangeModel";
 
-import type { LinkageStrategy } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 
 /**

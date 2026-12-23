@@ -2,7 +2,7 @@ import {
   countOnlyTransmitsColumn,
   inferMetadataForEveryColumn,
   overlongDisclosedColumnPositions,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import {
   fieldSourceColumnTypes,
   withCommonIdAsRowLabel,
@@ -43,13 +43,13 @@ import type {
   LinkageField,
   LinkageKey,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
-import type { CSVRow } from "@alcove/core/file";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { CSVRow } from "@alcove/csv/file";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
 import type { LinkageKeyFitness } from "@alcove/core/linkageSatisfiability";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {
   CleaningSettings,

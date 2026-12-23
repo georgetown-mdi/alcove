@@ -20,11 +20,11 @@ import {
   psiSetPartPayloadBytes,
 } from "../../src/psi/psiSetParts.ts";
 import { PSI_ENCODED_ELEMENT_BYTES } from "../../src/connection/webrtcOutboundBound.ts";
-import { MAX_LINKAGE_ENTRIES } from "../../src/config/linkageTermsSchema.ts";
+import { MAX_LINKAGE_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   MAX_EFFECTIVE_KEY_COUNT,
   MAX_KEY_CANDIDATE_WIDTH,
-} from "../../src/fanOutFunctions.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
 
 // --- MAX_RECORD_COUNT: the slot-count gate's exact-product dependency -------
 // The slot-count gate (singlePassDatasetExceedsCap) decides effectiveKeyCount

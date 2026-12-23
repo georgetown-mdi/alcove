@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { createSigningIdentity } from "@psi/signingIdentityStore";

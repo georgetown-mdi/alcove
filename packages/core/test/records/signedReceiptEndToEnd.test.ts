@@ -37,14 +37,14 @@ import {
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity.ts";
 import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { canonicalBytesPastStringCap } from "../../src/internal/utils/canonicalHmac.ts";
-import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import { canonicalBytesPastStringCap } from "@alcove/document-schema/canonicalHmac";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { toCommittedPayload } from "../../src/payloadExchange.ts";
 
 import type {
   LinkageTerms,
   Output,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { DualSignedRecord } from "../../src/records/signedReceipt.ts";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 import type { ExchangeRecord } from "../../src/records/exchangeRecord.ts";

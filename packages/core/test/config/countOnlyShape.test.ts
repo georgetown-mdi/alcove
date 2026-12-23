@@ -6,18 +6,18 @@ import {
   assertCountOnlyTermsShape,
   countOnlyShapeViolation,
   runsSinglePassLink,
-} from "../../src/linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import { deriveAcceptedLinkageTerms } from "../../src/config/acceptedLinkageTerms.ts";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertCountOnlyTransmitsNoColumn,
   countOnlyTransmitsColumn,
-} from "../../src/config/metadata.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import {
   decodeInvitation,
   encodeInvitation,

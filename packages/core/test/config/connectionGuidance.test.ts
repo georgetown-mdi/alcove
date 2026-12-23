@@ -8,7 +8,7 @@ import {
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
-} from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
@@ -22,7 +22,7 @@ import {
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
-} from "../../src/config/waitDefaults.ts";
+} from "@alcove/connection-settings/waitDefaults";
 import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
 
 /** The placeholder connection block an offline `alcove invite` writes. */

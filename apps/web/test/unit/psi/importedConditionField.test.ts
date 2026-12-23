@@ -15,8 +15,8 @@ import {
   validateAdvancedInvite,
 } from "../../../src/psi/authoring/advancedInvite.js";
 
-import type { CSVRow } from "@alcove/core/file";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { CSVRow } from "@alcove/csv/file";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
 import type {

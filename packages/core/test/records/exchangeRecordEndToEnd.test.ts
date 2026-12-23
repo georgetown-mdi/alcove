@@ -13,9 +13,9 @@ import {
 } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import type { Algorithm } from "../../src/config/algorithm.ts";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord.ts";
-import type { Output } from "../../src/config/linkageTermsSchema.ts";
+import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeResult } from "../../src/exchange.ts";
 import {
   firstNameAndSentNote,

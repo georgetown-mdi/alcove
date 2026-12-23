@@ -1,5 +1,5 @@
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * How the confirm-columns and consent screens show the operator's own column

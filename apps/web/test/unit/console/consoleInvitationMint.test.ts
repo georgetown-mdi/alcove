@@ -11,7 +11,7 @@ import {
   encodeInvitation,
 } from "@alcove/core/config/invitation";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   ConsoleInvitationMintError,
@@ -40,7 +40,7 @@ import type {
   InvitationLocation,
 } from "@psi/invitation";
 import type { ConsoleInvitationRefusal } from "@psi/jobClient/consoleInvitationClient";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /** A shared secret of the length a real one has. */
 const VALID_SHARED_SECRET = "A".repeat(43);

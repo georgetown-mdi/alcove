@@ -1,6 +1,6 @@
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions.ts";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
 import type { SessionBounds } from "../../src/psi/link.ts";
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 /**
  * One linkage key's column of realized values, one cell per row: a bare

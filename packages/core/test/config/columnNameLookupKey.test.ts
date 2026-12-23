@@ -7,15 +7,15 @@ import {
   disclosedColumnNames,
   inferMetadata,
   ownResultColumnNames,
-} from "../../src/config/metadata.ts";
+} from "@alcove/linkage-terms/metadata";
 import { getDefaultStandardization } from "../../src/defaults/builtInStandardization.ts";
 
 import type {
   LinkageField,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
-import type { MetadataInferenceMode } from "../../src/config/metadata.ts";
-import type { SemanticType } from "../../src/config/semanticType.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { MetadataInferenceMode } from "@alcove/linkage-terms/metadata";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 // Recognition decides what is sent: in direct mode a header inference does not
 // recognize is sent as payload, and a recognized one never is. Each list below

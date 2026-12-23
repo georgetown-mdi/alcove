@@ -1063,14 +1063,14 @@ url -- is refused at parse. A url setting the parameter more than once is held
 to the same rule at every occurrence, rather than resting on the transport
 reading the first. Which values the transport keeps is measured per form in
 `apps/cli/test/integration/webrtc/webrtcTurnUrlTransport.test.ts`, which
-the grammar in `packages/core/src/config/connection.ts` is drawn from.
+the grammar in `packages/connection-settings/src/connection.ts` is drawn from.
 
 The connection schema's webrtc member is a strict object: a key it does not
 define is refused at parse, naming the key in the snake_case the document
 writes, rather than stripped. A dropped `allowed_relays` would leave a run
 that named the relays it may use contacting every relay it lists, with
 nothing stating that it had -- the reason `authentication` is strict as well
-(`packages/core/src/config/connection.ts`).
+(`packages/connection-settings/src/connection.ts`).
 
 A CLI rendezvous that fails with both parties present -- the peer connection
 reporting `failed`, or the channel-open budget running out -- reports the

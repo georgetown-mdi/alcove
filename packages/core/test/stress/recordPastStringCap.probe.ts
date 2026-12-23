@@ -19,7 +19,10 @@ import {
   verifyRecordCommitments,
 } from "../../src/records/exchangeRecord.ts";
 import { buildReceiptContent } from "../../src/records/signedReceipt.ts";
-import { canonicalBytes, canonicalString } from "../../src/utils/canonical.ts";
+import {
+  canonicalBytes,
+  canonicalString,
+} from "@alcove/document-schema/canonical";
 import {
   fromBase64Url,
   hkdfDerive,
@@ -32,7 +35,7 @@ import type {
   CommittedPayload,
   ExchangeRecordInputs,
 } from "../../src/records/exchangeRecord.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 export type ProbeMode = "under" | "past";
 

@@ -10,7 +10,7 @@ import {
 } from "../src/linkageTermsNegotiation.ts";
 import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
 import type { PartnerBoundTerms } from "../src/linkageTermsNegotiation.ts";
-import { canonicalString } from "../src/utils/canonical.ts";
+import { canonicalString } from "@alcove/document-schema/canonical";
 import {
   MAX_TEXT_LENGTH,
   PRIVATE_KEY_IDENTITY_MESSAGE,
@@ -18,14 +18,14 @@ import {
   TEXT_DIRECTION_MESSAGE,
   UNSAFE_INTEGER_MESSAGE,
   safeParseLinkageTerms,
-} from "../src/config/linkageTermsSchema.ts";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
-import { payloadReceiveFillsOnFirstRun } from "../src/config/recurringTerms.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
 import {
   assertPresentedDeduplicateMatchesInvitation,
   resolveLinkageCardinality,
 } from "../src/exchange.ts";
-import { COUNT_ONLY_SHAPE_REFUSALS } from "../src/linkageTermsPolicy.ts";
+import { COUNT_ONLY_SHAPE_REFUSALS } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   AcceptedTermsShapeError,
   UsageError,

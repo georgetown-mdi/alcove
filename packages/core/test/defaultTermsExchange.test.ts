@@ -3,8 +3,8 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
-import { referencedLinkageFieldNames } from "../src/config/linkageTermsSchema.ts";
-import { termsDeclareCandidateSet } from "../src/fanOutFunctions.ts";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
+import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 import { entityClusters } from "../src/psi/entityClosure.ts";
 import { runExchange } from "../src/exchange.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
@@ -15,7 +15,7 @@ import type {
   LinkageKey,
   LinkageKeyElement,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { prepared } from "./utils/support.ts";
 
 // The terms Alcove ships, driven through the exchange boundary: the fields

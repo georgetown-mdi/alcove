@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { STUN_CHOICE_CASES } from "@alcove/core/testing/config/stunChoiceCases";
+import { STUN_CHOICE_CASES } from "@alcove/connection-settings/testing/stunChoiceCases";
 
 import {
   WERIFT_BUILT_IN_STUN_URI,

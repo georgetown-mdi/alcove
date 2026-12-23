@@ -7,7 +7,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {

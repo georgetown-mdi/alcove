@@ -16,7 +16,7 @@ import {
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
 } from "@alcove/core/consent/consentFacts";
-import { CSV_DELIMITER_DETECT } from "@alcove/core/csvDelimiter";
+import { CSV_DELIMITER_DETECT } from "@alcove/csv/csvDelimiter";
 
 import {
   SINGLE_PASS_DISCLOSURE_TITLE,

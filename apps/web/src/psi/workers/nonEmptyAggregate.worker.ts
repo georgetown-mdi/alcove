@@ -7,7 +7,7 @@ import type {
   AggregateResponse,
 } from "./nonEmptyAggregateController";
 
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 
 /**
  * The off-main-thread entry for the silent-empty aggregate. Seeded once with the

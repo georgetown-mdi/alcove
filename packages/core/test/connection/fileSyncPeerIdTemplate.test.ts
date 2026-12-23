@@ -12,8 +12,8 @@ import {
   MAX_PEER_ID_BYTES,
   safeParseFileSyncOptions,
   type FileSyncOptions,
-} from "../../src/config/connection.ts";
-import type { PeerIdFieldSource } from "../../src/config/peerIdTemplate.ts";
+} from "@alcove/connection-settings/connection";
+import type { PeerIdFieldSource } from "@alcove/connection-settings/peerIdTemplate";
 import {
   peerIdLengthRefusal,
   peerIdPrefixRefusal,

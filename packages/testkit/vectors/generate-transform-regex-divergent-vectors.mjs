@@ -22,7 +22,7 @@
 
 import { RE2JS } from "re2js";
 
-// --- re2js reference (mirrors src/internal/utils/linearRegex.ts + the factories) -------
+// --- re2js reference (mirrors @alcove/linkage-terms/linearRegex + the factories) -------
 
 const nfc = (s) => s.normalize("NFC");
 

@@ -1,4 +1,7 @@
-import type { LinkageField, LinkageKey } from "../config/linkageTermsSchema.ts";
+import type {
+  LinkageField,
+  LinkageKey,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * The field types a key built from nothing else is marked less certain over:

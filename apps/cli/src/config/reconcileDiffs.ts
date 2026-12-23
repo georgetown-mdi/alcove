@@ -1,21 +1,21 @@
-import type { CompatibilityMessageFragment } from "@alcove/core/config/compatibilityMessage";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { CompatibilityMessageFragment } from "@alcove/linkage-terms/compatibilityMessage";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   bareTermsValue,
   compatibilityMessage,
   quoteTermsValue,
   quoteTermsValueList,
-} from "@alcove/core/config/compatibilityMessage";
+} from "@alcove/linkage-terms/compatibilityMessage";
 import { UsageError } from "@alcove/errors/errors";
 import { payloadWithoutColumnDescriptions } from "@alcove/core/linkageTermsNegotiation";
 import {
   MAX_NESTING_DEPTH,
   NestingDepthExceededError,
-} from "@alcove/core/utils/camelizeKeys";
+} from "@alcove/document-schema/camelizeKeys";
 import {
   canonicalString,
   CanonicalEncodingError,
-} from "@alcove/core/utils/canonical";
+} from "@alcove/document-schema/canonical";
 import {
   keepFirstPartyLineBreaks,
   redactPrivateKeyMaterial,

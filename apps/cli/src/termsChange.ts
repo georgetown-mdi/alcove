@@ -11,7 +11,7 @@
 import path from "node:path";
 
 import { besideFile } from "@alcove/cli-contract/config-paths";
-import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
+import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { encodeTermsUpdate } from "@alcove/core/config/termsUpdate";
 import {
   OperatorConfigError,

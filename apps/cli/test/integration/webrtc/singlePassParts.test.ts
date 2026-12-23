@@ -1,7 +1,7 @@
 import PSI from "@openmined/psi.js";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 import {

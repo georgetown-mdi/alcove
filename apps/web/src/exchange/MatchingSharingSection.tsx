@@ -12,7 +12,7 @@ import {
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
-import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 
 import styles from "@styles/app.module.css";
 
@@ -20,13 +20,13 @@ import { ExchangeProducesField } from "./ExchangeProducesField";
 import { MatchingKeyField } from "./MatchingKeyField";
 import { OwnColumnsChoiceField } from "./OwnColumnsChoiceField";
 
-import type { Algorithm } from "@alcove/core/config/algorithm";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { DisclosureChoice } from "@psi/metadataEditing";
-import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OutputDirection } from "@psi/authoring/advancedInvite";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
-import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 const SEMANTIC_TYPES = Object.keys(SEMANTIC_TYPE_LABELS) as Array<SemanticType>;
 

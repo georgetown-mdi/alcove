@@ -30,9 +30,9 @@ import {
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
-} from "../../config/connection.ts";
-import type { SFTPConnectionConfig } from "../../config/connection.ts";
-import { sftpDialHost } from "../../config/sftpUrl.ts";
+} from "@alcove/connection-settings/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import { sftpDialHost } from "@alcove/connection-settings/sftpUrl";
 import {
   hostKeyBlob,
   settleVerify,

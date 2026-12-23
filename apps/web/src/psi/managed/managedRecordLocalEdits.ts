@@ -21,7 +21,7 @@ import type {
   ManagedExchangeSchedule,
 } from "./managedExchangeRecord";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { OwnColumnSelection } from "@alcove/core/config/metadata";
+import type { OwnColumnSelection } from "@alcove/linkage-terms/metadata";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 

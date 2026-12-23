@@ -320,7 +320,7 @@ const coreYamlRawParserImportBan = {
   name: "yaml",
   importNames: ["parse", "parseDocument", "parseAllDocuments"],
   message:
-    "Parse operator/credential files through packages/core/src/sensitiveFile.ts; do not import yaml's raw parsers directly.",
+    "Parse operator/credential files through packages/document-schema/src/sensitiveFile.ts; do not import yaml's raw parsers directly.",
 };
 
 const BINARYPACK_LIBRARY_IMPORT_MESSAGE =
@@ -458,7 +458,7 @@ export default tseslint.config(
   {
     // Force all parsing of operator config and credential files (alcove.yaml,
     // .alcove.key, the signing identity) through the single hardened chokepoint.
-    // The chokepoint now lives in packages/core/src/sensitiveFile.ts (promoted
+    // The chokepoint now lives in packages/document-schema/src/sensitiveFile.ts (promoted
     // from the CLI); apps/cli/src/sensitiveFile.ts is a thin re-export the CLI
     // call sites import. The raw parsers leak source bytes -- a credential -- into
     // errors (YAML/JSON throw messages, parseDocument's doc.errors and
@@ -578,7 +578,7 @@ export default tseslint.config(
     files: LIBRARY_SOURCES,
     ignores: [
       "packages/untrusted-text/src/boundedJson.ts",
-      "packages/core/src/sensitiveFile.ts",
+      "packages/document-schema/src/sensitiveFile.ts",
     ],
     // Fail CI on a stray or rule-silencing disable so the ban cannot be quietly
     // turned off on an untrusted parse (a bare `eslint .` only warns).
@@ -590,7 +590,7 @@ export default tseslint.config(
           selector:
             "CallExpression[callee.object.name='YAML'][callee.property.name=/^(parse|parseDocument|parseAllDocuments)$/]",
           message:
-            "Parse operator/credential files through packages/core/src/sensitiveFile.ts (parseSensitiveYaml / editSensitiveYamlDocument); raw YAML.parse leaks source into errors and the warning channel. Non-sensitive parse: eslint-disable-next-line with a one-line justification.",
+            "Parse operator/credential files through packages/document-schema/src/sensitiveFile.ts (parseSensitiveYaml / editSensitiveYamlDocument); raw YAML.parse leaks source into errors and the warning channel. Non-sensitive parse: eslint-disable-next-line with a one-line justification.",
         },
         noBareRootLoglevelEmit,
         ...noRawErrorAtDisplaySink,
@@ -636,7 +636,7 @@ export default tseslint.config(
     // because flat config replaces a rule's whole options across blocks.
     files: [
       "packages/untrusted-text/src/boundedJson.ts",
-      "packages/core/src/sensitiveFile.ts",
+      "packages/document-schema/src/sensitiveFile.ts",
     ],
     // Fail CI on a stray or rule-silencing disable, as the block above does for
     // the rest of the tree (a bare `eslint .` only warns).

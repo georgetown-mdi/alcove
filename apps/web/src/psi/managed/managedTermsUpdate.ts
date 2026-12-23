@@ -16,7 +16,7 @@ import { ZodError } from "zod";
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
 import { stripInvitationWhitespace } from "@alcove/core/config/invitation";
-import { unnamedPartyIdentity } from "@alcove/core/config/partyIdentityLabel";
+import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 
 import {
   ManagedExchangeSecretChangedError,
@@ -40,8 +40,8 @@ import type {
   TermsUpdate,
   TermsUpdateCheck,
 } from "@alcove/core/config/termsUpdate";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /**

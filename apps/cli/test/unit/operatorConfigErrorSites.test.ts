@@ -124,7 +124,7 @@ interface ConfigErrorSite {
 // change to either has to be answered here before it can pass.
 const RECORDED_SITES: readonly ConfigErrorSite[] = [
   {
-    file: "packages/core/src/config/metadata.ts",
+    file: "packages/linkage-terms/src/metadata.ts",
     anchor: "assertDeclaredPayloadColumnsPresent",
     raises: "OperatorConfigError",
     interpolates: ['missing.join(", ")'],

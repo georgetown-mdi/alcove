@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../../src/fanOutFunctions.ts";
+import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
 import {
   decodeFixedWidthIndexTable,
   decodeInt32LE,

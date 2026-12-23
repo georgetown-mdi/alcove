@@ -2,14 +2,14 @@ import {
   InvitationTermDivergenceError,
   PayloadDisclosureDivergenceError,
 } from "@alcove/errors/errors";
-import { declaresNoPayloadColumn } from "../../linkageTermsPolicy.ts";
+import { declaresNoPayloadColumn } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   INVITATION_DEDUPLICATE_DIVERGENCE_ABORT_REASON,
   PAYLOAD_DISCLOSURE_DIVERGENCE_ABORT_REASON,
   sendAbort,
 } from "../../partnerAbortFrame.ts";
 
-import type { LinkageTerms } from "../../config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "../../connection/messageConnection.ts";
 import type { PreparedExchange } from "../../exchange.ts";
 

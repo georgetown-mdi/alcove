@@ -21,11 +21,11 @@ import { missingFieldConditionStatement } from "./consentFacts.ts";
 import {
   admitsMissingFieldConditionType,
   MISSING_FIELD_CONDITION_TYPE_WORDS,
-} from "../linkageKeyCondition.ts";
+} from "@alcove/linkage-terms/linkageKeyCondition";
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "../internal/utils/frozenLookupTable.ts";
+} from "@alcove/linkage-terms/frozenLookupTable";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactAndDisplayPartyIdentity } from "../records/partyIdentityDisplay.ts";
 
@@ -35,10 +35,10 @@ import {
   describedTransformParamEntry,
   isAtLeastTwoCharactersFilter,
   MAX_DISPLAYED_PARAMS,
-} from "../config/transformParamDisplay.ts";
+} from "@alcove/linkage-terms/transformParamDisplay";
 import { endpointRequiresRetainedFiles } from "../config/invitation.ts";
 import type { InvitationToken } from "../config/invitation.ts";
-import { linkageKeyFieldNames } from "../config/linkageTermsSchema.ts";
+import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { builtInRuleChoiceOf } from "../defaults/builtInLinkageTerms.ts";
 import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.ts";
 import {
@@ -48,9 +48,9 @@ import {
   runsSinglePassLink,
   termsResolveCandidateSets,
   withholdsSenderAssociationTable,
-} from "../linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import { deriveAcceptedLinkageTerms } from "../config/acceptedLinkageTerms.ts";
-import { termsDeclareCandidateSet } from "../fanOutFunctions.ts";
+import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 import type {
   LinkageField,
   LinkageKey,
@@ -58,8 +58,8 @@ import type {
   LinkageStrategy,
   LinkageTerms,
   TransformStep,
-} from "../config/linkageTermsSchema.ts";
-import type { Algorithm } from "../config/algorithm.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /**

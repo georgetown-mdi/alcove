@@ -5,19 +5,19 @@ import {
   exchangePayloads,
 } from "../../src/payloadExchange.ts";
 import { prepareForExchange, runExchange } from "../../src/exchange.ts";
-import { overlongDisclosedColumnPositions } from "../../src/config/metadata.ts";
-import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema.ts";
+import { overlongDisclosedColumnPositions } from "@alcove/linkage-terms/metadata";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { UsageError, ConnectionError } from "@alcove/errors/errors";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   LinkageTerms,
   Output,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { partFrame } from "../utils/matchedListPartFrames.ts";
 
 // The most payload rows a test admits from its partner.

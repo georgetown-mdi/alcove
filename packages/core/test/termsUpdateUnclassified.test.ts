@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { generateSharedSecret } from "../src/config/connection.ts";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   TermsUpdateRefusedError,
   decodeTermsUpdate,

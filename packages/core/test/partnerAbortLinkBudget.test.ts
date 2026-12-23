@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { exchangeTerms } from "../src/protocolSetup.ts";
 import { PROTOCOL_VERSION } from "../src/versionHello.ts";
 import { MAX_PSI_DECODE_ELEMENTS } from "../src/connection/frameSize.ts";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   createMessagePipe,
   type MessageConnection,

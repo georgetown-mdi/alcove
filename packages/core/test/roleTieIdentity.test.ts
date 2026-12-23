@@ -22,7 +22,7 @@ import type {
   LinkageStrategy,
   LinkageTerms,
   Output,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 

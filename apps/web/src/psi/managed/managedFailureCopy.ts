@@ -31,7 +31,7 @@ import {
   olderVersionOf,
 } from "@alcove/core/failureClass";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
-import { PARTNER_SILENCE_BOUND_MS } from "@alcove/core/config/waitDefaults";
+import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";

@@ -47,7 +47,7 @@ import {
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { firstNameAndSentNote, prepared } from "./utils/support.ts";
 
-import type { CSVRow } from "../src/file.ts";
+import type { CSVRow } from "@alcove/csv/file";
 import type { PartnerPayload } from "../src/payloadExchange.ts";
 
 const psiLibrary = await PSI();

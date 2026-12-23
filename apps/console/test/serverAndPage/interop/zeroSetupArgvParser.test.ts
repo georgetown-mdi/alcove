@@ -7,8 +7,8 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
-} from "@alcove/core/config/connection";
-import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
+} from "@alcove/connection-settings/connection";
+import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
 import {
   CONNECTION_TUNING_DEFAULT,
@@ -406,7 +406,7 @@ describe(
     });
 
     test("the longest wait the card admits survives a real parse", async () => {
-      // The console holds its two timeout fields to core's MAX_TIMEOUT_SECONDS
+      // The console holds its two timeout fields to @alcove/connection-settings's MAX_TIMEOUT_SECONDS
       // because the CLI caps the flags they ride at it. That the ceiling itself
       // is admissible -- the cap being inclusive -- is the tool's answer, not
       // this file's.

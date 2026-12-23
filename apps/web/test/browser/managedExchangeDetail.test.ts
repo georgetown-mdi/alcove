@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   FormatMigrationError,
   migrateOnRead,
-} from "@alcove/core/config/formatMigration";
+} from "@alcove/document-schema/formatMigration";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -108,7 +108,7 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type { ComponentProps } from "react";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
-import type { FormatMigrations } from "@alcove/core/config/formatMigration";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedReinviteFailureAlert } from "@recurring/managedRunRecoveryModel";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";

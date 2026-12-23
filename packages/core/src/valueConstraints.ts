@@ -6,7 +6,7 @@
 //
 // Advisory throughout, matching the LinkageField constraint contract ("the
 // application warns if violated but does not enforce them",
-// config/linkageTermsSchema.ts): nothing here throws or rejects a value; each
+// @alcove/linkage-terms/linkageTermsSchema): nothing here throws or rejects a value; each
 // surface decides how to present the result (a web badge, a CLI warning line).
 //
 // Coverage is authoritative: every constraint with a CLEAN value-level test is
@@ -26,19 +26,19 @@
 //     flag. This would need revisiting only if affix membership became an
 //     exact, collision-free set.
 
-import { compileLinearRegex } from "./internal/utils/linearRegex.ts";
-import type { CompiledLinearRegex } from "./internal/utils/linearRegex.ts";
-import { MAX_LINKAGE_ENTRIES } from "./internal/config/linkageTermsBounds.ts";
+import { compileLinearRegex } from "@alcove/linkage-terms/linearRegex";
+import type { CompiledLinearRegex } from "@alcove/linkage-terms/linearRegex";
+import { MAX_LINKAGE_ENTRIES } from "@alcove/linkage-terms/linkageTermsBounds";
 import {
   allowedCharactersPattern,
   patternRefusal,
-} from "./internal/config/transformRegexDialect.ts";
-import { referencedLinkageFieldNames } from "./config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/transformRegexDialect";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   LinkageField,
   LinkageTerms,
-} from "./config/linkageTermsSchema.ts";
-import { isCalendarDateValid } from "./internal/utils/calendarDate.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import { isCalendarDateValid } from "@alcove/linkage-terms/calendarDate";
 import {
   DistinctValues,
   SCAN_UP_TO_VALUES,

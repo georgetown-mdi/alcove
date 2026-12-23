@@ -12,9 +12,11 @@ import PSI from "@openmined/psi.js";
 // their own run through withCandidateSetGate below.
 const candidateSetGate = vi.hoisted(() => ({ open: true }));
 
-vi.mock("../src/linkageTermsPolicy.ts", async (importOriginal) => {
+vi.mock("@alcove/linkage-terms/linkageTermsPolicy", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../src/linkageTermsPolicy.ts")>();
+    await importOriginal<
+      typeof import("@alcove/linkage-terms/linkageTermsPolicy")
+    >();
   return {
     ...original,
     candidateSetIsImplementedForStrategy: () => candidateSetGate.open,
@@ -34,7 +36,7 @@ async function withCandidateSetGate<T>(
 }
 
 import { linkViaSinglePassPSI } from "../src/psi/link.ts";
-import type { LinkageCardinality } from "../src/linkageTermsPolicy.ts";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { readPartnerRoundGrouping } from "../src/internal/psi/roundGrouping.ts";
 import { MAX_RECORD_COUNT } from "../src/connection/frameSize.ts";
 import { psiElementBounds } from "../src/internal/psi/singlePassSizing.ts";

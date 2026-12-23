@@ -12,13 +12,13 @@ import {
   MAX_RECONNECT_ATTEMPTS,
   safeParseConnectionConfig,
   SHARED_SECRET_REGEX,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   inferMetadata,
   inferMetadataForEveryColumn,
-} from "@alcove/core/config/metadata";
-import { DEFAULT_FILEDROP_POLLING_FREQUENCY_MS } from "@alcove/core/config/waitDefaults";
+} from "@alcove/linkage-terms/metadata";
+import { DEFAULT_FILEDROP_POLLING_FREQUENCY_MS } from "@alcove/connection-settings/waitDefaults";
 import { COUNT_ONLY_DECLARED_STRATEGY_STATEMENT } from "@alcove/core/consent/consentFacts";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
@@ -37,8 +37,8 @@ import {
   setDiagnosticSink,
 } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
-import { CsvRowParseError, CSV_LINE_BYTE_CEILING } from "@alcove/core/file";
+import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
+import { CsvRowParseError, CSV_LINE_BYTE_CEILING } from "@alcove/csv/file";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 import { INFER_DATE_SCAN_CAP } from "@alcove/core/utils/date";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
@@ -46,7 +46,7 @@ import type {
   ConnectionConfig,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 
 import { saveConfig } from "../../src/config";

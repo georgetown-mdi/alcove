@@ -7,11 +7,11 @@ import {
 import {
   generateSharedSecret,
   hasMintedTurnEntry,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
@@ -53,7 +53,7 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
  * here is built with a shared secret, and the export paths take the record type

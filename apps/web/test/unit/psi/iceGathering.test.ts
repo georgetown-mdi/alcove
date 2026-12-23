@@ -4,7 +4,7 @@ import { default as EventEmitter } from "eventemitter3";
 
 import { ConnectionError } from "@alcove/errors/errors";
 import { classifyFailure } from "@alcove/core/failureClass";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
   MAX_RECORDED_ICE_ERRORS,

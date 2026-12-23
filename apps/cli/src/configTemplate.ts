@@ -4,7 +4,7 @@ import {
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   INACTIVITY_TIMEOUT_KEY,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   CONNECTION_BLOCK_DOC_URL,
   FILE_SYNC_INACTIVITY_LINES,
@@ -16,19 +16,19 @@ import {
 } from "@alcove/core/config/endpointProducer";
 import { annotateUnsetPayloadReceive } from "@alcove/core/config/exchangeDocument";
 import { atLowestExchangeFileVersion } from "@alcove/core/config/exchangeSpec";
-import { identifierTypedColumnNames } from "@alcove/core/config/metadata";
+import { identifierTypedColumnNames } from "@alcove/linkage-terms/metadata";
 import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   defaultPollingFrequencyMs,
-} from "@alcove/core/config/waitDefaults";
-import { commentBlock, commentKey } from "@alcove/core/config/yamlComments";
+} from "@alcove/connection-settings/waitDefaults";
+import { commentBlock, commentKey } from "@alcove/document-schema/yamlComments";
 import { withCommonIdAsRowLabel } from "@alcove/core/standardization";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The exchange-data portion of a template, as produced by `buildDataSpec`: the

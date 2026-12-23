@@ -17,7 +17,7 @@ import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 const CURRENT = `SHA256:${"C".repeat(42)}A`;

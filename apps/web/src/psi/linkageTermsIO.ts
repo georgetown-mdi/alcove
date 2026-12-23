@@ -6,17 +6,20 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
-} from "@alcove/core/sensitiveFile";
-import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+} from "@alcove/document-schema/sensitiveFile";
+import {
+  snakeizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import { JsonStructureBoundError } from "@alcove/untrusted-text/boundedJson";
-import { safeParseLinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import { safeParseMetadata } from "@alcove/core/config/metadata";
-import { safeParseStandardizationTheReaderWrote } from "@alcove/core/config/standardizationSchema";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { safeParseMetadata } from "@alcove/linkage-terms/metadata";
+import { safeParseStandardizationTheReaderWrote } from "@alcove/linkage-terms/standardizationSchema";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { ZodError } from "zod";
 
 /**

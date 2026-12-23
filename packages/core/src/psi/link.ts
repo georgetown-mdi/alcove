@@ -57,8 +57,8 @@ import {
   FAN_OUT_CANDIDATES_PER_ELEMENT,
   fanOutReachedMatchingRefusal,
   type KeyCandidates,
-} from "../fanOutFunctions.ts";
-import type { LinkageCardinality } from "../linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   assertPartnerIndexCount,
   assertPartnerIndices,
@@ -73,7 +73,7 @@ import {
 import {
   candidateSetIsImplementedForStrategy,
   manyToManyIsImplementedForStrategy,
-} from "../linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,

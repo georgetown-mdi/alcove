@@ -27,11 +27,11 @@ import {
   canonicalString,
   CanonicalEncodingError,
   writeCanonicalBytes,
-} from "../../src/utils/canonical.ts";
+} from "@alcove/document-schema/canonical";
 import {
   canonicalBytesPastStringCap,
   canonicalHmacSha256,
-} from "../../src/internal/utils/canonicalHmac.ts";
+} from "@alcove/document-schema/canonicalHmac";
 import {
   hkdfDerive,
   hmacSha256,

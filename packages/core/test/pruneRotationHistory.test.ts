@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { AuthenticationSchema } from "../src/config/connection.ts";
+import { AuthenticationSchema } from "@alcove/connection-settings/connection";
 import { decodeInvitation } from "../src/config/invitation.ts";
 import { KeyFileSchema, rotatedKeyExpires } from "../src/config/keyFile.ts";
 import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";

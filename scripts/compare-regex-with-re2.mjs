@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Compares re2js with C++ RE2 over the regex golden cases
-// (packages/core/test/utils/linearRegexGoldenCases.ts): for each pattern,
+// (packages/linkage-terms/test/linearRegexGoldenCases.ts): for each pattern,
 // whether each engine compiles it and, per input, the first match's group
 // spans, whether the whole input matches, and every match a find-all loop
 // reaches. A difference is an re2js departure from RE2, the engine
@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 
 import { RE2JS } from "re2js";
 
-import { goldenCases } from "../packages/core/test/utils/linearRegexGoldenCases.ts";
+import { goldenCases } from "../packages/linkage-terms/test/linearRegexGoldenCases.ts";
 
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const REFERENCE_PROGRAM = join(SCRIPTS, "re2-reference.py");

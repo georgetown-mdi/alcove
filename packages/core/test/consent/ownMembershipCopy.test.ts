@@ -8,7 +8,7 @@ import {
   SELF_AUTHORED_EXCHANGE_FACTS,
 } from "../../src/consent/consentFacts.ts";
 import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
-import { inferMetadata } from "../../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   summarizeInvitation,
   withholdsAcceptorAssociationTable,
@@ -16,7 +16,7 @@ import {
   withholdsPartnerAssociationTable,
 } from "../../src/consent/invitationSummary.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The two sentences a surface picks between for what a non-receiving partner
 // learns about its own records, and the verdict the pick reads. The claim is

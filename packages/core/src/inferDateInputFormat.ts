@@ -1,7 +1,10 @@
 import type { LocalFile } from "papaparse";
 
-import { CSV_LINE_BYTE_CEILING, loadCSVColumnSample } from "./file.ts";
-import { inferMetadata, linkageDateOfBirthColumn } from "./config/metadata.ts";
+import { CSV_LINE_BYTE_CEILING, loadCSVColumnSample } from "@alcove/csv/file";
+import {
+  inferMetadata,
+  linkageDateOfBirthColumn,
+} from "@alcove/linkage-terms/metadata";
 import { INFER_DATE_SCAN_CAP, inferDateFormat } from "./utils/date.ts";
 
 /**

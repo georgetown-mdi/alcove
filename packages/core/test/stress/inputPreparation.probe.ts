@@ -20,7 +20,7 @@ import { RoundSetLimitError } from "@alcove/errors/errors";
 import { prepareForExchange } from "../../src/exchange.ts";
 import type { PreparedExchange } from "../../src/exchange.ts";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
-import { loadCSVFile } from "../../src/file.ts";
+import { loadCSVFile } from "@alcove/csv/file";
 import { RoundSetCounter } from "../../src/psi/link.ts";
 import { StandardizedKeyIterable } from "../../src/standardization.ts";
 import { summarizeDatasetConstraintViolations } from "../../src/valueConstraints.ts";

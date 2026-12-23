@@ -17,7 +17,7 @@ import {
 } from "@alcove/core/connection/frameSize";
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import { chromium } from "playwright";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 

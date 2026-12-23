@@ -4,7 +4,7 @@ import {
   PSI_SET_REFUSED_ABORT_REASON,
 } from "@alcove/core/partnerAbortFrame";
 import { describe, expect, test } from "vitest";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
   NO_STANDING_CONDITION,

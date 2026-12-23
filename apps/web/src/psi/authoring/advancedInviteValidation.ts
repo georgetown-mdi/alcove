@@ -1,7 +1,7 @@
 import {
   CanonicalEncodingError,
   canonicalString,
-} from "@alcove/core/utils/canonical";
+} from "@alcove/document-schema/canonical";
 import {
   MAX_DISPLAYED_PARAMS,
   NULL_IF_BOTH_VALUE_PARAMS_MESSAGE,
@@ -9,7 +9,7 @@ import {
   PRIVATE_KEY_PARAM_MESSAGE,
   PRIVATE_KEY_PARAM_NAME_MESSAGE,
   TRANSFORM_PARAM_COUNT_MESSAGE,
-} from "@alcove/core/config/transformParamDisplay";
+} from "@alcove/linkage-terms/transformParamDisplay";
 import {
   MAX_NAME_LENGTH,
   NAME_SHAPE_PATTERN,
@@ -17,16 +17,16 @@ import {
   TEXT_CONTROL_CHAR_MESSAGE,
   TEXT_DIRECTION_MESSAGE,
   safeParseLinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertDeduplicateImplemented,
   countOnlyShapeViolation,
   swapPairTransformsDiffer,
-} from "@alcove/core/linkageTermsPolicy";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   countOnlyTransmitsColumn,
   disclosedColumnNames,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import {
   decideLinkageTermsVerdict,
   summarizeLinkageShortfall,
@@ -38,7 +38,7 @@ import {
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { UsageError } from "@alcove/errors/errors";
 import { fieldSourceColumnTypes } from "@alcove/core/standardization";
-import { keyConditionRefusal } from "@alcove/core/linkageKeyCondition";
+import { keyConditionRefusal } from "@alcove/linkage-terms/linkageKeyCondition";
 import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -62,8 +62,8 @@ import { declarableFieldNames, keyIsSupplyable } from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
 import { outputForDirection } from "./advancedInviteTypes";
 
-import type { CountOnlyShapeViolation } from "@alcove/core/linkageTermsPolicy";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { CountOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 
 import type { RefusedCleaningFanOut } from "../standardizationAuthoring";

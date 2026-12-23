@@ -10,13 +10,13 @@ import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
-} from "@alcove/core/config/waitDefaults";
-import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
+} from "@alcove/connection-settings/waitDefaults";
+import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
 import {
   CONFIG_EXCHANGE_FILES,

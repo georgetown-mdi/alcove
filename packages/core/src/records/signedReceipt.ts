@@ -4,10 +4,10 @@ import {
   boundedBase64UrlSchema,
   boundedMlDsa87SignatureSchema,
 } from "../internal/records/boundedBase64Url.ts";
-import { canonicalBytes } from "../utils/canonical.ts";
-import { safeParseLinkageTerms } from "../config/linkageTermsSchema.ts";
-import { migrateOnRead } from "../config/formatMigration.ts";
-import { canonicalHmacSha256 } from "../internal/utils/canonicalHmac.ts";
+import { canonicalBytes } from "@alcove/document-schema/canonical";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { migrateOnRead } from "@alcove/document-schema/formatMigration";
+import { canonicalHmacSha256 } from "@alcove/document-schema/canonicalHmac";
 import { hkdfDerive, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { receiveAfterTerms } from "../partnerAbortFrame.ts";
 import {
@@ -36,10 +36,10 @@ import {
 
 import type { HandshakeRole } from "../connection/handshakeRole.ts";
 import type { MessageConnection } from "../connection/messageConnection.ts";
-import type { CanonicalValue } from "../utils/canonical.ts";
+import type { CanonicalValue } from "@alcove/document-schema/canonical";
 import type { CommittedPayload } from "./exchangeRecord.ts";
-import type { FormatMigrations } from "../config/formatMigration.ts";
-import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "./mlDsa87.ts";
 import type {
   SignatureCheck,
@@ -60,7 +60,7 @@ import {
 // ("Signed receipt").
 //
 // This module reuses the certificate/pinning primitives
-// (signingIdentity.ts), the canonical encoding (utils/canonical.ts), and the
+// (signingIdentity.ts), the canonical encoding (@alcove/document-schema/canonical), and the
 // committed-payload shape (exchangeRecord.ts) rather than introducing a
 // second signing or serialization surface.
 

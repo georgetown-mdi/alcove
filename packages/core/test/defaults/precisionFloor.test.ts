@@ -12,10 +12,10 @@ import {
   precisionFloorLabel,
   precisionFloorSelectionStatement,
 } from "../../src/defaults/builtInLinkageTerms.ts";
-import { inferMetadata } from "../../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { linkageKeyIsLessCertain } from "../../src/consent/lessCertainKey.ts";
 
-import type { LinkageKey } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageRuleBand } from "../../src/defaults/builtInLinkageTerms.ts";
 
 const catalog = DEFAULT_LINKAGE_RULE_SET;

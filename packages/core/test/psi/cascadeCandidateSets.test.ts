@@ -7,9 +7,11 @@ import PSI from "@openmined/psi.js";
 // boundary, below every terms-level refusal, with the strategy allowlist held
 // open so a fixture reads the resolution rather than an entry
 // (CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY, linkageTermsPolicy.ts).
-vi.mock("../../src/linkageTermsPolicy.ts", async (importOriginal) => {
+vi.mock("@alcove/linkage-terms/linkageTermsPolicy", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../../src/linkageTermsPolicy.ts")>();
+    await importOriginal<
+      typeof import("@alcove/linkage-terms/linkageTermsPolicy")
+    >();
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
@@ -17,7 +19,7 @@ import {
   groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
 } from "../../src/psi/link.ts";
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { recordingConnection } from "../utils/recordingConnection.ts";

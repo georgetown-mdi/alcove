@@ -10,8 +10,8 @@ import {
   serializeKeyFile,
 } from "../../src/config/keyFile.ts";
 import type { KeyFile } from "../../src/config/keyFile.ts";
-import type { FormatMigrations } from "../../src/config/formatMigration.ts";
-import { parseSensitiveJson } from "../../src/sensitiveFile.ts";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
+import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
 const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 

@@ -1,4 +1,4 @@
-import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { NOTE_CONTROL_CHAR_PATTERN } from "@alcove/console-job-api/intentSchemas";
 import { matchingKeyField } from "@psi/matchingKeyModel";
@@ -27,11 +27,11 @@ import type {
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import type { InviterEditor } from "@psi/inviterEditor";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { ConnectionTuningDraft } from "./connectionTuningModel";
 import type { ExchangeFilesDraft } from "./exchangeFilesModel";

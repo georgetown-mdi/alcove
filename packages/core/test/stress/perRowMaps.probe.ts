@@ -20,7 +20,7 @@ import type {
   RoundGroupingExchange,
 } from "../../src/psi/participant.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 export const PROBE_CASES = [
   "localGrouping",

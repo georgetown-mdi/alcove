@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { prepareForExchange } from "@alcove/core/exchange";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { saveConfig } from "../../../src/config";

@@ -1,13 +1,13 @@
 import type {
   ConnectionConfig,
   ServerProvision,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   safeParseConnectionConfig,
   safeParseFileSyncOptions,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   withRetainModeImplications,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { UsageError } from "@alcove/errors/errors";
 
 /**

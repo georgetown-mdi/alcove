@@ -10,8 +10,8 @@ import {
   type RotationHistoryEntry,
 } from "./rotationHistory.ts";
 import type { MessageConnection } from "./connection/messageConnection.ts";
-import { SHARED_SECRET_REGEX } from "./config/connection.ts";
-import type { Authentication } from "./config/connection.ts";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
+import type { Authentication } from "@alcove/connection-settings/connection";
 import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,

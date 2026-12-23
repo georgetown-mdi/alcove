@@ -16,9 +16,9 @@ import {
   signSuccessionStatement,
 } from "../../src/internal/records/signingSuccession.ts";
 import { importPrivateSigningKey } from "../../src/records/signingKeys.ts";
-import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema.ts";
-import { snakeizeKeys } from "../../src/utils/camelizeKeys.ts";
-import { canonicalBytes } from "../../src/utils/canonical.ts";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
+import { canonicalBytes } from "@alcove/document-schema/canonical";
 import { fromBase64Url } from "@alcove/crypto-primitives/crypto";
 
 import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";

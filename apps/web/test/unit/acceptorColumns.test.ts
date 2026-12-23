@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   MAX_NAME_LENGTH,
   safeParseLinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertDisclosedNamesCarriable,
   assertPayloadSendDisclosed,
@@ -61,13 +61,13 @@ import {
 import { cleaningSettingsOf } from "@psi/standardizationAuthoring";
 
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 // Two single-element keys, one per name field, so a CSV can satisfy both, one, or
 // neither -- the three verdict outcomes. Adopted verbatim from the invitation; the

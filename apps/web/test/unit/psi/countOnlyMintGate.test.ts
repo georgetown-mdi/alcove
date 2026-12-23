@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { OperatorConfigError } from "@alcove/errors/errors";
 import { assertFanOutImplemented } from "@alcove/core/linkageSatisfiability";
 
@@ -12,7 +12,7 @@ import { validateAdvancedInvite } from "@psi/authoring/advancedInviteValidation"
 import type {
   LinkageKey,
   LinkageStrategy,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInviteTypes";
 
 // The count-only shape gate at the web AUTHORING boundary. Each of its rules

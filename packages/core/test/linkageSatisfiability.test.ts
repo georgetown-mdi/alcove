@@ -49,11 +49,11 @@ import {
   UnknownStandardizationFunctionError,
   UsageError,
 } from "@alcove/errors/errors";
-import { CSV_DELIMITER_DETECT } from "../src/csvDelimiter.ts";
+import { CSV_DELIMITER_DETECT } from "@alcove/csv/csvDelimiter";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { inferMetadata } from "../src/config/metadata.ts";
-import type { ColumnMetadata, Metadata } from "../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
@@ -65,10 +65,10 @@ import type {
   LinkageKeyElement,
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema.ts";
-import type { Standardization } from "../src/config/standardizationSchema.ts";
-import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
-import { countOnlyStandardizationFanOutMessage } from "../src/linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { countOnlyStandardizationFanOutMessage } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 const col = (name: string, type: ColumnMetadata["type"]): ColumnMetadata => ({
   name,

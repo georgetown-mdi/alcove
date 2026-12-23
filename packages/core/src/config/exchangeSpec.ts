@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
-import { camelizeKey, type WidthBounds } from "../utils/camelizeKeys.ts";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
+import {
+  camelizeKey,
+  type WidthBounds,
+} from "@alcove/document-schema/camelizeKeys";
 import {
   EACH_ELEMENT,
   FormatInfoBlockSchema,
@@ -9,31 +12,34 @@ import {
   newerFormatVersionMessage,
   withoutOldDefaults,
   type FormatVersionPolicy,
-} from "./formatVersion.ts";
-import { safeParseCamelized } from "../internal/config/safeParseCamelized.ts";
-import { droppedSettingIssues } from "../internal/config/unreadKeys.ts";
+} from "@alcove/document-schema/formatVersion";
+import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
+import { droppedSettingIssues } from "@alcove/document-schema/unreadKeys";
 import {
   LinkageTermsSchema,
   MAX_PARAMS_ENTRIES,
   MAX_TEXT_LENGTH,
-} from "./linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   csvDelimiterRefusal,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
-} from "../csvDelimiter.ts";
+} from "@alcove/csv/csvDelimiter";
 import {
   AuthenticationSchema,
   ConnectionConfigSchema,
   StoredRecordConnectionConfigSchema,
-} from "./connection.ts";
-import type { ConnectionConfig } from "./connection.ts";
-import { StandardizationSchema } from "./standardizationSchema.ts";
-import { MetadataSchema, OwnColumnSelectionSchema } from "./metadata.ts";
+} from "@alcove/connection-settings/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
+import {
+  MetadataSchema,
+  OwnColumnSelectionSchema,
+} from "@alcove/linkage-terms/metadata";
 import {
   MATCHING_KEY_CONFIG_REFUSALS,
   matchingKeyUnavailableReason,
-} from "./matchingKeyAvailability.ts";
+} from "@alcove/linkage-terms/matchingKeyAvailability";
 import { KeyStoreConfigSchema } from "./keyStore.ts";
 import { SigningConfigSchema } from "./signing.ts";
 
@@ -129,7 +135,7 @@ function exchangeSpecSchema(connection: z.ZodType<ConnectionConfig>) {
       expectedPartnerDeduplicate: z.boolean().optional(),
       // Optional local output-composition setting: which of THIS party's own
       // input columns its result file holds beside the partner's values
-      // (config/metadata.ts, ownResultColumnNames). Per-party and local like
+      // (@alcove/linkage-terms/metadata, ownResultColumnNames). Per-party and local like
       // retentionDisposition -- never exchanged, cross-validated, or folded
       // into the agreed-terms hash, and not a linkage term: it changes only
       // the file this party writes for itself, never what either party sends,

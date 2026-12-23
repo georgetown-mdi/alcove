@@ -7,7 +7,7 @@ import { RTCPeerConnection } from "werift";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import {

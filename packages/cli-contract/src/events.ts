@@ -11,7 +11,7 @@ import type {
   PartnerDeduplicateChange,
   PayloadColumnsChange,
 } from "@alcove/core/linkageTermsNegotiation";
-import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
 
 import type { WarningSource } from "./warningSources.ts";

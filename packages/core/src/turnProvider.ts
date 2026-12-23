@@ -4,12 +4,12 @@ import {
   TurnUrlSchema,
   turnUrlIsAllowed,
   turnUrlRelay,
-} from "./config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import type {
   TurnProviderEntry,
   WebRTCConnectionConfig,
-} from "./config/connection.ts";
-import { TURN_KEY_REFUSED_STATUSES } from "./config/turnProviders.ts";
+} from "@alcove/connection-settings/connection";
+import { TURN_KEY_REFUSED_STATUSES } from "@alcove/connection-settings/turnProviders";
 import { RELAY_CREDENTIAL_MAX_TTL_SECONDS } from "./relayCredential.ts";
 import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 import type { FailureCauseOfKind } from "./failureCause.ts";

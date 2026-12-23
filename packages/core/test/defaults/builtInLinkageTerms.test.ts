@@ -1,7 +1,7 @@
 import { expect, test, describe } from "vitest";
 
 import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
-import type { ColumnMetadata } from "../../src/config/metadata.ts";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 
 test("the terms every writer starts from state no retired version", () => {
   expect(Object.hasOwn(getDefaultLinkageTerms("Agency A"), "version")).toBe(

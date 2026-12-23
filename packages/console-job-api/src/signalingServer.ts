@@ -6,14 +6,14 @@ import {
   RelayRegistrarSchema,
   TurnUrlSchema,
   webSocketRelayUrlSchema,
-} from "@alcove/core/config/connection";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+} from "@alcove/connection-settings/connection";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { relayLocatorFromOwnRelay } from "@alcove/core/config/invitation";
 
 import type {
   RelayLocator,
   RelayRegistrar,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 /**
  * The relay the console's own invitations name: TURN urls, each written into

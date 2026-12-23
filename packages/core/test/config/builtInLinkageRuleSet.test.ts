@@ -9,9 +9,9 @@ import {
 
 import type { BuiltInLinkageRuleSet } from "../../src/defaults/builtInLinkageTerms.ts";
 
-import type { ColumnMetadata, Metadata } from "../../src/config/metadata.ts";
-import type { LinkageKey } from "../../src/config/linkageTermsSchema.ts";
-import type { SemanticType } from "../../src/config/semanticType.ts";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
+import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 const col = (
   name: string,

@@ -7,8 +7,8 @@ import {
   StandardizedField,
   StandardizedKeyIterable,
 } from "../../src/standardization.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import type { ColumnMetadata } from "../../src/config/metadata.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { withUnlistedFanOutFunctions } from "../utils/unlistedFanOut.ts";
 

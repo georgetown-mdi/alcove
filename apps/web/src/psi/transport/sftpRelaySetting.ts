@@ -2,7 +2,7 @@
  * This browser's own SFTP relay: the `wss://` url a user names, used in place
  * of the SFTP relay an invitation names, kept in localStorage and so held per
  * origin. The url is held to the rule an
- * invitation's is (core's `sftpRelayUrlRefusal`,
+ * invitation's is (@alcove/connection-settings's `sftpRelayUrlRefusal`,
  * docs/spec/INVITATION_TOKEN.md#the-sftp-relay-url).
  */
 
@@ -11,8 +11,8 @@ import { z } from "zod";
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
   sftpRelayUrlRefusal,
-} from "@alcove/core/config/sftpRelayUrl";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+} from "@alcove/connection-settings/sftpRelayUrl";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 /** The localStorage key the setting is written under. */

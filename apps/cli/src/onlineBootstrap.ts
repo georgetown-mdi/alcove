@@ -2,18 +2,18 @@ import path from "node:path";
 
 import type { Arguments } from "yargs";
 
-import { safeParseConnectionConfig } from "@alcove/core/config/connection";
+import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
 import {
   PLACEHOLDER_SFTP_HOST,
   PLACEHOLDER_SSH_USERNAME,
 } from "@alcove/core/config/endpointProducer";
 import { endpointRequiresRetainedFiles } from "@alcove/core/config/invitation";
-import { LinkageStrategySchema } from "@alcove/core/config/linkageTermsSchema";
+import { LinkageStrategySchema } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   inferMetadata,
   inferMetadataForEveryColumn,
   linkageDateOfBirthColumn,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import {
   DEFAULT_LINKAGE_RULE_SET,
@@ -29,7 +29,7 @@ import {
 import { prepareForExchange } from "@alcove/core/exchange";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { firstLinkBehindTransportWraps } from "@alcove/core/failureClass";
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { columnValues, inferDateFormat } from "@alcove/core/utils/date";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -38,7 +38,7 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { withTimeout } from "@alcove/core/utils/promise";
+import { withTimeout } from "@alcove/connection-settings/promise";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
@@ -47,7 +47,7 @@ import type {
   ServerProvision,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type {
   ConnectionEndpoint,
@@ -56,13 +56,13 @@ import type {
 import type {
   LinkageStrategy,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { BuiltInLinkageRuleSet } from "@alcove/core/defaults/builtInLinkageTerms";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
 import type { FolderMissingCode } from "@alcove/core/failureCause";
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 
 import {
   acceptedSigningBlock,
@@ -132,7 +132,7 @@ export type ResolvedDataSpec = Omit<ExchangeSpec, "connection">;
 
 // Options seeded onto an acceptor's file-sync connection where the invitation
 // puts the inviter in retain mode: retain mode is bilateral, and requires
-// lockless rendezvous and timestamped filenames (core's ConnectionConfig
+// lockless rendezvous and timestamped filenames (@alcove/connection-settings's ConnectionConfig
 // schema). Seeded exactly where invitationRequiresRetainedFiles holds.
 const RETAIN_MODE_OPTIONS: FileSyncOptions = {
   retainFiles: true,
@@ -767,7 +767,7 @@ export { endpointFromConnection } from "@alcove/core/config/endpointProducer";
  * re-exported here so the CLI's invitation call sites keep importing it from this
  * module.
  */
-export { generateSharedSecret } from "@alcove/core/config/connection";
+export { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 // --- Input data --------------------------------------------------------------
 
@@ -801,7 +801,7 @@ export { generateSharedSecret } from "@alcove/core/config/connection";
  * empty for a zero-match exchange.
  *
  * A header that lost a control character at the parse
- * (`CSVParseMeta.sanitizedColumnPositions`, `packages/core/src/file.ts`) is reported
+ * (`CSVParseMeta.sanitizedColumnPositions`, `packages/csv/src/file.ts`) is reported
  * here as a warning rather than a refusal, so the CLI operator is told what the
  * web intake seats tell theirs. The line names the 1-based column positions and
  * never the header itself: printing the name would put the removed characters

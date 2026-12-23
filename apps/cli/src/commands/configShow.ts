@@ -9,9 +9,12 @@ import {
   type ConfigShowOutput,
   type ConfigShowSetting,
 } from "@alcove/cli-contract";
-import { turnEntryWrittenIndexes } from "@alcove/core/config/connection";
-import { payloadColumnWrittenIndexes } from "@alcove/core/config/linkageTermsSchema";
-import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { turnEntryWrittenIndexes } from "@alcove/connection-settings/connection";
+import { payloadColumnWrittenIndexes } from "@alcove/linkage-terms/linkageTermsSchema";
+import {
+  snakeizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";

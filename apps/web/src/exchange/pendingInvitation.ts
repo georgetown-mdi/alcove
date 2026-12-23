@@ -7,16 +7,16 @@ import {
 import {
   isRelayUrlRefusalIssue,
   normalizeAllowedRelay,
-} from "@alcove/core/config/connection";
-import { CSV_LINE_BYTE_CEILING } from "@alcove/core/file";
+} from "@alcove/connection-settings/connection";
+import { CSV_LINE_BYTE_CEILING } from "@alcove/csv/file";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
-import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isCsvDelimiterChoice } from "@alcove/core/csvDelimiter";
+import { isCsvDelimiterChoice } from "@alcove/csv/csvDelimiter";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
-import { safeParseMetadata } from "@alcove/core/config/metadata";
-import { safeParseStandardization } from "@alcove/core/config/standardizationSchema";
+import { safeParseMetadata } from "@alcove/linkage-terms/metadata";
+import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import { OwnRelaySchema } from "@psi/transport/ownRelaySetting";
 import { deepLinkFor } from "@psi/invitation";
@@ -34,12 +34,12 @@ import {
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { RunFailure } from "./useInviterExchange";
 import type { RunOutputs } from "@psi/runOutputs";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The invitation a browser inviter is waiting on, kept in this tab's

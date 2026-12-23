@@ -35,7 +35,7 @@ import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {

@@ -15,8 +15,8 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
-import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
-import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
+import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { describeEntityClusters } from "@alcove/core/entityClusterReport";
 import { describeKexSuite } from "@alcove/core/kex";
 import { formatCount } from "@alcove/core/utils/formatCount";
@@ -97,7 +97,7 @@ export function peerWindowDurationPhrase(ms: number): string {
  * The peer-coordination callout body for a server-job run: the exchange needs
  * both sides running their halves at once, and this side waits only the peer
  * timeout before it stops. The wait is the run's configured peer timeout when
- * the screen has one, else the channel's default: core's
+ * the screen has one, else the channel's default: @alcove/connection-settings's
  * `DEFAULT_WEBRTC_PEER_TIMEOUT_MS` for WebRTC, `DEFAULT_PEER_TIMEOUT_MS` for
  * SFTP and a shared folder. A WebRTC partner runs the web app or the
  * command-line tool, so its body names them.

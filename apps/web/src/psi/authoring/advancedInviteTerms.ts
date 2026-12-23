@@ -4,7 +4,7 @@ import {
   getDefaultLinkageTerms,
 } from "@alcove/core/defaults/builtInLinkageTerms";
 import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
-import { referencedLinkageFieldNames } from "@alcove/core/config/linkageTermsSchema";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { normalizeLinkageTermsText } from "../linkageTermsText";
 import { payloadSendForMetadata } from "../metadataEditing";
@@ -16,14 +16,14 @@ import type {
   LinkageKey,
   LinkageTerms,
   Payload,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
 import type { LinkageKeyFitness } from "@alcove/core/linkageSatisfiability";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type { AdvancedInviteDraft, DraftKey } from "./advancedInviteTypes";
 

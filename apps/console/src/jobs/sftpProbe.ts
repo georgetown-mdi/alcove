@@ -1,5 +1,5 @@
-import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core/config/connection";
-import { formatSftpUrl } from "@alcove/core/config/sftpUrl";
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
+import { formatSftpUrl } from "@alcove/connection-settings/sftpUrl";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -246,7 +246,7 @@ export function parseProbeStdout(stdout: string): SftpProbeResult {
  * child's own connect timeout. This driver owns the argv, the two budgets,
  * and the exit-to-result mapping.
  *
- * The URL build (core's `formatSftpUrl`) throws only on a host or port the
+ * The URL build (@alcove/connection-settings's `formatSftpUrl`) throws only on a host or port the
  * route's own checks refuse (a caller bug); it surfaces as a rejected promise
  * the caller maps to a 500.
  */

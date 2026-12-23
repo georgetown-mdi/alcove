@@ -35,7 +35,7 @@ import type {
   VerificationKeys,
 } from "@alcove/core/records/exchangeRecord";
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 type ExchangeRecordInputs = Parameters<typeof buildExchangeRecord>[0];
 

@@ -3,7 +3,7 @@ import logLibrary from "loglevel";
 import {
   DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
   turnUrlStunUrl,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
 import {
   chainDetailCauses,
@@ -60,7 +60,7 @@ import type {
   BrokerMessage,
 } from "./brokerClient";
 import type { SignalingCertificateProbe } from "./signalingTls";
-import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type { FailureCause } from "@alcove/core/failureCause";
 import type {
   RelayCredential,

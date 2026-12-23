@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";

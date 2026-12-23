@@ -16,7 +16,7 @@ import {
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
 } from "@alcove/core/connection/transportOperationBounds";
-import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
 
 import {

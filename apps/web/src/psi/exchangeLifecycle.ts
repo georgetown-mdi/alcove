@@ -47,7 +47,7 @@ import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SignedRunReceipt } from "./signedRunReceipt";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 

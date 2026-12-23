@@ -1,6 +1,9 @@
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import {
+  snakeizeKey,
+  snakeizeKeys,
+} from "@alcove/document-schema/camelizeKeys";
 
 import { parseSensitiveYaml } from "../sensitiveFile";
 

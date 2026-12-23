@@ -28,7 +28,7 @@ import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 
-import type { KeyCandidates } from "../../src/fanOutFunctions.ts";
+import type { KeyCandidates } from "@alcove/linkage-terms/fanOutFunctions";
 
 // A cascade round is built and resolved on an open connection, on the thread
 // whose event loop answers the transport's liveness checks. These hold the

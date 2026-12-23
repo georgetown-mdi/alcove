@@ -4,7 +4,7 @@ import { UsageError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { keyTypeFromBlob } from "@alcove/core/utils/sshHostKey";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 
 import {

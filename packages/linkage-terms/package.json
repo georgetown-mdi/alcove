@@ -1,0 +1,29 @@
+{
+  "name": "@alcove/linkage-terms",
+  "version": "0.1.0",
+  "description": "The linkage terms two parties agree on, the columns and standardization they name, and the rules that hold them",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "re2js": "^2.11.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/testkit": "file:../../packages/testkit",
+    "yaml": "^2.9.1"
+  }
+}

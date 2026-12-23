@@ -11,7 +11,7 @@ import {
   type KeyStoreConfig,
   KeyStoreConfigSchema,
 } from "@alcove/core/config/keyStore";
-import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import {
   KEY_STORE_FLAGS,

@@ -31,8 +31,8 @@ import { triggerBlobDownload } from "./blobDownload";
 
 import type { CleaningNotLoaded } from "@psi/authoring/advancedInvite";
 import type { InviterEditor } from "@psi/inviterEditor";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const IMPORT_SUCCESS = "Imported. Review the loaded terms before you continue.";
 

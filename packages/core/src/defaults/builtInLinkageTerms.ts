@@ -1,4 +1,4 @@
-import { referencedLinkageFieldNames } from "../config/linkageTermsSchema.ts";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   LinkageTerms,
   LinkageField,
@@ -6,9 +6,9 @@ import type {
   LinkageKeyCondition,
   LinkageKeyElement,
   TransformStep,
-} from "../config/linkageTermsSchema.ts";
-import type { Metadata } from "../config/metadata.ts";
-import { canonicalString } from "../utils/canonical.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import { canonicalString } from "@alcove/document-schema/canonical";
 import {
   fieldSourceColumnTypes,
   fieldTypesSuppliedByDefault,
@@ -16,8 +16,8 @@ import {
 import type {
   Standardization,
   StandardizationTransformation,
-} from "../config/standardizationSchema.ts";
-import type { SemanticType } from "../config/semanticType.ts";
+} from "@alcove/linkage-terms/standardizationSchema";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 /**
  * The built-in linkage fields: the standardized form of each PII element the

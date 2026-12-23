@@ -10,9 +10,9 @@ import {
 import {
   MAX_DATE_FORMAT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "../../src/config/linkageTermsSchema.ts";
-import { EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE } from "../../src/internal/config/transformRegexDialect.ts";
-import { oversizedTransformPattern } from "../utils/oversizedPatterns.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import { EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE } from "@alcove/linkage-terms/transformRegexDialect";
+import { oversizedTransformPattern } from "@alcove/testkit/oversizedPatterns";
 
 // --- Descriptor / registry parity --------------------------------------------
 

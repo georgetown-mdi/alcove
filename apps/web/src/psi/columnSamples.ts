@@ -1,7 +1,7 @@
 import { PREVIEW_SAMPLE_SIZE } from "@alcove/console-job-api/workInputResponses";
-import { readRowColumn } from "@alcove/core/file";
+import { readRowColumn } from "@alcove/csv/file";
 
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 
 /**
  * The before->after preview's value sampling. The preview samples a few non-empty

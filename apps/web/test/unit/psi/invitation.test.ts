@@ -18,10 +18,10 @@ import {
 import {
   disclosedColumnNames,
   inferMetadata,
-} from "@alcove/core/config/metadata";
-import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
-import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
-import { MAX_RELAY_LOCATOR_URLS } from "@alcove/core/config/connection";
+} from "@alcove/linkage-terms/metadata";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { MAX_RELAY_LOCATOR_URLS } from "@alcove/connection-settings/connection";
 import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
@@ -47,8 +47,8 @@ import { webrtcEndpointForSignalingServer } from "../../../src/console/signaling
 
 import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { InvitationLocation } from "../../../src/psi/invitation.js";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OwnRelay } from "../../../src/psi/transport/ownRelaySetting.js";
 
 const build = vi.hoisted(() => ({
@@ -132,7 +132,7 @@ describe("generateInvitation", () => {
 
     expect(token.version).toBe("1");
     // The secret is a base64url-encoded 32-byte value (43 chars, last in the
-    // padding-constrained set); see SHARED_SECRET_REGEX in core.
+    // padding-constrained set); see SHARED_SECRET_REGEX in @alcove/connection-settings.
     expect(token.sharedSecret).toMatch(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/);
     // The file contains every default column, so the file-derived terms equal the
     // full default set keyed on the inviter's name -- real terms, not a placeholder

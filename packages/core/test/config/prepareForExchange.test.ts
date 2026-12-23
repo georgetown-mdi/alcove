@@ -30,24 +30,24 @@ import {
 import {
   declaredEffectiveKeyCount,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
-} from "../../src/fanOutFunctions.ts";
-import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "../../src/linkageTermsPolicy.ts";
-import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
+import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "@alcove/linkage-terms/linkageTermsPolicy";
+import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { ExchangeDataSpec, PreparedExchange } from "../../src/exchange.ts";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
-import type { Algorithm } from "../../src/config/algorithm.ts";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type {
   LinkageStrategy,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SigningConfig, SigningMode } from "../../src/config/signing.ts";
-import type { Standardization } from "../../src/config/standardizationSchema.ts";
-import type { CSVRow } from "../../src/file.ts";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import type { CSVRow } from "@alcove/csv/file";
 
 // --- Fixtures ----------------------------------------------------------------
 

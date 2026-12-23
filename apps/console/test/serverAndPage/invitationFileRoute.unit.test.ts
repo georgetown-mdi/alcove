@@ -17,7 +17,7 @@ import {
   encodeInvitation,
 } from "@alcove/core/config/invitation";
 import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 

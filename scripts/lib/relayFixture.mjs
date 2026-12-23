@@ -317,7 +317,7 @@ export const nowSeconds = () => Math.floor(Date.now() / 1000);
 export const MAX_TOKEN_MAX_AGE_DAYS = Number(
   /export const MAX_TOKEN_MAX_AGE_DAYS = (\d+);/.exec(
     readFileSync(
-      resolve(repo, "packages/core/src/config/connection.ts"),
+      resolve(repo, "packages/connection-settings/src/connection.ts"),
       "utf8",
     ),
   )[1],

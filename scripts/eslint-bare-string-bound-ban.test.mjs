@@ -18,7 +18,7 @@ import { readSource } from "./lib/typeScriptSources.mjs";
 
 // Coverage of the bare-string-bound ban in eslint.boundaries.mjs, which both
 // config files apply: a string length bound counts UTF-16 code units, so a
-// ceiling is written with `maxCodeUnits` (packages/core/src/utils/maxCodeUnits.ts)
+// ceiling is written with `maxCodeUnits` (packages/document-schema/src/maxCodeUnits.ts)
 // rather than Zod's own `.max()`, which counts code points and admits a value of
 // astral characters the hand-written predicates sharing the ceiling refuse.
 //

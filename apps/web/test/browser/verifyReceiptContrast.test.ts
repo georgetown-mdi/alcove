@@ -34,7 +34,7 @@ import type {
   DualSignedRecord,
   ReceiptContent,
 } from "@alcove/core/records/signedReceipt";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The verify screen's states past its initial mount, which the route sweep
 // (themeContrastSweep.test.ts) cannot reach: a verdict over a loaded signed

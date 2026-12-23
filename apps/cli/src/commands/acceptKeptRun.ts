@@ -1,7 +1,7 @@
-import { payloadReceiveFillsOnFirstRun } from "@alcove/core/config/recurringTerms";
+import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
 import { partnerPinIsPresent } from "@alcove/core/config/signing";
 import { resolveExchangeInputs } from "@alcove/core/exchange";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";

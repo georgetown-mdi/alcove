@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../../utils/maxCodeUnits.ts";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import {
   ML_DSA_87_PUBLIC_KEY_BYTES,
   ML_DSA_87_SIGNATURE_BYTES,

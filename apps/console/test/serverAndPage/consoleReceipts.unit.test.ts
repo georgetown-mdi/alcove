@@ -11,8 +11,8 @@ import {
   generateSigningIdentity,
   serializeSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
-import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core/config/connection";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
+import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
@@ -106,7 +106,7 @@ import type {
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 import type { ComposedJobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 

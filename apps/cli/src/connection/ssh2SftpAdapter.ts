@@ -7,7 +7,7 @@ import type { Readable } from "node:stream";
 import Ssh2SftpClient from "ssh2-sftp-client";
 import type { SftpConnectConfig } from "ssh2-sftp-client";
 import type { WriteStreamOptions } from "ssh2";
-import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/core/config/connection";
+import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 import {
   FileInfo,
   FileTransportClient,
@@ -33,7 +33,7 @@ import {
   getLogger,
   getLoggerForVerbosity,
 } from "@alcove/untrusted-text/logger";
-import { retryPromise } from "@alcove/core/utils/promise";
+import { retryPromise } from "@alcove/connection-settings/promise";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { FailureCause } from "@alcove/core/failureCause";
 

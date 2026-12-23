@@ -10,8 +10,8 @@ import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundC
 import {
   declaredFanOutFunction,
   declaredKeyWidth,
-} from "../../src/fanOutFunctions.ts";
-import { expandsOnReceiverOnly } from "../../src/internal/fuzzyComparisons.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
+import { expandsOnReceiverOnly } from "@alcove/linkage-terms/fuzzyComparisons";
 import {
   countOnlyRoundWidths,
   countOnlyWidthsOfRounds,
@@ -34,7 +34,7 @@ import {
 import type {
   LinkageKey,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "../../src/exchange.ts";
 import type { PsiProgress } from "../../src/psi/participant.ts";
 

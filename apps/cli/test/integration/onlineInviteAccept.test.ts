@@ -16,13 +16,13 @@ import {
 } from "vitest";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import { SHARED_SECRET_REGEX } from "@alcove/core/config/connection";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 

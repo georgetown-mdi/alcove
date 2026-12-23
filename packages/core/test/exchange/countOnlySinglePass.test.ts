@@ -12,7 +12,7 @@ import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundC
 import { linkViaSinglePassPSI } from "../../src/psi/link.ts";
 import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // Count-only terms declaring single-pass under the every-key construction run
 // the cascade's rounds (docs/spec/PSI_C.md, PSI-C: "A declared

@@ -1,10 +1,10 @@
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
-import type { CompatibilityMessageFragment } from "@alcove/core/config/compatibilityMessage";
+import type { CompatibilityMessageFragment } from "@alcove/linkage-terms/compatibilityMessage";
 import type {
   ConnectionConfig,
   FileDropConnectionConfig,
   SFTPConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 import { referencesNameOneFile } from "./config/configFilePaths";
 import {

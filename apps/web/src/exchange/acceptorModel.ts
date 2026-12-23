@@ -1,6 +1,6 @@
 import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
-import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/core/config/linkageTermsSchema";
-import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/linkage-terms/linkageTermsSchema";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
@@ -32,7 +32,7 @@ import { partnerResultOf } from "./trustFooter";
 
 import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
 import type { LedgerOutcome } from "@psi/ledger";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PartnerResult } from "./trustFooter";
 
 import type {

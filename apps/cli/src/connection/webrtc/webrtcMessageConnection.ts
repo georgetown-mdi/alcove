@@ -1,4 +1,4 @@
-import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core/config/connection";
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { QueuedMessageConnection } from "@alcove/core/connection/messageConnection";
 import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import {

@@ -363,7 +363,7 @@ describe("holding the graph against the filter", () => {
     "apps/web/src/routes/index.tsx",
     "packages/peerjs-broker/src/contrib/index.ts",
     "packages/peerjs-broker/src/standalone.ts",
-    "packages/core/src/file.ts",
+    "packages/csv/src/file.ts",
   ]);
 
   it("passes a graph the filter covers", () => {

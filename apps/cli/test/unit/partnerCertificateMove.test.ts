@@ -7,8 +7,8 @@ import YAML from "yaml";
 
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import type { WarningEventPartnerCertificateMove } from "@alcove/cli-contract";
 

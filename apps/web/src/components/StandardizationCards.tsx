@@ -25,9 +25,9 @@ import type { ColumnSamples } from "@psi/columnSamples";
 import type {
   Standardization,
   StandardizationStep,
-} from "@alcove/core/config/standardizationSchema";
-import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/standardizationSchema";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ReactNode } from "react";
 
 /**

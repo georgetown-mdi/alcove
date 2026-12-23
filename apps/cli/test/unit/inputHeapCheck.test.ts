@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {

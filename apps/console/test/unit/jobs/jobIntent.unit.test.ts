@@ -5,19 +5,19 @@ import { parse as parseYaml } from "yaml";
 import {
   MAX_NAME_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   MAX_RECONNECT_ATTEMPTS,
   MAX_TIMEOUT_SECONDS,
   MAX_TOKEN_MAX_AGE_DAYS,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   disclosedColumnNames,
   safeParseMetadata,
-} from "@alcove/core/config/metadata";
-import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
-import { editSensitiveYamlDocument } from "@alcove/core/sensitiveFile";
-import { parseSftpUrl } from "@alcove/core/config/sftpUrl";
+} from "@alcove/linkage-terms/metadata";
+import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
+import { editSensitiveYamlDocument } from "@alcove/document-schema/sensitiveFile";
+import { parseSftpUrl } from "@alcove/connection-settings/sftpUrl";
 import { runPipeline } from "@alcove/core/standardization";
 import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { selectRunRelay } from "@alcove/core/relayCredential";
@@ -74,11 +74,11 @@ import {
 import type {
   Standardization,
   StandardizationStep,
-} from "@alcove/core/config/standardizationSchema";
+} from "@alcove/linkage-terms/standardizationSchema";
 import type { AcceptedConnection } from "@jobs/intentConfig";
 import type { JobWebrtcExchangeIntent } from "@alcove/console-job-api/intentSchemas";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { RelayLocator } from "@alcove/core/config/connection";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
 
 // The intent schema is the ONLY channel from the client into a CLI invocation.
 // These pin its injection-closure: unknown/injection-shaped values are rejected,
@@ -133,7 +133,7 @@ describe("jobExchangeIntentSchema validates metadata and standardization", () =>
   });
 
   test("rejects a control character or a bidi override in a terms name", () => {
-    // The intent embeds core's LinkageTermsSchema, so the name shape reaches the
+    // The intent embeds @alcove/linkage-terms's LinkageTermsSchema, so the name shape reaches the
     // console's own boundary: a name the CLI would refuse at its config load is
     // refused before the child is spawned rather than after.
     for (const name of ["risk\u0007score", "risk\u202escore"]) {
@@ -1330,9 +1330,9 @@ describe("the connection-tuning settings reach the composed config", () => {
 });
 
 // The retry-budget ceiling is imported from core rather than a copied
-// literal, so these bind to core's own MAX_RECONNECT_ATTEMPTS: a schema that
+// literal, so these bind to @alcove/connection-settings's own MAX_RECONNECT_ATTEMPTS: a schema that
 // drifted back to a stale literal would fail one of the two assertions below.
-describe("maxReconnectAttempts is bounded by core's own MAX_RECONNECT_ATTEMPTS", () => {
+describe("maxReconnectAttempts is bounded by @alcove/connection-settings's own MAX_RECONNECT_ATTEMPTS", () => {
   test("refuses a value past the ceiling on the exchange and zero-setup arms", () => {
     for (const result of [
       jobExchangeIntentSchema.safeParse(
@@ -2162,7 +2162,7 @@ describe("zeroSetupSftpArgv maps the effective connection to argv", () => {
     expect(argv[0]).toBe("sftp://sftp.example.org:2222/exchange");
   });
 
-  // The CLI's sftp:// branch is core's parseSftpUrl, so reading the URL back
+  // The CLI's sftp:// branch is @alcove/connection-settings's parseSftpUrl, so reading the URL back
   // through it is reading it the way the zero-setup child does.
   test.each([
     ["unset", undefined],

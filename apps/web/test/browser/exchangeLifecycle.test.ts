@@ -9,7 +9,7 @@ import {
 import {
   SHARED_SECRET_REGEX,
   generateSharedSecret,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import { sortAssociationTable } from "@alcove/core/testing/associationTableOrder";
@@ -36,7 +36,7 @@ import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
 import type { DataConnection } from "peerjs";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
-import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 // This suite drives the app's own exchange orchestrator, runExchangeLifecycle,
 // over a real WebRTC data channel for BOTH roles -- the boundary ExchangeView depends

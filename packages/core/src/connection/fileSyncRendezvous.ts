@@ -59,7 +59,7 @@ import {
 import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
   IGNORE_FILES_OLDER_THAN_KEY,
-} from "../config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import { classifyRetainLeftovers } from "../internal/connection/fileSyncLeftovers.ts";
 import {
   ADVERTISE_HELLO_RETRY_ATTEMPTS,

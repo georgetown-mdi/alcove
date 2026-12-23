@@ -7,14 +7,14 @@ import {
   type ExchangeResult,
 } from "../src/exchange.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import { inferMetadata } from "../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 import { decideLinkageTermsVerdict } from "../src/linkageSatisfiability.ts";
 import { validateCompatibility } from "../src/linkageTermsNegotiation.ts";
 import { summarizeInvitation } from "../src/consent/invitationSummary.ts";
 import { missingFieldConditionStatement } from "../src/consent/consentFacts.ts";
 
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The built-in contact rules without a date of birth, run as the built-in
 // terms derive them: each under the missing-date condition, after the rules

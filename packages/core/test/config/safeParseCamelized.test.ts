@@ -6,18 +6,18 @@ import {
   MAX_NESTING_DEPTH,
   NodeCountExceededError,
   NestingDepthExceededError,
-} from "../../src/utils/camelizeKeys.ts";
+} from "@alcove/document-schema/camelizeKeys";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { safeParseExchangeSpec } from "../../src/config/exchangeSpec.ts";
 import {
   safeParseConnectionConfig,
   safeParseFileSyncOptions,
-} from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import { safeParseSigningConfig } from "../../src/config/signing.ts";
-import { safeParseMetadata } from "../../src/config/metadata.ts";
+import { safeParseMetadata } from "@alcove/linkage-terms/metadata";
 import { minimalSsnTerms } from "../utils/support.ts";
 
 // Every safeParseX config helper runs camelizeKeys before Zod's safeParse, so

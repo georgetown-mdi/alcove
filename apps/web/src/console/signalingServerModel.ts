@@ -3,7 +3,7 @@
  * operator set, and the invitation endpoint it mints from it. No React.
  */
 
-import { RelayRegistrarSchema } from "@alcove/core/config/connection";
+import { RelayRegistrarSchema } from "@alcove/connection-settings/connection";
 import { publishedSignalingServerURL } from "@alcove/core/signalingDiscovery";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -32,7 +32,7 @@ import type {
 } from "@alcove/console-job-api/signalingServer";
 import type { InvitationReach } from "@exchange/invitationReach";
 import type { JobSignalingServerEndpoint } from "@alcove/console-job-api/intentSchemas";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /** The public Alcove web app, which publishes the coordination server it uses

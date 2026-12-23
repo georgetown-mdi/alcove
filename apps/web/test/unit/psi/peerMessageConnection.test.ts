@@ -5,7 +5,7 @@ import { default as EventEmitter } from "eventemitter3";
 import { BROWSER_QUEUE_BYTE_CAPACITY } from "@alcove/core/connection/messageConnection";
 import { ConnectionError } from "@alcove/errors/errors";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
-import { PARTNER_SILENCE_BOUND_MS } from "@alcove/core/config/waitDefaults";
+import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 import { failureCauseOf } from "@alcove/core/failureCause";

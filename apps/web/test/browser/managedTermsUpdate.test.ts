@@ -6,7 +6,7 @@ import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
 import { decodeTermsUpdate } from "@alcove/core/config/termsUpdate";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -58,7 +58,7 @@ import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { holdRunLockElsewhere } from "./runLockReadings";
 
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 

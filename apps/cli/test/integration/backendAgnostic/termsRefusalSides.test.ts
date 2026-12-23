@@ -4,10 +4,10 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   PayloadReceiveFillAnswer,
   PreparedExchange,

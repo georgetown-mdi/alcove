@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
-import { safeParseCamelized } from "../internal/config/safeParseCamelized.ts";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
+import { safeParseCamelized } from "@alcove/document-schema/safeParseCamelized";
 
 // Where the CLI keeps the rotating shared secret when it is not the key file:
 // the optional `key_store` block of alcove.yaml (docs/EXCHANGE_REFERENCE.md,

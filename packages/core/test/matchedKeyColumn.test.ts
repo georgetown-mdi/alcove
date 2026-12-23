@@ -6,7 +6,7 @@ import {
 } from "../src/payloadExchange.ts";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 
-import type { Metadata } from "../src/config/metadata.ts";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PartnerPayload } from "../src/payloadExchange.ts";
 
 const metadata: Metadata = [

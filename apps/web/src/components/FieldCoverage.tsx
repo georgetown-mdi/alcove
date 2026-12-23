@@ -6,9 +6,9 @@ import { isSilentEmpty } from "@alcove/core/fieldCoverage";
 import { refusedColumnsSentence } from "@psi/columnNames";
 
 import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
-import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { OverlongColumnName } from "@psi/columnNames";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /** The default coverage pending copy: the hosted sweep runs in the browser, so it
  * displays as the near-instant local check it is. */

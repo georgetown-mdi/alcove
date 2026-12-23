@@ -9,7 +9,7 @@ import { termsDeltaSections } from "../src/termsDeltaDisplay.ts";
 import type {
   LinkageTerms,
   Payload,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { TermsDelta } from "../src/linkageTermsNegotiation.ts";
 import type { TermsDeltaSection } from "../src/termsDeltaDisplay.ts";
 

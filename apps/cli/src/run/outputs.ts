@@ -1,4 +1,4 @@
-import { resultCsvDelimiter } from "@alcove/core/csvDelimiter";
+import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { describeEntityClusters } from "@alcove/core/entityClusterReport";
 import {
   runExchange,

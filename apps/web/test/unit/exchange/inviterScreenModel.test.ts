@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 
 import {
   editorFromCsv,

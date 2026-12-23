@@ -8,11 +8,11 @@ import {
 import {
   ownPeerIdPredicate,
   parsePeerIdTemplate,
-} from "@alcove/core/config/peerIdTemplate";
+} from "@alcove/connection-settings/peerIdTemplate";
 import { isPeerHelloName } from "@alcove/core/connection/fileSyncRendezvous";
 import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
 import { lastPathSegment } from "@alcove/core/config/folderName";
-import { pathsResolveToSameDir } from "@alcove/core/utils/pathCompare";
+import { pathsResolveToSameDir } from "@alcove/connection-settings/pathCompare";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 import { browseSegment } from "@alcove/console-job-api/workInputName";
@@ -336,7 +336,7 @@ function describeUnresolvedLegs(
  * coherent. (The half-provisioned case is decided earlier.)
  *
  * - Two legs that are one directory, or nested, would have this party read its
- *   own writes as the partner's; core's `pathsResolveToSameDir` catches only
+ *   own writes as the partner's; @alcove/connection-settings's `pathsResolveToSameDir` catches only
  *   textual equality on the composed config, so nesting is checked here.
  * - A leg the console cannot name, or two legs whose names coincide, cannot be
  *   minted into an invitation: core refuses a filedrop endpoint whose halves

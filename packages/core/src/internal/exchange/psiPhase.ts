@@ -11,22 +11,22 @@ import {
 } from "../../psi/link.ts";
 import { connectionEndReader } from "../../connection/messageConnection.ts";
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { runsSinglePassLink } from "../../linkageTermsPolicy.ts";
+import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   linkageRounds,
   roundMatchedKeyName,
-} from "../../linkageKeyCondition.ts";
+} from "@alcove/linkage-terms/linkageKeyCondition";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operationPercentTracker } from "../../exchange/stillWorking.ts";
 
-import type { LinkageTerms } from "../../config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PsiElementBounds } from "../psi/singlePassSizing.ts";
 import type { MessageConnection } from "../../connection/messageConnection.ts";
 import type { RunExchangeOptions } from "../../exchange.ts";
 import type { EntityClusterSummary } from "../../psi/entityClosure.ts";
 import type { SinglePassSessionBounds } from "../../psi/link.ts";
-import type { LinkageCardinality } from "../../linkageTermsPolicy.ts";
+import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type {
   PackedEngine,
   PsiEngine,

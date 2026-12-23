@@ -7,7 +7,7 @@ import {
   type FileInfo,
   type FileTransportClient,
 } from "../../src/connection/fileSyncConnection.ts";
-import type { FileDropConnectionConfig } from "../../src/config/connection.ts";
+import type { FileDropConnectionConfig } from "@alcove/connection-settings/connection";
 import { sizedControlName } from "../../src/connection/fileSyncNames.ts";
 import { makeMockClient, type MockClientOptions } from "./support.ts";
 import {

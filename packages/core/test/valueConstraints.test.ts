@@ -1,10 +1,8 @@
 import { expect, test, describe, vi } from "vitest";
 
-vi.mock("../src/internal/utils/linearRegex.ts", async (importOriginal) => {
+vi.mock("@alcove/linkage-terms/linearRegex", async (importOriginal) => {
   const actual =
-    await importOriginal<
-      typeof import("../src/internal/utils/linearRegex.ts")
-    >();
+    await importOriginal<typeof import("@alcove/linkage-terms/linearRegex")>();
   return {
     ...actual,
     compileLinearRegex: vi.fn(actual.compileLinearRegex),
@@ -17,24 +15,24 @@ import {
   summarizeDatasetConstraintViolations,
 } from "../src/valueConstraints.ts";
 import { buildStandardizedDataset } from "../src/standardization.ts";
-import type { ColumnMetadata } from "../src/config/metadata.ts";
-import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   LinkageField,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   allowedCharactersPattern,
   patternRefusal,
-} from "../src/internal/config/transformRegexDialect.ts";
+} from "@alcove/linkage-terms/transformRegexDialect";
 import {
   compileLinearRegex,
   inDialectWeightedSize,
-} from "../src/internal/utils/linearRegex.ts";
+} from "@alcove/linkage-terms/linearRegex";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,
-} from "./utils/oversizedPatterns.ts";
+} from "@alcove/testkit/oversizedPatterns";
 
 // --- checkValueConstraints ---------------------------------------------------
 

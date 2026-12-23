@@ -38,7 +38,7 @@ import {
   psiSetParts,
 } from "../../src/psi/psiSetParts.ts";
 import { runExchange } from "../../src/exchange.ts";
-import type { Output } from "../../src/config/linkageTermsSchema.ts";
+import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 import {

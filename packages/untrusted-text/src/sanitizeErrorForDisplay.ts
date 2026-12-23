@@ -109,7 +109,7 @@ export function redactPrivateKeyMaterial(text: string): string {
 /**
  * Whether {@link redactPrivateKeyMaterial} would replace anything in `text`,
  * for a caller that refuses such a value rather than showing the marker
- * (`packages/core/src/config/transformParamDisplay.ts`). It runs the redaction
+ * (`packages/linkage-terms/src/transformParamDisplay.ts`). It runs the redaction
  * and compares, so the two cannot disagree on what a marker is.
  */
 export function holdsPrivateKeyMaterial(text: string): boolean {

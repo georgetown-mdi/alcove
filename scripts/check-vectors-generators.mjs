@@ -161,7 +161,7 @@ export const UNGENERATED_VECTORS = [
   {
     vectors: "canonical-vectors.json",
     reason:
-      "a hand-authored RFC 8785 conformance corpus transcribed from docs/spec/CANONICAL_ENCODING.md. Generating it from this repo's canonicalizer would make it a self-test; replayed by packages/core/test/utils/canonical.test.ts and apps/web/test/browser/canonical.test.ts.",
+      "a hand-authored RFC 8785 conformance corpus transcribed from docs/spec/CANONICAL_ENCODING.md. Generating it from this repo's canonicalizer would make it a self-test; replayed by packages/document-schema/test/canonical.test.ts and apps/web/test/browser/canonical.test.ts.",
   },
   {
     vectors: "psi-prebuild-manifest.json",

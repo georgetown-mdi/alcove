@@ -27,7 +27,7 @@ import {
 } from "@alcove/core/failureCause";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
 import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
-import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { DEFAULT_PEER_CLOSE_TIMEOUT_MS } from "./waitForPeerClose";

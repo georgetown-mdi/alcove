@@ -43,7 +43,7 @@ EXCHANGE_ID = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]{0,127}")
 KEY = re.compile(r"[0-9a-f]{64}")
 HEX_RUN = re.compile(r"[0-9A-Fa-f]{64}")
 # The ceiling of the managed-exchange record's tokenMaxAgeDays,
-# MAX_TOKEN_MAX_AGE_DAYS in packages/core/src/config/connection.ts.
+# MAX_TOKEN_MAX_AGE_DAYS in packages/connection-settings/src/connection.ts.
 MAX_AGE_DAYS_CEILING = 36500
 # verify.sh registers, and on exit revokes, fixed ids under this prefix.
 VERIFY_ID_PREFIX = "alcove-verify-"

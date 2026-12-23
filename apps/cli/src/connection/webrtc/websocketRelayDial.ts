@@ -6,7 +6,7 @@ import {
 } from "@alcove/core/relayCredential";
 
 import type { WebSocketRelayDial } from "./websocketRelayConnection";
-import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type { RunRelayConnection } from "@alcove/core/relayCredential";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 

@@ -1,18 +1,18 @@
 import { describe, expect, test } from "vitest";
 
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
-import { inferMetadata } from "../../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   AT_LEAST_TWO_CHARACTERS_LABEL,
   isAtLeastTwoCharactersFilter,
-} from "../../src/config/transformParamDisplay.ts";
+} from "@alcove/linkage-terms/transformParamDisplay";
 import { defaultStepsForType } from "../../src/defaults/builtInStandardization.ts";
 import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
 
 import type {
   LinkageTerms,
   TransformStep,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 const BUILT_IN_PATTERN = "^.{2,}$";
 

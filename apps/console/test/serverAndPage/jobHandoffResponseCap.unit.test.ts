@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import {
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { JobIntentUncomposableError, JobManager } from "@jobs/jobManager";
 import {
@@ -28,8 +28,8 @@ import {
   validSftpIntent,
 } from "../utils/jobFixtures";
 
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 // The hand-off cap against the intent schema that decides what it must hold. The
 // template recomposes the create intent's own blocks, so a create the boundary

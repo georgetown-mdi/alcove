@@ -17,7 +17,7 @@ import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBound
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
 
 import {

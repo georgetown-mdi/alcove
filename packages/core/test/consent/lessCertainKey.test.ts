@@ -4,13 +4,13 @@ import { LESS_CERTAIN_KEY_COPY } from "../../src/consent/consentFacts.ts";
 import { linkageKeyIsLessCertain } from "../../src/consent/lessCertainKey.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms.ts";
-import { inferMetadata } from "../../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import type {
   LinkageField,
   LinkageKey,
   LinkageTerms,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 // Fields named as an author in Expert authoring might name them, so a mark
 // that read the key's name or the built-in field names would miss them.

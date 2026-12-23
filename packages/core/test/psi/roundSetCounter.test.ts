@@ -6,7 +6,7 @@ import {
   RoundSetCounter,
 } from "../../src/psi/link.ts";
 
-import type { KeyCandidates } from "../../src/fanOutFunctions.ts";
+import type { KeyCandidates } from "@alcove/linkage-terms/fanOutFunctions";
 
 // The first-round check counts through RoundSetCounter rather than building the
 // round's set, so the counter must reach the size the round's own set has.

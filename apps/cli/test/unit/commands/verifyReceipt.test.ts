@@ -47,7 +47,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   firstPartyNote,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
 import type {

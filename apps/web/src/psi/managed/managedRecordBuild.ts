@@ -33,7 +33,7 @@ import type {
 import type {
   RelayRegistrar,
   SFTPConnectionConfig,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";

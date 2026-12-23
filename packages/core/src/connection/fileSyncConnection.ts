@@ -2,8 +2,8 @@ import { default as EventEmitter } from "eventemitter3";
 import { v4 as uuidv4 } from "uuid";
 
 import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
-import { pathsResolveToSameDir } from "../utils/pathCompare.ts";
-import { unrefTimer } from "../utils/promise.ts";
+import { pathsResolveToSameDir } from "@alcove/connection-settings/pathCompare";
+import { unrefTimer } from "@alcove/connection-settings/promise";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
@@ -12,24 +12,24 @@ import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
   INACTIVITY_TIMEOUT_KEY,
-} from "../config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   defaultPollingFrequencyMs,
-} from "../config/waitDefaults.ts";
+} from "@alcove/connection-settings/waitDefaults";
 import type {
   SFTPConnectionConfig,
   FileDropConnectionConfig,
-} from "../config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import {
   SYSTEM_PEER_ID_FIELD_SOURCE,
   expandPeerIdTemplate,
   ownPeerIdPredicate,
   parsePeerIdTemplate,
   type PeerIdFieldSource,
-} from "../config/peerIdTemplate.ts";
+} from "@alcove/connection-settings/peerIdTemplate";
 import type { HandshakeRole } from "./handshakeRole.ts";
 import {
   AuthenticationError,

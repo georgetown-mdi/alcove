@@ -21,7 +21,7 @@ import type {
   SshTargetOptions,
 } from "../devServer/sshTargetCommands";
 import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**
  * Core's host-key pin check, handed to the browser SSH client's `onHostKey`,

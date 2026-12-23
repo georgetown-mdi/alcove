@@ -3,12 +3,12 @@ import { describe, expect, test } from "vitest";
 import {
   REGEX_STEP_PATTERN_PARAM,
   regexStepPatternParam,
-} from "../src/internal/config/transformRegexDialect.ts";
+} from "@alcove/linkage-terms/transformRegexDialect";
 import {
   declaredTransformParamType,
   transformParamTypeRefusals,
-} from "../src/internal/config/transformParamTypes.ts";
-import { safeParseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/transformParamTypes";
+import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   summarizeInvitation,
   TRANSFORM_FUNCTION_GLOSSARY,

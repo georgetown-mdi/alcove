@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
@@ -12,7 +12,7 @@ import { linkageRefusalFor } from "@psi/linkageRefusal";
 import type {
   LinkageField,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 
 // The one reading of core's linkage-terms verdict every console pre-launch seat

@@ -7,7 +7,7 @@ import {
 } from "../../src/testing/consent/linkageTermConsentCoverage.ts";
 import { declaredPositions } from "../utils/declaredPositions.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ConsentRelevantTerm } from "../../src/testing/consent/linkageTermConsentCoverage.ts";
 
 /**

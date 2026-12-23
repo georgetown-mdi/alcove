@@ -3,15 +3,15 @@ import {
   connectionFromLocator,
 } from "@alcove/core/config/exchangeFile";
 import { describe, expect, test } from "vitest";
-import { CSV_DELIMITER_DETECT } from "@alcove/core/csvDelimiter";
-import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { CSV_DELIMITER_DETECT } from "@alcove/csv/csvDelimiter";
+import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
 import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { ZodError } from "zod";
 import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 import { rotationHistoryPruneFixtures } from "@alcove/core/testing/rotationHistoryPruneFixtures";
@@ -107,9 +107,9 @@ import type {
   ManagedStandingCondition,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 

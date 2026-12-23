@@ -13,7 +13,7 @@ import type { NextSecretInputs } from "../src/nextSecret.ts";
 import { PROTOCOL_VERSION } from "../src/versionHello.ts";
 import { randomBytes } from "@alcove/crypto-primitives/crypto";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 
 // `onTermsExchanged` runs once this side's terms exchange has completed, after

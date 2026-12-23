@@ -9,7 +9,7 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { PASTE_INVITATION_FIELD_ID, deepLinkFor } from "@psi/invitation";
 import { DirectExchangeScreen } from "@exchange/DirectExchangeScreen";
@@ -18,7 +18,7 @@ import { Lobby } from "@exchange/Lobby";
 import { createAppMount } from "./renderApp";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A pasted invitation link is one unbroken string of a thousand characters or
 // so; the lobby's paste field must hold it in place, scrolling within itself,

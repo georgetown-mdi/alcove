@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import {
   canonicalBytes,
   canonicalString,
   safeIntegerSchema,
-} from "../utils/canonical.ts";
-import { canonicalHmacSha256 } from "../internal/utils/canonicalHmac.ts";
+} from "@alcove/document-schema/canonical";
+import { canonicalHmacSha256 } from "@alcove/document-schema/canonicalHmac";
 import {
   bytesEqual,
   fromBase64Url,
@@ -14,36 +14,36 @@ import {
   sha256,
   toBase64Url,
 } from "@alcove/crypto-primitives/crypto";
-import { AlgorithmSchema } from "../config/algorithm.ts";
+import { AlgorithmSchema } from "@alcove/linkage-terms/algorithm";
 import {
   linkageKeyFieldNames,
   MAX_LINKAGE_ENTRIES,
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
   MAX_TEXT_LENGTH,
-} from "../config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { chainDetailCauses } from "@alcove/errors/errors";
-import { termsResolvingPayloadReceive } from "../config/recurringTerms.ts";
-import { boundedArray } from "../internal/utils/boundedArray.ts";
+import { termsResolvingPayloadReceive } from "@alcove/linkage-terms/recurringTerms";
+import { boundedArray } from "@alcove/document-schema/boundedArray";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   LINKAGE_CARDINALITIES,
   resolvedMatchingFromTerms,
-} from "../linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 
-import { migrateOnRead } from "../config/formatMigration.ts";
+import { migrateOnRead } from "@alcove/document-schema/formatMigration";
 import { AGREED_TERMS_VERSION } from "./agreedTerms.ts";
 import { boundedBase64UrlSchema } from "../internal/records/boundedBase64Url.ts";
 
 import type { AgreedTerms } from "./agreedTerms.ts";
-import type { FormatMigrations } from "../config/formatMigration.ts";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type {
   CanonicalArraySource,
   CanonicalValue,
-} from "../utils/canonical.ts";
-import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
-import type { ResolvedMatching } from "../linkageTermsPolicy.ts";
-import type { Algorithm } from "../config/algorithm.ts";
+} from "@alcove/document-schema/canonical";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { AssociationTable } from "../psi/associationTable.ts";
 
 // The exchange record: a self-attested, unsigned disclosure-log entry each

@@ -6,7 +6,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { describeUndeclaredColumns } from "@alcove/core/config/metadata";
+import { describeUndeclaredColumns } from "@alcove/linkage-terms/metadata";
 
 import type {
   PartnerCertificateMove,

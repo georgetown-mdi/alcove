@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
-import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
 import {
   InternalConsistencyError,
@@ -18,7 +18,7 @@ import {
   retryPromise,
   withTimeout,
   TimeoutError,
-} from "@alcove/core/utils/promise";
+} from "@alcove/connection-settings/promise";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   FileInfo,

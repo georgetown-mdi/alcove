@@ -4,9 +4,9 @@ import {
   buildStandardizedDataset,
   StandardizedKeyIterable,
 } from "../../src/standardization.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import type { ColumnMetadata } from "../../src/config/metadata.ts";
-import type { Standardization } from "../../src/config/standardizationSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { getDefaultStandardization } from "../../src/defaults/builtInStandardization.ts";
 
 // --- Shared fixtures ---------------------------------------------------------

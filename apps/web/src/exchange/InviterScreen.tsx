@@ -385,10 +385,10 @@ import type {
   SFTPEndpoint,
   WebRTCEndpoint,
 } from "@alcove/core/config/invitation";
-import type { CSVRow } from "@alcove/core/file";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
-import type { SemanticType } from "@alcove/core/config/semanticType";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { CSVRow } from "@alcove/csv/file";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { TransformRefusal } from "@alcove/core/linkageSatisfiability";
 
 /** Stable empty inputs for {@link useNonEmptyRates} before a file is acquired,
@@ -1867,7 +1867,7 @@ export function InviterScreen() {
 
   // Commit a profiled mounted file (the console picker's "Use this file") as
   // the acquired file. A blank header cell is refused early with the shared
-  // unnameable alert (as readFile does), or core's inferMetadata would throw
+  // unnameable alert (as readFile does), or @alcove/linkage-terms's inferMetadata would throw
   // at seed time and unmount the console. Re-profiling the same committed file
   // keeps the authored draft when its columns are unchanged and only refreshes
   // the profile-derived facts; otherwise it reseeds from the profile.

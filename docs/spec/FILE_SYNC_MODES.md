@@ -116,7 +116,7 @@ A `peer_id` with no field writes the same hello name on every run, so a schedule
 
 ## Per-run peer id
 
-A `peer_id` may hold fields filled in each time the connection opens, giving each run its own id for a transfer system that never passes a file name twice (operator reference: [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#fields-in-peer_id)). The grammar and expansion are `packages/core/src/config/peerIdTemplate.ts`. A `peer_id` with no `%` is used as written, exactly as without this section.
+A `peer_id` may hold fields filled in each time the connection opens, giving each run its own id for a transfer system that never passes a file name twice (operator reference: [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#fields-in-peer_id)). The grammar and expansion are `packages/connection-settings/src/peerIdTemplate.ts`. A `peer_id` with no `%` is used as written, exactly as without this section.
 
 **The effective id.** `open()` sets the party id to `peer_id` with its fields filled in, once per call; every name this party writes, the hello, joining sentinel, lock, messages, acks and abort marker, is built from that id, and the partner adopts it from the hello name as it does any id. The configured `peer_id` is kept beside it as written. Nothing else fills the fields in: a configuration read, validated, disclosed to the console's browser or written back holds the text as written. The text before the first field starts every name this party writes, the lock aside, which starts with whichever id sorts first.
 

@@ -12,7 +12,7 @@ import logLibrary from "loglevel";
 import {
   disclosedColumnNames,
   inferredRecordIdentifierStatement,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
@@ -29,13 +29,13 @@ import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   precisionFloorSelectionStatement,
 } from "@alcove/core/defaults/builtInLinkageTerms";
-import { termsDeclareCandidateSet } from "@alcove/core/fanOutFunctions";
+import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 import {
   heldBackColumnNames,
   matchedFieldColumns,
 } from "@alcove/core/standardization";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
+import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 
 import {
   consentSurfaceSink,
@@ -50,9 +50,9 @@ import { linkageStrategyNote } from "./linkageStrategyNote";
 import { logFileLinePattern, readLogFileTail } from "./util/logging";
 
 import type { ProtocolConnectionConfig } from "./protocol";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { getLogger } from "@alcove/untrusted-text/logger";

@@ -2,10 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import { disclosedColumnNames } from "@alcove/core/config/metadata";
-import { editSensitiveYamlDocument } from "@alcove/core/sensitiveFile";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
+import { editSensitiveYamlDocument } from "@alcove/document-schema/sensitiveFile";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {
   acceptorColumnsEditorState,
@@ -21,10 +21,10 @@ import { acceptedConfigDocument } from "../utils/jobFixtures";
 
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { AcceptorDataEdits } from "@psi/acceptInvitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ServerJobExchangeTransport } from "@psi/jobClient/serverJobExchangeDriver";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 // The inviter-perspective terms an accepted invitation holds: the inviter is
 // the identity, it SENDS `program_code` and REQUESTS nothing back, and it shares

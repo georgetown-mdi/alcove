@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 import {
   buildOutputTable,
   preparePayload,
@@ -16,9 +16,9 @@ import {
   verifyExchangeRecord,
 } from "@alcove/core/records/recordVerification";
 import { buildExchangeRecord } from "@alcove/core/records/exchangeRecord";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { CSVRow } from "@alcove/csv/file";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
 import type { AssociationTable } from "@alcove/core/psi/associationTable";
 

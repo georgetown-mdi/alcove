@@ -8,7 +8,7 @@ import {
   KeyFoldCollisionError,
   NestingDepthExceededError,
   NodeCountExceededError,
-} from "@alcove/core/utils/camelizeKeys";
+} from "@alcove/document-schema/camelizeKeys";
 import {
   describeDecodeError,
   rawDecodeErrorDescription,

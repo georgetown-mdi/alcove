@@ -10,7 +10,7 @@ import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
-import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
@@ -24,7 +24,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type {
   ConnectionEndpoint,
   InvitationToken,

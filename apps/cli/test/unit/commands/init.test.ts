@@ -9,8 +9,8 @@ import {
   ExchangeSpecSchema,
   parseExchangeSpec,
 } from "@alcove/core/config/exchangeSpec";
-import { safeParseMetadata } from "@alcove/core/config/metadata";
-import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
+import { safeParseMetadata } from "@alcove/linkage-terms/metadata";
+import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
 import {
   DEFAULT_LINKAGE_RULE_SET,

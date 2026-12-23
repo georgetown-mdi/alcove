@@ -1,12 +1,12 @@
 import { stringify as stringifyYaml } from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadataForEveryColumn } from "@alcove/core/config/metadata";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { inferMetadataForEveryColumn } from "@alcove/linkage-terms/metadata";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import type { AcquiredCsv } from "@psi/inviterEditor";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 /**
  * The fan-out configuration of docs/EXCHANGE_REFERENCE.md, "Data standardizing

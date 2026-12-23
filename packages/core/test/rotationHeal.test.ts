@@ -7,7 +7,7 @@ import type { TermsRotation } from "../src/protocolSetup.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import { randomBytes, toBase64Url } from "@alcove/crypto-primitives/crypto";
-import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 
 // The heal of a one-sided rotation: every cut point of the store order

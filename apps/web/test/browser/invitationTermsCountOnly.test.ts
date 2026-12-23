@@ -19,7 +19,7 @@ import { createAppMount } from "./renderApp";
 
 import type { ComponentProps, ReactNode } from "react";
 
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // What this file measures is the renderer: which count-only sentences the consent
 // screen shows, in which tier, for which entitlements. The whole tier is reached

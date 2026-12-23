@@ -12,7 +12,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
-import { TimeoutError } from "@alcove/core/utils/promise";
+import { TimeoutError } from "@alcove/connection-settings/promise";
 
 import {
   LocalFSClient,

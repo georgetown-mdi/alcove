@@ -7,7 +7,7 @@ import {
   deriveRendezvousPeerId,
   isBareSignalingHost,
 } from "../src/rendezvous.ts";
-import { generateSharedSecret } from "../src/config/connection.ts";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { fromBase64Url, toHex } from "@alcove/crypto-primitives/crypto";
 
 // A fixed, valid SHARED_SECRET_REGEX secret: 43 base64url chars, all "A", which

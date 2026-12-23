@@ -1,4 +1,4 @@
-import { SHARED_SECRET_REGEX } from "@alcove/core/config/connection";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import {
   KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
   KeyFileSchema,

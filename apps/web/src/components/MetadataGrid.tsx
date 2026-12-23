@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Select, Stack, Table, Text, VisuallyHidden } from "@mantine/core";
 
 import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/core/consent/consentFacts";
-import { SEMANTIC_TYPES } from "@alcove/core/config/semanticType";
+import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 
 import {
   SEMANTIC_TYPE_LABELS,
@@ -20,8 +20,8 @@ import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import type { SelectProps } from "@mantine/core";
 
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 import type { DisclosureChoice } from "@psi/metadataEditing";
 

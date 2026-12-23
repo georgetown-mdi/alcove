@@ -1,15 +1,15 @@
 import { describe, expect, test } from "vitest";
 import YAML from "yaml";
 
-import { safeParseConnectionConfig } from "../../src/config/connection.ts";
-import type { SFTPConnectionConfig } from "../../src/config/connection.ts";
+import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import { endpointFromConnection } from "../../src/config/endpointProducer.ts";
 import { serializeExchangeDocument } from "../../src/config/exchangeDocument.ts";
 import { safeParseExchangeSpec } from "../../src/config/exchangeSpec.ts";
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
   sftpRelayUrlRefusal,
-} from "../../src/config/sftpRelayUrl.ts";
+} from "@alcove/connection-settings/sftpRelayUrl";
 
 const RELAY = "wss://sftp-relay.example.org/sftp";
 

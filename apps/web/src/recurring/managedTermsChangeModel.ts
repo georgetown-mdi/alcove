@@ -2,7 +2,7 @@ import { ManagedExchangeSecretChangedError } from "@psi/managed/managedExchangeS
 import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedTermsProposal";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
-import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 
 /** The title over the question an attended run asks, and over the kept
  * proposal a scheduled run left. */

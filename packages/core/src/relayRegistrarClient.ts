@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 
-import type { RelayRegistrar } from "./config/connection.ts";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import {
   RELAY_REGISTRAR_NAME_NOT_RESOLVED_CODES,
   RELAY_REGISTRAR_NO_CONNECTION_CODES,

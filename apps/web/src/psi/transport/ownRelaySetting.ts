@@ -18,12 +18,12 @@ import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlSchema,
-} from "@alcove/core/config/connection";
-import { TURN_PROVIDERS } from "@alcove/core/config/turnProviders";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+} from "@alcove/connection-settings/connection";
+import { TURN_PROVIDERS } from "@alcove/connection-settings/turnProviders";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import type { RelayLocator } from "./rendezvous";
-import type { TurnProviderEntry } from "@alcove/core/config/connection";
+import type { TurnProviderEntry } from "@alcove/connection-settings/connection";
 
 /** How many urls each list holds at most. */
 export const MAX_RELAY_URLS = 8;
@@ -31,7 +31,7 @@ export const MAX_RELAY_URLS = 8;
 /** How long one url may be, in UTF-16 code units. */
 export const MAX_RELAY_URL_LENGTH = 1024;
 
-// An entry joining several urls with commas names each (core's
+// An entry joining several urls with commas names each (@alcove/connection-settings's
 // `relayUrlListSchema`), and the list holds at most MAX_RELAY_URLS of them.
 const relayListSchema = (kind: "turn" | "stun") =>
   z
@@ -255,7 +255,7 @@ export function parseRelayUrlLines(
 /**
  * A relay's TURN and STUN urls with each list optional, its WebSocket relay
  * url with the exchange id that relay holds the key under, and the registrar
- * a command-line party enrolls at: the shape of core's `RelayLocator`, which
+ * a command-line party enrolls at: the shape of @alcove/connection-settings's `RelayLocator`, which
  * an invitation endpoint and a stored connection's `invitationRelay` hold, and
  * of the relay an inviter names.
  */

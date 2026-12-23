@@ -26,6 +26,7 @@
     "ws": "^8.23.3"
   },
   "devDependencies": {
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
     "@alcove/core": "file:../../packages/core",
     "@alcove/peerjs-broker": "file:../../packages/peerjs-broker",
     "@alcove/testkit": "file:../../packages/testkit",

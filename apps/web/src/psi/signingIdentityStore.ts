@@ -32,8 +32,8 @@ import {
   verifyPartnerSuccession,
 } from "@alcove/core/records/signingIdentity";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
-import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
-import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
+import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
+import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   MANAGED_EXCHANGE_STORE_NAME,

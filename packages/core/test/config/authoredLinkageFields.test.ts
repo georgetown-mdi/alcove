@@ -6,9 +6,9 @@ import {
 } from "../../src/defaults/builtInLinkageTerms.ts";
 import { getDefaultStandardization } from "../../src/defaults/builtInStandardization.ts";
 
-import type { ColumnMetadata, Metadata } from "../../src/config/metadata.ts";
-import type { Standardization } from "../../src/config/standardizationSchema.ts";
-import type { SemanticType } from "../../src/config/semanticType.ts";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 const col = (
   name: string,

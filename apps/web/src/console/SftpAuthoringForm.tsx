@@ -15,7 +15,10 @@ import {
 } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import { isBareSftpHost, isSftpPort } from "@alcove/core/config/sftpUrl";
+import {
+  isBareSftpHost,
+  isSftpPort,
+} from "@alcove/connection-settings/sftpUrl";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";

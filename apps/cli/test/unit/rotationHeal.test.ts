@@ -131,7 +131,7 @@ vi.mock("@alcove/core/payloadExchange", async (importActual) => {
   };
 });
 
-import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import {
   LocalCopyBehindError,
   PartnerCopyBehindError,

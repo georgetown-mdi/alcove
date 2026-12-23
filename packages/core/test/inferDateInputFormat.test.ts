@@ -2,13 +2,13 @@ import { Readable } from "node:stream";
 
 import { expect, test } from "vitest";
 
-import { inferMetadata } from "../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   columnValues,
   inferDateFormat,
   INFER_DATE_SCAN_CAP,
 } from "../src/utils/date.ts";
-import { loadCSVFile } from "../src/file.ts";
+import { loadCSVFile } from "@alcove/csv/file";
 import {
   inferDateInputFormatFromSource,
   inferDateOfBirthColumn,

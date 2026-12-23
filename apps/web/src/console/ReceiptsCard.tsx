@@ -14,7 +14,7 @@ import {
 } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
-import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/core/config/connection";
+import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";

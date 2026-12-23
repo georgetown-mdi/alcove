@@ -10,7 +10,7 @@ import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   MAX_RELAY_LOCATOR_URLS,
   safeParseConnectionConfig,
-} from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import { endpointFromConnection } from "../../src/config/endpointProducer.ts";
 import { connectionFromLocator } from "../../src/config/exchangeFile.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
@@ -19,7 +19,7 @@ import type { InvitationToken } from "../../src/config/invitation.ts";
 import type {
   ConnectionConfig,
   WebRTCConnectionConfig,
-} from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
 import { encodeRawInvitation, minimalSsnTerms } from "../utils/support.ts";
 
 const VALID_SECRET = "A".repeat(43);

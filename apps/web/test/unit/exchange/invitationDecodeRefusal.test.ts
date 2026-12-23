@@ -5,9 +5,9 @@ import {
   decodeInvitation,
   encodeInvitation,
 } from "@alcove/core/config/invitation";
-import { KeyFoldCollisionError } from "@alcove/core/utils/camelizeKeys";
+import { KeyFoldCollisionError } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {

@@ -7,18 +7,18 @@ import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   MAX_RECONNECT_ATTEMPTS,
   IGNORE_FILES_OLDER_THAN_INFINITE,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import { provisionRequest } from "@alcove/core/config/serverProvision";
-import { isSftpPort } from "@alcove/core/config/sftpUrl";
+import { isSftpPort } from "@alcove/connection-settings/sftpUrl";
 import {
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   PARTNER_SILENCE_BOUND_MS,
-} from "@alcove/core/config/waitDefaults";
+} from "@alcove/connection-settings/waitDefaults";
 import { UsageError } from "@alcove/errors/errors";
 import type {
   ConnectionConfig,
   ServerProvision,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 import { type ConnectionOverrides, DEFAULT_CONFIG_PATH } from "./config";
 import { expandTilde } from "./fileUtils";
@@ -1206,7 +1206,7 @@ export function warnUnsupportedWebRTCServerFlags(
  * {@link warnConnectionPerPollShortInterval} measure against, re-exported from
  * core -- the console's authoring-time advisories name the same two values, and
  * core is the only module both apps can import. Their rationale lives with the
- * option fields they qualify, in `packages/core/src/config/connection.ts`.
+ * option fields they qualify, in `packages/connection-settings/src/connection.ts`.
  */
 export { CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS };
 export { LOW_POLLING_FREQUENCY_WARN_MS };

@@ -20,11 +20,11 @@ import {
 } from "@alcove/errors/errors";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 
-import type { Metadata } from "../src/config/metadata.ts";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type {
   LinkageTerms,
   Payload,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
 import type { ExchangeResult, RunExchangeOptions } from "../src/exchange.ts";
 import type { TermsChange } from "../src/protocolSetup.ts";

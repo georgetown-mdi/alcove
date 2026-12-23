@@ -7,8 +7,11 @@ import {
   ConnectionConfigSchema,
   HOST_KEY_FINGERPRINT_REGEX,
   withRetainModeImplications,
-} from "@alcove/core/config/connection";
-import { SftpPortSchema, isBareSftpHost } from "@alcove/core/config/sftpUrl";
+} from "@alcove/connection-settings/connection";
+import {
+  SftpPortSchema,
+  isBareSftpHost,
+} from "@alcove/connection-settings/sftpUrl";
 
 import {
   CREDENTIAL_FILE_FIELDS,

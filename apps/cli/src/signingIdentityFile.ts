@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
-import { FormatMigrationError } from "@alcove/core/config/formatMigration";
-import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
+import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
+import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { UsageError } from "@alcove/errors/errors";
 import {
   certificateFromIdentityDocument,

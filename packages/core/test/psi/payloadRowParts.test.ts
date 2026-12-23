@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { MAX_PAYLOAD_ENTRIES } from "../../src/config/linkageTermsSchema.ts";
+import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   ConnectionError,
   InternalConsistencyError,

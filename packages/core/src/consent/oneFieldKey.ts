@@ -1,5 +1,8 @@
 import { fieldSourceColumnTypes } from "../standardization.ts";
-import type { LinkageField, LinkageKey } from "../config/linkageTermsSchema.ts";
+import type {
+  LinkageField,
+  LinkageKey,
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * Whether the elements of `key` could all read one input column under the

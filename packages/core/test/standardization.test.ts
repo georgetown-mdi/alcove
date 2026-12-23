@@ -21,7 +21,7 @@ import {
   fanOutReachedMatchingRefusal,
   isListedFanOutFunction,
   withNoListedFanOutFunctions,
-} from "../src/fanOutFunctions.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
 import type { CompiledStep } from "../src/standardization.ts";
 import * as standardizationModule from "../src/standardization.ts";
 import {
@@ -33,31 +33,31 @@ import {
   UnknownStandardizationFunctionError,
   UsageError,
 } from "@alcove/errors/errors";
-import * as linearRegex from "../src/internal/utils/linearRegex.ts";
+import * as linearRegex from "@alcove/linkage-terms/linearRegex";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { snakeizeKey } from "../src/utils/camelizeKeys.ts";
-import { inferMetadata } from "../src/config/metadata.ts";
-import type { ColumnMetadata } from "../src/config/metadata.ts";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import {
   MAX_KEY_ELEMENTS,
   MAX_TRANSFORM_PARAM_LENGTH,
   MAX_TRANSFORM_STEPS,
   safeParseLinkageTerms,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   LinkageKey,
   LinkageKeyElement,
   LinkageTerms,
   TransformStep,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { withUnlistedFanOutFunctions } from "./utils/unlistedFanOut.ts";
 import {
   CANDIDATE_SET_IMPLEMENTED_BY_STRATEGY,
   candidateSetIsImplementedForStrategy,
   LINKAGE_CARDINALITIES,
   manyToManyIsImplementedForStrategy,
-} from "../src/linkageTermsPolicy.ts";
-import type { LinkageStrategy } from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
+import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 
 const col = (name: string, type: ColumnMetadata["type"]): ColumnMetadata => ({
   name,

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { FileDropConnectionConfig } from "../../src/config/connection.ts";
+import type { FileDropConnectionConfig } from "@alcove/connection-settings/connection";
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import type {
   FileInfo,

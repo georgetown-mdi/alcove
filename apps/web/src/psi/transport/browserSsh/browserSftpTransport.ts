@@ -12,12 +12,12 @@ import {
   SFTP_STALL_DEADLINE_MS,
   fittedCauseLink,
 } from "@alcove/core/connection/transportOperationBounds";
-import { TimeoutError, withTimeout } from "@alcove/core/utils/promise";
+import { TimeoutError, withTimeout } from "@alcove/connection-settings/promise";
 import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
-import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
 import { SftpHeartbeat } from "@alcove/core/connection/sftpHeartbeat";

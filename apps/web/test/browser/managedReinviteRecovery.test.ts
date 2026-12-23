@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 
@@ -49,7 +49,7 @@ import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 import { expectConsole } from "./expectedConsole";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The fast re-invite recovery, driven against the real store: a re-invite rotates the

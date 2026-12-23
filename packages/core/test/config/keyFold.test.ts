@@ -6,7 +6,7 @@ import {
   parseLinkageTerms,
   safeParseLinkageTerms,
   safeParseLinkageTermsTheReaderWrote,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { InvitationLinkageTermsSchema } from "../../src/config/invitation.ts";
 import {
   parseExchangeSpec,
@@ -16,7 +16,7 @@ import { computeTermsHash } from "../../src/records/exchangeRecord.ts";
 import {
   camelizeKeys,
   KeyFoldCollisionError,
-} from "../../src/utils/camelizeKeys.ts";
+} from "@alcove/document-schema/camelizeKeys";
 
 function dateTerms(identity: string, params: Record<string, unknown>) {
   return {

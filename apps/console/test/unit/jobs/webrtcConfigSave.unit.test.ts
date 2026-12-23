@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { stringify as stringifyYaml } from "yaml";
 
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import { configSetArgv, runConfigSetChild } from "@jobs/settingsChild";
 import { handBackSettings } from "@jobs/jobManager";

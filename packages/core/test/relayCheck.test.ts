@@ -10,7 +10,7 @@ import {
   relayHostStatementLines,
   webSocketRelayCheckId,
 } from "../src/relayCheck.ts";
-import type { WebRTCConnectionConfig } from "../src/config/connection.ts";
+import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 
 const OWN_TURN = "turn:own-relay.example.org:3478?transport=tcp";
 const INVITATION_TURN = "turns:relay.example.org:443?transport=tcp";

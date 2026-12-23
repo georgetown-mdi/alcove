@@ -1,33 +1,33 @@
 import fs from "node:fs";
 
-import type { ConnectionConfigAwaitingAddress } from "@alcove/core/config/connection";
+import type { ConnectionConfigAwaitingAddress } from "@alcove/connection-settings/connection";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
 import type {
   PartnerPredecessor,
   SigningConfig,
 } from "@alcove/core/config/signing";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
-import { safeParseConnectionConfigAwaitingAddress } from "@alcove/core/config/connection";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import { safeParseConnectionConfigAwaitingAddress } from "@alcove/connection-settings/connection";
 import { safeParseKeyStoreConfig } from "@alcove/core/config/keyStore";
-import { safeParseLinkageTermsTheReaderWrote } from "@alcove/core/config/linkageTermsSchema";
-import { safeParseMetadataTheReaderWrote } from "@alcove/core/config/metadata";
+import { safeParseLinkageTermsTheReaderWrote } from "@alcove/linkage-terms/linkageTermsSchema";
+import { safeParseMetadataTheReaderWrote } from "@alcove/linkage-terms/metadata";
 import {
   safeParsePartnerFingerprint,
   safeParsePartnerPredecessor,
   safeParseSigningConfig,
 } from "@alcove/core/config/signing";
-import { safeParseStandardizationTheReaderWrote } from "@alcove/core/config/standardizationSchema";
+import { safeParseStandardizationTheReaderWrote } from "@alcove/linkage-terms/standardizationSchema";
 import {
   CSV_DELIMITER_DETECT,
   csvDelimiterRefusal,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
-} from "@alcove/core/csvDelimiter";
+} from "@alcove/csv/csvDelimiter";
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -857,7 +857,7 @@ function csvDelimiterLabel(delimiter: string): string {
  * What a configuration's recorded `csv_delimiter` does to every later run over
  * that file, as {@link csvDelimiterForRun}'s report states it: a character is
  * both read and written, while {@link CSV_DELIMITER_DETECT} is read by detection
- * and written as a comma -- the value core's `resultCsvDelimiter` resolves for
+ * and written as a comma -- the value @alcove/csv's `resultCsvDelimiter` resolves for
  * it.
  */
 function recordedCsvDelimiterEffect(configured: string): string {

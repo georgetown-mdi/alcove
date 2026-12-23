@@ -10,7 +10,7 @@ import {
 } from "@alcove/core/config/invitation";
 import { formatCount } from "@alcove/core/utils/formatCount";
 
-import type { Algorithm } from "@alcove/core/config/algorithm";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 
 import type { OutputDirection } from "./authoring/advancedInvite";
 

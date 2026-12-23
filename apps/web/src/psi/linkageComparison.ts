@@ -1,6 +1,6 @@
 import { encodeForComparison } from "@alcove/core/defaults/builtInLinkageTerms";
 
-import type { LinkageKey } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageKey } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * The key-match question the inviter's editor asks about DRAFT-side values --

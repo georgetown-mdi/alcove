@@ -10,7 +10,7 @@ import {
   type KeyStoreConfig,
 } from "@alcove/core/config/keyStore";
 import { UsageError } from "@alcove/errors/errors";
-import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

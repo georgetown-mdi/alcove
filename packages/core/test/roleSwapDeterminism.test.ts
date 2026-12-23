@@ -23,7 +23,7 @@ import type {
   LinkageKey,
   LinkageStrategy,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 const psiLibrary = await PSI();
 

@@ -10,7 +10,7 @@ import PSI from "@openmined/psi.js";
 
 import { exchangeRecordFromFailure } from "../../src/exchange/failureRecords.ts";
 import { resolveCountOnlyRun, runExchange } from "../../src/exchange.ts";
-import { assertKeyConditionsAdmitted } from "../../src/linkageKeyCondition.ts";
+import { assertKeyConditionsAdmitted } from "@alcove/linkage-terms/linkageKeyCondition";
 import { receiveCountReport } from "../../src/internal/psi/countReport.ts";
 import { verifyCommitmentOpening } from "../../src/records/exchangeRecord.ts";
 import {
@@ -23,11 +23,11 @@ import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
 import type { ExchangeResult, PreparedExchange } from "../../src/exchange.ts";
-import type { Algorithm } from "../../src/config/algorithm.ts";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type {
   LinkageTerms,
   Output,
-} from "../../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { prepared, withSentNote } from "../utils/support.ts";
 
 const psiLibrary = await PSI();

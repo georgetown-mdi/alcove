@@ -15,7 +15,7 @@ import {
   encodeInvitation,
   readInvitationText,
 } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { deepLinkFor } from "@psi/invitation";
@@ -25,7 +25,7 @@ import { createAppMount } from "./renderApp";
 import { lifecycleCalls } from "./moduleMocks";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // AcceptorScreen reads the token from window.location.hash and links home, so a
 // plain-anchor Link is all this test exercises of the router boundary.

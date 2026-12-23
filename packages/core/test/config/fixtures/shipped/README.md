@@ -69,7 +69,7 @@ Each shared secret and fingerprint was passed in as an obviously fake value of i
 ### page-a13324ef6
 
 The `v0.9.0-beta.1` tag's commit, which production served from the release's deploy and its push to `main`.
-Production then served `df99b9e14` and `d6d0dab17`, whose page sources differ from it only in `packages/core/src/internal/utils/linearRegex.ts`, which no writer reaches, and whose lockfiles hold the same `yaml` and `zod`, so this directory covers them too.
+Production then served `df99b9e14` and `d6d0dab17`, whose page sources differ from it only in `packages/linkage-terms/src/linearRegex.ts`, which no writer reaches, and whose lockfiles hold the same `yaml` and `zod`, so this directory covers them too.
 
 ### page-b88e017e1
 

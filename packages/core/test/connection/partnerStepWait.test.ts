@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "../../src/config/waitDefaults.ts";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
@@ -19,7 +19,7 @@ import {
   partnerStepWaitMs,
 } from "../../src/internal/connection/partnerStepWait.ts";
 import { failureCauseOf } from "../../src/failureCause.ts";
-import { MAX_TIMER_MS } from "../../src/utils/promise.ts";
+import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 
 import type {
   InactivityLimitSource,

@@ -9,7 +9,7 @@
 import { precisionFloorSelectionStatement } from "../defaults/builtInLinkageTerms.ts";
 import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.ts";
 import type { OneFieldKeyMark } from "./oneFieldKey.ts";
-import type { Algorithm } from "../config/algorithm.ts";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 
 /**
  * Whether the exchange holds a consent fact itself, or the fact is the inviting

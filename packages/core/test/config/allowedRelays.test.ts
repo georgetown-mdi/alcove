@@ -8,8 +8,8 @@ import {
   turnUrlStunUrl,
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlRelay,
-} from "../../src/config/connection.ts";
-import type { ConnectionConfig } from "../../src/config/connection.ts";
+} from "@alcove/connection-settings/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import {
   allowedRelaysLeaveOutInvitationRelay,
   runEnrollsAtInvitationRegistrar,

@@ -10,7 +10,7 @@ import {
   importLinkageTermsDocument,
 } from "../../../src/psi/linkageTermsIO.js";
 
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // A complete, valid terms object spanning the surface an expert can author:
 // multiple keys, a transformed element, and a swap.

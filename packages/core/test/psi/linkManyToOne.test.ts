@@ -13,7 +13,7 @@ import {
 import {
   type LinkageCardinality,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
-} from "../../src/linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   createMessagePipe,
   type MessageConnection,

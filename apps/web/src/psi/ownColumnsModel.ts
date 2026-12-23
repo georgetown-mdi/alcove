@@ -1,11 +1,11 @@
-import { ownResultColumnNames } from "@alcove/core/config/metadata";
+import { ownResultColumnNames } from "@alcove/linkage-terms/metadata";
 
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
-import type { Algorithm } from "@alcove/core/config/algorithm";
-import type { Output } from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/metadata";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
+import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * The pure model behind the authoring surface's "Your own columns in the

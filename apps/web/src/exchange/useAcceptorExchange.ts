@@ -80,7 +80,7 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { RunFailure, ServerJobRunChoices } from "./useInviterExchange";
 import type { AcceptedSignalingServer } from "@console/signalingServerModel";
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { ExchangeRun } from "./exchangeRun";
 import type { HostedSftpRun } from "./hostedSftpRun";

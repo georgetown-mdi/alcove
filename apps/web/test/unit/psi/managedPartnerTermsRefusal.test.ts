@@ -31,7 +31,7 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
 
 // A managed exchange whose partner refused its linkage terms at the terms

@@ -15,7 +15,7 @@ import { UsageError } from "@alcove/errors/errors";
 
 import type { FailureCause } from "@alcove/core/failureCause";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 const HOST_KEY_NOT_TRUSTED: FailureCause = {
   kind: "sftp-host-key-not-trusted",

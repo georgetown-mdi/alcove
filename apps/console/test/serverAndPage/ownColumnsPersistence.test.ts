@@ -2,9 +2,9 @@ import { describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   EMPTY_SAVE_FIELDS,
@@ -30,7 +30,7 @@ import {
   validSftpIntent,
 } from "../utils/jobFixtures";
 
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 

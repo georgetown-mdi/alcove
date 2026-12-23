@@ -7,7 +7,7 @@ import {
 import { describe, expect, test, vi } from "vitest";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   assessManagedInputColumns,
@@ -39,7 +39,7 @@ import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { CSVRow } from "@alcove/core/file";
+import type { CSVRow } from "@alcove/csv/file";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 
 // The desync-versus-attack tier derivation, tested in Node: each recorded benign state

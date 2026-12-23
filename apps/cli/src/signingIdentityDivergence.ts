@@ -1,4 +1,4 @@
-import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
+import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { OperatorConfigError } from "@alcove/errors/errors";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";

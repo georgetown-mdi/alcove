@@ -6,13 +6,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { formatSftpUrl } from "@alcove/core/config/sftpUrl";
+import { formatSftpUrl } from "@alcove/connection-settings/sftpUrl";
 
 import { describeCliRun, startCli } from "../../cliProcess";
 
 /**
  * The remote directory the console names for a zero-setup run is the one the
- * CLI uses. The console writes its `sftp://` positional with core's
+ * CLI uses. The console writes its `sftp://` positional with @alcove/connection-settings's
  * `formatSftpUrl` (held in apps/web's zero-setup argv unit test); each case here
  * hands that URL to a real `alcove init` process, which reads it through the
  * same URL-to-connection builder a zero-setup run uses, and checks the

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { maxCodeUnits } from "./utils/maxCodeUnits.ts";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   InternalConsistencyError,
@@ -10,64 +10,64 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "./internal/utils/frozenLookupTable.ts";
-import { compileLinearRegex } from "./internal/utils/linearRegex.ts";
+} from "@alcove/linkage-terms/frozenLookupTable";
+import { compileLinearRegex } from "@alcove/linkage-terms/linearRegex";
 import {
   EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE,
   emptyMatchingDelimiterMessage,
   patternRefusal,
   splitDelimiterMatchesEmptyString,
   transformPatternSizeMessage,
-} from "./internal/config/transformRegexDialect.ts";
-import type { PatternRefusal } from "./internal/config/transformRegexDialect.ts";
+} from "@alcove/linkage-terms/transformRegexDialect";
+import type { PatternRefusal } from "@alcove/linkage-terms/transformRegexDialect";
 import {
   declaredTransformParamType,
   transformParamEntryTypeMessage,
   transformParamRequiredMessage,
   transformParamTypeMessage,
-} from "./internal/config/transformParamTypes.ts";
-import type { TransformParamType } from "./internal/config/transformParamTypes.ts";
+} from "@alcove/linkage-terms/transformParamTypes";
+import type { TransformParamType } from "@alcove/linkage-terms/transformParamTypes";
 import { usStateCode } from "./internal/usStateCodes.ts";
 import { uspsStreetName } from "./internal/uspsStreetName.ts";
-import type { ScanBudget } from "./internal/utils/linearRegex.ts";
+import type { ScanBudget } from "@alcove/linkage-terms/linearRegex";
 import type {
   NullIfLastName,
   Standardization,
   StandardizationStep,
   StandardizationTransformation,
-} from "./config/standardizationSchema.ts";
+} from "@alcove/linkage-terms/standardizationSchema";
 import type {
   GenerateFuzzyComparisons,
   LinkageKey,
   LinkageKeyElement,
   LinkageTerms,
   TransformStep,
-} from "./config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   linkageKeyFieldNames,
   MAX_DATE_FORMAT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "./config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { isFillerDateOfBirth } from "./internal/defaults/dateOfBirthFiller.ts";
-import { roundRequiresMissingField } from "./linkageKeyCondition.ts";
-import type { LinkageRound } from "./linkageKeyCondition.ts";
+import { roundRequiresMissingField } from "@alcove/linkage-terms/linkageKeyCondition";
+import type { LinkageRound } from "@alcove/linkage-terms/linkageKeyCondition";
 import {
   swapPairFuzzyComparisonsDiffer,
   swapPairTransformsDiffer,
-} from "./linkageTermsPolicy.ts";
+} from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   inferMetadataForEveryColumn,
   isDisclosedToPartner,
   undeclaredColumnNames,
-} from "./config/metadata.ts";
-import type { ColumnMetadata, Metadata } from "./config/metadata.ts";
-import type { SemanticType } from "./config/semanticType.ts";
+} from "@alcove/linkage-terms/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 import {
   SSN4_FROM_SSN_STEPS,
   SSN_MAX_PEOPLE_PER_VALUE,
   SSN_STEPS,
 } from "./internal/defaults/ssnSteps.ts";
-import { readRowColumn } from "./file.ts";
+import { readRowColumn } from "@alcove/csv/file";
 import {
   DistinctValues,
   SCAN_UP_TO_VALUES,
@@ -77,27 +77,27 @@ import {
   type DroppedSharedValues,
   type PersonComponent,
 } from "./internal/sharedValueScreen.ts";
-import type { CSVRow } from "./file.ts";
-import { isCalendarDateValid } from "./internal/utils/calendarDate.ts";
+import type { CSVRow } from "@alcove/csv/file";
+import { isCalendarDateValid } from "@alcove/linkage-terms/calendarDate";
 import { replaceLoneSurrogates } from "@alcove/untrusted-text/wellFormedString";
 import {
   assertFuzzyExpansionAccepts,
   checksInputWithoutExpanding,
   expandFuzzyComparisons,
   expandsOnReceiverOnly,
-} from "./internal/fuzzyComparisons.ts";
+} from "@alcove/linkage-terms/fuzzyComparisons";
 import {
   DEFAULT_DATE_OUTPUT_FORMAT,
   SOUNDEX_CODE_LENGTH,
-} from "./internal/keyElementWidth.ts";
+} from "@alcove/linkage-terms/keyElementWidth";
 import {
   declaredKeyWidth,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
   isListedFanOutFunction,
   localFanOutFactor,
   MAX_KEY_CANDIDATE_WIDTH,
-} from "./fanOutFunctions.ts";
-import type { KeyCandidates } from "./fanOutFunctions.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
+import type { KeyCandidates } from "@alcove/linkage-terms/fanOutFunctions";
 
 export {
   candidateSetUnderStrategyMessage,
@@ -108,8 +108,8 @@ export {
   FAN_OUT_FUNCTION_NAMES,
   localFanOutFactor,
   termsDeclareCandidateSet,
-} from "./fanOutFunctions.ts";
-export { DEFAULT_DATE_OUTPUT_FORMAT } from "./internal/keyElementWidth.ts";
+} from "@alcove/linkage-terms/fanOutFunctions";
+export { DEFAULT_DATE_OUTPUT_FORMAT } from "@alcove/linkage-terms/keyElementWidth";
 
 /**
  * The `parse_date` input format used when none is supplied or inferred: the
@@ -187,7 +187,7 @@ function assertTableDeclaresType(
  * declared value is what the operator and the partner read on the consent
  * surface and in the document, so a step that would run as something else stops
  * the pipeline at compile, before the first row. Every decode path types these
- * params already (`internal/config/transformParamTypes.ts`), so this is what holds a
+ * params already (`@alcove/linkage-terms/transformParamTypes`), so this is what holds a
  * caller that builds steps without one -- against the same table, which each
  * accessor checks its own reading against ({@link assertTableDeclaresType}).
  */
@@ -736,7 +736,7 @@ function parseDateFactory(params: Params): SearchChargedStandardizingFn {
 // rendered layout without any data, so the two cannot drift.
 //
 // The bounds arrive typed: a non-integer is refused where the document is
-// decoded (`internal/config/transformParamTypes.ts`) and again by the accessor the
+// decoded (`@alcove/linkage-terms/transformParamTypes`) and again by the accessor the
 // factory reads them through, which is what keeps an unguarded non-number
 // `length` from turning `startIndex + length` into string concatenation. What
 // remains here is the `start === 0` no-op and an absent bound, which read
@@ -1031,7 +1031,7 @@ export const STANDARDIZATION_FUNCTION_NAMES: readonly string[] = [
  * - `regex` -- the raw-pattern family (`replace_regex`, `extract_regex`,
  *   `filter_regex`, `split_on`), whose param is an operator-authored regular
  *   expression. These patterns run under the linear-time engine (see
- *   internal/utils/linearRegex.ts), so an unbounded pattern cannot hang on
+ *   @alcove/linkage-terms/linearRegex), so an unbounded pattern cannot hang on
  *   adversarial input; the tier instead marks raw-pattern inputs an editor should
  *   validate against the dialect ({@link patternRefusal}, the same check
  *   {@link regexPatternSchema} applies) and present with extra care, since a
@@ -1071,8 +1071,8 @@ export interface StandardizationFunctionDescriptor {
    * the factory falls back to. These schemas describe well-formed editor output
    * (a value, or an omitted default); they are NOT the wire params, which the
    * wire schema types only as far as the declared param types
-   * (`internal/config/transformParamTypes.ts`), count bounds, and string-length bounds in
-   * `config/linkageTermsSchema.ts`. The drift test pins each schema against its
+   * (`@alcove/linkage-terms/transformParamTypes`), count bounds, and string-length bounds in
+   * `@alcove/linkage-terms/linkageTermsSchema`. The drift test pins each schema against its
    * factory so a descriptor cannot disagree with the function it describes.
    *
    * Typed `ZodObject<ZodRawShape>` rather than a per-function shape because the
@@ -2867,7 +2867,7 @@ function compiledElementSteps(
  * The partner authors the element transforms and this party runs them over its
  * own rows, so the SIZE of what a row derives is partner-influenced while the
  * data is local. The wire schema bounds what the partner may WRITE (a param's
- * content length, config/linkageTermsSchema.ts) but not what a row DERIVES from it: a
+ * content length, @alcove/linkage-terms/linkageTermsSchema) but not what a row DERIVES from it: a
  * `replace_regex` replacement is a substitution template whose match-context
  * sequences re-insert the operator's own cell at every match position, and steps
  * compose, each fed the previous one's output. This ceiling is the bound on the
@@ -3041,7 +3041,7 @@ function applyElementTransform(
 // dangling target, or a swap naming one element twice. Each element still
 // reads its own field under its own transforms, so the sort compares like with
 // like only where the pair declares one transform and one expansion, which the
-// terms schema requires (config/linkageTermsSchema.ts).
+// terms schema requires (@alcove/linkage-terms/linkageTermsSchema).
 function swapPairPositions(
   elements: ReadonlyArray<LinkageKeyElement>,
   swap: readonly [string, string] | undefined,
@@ -3752,7 +3752,7 @@ function planFuzzyExpansions(
 
 // Sorting the swap pair's values compares like with like only where the pair's
 // two positions declare the same transform and the same expansion -- the shape
-// the terms schema requires (config/linkageTermsSchema.ts). Reading it off the
+// the terms schema requires (@alcove/linkage-terms/linkageTermsSchema). Reading it off the
 // terms again here rather than trusting that rule keeps the assumption a check:
 // a key assembled outside the schema is refused on both parties instead of
 // sorting values from different transforms. The key path locates the offender,

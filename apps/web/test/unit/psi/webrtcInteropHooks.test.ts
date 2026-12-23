@@ -28,7 +28,7 @@ import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.j
 import type { DataConnection } from "peerjs";
 import type { GeneratedInvitation } from "../../../src/psi/invitation.js";
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";

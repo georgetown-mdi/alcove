@@ -3,9 +3,9 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
-import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

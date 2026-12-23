@@ -35,7 +35,7 @@ import {
   signingKeyHandleFromIdentity,
   partnerCertificateCondition,
 } from "../../src/records/signingIdentity.ts";
-import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema.ts";
+import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";

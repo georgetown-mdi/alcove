@@ -14,7 +14,7 @@ import {
   relayRegistrationOutcomeDetail,
 } from "@alcove/core/relayRegistrarClient";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { RelayRegistrationEnvironment } from "@alcove/core/relayRegistrarClient";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";

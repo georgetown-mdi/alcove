@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import { buildExchangeRecord } from "../../src/records/exchangeRecord.ts";
 import { buildOutputTable, preparePayload } from "../../src/payloadExchange.ts";
-import { loadCSVFile } from "../../src/file.ts";
+import { loadCSVFile } from "@alcove/csv/file";
 import {
   deriveOurIdColumn,
   reconstructCommittedData,
@@ -20,17 +20,17 @@ import type {
   CommittedPayload,
   ExchangeRecordInputs,
 } from "../../src/records/exchangeRecord.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PartnerPayload } from "../../src/payloadExchange.ts";
 import type {
   CommitmentStatus,
   RecordVerificationReport,
   RetainedResult,
 } from "../../src/records/recordVerification.ts";
-import type { CanonicalValue } from "../../src/utils/canonical.ts";
+import type { CanonicalValue } from "@alcove/document-schema/canonical";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import type { CSVRow } from "../../src/file.ts";
+import type { CSVRow } from "@alcove/csv/file";
 
 // --- Fixtures ----------------------------------------------------------------
 

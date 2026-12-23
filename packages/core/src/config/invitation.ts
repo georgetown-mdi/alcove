@@ -1,15 +1,18 @@
 import { z } from "zod";
-import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import {
   InvitationLinkageTermsSchema,
   PARAMS_WIDTH_BOUND,
-} from "./linkageTermsSchema.ts";
-import type { LinkageTerms } from "./linkageTermsSchema.ts";
-import { camelizeKeys } from "../utils/camelizeKeys.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { SHARED_SECRET_REGEX, relayLocatorSchema } from "./connection.ts";
-import type { RelayLocator } from "./connection.ts";
+import {
+  SHARED_SECRET_REGEX,
+  relayLocatorSchema,
+} from "@alcove/connection-settings/connection";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
 import { FINGERPRINT_REGEX } from "./signing.ts";
 import {
   directoryFormsAreExclusive,
@@ -18,12 +21,12 @@ import {
   splitDirectoriesAreWhole,
   splitDirectoriesDiffer,
   type FileSyncDirectories,
-} from "../internal/config/fileSyncDirectories.ts";
-import { DialPortSchema } from "../internal/config/dialPort.ts";
+} from "@alcove/connection-settings/fileSyncDirectories";
+import { DialPortSchema } from "@alcove/connection-settings/dialPort";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { UsageError } from "@alcove/errors/errors";
-import { sftpRelayUrlSchema } from "./sftpRelayUrl.ts";
+import { sftpRelayUrlSchema } from "@alcove/connection-settings/sftpRelayUrl";
 import {
   declaredFormatVersion,
   droppedMemberIssues,
@@ -37,7 +40,7 @@ import {
   withoutOldDefaults,
   type FormatInfoBlock,
   type FormatVersionPolicy,
-} from "./formatVersion.ts";
+} from "@alcove/document-schema/formatVersion";
 
 // --- Connection endpoint -----------------------------------------------------
 

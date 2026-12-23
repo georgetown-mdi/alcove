@@ -2,14 +2,14 @@ import {
   ConnectionConfigSchema,
   HOST_KEY_FINGERPRINT_REGEX,
   withRetainModeImplications,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   isBareSftpHost,
   isSftpPort,
   parseSftpUrl,
   sftpUrlDirectoryFault,
-} from "@alcove/core/config/sftpUrl";
-import type { SftpUrlFields } from "@alcove/core/config/sftpUrl";
+} from "@alcove/connection-settings/sftpUrl";
+import type { SftpUrlFields } from "@alcove/connection-settings/sftpUrl";
 
 import type {
   AuthoredSftpConnectionRequest,
@@ -666,7 +666,7 @@ function credentialCoherenceError(
  * The first blocking error on the form, or undefined when the fields are savable.
  * Host, username, a literal fingerprint, and a credential source are required; the
  * port is optional but bounded; a typed credential/passphrase must be an `@path`.
- * Each fingerprint is validated against core's `HOST_KEY_FINGERPRINT_REGEX`, and a
+ * Each fingerprint is validated against @alcove/connection-settings's `HOST_KEY_FINGERPRINT_REGEX`, and a
  * value shaped like a signing fingerprint gets the confusion message. The two
  * companions of a sign-in method -- the key passphrase and keyboard-interactive
  * -- are held to core's rules over the combination by

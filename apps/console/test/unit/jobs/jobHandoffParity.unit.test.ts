@@ -25,8 +25,8 @@ import type {
   JobSftpExchangeIntent,
   JobZeroSetupSftpIntent,
 } from "@alcove/console-job-api/intentSchemas";
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
  * The graduation invariant, pinned against drift: everything the console lets an
@@ -466,7 +466,7 @@ describe("every authorable option graduates into the hand-off", () => {
   test("the tab delimiter renders as the word `tab` on the zero-setup command line", () => {
     // A literal tab is invisible in a copied command and a paste can drop it,
     // so the hand-off spells it as the word the CLI reads back as the
-    // character (`normalizeCsvDelimiter`, packages/core/src/csvDelimiter.ts).
+    // character (`normalizeCsvDelimiter`, packages/csv/src/csvDelimiter.ts).
     const intent = maximalZeroSetupIntent();
     intent.csvDelimiter = "\t";
     const handoff = buildJobHandoff(intent, testSftpServerEntry(), {

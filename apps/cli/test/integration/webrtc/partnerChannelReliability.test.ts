@@ -1,7 +1,7 @@
 import { RTCPeerConnection } from "werift";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { failureCauseOf } from "@alcove/core/failureCause";
 
 import { openWebRtcPeerSession } from "../../../src/connection/webrtc/weriftPeer";

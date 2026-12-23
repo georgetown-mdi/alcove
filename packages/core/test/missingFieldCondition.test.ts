@@ -19,18 +19,18 @@ import {
   parseLinkageTerms,
   referencedLinkageFieldNames,
   safeParseLinkageTerms,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   KEY_CONDITION_REFUSALS,
   linkageRounds,
   roundMatchedKeyName,
-} from "../src/linkageKeyCondition.ts";
+} from "@alcove/linkage-terms/linkageKeyCondition";
 import { validateCompatibility } from "../src/linkageTermsNegotiation.ts";
-import { declaredEffectiveKeyCount } from "../src/fanOutFunctions.ts";
+import { declaredEffectiveKeyCount } from "@alcove/linkage-terms/fanOutFunctions";
 import { decideLinkageTermsVerdict } from "../src/linkageSatisfiability.ts";
 import { isFillerDateOfBirth } from "../src/internal/defaults/dateOfBirthFiller.ts";
 import { getDefaultStandardization } from "../src/defaults/builtInStandardization.ts";
-import { inferMetadata } from "../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   buildKeyStrings,
   buildStandardizedDataset,
@@ -38,7 +38,7 @@ import {
 import type {
   LinkageKey,
   LinkageTerms,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 
 const psiLibrary = await PSI();
 

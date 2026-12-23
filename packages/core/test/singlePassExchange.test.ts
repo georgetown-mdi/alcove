@@ -22,7 +22,7 @@ import type {
   LinkageTerms,
   Output,
   Payload,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   ExchangeResult,
   PayloadDisclosureDirections,

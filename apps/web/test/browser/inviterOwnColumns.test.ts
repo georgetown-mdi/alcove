@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   OWN_COLUMNS_EMPTY_ALL_NOTICE,
@@ -21,7 +21,7 @@ import { MatchingSharingSection } from "@exchange/MatchingSharingSection";
 import { createAppMount } from "./renderApp";
 import { readyDisclosures } from "./collapsePanels";
 
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
 // The own-columns control as the operator meets it on step 2: its three states,

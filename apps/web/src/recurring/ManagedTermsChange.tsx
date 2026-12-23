@@ -13,7 +13,7 @@ import {
 } from "./managedTermsChangeModel";
 
 import type { ManagedTermsProposal } from "@psi/managed/managedLocalStateShape";
-import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { TermsChange } from "@alcove/core/protocolSetup";
 
 /**

@@ -1,10 +1,10 @@
 import {
   MAX_NAME_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import { describe, expect, test } from "vitest";
-import { MetadataSchema } from "@alcove/core/config/metadata";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { MetadataSchema } from "@alcove/linkage-terms/metadata";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
@@ -31,8 +31,8 @@ import { safeParseManagedExchangeRecord } from "@psi/managed/managedExchangeReco
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
-import type { Metadata } from "@alcove/core/config/metadata";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /**

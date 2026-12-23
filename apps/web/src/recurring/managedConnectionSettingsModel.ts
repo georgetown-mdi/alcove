@@ -20,7 +20,7 @@ import {
   parseRelayUrlLines,
   parseWebSocketRelayUrl,
 } from "@psi/transport/ownRelaySetting";
-import { TurnProviderKeyIdSchema } from "@alcove/core/config/connection";
+import { TurnProviderKeyIdSchema } from "@alcove/connection-settings/connection";
 import { turnProviderTokenProblem } from "@psi/transport/providerTurn";
 
 import type {

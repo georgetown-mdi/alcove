@@ -13,7 +13,7 @@ import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { FailureCause } from "@alcove/core/failureCause";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 

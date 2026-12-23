@@ -14,19 +14,19 @@ import {
 import {
   NestingDepthExceededError,
   NodeCountExceededError,
-} from "@alcove/core/utils/camelizeKeys";
+} from "@alcove/document-schema/camelizeKeys";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { errorWithPartnerCauseLinks } from "@alcove/untrusted-text/partnerOriginText";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isBareFolderName } from "@alcove/core/config/folderName";
-import { normalizeCsvDelimiter } from "@alcove/core/csvDelimiter";
+import { normalizeCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
-import { sftpUrlDirectoryFault } from "@alcove/core/config/sftpUrl";
+import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
 
 import {
   ERROR_MESSAGE_CHAIN_FIELD,

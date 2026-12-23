@@ -58,8 +58,8 @@ import {
 } from "@alcove/errors/errors";
 import { matchedPairCount } from "../../src/exchange.ts";
 import { buildOutputTable, preparePayload } from "../../src/payloadExchange.ts";
-import type { Metadata } from "../../src/config/metadata.ts";
-import type { CSVRow } from "../../src/file.ts";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
+import type { CSVRow } from "@alcove/csv/file";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts.ts";
 import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner.ts";

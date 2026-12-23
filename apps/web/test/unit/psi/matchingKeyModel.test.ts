@@ -2,10 +2,10 @@ import { Readable } from "node:stream";
 
 import { describe, expect, test } from "vitest";
 
-import { MATCHING_KEY_CONFIG_REFUSALS } from "@alcove/core/config/matchingKeyAvailability";
+import { MATCHING_KEY_CONFIG_REFUSALS } from "@alcove/linkage-terms/matchingKeyAvailability";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { inferMetadata } from "@alcove/core/config/metadata";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
   MATCHING_KEY_WITHHELD_COPY,
@@ -23,7 +23,7 @@ import { inviterExchangeDataSpec } from "@psi/authoring/advancedInviteTerms";
 import type {
   LinkageTerms,
   Output,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { InvitationLocation } from "@psi/invitation";
 

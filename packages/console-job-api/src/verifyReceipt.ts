@@ -7,7 +7,7 @@
 import { z } from "zod";
 
 import { MAX_FOLDER_NAME_LENGTH } from "@alcove/core/config/folderName";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import {
   jobCsvDelimiterSchema,

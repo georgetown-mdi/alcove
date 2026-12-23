@@ -19,10 +19,10 @@ import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { RelayLocator } from "@alcove/core/config/connection";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   type AcceptedPinRefresh,

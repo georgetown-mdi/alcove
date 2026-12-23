@@ -7,7 +7,7 @@ import type {
   CommittedPayload,
   ExchangeRecord,
 } from "@alcove/core/records/exchangeRecord";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * Real exchange records for the accounting-of-disclosures suites, built through

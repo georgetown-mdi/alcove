@@ -14,7 +14,7 @@ import {
 import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
-import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 const PRESENTED = `SHA256:${"P".repeat(42)}A`;
 const PUBLISHED = `SHA256:${"Q".repeat(42)}A`;

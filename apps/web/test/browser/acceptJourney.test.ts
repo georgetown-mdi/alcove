@@ -12,9 +12,9 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
-import { csvDelimiterRefusal } from "@alcove/core/csvDelimiter";
+import { csvDelimiterRefusal } from "@alcove/csv/csvDelimiter";
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 

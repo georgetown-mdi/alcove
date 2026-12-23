@@ -8,7 +8,7 @@
 import fs from "node:fs";
 
 import { anchoredPath, besideFile } from "@alcove/cli-contract/config-paths";
-import { safeParseConnectionRelayUrls } from "@alcove/core/config/connection";
+import { safeParseConnectionRelayUrls } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { UsageError } from "@alcove/errors/errors";
 import {

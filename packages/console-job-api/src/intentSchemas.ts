@@ -18,33 +18,33 @@ import {
   relayLocatorSchema,
   safeParseFileSyncOptions,
   tokenMaxAgeDaysSchema,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 import {
   LinkageTermsSchema,
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   MetadataSchema,
   OwnColumnSelectionSchema,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import {
   PEER_ID_RANDOM_HEX_LENGTH,
   expandPeerIdTemplate,
   parsePeerIdTemplate,
-} from "@alcove/core/config/peerIdTemplate";
+} from "@alcove/connection-settings/peerIdTemplate";
 import {
   csvDelimiterRefusal,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
-} from "@alcove/core/csvDelimiter";
-import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+} from "@alcove/csv/csvDelimiter";
+import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { MAX_SIGNALING_SERVER_URL_LENGTH } from "@alcove/core/signalingDiscovery";
-import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
+import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import { INVITATION_REFERENCE_PATTERN } from "./invitationFile.ts";
 import { isAdmissibleInputName } from "./workInputName.ts";
@@ -52,15 +52,15 @@ import { isAdmissibleInputName } from "./workInputName.ts";
 import type {
   Metadata,
   OwnColumnSelection,
-} from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/metadata";
 import type {
   PartnerPredecessor,
   SigningConfig,
 } from "@alcove/core/config/signing";
-import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { PeerIdFieldSource } from "@alcove/core/config/peerIdTemplate";
-import type { RelayLocator } from "@alcove/core/config/connection";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { PeerIdFieldSource } from "@alcove/connection-settings/peerIdTemplate";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /** Upper bound on a zero-setup `identity` label, the CLI's `--identity` value. */
 export const MAX_IDENTITY_LENGTH = 1024;
@@ -68,7 +68,7 @@ export const MAX_IDENTITY_LENGTH = 1024;
 /**
  * The control characters an `identity` label may not contain: C0, DEL and C1,
  * with no tab, LF or CR exception, since the label is one argv token bound
- * into a certificate the partner displays. Equal to core's
+ * into a certificate the partner displays. Equal to @alcove/linkage-terms's
  * `TEXT_CONTROL_CHAR_PATTERN` (test/identityLabelParity.test.ts).
  * Contract: docs/spec/SERVER_JOB_API.md, "The zero-setup intent".
  */

@@ -51,17 +51,17 @@ import {
 } from "../src/standardization.ts";
 
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
-import type { CSVRow } from "../src/file.ts";
+import type { CSVRow } from "@alcove/csv/file";
 import type {
   LinkageKey,
   LinkageStrategy,
-} from "../src/config/linkageTermsSchema.ts";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   PreparedExchange,
   RunExchangeOptions,
   SinglePassPartnerSize,
 } from "../src/exchange.ts";
-import type { Algorithm } from "../src/config/algorithm.ts";
+import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import { prepared } from "./utils/support.ts";
 
 // The checks a party makes once the terms are exchanged and before any PSI set

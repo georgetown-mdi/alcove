@@ -22,9 +22,13 @@
   "dependencies": {
     "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.6.tgz",
     "@alcove/cli-contract": "file:../../packages/cli-contract",
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
     "@alcove/core": "file:../../packages/core",
     "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/csv": "file:../../packages/csv",
+    "@alcove/document-schema": "file:../../packages/document-schema",
     "@alcove/errors": "file:../../packages/errors",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
     "@alcove/relay-protocol": "file:../../packages/relay-protocol",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "loglevel": "^1.9.2",

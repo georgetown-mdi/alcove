@@ -5,7 +5,7 @@ import {
   MAX_SIGNALING_SERVER_URL_LENGTH,
   publishedSignalingServerURL,
 } from "@alcove/core/signalingDiscovery";
-import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { resolveWebAppSignalingServer } from "@alcove/core/webAppSignaling";
 
 import {
@@ -17,7 +17,7 @@ import { jobInvitationRelaySchema } from "@alcove/console-job-api/intentSchemas"
 import { JobApiConfigError } from "./gate";
 
 import type { JobOwnRelay } from "@alcove/console-job-api/signalingServer";
-import type { RelayLocator } from "@alcove/core/config/connection";
+import type { RelayLocator } from "@alcove/connection-settings/connection";
 
 /**
  * The coordination server the operator authored for a webrtc job: where the

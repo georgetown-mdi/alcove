@@ -4,7 +4,7 @@ import PSI from "@openmined/psi.js";
 import { prepareForExchange } from "../../src/exchange.ts";
 import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair.ts";
 
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "../../src/exchange.ts";
 
 // A key with a missing-field condition under the every-key count-only

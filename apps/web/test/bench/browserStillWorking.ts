@@ -10,10 +10,10 @@ import {
   MAX_PSI_DECODE_ELEMENTS,
 } from "@alcove/core/connection/frameSize";
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
-import { PARTNER_SILENCE_BOUND_MS } from "@alcove/core/config/waitDefaults";
+import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { STILL_WORKING_INTERVAL_MS } from "@alcove/core/exchange/stillWorking";
 import { chromium } from "playwright";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 

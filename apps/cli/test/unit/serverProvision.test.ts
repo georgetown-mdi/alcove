@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 
 import {
   createProvisionedServer,

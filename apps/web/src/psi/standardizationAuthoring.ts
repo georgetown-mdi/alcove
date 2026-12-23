@@ -12,7 +12,7 @@
 import {
   AT_LEAST_TWO_CHARACTERS_LABEL,
   isAtLeastTwoCharactersFilter,
-} from "@alcove/core/config/transformParamDisplay";
+} from "@alcove/linkage-terms/transformParamDisplay";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
@@ -28,8 +28,8 @@ import {
   descriptorFor,
   isStepValid,
 } from "@alcove/core/standardizationStepParams";
-import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
-import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
+import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { lastNameColumn } from "@alcove/core/personColumns";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -37,12 +37,12 @@ import type {
   LinkageField,
   LinkageTerms,
   TransformStep,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   Standardization,
   StandardizationStep,
-} from "@alcove/core/config/standardizationSchema";
-import type { ColumnMetadata } from "@alcove/core/config/metadata";
+} from "@alcove/linkage-terms/standardizationSchema";
+import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type { FieldValue } from "@alcove/core/standardization";
 
 /**
@@ -352,7 +352,7 @@ export function functionDisplay(functionName: string): {
 /**
  * The label a step row shows: the built-in two-character filter in plain
  * words, any other step its {@link functionDisplay} label. Recognition is
- * core's {@link isAtLeastTwoCharactersFilter}, exact pattern equality, so a
+ * @alcove/linkage-terms's {@link isAtLeastTwoCharactersFilter}, exact pattern equality, so a
  * pattern the operator edits (or a partner wrote) shows as a raw filter.
  */
 export function stepLabel(step: {

@@ -8,8 +8,8 @@ import {
   inferMetadata,
   inferMetadataForEveryColumn,
   isDisclosedToPartner,
-} from "@alcove/core/config/metadata";
-import { SEMANTIC_TYPES } from "@alcove/core/config/semanticType";
+} from "@alcove/linkage-terms/metadata";
+import { SEMANTIC_TYPES } from "@alcove/linkage-terms/semanticType";
 
 import {
   SEMANTIC_TYPE_LABELS,
@@ -29,8 +29,8 @@ import {
   withIndefiniteArticle,
 } from "../../../src/psi/metadataEditing.js";
 
-import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
-import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
 
 import type { DisclosureChoice } from "../../../src/psi/metadataEditing.js";
 

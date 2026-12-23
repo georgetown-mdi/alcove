@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { RTCPeerConnection } from "werift";
 import { beforeAll, expect, test } from "vitest";
 
-import { safeParseConnectionConfig } from "@alcove/core/config/connection";
+import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
 
 import type { Socket as UdpSocket } from "node:dgram";
 import type { Server, Socket as TcpSocket } from "node:net";
@@ -15,7 +15,7 @@ import type { Server, Socket as TcpSocket } from "node:net";
  * rather than read: werift reads the parameter itself and refuses the whole
  * entry over a value it does not support, continuing without it, so the run
  * loses that relay with nothing said. The connection schema's grammar is drawn
- * from this table (`packages/core/src/config/connection.ts`).
+ * from this table (`packages/connection-settings/src/connection.ts`).
  *
  * Each form is measured against a loopback relay that listens on UDP and TCP
  * at one port and answers nothing: a kept entry contacts it first over the

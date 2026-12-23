@@ -44,7 +44,7 @@ import type {
   ExchangeRecordInputs,
   ExchangeRecordRandomness,
 } from "../../src/records/exchangeRecord.ts";
-import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   P256PrivateJwk,
   SigningKeyHandle,

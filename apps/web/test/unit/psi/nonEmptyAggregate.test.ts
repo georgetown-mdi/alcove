@@ -16,8 +16,8 @@ import type {
   AggregateWorker,
 } from "../../../src/psi/workers/nonEmptyAggregateController.js";
 
-import type { CSVRow } from "@alcove/core/file";
-import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { CSVRow } from "@alcove/csv/file";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 // A fake worker that mirrors the real one: it stores the seeded rows and, on a
 // compute request, runs the SAME pure function the real worker runs and posts the

@@ -1,6 +1,6 @@
 import { computeTermsHash, verifyCommitmentOpening } from "./exchangeRecord.ts";
-import { readRowColumn } from "../file.ts";
-import { readableFormatVersions } from "../config/formatMigration.ts";
+import { readRowColumn } from "@alcove/csv/file";
+import { readableFormatVersions } from "@alcove/document-schema/formatMigration";
 import {
   distinctMatchedRows,
   DistinctValues,
@@ -16,11 +16,11 @@ import type {
   ExchangeRecord,
   VerificationKeys,
 } from "./exchangeRecord.ts";
-import type { CanonicalValue } from "../utils/canonical.ts";
+import type { CanonicalValue } from "@alcove/document-schema/canonical";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
-import type { CSVRow } from "../file.ts";
-import type { FormatMigrations } from "../config/formatMigration.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { CSVRow } from "@alcove/csv/file";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { AssociationTable } from "../psi/associationTable.ts";
 import type { AgreedTermsFileDifference } from "./verificationTerms.ts";
 

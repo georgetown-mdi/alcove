@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { generateSharedSecret } from "../src/config/connection.ts";
-import type { FormatVersionPolicy } from "../src/config/formatVersion.ts";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import type { FormatVersionPolicy } from "@alcove/document-schema/formatVersion";
 import {
   MAX_ENCODED_TERMS_UPDATE_LENGTH,
   TermsUpdateRefusedError,
@@ -10,8 +10,8 @@ import {
   termsUpdateFor,
   termsUpdatePartnership,
 } from "../src/config/termsUpdate.ts";
-import { inferMetadata } from "../src/config/metadata.ts";
-import type { Metadata } from "../src/config/metadata.ts";
+import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
 import {
   fromBase64Url,
@@ -22,7 +22,7 @@ import {
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,
-} from "./utils/oversizedPatterns.ts";
+} from "@alcove/testkit/oversizedPatterns";
 
 const terms = getDefaultLinkageTerms("Agency A");
 

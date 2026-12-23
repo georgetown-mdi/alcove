@@ -8,7 +8,7 @@
 import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
-} from "@alcove/core/config/connection";
+} from "@alcove/connection-settings/connection";
 
 import {
   INVITATION_FILE_EMPTY,

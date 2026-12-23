@@ -4,7 +4,7 @@ import {
   TRANSFORM_FUNCTION_GLOSSARY,
   summarizeInvitation,
 } from "@alcove/core/consent/invitationSummary";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/core/standardization";
 
@@ -18,7 +18,7 @@ import { commitAcceptance } from "@psi/acceptConsent";
 import type {
   LinkageKeyElement,
   LinkageTerms,
-} from "@alcove/core/config/linkageTermsSchema";
+} from "@alcove/linkage-terms/linkageTermsSchema";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 
 // Untrusted, inviter-crafted control characters JSX escaping does not

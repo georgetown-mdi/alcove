@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   computeCertificateFingerprint,
@@ -13,7 +13,7 @@ import {
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
 import YAML from "yaml";
-import type { FileSyncOptions } from "@alcove/core/config/connection";
+import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 
 import { buildCli } from "../../../src/cliParser";

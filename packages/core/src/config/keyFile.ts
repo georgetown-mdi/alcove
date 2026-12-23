@@ -7,13 +7,13 @@ import { z } from "zod";
 
 import { MS_PER_DAY } from "../utils/msPerDay.ts";
 import { NEW_INVITATION_REMEDY } from "../auth.ts";
-import { SHARED_SECRET_REGEX } from "./connection.ts";
-import { migrateOnRead } from "./formatMigration.ts";
+import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
+import { migrateOnRead } from "@alcove/document-schema/formatMigration";
 import {
   newerFormatMemberMessage,
   newerFormatVersionMessage,
-} from "./formatVersion.ts";
-import type { FormatMigrations } from "./formatMigration.ts";
+} from "@alcove/document-schema/formatVersion";
+import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { RotationHistoryEntry } from "../rotationHistory.ts";
 
 /**

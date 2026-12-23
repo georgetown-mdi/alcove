@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { ConnectionConfigSchema } from "@alcove/core/config/connection";
+import { ConnectionConfigSchema } from "@alcove/connection-settings/connection";
 
 import {
   EMPTY_HOSTED_SFTP_CONNECTION,

@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import { SftpPortSchema, isBareSftpHost } from "@alcove/core/config/sftpUrl";
+import {
+  SftpPortSchema,
+  isBareSftpHost,
+} from "@alcove/connection-settings/sftpUrl";
 
 import { ConsoleShuttingDownError, SftpProbeBusyError } from "@jobs/jobManager";
 import {

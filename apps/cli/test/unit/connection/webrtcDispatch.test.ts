@@ -301,7 +301,8 @@ const { REMOVED_EXCHANGE_ID_TEXT, REMOVED_RELAY_KEY_TEXT } =
 const { assertFirstRoundWithinSetMaximum } =
   await import("@alcove/core/exchange/firstRoundCapacity");
 const { prepareForExchange } = await import("@alcove/core/exchange");
-const { generateSharedSecret } = await import("@alcove/core/config/connection");
+const { generateSharedSecret } =
+  await import("@alcove/connection-settings/connection");
 const { getDefaultLinkageTerms } =
   await import("@alcove/core/defaults/builtInLinkageTerms");
 const { sanitizeErrorForDisplay } =

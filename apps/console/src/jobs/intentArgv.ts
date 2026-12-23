@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 
-import { IGNORE_FILES_OLDER_THAN_INFINITE } from "@alcove/core/config/connection";
-import { formatSftpUrl } from "@alcove/core/config/sftpUrl";
+import { IGNORE_FILES_OLDER_THAN_INFINITE } from "@alcove/connection-settings/connection";
+import { formatSftpUrl } from "@alcove/connection-settings/sftpUrl";
 
 import {
   CREDENTIAL_FILE_FIELD_SPELLINGS,
@@ -50,7 +50,7 @@ export class ZeroSetupRemoteDirectoryError extends Error {
  * one -- with the optional passphrase (`@path`) and keyboard-interactive
  * toggle alongside.
  *
- * The `sftp://` URL is core's `formatSftpUrl`: docs/spec/SERVER_JOB_SUBPROCESS.md.
+ * The `sftp://` URL is @alcove/connection-settings's `formatSftpUrl`: docs/spec/SERVER_JOB_SUBPROCESS.md.
  *
  * A split-directory entry adds `--outbound-path`, the CLI's own name for
  * the same split: the URL holds the inbound half and this flag the

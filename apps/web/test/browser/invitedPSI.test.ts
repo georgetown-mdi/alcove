@@ -3,7 +3,7 @@
 import { beforeAll, expect, inject, test } from "vitest";
 
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
 // @ts-ignore this is really there

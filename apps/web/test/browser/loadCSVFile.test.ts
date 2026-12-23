@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import Papa from "papaparse";
 
-import { loadCSVFile } from "@alcove/core/file";
+import { loadCSVFile } from "@alcove/csv/file";
 
 // Pin the no-silent-truncation invariant directly. loadCSVFile parses inline
 // (not `worker: true`; see file.ts), but PapaParse still parses a local File's

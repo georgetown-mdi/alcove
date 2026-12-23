@@ -9,7 +9,7 @@
  * the terms panel -- so both surfaces must state it in the same words.
  */
 
-import type { LinkageStrategy } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /** The label the choice is offered under, matching the caption the terms panel
  * shows the selected value beside. */

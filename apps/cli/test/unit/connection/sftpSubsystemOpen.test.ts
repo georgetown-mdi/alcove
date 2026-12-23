@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
-import { TimeoutError } from "@alcove/core/utils/promise";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
+import { TimeoutError } from "@alcove/connection-settings/promise";
 
 import {
   subsystemOpenTimeoutMs,

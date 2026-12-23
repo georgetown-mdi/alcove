@@ -11,7 +11,7 @@ import {
   test,
 } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core/config/connection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
@@ -28,7 +28,7 @@ import type { EventStreamEmitter } from "../../../src/eventStream";
 import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { Metadata } from "@alcove/core/config/metadata";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import { fileKeyStore } from "../../../src/keyStore";
 
