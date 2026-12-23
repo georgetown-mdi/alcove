@@ -227,6 +227,7 @@ describe("the missing-receipt warning", () => {
     exchangeComplete: false,
     receiptRefused: false,
     localConfigRefused: false,
+    fileSyncAtDefault: false,
   };
 
   test("a signed run that failed before the swap completed names the transport and the inactivity limit", () => {
@@ -240,6 +241,16 @@ describe("the missing-receipt warning", () => {
         "exchange ended, run again with a longer --inactivity-timeout, or " +
         "raise inactivity_timeout_ms under connection.options in the " +
         "configuration.",
+    );
+  });
+
+  test("on a file-sync run at the default it says a set value replaces the longer wait", () => {
+    expect(
+      missingReceiptWarning({ ...DROPPED, fileSyncAtDefault: true }),
+    ).toContain(
+      "raise inactivity_timeout_ms under connection.options in the " +
+        "configuration; a value set either way also replaces the longer wait " +
+        "during matching, so set it at least that long.",
     );
   });
 

@@ -86,9 +86,10 @@ What the figures decide:
   Outside that window, or with any other shape that has a `working` key, it is a `protocol` error.
 - **The failure.**
   Reaching the 120 s bound ends the run with a new cause in core's catalog, `partner-stopped-responding` ([failure-cause-catalog.md](failure-cause-catalog.md)), with the remedy to ask the partner to check their run, then run the exchange again.
-- **What retired.**
+- **What retired on WebRTC and the WebSocket relay.**
   `partnerStepWaitMs`, its raise in the PSI phase, and `raiseInactivityTimeout`.
-  No send's hand-off waits through a partner step: only file-sync holds off reading, so the hand-off keeps the whole-frame budget.
+  On those two channels no send's hand-off waits through a partner step: only file-sync holds off reading, so their hand-off keeps the whole-frame budget.
+  File-sync has its own `partnerStepWaitMs` ([File-sync](#file-sync)).
 
 ### The interval and the bound
 

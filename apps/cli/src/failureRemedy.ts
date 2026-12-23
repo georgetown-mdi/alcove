@@ -1108,6 +1108,8 @@ export interface SignedRunFacts {
   readonly receiptRefused: boolean;
   /** The failure is this party's own local configuration refusal. */
   readonly localConfigRefused: boolean;
+  /** The run is over sftp or filedrop and sets no inactivity timeout. */
+  readonly fileSyncAtDefault: boolean;
 }
 
 /**
@@ -1132,7 +1134,7 @@ export function missingReceiptWarning(run: SignedRunFacts): string | undefined {
     "is refused earlier, at the authenticated setup step, so check the " +
     "transport and the peer's own logs rather than the partner's " +
     "signing configuration. If the peer was still working when the " +
-    `exchange ended, ${raiseInactivityLimit(false)}.`
+    `exchange ended, ${raiseInactivityLimit(false, run.fileSyncAtDefault)}.`
   );
 }
 

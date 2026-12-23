@@ -45,6 +45,22 @@ test("the guidance names the flag alongside the setting", () => {
     );
 });
 
+const REPLACES_LONGER_WAIT =
+  "; a value set either way also replaces the longer wait during matching, " +
+  "so set it at least that long";
+
+test("a file-sync run at the default is told a set value replaces the longer wait", () => {
+  for (const limit of ["setting", "unnamed"] as const) {
+    expect(inactivityTimeoutGuidance(limit, true)).toBe(
+      inactivityTimeoutGuidance(limit) + REPLACES_LONGER_WAIT,
+    );
+    expect(inactivityTimeoutGuidance(limit)).not.toContain("replaces");
+  }
+  expect(inactivityTimeoutGuidance("record counts", true)).toBe(
+    inactivityTimeoutGuidance("record counts"),
+  );
+});
+
 test("for a wait set from the record counts, the guidance asks for a value longer than it", () => {
   expect(inactivityTimeoutGuidance("record counts")).toBe(
     "If the partner or server is only slow, run again with an " +
@@ -73,7 +89,7 @@ test("a file-sync timeout failure names inactivity_timeout_ms once", async () =>
   const client = new LocalFSClient();
   const conn = new FileSyncConnection(client, {
     verbose: -1,
-    inactivityTimeoutGuidance,
+    inactivityTimeoutGuidance: (limit) => inactivityTimeoutGuidance(limit),
   });
   await conn.open({
     channel: "filedrop",

@@ -8,26 +8,40 @@ import type { InactivityLimitSource } from "@alcove/core";
 /** The flag that sets {@link INACTIVITY_TIMEOUT_KEY} for one run. */
 export const INACTIVITY_TIMEOUT_FLAG = "--inactivity-timeout";
 
+// Said where a file-sync run that sets no limit is advised to set one: a set
+// value also replaces the wait matching sets from the record counts.
+const REPLACES_LONGER_WAIT =
+  "; a value set either way also replaces the longer wait during matching, " +
+  "so set it at least that long";
+
 /**
  * What to raise for a slow partner. A message whose limit clause already names
  * the setting gets "that limit", so the setting is named once per message.
+ * `fileSyncAtDefault` says the run is over sftp or filedrop and sets no limit.
  */
-export const raiseInactivityLimit = (limitNamed: boolean): string =>
+export const raiseInactivityLimit = (
+  limitNamed: boolean,
+  fileSyncAtDefault = false,
+): string =>
   `run again with a longer ${INACTIVITY_TIMEOUT_FLAG}, or raise ` +
   `${limitNamed ? "that limit" : INACTIVITY_TIMEOUT_KEY} under ` +
-  "connection.options in the configuration";
+  "connection.options in the configuration" +
+  (fileSyncAtDefault ? REPLACES_LONGER_WAIT : "");
 
 /**
  * What to do for a slow partner, by where the message says its limit came
  * from. A set value replaces a wait set from the record counts, so a shorter
  * one would shorten it.
  */
-export const lengthenInactivityWait = (limit: InactivityLimitSource): string =>
+export const lengthenInactivityWait = (
+  limit: InactivityLimitSource,
+  fileSyncAtDefault = false,
+): string =>
   limit === "record counts"
     ? `run again with an ${INACTIVITY_TIMEOUT_FLAG} longer than that wait, ` +
       `or set ${INACTIVITY_TIMEOUT_KEY} to a longer wait under ` +
       "connection.options in the configuration"
-    : raiseInactivityLimit(limit === "setting");
+    : raiseInactivityLimit(limit === "setting", fileSyncAtDefault);
 
 /**
  * Appended to a failure where a present partner, or the server between the
@@ -35,5 +49,7 @@ export const lengthenInactivityWait = (limit: InactivityLimitSource): string =>
  */
 export const inactivityTimeoutGuidance = (
   limit: InactivityLimitSource,
+  fileSyncAtDefault = false,
 ): string =>
-  "If the partner or server is only slow, " + lengthenInactivityWait(limit);
+  "If the partner or server is only slow, " +
+  lengthenInactivityWait(limit, fileSyncAtDefault);

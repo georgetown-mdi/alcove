@@ -571,8 +571,10 @@ export type FailureCause =
     } & RelayRegistrarUnreachableFailure)
   | {
       /**
-       * The partner's still-working messages stopped during matching, and
-       * nothing else arrived from it for `silentMs`.
+       * A wait of `silentMs` on the partner ran out during matching: the
+       * partner-silence bound after its still-working messages stopped, or over
+       * file-sync a wait through its PSI step, for its next message or for it
+       * to take this party's last one.
        */
       readonly kind: "partner-stopped-responding";
       readonly silentMs: number;
@@ -2202,9 +2204,10 @@ export function relayConnectionFailedRemedy(
 }
 
 /**
- * The `transport` failure a parked receive raises when the partner-silence
- * bound passes with nothing from the partner, tagged with the
- * `partner-stopped-responding` cause.
+ * The `transport` failure of a wait on the partner that ran out during
+ * matching, tagged with the `partner-stopped-responding` cause: a parked
+ * receive at the partner-silence bound, or over file-sync a receive or a send
+ * that waited through the partner's PSI step.
  */
 export function partnerStoppedRespondingError(
   silentMs: number,

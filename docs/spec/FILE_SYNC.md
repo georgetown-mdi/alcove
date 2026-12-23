@@ -433,7 +433,7 @@ A party computing a PSI step sends nothing until the step is done, and over `sft
 
 **What it does not change.**
 
-- An `inactivity_timeout_ms` the operator sets is used as given, shorter or longer.
+- An `inactivity_timeout_ms` the operator sets is used as given, shorter or longer. An `alcove init` configuration that holds the line `inactivity_timeout_ms: 3600000` sets it too: remove the line to get the longer wait.
 - The rendezvous, the key exchange, the terms exchange and the receipt keep their own waits, and so does a single file operation, which stays on the inactivity budget ([TRANSPORT_LIVENESS.md](TRANSPORT_LIVENESS.md#whole-exchange-budget)).
 - On a run with a shared secret, a partner's abort marker still ends the wait as soon as it is read ([Sender-side peer-silence attribution](#sender-side-peer-silence-attribution)).
 

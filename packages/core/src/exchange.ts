@@ -2120,8 +2120,8 @@ export async function runExchange(
   else {
     // Sent in parts, a round's sets are held to the receive ceilings; a
     // single-pass set is held to the value slot ceiling, or without one to the
-    // most a set holds on this connection. The checks above have refused a
-    // partner count this run cannot take.
+    // most a set holds on this connection. A partner count above that is
+    // limited here, not refused, which bounds the wait an overstated one sets.
     const singlePassMaximum = valueSlotCeiling ?? singlePassOwnSetMaximum(conn);
     conn.setPartnerStepWait?.(
       partnerStepWaitMs(
