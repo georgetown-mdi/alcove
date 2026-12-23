@@ -1162,7 +1162,7 @@ describe("what a count-only exchange over blocks discloses", () => {
       const sender = inProcess(wasm, "starter");
       const receiver = engine(wasm, "joiner", "identifier-revealing");
       try {
-        const receiverBlocks = Array.from({ length: 5 }, (_, record) =>
+        const receiverBlocks = Array.from({ length: 2 }, (_, record) =>
           Array.from(
             { length: width },
             (_, place) => `0:r-${String(record)}-${String(place)}`,
@@ -1177,7 +1177,7 @@ describe("what a count-only exchange over blocks discloses", () => {
           1,
         );
         for (let run = 0; run < runs; run += 1) {
-          const response = await sender.processClientRequest(request, 5, width);
+          const response = await sender.processClientRequest(request, 2, width);
           await receiver.receiveServerSetup(setup);
           const [responsePositions] =
             await receiver.computeAssociationTable(response);

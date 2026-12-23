@@ -1,10 +1,11 @@
-import { afterEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 
 import { RTCPeerConnection } from "werift";
 
 import { buildPeerConfiguration } from "../../../src/connection/webrtc/weriftPeer";
 
 import type { RTCDataChannel } from "werift";
+import type { TestContext } from "vitest";
 
 // After the channel opens, the session counts the partner lost when the peer
 // connection reaches `failed` or `closed`, and not on `disconnected`
@@ -23,21 +24,22 @@ const HOST_ONLY_ICE = [{ urls: "stun:127.0.0.1:3478" }];
 /** werift's consent window: RFC 7675's 30 s since the last answered check. */
 const CONSENT_WINDOW_MS = 30_000;
 
-const peers: Array<RTCPeerConnection> = [];
-
-afterEach(async () => {
-  for (const peer of peers.splice(0)) await peer.close().catch(() => {});
-});
-
-/** Two werift peers on loopback with a data channel open between them. */
-async function openLoopbackPair(): Promise<{
+/**
+ * Two werift peers on loopback with a data channel open between them, closed
+ * when the test that opened them ends.
+ */
+async function openLoopbackPair(
+  onTestFinished: TestContext["onTestFinished"],
+): Promise<{
   local: RTCPeerConnection;
   remote: RTCPeerConnection;
   channel: RTCDataChannel;
 }> {
   const local = new RTCPeerConnection(buildPeerConfiguration(HOST_ONLY_ICE));
   const remote = new RTCPeerConnection(buildPeerConfiguration(HOST_ONLY_ICE));
-  peers.push(local, remote);
+  onTestFinished(async () => {
+    for (const peer of [local, remote]) await peer.close().catch(() => {});
+  });
   local.onicecandidate = ({ candidate }) => {
     if (candidate) void remote.addIceCandidate(candidate);
   };
@@ -117,10 +119,12 @@ function watchStates(peer: RTCPeerConnection): {
   return { states, reached };
 }
 
-test(
+// Both tests mostly wait on werift's clock, each on its own pair of peers, so
+// they wait side by side.
+test.concurrent(
   "a partner silent for a few seconds takes the connection to disconnected, which its answering again undoes",
-  async () => {
-    const { local, remote } = await openLoopbackPair();
+  async ({ expect, onTestFinished }) => {
+    const { local, remote } = await openLoopbackPair(onTestFinished);
     expect(local.connectionState).toBe("connected");
     const watched = watchStates(local);
 
@@ -133,10 +137,10 @@ test(
   CONSENT_WINDOW_MS + 15_000,
 );
 
-test(
+test.concurrent(
   "a partner silent past the consent window fails the connection, which does not recover",
-  async () => {
-    const { local, remote } = await openLoopbackPair();
+  async ({ expect, onTestFinished }) => {
+    const { local, remote } = await openLoopbackPair(onTestFinished);
     expect(local.connectionState).toBe("connected");
     const watched = watchStates(local);
     const states = watched.states;
