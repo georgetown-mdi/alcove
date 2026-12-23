@@ -23,7 +23,8 @@ import type {
   LinkageTerms,
   Output,
 } from "../src/config/linkageTermsSchema";
-import type { HandshakeRole, PsiRole } from "../src/types";
+import type { HandshakeRole } from "../src/connection/handshakeRole";
+import type { PsiRole } from "../src/exchange/psiRole";
 
 const psiLibrary = await PSI();
 

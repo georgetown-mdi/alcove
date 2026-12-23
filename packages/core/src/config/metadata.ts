@@ -10,13 +10,14 @@ import {
 } from "../utils/sanitizeErrorForDisplay.js";
 
 import { OperatorConfigError, UsageError } from "../errors.js";
-import { SEMANTIC_TYPES } from "../types";
+import { SEMANTIC_TYPES } from "./semanticType";
 import { COUNT_ONLY_SHAPE_REFUSALS } from "../linkageTermsPolicy.js";
 import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.js";
 import { safeParseCamelized } from "./safeParseCamelized.js";
 import { droppedSettingIssues } from "./unreadKeys.js";
 
-import type { Algorithm, SemanticType } from "../types";
+import type { Algorithm } from "./algorithm";
+import type { SemanticType } from "./semanticType";
 
 // --- Metadata ----------------------------------------------------------------
 /**

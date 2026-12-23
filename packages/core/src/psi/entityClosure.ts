@@ -1,6 +1,6 @@
 import { InternalConsistencyError, markStatesItsOwnNextStep } from "../errors";
 import { ISSUES_URL } from "../projectLinks";
-import type { AssociationTable } from "../types";
+import type { AssociationTable } from "./associationTable";
 import { runUnpaced } from "../utils/eventLoop";
 import {
   groupDistinctByKey,

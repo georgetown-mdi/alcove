@@ -23,7 +23,7 @@ import {
   psiSetElementCount,
 } from "../../src/connection/psiElementScan";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import { makeParticipant } from "../utils/support";
 
 const psiLibrary = await PSI();

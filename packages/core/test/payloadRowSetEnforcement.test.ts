@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import type { AssociationTable } from "../src/types";
+import type { AssociationTable } from "../src/psi/associationTable";
 
 // Each party's association table is fixed per identity, so a test states the
 // pairs each side holds and the rows the sender's payload names follow from

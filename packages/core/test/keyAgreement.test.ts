@@ -22,7 +22,7 @@ import { encodeHello } from "../src/versionHello";
 // The hello runKex sends by default, which these hand-rolled peers send too.
 const HELLO_WIRE = toBase64Url(encodeHello(supportedVersions()));
 const SUITE = String(supportedVersions().kex[0]);
-import type { HandshakeRole } from "../src/types";
+import type { HandshakeRole } from "../src/connection/handshakeRole";
 
 // The key-agreement derivation: the one HKDF call over Z, its FixedInfo layout,
 // and what reaches it and what it reaches (docs/spec/KEY_EXCHANGE.md, "The

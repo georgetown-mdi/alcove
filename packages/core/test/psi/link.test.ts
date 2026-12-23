@@ -60,7 +60,7 @@ import {
   serializeFileSyncMessage,
 } from "../../src/connection/fileSyncFraming";
 import { makeConnectedConn } from "../utils/fileSyncConnectionFixture";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import {
   InternalConsistencyError,
   ProtocolRefusalError,

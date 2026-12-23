@@ -23,7 +23,7 @@ import {
 } from "../../src/connection/messageConnection";
 import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture";
 import { deriveAeadKey, AEAD_CONTEXTS, type AeadContext } from "../../src/auth";
-import type { HandshakeRole } from "../../src/types";
+import type { HandshakeRole } from "../../src/connection/handshakeRole";
 
 // The inbound frame-size bound, lowered for one describe block so a frame of
 // a few dozen bytes reaches it; every other test runs at the real bound.

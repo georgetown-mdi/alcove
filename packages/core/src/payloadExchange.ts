@@ -1,4 +1,5 @@
-import type { HandshakeRole, AssociationTable } from "./types.js";
+import type { HandshakeRole } from "./connection/handshakeRole.js";
+import type { AssociationTable } from "./psi/associationTable.js";
 import type { Metadata, OwnColumnSelection } from "./config/metadata.js";
 import {
   isDisclosedToPartner,
@@ -663,9 +664,9 @@ export async function exchangePayloads(
   // durable (file-sync writes the file before send resolves) and the clean
   // close drains it (waits for the peer to consume the last written file
   // before cleanup deletes it), or the clean close flushes buffered frames
-  // before teardown (WebRTC). See the send/close contract in types.ts /
-  // messageConnection.ts and docs/COMMUNICATION.md. Do not "fix" this by
-  // assuming send has delivered.
+  // before teardown (WebRTC). See the send/close contract in
+  // connection/transportConnection.ts / messageConnection.ts and
+  // docs/COMMUNICATION.md. Do not "fix" this by assuming send has delivered.
   await sendPayloadReportingHandOff(conn, localPayload, (): void => {
     onLocalPayloadSent?.(partnerPayload);
   });

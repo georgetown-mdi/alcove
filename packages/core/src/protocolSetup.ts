@@ -1,7 +1,8 @@
 import * as z from "zod";
 import { maxCodeUnits } from "./utils/maxCodeUnits";
 
-import type { HandshakeRole, PsiRole } from "./types";
+import type { HandshakeRole } from "./connection/handshakeRole";
+import type { PsiRole } from "./exchange/psiRole";
 import type { LinkageTerms, Output } from "./config/linkageTermsSchema";
 import type { PresentedHostKey } from "./connection/fileSyncConnection";
 import {

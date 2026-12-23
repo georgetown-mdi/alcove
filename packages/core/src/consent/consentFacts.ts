@@ -9,7 +9,7 @@
 import { precisionFloorSelectionStatement } from "../defaults/builtInLinkageTerms.js";
 import type { PrecisionFloor } from "../defaults/builtInLinkageTerms.js";
 import type { OneFieldKeyMark } from "./oneFieldKey.js";
-import type { Algorithm } from "../types.js";
+import type { Algorithm } from "../config/algorithm.js";
 
 /**
  * Whether the exchange holds a consent fact itself, or the fact is the inviting

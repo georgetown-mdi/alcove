@@ -25,7 +25,7 @@ import {
 import { getDefaultLinkageTerms } from "../../src/defaults/builtInLinkageTerms";
 import { defaultStepsForType } from "../../src/defaults/builtInStandardization";
 import { DEFAULT_DATE_INPUT_FORMAT } from "../../src/standardization";
-import { SEMANTIC_TYPES } from "../../src/types";
+import { SEMANTIC_TYPES } from "../../src/config/semanticType";
 import {
   fromBase64Url,
   hkdfDerive,

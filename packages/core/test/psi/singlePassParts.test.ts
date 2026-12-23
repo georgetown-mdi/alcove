@@ -36,7 +36,7 @@ import {
 } from "../../src/psi/psiSetParts";
 import { runExchange } from "../../src/exchange";
 import type { Output } from "../../src/config/linkageTermsSchema";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import { fanOutFreeBounds } from "../utils/singlePassBounds";
 import { distinctFirstName, makeParticipant, prepared } from "../utils/support";
 

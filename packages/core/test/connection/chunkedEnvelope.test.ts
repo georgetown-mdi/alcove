@@ -27,7 +27,7 @@ import { authenticateConnection } from "../../src/auth";
 import { supportedVersions } from "../../src/kex";
 import { deriveAeadKey } from "../../src/auth";
 import { toBase64Url } from "../../src/utils/crypto";
-import type { HandshakeRole } from "../../src/types";
+import type { HandshakeRole } from "../../src/connection/handshakeRole";
 
 // The chunk size, lowered per test so a frame of a few bytes spans several
 // chunks; a test that leaves it unset runs at the real size.

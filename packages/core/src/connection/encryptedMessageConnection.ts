@@ -14,7 +14,7 @@ import {
   parseBoundedJson,
   JsonStructureBoundError,
 } from "../utils/boundedJson";
-import type { HandshakeRole } from "../types";
+import type { HandshakeRole } from "./handshakeRole";
 import { ENVELOPE_VERSION, OFFERED_ENVELOPE_VERSIONS } from "../versionHello";
 import {
   AEAD_CHUNK_PLAINTEXT_BYTES,

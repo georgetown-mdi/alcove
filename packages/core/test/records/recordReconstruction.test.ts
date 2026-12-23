@@ -32,7 +32,7 @@ import type { LinkageTerms, Output } from "../../src/config/linkageTermsSchema";
 import type { Metadata, OwnColumnSelection } from "../../src/config/metadata";
 import type { PartnerPayload } from "../../src/payloadExchange";
 import type { RetainedResult } from "../../src/records/recordVerification";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import type { CSVRow } from "../../src/file";
 
 const psiLibrary = await PSI();

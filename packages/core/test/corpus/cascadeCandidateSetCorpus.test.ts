@@ -16,7 +16,7 @@ import {
   type LinkageCardinality,
 } from "../../src/psi/link";
 import { createMessagePipe } from "../../src/connection/messageConnection";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import { recordingConnection } from "../utils/recordingConnection";
 import {
   candidateSetBounds,

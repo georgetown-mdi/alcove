@@ -12,7 +12,7 @@ import {
   InternalConsistencyError,
   statesItsOwnNextStep,
 } from "../../src/errors";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 
 // The closure step a party runs locally over the table the cascade left
 // it, and the check that holds its result to the round-diagonal shape the

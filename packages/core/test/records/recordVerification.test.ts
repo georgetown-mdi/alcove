@@ -29,7 +29,7 @@ import type {
   RetainedResult,
 } from "../../src/records/recordVerification";
 import type { CanonicalValue } from "../../src/utils/canonical";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import type { CSVRow } from "../../src/file";
 
 // --- Fixtures ----------------------------------------------------------------

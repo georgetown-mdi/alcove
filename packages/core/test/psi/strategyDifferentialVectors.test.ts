@@ -12,7 +12,7 @@ vi.mock("../../src/linkageTermsPolicy", async (importOriginal) => {
 });
 
 import type { LinkageCardinality } from "../../src/psi/link";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import { sortAssociationTable } from "../../src/testing";
 import { mirrorCardinality, type Column } from "../utils/candidateSetBounds";
 import { entityClusters } from "../../src/psi/entityClosure";

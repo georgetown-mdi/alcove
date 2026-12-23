@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { createMessagePipe } from "../../src/connection/messageConnection";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import { sortAssociationTable } from "../../src/testing";
 import { makeParticipant, runCascade, tablesOf } from "../utils/support";
 

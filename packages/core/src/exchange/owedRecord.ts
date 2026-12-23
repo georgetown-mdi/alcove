@@ -8,7 +8,7 @@ import type { LinkageTerms } from "../config/linkageTermsSchema.js";
 import type { PreparedExchange } from "../exchange.js";
 import type { PartnerPayload, PayloadWireMessage } from "../payloadExchange.js";
 import type { BuiltExchangeRecord } from "../records/exchangeRecord.js";
-import type { AssociationTable } from "../types.js";
+import type { AssociationTable } from "../psi/associationTable.js";
 
 /**
  * Build the record once the run's outcome is decided, so it can state it. It

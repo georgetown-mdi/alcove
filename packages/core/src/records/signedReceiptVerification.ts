@@ -17,7 +17,7 @@ import type {
 import type { DualSignedRecord, SignedReceiptParty } from "./signedReceipt.js";
 import type { LinkageTerms } from "../config/linkageTermsSchema.js";
 import type { PartnerPredecessor } from "../config/signing.js";
-import type { HandshakeRole } from "../types.js";
+import type { HandshakeRole } from "../connection/handshakeRole.js";
 import { InternalConsistencyError } from "../errors.js";
 import { CanonicalEncodingError } from "../utils/canonical.js";
 

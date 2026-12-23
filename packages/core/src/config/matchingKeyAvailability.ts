@@ -1,4 +1,4 @@
-import type { Algorithm } from "../types.js";
+import type { Algorithm } from "./algorithm.js";
 import type { LinkageStrategy, Output } from "./linkageTermsSchema.js";
 
 /**

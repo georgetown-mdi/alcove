@@ -8,7 +8,7 @@ import { createMessagePipe } from "../src/connection/messageConnection";
 import type { MessageConnection } from "../src/connection/messageConnection";
 import { randomBytes, toBase64Url } from "../src/utils/crypto";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { HandshakeRole } from "../src/types";
+import type { HandshakeRole } from "../src/connection/handshakeRole";
 
 // The heal of a one-sided rotation: every cut point of the store order
 // (docs/notes/rotation-hardening.md, "What it does to the one-sided rotation")

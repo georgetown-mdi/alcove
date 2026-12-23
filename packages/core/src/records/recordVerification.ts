@@ -19,7 +19,7 @@ import type { Displayable } from "../utils/sanitizeForDisplay.js";
 import type { LinkageTerms } from "../config/linkageTermsSchema.js";
 import type { CSVRow } from "../file.js";
 import type { FormatMigrations } from "../config/formatMigration.js";
-import type { AssociationTable } from "../types.js";
+import type { AssociationTable } from "../psi/associationTable.js";
 import type { AgreedTermsFileDifference } from "./verificationTerms.js";
 
 // The verification consumer for the self-attested exchange record: it reads

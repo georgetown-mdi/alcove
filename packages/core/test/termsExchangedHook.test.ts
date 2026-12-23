@@ -11,7 +11,7 @@ import { PROTOCOL_VERSION } from "../src/versionHello";
 import { randomBytes } from "../src/utils/crypto";
 import { getLogger } from "../src/utils/logger";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema";
-import type { HandshakeRole } from "../src/types";
+import type { HandshakeRole } from "../src/connection/handshakeRole";
 
 // `onTermsExchanged` runs once this side's terms exchange has completed, after
 // its rotation store and the checks that follow the terms exchange, and never

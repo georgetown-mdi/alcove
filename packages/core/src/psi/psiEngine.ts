@@ -29,7 +29,7 @@ import {
 import { chunkRangesOfSize, psiChunkRanges } from "./psiChunks";
 
 import type { PsiChunkRange } from "./psiChunks";
-import type { Config } from "../types";
+import type { Config } from "./psiConfig";
 
 // The partner's setup until it completes; `bytes` counts the bytes received.
 interface SetupInProgress {

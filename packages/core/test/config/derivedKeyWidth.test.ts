@@ -42,7 +42,7 @@ import type {
 import type { Metadata } from "../../src/config/metadata";
 import type { Standardization } from "../../src/config/standardizationSchema";
 import type { CSVRow } from "../../src/file";
-import type { PsiRole } from "../../src/types";
+import type { PsiRole } from "../../src/exchange/psiRole";
 
 const psiLibrary = await PSI();
 

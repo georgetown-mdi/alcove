@@ -157,8 +157,11 @@ export type {
 export { SINGLE_PASS_STAGE_IDS } from "./psi/link";
 export type { SinglePassStageId } from "./psi/link";
 
-export { AlgorithmSchema, SEMANTIC_TYPES } from "./types";
-export type { Algorithm, HandshakeRole, SemanticType } from "./types";
+export { AlgorithmSchema } from "./config/algorithm";
+export { SEMANTIC_TYPES } from "./config/semanticType";
+export type { Algorithm } from "./config/algorithm";
+export type { HandshakeRole } from "./connection/handshakeRole";
+export type { SemanticType } from "./config/semanticType";
 export {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,

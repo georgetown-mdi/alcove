@@ -21,7 +21,7 @@ import {
 import { isPartnerProtocolRefusal, olderVersionOf } from "../src/failureClass";
 import type { LinkageTerms, Output } from "../src/config/linkageTermsSchema";
 import type { PresentedHostKey } from "../src/connection/fileSyncConnection";
-import type { PsiRole } from "../src/types";
+import type { PsiRole } from "../src/exchange/psiRole";
 
 import {
   createMessagePipe,

@@ -1,4 +1,4 @@
-import type { Connection } from "../types";
+import type { Connection } from "./transportConnection";
 import { ConnectionError, asConnectionError } from "../errors";
 import { MAX_WEBRTC_FRAME_BYTES } from "./binaryPackBounds";
 import { binaryByteLength } from "./binaryValue";

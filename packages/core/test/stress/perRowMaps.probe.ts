@@ -19,7 +19,7 @@ import type {
   PSIParticipant,
   RoundGroupingExchange,
 } from "../../src/psi/participant";
-import type { AssociationTable } from "../../src/types";
+import type { AssociationTable } from "../../src/psi/associationTable";
 import type { LinkageCardinality } from "../../src/psi/link";
 
 export const PROBE_CASES = [

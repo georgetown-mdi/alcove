@@ -14,7 +14,7 @@ import {
   sha256,
   toBase64Url,
 } from "../utils/crypto.js";
-import { AlgorithmSchema } from "../types.js";
+import { AlgorithmSchema } from "../config/algorithm.js";
 import {
   linkageKeyFieldNames,
   MAX_LINKAGE_ENTRIES,
@@ -43,7 +43,8 @@ import type {
 } from "../utils/canonical.js";
 import type { LinkageTerms } from "../config/linkageTermsSchema.js";
 import type { ResolvedMatching } from "../linkageTermsPolicy.js";
-import type { Algorithm, AssociationTable } from "../types.js";
+import type { Algorithm } from "../config/algorithm.js";
+import type { AssociationTable } from "../psi/associationTable.js";
 
 // The exchange record: a self-attested, unsigned disclosure-log entry each
 // party writes once the exchange has disclosed. It contains governance metadata

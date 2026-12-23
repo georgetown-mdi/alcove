@@ -23,7 +23,7 @@ import { createMessagePipe } from "../../src/connection/messageConnection";
 
 import type { MessageConnection } from "../../src/connection/messageConnection";
 import type { ExchangeResult, PreparedExchange } from "../../src/exchange";
-import type { Algorithm } from "../../src/types";
+import type { Algorithm } from "../../src/config/algorithm";
 import type { LinkageTerms, Output } from "../../src/config/linkageTermsSchema";
 import { prepared, withSentNote } from "../utils/support";
 

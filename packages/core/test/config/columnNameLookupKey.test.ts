@@ -15,7 +15,7 @@ import type {
   LinkageTerms,
 } from "../../src/config/linkageTermsSchema";
 import type { MetadataInferenceMode } from "../../src/config/metadata";
-import type { SemanticType } from "../../src/types";
+import type { SemanticType } from "../../src/config/semanticType";
 
 // Recognition decides what is sent: in direct mode a header inference does not
 // recognize is sent as payload, and a recognized one never is. Each list below

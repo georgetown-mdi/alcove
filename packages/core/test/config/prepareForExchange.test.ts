@@ -39,7 +39,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { ExchangeDataSpec, PreparedExchange } from "../../src/exchange";
 import type { MessageConnection } from "../../src/connection/messageConnection";
-import type { Algorithm } from "../../src/types";
+import type { Algorithm } from "../../src/config/algorithm";
 import type {
   LinkageStrategy,
   LinkageTerms,

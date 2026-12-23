@@ -43,7 +43,7 @@ import {
 } from "../src/utils/partnerIndices";
 import { fanOutFreeBounds } from "./utils/singlePassBounds";
 import { createMessagePipe } from "../src/connection/messageConnection";
-import type { AssociationTable } from "../src/types";
+import type { AssociationTable } from "../src/psi/associationTable";
 import {
   deviatingInbound,
   makeParticipant,

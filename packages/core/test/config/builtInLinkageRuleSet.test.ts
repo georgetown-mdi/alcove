@@ -11,7 +11,7 @@ import type { BuiltInLinkageRuleSet } from "../../src/defaults/builtInLinkageTer
 
 import type { ColumnMetadata, Metadata } from "../../src/config/metadata";
 import type { LinkageKey } from "../../src/config/linkageTermsSchema";
-import type { SemanticType } from "../../src/types";
+import type { SemanticType } from "../../src/config/semanticType";
 
 const col = (
   name: string,

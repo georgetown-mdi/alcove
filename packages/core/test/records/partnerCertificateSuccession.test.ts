@@ -18,7 +18,7 @@ import {
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity";
 
-import type { HandshakeRole } from "../../src/types";
+import type { HandshakeRole } from "../../src/connection/handshakeRole";
 import type { MessageConnection } from "../../src/connection/messageConnection";
 import type { PartnerCertificateMoveRecorder } from "../../src/exchange/signingChecks";
 import type { RunExchangeOptions } from "../../src/exchange";

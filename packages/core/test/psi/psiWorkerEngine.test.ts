@@ -28,7 +28,7 @@ import {
   type PsiWorkerHandle,
   type PsiWorkerResponse,
 } from "../../src/psi/psiWorkerEngine";
-import type { Config } from "../../src/types";
+import type { Config } from "../../src/psi/psiConfig";
 import { sortAssociationTable } from "../../src/testing";
 import { classifyFailure } from "../../src/failureClass";
 import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay";
