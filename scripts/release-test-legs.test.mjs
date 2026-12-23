@@ -54,6 +54,7 @@ const GATING_SUITES = [
   "npm run test:unit -w packages/cli-contract -w apps/cli",
   "npm run test:unit -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data",
   "npm run test:unit -w packages/core",
+  "npm run test:unit -w packages/crypto-primitives -w packages/errors -w packages/large-collections -w packages/untrusted-text -w packages/relay-protocol",
   "npm run test:unit -w packages/peerjs-broker",
   "npm run test:unit -w packages/sftp-relay",
   "npm run test:unit -w packages/websocket-relay",
