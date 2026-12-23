@@ -30,6 +30,7 @@ import {
   runParty,
   writeInput,
 } from "./completionRun";
+import { memoryReport } from "./memorySamples";
 
 import type { PartyRun } from "./completionRun";
 
@@ -38,8 +39,10 @@ import type { PartyRun } from "./completionRun";
 // 2^24). Half of each side's input is shared with the other, one distinct SSN
 // a record, so each party's result is known without running the exchange: the
 // shared half, row for row, less the rows whose SSN the built-in
-// standardization nulls. Logs the wall time and each party's peak resident
-// set, PSI worker included. Two modes, chosen by environment variable:
+// standardization nulls. Logs the wall time and, by PSI role, each party's
+// peak resident set, PSI worker included, and its main thread's peak and live
+// heap, over the run and in each linkage key (memorySamples.ts). Two modes,
+// chosen by environment variable:
 //
 // - Both parties on this host over a local directory (the default). For small
 //   sizes: at 2^24 the pair needs about 64 GB.
@@ -52,10 +55,15 @@ import type { PartyRun } from "./completionRun";
 // ALCOVE_STRESS_COMPLETION_TIMEOUT_MS bounds each party (four hours by
 // default); ALCOVE_STRESS_COMPLETION_CLI_ARGS adds arguments, separated by
 // whitespace, to each party's command line, as SFTP credentials need;
+// ALCOVE_STRESS_COMPLETION_LAUNCHER names a command, split on whitespace, each
+// party starts under, as `systemd-run --user --scope -p MemoryMax=4G` gives
+// each a memory limit of its own;
 // ALCOVE_STRESS_COMPLETION_LOG_DIR, a directory the test creates, keeps each
 // party's log there as it runs (party-<name>.log), its memory sampled every
-// 200 ms (memory-<name>.log, peakMemoryReport.mjs) and, in one-party mode, a
-// summary of the run (party-<name>.json).
+// 200 ms (memory-<name>.log, peakMemoryReport.mjs) and a summary of the run
+// (file-sync-completion.json, or party-<name>.json in one-party mode). A
+// summary names the PSI library when the party logs at debug level
+// (--log-level debug in the CLI arguments).
 
 const ROWS = Number(process.env.ALCOVE_STRESS_COMPLETION_ROWS ?? 2 ** 24);
 const PARTY = process.env.ALCOVE_STRESS_COMPLETION_PARTY;
@@ -112,6 +120,37 @@ function runFileSyncParty(
   });
 }
 
+const PSI_LIBRARY_LINE = /PSI crypto backend: (\w+)/;
+
+function partyFigures(run: PartyRun): Record<string, unknown> {
+  return {
+    wallMs: run.wallMs,
+    peakRssBytes: run.peakRssBytes,
+    loggedRole: run.loggedRole,
+    loggedRoleAtMs: run.loggedRoleAtMs,
+    psiLibrary: PSI_LIBRARY_LINE.exec(run.log)?.[1],
+    exitCode: run.exitCode,
+    memory: run.memory,
+  };
+}
+
+function logMemory(name: string, run: PartyRun): void {
+  console.log(
+    run.memory === undefined
+      ? `party ${name} left no memory samples`
+      : memoryReport(
+          `${run.loggedRole ?? "no role logged"} (party ${name})`,
+          ROWS,
+          run.memory,
+        ),
+  );
+}
+
+function writeSummary(name: string, summary: Record<string, unknown>): void {
+  if (LOG_DIR === undefined) return;
+  writeFileSync(join(LOG_DIR, name), JSON.stringify(summary, null, 2) + "\n");
+}
+
 const PEER_HELLO = /-hello\.json$/;
 
 // A party's hello, on a directory this host can list. The joiner is the party
@@ -156,17 +195,26 @@ test(
       await writeInput(join(a, "input.csv"), ROWS, 0);
       await writeInput(join(b, "input.csv"), ROWS, SHARED);
 
-      const startedAt = performance.now();
+      const startedAt = new Date();
       const [partyA, partyB] = await Promise.all([
         runFileSyncParty(a, `file://${drop}`, "a"),
         runFileSyncParty(b, `file://${drop}`, "b"),
       ]);
-      const wallMs = Math.round(performance.now() - startedAt);
+      const wallMs = Math.max(partyA.wallMs, partyB.wallMs);
       console.log(
         `${ROWS} records a side: wall ${wallMs} ms; peak RSS ` +
           `${peakGb(partyA)} GB and ${peakGb(partyB)} GB; exit ` +
           `${partyA.exitCode} and ${partyB.exitCode}`,
       );
+      logMemory("a", partyA);
+      logMemory("b", partyB);
+      writeSummary("file-sync-completion.json", {
+        rows: ROWS,
+        startedAt: startedAt.toISOString(),
+        wallMs,
+        parties: { a: partyFigures(partyA), b: partyFigures(partyB) },
+        host: hostDescription(),
+      });
       for (const party of [partyA, partyB])
         if (party.exitCode !== 0) console.log(party.log.slice(-4000));
 
@@ -268,27 +316,16 @@ test(
           `${peakGb(run)} GB; role ${run.loggedRole ?? "not logged"} at ` +
           `${run.loggedRoleAtMs ?? "-"} ms; exit ${run.exitCode}`,
       );
-      if (LOG_DIR !== undefined)
-        writeFileSync(
-          join(LOG_DIR, `party-${PARTY}.json`),
-          JSON.stringify(
-            {
-              party: PARTY,
-              rows: ROWS,
-              scheme: URL_OF_DROP.slice(0, URL_OF_DROP.indexOf(":")),
-              startedAt: startedAt.toISOString(),
-              wallMs: run.wallMs,
-              peakRssBytes: run.peakRssBytes,
-              loggedRole: run.loggedRole,
-              loggedRoleAtMs: run.loggedRoleAtMs,
-              exitCode: run.exitCode,
-              resultDifference: difference ?? null,
-              host: hostDescription(),
-            },
-            null,
-            2,
-          ) + "\n",
-        );
+      logMemory(PARTY, run);
+      writeSummary(`party-${PARTY}.json`, {
+        party: PARTY,
+        rows: ROWS,
+        scheme: URL_OF_DROP.slice(0, URL_OF_DROP.indexOf(":")),
+        startedAt: startedAt.toISOString(),
+        ...partyFigures(run),
+        resultDifference: difference ?? null,
+        host: hostDescription(),
+      });
       if (run.exitCode !== 0) console.log(run.log.slice(-4000));
 
       expect(

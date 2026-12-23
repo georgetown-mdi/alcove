@@ -24,7 +24,10 @@ import {
   nulledPopulationRows,
   populationRow,
 } from "./completionPopulation";
+import { summarizeMemorySamples } from "./memorySamples";
 import { stressMemory } from "./stressMemory";
+
+import type { MemorySummary } from "./memorySamples";
 
 // What the completion runs share: the built CLI they drive, the host-memory
 // gate, the input they write, how a party is run and logged, and the check of
@@ -51,6 +54,14 @@ export const LOG_DIR = process.env.ALCOVE_STRESS_COMPLETION_LOG_DIR;
 export const EXTRA_CLI_ARGS = (
   process.env.ALCOVE_STRESS_COMPLETION_CLI_ARGS ?? ""
 )
+  .split(/\s+/)
+  .filter((arg) => arg !== "");
+/**
+ * The command each party runs under, from ALCOVE_STRESS_COMPLETION_LAUNCHER:
+ * one that starts the command line after it in its own place, as
+ * `systemd-run --scope` does, so a stopped party is the party itself.
+ */
+const LAUNCHER = (process.env.ALCOVE_STRESS_COMPLETION_LAUNCHER ?? "")
   .split(/\s+/)
   .filter((arg) => arg !== "");
 /**
@@ -121,7 +132,10 @@ export async function writeInput(
 export interface PartyRun {
   exitCode: number | null;
   wallMs: number;
+  /** Read as the process exits; from the last memory sample where it was killed. */
   peakRssBytes: number;
+  /** The party's memory by linkage key, as peakMemoryReport.mjs sampled it. */
+  memory?: MemorySummary;
   /** The PSI role the party logged. */
   loggedRole?: string;
   /** When the party logged its role, from its start. */
@@ -166,10 +180,19 @@ export function runParty(options: {
   if (LOG_DIR !== undefined) mkdirSync(LOG_DIR, { recursive: true });
   rmSync(lagFile, { force: true });
   const memorySampleFile =
-    LOG_DIR === undefined ? undefined : join(LOG_DIR, `memory-${name}.log`);
-  if (memorySampleFile !== undefined) rmSync(memorySampleFile, { force: true });
+    LOG_DIR === undefined
+      ? join(dir, "memory-samples")
+      : join(LOG_DIR, `memory-${name}.log`);
+  rmSync(memorySampleFile, { force: true });
   const startedAt = performance.now();
-  const child = spawn(process.execPath, ["--expose-gc", CLI, ...args], {
+  const [command, ...commandArgs] = [
+    ...LAUNCHER,
+    process.execPath,
+    "--expose-gc",
+    CLI,
+    ...args,
+  ];
+  const child = spawn(command, commandArgs, {
     cwd: dir,
     env: {
       ...process.env,
@@ -179,9 +202,7 @@ export function runParty(options: {
         `--import=${LOOP_LAG_REPORT}`,
       ALCOVE_STRESS_PEAK_RSS_FILE: peakFile,
       ALCOVE_STRESS_LOOP_LAG_FILE: lagFile,
-      ...(memorySampleFile === undefined
-        ? {}
-        : { ALCOVE_STRESS_MEMORY_SAMPLE_FILE: memorySampleFile }),
+      ALCOVE_STRESS_MEMORY_SAMPLE_FILE: memorySampleFile,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -218,6 +239,10 @@ export function runParty(options: {
   child.stderr.on("data", onOutput);
   const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
   return new Promise((resolve, reject) => {
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
     child.on("close", async (exitCode) => {
       clearTimeout(timer);
       if (logFile !== undefined)
@@ -232,6 +257,12 @@ export function runParty(options: {
       run.wallMs = Math.round(performance.now() - startedAt);
       if (existsSync(peakFile))
         run.peakRssBytes = Number(readFileSync(peakFile, "utf8"));
+      if (existsSync(memorySampleFile))
+        run.memory = summarizeMemorySamples(
+          readFileSync(memorySampleFile, "utf8"),
+        );
+      if (Number.isNaN(run.peakRssBytes) && run.memory !== undefined)
+        run.peakRssBytes = run.memory.peakRssBytes;
       if (existsSync(lagFile))
         for (const line of readFileSync(lagFile, "utf8").split("\n")) {
           const [at, lateMs] = line.split(" ");
