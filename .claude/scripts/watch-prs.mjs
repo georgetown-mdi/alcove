@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Watch pull requests for the events a session acts on -- CI finishing on the
-// head, a merge conflict, a merge, a close -- and exit at the first poll that
-// finds one not already reported, so the session is notified instead of
-// polling. It runs in the background under `timeout`, the bound
+// head, a job waiting on a deployment approval, a merge conflict, a merge, a
+// close -- and exit at the first poll that finds one not already reported, so
+// the session is notified instead of polling. It runs in the background under `timeout`, the bound
 // block-sleep-poll.mjs requires, and has no timeout of its own; the line to run
 // is in USAGE.
 //
@@ -29,6 +29,11 @@
 //     between the two reads, or a second read whose only finding is CI still
 //     pending (the hook's `ciPending`) holds the PR until the next poll.
 //
+// A job waiting on an environment's required reviewer has the status WAITING in
+// the `gh pr view` rollup, so finding it takes no call of its own. It is
+// reported as approval-waiting, on a draft or not, while other checks still
+// run. A wait timer would show the same status.
+//
 // Each poll reads every PR through `gh pr view --json`, and a head whose checks
 // all passed also through `gh api` for its workflow runs: for a few seconds
 // after `gh run rerun` the rollup lists none of the rerun workflow's checks,
@@ -43,7 +48,8 @@
 // merge commit's), so a re-armed watch does not report them again and a new
 // head reports its own CI result. A ci key adds a hash of the head's completed
 // check runs with their completion times, so a rerun on the same head is
-// reported. A conflict is suppressed while any conflict key for its PR is
+// reported. An approval-waiting key has the job's id in place of that hash,
+// and a rerun's job has a new id. A conflict is suppressed while any conflict key for its PR is
 // recorded; seeing the PR mergeable deletes those keys. A `--mark-ready` PR
 // records `<owner/repo>#<n> mark-ready <sha> <hash>` once it is marked ready,
 // so that is not done twice for one CI result. A refusal records
@@ -92,6 +98,8 @@ const FINGERPRINT_LENGTH = 12;
 const PENDING_STATUS_STATES = new Set(["PENDING", "EXPECTED"]);
 const PR_ARGUMENT = /^(?:([\w.-]+\/[\w.-]+)#)?([1-9]\d*)$/;
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+/;
+const JOB_URL =
+  /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+)\/job\/(\d+)$/;
 const MARK_READY_ARGUMENT = /^(.+)@([0-9a-f]{7,40})$/;
 const LOG_FILE_NAME = "watch-prs.logged";
 
@@ -104,6 +112,9 @@ already reported, printing one line per new event:
   ci-green <pr> <head sha>                     every check and workflow run on the head
                                                completed, no check failed; not for a
                                                PR that is already ready
+  approval-waiting <pr> <head sha> <run url> <job name>
+                                               a job waits for a deployment
+                                               approval, given at the run url
   ci-red <pr> <head sha> <failed check names>  every check on the head completed, some failed
   conflict <pr>                                the PR cannot merge because of a conflict
   merged <pr> <merge commit sha>               a --parent PR merged
@@ -268,6 +279,15 @@ export function ciResult(rollup) {
   return { result: "red", failed: [...failed].sort(), fingerprint };
 }
 
+/** The rollup's jobs waiting on an approval: run URL, job id, and name. */
+function waitingJobs(rollup) {
+  return (rollup ?? []).flatMap((check) => {
+    const url = JOB_URL.exec(check.detailsUrl ?? "");
+    if (check.status !== "WAITING" || url === null) return [];
+    return [{ run: url[1], job: url[2], name: displayName(check) }];
+  });
+}
+
 function repoOf(pr, view) {
   return PR_URL.exec(view.url ?? "")?.[1] ?? pr.repo ?? "";
 }
@@ -325,6 +345,12 @@ export function prEvents(
       line: `conflict ${pr.label}`,
       key: `${prKey} conflict ${head}`,
       conflict: true,
+    });
+  }
+  for (const { run, job, name } of waitingJobs(view.statusCheckRollup)) {
+    events.push({
+      line: `approval-waiting ${pr.label} ${head} ${run} ${name}`,
+      key: `${prKey} approval-waiting ${head} ${job}`,
     });
   }
   const ci = ciResult(view.statusCheckRollup);

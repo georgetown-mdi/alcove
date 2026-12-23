@@ -616,6 +616,84 @@ describe("watch", () => {
   });
 });
 
+describe("a job waiting on a deployment approval", () => {
+  const RUN =
+    "https://github.com/georgetown-mdi/alcove/actions/runs/51280912595";
+  const JOB = "plan / plan infra/relay-cloud";
+  const LINE = `approval-waiting 12 ${HEAD} ${RUN} ${JOB}`;
+
+  // The shape `gh pr view` printed for a job held by its environment.
+  const waiting = (job = "158408078989") => ({
+    __typename: "CheckRun",
+    workflowName: "Relay Infrastructure",
+    name: JOB,
+    status: "WAITING",
+    conclusion: "",
+    startedAt: "2026-12-23T07:55:53Z",
+    completedAt: "0001-01-01T00:00:00Z",
+    detailsUrl: `${RUN}/job/${job}`,
+  });
+  const rollup = (...checks) => view({ statusCheckRollup: checks });
+  const running = checkRun("unit", "IN_PROGRESS", "");
+
+  it("exits at the first poll while other checks run, and not again on a re-arm", async () => {
+    const path = statePath();
+    const arm = () =>
+      watch({
+        prs: [pr("12")],
+        statePath: path,
+        view: viewFrom({ 12: rollup(running, waiting()) }),
+        unfinishedRuns: () => 1,
+        sleep: async () => {},
+        polls: 3,
+      });
+    expect(await arm()).toEqual([LINE]);
+    expect(await arm()).toBeNull();
+    expect(readFileSync(path, "utf8")).toBe(
+      `georgetown-mdi/alcove#12 approval-waiting ${HEAD} 158408078989\n`,
+    );
+  });
+
+  it("reports no ci-green while the job waits, and it once the job passes", () => {
+    const path = statePath();
+    const poll = (...checks) =>
+      pollWith(path, { 12: rollup(...GREEN, ...checks) }).lines;
+    expect(poll(waiting())).toEqual([LINE]);
+    expect(poll(waiting())).toEqual([]);
+    expect(poll(checkRun(JOB, "COMPLETED", "SUCCESS"))).toEqual([
+      `ci-green 12 ${HEAD}`,
+    ]);
+  });
+
+  it("reports a job that waits again under a new job id", () => {
+    const path = statePath();
+    const poll = (check) => pollWith(path, { 12: rollup(check) }).lines;
+    expect(poll(waiting("1"))).toEqual([LINE]);
+    expect(poll(waiting("2"))).toEqual([LINE]);
+  });
+
+  it("reports it on a PR already marked ready", () => {
+    const ready = view({ isDraft: false, statusCheckRollup: [waiting()] });
+    expect(pollWith(statePath(), { 12: ready }).lines).toEqual([LINE]);
+  });
+
+  it("marks a --mark-ready PR ready once the approval is given and all is green", () => {
+    const path = statePath();
+    const marked = [];
+    const poll = (check) =>
+      pollWith(path, { 12: rollup(...GREEN, check) }, () => 0, {
+        flags: ["--mark-ready", `12@${HEAD}`],
+        readiness: () => ({ head: HEAD, isDraft: true, findings: [] }),
+        markReady: (target) => marked.push(target.label),
+      }).lines;
+    expect(poll(waiting())).toEqual([LINE]);
+    expect(poll(checkRun(JOB, "IN_PROGRESS", ""))).toEqual([]);
+    expect(marked).toEqual([]);
+    expect(poll(checkRun(JOB, "COMPLETED", "SUCCESS"))).toEqual([]);
+    expect(marked).toEqual(["12"]);
+  });
+});
+
 describe("a PR already marked ready", () => {
   it("reports no ci-green and reads no workflow runs", () => {
     const unfinishedRuns = () => {
