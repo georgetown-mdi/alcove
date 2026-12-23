@@ -174,7 +174,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-03-31",
     description:
-      "Every agent() call in a committed Workflow script pins a literal model tier and a literal effort rather than inheriting the session's.",
+      "Every agent() call in a committed Workflow script pins a literal model tier, but for one exempt security round call, and a literal effort rather than inheriting the session's.",
   },
   {
     script: "check:workflow-args-resolve",

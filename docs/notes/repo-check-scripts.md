@@ -781,6 +781,11 @@ The PreToolUse hooks that gate the Agent tool see none of this, since the model 
 A `.claude/scripts/*-workflow.mjs` file is a script body, not a module, so it is not linted and cannot be imported; the check reads it whole as one block.
 Fable requires the owner's per-spawn approval and is never inherited, so it may not be pinned in a committed script at all.
 
+One call is exempt from the literal `model`: the security round in `review-round-workflow.mjs`, which can run on the model its caller passes in the Workflow arguments.
+The exemption names that file and the variable, and covers one call, so any other computed model still fails, in that file too.
+The script refuses every value but null and the Fable name, and refuses that name for any round but a `security-reviewer` one; a round that names no model runs on the literal Opus pin.
+The owner's approval is still asked per call: `require-workflow-fable-approval.mjs` reads the arguments, and the script never quotes the name, which would make every round ask.
+
 The same holds for `effort`: a call that omits it runs at the session's reasoning effort, whatever the session was started with.
 Effort decides how deep a reviewer reads: the same lens round replayed on ten branches raised 6 of 22 known majors at major with the effort raised, against 1 at the effort it inherited.
 So every call pins a literal `effort` beside its `model`, from the values the Workflow runtime accepts (`low`, `medium`, `high`, `xhigh`, `max`).

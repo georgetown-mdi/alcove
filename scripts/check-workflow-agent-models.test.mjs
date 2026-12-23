@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  ARGUMENT_MODEL_CALL,
   agentCallCount,
   agentCalls,
   agentUses,
@@ -132,6 +133,57 @@ describe("workflow agent model check", () => {
     );
     expect(violations).toHaveLength(1);
     expect(violations[0].problem).toContain("no literal `model:`");
+  });
+
+  describe("the call whose model is an argument", () => {
+    const { file, identifier } = ARGUMENT_MODEL_CALL;
+    const call = (model, effort = "'high'") =>
+      `agent(p, { model: ${model}, effort: ${effort} })\n`;
+
+    it("is in the real script exactly once, beside an Opus default", () => {
+      const calls = agentCalls(readFileSync(resolve(root, file), "utf8"));
+      expect(
+        calls.filter((use) => use.modelIdentifier === identifier),
+      ).toHaveLength(1);
+      expect(calls.flatMap((use) => use.models)).toEqual([
+        "opus",
+        "opus",
+        "sonnet",
+      ]);
+    });
+
+    it("is exempt in that script only", () => {
+      expect(modelViolations(file, call(identifier))).toEqual([]);
+      for (const other of [".claude/scripts/panel-workflow.mjs", "x.mjs"]) {
+        const violations = modelViolations(other, call(identifier));
+        expect(violations, other).toHaveLength(1);
+        expect(violations[0].problem).toContain("no literal `model:`");
+      }
+    });
+
+    it("is exempt once, so a second such call fails", () => {
+      const violations = modelViolations(
+        file,
+        call(identifier) + call(identifier),
+      );
+      expect(violations).toHaveLength(1);
+      expect(violations[0].line).toBe(2);
+    });
+
+    it("exempts no other computed model, no pinned Fable and no missing effort", () => {
+      for (const source of [
+        call("input.model"),
+        call("otherModel"),
+        call(`${identifier} ?? 'opus'`),
+        call(`${identifier}.name`),
+        call("'fable'"),
+        call(identifier, "args.effort"),
+        `agent(p, { model: ${identifier}, effort: 'high', ...override })`,
+        "agent(p, { effort: 'high' })",
+      ]) {
+        expect(modelViolations(file, source), source).toHaveLength(1);
+      }
+    });
   });
 
   it("flags a hoisted options object, which holds no inline pin", () => {

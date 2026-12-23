@@ -22,7 +22,9 @@
 // in a checked-in Workflow script (.claude/scripts/*-workflow.mjs), that does not
 // pin a literal non-Fable tier -- within its own stated limits, a computed model
 // value and a call reached through an alias. This hook covers the ad-hoc inline
-// script, which no committed-file check can reach.
+// script, which no committed-file check can reach, and the one committed call that
+// check exempts: review-round-workflow.mjs takes a security round's model from
+// `args`, so the ask fires on the args and the script never quotes the name.
 //
 // Every path but a positive match exits 0 and allows the call: an unreadable or
 // unparseable event, a tool other than Workflow, a call holding no script text,

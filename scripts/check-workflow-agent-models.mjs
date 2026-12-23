@@ -7,7 +7,8 @@
 // passes a literal `model:` from ALLOWED_TIERS and a literal `effort:` from
 // ALLOWED_EFFORTS at the top level of its own inline options object; a spread
 // into that object, a computed or hoisted value, a non-call use of `agent`,
-// and a pinned Fable each fail. It also fails any .claude/agents/*.md
+// and a pinned Fable each fail. The one exemption is ARGUMENT_MODEL_CALL. It
+// also fails any .claude/agents/*.md
 // definition whose frontmatter lacks an `effort:` from ALLOWED_EFFORTS. The lexer, block reader and file listing are
 // shared with check-workflow-args-resolve.mjs
 // in scripts/lib/workflowScripts.mjs. Exit 0 clean, 1 on a finding or when
@@ -35,6 +36,15 @@ const ALLOWED_TIERS = ["opus", "sonnet", "haiku"];
 // The values the Workflow runtime's `agent()` accepts for `effort`.
 const ALLOWED_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const SUMMARY_LENGTH = 100;
+/**
+ * The one call whose `model:` may be a variable: the /review-round security
+ * round, whose script validates the model its caller passes. The exemption
+ * covers one call in this file whose value is exactly this identifier.
+ */
+export const ARGUMENT_MODEL_CALL = {
+  file: ".claude/scripts/review-round-workflow.mjs",
+  identifier: "roundModel",
+};
 
 // Index of the `)` balancing the `(` at openIndex, or -1 when the call never
 // closes (a truncated block).
@@ -78,8 +88,9 @@ const literalValue = (token) =>
 // the `model` and `effort` literals it writes, and whether it spreads anything
 // in. A key may be quoted; a value that is not a string or a substitution-free
 // template is not a literal and yields nothing, so the call is treated as
-// unpinned. A spread nested deeper cannot reach a top-level key, so only a
-// top-level one counts.
+// unpinned, with a `model` that is a lone identifier named in `modelIdentifier`.
+// A spread nested deeper cannot reach a top-level key, so only a top-level one
+// counts.
 function optionsPins(tokens, openIndex, closeIndex) {
   const options = argumentSpans(tokens, openIndex, closeIndex)[1];
   if (
@@ -87,11 +98,12 @@ function optionsPins(tokens, openIndex, closeIndex) {
     !isPunct(tokens[options.start], "{") ||
     !isPunct(tokens[options.end - 1], "}")
   ) {
-    return { models: [], efforts: [], spread: false };
+    return { models: [], efforts: [], spread: false, modelIdentifier: null };
   }
 
   const pins = { model: [], effort: [] };
   let spread = false;
+  let modelIdentifier = null;
   let depth = 0;
   for (let i = options.start + 1; i < options.end - 1; i++) {
     const token = tokens[i];
@@ -114,8 +126,20 @@ function optionsPins(tokens, openIndex, closeIndex) {
       continue;
     const value = literalValue(tokens[i + 2]);
     if (value !== undefined) pins[key].push(value);
+    else if (
+      key === "model" &&
+      tokens[i + 2]?.kind === "ident" &&
+      (i + 3 === options.end - 1 || isPunct(tokens[i + 3], ","))
+    ) {
+      modelIdentifier = tokens[i + 2].text;
+    }
   }
-  return { models: pins.model, efforts: pins.effort, spread };
+  return {
+    models: pins.model,
+    efforts: pins.effort,
+    spread,
+    modelIdentifier,
+  };
 }
 
 function summarize(text) {
@@ -128,8 +152,8 @@ function summarize(text) {
 /**
  * Every appearance of the injected `agent` binding in a block, in source order,
  * as `{kind: "call" | "alias", text, line}`; a call also has the literal
- * `models` and `efforts` its options object pins and whether that object
- * `spread`s anything in.
+ * `models` and `efforts` its options object pins, whether that object
+ * `spread`s anything in, and the `modelIdentifier` it passes as its model, if any.
  * A member access (`runner.agent`) is somebody else's method and is not an
  * appearance at all.
  */
@@ -179,9 +203,9 @@ export function pinnedEfforts(callText) {
 
 // What is wrong with one call's model and effort pins, as message fragments
 // that join into the call's single violation.
-function pinProblems(use) {
+function pinProblems(use, modelExempt) {
   const problems = [];
-  if (use.models.length === 0) {
+  if (use.models.length === 0 && !modelExempt) {
     problems.push(
       `passes no literal \`model:\` in its options object, so it inherits the session model rather than the tier the round intended -- pin one of ${ALLOWED_TIERS.join(", ")}`,
     );
@@ -212,10 +236,12 @@ function pinProblems(use) {
 /**
  * Every way a source file's Workflow agent spawns can be off the tiering rule,
  * as `{file, line, problem}` triples, at most one per use of `agent`. Empty
- * means every call pins a literal tier and a literal effort.
+ * means every call pins a literal tier and a literal effort, but for the tier of
+ * the one call ARGUMENT_MODEL_CALL exempts.
  */
 export function modelViolations(file, source) {
   const violations = [];
+  let exemptionLeft = file === ARGUMENT_MODEL_CALL.file;
   for (const block of codeBlocks(file, source)) {
     for (const use of agentUses(block.code)) {
       const line = block.startLine + use.line - 1;
@@ -236,7 +262,10 @@ export function modelViolations(file, source) {
         });
         continue;
       }
-      const problems = pinProblems(use);
+      const modelExempt =
+        exemptionLeft && use.modelIdentifier === ARGUMENT_MODEL_CALL.identifier;
+      if (modelExempt) exemptionLeft = false;
+      const problems = pinProblems(use, modelExempt);
       if (problems.length > 0) {
         violations.push({
           file,
@@ -304,6 +333,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `Workflow agent model check passed: ${calls} agent() calls across ${files.length} files in ${scanned} each pin a literal ${ALLOWED_TIERS.join("/")} model and a literal ${ALLOWED_EFFORTS.join("/")} effort.`,
+    `Workflow agent model check passed: ${calls} agent() calls across ${files.length} files in ${scanned} each pin a literal ${ALLOWED_TIERS.join("/")} model, but for the one security round call ARGUMENT_MODEL_CALL exempts, and a literal ${ALLOWED_EFFORTS.join("/")} effort.`,
   );
 }

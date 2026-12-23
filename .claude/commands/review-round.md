@@ -1,6 +1,6 @@
 ---
 name: review-round
-description: Code review of one or more target refs against staging, one Workflow per ref. Default lens mode runs one schema-forced Opus reviewer and a Sonnet verifier, both at effort high. Role mode (--role security-reviewer|adversarial-verifier --claims <file>) runs one schema-forced Opus role reviewer at effort high against a named list of claims to refute. Either mode computes each round's trajectory against prior rounds of its kind and writes branch-keyed artifacts under the primary checkout's scratch/review-rounds/. Takes an optional list of documentation files every agent it spawns should consult for design justification. Pure orchestration -- it does not review the code itself, and it never enters a branch's worktree.
+description: Code review of one or more target refs against staging, one Workflow per ref. Default lens mode runs one schema-forced Opus reviewer and a Sonnet verifier, both at effort high. Role mode (--role security-reviewer|adversarial-verifier --claims <file>) runs one schema-forced Opus role reviewer at effort high against a named list of claims to refute; --model fable runs a security-reviewer round on Fable instead. Either mode computes each round's trajectory against prior rounds of its kind and writes branch-keyed artifacts under the primary checkout's scratch/review-rounds/. Takes an optional list of documentation files every agent it spawns should consult for design justification. Pure orchestration -- it does not review the code itself, and it never enters a branch's worktree.
 ---
 
 You are ORCHESTRATING a code review. You do not review the code yourself and you
@@ -17,7 +17,7 @@ before proceeding -- it holds the session rules this command's steps assume.
 
 ## Input
 
-    /review-round [--target <ref> ...] [--role <name> --claims <path>] [--base <sha>] [doc-file ...]
+    /review-round [--target <ref> ...] [--role <name> --claims <path> [--model fable]] [--base <sha>] [doc-file ...]
 
 - `--target <ref>`: optional and repeatable. The ref to review, once per ref.
   With none, the target is the branch `HEAD` resolves to where you are standing,
@@ -26,6 +26,12 @@ before proceeding -- it holds the session rules this command's steps assume.
   else -- stop if the name is anything else. Selects ROLE mode; without it you are in
   LENS mode.
 - `--claims <path>`: the refutation contract for role mode, one claim per line.
+- `--model fable`: runs a `security-reviewer` round on Fable instead of Opus. An
+  encryption PR's security round always passes it
+  (`.claude/orchestration/ruleset.md`, Models and spawns, defines one). `fable` is the
+  only value and `security-reviewer` the only role that takes it: stop on any other, as
+  the script does. `require-workflow-fable-approval.mjs` asks the owner to approve
+  each such call.
 - `--base <sha>`: a FIX REVIEW (`.claude/commands/assess-review.md`, Step 3): a
   lens round over `<sha>..<ref>`, the fix commits after the head the last round
   read, instead of `origin/staging...<ref>`. It takes one `--target` and no
@@ -183,7 +189,7 @@ message so they run concurrently. Each call sets `scriptPath` to the ABSOLUTE
 path `<PRIMARY>/.claude/scripts/review-round-workflow.mjs`, with PRIMARY from Step 1 --
 the bare relative `.claude/scripts/review-round-workflow.mjs` fails the call with
 "script file not found" -- and `args` to
-`{"targetRef": "<ref>", "worktreePath": <TREE, or null when no tree holds the ref>, "docs": [<the DOCS list, possibly empty>], "role": <the role name or null>, "claims": [<CLAIMS, or an empty list in lens mode>], "base": <the --base sha, or null>}`.
+`{"targetRef": "<ref>", "worktreePath": <TREE, or null when no tree holds the ref>, "docs": [<the DOCS list, possibly empty>], "role": <the role name or null>, "claims": [<CLAIMS, or an empty list in lens mode>], "base": <the --base sha, or null>, "model": <"fable" when --model names it, or null>}`.
 
 One call reviews one ref. There is no batched multi-ref call to build: the fan-out
 is several Workflow calls, which is the only shape available -- a subagent cannot
@@ -369,7 +375,8 @@ counts characters, the model cannot, so retries never converge; ask for brevity
 in the property's description instead. Every `agent()` call pins a literal
 `model` and a literal `effort` in its own options object, as the lens seats,
 the verifier and the role reviewer here do; an omitted one inherits the
-session's, and `npm run check:workflow-agent-models` refuses it.
+session's, and `npm run check:workflow-agent-models` refuses it. The `--model` call
+is that check's one exemption.
 
 ## What you do NOT do
 

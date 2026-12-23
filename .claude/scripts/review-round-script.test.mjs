@@ -161,6 +161,61 @@ describe.each(SHAPES)("review-round role mode ($shape args)", ({ deliver }) => {
     );
   });
 
+  it("runs a security round on Fable only when its model argument says so", async () => {
+    for (const [model, expected] of [
+      ["fable", "fable"],
+      [null, "opus"],
+      [undefined, "opus"],
+    ]) {
+      const spawned = [];
+      await run(
+        { ...roleArgs(["a claim"], "security-reviewer"), model },
+        (prompt, options) => {
+          spawned.push(options);
+          return roleReply([verdict("a claim")]);
+        },
+      );
+      expect(spawned, String(model)).toHaveLength(1);
+      expect(spawned[0]).toMatchObject({
+        label: "security-reviewer",
+        agentType: "security-reviewer",
+        model: expected,
+        effort: "high",
+      });
+    }
+  });
+
+  it("refuses a model it does not know instead of falling back to Opus", async () => {
+    for (const model of [
+      "",
+      "opus",
+      "Fable",
+      "claude-fable-5",
+      "gpt-4",
+      7,
+      false,
+      ["fable"],
+    ]) {
+      await expect(
+        run({ ...roleArgs(["a claim"], "security-reviewer"), model }, () => {
+          throw new Error("must not spawn");
+        }),
+        JSON.stringify(model),
+      ).rejects.toThrow(/model must be fable, or null/);
+    }
+  });
+
+  it("refuses Fable for any round but a security-reviewer one", async () => {
+    for (const args of [roleArgs(["a claim"]), lensArgs]) {
+      await expect(
+        run({ ...args, model: "fable" }, () => {
+          throw new Error("must not spawn");
+        }),
+        String(args.role),
+      ).rejects.toThrow(/for a security-reviewer round only/);
+    }
+  });
+
   it("records the contract's own text, not the model's echo of it", async () => {
     const result = await run(roleArgs(["a claim"]), () =>
       roleReply([verdict("1. a claim")]),
