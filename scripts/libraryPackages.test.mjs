@@ -128,7 +128,13 @@ describe("a package nobody has listed", () => {
   });
 
   it("gets the lint rules core's sources get", () => {
-    expect(probe.madeUpRules).toEqual(probe.coreRules);
+    // The declared-imports rule names the package it reads the manifest of.
+    const imports = "declared-imports/declared-import";
+    const [level, options] = probe.coreRules[imports];
+    expect(probe.madeUpRules).toEqual({
+      ...probe.coreRules,
+      [imports]: [level, { ...options, workspace: MADE_UP }],
+    });
     expect(probe.madeUpRules).toHaveProperty("no-restricted-syntax");
   });
 

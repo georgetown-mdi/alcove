@@ -4,12 +4,13 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 import repoConfig from "../eslint.config.mjs";
 import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
+import { libraryPackageDirs, packageManifest } from "./lib/libraryPackages.mjs";
 
-// The console may import what apps/console/package.json declares and its own
-// files, and only test/serverAndPage may also reach the web application
-// (eslint.declared-imports.mjs, eslint.config.mjs). Each case is linted through
-// the repository's own config, so a block that stops applying to a tree fails
-// here.
+// The console and each library package may import what their package.json
+// declares and their own files, and only the console's test/serverAndPage may
+// also reach the web application (eslint.declared-imports.mjs,
+// eslint.config.mjs). Each case is linted through the repository's own config,
+// so a block that stops applying to a tree fails here.
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -151,7 +152,7 @@ describe("the console's import rule", { timeout: 60_000 }, () => {
       expect(await messagesFor(file, FORMS.import(specifier))).toEqual([]);
     });
 
-  it("does not run outside the console", async () => {
+  it("does not run on the command line application", async () => {
     expect(
       await messagesFor(
         "apps/cli/src/declaredImportsFixture.ts",
@@ -159,4 +160,66 @@ describe("the console's import rule", { timeout: 60_000 }, () => {
       ),
     ).toEqual([]);
   });
+});
+
+const LIBRARY_ACCEPTED = [
+  ["packages/core/src", "@alcove/untrusted-text/boundedJson"],
+  ["packages/core/src", "./file"],
+  ["packages/core/test", "@alcove/core/file"],
+  ["packages/untrusted-text/test", "zod"],
+  ["packages/untrusted-text/test", "vitest"],
+  ["packages/untrusted-text/src/testing", "vitest"],
+];
+
+const LIBRARY_REFUSED = [
+  [
+    "packages/untrusted-text/src",
+    "@alcove/core/file",
+    /is not declared in packages\/untrusted-text\/package\.json/,
+  ],
+  [
+    "packages/untrusted-text/src",
+    "zod",
+    /is only a development dependency of packages\/untrusted-text/,
+  ],
+  [
+    "packages/untrusted-text/src",
+    "vitest",
+    /is not declared in packages\/untrusted-text\/package\.json/,
+  ],
+  ["packages/untrusted-text/src", "../../core/src/file", BY_PATH],
+];
+
+describe("the library packages' import rule", { timeout: 60_000 }, () => {
+  const fixture = (dir) => `${dir}/declaredImportsFixture.ts`;
+
+  for (const [dir, specifier, message] of LIBRARY_REFUSED)
+    it(`refuses '${specifier}' from ${dir}`, async () => {
+      const messages = await messagesFor(fixture(dir), FORMS.import(specifier));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatch(message);
+    });
+
+  for (const [dir, specifier] of LIBRARY_ACCEPTED)
+    it(`accepts '${specifier}' from ${dir}`, async () => {
+      expect(await messagesFor(fixture(dir), FORMS.import(specifier))).toEqual(
+        [],
+      );
+    });
+
+  const withoutCore = libraryPackageDirs().filter((dir) => {
+    const { name, dependencies } = packageManifest(dir);
+    return name !== "@alcove/core" && !dependencies?.["@alcove/core"];
+  });
+
+  for (const dir of withoutCore)
+    it(`refuses core from ${dir}, which does not declare it`, async () => {
+      for (const tree of ["src", "test"])
+        expect(
+          await messagesFor(
+            fixture(`${dir}/${tree}`),
+            FORMS.import("@alcove/core/file"),
+          ),
+        ).toHaveLength(1);
+    });
 });

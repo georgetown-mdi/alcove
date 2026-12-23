@@ -33,8 +33,9 @@
 // the other. apps/web does have src/console, so its climb to apps/console is
 // refused by the directories under that app (`../../console/src/x`).
 //
-// apps/console also takes the rule in eslint.declared-imports.mjs, which
-// resolves the path and refuses a package that app does not declare.
+// apps/console and the library packages also take the rule in
+// eslint.declared-imports.mjs, which resolves the path and refuses a package the
+// workspace does not declare.
 //
 // Scope: static import and export specifiers, which is every cross-workspace
 // reference this repo writes. A specifier assembled at runtime and handed to a

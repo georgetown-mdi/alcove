@@ -419,6 +419,33 @@ export default tseslint.config(
     plugins: { "relative-import": relativeImport },
     rules: { "relative-import/file-extension": "error" },
   },
+  // A library package imports only what its package.json declares, so one that
+  // does not declare @alcove/core cannot import it. Its shipped source takes
+  // the "dependencies" alone; everything else in it (tests, src/testing, tool
+  // configs) takes the development ones too, its own and the root's.
+  // Coverage: scripts/eslint-declared-imports.test.mjs.
+  ...libraryPackageDirs().flatMap((dir) => [
+    {
+      files: [`${dir}/**/*.{ts,tsx,js,jsx,mjs}`],
+      plugins: { "declared-imports": declaredImports },
+      rules: {
+        "declared-imports/declared-import": [
+          "error",
+          { workspace: dir, rootDevDependencies: true },
+        ],
+      },
+    },
+    {
+      files: [`${dir}/src/**/*.{ts,tsx,js,jsx,mjs}`],
+      ignores: [`${dir}/src/testing/**`],
+      rules: {
+        "declared-imports/declared-import": [
+          "error",
+          { workspace: dir, devDependencies: false },
+        ],
+      },
+    },
+  ]),
   {
     // Force all parsing of operator config and credential files (alcove.yaml,
     // .alcove.key, the signing identity) through the single hardened chokepoint.

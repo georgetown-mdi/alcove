@@ -139,8 +139,8 @@ COPY packages/cli-contract/tsconfig.json packages/cli-contract/
 COPY packages/cli-contract/src packages/cli-contract/src/
 COPY apps/cli/tsconfig.json apps/cli/rollup.config.mjs apps/cli/
 COPY apps/cli/src apps/cli/src/
-# The CLI and the web build bundle @alcove/core and @alcove/cli-contract from
-# their source (file: workspace dependencies), so neither has a build step.
+# The CLI and the web build bundle the workspace packages from their source
+# (file: workspace dependencies), so none has a build step.
 RUN npm run build -w apps/cli
 
 COPY packages/peerjs-broker/tsconfig.json packages/peerjs-broker/
