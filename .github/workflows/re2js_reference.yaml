@@ -71,7 +71,7 @@ jobs:
         # The python stage of scripts/tool-versions/Dockerfile, which
         # Dependabot moves; scripts/tool-versions.test.mjs holds the two equal.
         with:
-          python-version: "3.12.10"
+          python-version: "3.12.16"
       - name: Compare re2js with RE2 over the golden cases
         env:
           PYTHON: ${{ steps.python.outputs.python-path }}

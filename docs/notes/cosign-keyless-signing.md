@@ -112,8 +112,8 @@ What the runs established:
   to the published command was not driven, and the refusal of that direction
   rests on the same issuer-equality comparison the mirror measured.
 - Cosign v3.0.6 wrote the signature to the conventional `sha256-<digest>.sig`
-  tag beside the image, not as an OCI referrer. The release pins Cosign v3.1.4,
-  which stored it as a referrer on Docker Hub (next section). The two runs
+  tag beside the image, not as an OCI referrer. Cosign v3.1.4 stored it as a
+  referrer on Docker Hub (next section). The two runs
   differ in both the Cosign version and the registry, so which of the two
   changed the storage is not isolated.
 
@@ -171,9 +171,9 @@ a scratch Docker Hub repository, decided how the Docker Hub copy is signed:
 The release therefore signs the Docker Hub copy in place, in its own job, under
 the same keyless identity as the publish job: any job of `release.yaml` on a
 version tag, so the published verification command is unchanged. The job holds
-`id-token: write` for it. Both installer steps pin Cosign v3.1.4 because the
-installer's default, v3.0.6, is not the version these runs measured. The
-procedure and its failure path are in
+`id-token: write` for it. Both installer steps name a Cosign release on the
+3.1 line these runs measured, rather than take the installer's default, v3.0.6.
+The procedure and its failure path are in
 [RELEASES.md](../RELEASES.md#the-docker-hub-copy).
 
 Docker Hub can answer "no signatures found" for a signature just pushed. In one

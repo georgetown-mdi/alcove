@@ -3,11 +3,6 @@
   "private": true,
   "description": "The wrangler the Cloudflare Pages upload jobs install with npm ci before cloudflare/wrangler-action runs. Its version is the wranglerVersion those steps pass.",
   "dependencies": {
-    "wrangler": "4.147.0"
-  },
-  "overrides": {
-    "sharp": "0.35.5",
-    "undici": "7.30.2",
-    "ws": "8.23.1"
+    "wrangler": "4.177.0"
   }
 }
