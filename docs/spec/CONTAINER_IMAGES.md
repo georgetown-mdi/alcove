@@ -36,9 +36,10 @@ stage copies the staged folder to `/app` unchanged. Every runtime
 dependency and transitive in the image is therefore the exact version in the committed
 lockfile: a rebuild without a lockfile change cannot re-resolve a caret range,
 and the image ships the same tree CI tested. The release SBOM covers a wider
-scope than this install -- step 9 in [RELEASES.md](../RELEASES.md) runs
+scope than this install -- the release workflow's `sbom` job runs
 `npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console`
-over the tree `npm ci` installs from the same lockfile -- because the console server build this image copies
+over the tree `npm ci` installs from the same lockfile
+([RELEASES.md](../RELEASES.md#software-bill-of-materials-sbom)) -- because the console server build this image copies
 (`apps/console/dist/console-server`) bundles `apps/console`'s runtime dependencies, and
 the console client build (`apps/console/dist/console`) `apps/web`'s, which the
 install scope above does not reach.

@@ -73,7 +73,7 @@ check off it. Beside them:
   of the published SFTP relay image makes, from the release tags' workflows,
   on whether a release has published it yet;
 - `release-sbom.mjs`, which names the release SBOM's root component for the
-  release, run by hand in release step 9 of docs/RELEASES.md;
+  release, which `release.yaml` runs on the SBOM it generates;
 - `hosted-site-manifest.mjs`, the hosted web application's manifest writer,
   which `release.yaml` runs on the builds it deploys and a partner runs to
   compare a served site against the signed manifest;

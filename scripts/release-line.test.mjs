@@ -725,6 +725,8 @@ describe("the release workflow's use of the answer", () => {
         PATH: process.env.PATH,
         ALCOVE_GH_LOG: log,
         ALCOVE_TAG: "v0.9.0-beta.1",
+        ALCOVE_SBOM: "alcove-0.9.0-beta.1.cdx.json",
+        RUNNER_TEMP: scratch,
         ...answerEnv(answer),
       },
     });

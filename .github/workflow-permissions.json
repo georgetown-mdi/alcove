@@ -140,6 +140,7 @@
     "prepare": "contents: read",
     "publish": "attestations: write, id-token: write, packages: write",
     "release-line": "contents: read",
+    "sbom": "contents: read",
     "scan": "contents: read",
     "test": "none",
     "verify-tag": "contents: read",

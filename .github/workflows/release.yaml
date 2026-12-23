@@ -727,14 +727,79 @@ jobs:
           tag_image ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.fips_digest }} "${FIPS_TAGS}"
           tag_image ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.index.outputs.sftp_relay_digest }} "${SFTP_RELAY_TAGS}"
 
+  # The release's SBOM, written from a clean install of the committed lockfile
+  # by a job that can only read the repository. It waits on no job, so the
+  # images wait on nothing more for it. The launchers job attaches it to the
+  # draft release; a dry run writes it and attaches nothing.
+  sbom:
+    name: Write the release's SBOM
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      file: ${{ steps.write.outputs.file }}
+      sha256: ${{ steps.write.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Verify vendored native tarball integrity
+        run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
+      # npm sbom reads each package's licence from the installed tree.
+      - name: Install from the lockfile
+        run: npm ci
+      # The version is the tag's. A dry run has no tag, so it names the version
+      # apps/cli/package.json holds. scripts/release-sbom.mjs names the root
+      # component from that file, so a tag that disagrees with it fails here.
+      - name: Write the SBOM and check what it names
+        id: write
+        env:
+          ALCOVE_REF_TYPE: ${{ github.ref_type }}
+          ALCOVE_REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "${ALCOVE_REF_TYPE}" = "tag" ]; then
+            version="${ALCOVE_REF_NAME#v}"
+          else
+            version="$(node -p "require('./apps/cli/package.json').version")"
+          fi
+          file="alcove-${version}.cdx.json"
+          npm sbom --sbom-format cyclonedx --omit=dev -w packages/core -w apps/cli -w apps/web -w apps/console >"${file}"
+          node scripts/release-sbom.mjs "${file}"
+          ref="pkg:github/georgetown-mdi/alcove@v${version}"
+          if ! jq -e --arg ref "${ref}" \
+            '.bomFormat == "CycloneDX" and .metadata.component["bom-ref"] == $ref and (.components | length) > 0' \
+            "${file}" >/dev/null; then
+            echo "::error::${file} is not a CycloneDX BOM of ${ref} that lists components, so no SBOM will be attached. See docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+          digest="$(sha256sum "${file}")"
+          {
+            echo "file=${file}"
+            echo "sha256=${digest%% *}"
+          } >>"$GITHUB_OUTPUT"
+      - name: Upload the SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: ${{ steps.write.outputs.file }}
+          if-no-files-found: error
+          retention-days: 7
+
   # The host-side launchers and the Windows setup scripts are handed to an
   # operator as plaintext and pin the image by digest rather than by tag, so a
   # release copy runs exactly the manifest signed above. Filling that digest in
-  # is this job's whole purpose; everything it publishes is a file from this
-  # checkout with its placeholder lines rewritten, or copied as it stands.
+  # is what this job does to them; each is a file from this checkout with its
+  # placeholder lines rewritten, or copied as it stands. It also attaches the
+  # SBOM the sbom job wrote, once it matches the digest that job reported.
   launchers:
     name: Publish the stamped launchers
-    needs: [publish, release-line]
+    needs: [publish, release-line, sbom]
     if: ${{ github.event_name == 'push' }}
     # Held on Ubuntu 24.04 with the publish job: it needs that job's image
     # digest, so it moves when that job does.
@@ -835,14 +900,37 @@ jobs:
             grep -F -- "${ALCOVE_DIGEST}" "launcher-assets/$stamped_file" >/dev/null
           done
 
+      - name: Fetch the SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom
+
+      - name: Check the SBOM is the one the sbom job wrote
+        env:
+          SBOM_FILE: ${{ needs.sbom.outputs.file }}
+          SBOM_SHA256: ${{ needs.sbom.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SBOM_FILE}" ] || [ -z "${SBOM_SHA256}" ]; then
+            echo "::error::the sbom job reported no file name or digest, so nothing was attached. See docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+          digest="$(sha256sum "${RUNNER_TEMP}/sbom/${SBOM_FILE}")"
+          if [ "${digest%% *}" != "${SBOM_SHA256}" ]; then
+            echo "::error::${SBOM_FILE} does not match the digest the sbom job reported, so nothing was attached. See docs/RELEASES.md, step 8." >&2
+            exit 1
+          fi
+
       # A draft rather than a published release: the maintainer's own checklist
-      # step still writes the notes and attaches the SBOM (docs/RELEASES.md).
+      # steps still check the SBOM and write the notes (docs/RELEASES.md).
       # A tag on an older release line is created with --latest=false, and a
       # prerelease with --prerelease as well.
       - name: Attach the launchers to the release
         env:
           GH_TOKEN: ${{ github.token }}
           ALCOVE_TAG: ${{ github.ref_name }}
+          ALCOVE_SBOM: ${{ needs.sbom.outputs.file }}
           ALCOVE_NEWEST_LINE: ${{ needs.release-line.outputs.newest }}
           ALCOVE_PRERELEASE: ${{ needs.release-line.outputs.prerelease }}
         run: |
@@ -858,7 +946,7 @@ jobs:
             gh release create "$ALCOVE_TAG" "${create_flags[@]}" \
               --title "Alcove $ALCOVE_TAG" --notes ''
           fi
-          gh release upload "$ALCOVE_TAG" launcher-assets/* --clobber
+          gh release upload "$ALCOVE_TAG" launcher-assets/* "${RUNNER_TEMP}/sbom/${ALCOVE_SBOM}" --clobber
 
   # Docker Hub serves the same three images, signed, so a pull from either
   # registry is verified where it is pulled. Each is copied from the manifest
