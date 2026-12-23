@@ -9,7 +9,7 @@ import { loadConfig } from "../../src/config/exchangeConfig";
 import { saveKeyFile } from "../../src/keyFile";
 import { relayRegistrarForRun } from "../../src/relayRegistrar";
 
-// The CLI half of the set in `@alcove/core/testing`; its module header states the design.
+// The CLI half of the set imported from core above; its module header states the design.
 
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 

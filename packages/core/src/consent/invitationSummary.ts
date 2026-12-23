@@ -1262,7 +1262,7 @@ export function withholdsInviterAssociationTable(terms: LinkageTerms): boolean {
  * This party's `payload.send` does not enter it. The empty `receive` is checked
  * against the partner's DECLARED `payload.send` alone, so this reading can
  * predict a withheld table for a pair the run refuses before any round
- * (`resolveDirectionDisclosesPayload`, exchange/termsRefusals.ts).
+ * (`resolveDirectionDisclosesPayload`, internal/exchange/termsRefusals.ts).
  */
 export function withholdsPartnerAssociationTable(terms: LinkageTerms): boolean {
   if (!runsSinglePassLink(terms)) return false;

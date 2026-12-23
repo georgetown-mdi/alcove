@@ -233,7 +233,7 @@ const MANDATORY: ReadonlySet<CommitmentName> = new Set([
 
 // Whether a re-supplied half is a list of row indices. The linkage produces
 // non-negative integers on both sides of a pair, and the chokepoint that admits
-// a partner-supplied half holds it to exactly that (utils/partnerIndices.ts), so
+// a partner-supplied half holds it to exactly that (internal/utils/partnerIndices.ts), so
 // anything else is not a half of the table this figure counts.
 function isRowIndexHalf(half: readonly unknown[]): boolean {
   return half.every(

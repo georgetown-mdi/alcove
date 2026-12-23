@@ -10,7 +10,7 @@ import { MatcherInputBase, RE2JS } from "re2js";
 // browser run the identical engine build, which PSI's byte-identical keys
 // require. The dialect is pinned in docs/spec/TRANSFORM_REGEX_DIALECT.md ("Transform
 // regular-expression dialect") and rejected at terms validation
-// (config/transformRegexDialect.ts) before any per-row run; there is no
+// (internal/config/transformRegexDialect.ts) before any per-row run; there is no
 // fallback to `RegExp`, which would reopen the ReDoS hole.
 
 /**

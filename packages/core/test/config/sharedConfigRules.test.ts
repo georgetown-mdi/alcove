@@ -322,9 +322,3 @@ describe("the default pipeline table", () => {
     );
   });
 });
-
-test("the camelizing terms schema and its width bound stay off the main entry point", () => {
-  expect(Object.keys(core)).not.toContain("InvitationLinkageTermsSchema");
-  expect(Object.keys(core)).not.toContain("PARAMS_WIDTH_BOUND");
-  expect(Object.keys(core)).not.toContain("parsedBodyRefusals");
-});

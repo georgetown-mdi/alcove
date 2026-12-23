@@ -1,8 +1,7 @@
 // Shared fixtures for the display-escaping halves that run over the invitation
 // consent summary: the object walk in this package, and the web app's
-// render-boundary walk over the mounted consent screen. One copy, behind the
-// `./testing` subpath, so the two cannot drift apart on what a hostile
-// invitation looks like.
+// render-boundary walk over the mounted consent screen. One copy,
+// so the two cannot drift apart on what a hostile invitation looks like.
 
 import { DEFAULT_LINKAGE_RULE_SET } from "../../defaults/builtInLinkageTerms.ts";
 

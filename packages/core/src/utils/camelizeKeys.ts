@@ -117,7 +117,7 @@ export const ROOT_OPAQUE_VALUE_KEYS: ReadonlySet<string> = new Set(["about"]);
 /**
  * Rewrite one snake_case key to camelCase; also the canonical form opacity is
  * decided on. Exported for the exchange file's colliding-key refusal
- * (`config/unreadKeys.ts`).
+ * (`internal/config/unreadKeys.ts`).
  *
  * @internal
  */

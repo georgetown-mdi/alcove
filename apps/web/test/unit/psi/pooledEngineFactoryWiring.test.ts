@@ -186,15 +186,16 @@ vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
 
 vi.mock("@alcove/core/exchange", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeModule>();
-  const { getDefaultLinkageTerms } = await vi.importActual<
-    typeof BuiltInLinkageTermsModule
-  >("@alcove/core/defaults/builtInLinkageTerms");
+  const { getDefaultLinkageTerms: actualDefaultLinkageTerms } =
+    await vi.importActual<typeof BuiltInLinkageTermsModule>(
+      "@alcove/core/defaults/builtInLinkageTerms",
+    );
   return {
     ...actual,
     runExchange: vi.fn(() =>
       Promise.resolve(
         minimalExchangeResult({
-          partnerTerms: getDefaultLinkageTerms("Pooled factory partner"),
+          partnerTerms: actualDefaultLinkageTerms("Pooled factory partner"),
         }),
       ),
     ),

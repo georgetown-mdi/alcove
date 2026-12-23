@@ -9,7 +9,7 @@
  * intended log forces a visible allowlist edit in review.
  *
  * Why wrap `console` directly rather than route through loglevel: the per-test
- * `withCapturedLogs` (`packages/core/src/testing.ts`) intercepts loglevel's
+ * `withCapturedLogs` (`@alcove/core/testing/capturedLogs`) intercepts loglevel's
  * `methodFactory`, so any third-party `console.*` that does NOT go through
  * loglevel (e.g. ssh2-sftp-client's default constructor callbacks, which
  * `console.log`/`console.error` "Global ... listener" lines) is structurally

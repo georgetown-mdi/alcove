@@ -154,8 +154,7 @@ export function checkInternalFaultThrows({
       "an internal-fault guard throws a plain Error, which the CLI exits 69 " +
         "(retry) rather than 70 (report):",
       ...found.map((site) => `  ${site.file}:${site.line} (${site.shape})`),
-      "Throw InternalConsistencyError (packages/core/src/errors.ts, exported " +
-        "from @alcove/core) instead.",
+      "Throw InternalConsistencyError (@alcove/core/errors) instead.",
     ].join("\n"),
   };
 }

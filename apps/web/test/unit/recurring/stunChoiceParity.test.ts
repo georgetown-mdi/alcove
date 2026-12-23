@@ -9,8 +9,8 @@ import {
 
 import type { ConnectionConfig } from "@alcove/core/config/connection";
 
-// The web half of the STUN choice parity set (`@alcove/core/testing`, whose
-// module header states what it holds). `apps/web` may not import `apps/cli`,
+// The web half of the STUN choice parity set (the core module
+// imported above states what it holds). `apps/web` may not import `apps/cli`,
 // so each app drives the set from its own test tree; the CLI half is
 // apps/cli/test/unit/connection/stunChoiceParity.test.ts, compared against the
 // same connections and so against each other. A change to the export's choice

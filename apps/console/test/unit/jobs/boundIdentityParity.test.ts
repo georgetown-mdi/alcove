@@ -12,7 +12,7 @@ import {
 import { readBoundIdentity } from "@jobs/signingIdentity";
 
 // This is the console half of the certificate-only load parity set
-// (`@alcove/core/testing`, whose module header states what it holds).
+// (the core module imported above states what it holds).
 // `packages/` cannot import `apps/` and `apps/console` may not import
 // `apps/cli`, so each app drives the set from its own test tree; the CLI half
 // is apps/cli/test/unit/boundIdentityParity.test.ts, compared against the same

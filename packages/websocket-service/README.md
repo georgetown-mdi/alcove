@@ -15,7 +15,7 @@ Each module is imported by its own name; the package has no index.
 | `faultLatch` | one fault report for each key in each window |
 
 The package ships TypeScript source with no build step of its own.
-`standaloneRunner` reads core through `@alcove/core/untrusted-text` alone.
+Only `standaloneRunner` reads core, and only the modules `BROKER_CORE_MODULES` in [`eslint.boundaries.mjs`](../../eslint.boundaries.mjs) lists.
 
 ## Tests
 

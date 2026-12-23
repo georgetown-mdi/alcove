@@ -35,8 +35,6 @@ import {
  * named here as the raw document spells it
  * ({@link unrecognizedKeysAsWritten}).
  *
- * Internal to `@alcove/core`: not re-exported, not a stable public API.
- *
  * @internal
  */
 export function safeParseCamelized<T>(

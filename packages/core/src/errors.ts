@@ -757,7 +757,7 @@ const PSI_LIBRARY_FAILURE = annotationKey<true>("PSI library failure");
 /**
  * Tags a failure the PSI library raised while it handled a frame, the one
  * failure the PSI frame boundary reports as the partner's frame failing to
- * decode (`decodePsiBinaryFrame`, `psi/psiBinaryFrame.ts`). Every other
+ * decode (`decodePsiBinaryFrame`, `internal/psi/psiBinaryFrame.ts`). Every other
  * failure crosses that boundary unchanged, so a fault on this party's machine,
  * a step stopped on connection loss, or a refusal the engine names keeps its
  * own message.

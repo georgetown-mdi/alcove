@@ -326,7 +326,7 @@ export const CONSENT_FACTS = {
    * metadata discloses a column against this party's declared-empty
    * `payload.receive` refuses BOTH parties before the linkage round, the
    * association table and the payload (`resolveBothDirectionsDisclosePayload`,
-   * exchange/termsRefusals.ts). Either the partner's half is withheld or the
+   * internal/exchange/termsRefusals.ts). Either the partner's half is withheld or the
    * exchange stops before it could move, which is what `enforced` means here.
    * It stays a fact of its own rather than folding into
    * `partnerOwnMembershipWithheld` because an acceptance surface must not
@@ -804,7 +804,7 @@ export const DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT =
 /**
  * What an inviting party's `deduplicate` costs the accepting party it does not
  * group, shared by both acceptor-side notes and pinned across surfaces by
- * `consent/linkageTermConsentCoverage.ts`. It states the outcome; the mechanism is
+ * `testing/consent/linkageTermConsentCoverage.ts`. It states the outcome; the mechanism is
  * in docs/notes/deduplicate-matching-semantics.md.
  */
 export const DEDUPLICATE_ACCEPTOR_WIDENING_NOTE =

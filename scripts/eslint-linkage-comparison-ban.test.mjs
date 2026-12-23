@@ -73,6 +73,9 @@ const WEB_TEST = resolve(
 /** The core encoder the wrapper in linkageComparison.ts stands in front of. */
 const BANNED_NAMES = ["encodeForComparison"];
 
+/** The core module that declares it. */
+const ENCODER_MODULE = "@alcove/core/defaults/builtInLinkageTerms";
+
 // Loading the flat config and the typescript-eslint parser for the first time is
 // the expensive part of a lintText call, independent of which file or how much
 // text it is given; under cold process/CPU load that one-time cost alone can
@@ -118,7 +121,7 @@ describe("the linkage-compare chokepoint ban", { timeout: 60_000 }, () => {
         `${filePath}: a type-aware rule survived the strip`,
       ).toEqual([]);
       const [, options] = config.rules["no-restricted-imports"] ?? [];
-      const core = options?.paths?.find((path) => path.name === "@alcove/core");
+      const core = options?.paths?.find((path) => path.name === ENCODER_MODULE);
       expect(
         core?.importNames,
         `${filePath}: the resolved no-restricted-imports options do not match the expected ban, so linting it reports zero however the import is written`,
@@ -129,7 +132,10 @@ describe("the linkage-compare chokepoint ban", { timeout: 60_000 }, () => {
   for (const name of BANNED_NAMES) {
     it(`refuses '${name}' imported from core in apps/web/src`, async () => {
       expect(
-        await importHits(WEB_SRC, `import { ${name} } from "@alcove/core";\n`),
+        await importHits(
+          WEB_SRC,
+          `import { ${name} } from "${ENCODER_MODULE}";\n`,
+        ),
       ).not.toHaveLength(0);
     });
 
@@ -137,14 +143,17 @@ describe("the linkage-compare chokepoint ban", { timeout: 60_000 }, () => {
       expect(
         await importHits(
           CHOKEPOINT,
-          `import { ${name} } from "@alcove/core";\n`,
+          `import { ${name} } from "${ENCODER_MODULE}";\n`,
         ),
       ).toHaveLength(0);
     });
 
     it(`accepts '${name}' in a test file`, async () => {
       expect(
-        await importHits(WEB_TEST, `import { ${name} } from "@alcove/core";\n`),
+        await importHits(
+          WEB_TEST,
+          `import { ${name} } from "${ENCODER_MODULE}";\n`,
+        ),
       ).toHaveLength(0);
     });
   }
@@ -155,22 +164,22 @@ describe("the linkage-compare chokepoint ban", { timeout: 60_000 }, () => {
   for (const [shape, source] of [
     [
       "a renamed import",
-      'import { encodeForComparison as p } from "@alcove/core";',
+      `import { encodeForComparison as p } from "${ENCODER_MODULE}";`,
     ],
-    ["a re-export", 'export { encodeForComparison } from "@alcove/core";'],
-    ["a namespace import", 'import * as core from "@alcove/core";'],
-    ["a blanket re-export", 'export * from "@alcove/core";'],
+    ["a re-export", `export { encodeForComparison } from "${ENCODER_MODULE}";`],
+    ["a namespace import", `import * as terms from "${ENCODER_MODULE}";`],
+    ["a blanket re-export", `export * from "${ENCODER_MODULE}";`],
   ]) {
     it(`refuses ${shape} in apps/web/src`, async () => {
       expect(await importHits(WEB_SRC, `${source}\n`)).not.toHaveLength(0);
     });
   }
 
-  it("leaves the rest of core's surface alone", async () => {
+  it("leaves the module's other names alone", async () => {
     expect(
       await importHits(
         WEB_SRC,
-        'import { canonicalString } from "@alcove/core";\n',
+        `import { getDefaultLinkageTerms } from "${ENCODER_MODULE}";\n`,
       ),
     ).toHaveLength(0);
   });

@@ -1,6 +1,6 @@
 // The signing-identity documents a certificate-only load is held to, each with
-// the party name that load must report for it. One set behind the `./testing`
-// subpath, so the two loaders that answer whose certificate is in a file --
+// the party name that load must report for it. One set,
+// so the two loaders that answer whose certificate is in a file --
 // the CLI's `loadSigningCertificate`, which the run itself reads through, and
 // the console's `readBoundIdentity`, which tells an operator whether the run
 // would refuse the identity they are about to sign with -- cannot drift: a

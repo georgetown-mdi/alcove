@@ -170,7 +170,7 @@ const POSITION_RANGE = 2 ** 31;
 // The matched positions the grouping partitions, ascending. Distinctness is
 // enforced upstream on both frames -- an association table's local half may
 // not repeat an entry and the original-index list is held to the same rule
-// (utils/partnerIndices.ts) -- and is re-checked here so this module's
+// (internal/utils/partnerIndices.ts) -- and is re-checked here so this module's
 // slotting cannot silently mis-attribute a position a caller admitted twice.
 // A position the index cannot hold exactly is refused before it is stored.
 function sortedPositions(

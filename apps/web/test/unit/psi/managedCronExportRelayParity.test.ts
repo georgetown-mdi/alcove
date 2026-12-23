@@ -15,7 +15,7 @@ import {
 } from "@psi/managed/managedRecordBuild";
 import { composeManagedCronExportConfig } from "@psi/managed/managedCronExport";
 
-// The web half of the set in `@alcove/core/testing`; its module header states the design.
+// The web half of the set imported from core above; its module header states the design.
 
 describe("the command-line export relay set", () => {
   test.each(

@@ -12,7 +12,7 @@ import {
 import { loadSigningCertificate } from "../../src/signingIdentityFile";
 
 // This is the CLI half of the certificate-only load parity set
-// (`@alcove/core/testing`, whose module header states what it holds).
+// (the core module imported above states what it holds).
 // `packages/` cannot import `apps/`, so driving the set through this app's
 // loader belongs in its own test tree; the console half is
 // apps/console/test/unit/jobs/boundIdentityParity.test.ts, compared against the

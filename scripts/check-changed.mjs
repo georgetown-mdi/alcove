@@ -7,7 +7,8 @@
 // scripts/lib/checkCaches.mjs); runs the check:all checks the diff
 // reaches; and runs the changed test files, those importing a changed file
 // directly, and those the selection rules add. A test the change reaches only
-// through another module, a package entry point included, is left to CI, as is a
+// through another module is left to CI, as is another workspace's test that
+// imports the changed core or cli-contract index file, and a
 // workspace's `corpus` project, except the files of it the diff changes.
 // It prints what it selected and what it skipped, each with its reason, runs
 // past a failure, and exits 1 if anything failed, 2 on a usage error or a
@@ -111,6 +112,8 @@ export const CHECK_INPUTS = {
     (
       await import("./check-internal-fault-throws.mjs")
     ).internalFaultThrowsInputs(root),
+  "check:internal-imports": async (root) =>
+    (await import("./check-internal-imports.mjs")).internalImportsInputs(root),
   "check:web-config-native-load": async (root) =>
     (
       await import("./check-web-config-native-load.mjs")
@@ -137,17 +140,17 @@ export const REPLACED_CHECKS = {
     "the script projects' tests run below, selected like the workspaces'",
 };
 
-/**
- * The packages whose `exports` name index files among their modules: the files
- * doing nothing but re-export, and those of INDEXES_BY_EXPORT_NAME. Nearly
- * every app test imports an index, and it changes with most changes to its
- * package, so a change to one selects no test of another workspace. A change to
- * any other exported module does.
- */
-const INDEXED_PACKAGES = ["packages/core", "packages/cli-contract"];
+// Most app tests import a module of core, and CI runs them, so a changed core
+// file selects no test outside core for importing it.
+const CORE = "packages/core";
 
-// Indexes that declare test helpers of their own beside their re-exports.
-const INDEXES_BY_EXPORT_NAME = { "packages/core": ["./testing"] };
+/**
+ * The package whose `exports` name index files among their modules: files doing
+ * nothing but re-export. Nearly every CLI and console test imports one, and it
+ * changes with most changes to its package, so a change to one selects no test
+ * of another workspace. A change to any other exported module does.
+ */
+const INDEXED_PACKAGE = "packages/cli-contract";
 
 /**
  * Whether the module `text` at `path` does nothing but re-export: every
@@ -264,15 +267,15 @@ const fromDirectoryOf = (from, specifier) =>
 /**
  * A function placing a workspace package's specifier at the source file its
  * `exports` map names, relative to the root `read` and `files` answer for, or at
- * nothing for any other specifier. A specifier of one of the
- * {@link INDEXED_PACKAGES} is such an other: their indexes reach the whole
- * package, so a check that reads one of them says so in its `inputs`.
+ * nothing for any other specifier. A specifier of {@link CORE} or the
+ * {@link INDEXED_PACKAGE} is such an other: most of their modules reach much of
+ * the package, so a check that reads one says so in its `inputs`.
  */
 export function packageSources(files, read) {
   const byName = new Map(
     files
       .filter((path) => /^packages\/[^/]+\/package\.json$/.test(path))
-      .filter((path) => !INDEXED_PACKAGES.includes(posix.dirname(path)))
+      .filter((path) => ![CORE, INDEXED_PACKAGE].includes(posix.dirname(path)))
       .map((path) => {
         const { name, exports: map = {} } = JSON.parse(read(path));
         return [name, { dir: posix.dirname(path), map }];
@@ -533,16 +536,11 @@ export async function repositoryFacts(root = repositoryRoot()) {
     unitWorkspaces.push({ dir, config, unit, corpus });
   }
 
-  const indexFiles = INDEXED_PACKAGES.flatMap((dir) =>
-    Object.entries(JSON.parse(read(`${dir}/package.json`)).exports)
-      .map(([name, target]) => [name, posix.join(dir, target)])
-      .filter(
-        ([name, file]) =>
-          INDEXES_BY_EXPORT_NAME[dir]?.includes(name) ||
-          onlyReExports(file, read(file)),
-      )
-      .map(([, file]) => file),
-  );
+  const indexFiles = Object.values(
+    JSON.parse(read(`${INDEXED_PACKAGE}/package.json`)).exports,
+  )
+    .map((target) => posix.join(INDEXED_PACKAGE, target))
+    .filter((file) => onlyReExports(file, read(file)));
 
   const realRoot = realpathSync(root);
   const resolvers = new Map();
@@ -953,8 +951,9 @@ export function planChecks(change, facts) {
   const changedFiles = new Set(
     existing.filter((path) => hasExtension(path, GRAPH_EXTENSIONS)),
   );
-  const indexOfAnother = (path, owner) =>
-    facts.indexFiles.includes(path) && !under(path, owner);
+  const leftToCi = (path, owner) =>
+    !under(path, owner) &&
+    (under(path, CORE) || facts.indexFiles.includes(path));
   const reachedTests = new Map(projects.map(({ key }) => [key, new Map()]));
   const unitTests = new Map(projects.map(({ key }) => [key, 0]));
   for (const test of testFiles) {
@@ -965,7 +964,7 @@ export function planChecks(change, facts) {
       ? test
       : changedFiles.size > 0 &&
         importsOf(test, owner, facts, fileSet).find(
-          (path) => changedFiles.has(path) && !indexOfAnother(path, owner),
+          (path) => changedFiles.has(path) && !leftToCi(path, owner),
         );
     if (changedFile) reachedTests.get(owner).set(test, changedFile);
   }

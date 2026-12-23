@@ -1176,8 +1176,8 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   A relative specifier naming a tracked file is that file, whatever TypeScript would place it at.
   An alias a vite config declares and the tsconfig does not is not resolved.
   A type-only import does not count, since the typecheck covers it.
-  An index file of core or cli-contract selects no test of another workspace: nearly every app test imports one, and it changes with most changes to its package.
-  An index file is a file their `exports` name that does nothing but re-export, and core's `./testing`, which declares test helpers too (`INDEXES_BY_EXPORT_NAME` in `scripts/check-changed.mjs`); any other exported module selects like any changed file.
+  A changed file of core selects no test outside core for importing it: most app tests import some module of core, and CI runs them.
+  An index file of cli-contract, a file its `exports` names that does nothing but re-export, selects no test of another workspace either; any other module it exports selects like any changed file.
   A test helper is a changed file like any other, so the tests importing it run.
   The tests of `test:scripts` are selected the same way.
 - A test that lists a directory and names a `src` root (`wcagSourceChecks`, `managedExchangeLockHolders`, `unattendedRuntimeBoundaries`) runs whenever its workspace has a changed source file.
@@ -1247,7 +1247,7 @@ The load average counts the whole virtual machine: on 2026-12-22 it read 20 whil
 
 ### Why direct imports and not the import graph
 
-`vitest related` follows the whole import graph, and a core change reached nearly every app test through core's index file.
+`vitest related` follows the whole import graph, and a core change reached nearly every app test through the index file core had then.
 Of the `check:changed` runs of its first day (2026-12-22), 34 had a failed test stage, and none prevented a red draft: most failures were the container's own, a stale build or a timeout under load, and CI or a repo check also caught each defect of a branch.
 Test stages for one changed file, measured 2026-12-22 in the 10-CPU dev container with other work beside them:
 
@@ -1260,7 +1260,8 @@ Test stages for one changed file, measured 2026-12-22 in the 10-CPU dev containe
 
 CI runs every check and every suite on the draft pull request, so each of these costs one red CI run and a fix pass, never a merge:
 
-- A test reaching the changed file through another module: an app test through `@alcove/core`, or a core test through a module that imports the changed one.
+- A test reaching the changed file through another module.
+- A test of another workspace importing a changed core file.
 - A test reading a file through a computed path (`../vectors/${name}`, `join(here, "README.md")` for a shared name), or naming it in a form other than its file name.
 - A test walking a tree other than a `src` root.
 - A type change that flips a type-aware lint rule on an unchanged file.
@@ -1269,8 +1270,8 @@ CI runs every check and every suite on the draft pull request, so each of these 
 
 ### What is kept by hand
 
-The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, the index files that declare names of their own (`INDEXES_BY_EXPORT_NAME` in `scripts/check-changed.mjs`), and the tsc projects other than the library packages' (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
-Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the index files core and cli-contract export that only re-export, the scripts each check runs, and most of each declared list, held by the test above.
+The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, core as the package whose importers in other workspaces are left to CI, and the tsc projects other than the library packages' (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the index files cli-contract exports that only re-export, the scripts each check runs, and most of each declared list, held by the test above.
 
 ## Check caches
 

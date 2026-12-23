@@ -10,9 +10,9 @@ ENV NPM_CONFIG_UPDATE_NOTIFIER=false
 
 WORKDIR /build
 
-# The lockfile-exact install of the workspaces the bundle reads: core, for its
-# `websocket-relay` and `untrusted-text` entries, and the relay with its build
-# tools. The root .npmrc puts the install-script policy in force here as in CI.
+# The lockfile-exact install of the workspaces the bundle reads: core, the
+# WebSocket service and the relay with its build tools. The root .npmrc puts the
+# install-script policy in force here as in CI.
 COPY .npmrc package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
 COPY packages/websocket-service/package.json packages/websocket-service/

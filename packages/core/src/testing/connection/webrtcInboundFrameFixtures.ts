@@ -12,7 +12,7 @@
 // refuses, a refusal the two attribute to different rules or word differently, and a
 // rule that fires on a whole frame but not on the same frame arriving in chunks.
 //
-// Test-only, published on `@alcove/core/testing` because both apps' test trees
+// In core because both apps' test trees
 // need it and neither may import the other. What each transport contributes is
 // the half that cannot move: the assertion that drives its own receive path.
 //

@@ -20,7 +20,7 @@ import {
 
 import type { DataConnection } from "peerjs";
 
-// What the shared fixtures on `@alcove/core/testing` cannot reach: how the read
+// What core's shared webrtcInboundFrameFixtures cannot reach: how the read
 // installed over PeerJS's `_handleDataMessage` hands on what core's reassembler
 // returns, and how it fails. Every bound and every refusal the reassembler
 // applies is driven through this read by webrtcInboundParity.test.ts.

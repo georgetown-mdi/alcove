@@ -1,7 +1,7 @@
 // The webrtc connections whose STUN choice the web app's command-line export
-// and the CLI's run must name alike, with the server each chooses. One set
-// behind the `./testing` subpath, so the export's disclosure of the server a
-// run asks for its public address and the run's own ICE list cannot drift: the
+// and the CLI's run must name alike, with the server each chooses. One set,
+// so the export's disclosure of the server a run asks for its public address and
+// the run's own ICE list cannot drift: the
 // web leg drives `stunExportLine`, the CLI leg drives `iceServersFromConnection`
 // and `buildPeerConfiguration`, and each compares what it names to the
 // `chosen` url below. The set holds the inputs and the expected answer only;

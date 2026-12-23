@@ -24,7 +24,7 @@ import type { LinkageKey } from "@alcove/core/config/linkageTermsSchema";
  *
  * A `no-restricted-imports` ban in `apps/web/eslint.config.js` routes the
  * editor's key compares through this module rather than core's encoder
- * directly, refusing an import of `encodeForComparison` from `@alcove/core`
+ * directly, refusing an import of `encodeForComparison` from core
  * anywhere under `apps/web/src` but this module. It reads static import and
  * re-export specifiers -- a named import, a rename, a namespace binding and a
  * blanket re-export alike -- so an encoder reached through a runtime `import()`

@@ -882,7 +882,7 @@ describe("the facts read from this repository", () => {
     expect(real.typecheck.map((project) => project.dir)).toEqual(
       expect.arrayContaining(["packages/core", "apps/cli", "apps/web"]),
     );
-    expect(real.indexFiles).toContain("packages/core/src/main.ts");
+    expect(real.indexFiles).toContain("packages/cli-contract/src/index.ts");
     expect(real.files).toEqual(expect.arrayContaining(real.indexFiles));
     expect(real.eslintConfigs).toEqual(
       expect.arrayContaining(["eslint.config.mjs", "eslint.boundaries.mjs"]),
@@ -929,15 +929,9 @@ describe("the facts read from this repository", () => {
     ).toContain(integration);
   });
 
-  it("tells core's and cli-contract's index files from the modules they export", async () => {
+  it("tells cli-contract's index file from the modules its exports name", async () => {
     const real = await repositoryFacts(ROOT);
-    expect(real.indexFiles).toEqual(
-      expect.arrayContaining([
-        "packages/core/src/main.ts",
-        "packages/core/src/testing.ts",
-        "packages/cli-contract/src/index.ts",
-      ]),
-    );
+    expect(real.indexFiles).toEqual(["packages/cli-contract/src/index.ts"]);
 
     const location = "packages/cli-contract/src/signingIdentityLocation.ts";
     expect(real.indexFiles).not.toContain(location);
@@ -950,9 +944,22 @@ describe("the facts read from this repository", () => {
         "apps/cli/test/unit/namedFolderJoins.test.ts",
       ]),
     );
+  });
 
-    const main = planChecks({ paths: ["packages/core/src/main.ts"] }, real);
-    expect(main.tests.run.map((run) => run.project)).toEqual(["packages/core"]);
+  it("leaves the app tests that import a changed core file to CI", async () => {
+    const real = await repositoryFacts(ROOT);
+    const importer = "apps/cli/test/unit/connection/stunChoiceParity.test.ts";
+    expect(real.read(importer)).toContain("@alcove/core/");
+    for (const path of [
+      "packages/core/src/config/connection.ts",
+      "packages/core/src/testing/config/stunChoiceCases.ts",
+    ]) {
+      const { run } = planChecks({ paths: [path] }, real).tests;
+      expect(
+        run.map((entry) => entry.project),
+        path,
+      ).toEqual(["packages/core"]);
+    }
   });
 
   it("resolves the web app's aliases, source extensions and the workspace packages' names", async () => {
@@ -978,8 +985,8 @@ describe("the facts read from this repository", () => {
     expect(resolved('import "@alcove/testkit/waitFor";')).toEqual([
       "packages/testkit/src/waitFor.ts",
     ]);
-    expect(resolved('import "@alcove/core"; import "react";')).toEqual([
-      "packages/core/src/main.ts",
+    expect(resolved('import "@alcove/core/file"; import "react";')).toEqual([
+      "packages/core/src/file.ts",
     ]);
   });
 
@@ -1182,7 +1189,7 @@ describe("the inputs the skippable checks derive", () => {
   });
 
   it("skip for a core source change what neither scans core nor loads it", () => {
-    expect(skipped("packages/core/src/main.ts")).toEqual(
+    expect(skipped("packages/core/src/file.ts")).toEqual(
       declaring([
         "check:alert-roles",
         "check:bundle-notices",
@@ -1203,9 +1210,10 @@ describe("the inputs the skippable checks derive", () => {
     ["check:guide-labels", "docs/CLI.md"],
     ["check:init-template-coverage", "apps/cli/src/configTemplate.ts"],
     ["check:internal-fault-throws", "packages/core/src/errors.ts"],
+    ["check:internal-imports", "packages/sftp-relay/src/standalone.ts"],
     ["check:routetree", "apps/web/src/routes/index.tsx"],
     ["check:run-failure-sink", "apps/web/src/theme.ts"],
-    ["check:vectors", "packages/core/src/main.ts"],
+    ["check:vectors", "packages/core/src/file.ts"],
     ["check:web-config-image-load", "Dockerfile"],
     ["check:web-config-native-load", "apps/web/vite.config.ts"],
     [

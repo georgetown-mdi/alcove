@@ -4,7 +4,7 @@
 // The handshake counts rotations by an entry's position, so the command line's
 // key file and the web app's managed record must prune a history alike. Core's
 // suite and both apps' suites drive this one set through their own rotation
-// write. Test-only, published on `@alcove/core/testing` for the apps' suites.
+// write.
 //
 // Every history holds at most ROTATION_HISTORY_MAX_ENTRIES entries and every
 // `expires` the "Z" form, as the stored schemas admit.

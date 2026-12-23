@@ -1,7 +1,7 @@
 // The consent-surface representation check's shared half: which
 // `LinkageTerms` fields an acceptor's consent turns on, and the per-field
 // variants that decide whether a surface represents each one at all. It
-// lives in core, behind the `./testing` subpath, because that judgment is
+// lives in core because that judgment is
 // identical for the web consent summary, the CLI consent prompt, and the
 // CLI's two-config disclosure display, and a copy of it per surface would
 // drift. Full rationale: docs/notes/shared-consent-summary.md.

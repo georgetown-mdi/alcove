@@ -144,7 +144,7 @@ test("joiner: a final frame whose count is past its bytes is refused after the a
 // refuses a set over min(authenticated keyCount * recordCount,
 // MAX_PSI_DECODE_ELEMENTS), or one that is not a whole number of
 // PSI_ELEMENT_BYTES-byte elements, before any byte of it reaches the engine
-// (connection/psiElementScan.ts). These tests craft such a set and assert the
+// (internal/connection/psiElementScan.ts). These tests craft such a set and assert the
 // refusal, with the bound tightened to stand in for a real count.
 
 // A set holding far more elements than any bound the tests set: of

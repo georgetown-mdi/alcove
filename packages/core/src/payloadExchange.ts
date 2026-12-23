@@ -599,7 +599,7 @@ export async function exchangePayloads(
   // close drains it (waits for the peer to consume the last written file
   // before cleanup deletes it), or the clean close flushes buffered frames
   // before teardown (WebRTC). See the send/close contract in
-  // connection/transportConnection.ts / messageConnection.ts and
+  // internal/connection/transportConnection.ts / messageConnection.ts and
   // docs/COMMUNICATION.md. Do not "fix" this by assuming send has delivered.
   await sendPayloadReportingHandOff(conn, localPayload, (): void => {
     onLocalPayloadSent?.(partnerPayload);

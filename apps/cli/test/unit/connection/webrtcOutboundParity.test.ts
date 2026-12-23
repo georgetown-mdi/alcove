@@ -10,7 +10,7 @@ import {
 // The outbound counterpart of webrtcInboundParity.test.ts: the shared frame set
 // is decoded and re-encoded, once by the pinned `peerjs-js-binarypack` packer a
 // partner decodes with and once by the CLI's own send path, and the two byte
-// strings must agree. The set is on `@alcove/core/testing`, shared with the web
+// strings must agree. The set is in core's testing/ folder, shared with the web
 // app's inbound suite, so one corpus covers both directions and every marker it
 // holds.
 //

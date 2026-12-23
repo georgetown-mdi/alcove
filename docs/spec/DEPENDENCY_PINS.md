@@ -162,8 +162,7 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   unpack (`apps/web/src/psi/transport/boundedReassembly.ts`).
   The shared WebRTC inbound frame fixtures both transports are held to are
   built with the real packer in core as well
-  (`packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`, published on
-  `@alcove/core/testing`). Both declarations must move together -- a browser peer and a CLI
+  (`packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`). Both declarations must move together -- a browser peer and a CLI
   peer that pack differently cannot exchange a frame, and a core scan or a
   shared fixture set differentiated against a different version than either app
   ships is not testing the shipped assumption.

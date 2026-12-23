@@ -362,10 +362,11 @@ vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
 
 vi.mock("@alcove/core/exchange", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeModule>();
-  const { getDefaultLinkageTerms } = await vi.importActual<
-    typeof BuiltInLinkageTermsModule
-  >("@alcove/core/defaults/builtInLinkageTerms");
-  const stubPartnerTerms = getDefaultLinkageTerms(
+  const { getDefaultLinkageTerms: actualDefaultLinkageTerms } =
+    await vi.importActual<typeof BuiltInLinkageTermsModule>(
+      "@alcove/core/defaults/builtInLinkageTerms",
+    );
+  const stubPartnerTerms = actualDefaultLinkageTerms(
     "Managed re-run partner fixture",
   );
   return {

@@ -2,9 +2,9 @@
 // managed exchange enrolled with a relay registrar, one per side, each with the
 // registrar a command-line run of it registers at and the registrar its
 // `invitation_relay` names, where a run enrolls without a token only when the
-// relay it allocates on is one the invitation names. One set behind
-// the `./testing` subpath, so the composer that writes the file and the CLI
-// loader that reads it cannot drift: the web leg composes each document from
+// relay it allocates on is one the invitation names. One set,
+// so the composer that writes the file and the CLI loader that reads it cannot
+// drift: the web leg composes each document from
 // the inputs below and compares the YAML data it writes, and the CLI leg loads
 // the document through its own config loader. The set holds the inputs, the
 // documents and the expected answer only; each leg drives its own code.

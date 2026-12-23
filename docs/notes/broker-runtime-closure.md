@@ -4,10 +4,10 @@ title: "Narrowing the signaling broker's runtime closure"
 
 # Narrowing the signaling broker's runtime closure
 
-_Status: decided and built. The broker reads `@alcove/core/untrusted-text`
-rather than the package root, and takes the sink its diagnostics are written to
+_Status: decided and built. The broker reads three core modules that reach no
+package, and takes the sink its diagnostics are written to
 from whoever builds it. This note records what the wide closure cost, why the
-logger did not ride the subpath with the escaping helpers, and what holds the
+logger is not among those modules, and what holds the
 narrowing in place. See [docs/notes/README.md](README.md)._
 
 This is design rationale. The escaping, capping and rate-limiting the sink
@@ -31,8 +31,8 @@ loader is not among them: `tsx` and the esbuild service it starts run only where
 the broker runs from source, by `npm start -w packages/peerjs-broker`, in
 development and in tests.
 
-The package root reaches everything core declares, so the broker's closure
-became core's: the schema validator, the regex engine, the CSV and YAML parsers,
+Core then had one entry file, which reached everything core declares, so the
+broker's closure became core's: the schema validator, the regex engine, the CSV and YAML parsers,
 the id generator, the event emitter and the PSI bindings. None
 of that is an exploitable path -- the broker calls none of it -- and that is the
 point. A closure here is the packages it can reach at run time: the packages its
@@ -42,30 +42,23 @@ it unchanged -- `packages/peerjs-broker/package.json` still declares
 `@alcove/core` as a runtime dependency, and `npm audit`, the SBOM, and
 Dependabot still resolve core's own dependencies under the broker.
 
-## The subpath
+## The modules it reads
 
-`@alcove/core/untrusted-text` is a published entry point of its own, beside `.`,
-`./testing` and `./websocket-relay`, holding the two chokepoints the broker calls: escaping untrusted
-text for an operator, and parsing untrusted JSON under structural bounds. The
-mechanism has precedent in `./testing`, so it is one more entry rather than a new
-pattern.
+The broker imports each core module it calls by its path, and
+`BROKER_CORE_MODULES` in `eslint.boundaries.mjs` lists the ones it may: the two
+that escape untrusted text for an operator, and the one that parses untrusted
+JSON under structural bounds. ESLint refuses every other core module.
 
-Two properties make it worth having rather than a cosmetic rename.
-
-- The entry is only as narrow as its module graph. Re-exporting from a barrel
-  that imports the schema validator would buy nothing, so what is held is the
-  BUILT graph rather than the import list. `scripts/service-bundles.test.mjs`
-  builds a file that re-exports everything the entry has, as the broker's own
-  file is built, and fails when that file holds a package at all. Its canary
-  does the same with the package root and fails unless the build is refused.
-- The entry points build together, with code splitting, so a module more than
-  one of them reaches exists once at run time. Built separately, a consumer
-  taking both entries would hold two copies of `JsonStructureBoundError` and an
-  `instanceof` across them would be false.
+A module is only as narrow as what it imports, so what is held is the built file
+rather than the import list alone. `scripts/service-bundles.test.mjs` builds a
+file that re-exports everything the listed modules have, as the broker's own
+file is built, and fails when that file holds a package at all. Its canary does
+the same with a core module that imports a package and fails unless the build is
+refused.
 
 The broker's request refusal, standalone runner and pre-upgrade bounds are in
 `packages/websocket-service`, which the relays and, for the bounds, the console
-server read too. Its reach into core is the same subpath, and its modules are
+server read too. It is held to the same list of core modules, and its modules are
 part of each built file. The build refuses a file that holds any package but
 `ws` (`scripts/lib/serviceBundle.mjs`), and `scripts/service-bundles.test.mjs`
 reads the files it writes for what they import and hold.
@@ -73,11 +66,11 @@ reads the files it writes for what they import and hold.
 ## Why the logger stayed behind
 
 The obvious third passenger was the logger the diagnostics are written through,
-and it is not on the subpath. The broker takes an injected sink instead: a
+and it is not on the list. The broker takes an injected sink instead: a
 function that writes one already-escaped line, handed in by whoever builds the
 server.
 
-What decided it is where the broker is going rather than what the subpath would
+What decided it is where the broker is going rather than what listing the logger would
 have cost. Its trajectory is a provisioned service whose production embedding is
 the standalone runner shipped in this package, so the on-by-default writing
 moves into that runner without being lost, and the library itself becomes
@@ -100,9 +93,5 @@ caller's:
 
 ## What is still open
 
-- The subpath's surface is what the broker calls and nothing more. A second
-  consumer wanting a helper from it is the event that decides whether the entry
-  is "what the broker uses" or "the untrusted-input chokepoints" as a published
-  surface of its own.
 - The vendored server subset still reaches `ws`, which is a runtime dependency
   rather than a helper, and no narrowing here touches it.

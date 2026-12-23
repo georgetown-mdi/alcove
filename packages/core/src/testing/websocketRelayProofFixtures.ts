@@ -5,8 +5,7 @@
 // (packages/websocket-relay) reads one off a party's hello and answers each
 // refusal with a close code of its own. Both suites drive this one set, so a
 // case the relay admits that core refuses, or answers under the wrong code,
-// fails there. Test-only, published on `@alcove/core/testing` for the relay's
-// suite.
+// fails there.
 //
 // Each fixture holds only what a hello can: the message as text, the tag as
 // bytes, and the role the party claims. The set is built at a caller's `now`,

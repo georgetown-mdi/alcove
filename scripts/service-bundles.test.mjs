@@ -6,6 +6,10 @@ import { rollup } from "rollup";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import {
+  BROKER_CORE_MODULES,
+  RELAY_CORE_MODULES,
+} from "../eslint.boundaries.mjs";
 import { PACKAGE_LIST_PREFIX } from "./lib/bundleNotices.mjs";
 import { serviceBundle } from "./lib/serviceBundle.mjs";
 import { SERVICES } from "./lib/relayHostTree.mjs";
@@ -22,8 +26,10 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BROKER = "packages/peerjs-broker";
 const WEBSOCKET_RELAY = "packages/websocket-relay";
 const SFTP_RELAY = "packages/sftp-relay";
-const BROKER_ENTRY = "@alcove/core/untrusted-text";
-const RELAY_ENTRY = "@alcove/core/websocket-relay";
+
+const coreModule = (name) => `@alcove/core/${name}`;
+/** A module both lists leave out, since zod is behind it. */
+const REACHES_ZOD = coreModule("config/connection");
 
 // ws asks for these two optional addons inside a try/catch and goes on without
 // them. An ES module has no `require`, so neither is ever loaded.
@@ -96,15 +102,21 @@ describe("a service's file", { timeout: 60_000 }, () => {
     },
   );
 
+  // websocket-service runs in the relays too, under the broker's list.
+  const RELAY_REACH = [...RELAY_CORE_MODULES, ...BROKER_CORE_MODULES];
   it.each([
-    [BROKER, BROKER_ENTRY],
-    [WEBSOCKET_RELAY, RELAY_ENTRY],
-    [WEBSOCKET_RELAY, BROKER_ENTRY],
-    [SFTP_RELAY, RELAY_ENTRY],
+    [BROKER, BROKER_CORE_MODULES],
+    [WEBSOCKET_RELAY, RELAY_REACH],
+    [SFTP_RELAY, RELAY_REACH],
   ])(
-    "in %s may use every name %s exports without holding a package",
-    async (workspace, entry) => {
-      const code = await buildAsService(workspace, `export * from "${entry}";`);
+    "in %s may use every core module its lint rule admits without holding a package",
+    async (workspace, modules) => {
+      const code = await buildAsService(
+        workspace,
+        modules
+          .map((name, i) => `export * as m${i} from "${coreModule(name)}";`)
+          .join("\n"),
+      );
       expect(
         specifiers(code).filter((name) => !NODE_MODULES.has(name)),
       ).toEqual([]);
@@ -113,9 +125,9 @@ describe("a service's file", { timeout: 60_000 }, () => {
     },
   );
 
-  it("is refused when it reaches the package root of @alcove/core", async () => {
+  it("is refused when it reaches a core module that holds a package", async () => {
     await expect(
-      buildAsService(BROKER, 'export * from "@alcove/core";'),
+      buildAsService(BROKER, `export * from "${REACHES_ZOD}";`),
     ).rejects.toThrow(/^\[plugin refuse-other-packages\] .* holds .*\bzod\b/);
   });
 
@@ -128,7 +140,7 @@ describe("a service's file", { timeout: 60_000 }, () => {
   });
 });
 
-describe("the eslint ban on core's package root", { timeout: 60_000 }, () => {
+describe("the eslint ban on core's other modules", { timeout: 60_000 }, () => {
   const eslint = new ESLint({
     cwd: repoRoot,
     overrideConfigFile: join(repoRoot, "eslint.config.mjs"),
@@ -146,20 +158,32 @@ describe("the eslint ban on core's package root", { timeout: 60_000 }, () => {
   }
 
   it.each([
-    [BROKER, "@alcove/core", BROKER_ENTRY],
-    [WEBSOCKET_RELAY, "@alcove/core", RELAY_ENTRY],
-    [WEBSOCKET_RELAY, BROKER_ENTRY, RELAY_ENTRY],
+    [BROKER, "@alcove/core", "BROKER_CORE_MODULES"],
+    [BROKER, REACHES_ZOD, "BROKER_CORE_MODULES"],
+    [BROKER, coreModule("utils/boundedJsonBody"), "BROKER_CORE_MODULES"],
+    [BROKER, coreModule("websocketRelayProof"), "BROKER_CORE_MODULES"],
+    [WEBSOCKET_RELAY, "@alcove/core", "RELAY_CORE_MODULES"],
+    [WEBSOCKET_RELAY, REACHES_ZOD, "RELAY_CORE_MODULES"],
+    [
+      WEBSOCKET_RELAY,
+      coreModule("utils/sanitizeForDisplay"),
+      "RELAY_CORE_MODULES",
+    ],
+    [SFTP_RELAY, REACHES_ZOD, "RELAY_CORE_MODULES"],
   ])("refuses in %s an import of %s, naming %s", async (workspace, ...ids) => {
-    const [entry, allowed] = ids;
+    const [entry, list] = ids;
     const messages = await restrictedImports(workspace, entry);
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toContain(allowed);
+    expect(messages[0]).toContain(list);
   });
 
   it.each([
-    [BROKER, BROKER_ENTRY],
-    [WEBSOCKET_RELAY, RELAY_ENTRY],
-  ])("admits in %s an import of %s", async (workspace, entry) => {
-    expect(await restrictedImports(workspace, entry)).toEqual([]);
+    [BROKER, BROKER_CORE_MODULES],
+    ["packages/websocket-service", BROKER_CORE_MODULES],
+    [WEBSOCKET_RELAY, RELAY_CORE_MODULES],
+    [SFTP_RELAY, RELAY_CORE_MODULES],
+  ])("admits in %s an import of each of %s", async (workspace, modules) => {
+    for (const name of modules)
+      expect(await restrictedImports(workspace, coreModule(name))).toEqual([]);
   });
 });

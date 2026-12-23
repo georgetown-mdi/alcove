@@ -434,7 +434,7 @@ export async function loadSigningIdentityFile(
  *
  * The console asks the same question of the same file before a run it launches,
  * through a reader of its own, so the two are driven over one set of documents
- * (`@alcove/core/testing`, this leg
+ * (`packages/core/src/testing/records/signingIdentityDocuments.ts`, this leg
  * `apps/cli/test/unit/boundIdentityParity.test.ts`): tightening what this
  * accepts fails that set until the console's reader follows.
  *

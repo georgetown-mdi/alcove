@@ -183,7 +183,7 @@ function assertTableDeclaresType(
  * declared value is what the operator and the partner read on the consent
  * surface and in the document, so a step that would run as something else stops
  * the pipeline at compile, before the first row. Every decode path types these
- * params already (`config/transformParamTypes.ts`), so this is what holds a
+ * params already (`internal/config/transformParamTypes.ts`), so this is what holds a
  * caller that builds steps without one -- against the same table, which each
  * accessor checks its own reading against ({@link assertTableDeclaresType}).
  */
@@ -732,7 +732,7 @@ function parseDateFactory(params: Params): SearchChargedStandardizingFn {
 // rendered layout without any data, so the two cannot drift.
 //
 // The bounds arrive typed: a non-integer is refused where the document is
-// decoded (`config/transformParamTypes.ts`) and again by the accessor the
+// decoded (`internal/config/transformParamTypes.ts`) and again by the accessor the
 // factory reads them through, which is what keeps an unguarded non-number
 // `length` from turning `startIndex + length` into string concatenation. What
 // remains here is the `start === 0` no-op and an absent bound, which read
@@ -1026,7 +1026,7 @@ export const STANDARDIZATION_FUNCTION_NAMES: readonly string[] = [
  * - `regex` -- the raw-pattern family (`replace_regex`, `extract_regex`,
  *   `filter_regex`, `split_on`), whose param is an operator-authored regular
  *   expression. These patterns run under the linear-time engine (see
- *   utils/linearRegex.ts), so an unbounded pattern cannot hang on
+ *   internal/utils/linearRegex.ts), so an unbounded pattern cannot hang on
  *   adversarial input; the tier instead marks raw-pattern inputs an editor should
  *   validate against the dialect ({@link patternRefusal}, the same check
  *   {@link regexPatternSchema} applies) and present with extra care, since a
@@ -1066,7 +1066,7 @@ export interface StandardizationFunctionDescriptor {
    * the factory falls back to. These schemas describe well-formed editor output
    * (a value, or an omitted default); they are NOT the wire params, which the
    * wire schema types only as far as the declared param types
-   * (`config/transformParamTypes.ts`), count bounds, and string-length bounds in
+   * (`internal/config/transformParamTypes.ts`), count bounds, and string-length bounds in
    * `config/linkageTermsSchema.ts`. The drift test pins each schema against its
    * factory so a descriptor cannot disagree with the function it describes.
    *

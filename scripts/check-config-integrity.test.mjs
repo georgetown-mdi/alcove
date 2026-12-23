@@ -61,9 +61,9 @@ describe("tsconfigViolations", () => {
         guard,
         {
           options: { strict: true, noUnusedLocals: true },
-          files: ["/repo/packages/core/src/main.ts"],
+          files: ["/repo/packages/core/src/file.ts"],
         },
-        ["/repo/packages/core/src/main.ts"],
+        ["/repo/packages/core/src/file.ts"],
       ),
     ).toEqual([]);
   });
@@ -95,9 +95,9 @@ describe("tsconfigViolations", () => {
       guard,
       {
         options: { strict: true, noUnusedLocals: true },
-        files: ["/repo/packages/core/src/main.ts"],
+        files: ["/repo/packages/core/src/file.ts"],
       },
-      ["/repo/packages/core/src/main.ts", "/repo/packages/core/src/psi.ts"],
+      ["/repo/packages/core/src/file.ts", "/repo/packages/core/src/psi.ts"],
     );
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain("1 of 2 files");

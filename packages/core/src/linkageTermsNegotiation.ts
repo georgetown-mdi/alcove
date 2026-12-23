@@ -185,7 +185,7 @@ export type PartnerBoundTerms = Omit<
  * An edit that leaves the projection's canonical encoding unchanged changes
  * nothing {@link validateCompatibility} compares, nor the `deduplicate` an
  * accepted invitation binds (`assertPresentedDeduplicateMatchesInvitation`,
- * exchange/termsRefusals.ts).
+ * internal/exchange/termsRefusals.ts).
  */
 export function partnerBoundTerms(terms: LinkageTerms): PartnerBoundTerms {
   const {

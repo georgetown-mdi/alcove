@@ -1088,7 +1088,7 @@ workspace's test tree -- `packages/core/test/utils/`, `apps/cli/test/`,
 `packages/core/test/utils/support.ts` holds the helpers core's suites
 share, so a suite imports them rather than defining its own copy. A
 helper more than one workspace needs takes one of the two channels documented in
-[Shared test material](#shared-test-material) below -- `@alcove/core/testing`
+[Shared test material](#shared-test-material) below -- core's `testing/` folder
 or `@alcove/testkit` -- whose admission rule lives there, not here; see also
 [cross-workspace-test-material.md](notes/cross-workspace-test-material.md).
 
@@ -1111,10 +1111,10 @@ declares ([The console server's tests](#the-console-servers-tests)).
 A helper that more than one workspace's test tree needs has two channels, and
 which one it takes is decided by what it imports, not by what it is about.
 
-`@alcove/core/testing`, whose subjects live in `packages/core/src`, is the
-channel for a helper that needs nothing `packages/core` does not already declare
-in its own `dependencies`. It is one of `@alcove/core`'s own entry points, so any
-consumer can import a fixture put there.
+`packages/core/src/testing/` is the channel for a helper that needs nothing
+`packages/core` does not already declare in its own `dependencies`. A test
+imports each file by its path (`@alcove/core/testing/capturedLogs`), and
+`check:internal-imports` refuses such an import in product code.
 
 `@alcove/testkit` is the channel for a helper that cannot meet that condition:
 a private workspace of test material alone, consumed as TypeScript source like
@@ -1123,14 +1123,13 @@ dependency `packages/core` does not -- which is the whole reason it exists, sinc
 core's source is held to the packages core declares.
 
 Its admission rule, which is narrow on purpose: material goes in only when a
-second workspace's test tree needs it AND it cannot take the
-`@alcove/core/testing` channel, and it is exported one explicit subpath at a
-time. Nothing moves in for tidiness, and the existing `@alcove/core/testing`
-subjects stay where they are.
+second workspace's test tree needs it AND it cannot go in core's `testing/`
+folder, and it is exported one explicit subpath at a time. Nothing moves in for
+tidiness, and what is in core's `testing/` folder stays there.
 
 Anything a single workspace needs stays in that workspace's own test tree,
 whichever channel it would qualify for. The decision, the alternatives measured
-against it, and where each current `@alcove/core/testing` subject stands are in
+against it, and what each file in core's `testing/` folder is are in
 [cross-workspace-test-material.md](notes/cross-workspace-test-material.md).
 
 ### Checked-in vectors
@@ -1301,8 +1300,8 @@ changes), never an absolute whole-repo percentage -- and even that stays opt-in.
 ## Mutation testing
 
 A nightly leg mutates the four core security-bearing files --
-`packages/core/src/auth.ts`, `src/connection/abortMarker.ts`,
-`src/connection/chunkedAead.ts`, and
+`packages/core/src/auth.ts`, `src/internal/connection/abortMarker.ts`,
+`src/internal/connection/chunkedAead.ts`, and
 `src/connection/encryptedMessageConnection.ts` -- and runs against every mutant
 the tests of `packages/core`'s unit tier that reach it. It measures something
 the coverage report above cannot: a line can be executed by a test that passes

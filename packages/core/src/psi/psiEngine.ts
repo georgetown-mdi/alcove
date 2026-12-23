@@ -109,7 +109,7 @@ export function knownEngineMode(mode: PsiEngineMode): PsiEngineMode {
 
 // Runs a PSI library call over a partner's frame, tagging what it throws as
 // the library's failure: the one failure the frame boundary above reports as
-// the frame failing to decode (decodePsiBinaryFrame, psi/psiBinaryFrame.ts).
+// the frame failing to decode (decodePsiBinaryFrame, internal/psi/psiBinaryFrame.ts).
 function fromLibrary<T>(call: () => T): T {
   try {
     return call();

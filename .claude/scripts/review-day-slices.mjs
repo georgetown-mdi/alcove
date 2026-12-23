@@ -422,8 +422,13 @@ export function pathMatches(pattern, path) {
 const matchesAny = (patterns, path) =>
   patterns.some((pattern) => pathMatches(pattern, path));
 
-/** The trust boundary `path` lies on, or null. */
-export function boundaryOf(path) {
+// Core's internal/ and testing/ repeat its subject folders, whose boundaries
+// their files are on.
+const CORE_REPEATED_FOLDERS = /^(packages\/core\/src\/)(?:internal|testing)\//;
+
+/** The trust boundary `file` lies on, or null. */
+export function boundaryOf(file) {
+  const path = file.replace(CORE_REPEATED_FOLDERS, "$1");
   return (
     BOUNDARIES.find(
       (boundary) =>

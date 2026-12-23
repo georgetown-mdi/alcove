@@ -255,11 +255,11 @@ export const CHECKS = [
       "The CLI's two files, the SFTP relay bundle and the console server bundle has the license text of each third-party package it inlines, and the hosted app's and the console client's third-party-licenses.txt has that of every package their chunks and workers inline; NOTICE has the declared notice of every package the CLI loads that ships no license file.",
   },
   {
-    script: "check:core-barrel-wildcards",
+    script: "check:internal-imports",
     group: INDEPENDENT,
     expiresOn: "2027-03-31",
     description:
-      "packages/core/src/main.ts publishes a named list, with no wildcard re-export putting a module's whole surface on the main entry.",
+      "No shipped source imports a name a library package tags @internal, or a library's test material under src/testing/.",
   },
   {
     script: "check:internal-fault-throws",

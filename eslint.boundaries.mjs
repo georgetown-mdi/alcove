@@ -114,6 +114,35 @@ export const crossWorkspaceImportBans = {
   ],
 };
 
+/**
+ * The core modules each service that listens on the internet may import, as
+ * subpaths of `@alcove/core`. A service's runtime closure is the set of
+ * packages an advisory can force a redeploy of it over, and each module here
+ * reaches none, which scripts/service-bundles.test.mjs holds by building every
+ * one. The broker's list also covers packages/websocket-service, which it runs.
+ */
+export const BROKER_CORE_MODULES = [
+  "utils/boundedJson",
+  "utils/sanitizeErrorForDisplay",
+  "utils/sanitizeForDisplay",
+];
+export const RELAY_CORE_MODULES = [
+  "relayRegistrarProof",
+  "rendezvousRoles",
+  "utils/boundedJson",
+  "websocketRelayCloseCodes",
+  "websocketRelayProof",
+];
+
+/**
+ * A `no-restricted-imports` pattern refusing every core module but `modules`.
+ * A `regex`, since a `group` cannot re-admit a file under a folder it refuses.
+ */
+export const coreModulesBesides = (modules, listName) => ({
+  regex: `^@alcove/core(?!/(?:${modules.join("|")})$)(?:/|$)`,
+  message: `This process listens on the internet, so it imports only the core modules that reach no package: ${modules.join(", ")}. Add another that reaches none to ${listName} in eslint.boundaries.mjs.`,
+});
+
 // Ban emitting through loglevel's bare root logger (the `logLibrary` default
 // import). Two things hold only for a NAMED logger built through core's
 // getLogger / getLoggerForVerbosity. Its prefixed method is where private-key

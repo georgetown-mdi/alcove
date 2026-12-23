@@ -57,7 +57,7 @@ const rootLoglevelImportBan = {
 // flag. The failure is silent at the call site, which is why the routing is a
 // rule rather than a note in the module.
 const linkageComparisonChokepointBan = {
-  name: "@alcove/core",
+  name: "@alcove/core/defaults/builtInLinkageTerms",
   importNames: ["encodeForComparison"],
   message:
     "Compare a draft's keys through src/psi/linkageComparison.ts (encodeKeyForComparison, re-exported from @psi/authoring/advancedInvite), not core's strict encoder: it compares by canonical byte equality, which reads an explicitly-`undefined` optional property -- what a draft rebuild spreads in -- as a difference and silently drops the key's match.",
@@ -193,11 +193,12 @@ const productDirectoryBans = productDirectories.map((dir) => ({
 // catch-all (`@/exchange/Lobby` names the same module), every climb spelling
 // including one with a `./` step in it (`.././exchange/Lobby`), and the climb past
 // `src/` and back down. A segment that merely BEGINS with a product name
-// (`@components/exchangeRecord`) has no `/` or end after it and is not matched. The
+// (`@components/exchangeRecord`) has no `/` or end after it and is not matched, and
+// neither is a workspace package's module (`@alcove/core/exchange`). The
 // ImportExpression arm is required rather than hypothetical: no-restricted-imports
 // reads static declarations only, and the app loads modules dynamically
 // (ScheduledExchangeRunner, csvParseController).
-const productDirectoryBanPattern = `(^@|\\/)(${productDirectories.join("|")})(\\/|$)`;
+const productDirectoryBanPattern = `^(?!@alcove\\/)(@|.*\\/)(${productDirectories.join("|")})(\\/|$)`;
 
 const productDirectorySpecifierBan = {
   selector:

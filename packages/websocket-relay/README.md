@@ -10,7 +10,7 @@ and the design and the rulings behind it are in [docs/notes/web-websocket-transp
 
 The package is TypeScript source with no `build` script.
 A relay host runs it as one built file that holds the relay, the workspace sources it reaches and `ws` (`rollup.config.mjs`, built by [`scripts/pack-relay-host.mjs`](../../scripts/pack-relay-host.mjs)); the build refuses any other package.
-It reads `@alcove/core/websocket-relay`, the whole of its reach into core,
+It reads only the core modules `RELAY_CORE_MODULES` in [`eslint.boundaries.mjs`](../../eslint.boundaries.mjs) lists,
 and it takes its pre-upgrade bounds, forwarding, fault reports and control-frame limit from [`@alcove/websocket-service`](../websocket-service/README.md).
 
 ## Running it standalone
