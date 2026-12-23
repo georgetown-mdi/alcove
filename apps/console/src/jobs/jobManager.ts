@@ -1180,9 +1180,6 @@ export type PartnerCertificateTrustResult = {
  */
 type ExchangeSlot = {
   channel: JobCreateIntent["channel"];
-  /** Whether the run's configuration is the working folder's `alcove.yaml`
-   * ({@link JobRecord.runsInWorkingFolder}). */
-  runsInWorkingFolder: boolean;
   /** The shared folders a filedrop run reads and writes ({@link RunSharedFolders});
    * empty on any other channel. */
   sharedFolders: ReadonlyArray<string>;
@@ -1190,6 +1187,41 @@ type ExchangeSlot = {
   | { phase: "starting"; id: string }
   | { phase: "active"; record: JobRecord; deleted: boolean }
 );
+
+/** Where a run takes its configuration from: the opened `alcove.yaml` it runs
+ * in place, the console's pair it runs over, or neither, for a run composed
+ * from its intent. An acceptance over WebRTC also has the coordination server
+ * the console held at its create. */
+interface RunSource {
+  inPlace?: NonNullable<ReturnType<typeof mountedInPlaceConfiguration>>;
+  pairToRunOver?: WorkingFolderPair;
+  signalingServer?: AuthoredSignalingServer;
+}
+
+/** The credentials a run signs in to its SFTP server with. */
+interface RunCredential {
+  /** Whether one of them is a credential pasted into the console. */
+  pasted: boolean;
+  fields: Partial<Record<CredentialFileField, string>>;
+  /** The `--server-*` tokens for supplied credentials
+   * ({@link JobManager.suppliedCredentialArgv}). */
+  args: Array<string>;
+}
+
+/** What {@link JobManager.startJobInWorkdir} starts a run from. */
+interface RunPlan {
+  intent: ComposedJobIntent;
+  id: string;
+  workdir: string;
+  serverEntry: JobSftpServerEntry | undefined;
+  credential: RunCredential;
+  mountedInputPath: string | undefined;
+  identityPath: string;
+  mountedKeyPath: string | undefined;
+  inPlace: RunSource["inPlace"];
+  workingFolderPair: WorkingFolderPair | undefined;
+  sharedFolders: RunSharedFolders | undefined;
+}
 
 /**
  * The hard cap on buffered events: a safety check well above the CLI stream's
@@ -1505,6 +1537,111 @@ export class JobManager {
     return (await this.createJobWithFilesKept(intent)).id;
   }
 
+  /** Where a create's run takes its configuration from, or the refusal of
+   * one with none to run. Synchronous, for the slot claim of
+   * {@link createJobWithFilesKept}. */
+  private runSource(intent: JobCreateIntent): RunSource {
+    // A run of an opened configuration runs the working folder's own files in
+    // place, over the server or shared folders the file names, so it reads
+    // neither the console's server, connection or shared folders nor a pair
+    // of the console's: it is refused unless that file is still one it runs.
+    if (
+      intent.mode !== "zeroSetup" &&
+      runsInPlace(intent.channel) &&
+      intent.mountedConfigurationOpened === true
+    ) {
+      const inPlace = mountedInPlaceConfiguration(
+        this.dataRoot,
+        intent.channel,
+      );
+      if (inPlace === undefined)
+        throw new OpenedConfigurationNotRunnableError();
+      return { inPlace };
+    } else if (isAcceptanceIntent(intent)) {
+      // `alcove accept` writes the acceptance's pair, or takes the invitation
+      // into the files already in the working folder; a retry, or an
+      // acceptance of a new review of the same invitation, runs over the pair
+      // its first create wrote.
+      const signalingServer =
+        intent.channel === "webrtc" ? this.authoredSignalingServer : undefined;
+      if (intent.channel === "webrtc" && signalingServer === undefined)
+        throw new SignalingServerUnavailableError();
+      const accepted = this.acceptedInvitation(intent.invitationReference);
+      if (accepted === undefined) throw new InvitationNotHeldError();
+      const pairToRunOver = this.heldPairToRunOver(
+        (pair) => pair.acceptedInvitation === accepted.invitationId,
+      );
+      if (
+        pairToRunOver === undefined &&
+        this.heldInvitations.get(intent.invitationReference) === undefined
+      )
+        throw new InvitationNotHeldError();
+      return { signalingServer, pairToRunOver };
+    } else if (intent.channel === "webrtc") {
+      // The minted pair's alcove.yaml names the coordination server the
+      // invitation sends the partner to, which the run dials whatever the
+      // console holds now.
+      return { pairToRunOver: this.mintedPairToRunOver(intent) };
+    } else if (
+      intent.mode !== "zeroSetup" &&
+      intent.side === "inviter" &&
+      intent.mountedConfigurationOpened !== true
+    ) {
+      return { pairToRunOver: this.mintedPairToRunOver(intent) };
+    }
+    return {};
+  }
+
+  /** The authored connection a create's sftp run is composed from, if it is
+   * composed, and the credentials it signs in with; any other channel has
+   * neither. Synchronous, as {@link runSource} is. */
+  private runCredential(
+    intent: JobCreateIntent,
+    { inPlace, pairToRunOver }: RunSource,
+  ): {
+    serverEntry: JobSftpServerEntry | undefined;
+    credential: RunCredential;
+  } {
+    // A relative credential reference is judged from the folder holding the
+    // configuration the run reads: a run in place or over a pair reads the
+    // working folder's alcove.yaml.
+    const referenceBase = this.dataRoot;
+    // A run over a minted pair or of the opened configuration runs the
+    // connection its alcove.yaml names, whatever the console holds now; every
+    // other sftp run composes the authored one.
+    let serverEntry: JobSftpServerEntry | undefined;
+    const credential: RunCredential = { pasted: false, fields: {}, args: [] };
+    if (
+      intent.channel === "sftp" &&
+      (pairToRunOver !== undefined || inPlace !== undefined)
+    ) {
+      // A run in place checks the credentials of the bytes it was admitted
+      // on, read through a link as the CLI child reads them; a minted pair's
+      // are read without one, as its match was.
+      credential.fields =
+        inPlace !== undefined
+          ? inPlace.serverCredentials
+          : workingFolderServerCredentials(this.dataRoot);
+      credential.pasted = this.namesPastedCredential(
+        credential.fields,
+        referenceBase,
+      );
+      if (inPlace !== undefined)
+        credential.args = this.suppliedCredentialArgv(
+          credential.fields,
+          inPlace.serverIdentity,
+          inPlace.server,
+        );
+    } else if (intent.channel === "sftp") {
+      if (this.authoredSftpServer === undefined)
+        throw new SftpUnavailableError();
+      serverEntry = this.authoredSftpServer;
+      credential.fields = serverEntry;
+      credential.pasted = this.authoredMaterializedCredentialPath !== undefined;
+    }
+    return { serverEntry, credential };
+  }
+
   /**
    * {@link createJob}, answering the created job's id with the exchange files
    * `alcove accept` took the invitation into where they were already in the
@@ -1523,112 +1660,12 @@ export class JobManager {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     this.refuseWhileWorkingFolderFilesHeld();
 
-    let signalingServer: AuthoredSignalingServer | undefined;
-    let pairToRunOver: WorkingFolderPair | undefined;
-    let inPlace: OpenedMountedConfiguration | undefined;
-    let inPlaceIdentityFile: string | undefined;
-    let inPlaceNamesKeyStore = false;
-    let inPlaceServerCredentials: Partial<Record<CredentialFileField, string>> =
-      {};
-    let inPlaceServerIdentity: string | undefined;
-    let inPlaceServer: RefusedSftpServer | undefined;
-    let inPlaceSharedFolders: RunSharedFolders | undefined;
-    // A run of an opened configuration runs the working folder's own files in
-    // place, over the server or shared folders the file names, so it reads
-    // neither the console's server, connection or shared folders nor a pair
-    // of the console's: it is refused unless that file is still one it runs.
-    if (
-      intent.mode !== "zeroSetup" &&
-      runsInPlace(intent.channel) &&
-      intent.mountedConfigurationOpened === true
-    ) {
-      const mounted = mountedInPlaceConfiguration(
-        this.dataRoot,
-        intent.channel,
-      );
-      if (mounted === undefined)
-        throw new OpenedConfigurationNotRunnableError();
-      inPlace = { source: mounted.source, document: undefined };
-      inPlaceIdentityFile = mounted.certificateIdentityFile;
-      inPlaceNamesKeyStore = mounted.namesKeyStore;
-      inPlaceServerCredentials = mounted.serverCredentials;
-      inPlaceServerIdentity = mounted.serverIdentity;
-      inPlaceServer = mounted.server;
-      inPlaceSharedFolders = mounted.sharedFolders;
-    } else if (isAcceptanceIntent(intent)) {
-      // `alcove accept` writes the acceptance's pair, or takes the invitation
-      // into the files already in the working folder; a retry, or an
-      // acceptance of a new review of the same invitation, runs over the pair
-      // its first create wrote.
-      if (intent.channel === "webrtc") {
-        signalingServer = this.authoredSignalingServer;
-        if (signalingServer === undefined)
-          throw new SignalingServerUnavailableError();
-      }
-      const accepted = this.acceptedInvitation(intent.invitationReference);
-      if (accepted === undefined) throw new InvitationNotHeldError();
-      pairToRunOver = this.heldPairToRunOver(
-        (pair) => pair.acceptedInvitation === accepted.invitationId,
-      );
-      if (
-        pairToRunOver === undefined &&
-        this.heldInvitations.get(intent.invitationReference) === undefined
-      )
-        throw new InvitationNotHeldError();
-    } else if (intent.channel === "webrtc") {
-      // The minted pair's alcove.yaml names the coordination server the
-      // invitation sends the partner to, which the run dials whatever the
-      // console holds now.
-      pairToRunOver = this.mintedPairToRunOver(intent);
-    } else if (
-      intent.mode !== "zeroSetup" &&
-      intent.side === "inviter" &&
-      intent.mountedConfigurationOpened !== true
-    ) {
-      pairToRunOver = this.mintedPairToRunOver(intent);
-    }
+    const source = this.runSource(intent);
+    const { inPlace, pairToRunOver } = source;
     const runWorkdir = resolveWorkdir(this.dataRoot, id);
     if (runWorkdir === null)
       throw new Error("job id did not resolve to a path under the data root");
-    // A relative credential reference is judged from the folder holding the
-    // configuration the run reads: a run in place or over a pair reads the
-    // working folder's alcove.yaml.
-    const referenceBase = this.dataRoot;
-    // A run over a minted pair or of the opened configuration runs the
-    // connection its alcove.yaml names, whatever the console holds now; every
-    // other sftp run composes the authored one.
-    let serverEntry: JobSftpServerEntry | undefined;
-    let runCredentials: Partial<Record<CredentialFileField, string>> = {};
-    let credentialPasted = false;
-    let credentialArgs: Array<string> = [];
-    if (
-      intent.channel === "sftp" &&
-      (pairToRunOver !== undefined || inPlace !== undefined)
-    ) {
-      // A run in place checks the credentials of the bytes it was admitted
-      // on, read through a link as the CLI child reads them; a minted pair's
-      // are read without one, as its match was.
-      runCredentials =
-        inPlace !== undefined
-          ? inPlaceServerCredentials
-          : workingFolderServerCredentials(this.dataRoot);
-      credentialPasted = this.namesPastedCredential(
-        runCredentials,
-        referenceBase,
-      );
-      if (inPlace !== undefined)
-        credentialArgs = this.suppliedCredentialArgv(
-          runCredentials,
-          inPlaceServerIdentity,
-          inPlaceServer,
-        );
-    } else if (intent.channel === "sftp") {
-      if (this.authoredSftpServer === undefined)
-        throw new SftpUnavailableError();
-      serverEntry = this.authoredSftpServer;
-      runCredentials = serverEntry;
-      credentialPasted = this.authoredMaterializedCredentialPath !== undefined;
-    }
+    const { serverEntry, credential } = this.runCredential(intent, source);
     // A filedrop run in place uses the folders its file names, as written,
     // whatever this console mounted; the CLI refuses a folder it cannot use.
     // Refused here, before the slot is claimed, so the operator meets a 400
@@ -1648,7 +1685,7 @@ export class JobManager {
     // console free.
     const mountedKeyPath =
       inPlace !== undefined
-        ? mountedRunKeyFilePath(this.dataRoot, inPlaceNamesKeyStore)
+        ? mountedRunKeyFilePath(this.dataRoot, inPlace.namesKeyStore)
         : undefined;
     // Resolved after the busy check for the reason the refusal below states,
     // and before the slot is claimed, so a location naming no path in the
@@ -1660,8 +1697,12 @@ export class JobManager {
     // shows.
     if (
       intent.mode !== "zeroSetup" &&
-      inPlaceIdentityFile !== undefined &&
-      !namesSigningIdentity(inPlaceIdentityFile, identityPath, this.dataRoot)
+      inPlace?.certificateIdentityFile !== undefined &&
+      !namesSigningIdentity(
+        inPlace.certificateIdentityFile,
+        identityPath,
+        this.dataRoot,
+      )
     )
       throw new MountedSigningIdentityMismatchError();
     // The folders this run syncs: a file run in place names its own.
@@ -1669,7 +1710,7 @@ export class JobManager {
       intent.channel !== "filedrop"
         ? undefined
         : inPlace !== undefined
-          ? inPlaceSharedFolders
+          ? inPlace.sharedFolders
           : {
               legs: this.rendezvousLegs(),
               retainFiles: overKeptFiles
@@ -1694,7 +1735,7 @@ export class JobManager {
     // its credential line is the operator's, which the load warns about.
     if (serverEntry !== undefined)
       this.refuseConsoleOwnedCredential(
-        runCredentials,
+        credential.fields,
         runWorkdir,
         identityPath,
       );
@@ -1702,11 +1743,6 @@ export class JobManager {
       phase: "starting",
       id,
       channel: intent.channel,
-      runsInWorkingFolder:
-        intent.channel === "webrtc" ||
-        inPlace !== undefined ||
-        pairToRunOver !== undefined ||
-        isAcceptanceIntent(intent),
       sharedFolders: sharedFolderPaths,
     };
 
@@ -1741,7 +1777,7 @@ export class JobManager {
           throw new Error("an acceptance reached its files without an input");
         const accepted = await this.acceptIntoWorkingFolder(
           intent,
-          this.acceptedConnection(intent, signalingServer, serverEntry),
+          this.acceptedConnection(intent, source.signalingServer, serverEntry),
           identityPath,
           mountedInputPath,
           acceptanceCredentialPath,
@@ -1752,33 +1788,28 @@ export class JobManager {
         // A kept alcove.yaml keeps its own connection, so the run signs in
         // with the credential it names, as a retry over the pair does.
         if (pairCreated.overKeptFiles === true && intent.channel === "sftp") {
-          runCredentials = workingFolderServerCredentials(this.dataRoot);
-          credentialPasted = this.namesPastedCredential(
-            runCredentials,
-            referenceBase,
+          credential.fields = workingFolderServerCredentials(this.dataRoot);
+          credential.pasted = this.namesPastedCredential(
+            credential.fields,
+            this.dataRoot,
           );
         }
       }
       const created = await createWorkdir(this.dataRoot, id);
       workdir = created.workdir;
-      const started = await this.startJobInWorkdir(
+      const started = await this.startJobInWorkdir({
         intent,
         id,
-        created.workdir,
+        workdir: created.workdir,
         serverEntry,
-        {
-          pasted: credentialPasted,
-          fields: runCredentials,
-          args: credentialArgs,
-        },
+        credential,
         mountedInputPath,
         identityPath,
         mountedKeyPath,
-        inPlaceNamesKeyStore,
-        inPlace?.source,
+        inPlace,
         workingFolderPair,
         sharedFolders,
-      );
+      });
       if (workingFolderPair !== undefined) {
         this.holdPair(workingFolderPair);
         if (isAcceptanceIntent(intent))
@@ -3363,33 +3394,23 @@ export class JobManager {
     );
   }
 
-  private async startJobInWorkdir(
-    intent: ComposedJobIntent,
-    id: string,
-    workdir: string,
-    serverEntry: JobSftpServerEntry | undefined,
-    credential: {
-      pasted: boolean;
-      fields: Partial<Record<CredentialFileField, string>>;
-      /** The `--server-*` tokens carrying supplied credentials
-       * ({@link suppliedCredentialArgv}). */
-      args: Array<string>;
-    },
-    mountedInputPath: string | undefined,
-    identityPath: string,
-    mountedKeyPath: string | undefined,
-    namesKeyStore: boolean,
-    openedSource: string | undefined,
-    workingFolderPair: WorkingFolderPair | undefined,
-    sharedFolders: RunSharedFolders | undefined,
-  ): Promise<string> {
+  private async startJobInWorkdir({
+    intent,
+    id,
+    workdir,
+    serverEntry,
+    credential,
+    mountedInputPath,
+    identityPath,
+    mountedKeyPath,
+    inPlace,
+    workingFolderPair,
+    sharedFolders,
+  }: RunPlan): Promise<string> {
     // Exchange composes a config document and a key file into the workdir;
     // zero-setup writes NEITHER -- its connection rides argv and it has no
     // shared secret, so the workdir holds only input (when inline) and the run's
-    // own artifacts. A webrtc run, a run of an opened file, an acceptance,
-    // and an inviter's run over its minted pair write neither there: each
-    // runs on the working folder's pair, the console's or the one the
-    // operator opened.
+    // own artifacts.
     const runsFileInPlace =
       intent.mode !== "zeroSetup" &&
       intent.mountedConfigurationOpened === true &&
@@ -3460,7 +3481,7 @@ export class JobManager {
               },
             }
           : {}),
-        keyStoreNamed: namesKeyStore,
+        keyStoreNamed: inPlace?.namesKeyStore === true,
       }),
     );
 
@@ -3486,8 +3507,8 @@ export class JobManager {
       cancelTimers: [],
       handoff,
       termsProposalBasis:
-        mountedKeyPath !== undefined && openedSource !== undefined
-          ? { keyPath: mountedKeyPath, openedSource }
+        mountedKeyPath !== undefined && inPlace !== undefined
+          ? { keyPath: mountedKeyPath, openedSource: inPlace.source }
           : null,
       termsProposal: "none",
       termsProposalDigest: null,
@@ -3498,7 +3519,6 @@ export class JobManager {
       record,
       deleted: false,
       channel: intent.channel,
-      runsInWorkingFolder,
       sharedFolders: (sharedFolders?.legs ?? []).map(([dir]) => dir),
     };
 
