@@ -336,7 +336,8 @@ jobs:
       # Docker Hub, which limits anonymous pulls per source IP, and hosted
       # runners share theirs; the FIPS variant's base comes from ECR Public,
       # pulled anonymously. The token reads public images only and publishes
-      # nothing.
+      # nothing. The images a release publishes take their bases from Docker Hub
+      # itself, so neither this job nor the dry run uses docker-hub-mirror.
       - name: Log in to Docker Hub
         if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

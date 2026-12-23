@@ -64,8 +64,11 @@ jobs:
             packages/core/test/vectors/psi-engine-wire-vectors.json
             packages/core/test/vectors/verify-native-wire-vectors.mjs
             .github/actions/path-scope/**
+            .github/actions/docker-hub-mirror/**
             .github/workflows/native_alpine.yaml
             Dockerfile
+      - uses: ./.github/actions/docker-hub-mirror
+        if: steps.scope.outputs.run == 'true'
       # Docker Hub limits anonymous pulls per source IP, and hosted runners
       # share theirs. A run without the token, a fork's, pulls anonymously.
       - name: Log in to Docker Hub

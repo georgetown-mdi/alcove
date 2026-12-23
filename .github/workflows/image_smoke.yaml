@@ -84,6 +84,7 @@ on:
       - "scripts/kubernetes-example-check.mjs"
       - "charts/**"
       - ".github/actions/setup-helm/**"
+      - ".github/actions/docker-hub-mirror/**"
       # Both legs run a real exchange over these two synthetic inputs, so a
       # change to their schema breaks it here rather than in a release build.
       - "test_data/**"
@@ -166,6 +167,7 @@ jobs:
       - name: Verify vendored native tarball integrity
         run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
 
+      - uses: ./.github/actions/docker-hub-mirror
       # The builder's own image and the default image's base come from Docker
       # Hub, which limits anonymous pulls per source IP, and hosted runners
       # share theirs. A run without the token, a fork's, pulls anonymously. The
@@ -186,6 +188,9 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       # The layer cache is keyed by ISO week as well as by variant. A cached
       # layer is replayed until an instruction above it changes, and the
@@ -1438,6 +1443,7 @@ jobs:
       - name: Verify vendored native tarball integrity
         run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
 
+      - uses: ./.github/actions/docker-hub-mirror
       - name: Log in to Docker Hub
         if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -1454,6 +1460,9 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Compute the layer cache week
         id: cache_week
@@ -1610,9 +1619,6 @@ jobs:
     permissions:
       contents: read
     env:
-      # A step's `if:` is not given the secrets context, so whether the Docker
-      # Hub token is set reaches the login step below through this.
-      DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
       # The tag the smoke job's default leg saved the image under.
       ALCOVE_IMAGE: alcove:smoke
       ENDPOINT_IMAGE: alcove:egress-endpoint
@@ -1651,16 +1657,6 @@ jobs:
       - name: Load the default image into local Docker
         run: docker load --input "$RUNNER_TEMP/alcove-image/alcove-image.tar"
 
-      # The endpoint fixture below builds on a base image from Docker Hub,
-      # which limits anonymous pulls per source IP, and hosted runners share
-      # theirs. A run without the token, a fork's, pulls anonymously.
-      - name: Log in to Docker Hub
-        if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       # The SSH server whose host key the probe reads. It listens on the
       # permitted port AND on a second one, so the denied-port row below
       # measures the firewall rather than a closed socket -- the control run
@@ -1668,16 +1664,12 @@ jobs:
       - name: Build the endpoint fixture
         run: |
           set -euo pipefail
-          # Taken from the base this repository already pins by digest, so
-          # driving the recipe introduces no second, floating image.
-          base=$(sed -n 's/^FROM \(node:[^ ]*@sha256:[0-9a-f]*\).*/\1/p' Dockerfile | head -n 1)
-          if [ -z "$base" ]; then
-            echo "could not read a digest-pinned base image out of Dockerfile" >&2
-            exit 1
-          fi
-          echo "endpoint fixture base: $base"
+          # Built on the image loaded above, whose Alpine base has the apk and
+          # node the endpoints need, so this job pulls nothing from Docker Hub.
+          # Root, since sshd and the resolver bind ports below 1024.
           cat >"$RUNNER_TEMP/endpoint.Dockerfile" <<DOCKERFILE
-          FROM $base
+          FROM $ALCOVE_IMAGE
+          USER root
           RUN apk add --no-cache openssh-server
           RUN ssh-keygen -A
           RUN printf 'Port $ALLOWED_PORT\nPort $DENIED_PORT\n' >> /etc/ssh/sshd_config
@@ -1995,6 +1987,7 @@ jobs:
       - name: Load the default image into local Docker
         run: docker load --input "$RUNNER_TEMP/alcove-image/alcove-image.tar"
 
+      - uses: ./.github/actions/docker-hub-mirror
       # kind pulls its node image from Docker Hub.
       - name: Log in to Docker Hub
         if: ${{ env.DOCKERHUB_LOGIN == 'true' }}

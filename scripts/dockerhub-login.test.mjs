@@ -13,11 +13,17 @@ import { readWorkflows, parseWorkflow } from "./lib/workflows.mjs";
 // login step ahead of the first one, gated on the token being set, and no job
 // logs in without reaching it.
 //
+// A login moves the limit to its account, which concurrent runs share, so each
+// such job also sets up the mirror of .github/actions/docker-hub-mirror ahead
+// of its first pull, in the daemon and in any Buildx builder it creates. The
+// jobs that do not are named in NO_MIRROR.
+//
 // A step reaches the Hub when it sets up a buildx builder, builds with
 // build-push-action, or runs `docker run`, `pull`, `build`, `buildx build` or
 // `create` in its own text. A pull made from inside a script the step starts
 // is invisible to that reading, so such a step is named in HUB_THROUGH_SCRIPT;
-// a docker command naming another registry only is named in NOT_HUB. What
+// a docker command naming only another registry's images, or images already in
+// the job's own Docker, is named in NOT_HUB. What
 // this cannot see: an image a step reaches some other way, and composite
 // actions, none of which pull today.
 //
@@ -53,7 +59,7 @@ const HUB_THROUGH_SCRIPT = new Map([
   ],
 ]);
 
-// `${file} ${job} ${step name}` -> the registry the step pulls from instead.
+// `${file} ${job} ${step name}` -> where the step's images come from instead.
 const NOT_HUB = new Map([
   ["image_smoke.yaml published_image Pull the published image", "ghcr.io"],
   [
@@ -64,7 +70,29 @@ const NOT_HUB = new Map([
     "release.yaml scan Assert the FIPS variant image engages the FIPS provider",
     "ghcr.io",
   ],
+  ...[
+    "Build the endpoint fixture",
+    "Start the endpoints and the restricted network",
+    "Wait for the endpoints to answer",
+    "Drive the documented probe against the allowlist",
+  ].map((step) => [
+    `image_smoke.yaml restricted_egress ${step}`,
+    "the image the smoke job built, loaded from its artifact, and a fixture built on it",
+  ]),
 ]);
+
+// `${file} ${job}` -> why the job pulls from the Hub without the mirror.
+const NO_MIRROR = new Map([
+  [
+    "psi_engine_build.yaml validate-linux",
+    "names its images by tag, which a mirror can answer with an older image",
+  ],
+  ["release.yaml build", "builds the published images"],
+  ["release.yaml dry-run", "builds as the build job does"],
+]);
+const MIRROR_ACTION = "./.github/actions/docker-hub-mirror";
+const BUILDER_MIRROR =
+  '[registry."docker.io"]\n  mirrors = ["mirror.gcr.io"]\n';
 
 // The builder image the setup steps pass, pinned by stage name in a Dockerfile
 // Dependabot reads, since it reads no action input.
@@ -80,6 +108,8 @@ const builderImagePins = new Map(
 
 const keyOf = (file, job, step) =>
   `${file.split("/").pop()} ${job} ${step.name ?? ""}`;
+
+const jobKeyOf = (file, job) => `${file.split("/").pop()} ${job}`;
 
 const isHubLogin = (step) =>
   /^docker\/login-action@/.test(step.uses ?? "") &&
@@ -146,6 +176,34 @@ describe("Docker Hub logins in the workflows", () => {
       .map(({ file, name }) => `${file} ${name}`)
       .filter((label) => !pulling.has(label));
     expect(stray).toEqual([]);
+  });
+
+  it.each(hubJobs.map((entry) => [`${entry.file} ${entry.name}`, entry]))(
+    "sets up the mirror before the first pull: %s",
+    (_label, { file, name, job, firstPull }) => {
+      const mirror = job.steps.findIndex((step) => step.uses === MIRROR_ACTION);
+      const builderMirrors = job.steps
+        .filter((step) => /^docker\/setup-buildx-action@/.test(step.uses ?? ""))
+        .map((step) => step.with?.["buildkitd-config-inline"]);
+      if (NO_MIRROR.has(jobKeyOf(file, name))) {
+        expect(mirror).toBe(-1);
+        expect(builderMirrors.filter((config) => config)).toEqual([]);
+        return;
+      }
+      expect(
+        mirror,
+        `add a ${MIRROR_ACTION} step ahead of the job's first pull, or name the job in NO_MIRROR`,
+      ).not.toBe(-1);
+      expect(mirror).toBeLessThan(firstPull);
+      for (const config of builderMirrors) expect(config).toBe(BUILDER_MIRROR);
+    },
+  );
+
+  it("names only jobs that pull from the Hub as going without the mirror", () => {
+    const pulling = hubJobs.map(({ file, name }) => jobKeyOf(file, name));
+    expect(
+      [...NO_MIRROR.keys()].filter((key) => !pulling.includes(key)),
+    ).toEqual([]);
   });
 
   it("pins every BuildKit builder image to the digest its Dockerfile pins", () => {

@@ -41,6 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - uses: ./.github/actions/docker-hub-mirror
       # The base image comes from Docker Hub, which limits anonymous pulls per
       # source IP, and hosted runners share theirs.
       - name: Log in to Docker Hub
@@ -134,6 +135,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - uses: ./.github/actions/docker-hub-mirror
       # The probe image builds on a base from Docker Hub, which limits
       # anonymous pulls per source IP, and hosted runners share theirs.
       - name: Log in to Docker Hub
