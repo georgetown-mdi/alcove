@@ -8,7 +8,7 @@ import {
   relayCheckVerdictSummary,
 } from "@console/relayCheckModel";
 
-import type { RelayCheckLine } from "@jobContract/relayCheckResponses";
+import type { RelayCheckLine } from "@alcove/console-job-api/relayCheckResponses";
 import type { RelayCheckOffer } from "@psi/jobClient/relayCheckClient";
 
 describe("relayCheckLinesShown", () => {

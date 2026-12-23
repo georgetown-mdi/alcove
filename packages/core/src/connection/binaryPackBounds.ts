@@ -112,11 +112,12 @@ export const MIN_CHUNK_RESIDENT_BYTES = 768;
  * retention rather than the frame's.
  *
  * Value: the web app's CSV intake cap (`MAX_CSV_FILE_BYTES`,
- * apps/web/src/components/csvIntake.ts), which is what bounds the longest
+ * packages/core/src/file.ts), which is what bounds the longest
  * cell a partner can hold: a payload cell is not length-bounded upstream
  * (only column names are), so a cap below the intake cap could refuse a
  * legitimate frame. `apps/web/test/unit/psi/boundedReassembly.test.ts` holds
- * the two together -- core cannot import an app. Fixed, not configurable.
+ * the two together, so this module need not import the CSV reader. Fixed, not
+ * configurable.
  */
 export const MAX_WEBRTC_STRING_BYTES = 200 * 1024 ** 2;
 

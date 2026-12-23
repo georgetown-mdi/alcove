@@ -1,11 +1,11 @@
-import type { HandoffBindPath } from "./handoffBindPaths";
+import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPaths";
 
 /**
  * The recurring-run hand-off: a portable, secret-free template for running a
  * console exchange as a scheduled `alcove` command. Machine-independent
  * settings are filled in; machine-specific paths are placeholders. It never
  * contains a secret or
- * a container-internal path (`@jobs/handoff`). Contract:
+ * a container-internal path (`apps/web/src/jobs/handoff.ts`). Contract:
  * docs/spec/SERVER_JOB_API.md, "The recurring-run hand-off".
  */
 export interface JobHandoff {

@@ -235,7 +235,7 @@ Either way the load fails, naming the field by its issue path and printing none 
 A `standardization` `output` or `input` is outside both rules: it names a linkage field and a column of this party's own input, neither of which is sent to the partner.
 It is inside a length bound: `StandardizationTransformationSchema` (`packages/core/src/config/standardizationSchema.ts`) requires a non-empty string of at most `MAX_NAME_LENGTH` characters, the same ceiling every other name a configuration declares has.
 A header inferred from this party's own file is under no length bound (`inferMetadata` applies none), so a configuration naming a longer header as an `input` is refused at load where it parsed before -- a stated limit, taken so the pair carries the bound every declared name has.
-The web job intent holds both to the same bound at its own boundary (`apps/web/src/jobContract/intentSchemas.ts`).
+The web job intent holds both to the same bound at its own boundary (`packages/console-job-api/src/intentSchemas.ts`).
 A record minted from such a header holds the name the mint recorded, so verifying it against a read of the same file is the same shape; that one is stated from the mechanism rather than measured.
 `receipt verify`'s two reads of the operator's input and result CSVs (`loadCSVFile`, `apps/cli/src/commands/verifyReceipt.ts`) strip these characters too but report nothing, so a record minted before this change from a header holding them reconstructs against the header these reads now strip and fails as a reproduction mismatch that never names the removal as its cause -- unmeasured, the same shape as the case just above.
 

@@ -1,4 +1,4 @@
-import { jobOwnRelaySchema } from "@jobContract/signalingServer";
+import { jobOwnRelaySchema } from "@alcove/console-job-api/signalingServer";
 
 import {
   MAX_JOB_STATUS_RESPONSE_BYTES,
@@ -9,7 +9,7 @@ import {
 import type {
   JobOwnRelay,
   SignalingServerProjection,
-} from "@jobContract/signalingServer";
+} from "@alcove/console-job-api/signalingServer";
 import type { RelayLocator } from "@alcove/core";
 
 /**

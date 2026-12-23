@@ -90,7 +90,8 @@ import {
 import {
   HANDOFF_LOG_FILE_NAME,
   bindPathsIn,
-} from "@jobContract/handoffBindPaths";
+} from "@alcove/printed-run-commands/handoffBindPaths";
+import { shellJoinCommand } from "@alcove/printed-run-commands/commandLineQuoting";
 
 import { signingIdentityFileName } from "../signingIdentityStore";
 
@@ -108,7 +109,6 @@ import { MANAGED_RELAY_REENROLLMENT_STEP } from "./managedRelayRegistration";
 import { keyFileFieldsFromRecord } from "./managedExchangeArtifact";
 
 import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
-import { shellJoinCommand } from "./recurringHandoff";
 
 import type {
   ConnectionConfig,
@@ -122,7 +122,7 @@ import type {
   ManagedExchangeSchedule,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { HandoffBindPath } from "@jobContract/handoffBindPaths";
+import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPaths";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 
 /** The config file name `alcove exchange` reads at its default config path

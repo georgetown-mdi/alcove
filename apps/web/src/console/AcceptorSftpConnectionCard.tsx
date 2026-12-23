@@ -23,7 +23,7 @@ import type {
   SftpConnectionFormValues,
   SftpEndpointLocator,
 } from "./sftpConnectionForm";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 /** The form's locator fields as an authored connection holds them; its
  * credential is not readable, so an edit re-enters it. */

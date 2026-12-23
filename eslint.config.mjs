@@ -1,5 +1,13 @@
 import tseslint from "typescript-eslint";
-import webConfig from "./apps/web/eslint.config.js";
+import webConfig, {
+  layerDirectionBans,
+  linkageComparisonChokepointBan,
+  nodeBuiltinImportBan,
+  productDirectoryBans,
+  rawRowsAccessBan,
+  sharedImportPathBans,
+  sharedSyntaxBans,
+} from "./apps/web/eslint.config.js";
 import {
   crossWorkspaceImportBans,
   noBareRootLoglevelEmit,
@@ -9,6 +17,7 @@ import {
 import relativeImport from "./eslint.relative-imports.mjs";
 import {
   libraryPackageDirs,
+  WEB_RULE_PACKAGES,
   librarySourceDirs,
 } from "./scripts/lib/libraryPackages.mjs";
 
@@ -778,4 +787,52 @@ export default tseslint.config(
     },
   },
   ...scopeToDir("apps/web", webConfig),
+  // The packages the browser bundle and the console server both load take the
+  // web app's rules on top of the library ones. The two blocks after them state
+  // the options both sides set for one rule, since flat config replaces a
+  // rule's options: the package boundary ban stands in for the app's, and
+  // refuses either app.
+  ...WEB_RULE_PACKAGES.flatMap((dir) => scopeToDir(dir, webConfig)),
+  {
+    files: WEB_RULE_PACKAGES.map((dir) => `${dir}/**/*.ts`),
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...noDisplayableAsErrorArgument,
+        noRegexInToMatchObject,
+      ],
+      "no-restricted-imports": [
+        "error",
+        { patterns: crossWorkspaceImportBans.packages },
+      ],
+    },
+  },
+  {
+    files: WEB_RULE_PACKAGES.map((dir) => `${dir}/src/**/*.ts`),
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...sharedSyntaxBans,
+        rawRowsAccessBan,
+        ...layerDirectionBans,
+        ...noRawErrorAtDisplaySink,
+        ...noDisplayableAsErrorArgument,
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [...sharedImportPathBans, linkageComparisonChokepointBan],
+          patterns: [
+            ...crossWorkspaceImportBans.packages,
+            ...productDirectoryBans,
+            {
+              ...nodeBuiltinImportBan,
+              message:
+                "This package is part of the browser bundle, where Node built-ins do not exist. Move the code that needs it into the console server (apps/web/src/jobs).",
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

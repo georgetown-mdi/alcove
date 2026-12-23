@@ -2,8 +2,8 @@ import {
   ACCEPTANCE_REFUSED_REASON,
   INVITATION_REFUSED_REASON,
   WORKING_FOLDER_EXCHANGE_FILE_NAMES,
-} from "@jobContract/consoleInvitation";
-import { isJobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/consoleInvitation";
+import { isJobCreateRefusalReason } from "@alcove/console-job-api/jobCreateRefusal";
 
 import {
   MAX_INVITATION_MINT_RESPONSE_BYTES,
@@ -14,9 +14,9 @@ import {
 import type {
   MintedConsoleInvitation,
   WorkingFolderExchangeFileName,
-} from "@jobContract/consoleInvitation";
-import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
-import type { JobInvitationRequest } from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/consoleInvitation";
+import type { JobCreateRefusalReason } from "@alcove/console-job-api/jobCreateRefusal";
+import type { JobInvitationRequest } from "@alcove/console-job-api/intentSchemas";
 
 /**
  * Why the console minted no invitation:

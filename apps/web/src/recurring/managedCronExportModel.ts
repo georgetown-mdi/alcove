@@ -38,7 +38,8 @@ import {
   composeManagedCronExportConfig,
   turnProviderTokenFileName,
 } from "@psi/managed/managedCronExport";
-import { buildImageReference } from "@psi/dockerRunCommand";
+import { alcoveVersion } from "@utils/clientConfig";
+import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 
 import { bindPathsCaveat, runLines } from "./scheduledRunCommand";
 import {
@@ -364,7 +365,7 @@ function exportPanelState<TComposed extends ManagedCommandLineConfig>(
  */
 export function managedCronExportPanelState(
   record: RunnableManagedExchangeRecord,
-  image: string = buildImageReference(),
+  image: string = buildImageReference(alcoveVersion()),
 ): ManagedCronExportPanelState<ManagedCronExport> {
   return exportPanelState(
     record,
@@ -379,7 +380,7 @@ export function managedCronExportPanelState(
  */
 export function managedConfigurationExportState(
   record: ManagedExchangeRecord,
-  image: string = buildImageReference(),
+  image: string = buildImageReference(alcoveVersion()),
 ): ManagedCronExportPanelState<ManagedCommandLineConfig> {
   return exportPanelState(
     record,

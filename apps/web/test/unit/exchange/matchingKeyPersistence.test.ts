@@ -24,7 +24,7 @@ import {
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 import { disclosedDocument } from "@jobs/configLoad";
-import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
+import { jobExchangeIntentSchema } from "@alcove/console-job-api/intentSchemas";
 import { parseManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 

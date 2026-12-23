@@ -5,7 +5,7 @@ import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core";
 import {
   JOB_FILE_NAMES,
   TERMS_PROPOSAL_FILE_NAME,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { resolveWorkdirFile } from "./workdir";
 import { runCapturedCliChild } from "./capturedCliChild";

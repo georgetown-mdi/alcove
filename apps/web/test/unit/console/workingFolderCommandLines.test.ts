@@ -7,25 +7,29 @@ import {
   SECRETS_FOLDER_PLACEHOLDER,
   WORKING_FOLDER_PATH_PLACEHOLDERS,
   WORKING_FOLDER_PLACEHOLDER,
+  buildImageReference,
   workingFolderCommand,
-} from "@psi/dockerRunCommand";
+} from "@alcove/printed-run-commands/dockerRunCommand";
 import {
   PICKED_IDENTITY_CREATE_COMMAND,
   fingerprintCommand,
 } from "@psi/receiptsModel";
 import { PASTED_TEXT_ESCAPING_NOTE } from "@recurring/scheduledRunCommand";
+import { alcoveVersion } from "@utils/clientConfig";
 
-import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
+import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /** The file name a picked-identity command names inside the secrets folder. */
 const FILE_PLACEHOLDER = "FILE";
 
 /** Each one-off command the console's copy names, by what it does. */
 const COMMANDS: Record<string, WorkingFolderCommandLines> = {
-  update: workingFolderCommand(["terms", "update"]),
+  update: workingFolderCommand(["terms", "update"], {
+    image: buildImageReference(alcoveVersion()),
+  }),
   "apply a run's proposal": workingFolderCommand(
     ["terms", "apply", "@job-1/alcove.proposed-terms"],
-    { interactive: true },
+    { interactive: true, image: buildImageReference(alcoveVersion()) },
   ),
   "fingerprint the default identity": fingerprintCommand(false),
   "fingerprint a picked identity": fingerprintCommand(true),

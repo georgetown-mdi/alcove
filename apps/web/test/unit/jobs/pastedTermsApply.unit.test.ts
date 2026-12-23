@@ -22,7 +22,7 @@ import {
   MAX_TERMS_PREVIEW_RESPONSE_BYTES,
   MAX_TERMS_PREVIEW_STDOUT_LENGTH,
   MAX_TERMS_UPDATE_TEXT_LENGTH,
-} from "@jobContract/termsUpdate";
+} from "@alcove/console-job-api/termsUpdate";
 import {
   pastedTermsApplyArgv,
   pastedTermsPreviewArgv,
@@ -42,7 +42,7 @@ import {
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 
-import type { JobFiledropExchangeIntent } from "@jobContract/intentSchemas";
+import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 const managers: Array<JobManager> = [];

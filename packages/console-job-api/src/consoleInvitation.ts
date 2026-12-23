@@ -4,9 +4,9 @@
  * `POST /api/jobs/invitation`.
  */
 
-import { JOB_FILE_NAMES } from "./intentSchemas";
+import { JOB_FILE_NAMES } from "./intentSchemas.ts";
 
-import type { JobCreateRefusalReason } from "./jobCreateRefusal";
+import type { JobCreateRefusalReason } from "./jobCreateRefusal.ts";
 
 /** The refusal a mint answers when `alcove invite` exited non-zero; the body
  * holds the CLI's message beside it ({@link InvitationRefusedBody}). */

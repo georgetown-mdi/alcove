@@ -68,13 +68,13 @@ import {
   CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
   credentialFileReference,
-} from "@jobContract/connectionPathFields";
+} from "@alcove/printed-run-commands/connectionPathFields";
 import {
   JOB_FILE_NAMES,
   isJobChannel,
   runsInPlace,
-} from "@jobContract/intentSchemas";
-import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
+} from "@alcove/console-job-api/intentSchemas";
+import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { mountedKeyFileFault } from "./mountedKeyFile";
 import { readBoundedMountedFile } from "./boundedMountedFile";
 
@@ -97,19 +97,19 @@ import type {
   JobExchangeIntentBase,
   JobFiledropExchangeIntent,
   JobSftpExchangeIntent,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type {
   DisclosedExchangeDocument,
   DisclosedFileSyncOptions,
   DisclosedSftpServer,
   InPlaceSigningIdentity,
   OpenedChannel,
-} from "@jobContract/disclosedConfiguration";
+} from "@alcove/console-job-api/disclosedConfiguration";
 import type { ExchangeSpec, FileSyncOptions } from "@alcove/core";
-import type { CredentialFileField } from "@jobContract/connectionPathFields";
-import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
+import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
+import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 import type { MountedKeyFileFault } from "./mountedKeyFile";
-import type { RefusedSftpServer } from "@jobContract/jobCreateRefusal";
+import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";
 
 /**

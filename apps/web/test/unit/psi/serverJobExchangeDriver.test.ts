@@ -39,8 +39,8 @@ import type {
   ServerJobZeroSetupDriverConfig,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ObjectUrls, RunOutputs } from "@psi/runOutputs";
-import type { RelayEvent } from "@jobContract/relayEvent";
-import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
+import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 /** The inline CSV content the reused config holds; the driver maps an `inline`
  * input source to the intent's `inputCsv` arm. */

@@ -17,7 +17,7 @@ import { delayUntilAborted } from "@psi/delayUntilAborted";
 
 import type { ExchangeRecordOutcome } from "@alcove/core";
 import type { RecordDownloads } from "../exchangeLifecycle";
-import type { RecordUnavailableReason } from "@jobContract/recordUnavailableReason";
+import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 
 /** The console endpoint the shareable record downloads from; the console
  * resolves the file's path inside the job's own workdir. */

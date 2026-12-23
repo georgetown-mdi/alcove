@@ -1,4 +1,4 @@
-import { powerShellString } from "@psi/managed/recurringHandoff";
+import { powerShellString } from "@alcove/printed-run-commands/commandLineQuoting";
 
 /**
  * The schedule half of the lines a hand-off surface shows an operator: the

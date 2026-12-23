@@ -20,7 +20,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
-import { libraryPackageDirs } from "./libraryPackages.mjs";
+import { WEB_RULE_PACKAGES, libraryPackageDirs } from "./libraryPackages.mjs";
 
 /** Where a checkout keeps its caches. */
 export const CACHE_DIR = "node_modules/.cache/check-changed";
@@ -29,10 +29,10 @@ export const CACHE_DIR = "node_modules/.cache/check-changed";
 export const SHARED_DIR = "node_modules/.cache/alcove-seed";
 
 /**
- * The one directory linted with rules that read types: a file's result there
+ * The directories linted with rules that read types: a file's result there
  * depends on other files, which eslint's cache does not watch.
  */
-export const TYPE_AWARE_DIR = "apps/web";
+export const TYPE_AWARE_DIRS = ["apps/web", ...WEB_RULE_PACKAGES];
 
 /** The eslint configs and rules: every lint cache is named by their content. */
 export const LINT_CONFIG_INPUTS = [
@@ -45,12 +45,12 @@ export const LINT_CONFIG_INPUTS = [
 ];
 
 /**
- * Where the sources of the web app's TypeScript program live, besides
- * node_modules and the built declarations: the type-aware cache is named by
- * their content too.
+ * Where the sources of the type-aware directories' TypeScript programs live,
+ * besides node_modules and the built declarations: the type-aware cache is
+ * named by their content too.
  */
 export const WEB_TYPE_INPUTS = [
-  "apps/web",
+  ...TYPE_AWARE_DIRS,
   ":(glob)packages/*/src/**",
   ":(glob)packages/*/package.json",
   "scripts/lib/bundleNotices.d.mts",
@@ -222,18 +222,25 @@ export const prettierCommand = (cache, targets, flags) => [
 
 /**
  * The eslint runs over `files`, or over the whole tree when `files` is null,
- * each `{part, targets}`: one for the type-aware directory, one for the rest.
+ * each `{part, targets}`: one for the type-aware directories, one for the rest.
  */
 export function lintParts(files) {
   if (files === null)
     return [
       {
         part: "rest",
-        targets: [".", "--ignore-pattern", `${TYPE_AWARE_DIR}/**`],
+        targets: [
+          ".",
+          ...TYPE_AWARE_DIRS.flatMap((dir) => [
+            "--ignore-pattern",
+            `${dir}/**`,
+          ]),
+        ],
       },
-      { part: "web", targets: [TYPE_AWARE_DIR] },
+      { part: "web", targets: TYPE_AWARE_DIRS },
     ];
-  const inWeb = (file) => file.startsWith(`${TYPE_AWARE_DIR}/`);
+  const inWeb = (file) =>
+    TYPE_AWARE_DIRS.some((dir) => file.startsWith(`${dir}/`));
   return [
     { part: "rest", targets: files.filter((file) => !inWeb(file)) },
     { part: "web", targets: files.filter(inWeb) },

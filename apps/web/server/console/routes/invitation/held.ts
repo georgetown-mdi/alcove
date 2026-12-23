@@ -4,11 +4,11 @@ import {
   readJobRequestBody,
 } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
-import { heldInvitationRequestOf } from "@jobContract/invitationFile";
+import { heldInvitationRequestOf } from "@alcove/console-job-api/invitationFile";
 
 import { defineJobRoute } from "../../jobRoute";
 
-import type { JobHeldInvitationLookupResponse } from "@jobContract/invitationFile";
+import type { JobHeldInvitationLookupResponse } from "@alcove/console-job-api/invitationFile";
 
 /**
  * `POST /api/jobs/invitation/held` -- the invitation a review on the start

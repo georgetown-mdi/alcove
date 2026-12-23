@@ -11,12 +11,14 @@ import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
   HANDOFF_PASSPHRASE_PATH_PLACEHOLDER,
   credentialFileReference,
-} from "./connectionPathFields";
+} from "./connectionPathFields.ts";
 
 import type { ExchangeSpec } from "@alcove/core";
 
-import type { CredentialFileField } from "./connectionPathFields";
-import type { JobSftpServerEntry } from "./sftpConnection";
+import type {
+  CredentialFileField,
+  SftpServer,
+} from "./connectionPathFields.ts";
 
 /** A host path the scheduled container run mounts at the same path. */
 export interface HandoffBindPath {
@@ -73,8 +75,8 @@ export const HANDOFF_PATH_PLACEHOLDERS: ReadonlyArray<string> = [
 
 /**
  * The absolute paths `handoffSpec` names outside the folder the run starts in
- * (`JobHandoff.bindPaths` in `./jobHandoff`): each sftp credential `@path`, each
- * filedrop folder, and the signing identity.
+ * (`JobHandoff.bindPaths` in `@alcove/console-job-api/jobHandoff`): each sftp
+ * credential `@path`, each filedrop folder, and the signing identity.
  */
 export function bindPathsIn(handoffSpec: ExchangeSpec): Array<HandoffBindPath> {
   const { connection, signing } = handoffSpec;
@@ -93,7 +95,7 @@ export function bindPathsIn(handoffSpec: ExchangeSpec): Array<HandoffBindPath> {
 
 /** The files a server's credential `@path` references name, read-only. */
 export function credentialBindPaths(
-  server: Pick<JobSftpServerEntry, CredentialFileField>,
+  server: Pick<SftpServer, CredentialFileField>,
 ): Array<{ path: string; readOnly: boolean }> {
   return CREDENTIAL_FILE_FIELDS.flatMap((field) => {
     const path = credentialFileReference(server[field]);

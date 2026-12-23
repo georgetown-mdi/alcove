@@ -58,7 +58,8 @@ import {
   composeConfigDocument,
   composeSftpConfigDocument,
 } from "@jobs/intentConfig";
-import { buildImageReference } from "@psi/dockerRunCommand";
+import { alcoveVersion } from "@utils/clientConfig";
+import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 
 import {
   SIGNING_CERTIFICATE_FILE_NAME,
@@ -75,15 +76,15 @@ import {
   SIGNING_IDENTITY_FILE_NAME,
   jobCreateIntentSchema,
   jobExchangeIntentSchema,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   buildAdvancedTerms,
   seedAdvancedInvite,
 } from "@psi/authoring/advancedInvite";
-import { browseSegment } from "@jobContract/workInputName";
+import { browseSegment } from "@alcove/console-job-api/workInputName";
 import { importLinkageTerms } from "@psi/linkageTermsIO";
 import { resolveWorkdirFile } from "@jobs/workdir";
-import { runArtifactNames } from "@jobContract/runArtifactNames";
+import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 import { runArtifactPaths } from "@jobs/runArtifacts";
 
 import {
@@ -106,9 +107,9 @@ import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
-import type { ComposedJobSigningChoice } from "@jobContract/intentSchemas";
+import type { ComposedJobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
-import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
+import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 // The console's receipt-signing and retention authoring surface, end to end: what
 // the boundary schema admits, what the two composers emit per mode, what the
@@ -218,17 +219,17 @@ const DEFAULT_IDENTITY_COMMAND: WorkingFolderCommandLines = {
   runCommand:
     'docker run --rm --user "$(id -u):$(id -g)" --mount ' +
     '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-    `${buildImageReference()} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
     ".alcove-signing-identity.json",
   windowsRunCommand:
     "docker run --rm --mount " +
     '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" ' +
-    `${buildImageReference()} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
     ".alcove-signing-identity.json",
   podmanRunCommand:
     "podman run --rm --userns=keep-id:uid=1000,gid=1000 --mount " +
     '"type=bind,src=/path/to/your/working-folder,dst=/work" ' +
-    `${buildImageReference()} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
     ".alcove-signing-identity.json",
 };
 
@@ -240,21 +241,21 @@ const PICKED_IDENTITY_COMMAND: WorkingFolderCommandLines = {
     '"type=bind,src=/path/to/your/working-folder,dst=/work" --mount ' +
     '"type=bind,src=/path/to/your/secrets-folder,' +
     'dst=/path/to/your/secrets-folder" ' +
-    `${buildImageReference()} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
     '"/path/to/your/secrets-folder/FILE"',
   windowsRunCommand:
     "docker run --rm --mount " +
     '"type=bind,src=C:\\path\\to\\your\\working-folder,dst=/work" --mount ' +
     '"type=bind,src=C:\\path\\to\\your\\secrets-folder,' +
     'dst=/path/to/your/secrets-folder" ' +
-    `${buildImageReference()} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
     '"/path/to/your/secrets-folder/FILE"',
   podmanRunCommand:
     "podman run --rm --userns=keep-id:uid=1000,gid=1000 --mount " +
     '"type=bind,src=/path/to/your/working-folder,dst=/work" --mount ' +
     '"type=bind,src=/path/to/your/secrets-folder,' +
     'dst=/path/to/your/secrets-folder" ' +
-    `${buildImageReference()} identity fingerprint --identity-file ` +
+    `${buildImageReference(alcoveVersion())} identity fingerprint --identity-file ` +
     '"/path/to/your/secrets-folder/FILE"',
 };
 
@@ -1450,10 +1451,10 @@ describe("the receipts card's model", () => {
 
   test("a control character in the retention note is caught on the card, not only at submit", () => {
     // Mirrors the server's own refusal (NOTE_CONTROL_CHAR_PATTERN in
-    // apps/web/src/jobContract/intentSchemas.ts, the pattern both surfaces read):
-    // a NUL or an ESC pasted into the note must report a card
-    // problem here, or the operator would see nothing wrong until the run
-    // failed at submit with a generic 400.
+    // packages/console-job-api/src/intentSchemas.ts, the pattern both surfaces
+    // read): a NUL or an ESC pasted into the note must report a card problem
+    // here, or the operator would see nothing wrong until the run failed at
+    // submit with a generic 400.
     expect(
       problemsFor(
         draft({

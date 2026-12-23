@@ -90,12 +90,12 @@ import type { AcceptedSignalingServer } from "@console/signalingServerModel";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { ExchangeRun } from "./exchangeRun";
 import type { HostedSftpRun } from "./hostedSftpRun";
-import type { JobExchangeOptions } from "@jobContract/intentSchemas";
+import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 import type { Transport } from "@psi/transportChooser";
-import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
+import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 const log = getLogger("useAcceptorExchange");
 

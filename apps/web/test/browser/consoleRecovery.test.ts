@@ -19,7 +19,7 @@ import { InviterScreen } from "@exchange/InviterScreen";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
-import type { JobHandoff } from "@jobContract/jobHandoff";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 
 // The exchange screens touch the router boundary.
 vi.mock("@tanstack/react-router", async () =>

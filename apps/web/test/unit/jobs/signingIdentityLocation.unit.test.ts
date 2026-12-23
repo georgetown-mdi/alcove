@@ -13,7 +13,7 @@ import {
 import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   SIGNING_CERTIFICATE_FILE_NAME,
   SigningIdentityLocationError,
@@ -36,7 +36,7 @@ import {
   validSftpIntent,
 } from "../../utils/jobFixtures";
 
-import type { JobCreateIntent } from "@jobContract/intentSchemas";
+import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 
 // The signing identity's LOCATION as a console option: what the operator's
 // picked mount locator resolves to, which directory the two refusals compare

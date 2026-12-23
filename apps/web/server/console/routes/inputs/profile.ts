@@ -7,7 +7,7 @@ import {
 } from "@jobs/workInputs";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { gateJobRoute } from "@jobs/routeSupport";
-import { jobCsvDelimiterSchema } from "@jobContract/intentSchemas";
+import { jobCsvDelimiterSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { defineJobRoute } from "../../jobRoute";
 

@@ -8,7 +8,7 @@ import {
   isTermsPreviewDigest,
   termsPreviewRequestOf,
   termsUpdatePreviewOf,
-} from "@jobContract/termsUpdate";
+} from "@alcove/console-job-api/termsUpdate";
 
 import {
   MAX_INVITATION_MINT_RESPONSE_BYTES,
@@ -24,7 +24,7 @@ import type {
   TermsUpdateFileStatus,
   TermsUpdatePreview,
   TermsUpdateSource,
-} from "@jobContract/termsUpdate";
+} from "@alcove/console-job-api/termsUpdate";
 
 /**
  * How asking the console to make a terms update from the opened

@@ -13,7 +13,7 @@ import { SignalingServerUnreachableError } from "@jobs/signalingServer";
 
 import { defineJobRoute } from "../jobRoute";
 
-import type { SignalingServerProjection } from "@jobContract/signalingServer";
+import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
 /**
  * `/api/jobs/webrtc` -- the coordination server a webrtc job dials. Shares

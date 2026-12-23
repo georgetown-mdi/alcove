@@ -22,6 +22,7 @@ import { alertRoleFor } from "@theme";
 
 import {
   LEGAL_AGREEMENT_FIELD_NOT_STATED,
+  MAX_CSV_FILE_BYTES,
   deriveAcceptedLinkageTerms,
   getLogger,
   sanitizeErrorForDisplay,
@@ -60,16 +61,13 @@ import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { whenDiagnostic } from "@utils/diagnostics";
 
 import {
-  MAX_CSV_FILE_BYTES,
-  fileRejectionMessage,
-} from "@components/csvIntake";
-import {
   coverageProvider,
   useNonEmptyRates,
 } from "@components/useNonEmptyRates";
 import { AllowedRelaysField } from "@components/AllowedRelaysField";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
 import { InvitationTerms } from "@components/InvitationTerms";
+import { fileRejectionMessage } from "@components/csvIntake";
 
 import {
   ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE,
@@ -267,7 +265,7 @@ import type {
 import type { ColumnSamples } from "@psi/columnSamples";
 import type { FileRejection } from "@mantine/dropzone";
 import type { RailStep } from "@psi/rail";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SftpEndpointLocator } from "@console/sftpConnectionForm";
 
 const log = getLogger("AcceptorScreen");

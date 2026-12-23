@@ -8,13 +8,13 @@ import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
 
 import { configSetArgv, runConfigSetChild } from "@jobs/settingsChild";
 import { handBackSettings } from "@jobs/jobManager";
-import { jobConfigurationHandBackSchema } from "@jobContract/intentSchemas";
+import { jobConfigurationHandBackSchema } from "@alcove/console-job-api/intentSchemas";
 import { mountedConfigurationDocument } from "@jobs/configLoad";
 
 import { STUB_CLI_PATH, trackScratchDirs } from "../../utils/jobFixtures";
 
 import type { ExchangeSpec } from "@alcove/core";
-import type { JobConfigurationHandBack } from "@jobContract/intentSchemas";
+import type { JobConfigurationHandBack } from "@alcove/console-job-api/intentSchemas";
 
 // The save of an opened webrtc configuration runs `alcove config set` on it:
 // the own settings the steps state otherwise than the file, and the terms

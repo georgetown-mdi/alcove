@@ -34,7 +34,7 @@ import {
 } from "@psi/jobClient/signalingServerClient";
 import { acceptorWebrtcTransport } from "@exchange/useAcceptorExchange";
 
-import type { SignalingServerProjection } from "@jobContract/signalingServer";
+import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 import type { WebRTCEndpoint } from "@alcove/core";
 
 const HOSTED: SignalingServerProjection = {

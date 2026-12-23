@@ -18,7 +18,7 @@ import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import {
   SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
 import {
   WORKDIR_MODE,
@@ -30,8 +30,8 @@ import {
 import { resolveMountPath } from "./mountBrowse";
 import { runCapturedCliChild } from "./capturedCliChild";
 
-import type { InPlaceSigningIdentity } from "@jobContract/disclosedConfiguration";
-import type { JobSigningIdentityLocation } from "@jobContract/intentSchemas";
+import type { InPlaceSigningIdentity } from "@alcove/console-job-api/disclosedConfiguration";
+import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
 import type { SigningCertificate } from "@alcove/core";
 
 import type { CapturedChildStop } from "./capturedCliChild";

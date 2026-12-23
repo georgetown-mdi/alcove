@@ -11,6 +11,8 @@ COPY packages/core/package.json packages/core/
 COPY packages/peerjs-broker/package.json packages/peerjs-broker/
 COPY packages/websocket-service/package.json packages/websocket-service/
 COPY packages/cli-contract/package.json packages/cli-contract/
+COPY packages/console-job-api/package.json packages/console-job-api/
+COPY packages/printed-run-commands/package.json packages/printed-run-commands/
 COPY apps/cli/package.json apps/cli/
 COPY apps/web/package.json apps/web/
 COPY lib lib
@@ -26,7 +28,7 @@ COPY lib lib
 # it is locally and in CI; what that does and does not reach is in
 # docs/spec/THIRD_PARTY_CODE.md.
 RUN --mount=type=cache,target=/root/.npm \
-  npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w apps/cli -w apps/web
+  npm ci -w packages/core -w packages/peerjs-broker -w packages/websocket-service -w packages/cli-contract -w packages/console-job-api -w packages/printed-run-commands -w apps/cli -w apps/web
 
 COPY tsconfig.base.json tsconfig.json ./
 # The plugins that write the license text of each package the core and CLI
@@ -48,13 +50,18 @@ RUN npm run build -w packages/core \
 # apps/web build inputs: the console build's config, the vite config it
 # takes its aliases from and the module graph guard it installs, the postcss
 # and TypeScript config, the client's index.html, and the source, console
-# server, and static assets vite reads. The signaling broker and
-# websocket-service are source-only workspaces the web source imports (no build
-# step of their own), so their source is a build input here too.
+# server, and static assets vite reads. The signaling broker, websocket-service,
+# console-job-api and printed-run-commands are source-only workspaces the web
+# source imports (no build step of their own), so their source is a build input
+# here too.
 COPY packages/peerjs-broker/tsconfig.json packages/peerjs-broker/
 COPY packages/peerjs-broker/src packages/peerjs-broker/src/
 COPY packages/websocket-service/tsconfig.json packages/websocket-service/
 COPY packages/websocket-service/src packages/websocket-service/src/
+COPY packages/console-job-api/tsconfig.json packages/console-job-api/
+COPY packages/console-job-api/src packages/console-job-api/src/
+COPY packages/printed-run-commands/tsconfig.json packages/printed-run-commands/
+COPY packages/printed-run-commands/src packages/printed-run-commands/src/
 COPY apps/web/vite.config.ts apps/web/vite.console.config.ts apps/web/postcss.config.cjs apps/web/tsconfig.json apps/web/index.html apps/web/
 COPY apps/web/hosted/moduleGraphGuard.ts apps/web/hosted/
 COPY apps/web/src apps/web/src/

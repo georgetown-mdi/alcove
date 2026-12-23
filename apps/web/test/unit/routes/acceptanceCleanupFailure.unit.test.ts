@@ -2,7 +2,7 @@ import fs from "node:fs";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 
 import { route as CreateRoute } from "../../../server/console/routes/index";

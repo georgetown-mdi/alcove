@@ -3,12 +3,12 @@ import fs from "node:fs";
 import {
   CREDENTIAL_FILE_FIELDS,
   credentialFileReference,
-} from "@jobContract/connectionPathFields";
+} from "@alcove/printed-run-commands/connectionPathFields";
 import { resolveWrittenPath } from "@alcove/cli-contract/config-paths";
 
-import type { CredentialFileField } from "@jobContract/connectionPathFields";
+import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeSpec } from "@alcove/core";
-import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
+import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 
 /**
  * The files holding a secret that the console's current connection and opened

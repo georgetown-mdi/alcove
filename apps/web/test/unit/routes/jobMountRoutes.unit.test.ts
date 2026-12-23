@@ -8,8 +8,8 @@ import {
   SIGNING_IDENTITY_BROWSE_PURPOSE,
   TERMS_UPDATE_BROWSE_PURPOSE,
   VERIFY_BROWSE_PURPOSE,
-} from "@jobContract/mountBrowsePurpose";
-import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+} from "@alcove/console-job-api/mountBrowsePurpose";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 
 import { route as FolderEntriesRoute } from "../../../server/console/routes/mounts/folder/entries";
 import { route as SecretsEntriesRoute } from "../../../server/console/routes/mounts/secrets/entries";

@@ -19,7 +19,7 @@ import type {
   JobTermsApplyRequest,
   TermsUpdateFileAnswer,
   TermsUpdateSource,
-} from "@jobContract/termsUpdate";
+} from "@alcove/console-job-api/termsUpdate";
 import type {
   TermsApplyOutcome,
   TermsPreviewOutcome,

@@ -9,8 +9,8 @@ import {
   RENDEZVOUS_RETAIN_REQUIRED_REFUSAL,
   SFTP_CREDENTIAL_CONSOLE_FILE_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
-} from "@jobContract/jobCreateRefusal";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/jobCreateRefusal";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
 import {
   CONSOLE_RUN_LABEL,
@@ -25,7 +25,7 @@ import { SIGNALING_SERVER_CHANGED_ALERT } from "./signalingServerModel";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "./filedropRendezvousChoice";
 
 import type { ConsoleInvitationRefusal } from "@psi/jobClient/consoleInvitationClient";
-import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
+import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 /** The alert the create step shows for a mint that failed past its own
  * checks, and for any answer it cannot read. */

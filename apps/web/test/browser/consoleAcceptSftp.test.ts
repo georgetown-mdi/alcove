@@ -16,7 +16,7 @@ import {
 } from "@alcove/core";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
-import { INVITATION_REFERENCE_PATTERN } from "@jobContract/invitationFile";
+import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SFTP_DIRECTORIES_MISMATCH_TITLE } from "@console/SftpAuthoringForm";
 import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "@console/sftpConnectionForm";

@@ -15,7 +15,7 @@ import {
   defaultPollingFrequencyMs,
 } from "@alcove/core";
 
-import type { JobExchangeOptions } from "@jobContract/intentSchemas";
+import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 import type { Transport } from "@psi/transportChooser";
 
 /**

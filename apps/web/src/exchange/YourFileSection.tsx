@@ -2,17 +2,14 @@ import { useEffect, useRef, useState } from "react";
 
 import { Alert, Anchor, Button, Text, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
+import { MAX_CSV_FILE_BYTES, getLogger } from "@alcove/core";
 import { Dropzone } from "@mantine/dropzone";
-import { getLogger } from "@alcove/core";
 
 import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
-import {
-  MAX_CSV_FILE_BYTES,
-  fileRejectionMessage,
-} from "@components/csvIntake";
+import { fileRejectionMessage } from "@components/csvIntake";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import { isConsoleBuild } from "@utils/clientConfig";

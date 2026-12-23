@@ -15,7 +15,7 @@ import {
 import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   SigningIdentityLocationError,
   signingIdentityPath,
@@ -33,7 +33,7 @@ import {
   validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
 
-import type { JobCreateIntent } from "@jobContract/intentSchemas";
+import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
 // A run of an sftp alcove.yaml the operator opened in the console runs

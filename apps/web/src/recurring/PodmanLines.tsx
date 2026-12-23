@@ -1,7 +1,7 @@
 import { CopyableCode } from "@components/CopyableCode";
 import styles from "@styles/app.module.css";
 
-import { PODMAN_USER_NAMESPACE_FLAG } from "@psi/containerAccount";
+import { PODMAN_USER_NAMESPACE_FLAG } from "@alcove/printed-run-commands/containerAccount";
 
 import {
   PODMAN_CRON_LINGERING_COMMAND,

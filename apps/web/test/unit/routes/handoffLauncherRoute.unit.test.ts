@@ -9,7 +9,7 @@ import { route as HandoffRoute } from "../../../server/console/routes/$jobId/han
 
 import { STUB_CLI_PATH, tempDataRoot } from "../../utils/jobFixtures";
 
-import type { JobHandoff } from "@jobContract/jobHandoff";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 
 type Handler = (ctx: {
   request: Request;

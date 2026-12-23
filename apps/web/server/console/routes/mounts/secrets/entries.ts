@@ -1,4 +1,4 @@
-import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { gateJobRoute } from "@jobs/routeSupport";
 import { isConsoleOwnedSecretsName } from "@jobs/consoleOwnedFiles";
 import { jobJsonResponse } from "@jobs/gate";

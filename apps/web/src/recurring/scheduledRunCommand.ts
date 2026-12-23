@@ -4,7 +4,7 @@ import {
   powerShellJoinCommand,
   shellJoinCommand,
   windowsJoinCommand,
-} from "@psi/managed/recurringHandoff";
+} from "@alcove/printed-run-commands/commandLineQuoting";
 
 import {
   CONTAINER_WORK_FOLDER,
@@ -12,10 +12,13 @@ import {
   dockerRunArgv,
   shellJoinRunArgv,
   unmountableBindPaths,
-} from "@psi/dockerRunCommand";
+} from "@alcove/printed-run-commands/dockerRunCommand";
 
-import { IMAGE_ACCOUNT_ID, OPERATOR_USER_FLAG } from "@psi/containerAccount";
-import { HANDOFF_PATH_PLACEHOLDERS } from "@jobContract/handoffBindPaths";
+import {
+  IMAGE_ACCOUNT_ID,
+  OPERATOR_USER_FLAG,
+} from "@alcove/printed-run-commands/containerAccount";
+import { HANDOFF_PATH_PLACEHOLDERS } from "@alcove/printed-run-commands/handoffBindPaths";
 
 import {
   cronIntervalGuard,
@@ -27,9 +30,9 @@ import type {
   ScheduledRunSource,
   UnmountableBindPath,
   UnmountableReason,
-} from "@psi/dockerRunCommand";
-import type { ContainerEngine } from "@psi/containerAccount";
-import type { HandoffBindPath } from "@jobContract/handoffBindPaths";
+} from "@alcove/printed-run-commands/dockerRunCommand";
+import type { ContainerEngine } from "@alcove/printed-run-commands/containerAccount";
+import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPaths";
 import type { RunSchedule } from "./scheduleTemplates";
 
 /**
@@ -37,8 +40,8 @@ import type { RunSchedule } from "./scheduleTemplates";
  * managed exchange's command-line export -- composed from an `alcove` argv:
  * the published image run by `docker` over the operator's exchange folder by
  * default, and an installed `alcove` as the alternative. The `docker run`
- * argv is composed by `@psi/dockerRunCommand`, which the console's copy naming
- * any other command-line step uses too.
+ * argv is composed by `@alcove/printed-run-commands/dockerRunCommand`, which
+ * the console's copy naming any other command-line step uses too.
  *
  * Every scheduled line names its program by absolute path and appends to a log
  * file, so a scheduled run does not fail to find its program under the

@@ -39,18 +39,18 @@ import {
   isAcceptanceIntent,
   isJobChannel,
   runsInPlace,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
-} from "@jobContract/connectionPathFields";
+} from "@alcove/printed-run-commands/connectionPathFields";
 import {
   runArtifactNames,
   stampOfResultPath,
-} from "@jobContract/runArtifactNames";
-import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
-import { ownRelayInvitationLocator } from "@jobContract/signalingServer";
-import { zeroSetupSftpCheck } from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/runArtifactNames";
+import { MAX_INVITATION_FILE_BYTES } from "@alcove/console-job-api/invitationFile";
+import { ownRelayInvitationLocator } from "@alcove/console-job-api/signalingServer";
+import { zeroSetupSftpCheck } from "@alcove/console-job-api/jobCreateRefusal";
 
 import {
   zeroSetupFiledropArgv,
@@ -199,18 +199,18 @@ import type {
   JobInvitationRequest,
   JobSigningIdentityLocation,
   JobWebrtcExchangeIntent,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
 import type {
   InvitationReviewSource,
   JobHeldInvitationLookupResponse,
-} from "@jobContract/invitationFile";
+} from "@alcove/console-job-api/invitationFile";
 import type {
   JobTermsApplyRequest,
   TermsUpdateFileStatus,
   TermsUpdatePreview,
   TermsUpdateSource,
-} from "@jobContract/termsUpdate";
+} from "@alcove/console-job-api/termsUpdate";
 import type {
   PastedTermsApplyChildResult,
   PastedTermsPreviewChildResult,
@@ -218,14 +218,14 @@ import type {
 import type { InvitationReviewAnswer } from "./invitationReview";
 import type { TermsProposalApplyResult } from "./termsProposal";
 import type { TermsUpdateChildResult } from "./termsUpdateChild";
-import type { WorkingFolderFileStatus } from "@jobContract/mountBrowsePurpose";
+import type { WorkingFolderFileStatus } from "@alcove/console-job-api/mountBrowsePurpose";
 
 import type { AcceptChildResult, AcceptanceConfigSet } from "./acceptChild";
 import type {
   CreatedJob,
   MintedConsoleInvitation,
   WorkingFolderExchangeFileName,
-} from "@jobContract/consoleInvitation";
+} from "@alcove/console-job-api/consoleInvitation";
 import type {
   ExchangeFileDigests,
   ExchangeFilePaths,
@@ -238,11 +238,11 @@ import type {
 import type {
   JobSftpServerEntry,
   SftpConnectionProjection,
-} from "@jobContract/sftpConnection";
+} from "@alcove/console-job-api/sftpConnection";
 import type {
   JobVerifyRequest,
   VerifyFileField,
-} from "@jobContract/verifyReceipt";
+} from "@alcove/console-job-api/verifyReceipt";
 import type {
   LoadedConfigurationResponse,
   OpenedMountedConfiguration,
@@ -254,17 +254,17 @@ import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigSetTerms } from "./settingsChild";
 import type { ConfigShowChildResult } from "./configShowChild";
-import type { CredentialFileField } from "@jobContract/connectionPathFields";
+import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { HeldInvitation } from "./heldInvitations";
-import type { JobFolderView } from "@jobContract/jobFolderContents";
-import type { JobHandoff } from "@jobContract/jobHandoff";
-import type { RecordUnavailableReason } from "@jobContract/recordUnavailableReason";
-import type { RefusedSftpServer } from "@jobContract/jobCreateRefusal";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
+import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RendezvousLeg } from "./jobRendezvous";
 import type { RunArtifactPaths } from "./runArtifacts";
 import type { SftpProbeResult } from "./sftpProbe";
-import type { SignalingServerProjection } from "@jobContract/signalingServer";
+import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 import type { SigningFingerprintResult } from "./signingIdentity";
 import type { SuppliedServerCredential } from "./sftpServer";
 import type { VerifyChildResult } from "./verifyChild";

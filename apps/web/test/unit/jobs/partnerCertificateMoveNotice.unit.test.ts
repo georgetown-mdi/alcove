@@ -6,9 +6,9 @@ import { stringify as stringifyYaml } from "yaml";
 
 import { snakeizeKeys } from "@alcove/core";
 
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
-import { isRelayedInformationSource } from "@jobContract/relayedNoticeSources";
+import { isRelayedInformationSource } from "@alcove/console-job-api/relayedNoticeSources";
 import { partnerCertificateMoveNotice } from "@jobs/partnerPinNotice";
 
 import {
@@ -27,9 +27,9 @@ import {
 import type {
   ComposedJobSigningChoice,
   JobCreateIntent,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 // What the console tells an operator about a pin the partner's certificate
 // moved. The CLI's notice names the configuration file it was started with, a

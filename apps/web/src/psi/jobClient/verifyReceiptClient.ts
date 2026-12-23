@@ -1,7 +1,7 @@
 import {
   VERIFY_FILE_NOT_IN_FOLDER_REASON,
   isVerifyFileField,
-} from "@jobContract/verifyReceipt";
+} from "@alcove/console-job-api/verifyReceipt";
 
 import {
   MAX_JOB_LISTING_RESPONSE_BYTES,
@@ -14,7 +14,7 @@ import type {
   JobVerifyResponse,
   VerifyFileField,
   VerifyVerdict,
-} from "@jobContract/verifyReceipt";
+} from "@alcove/console-job-api/verifyReceipt";
 
 /**
  * How a console verify request ended: the server's answer

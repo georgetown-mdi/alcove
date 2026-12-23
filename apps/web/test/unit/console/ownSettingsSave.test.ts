@@ -19,13 +19,13 @@ import {
 import {
   jobConfigurationSettingsSaveSchema,
   jobConfigurationSettingsSchema,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { matchingKeyField } from "@psi/matchingKeyModel";
 import { ownColumnsField } from "@psi/ownColumnsModel";
 
-import type { DisclosedExchangeDocument } from "@jobContract/disclosedConfiguration";
-import type { JobConfigurationSettings } from "@jobContract/intentSchemas";
+import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
+import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
 import type { LoadedAuthoringState } from "@console/loadedConfig";
 import type { OwnSettingsDrafts } from "@console/configurationHandBack";
 

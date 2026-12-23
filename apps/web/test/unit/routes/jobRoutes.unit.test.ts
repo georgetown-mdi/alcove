@@ -14,7 +14,7 @@ import {
   JOB_FILE_NAMES,
   MAX_INPUT_CSV_LENGTH,
   SIGNING_IDENTITY_FILE_NAME,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   MAX_JOB_BODY_BYTES,
   MAX_SFTP_AUTHOR_BODY_BYTES,
@@ -23,7 +23,7 @@ import {
 } from "@jobs/routeSupport";
 import { formatFirstIssue, formatIssues } from "@jobs/schemaIssueMessage";
 import { JobManager } from "@jobs/jobManager";
-import { runArtifactNames } from "@jobContract/runArtifactNames";
+import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 
 import { route as CancelRoute } from "../../../server/console/routes/$jobId/cancel";
 import { route as CreateRoute } from "../../../server/console/routes/index";
@@ -62,7 +62,7 @@ import {
 import type {
   JobCreateIntent,
   JobInputFileReference,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type { ExchangeRecordOutcome } from "@alcove/core";
 import type { JobManager as JobManagerType } from "@jobs/jobManager";
 

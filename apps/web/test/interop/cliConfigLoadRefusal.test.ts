@@ -9,7 +9,7 @@ import { spawnExchangeJob } from "@jobs/cliDriver";
 import { cliEntry } from "./cliParty";
 
 import type { JobTerminalState } from "@jobs/cliDriver";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 /**
  * A configuration the real `alcove` refuses at load, driven as the console's

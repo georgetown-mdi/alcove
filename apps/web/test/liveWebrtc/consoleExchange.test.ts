@@ -29,7 +29,7 @@ import {
   inviterServerJobTransport,
 } from "@exchange/useInviterExchange";
 import { generateInvitation } from "@psi/invitation";
-import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
+import { jobExchangeIntentSchema } from "@alcove/console-job-api/intentSchemas";
 import { mintConsoleInvitation } from "@psi/jobClient/consoleInvitationClient";
 import { prepareAcceptedInvitation } from "@psi/acceptInvitation";
 import { reviewConsoleInvitationPaste } from "@psi/jobClient/invitationFileClient";
@@ -59,7 +59,7 @@ import type {
   JobConfigurationHandBack,
   JobWebrtcAcceptanceIntent,
   JobWebrtcExchangeIntent,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type {
   ServerJobAcceptanceDriverConfig,
   ServerJobExchangeDriverConfig,

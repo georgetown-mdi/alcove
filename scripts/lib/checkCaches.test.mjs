@@ -26,7 +26,7 @@ import {
   CACHE_DIR,
   LINT_CONFIG_INPUTS,
   SHARED_DIR,
-  TYPE_AWARE_DIR,
+  TYPE_AWARE_DIRS,
   TYPECHECK_PROJECTS,
   cachePaths,
   cachedStep,
@@ -41,6 +41,7 @@ import {
   webTypeFiles,
 } from "./checkCaches.mjs";
 import { BUILT_PACKAGES } from "./distFreshness.mjs";
+import { WEB_RULE_PACKAGES } from "./libraryPackages.mjs";
 
 // The caches hide nothing: each case drives the real eslint, prettier and tsc,
 // through the commands `npm run lint` and `check:changed` run, on a small
@@ -160,6 +161,14 @@ export default [
 export const length = () => title?.length;
 `,
   "packages/dep/src/title.ts": `export const title = "" as string | undefined;\n`,
+  // The type-aware part names every directory it lints, and eslint refuses one
+  // that is absent.
+  ...Object.fromEntries(
+    WEB_RULE_PACKAGES.map((dir) => [
+      `${dir}/src/module.ts`,
+      "export const one = 1;\n",
+    ]),
+  ),
   "scripts/tool.js": "export const helper = 1;\n",
 };
 
@@ -395,7 +404,7 @@ export default [
   },
 ];
 `;
-  const project = TYPECHECK_PROJECTS[0];
+  const project = TYPECHECK_PROJECTS.find(({ dir }) => dir === "packages/core");
   let primary;
   let tree;
   beforeAll(() => {
@@ -508,7 +517,8 @@ describe("the whole-tree runs", () => {
 });
 
 describe("what the cache names cover in this repository", () => {
-  const inWeb = (path) => path.startsWith(`${TYPE_AWARE_DIR}/`);
+  const inWeb = (path) =>
+    TYPE_AWARE_DIRS.some((dir) => path.startsWith(`${dir}/`));
   const tracked = (globs) =>
     execFileSync("git", ["ls-files", "-z", "--", ...globs], {
       cwd: REPO,
@@ -517,7 +527,7 @@ describe("what the cache names cover in this repository", () => {
       .split("\0")
       .filter(Boolean);
 
-  it("holds every file linted with rules that read other files under the type-aware directory", async () => {
+  it("holds every file linted with rules that read other files under a type-aware directory", async () => {
     const eslint = new ESLint({ cwd: REPO });
     const outside = [];
     for (const path of tracked(["*.js", "*.mjs", "*.cjs", "*.ts", "*.tsx"])) {
@@ -557,24 +567,28 @@ describe("what the cache names cover in this repository", () => {
     expect(imported.filter((path) => !listed.has(path))).toEqual([]);
   });
 
-  it("names the type-aware cache by every source of the web app's program", () => {
-    const listed = new Set(webTypeFiles(REPO));
-    const program = execFileSync(
-      process.execPath,
-      [
-        join(REPO, "node_modules", BINS.tsc),
-        "-p",
-        `${TYPE_AWARE_DIR}/tsconfig.json`,
-        "--listFilesOnly",
-      ],
-      { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-    )
-      .split("\n")
-      .filter((file) => file && !file.includes("/node_modules/"))
-      .map((file) => relative(REPO, file).split(sep).join("/"));
-    expect(program.length).toBeGreaterThan(100);
-    expect(program.filter((file) => !listed.has(file))).toEqual([]);
-  }, 120_000);
+  it.each(TYPE_AWARE_DIRS)(
+    "names the type-aware cache by every source of %s's program",
+    (dir) => {
+      const listed = new Set(webTypeFiles(REPO));
+      const program = execFileSync(
+        process.execPath,
+        [
+          join(REPO, "node_modules", BINS.tsc),
+          "-p",
+          `${dir}/tsconfig.json`,
+          "--listFilesOnly",
+        ],
+        { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      )
+        .split("\n")
+        .filter((file) => file && !file.includes("/node_modules/"))
+        .map((file) => relative(REPO, file).split(sep).join("/"));
+      expect(program.some((file) => file.startsWith(`${dir}/src/`))).toBe(true);
+      expect(program.filter((file) => !listed.has(file))).toEqual([]);
+    },
+    120_000,
+  );
 
   it("names each shared dist by everything its package says it is built from", () => {
     const read = (path) => readFileSync(join(REPO, path), "utf8");

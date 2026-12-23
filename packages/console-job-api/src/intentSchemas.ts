@@ -2,7 +2,8 @@
  * The job intent: the body a client submits to create a job, its Zod schemas,
  * and the label and note rules the browser guards and the server validators
  * share. No Node import, so a browser guard can import it without bundling
- * {@link @jobs/intentConfig} or {@link @jobs/intentArgv}. Contract:
+ * {@link apps/web/src/jobs/intentConfig.ts} or
+ * {@link apps/web/src/jobs/intentArgv.ts}. Contract:
  * docs/spec/SERVER_JOB_API.md, "The job-create intent".
  */
 
@@ -12,6 +13,7 @@ import {
   AllowedRelaySchema,
   IGNORE_FILES_OLDER_THAN_INFINITE,
   LinkageTermsSchema,
+  MAX_CSV_FILE_BYTES,
   MAX_INVITATION_LIFETIME_SECONDS,
   MAX_NAME_LENGTH,
   MAX_RECONNECT_ATTEMPTS,
@@ -33,16 +35,13 @@ import {
   parsePeerIdTemplate,
   relayLocatorSchema,
   safeParseFileSyncOptions,
+  tokenMaxAgeDaysSchema,
 } from "@alcove/core";
 
-import { MAX_CSV_FILE_BYTES } from "@components/csvIntake";
-import { tokenMaxAgeDaysSchema } from "@psi/tokenMaxAge";
-
-import { INVITATION_REFERENCE_PATTERN } from "./invitationFile";
-import { isAdmissibleInputName } from "./workInputName";
+import { INVITATION_REFERENCE_PATTERN } from "./invitationFile.ts";
+import { isAdmissibleInputName } from "./workInputName.ts";
 
 import type {
-  FileSyncOptions,
   LinkageTerms,
   Metadata,
   OwnColumnSelection,
@@ -60,7 +59,7 @@ export const MAX_IDENTITY_LENGTH = 1024;
  * The control characters an `identity` label may not contain: C0, DEL and C1,
  * with no tab, LF or CR exception, since the label is one argv token bound
  * into a certificate the partner displays. Equal to core's
- * `TEXT_CONTROL_CHAR_PATTERN` (test/unit/jobs/identityLabelParity.test.ts).
+ * `TEXT_CONTROL_CHAR_PATTERN` (test/identityLabelParity.test.ts).
  * Contract: docs/spec/SERVER_JOB_API.md, "The zero-setup intent".
  */
 export const IDENTITY_CONTROL_CHAR_PATTERN =
@@ -76,7 +75,7 @@ export const IDENTITY_CONTROL_CHAR_MESSAGE =
  * The bidirectional embedding, override and isolate characters (U+202A-U+202E,
  * U+2066-U+2069) an `identity` label may not contain; the implicit marks LRM,
  * RLM and ALM stay admitted. Equal to core's `BIDI_CONTROL_PATTERN`
- * (test/unit/jobs/identityLabelParity.test.ts). Contract:
+ * (test/identityLabelParity.test.ts). Contract:
  * docs/spec/SERVER_JOB_API.md, "The zero-setup intent".
  */
 export const IDENTITY_DIRECTION_CHAR_PATTERN = /[\u202a-\u202e\u2066-\u2069]/u;
@@ -161,7 +160,7 @@ export const NOTE_CONTROL_CHAR_PATTERN =
 
 /**
  * The tuning settings a client may set on a job: numeric, boolean, enum and
- * bounded-label {@link FileSyncOptions}, never a path, host, credential or
+ * bounded-label core `FileSyncOptions`, never a path, host, credential or
  * command. `connectionPerPoll` is sftp-only; `unexpectedFiles` has no CLI
  * flag, so the zero-setup arms refuse it.
  * Contract: docs/spec/SERVER_JOB_API.md, "The exchange intent".
@@ -301,8 +300,9 @@ function wholeSecondFlagMs(field: string) {
     .optional();
 }
 
-// Only what `zeroSetupOptionsArgv` (@jobs/intentArgv) can pass: a zero-setup
-// run composes no document, so the strict parse refuses a field with no flag.
+// Only what `zeroSetupOptionsArgv` (apps/web/src/jobs/intentArgv.ts) can pass:
+// a zero-setup run composes no document, so the strict parse refuses a field
+// with no flag.
 const jobZeroSetupOptionsFields = {
   ...jobExchangeOptionsFields,
   peerTimeoutMs: wholeSecondFlagMs("peerTimeoutMs"),
@@ -705,7 +705,7 @@ export interface JobZeroSetupFiledropIntent extends JobZeroSetupIntentBase {
 }
 
 /** An sftp zero-setup intent: the connection comes from the authored entry on
- * the server (`zeroSetupSftpArgv` in `@jobs/intentArgv`). */
+ * the server (`zeroSetupSftpArgv` in `apps/web/src/jobs/intentArgv.ts`). */
 export interface JobZeroSetupSftpIntent extends JobZeroSetupIntentBase {
   channel: "sftp";
 }

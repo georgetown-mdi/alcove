@@ -99,7 +99,7 @@ import {
 import { composeSftpConfigSpec } from "@jobs/intentConfig";
 import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { inviterServerJobConfig } from "@exchange/useInviterExchange";
-import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
+import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { importLinkageTerms } from "@psi/linkageTermsIO";
 
@@ -116,7 +116,7 @@ import type {
   JobInputSource,
   ServerJobExchangeTransport,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { DisclosedExchangeDocument } from "@jobContract/disclosedConfiguration";
+import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
 import type { InviterScreenState } from "@exchange/inviterScreenModel";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { OutputDirection } from "@psi/authoring/advancedInvite";

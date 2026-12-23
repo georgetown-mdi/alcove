@@ -23,7 +23,7 @@ import {
   heldInvitationFragment,
 } from "@exchange/invitationFile";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
-import { INVITATION_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import { INVITATION_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { InviterExchangeSection } from "@exchange/InviterExchangeSection";
 import { Lobby } from "@exchange/Lobby";
 import { ReinvitePanel } from "@recurring/ManagedRunRecovery";

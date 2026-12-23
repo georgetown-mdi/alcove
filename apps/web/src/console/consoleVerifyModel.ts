@@ -1,4 +1,4 @@
-import { VERIFY_FILE_FLAGS } from "@jobContract/verifyReceipt";
+import { VERIFY_FILE_FLAGS } from "@alcove/console-job-api/verifyReceipt";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import { cliMessageSentence } from "./consoleInvitationModel";
@@ -10,7 +10,7 @@ import type {
 import type {
   JobVerifyRequest,
   VerifyFileField,
-} from "@jobContract/verifyReceipt";
+} from "@alcove/console-job-api/verifyReceipt";
 import type { ConsoleVerifyOutcome } from "@psi/jobClient/verifyReceiptClient";
 import type { StatusColour } from "@theme";
 

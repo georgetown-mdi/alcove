@@ -10,7 +10,7 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { ConsoleShuttingDownError, JobManager } from "@jobs/jobManager";
 import { MAX_TERMS_APPLY_BODY_BYTES } from "@jobs/routeSupport";
-import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { termsPreviewDigest } from "@jobs/pastedTermsApply";
 
 import { route as ApplyTermsRoute } from "../../../server/console/routes/config/apply-terms";

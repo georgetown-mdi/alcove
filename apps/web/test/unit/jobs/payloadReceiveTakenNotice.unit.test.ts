@@ -20,7 +20,7 @@ import {
   payloadReceiveTakenConsoleNotice,
   relayedTakenColumns,
 } from "@jobs/payloadReceiveTakenNotice";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 
@@ -35,9 +35,9 @@ import {
   validZeroSetupIntent,
 } from "../../utils/jobFixtures";
 
-import type { JobCreateIntent } from "@jobContract/intentSchemas";
+import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 // What the console tells an operator when a run it drove took the payload
 // columns its partner declares without asking. The CLI's own line names the

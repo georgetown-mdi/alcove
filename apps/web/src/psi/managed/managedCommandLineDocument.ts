@@ -42,7 +42,7 @@ import {
 import {
   CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
-} from "@jobContract/connectionPathFields";
+} from "@alcove/printed-run-commands/connectionPathFields";
 
 import { DOCUMENT_PARTS_THIS_APP_DOES_NOT_RUN } from "./managedExchangeRecord";
 import { composeManagedExchangeFile } from "./managedRecordBuild";

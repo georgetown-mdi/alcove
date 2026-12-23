@@ -10,7 +10,7 @@ import {
   JobManager,
   SftpUnavailableError,
 } from "@jobs/jobManager";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { encodeInvitation } from "@alcove/core";
 
 import {
@@ -32,7 +32,7 @@ import {
 
 import type { ConnectionEndpoint } from "@alcove/core";
 import type { HeldInvitations } from "@jobs/heldInvitations";
-import type { JobAcceptanceIntent } from "@jobContract/intentSchemas";
+import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
 // A console SFTP or shared-folder acceptance runs the online form of

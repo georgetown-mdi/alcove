@@ -38,7 +38,7 @@ import {
   composeSftpConfigSpec,
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
-import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
+import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { fetchMountedConfiguration } from "@psi/jobClient/mountedConfigClient";
 import { signingIdentityPath } from "@jobs/signingIdentity";

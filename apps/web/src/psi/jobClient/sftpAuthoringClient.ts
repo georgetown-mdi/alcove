@@ -15,13 +15,13 @@ import { sftpConnectionProjectionOf } from "./serverJobExchangeDriver";
 import type {
   AuthoredSftpServerRequest,
   SftpConnectionProjection,
-} from "@jobContract/sftpConnection";
+} from "@alcove/console-job-api/sftpConnection";
 import type {
   INVITATION_BROWSE_PURPOSE,
   SIGNING_IDENTITY_BROWSE_PURPOSE,
   TERMS_UPDATE_BROWSE_PURPOSE,
   VERIFY_BROWSE_PURPOSE,
-} from "@jobContract/mountBrowsePurpose";
+} from "@alcove/console-job-api/mountBrowsePurpose";
 
 /**
  * The browser-side client for authoring the console's SFTP connection

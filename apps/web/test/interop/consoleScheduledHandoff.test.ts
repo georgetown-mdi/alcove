@@ -25,7 +25,7 @@ import { HANDOFF_SHARED_DIRECTORY_PLACEHOLDER } from "@jobs/handoff";
 import { JobManager } from "@jobs/jobManager";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
-import { dockerRunArgv } from "@psi/dockerRunCommand";
+import { dockerRunArgv } from "@alcove/printed-run-commands/dockerRunCommand";
 
 import { awaitJobSucceeded } from "../utils/jobFixtures";
 
@@ -39,8 +39,8 @@ import {
   startCli,
 } from "./cliParty";
 
-import type { JobFiledropExchangeIntent } from "@jobContract/intentSchemas";
-import type { ScheduledRunSource } from "@psi/dockerRunCommand";
+import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
+import type { ScheduledRunSource } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /**
  * The console's recurring-run hand-off, taken to a scheduling machine and run

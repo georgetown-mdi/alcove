@@ -1,0 +1,26 @@
+{
+  "name": "@alcove/console-job-api",
+  "version": "0.1.0",
+  "description": "The Alcove console server's HTTP contract: the request and response shapes the server validates and the browser reads",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@alcove/cli-contract": "file:../../packages/cli-contract",
+    "@alcove/core": "file:../../packages/core",
+    "@alcove/printed-run-commands": "file:../../packages/printed-run-commands",
+    "zod": "^4.6.7"
+  }
+}

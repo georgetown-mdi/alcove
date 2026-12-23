@@ -56,8 +56,8 @@ import type { ConnectionTuningDraft } from "@console/connectionTuningModel";
 import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 
 import type { AlertContent } from "@components/csvIntake";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
-import type { SignalingServerProjection } from "@jobContract/signalingServer";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
+import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
 /**
  * The acceptor console's whole state and the transitions that move it: the decoded

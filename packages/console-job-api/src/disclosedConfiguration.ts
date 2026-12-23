@@ -5,7 +5,7 @@
 
 import type { ExchangeSpec, SigningConfig } from "@alcove/core";
 
-import type { JobSigningIdentityLocation } from "./intentSchemas";
+import type { JobSigningIdentityLocation } from "./intentSchemas.ts";
 
 /** A channel the console opens a configuration on. */
 export type OpenedChannel = "sftp" | "filedrop" | "webrtc";
@@ -109,6 +109,7 @@ export interface DisclosedExchangeDocument {
   signing?: DisclosedSigning;
   /** The file's `authentication.token_max_age_days`, the one setting of that
    * block a configuration states; the shared secret and its expiry are refused
-   * at the load (`assertNoStatedSecret` in `@jobs/configLoad`). */
+   * at the load (`assertNoStatedSecret` in
+   * `apps/web/src/jobs/configLoad.ts`). */
   tokenMaxAgeDays?: number;
 }

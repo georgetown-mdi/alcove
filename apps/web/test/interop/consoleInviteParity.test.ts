@@ -12,7 +12,7 @@ import {
 } from "@alcove/core";
 import { waitFor } from "@alcove/testkit/waitFor";
 
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { disclosedDocument } from "@jobs/configLoad";
@@ -34,7 +34,7 @@ import {
   startCli,
 } from "./cliParty";
 
-import type { JobWebrtcInvitationRequest } from "@jobContract/intentSchemas";
+import type { JobWebrtcInvitationRequest } from "@alcove/console-job-api/intentSchemas";
 
 /**
  * A console WebRTC invitation is the one `alcove invite` writes on the command

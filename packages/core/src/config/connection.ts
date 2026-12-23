@@ -462,6 +462,15 @@ export interface Authentication {
  */
 export const MAX_TOKEN_MAX_AGE_DAYS = 36500;
 
+/** The canonical `tokenMaxAgeDays` validator (a positive integer bounded by
+ * {@link MAX_TOKEN_MAX_AGE_DAYS}), shared by the managed record, its
+ * export/import artifact, and the console's job intent so none re-declares a
+ * laxer copy. */
+export const tokenMaxAgeDaysSchema = z
+  .int()
+  .positive()
+  .max(MAX_TOKEN_MAX_AGE_DAYS);
+
 /**
  * Schema for the top-level `authentication` block, embedded by
  * {@link ExchangeSpecSchema} as a sibling of `signing`. The injected fields
@@ -474,7 +483,7 @@ export const MAX_TOKEN_MAX_AGE_DAYS = 36500;
 export const AuthenticationSchema: z.ZodType<Authentication> = z.strictObject({
   sharedSecret: sharedSecretSchema,
   expires: z.iso.datetime().optional(),
-  tokenMaxAgeDays: z.int().positive().max(MAX_TOKEN_MAX_AGE_DAYS).optional(),
+  tokenMaxAgeDays: tokenMaxAgeDaysSchema.optional(),
 });
 
 // --- TURN and ICE (WebRTC only) ----------------------------------------------

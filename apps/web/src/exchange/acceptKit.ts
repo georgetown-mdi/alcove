@@ -14,11 +14,10 @@
  * here: the rendezvous locator the invitation already holds (free text held
  * to the sheet's ASCII contract by {@link printable}), and this build's public
  * release version (interpolated only in the shape `releaseVersion` in
- * `@utils/alcoveImage` admits). Everything else is fixed text:
- * {@link AcceptKitInput} declares only those two kinds and two selector
- * booleans, so no secret, no invitation
- * token, and no path from the inviter's machine or container has a field to
- * arrive in.
+ * `@alcove/printed-run-commands/alcoveImage` admits). Everything else is fixed
+ * text: {@link AcceptKitInput} declares only those two kinds and two selector
+ * booleans, so no secret, no invitation token, and no path from the inviter's
+ * machine or container has a field to arrive in.
  *
  * The exchange's own settings contribute only a SELECTOR, never a value:
  * {@link AcceptKitInput.retainFiles} and
@@ -50,17 +49,17 @@ import { PROJECT_SITE_URL } from "@components/projectLinks";
 import {
   OPERATOR_USER_FLAG,
   PODMAN_USER_NAMESPACE_FLAG,
-} from "@psi/containerAccount";
+} from "@alcove/printed-run-commands/containerAccount";
 
 import {
   cosignVerifyCommand,
   imageReference,
   releaseVersion,
-} from "@utils/alcoveImage";
+} from "@alcove/printed-run-commands/alcoveImage";
 
 import { INVITATION_FILE_NAME } from "./invitationFile";
 
-import type { ImageRegistry } from "@utils/alcoveImage";
+import type { ImageRegistry } from "@alcove/printed-run-commands/alcoveImage";
 
 export type AcceptKitEndpoint =
   | {
@@ -119,9 +118,9 @@ type BilateralSettings = Pick<
 interface AcceptKitInput extends AcceptKitExchange {
   /** The release version this build holds, which decides both the image tag
    * the sheet's commands name and the release page it links; see
-   * `releaseVersion` (`@utils/alcoveImage`). Absent, or in any shape but a
-   * release version, the sheet names the floating image tag and the releases
-   * index. */
+   * `releaseVersion` (`@alcove/printed-run-commands/alcoveImage`). Absent, or
+   * in any shape but a release version, the sheet names the floating image tag
+   * and the releases index. */
   version?: string;
 }
 

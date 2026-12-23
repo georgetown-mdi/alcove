@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import repoConfig from "../eslint.config.mjs";
 import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
 
-// Holds the `node:` import ban in apps/web/eslint.config.js: browser-bundle
-// files may not import a Node built-in, and the server-only files may.
+// Holds the `node:` import ban in apps/web/eslint.config.js, and its copy for
+// the packages the bundle loads in eslint.config.mjs: browser-bundle files may
+// not import a Node built-in, and the server-only files may.
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -32,13 +33,15 @@ async function importHits(file, source) {
 const NODE_PATH_IMPORT = 'import { posix } from "node:path";\n\nvoid posix;\n';
 
 // One client file from each block that holds the ban: above the products, below
-// them, and the linkage-compare chokepoint, which has a block of its own.
+// them, each package under the app's rules, and the linkage-compare chokepoint,
+// which has a block of its own.
 const CLIENT_FILES = [
   "apps/web/src/recurring/scheduledRunCommand.ts",
   "apps/web/src/exchange/Lobby.tsx",
   "apps/web/src/psi/runOutputs.ts",
   "apps/web/src/components/AppPage.tsx",
-  "apps/web/src/jobContract/intentSchemas.ts",
+  "packages/console-job-api/src/intentSchemas.ts",
+  "packages/printed-run-commands/src/dockerRunCommand.ts",
   "apps/web/src/psi/linkageComparison.ts",
 ];
 

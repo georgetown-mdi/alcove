@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 
 import { jobDirectory, readJobDirectory } from "@jobs/jobEnv";
-import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../..", import.meta.url));
 

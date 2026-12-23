@@ -4,13 +4,14 @@ import {
   RelayedTerminalError,
   relayedTermsChangeOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import { alcoveVersion } from "@utils/clientConfig";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
-import { buildImageReference } from "@psi/dockerRunCommand";
+import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 import { failureFor } from "@exchange/useInviterExchange";
 import { termsApplyOutcomeMessage } from "@console/termsChangeRecoveryModel";
 import { termsChangeView } from "@psi/termsChangeView";
 
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 /** The sentence an apply outcome shows, without its command. */
 function termsApplyOutcomeText(
@@ -181,7 +182,7 @@ describe("applying the proposal from the run step", () => {
   });
 
   test("names the apply as the command over the working folder for each system, on this run's proposal", () => {
-    const image = buildImageReference();
+    const image = buildImageReference(alcoveVersion());
     for (const outcome of ["unavailable", "error"] as const) {
       const message = termsApplyOutcomeMessage(outcome, RUN_FOLDER);
       expect(message.message).toContain("the command below for your system");
@@ -213,7 +214,7 @@ describe("applying the proposal from the run step", () => {
   });
 
   test("names the proposal beside the working folder's alcove.yaml for a run of that file", () => {
-    const image = buildImageReference();
+    const image = buildImageReference(alcoveVersion());
     for (const outcome of ["unavailable", "error"] as const) {
       const { command } = termsApplyOutcomeMessage(outcome, WORKING_FOLDER);
       expect(command?.runCommand).toBe(

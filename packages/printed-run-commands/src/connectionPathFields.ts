@@ -7,7 +7,11 @@
 
 import type { ExchangeSpec } from "@alcove/core";
 
-import type { JobSftpServerEntry } from "./sftpConnection";
+/** An SFTP connection's `server` block, as core's spec types it. */
+export type SftpServer = Extract<
+  ExchangeSpec["connection"],
+  { channel: "sftp" }
+>["server"];
 
 /** The SFTP connection fields whose values are `@path` credential file
  * references. */
@@ -15,7 +19,7 @@ export const CREDENTIAL_FILE_FIELDS = [
   "password",
   "privateKey",
   "privateKeyPassphrase",
-] as const satisfies ReadonlyArray<keyof JobSftpServerEntry>;
+] as const satisfies ReadonlyArray<keyof SftpServer>;
 
 /** One of {@link CREDENTIAL_FILE_FIELDS}. */
 export type CredentialFileField = (typeof CREDENTIAL_FILE_FIELDS)[number];
@@ -76,7 +80,7 @@ export const CREDENTIAL_FILE_FIELD_SPELLINGS: Readonly<
  * passphrase.
  */
 export function composedCredentialFields(
-  server: Pick<JobSftpServerEntry, CredentialFileField>,
+  server: Pick<SftpServer, CredentialFileField>,
 ): Array<{ field: CredentialFileField; value: string }> {
   const { password, privateKey, privateKeyPassphrase } = server;
   return [

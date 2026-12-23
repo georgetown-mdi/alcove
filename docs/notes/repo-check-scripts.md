@@ -1275,11 +1275,11 @@ Each tool's own cache key is not enough, so each cache file is also named by a d
 
 - Every cache: the Node version, `package-lock.json` and `node_modules/.package-lock.json`, for a tool or plugin version no key records.
 - The eslint caches: also the eslint configs and the local rules they import.
-- `apps/web` alone: its TanStack config turns on rules that read types (`no-unnecessary-condition` among them), so a file's result there changes with other files that eslint's cache does not watch.
-  It is linted in a run of its own, whose cache is named by every source of its TypeScript program, the built declarations included.
-  A change to any of them lints the whole app again.
+- `apps/web` and the packages linted under its rules (`WEB_RULE_PACKAGES` in `scripts/lib/libraryPackages.mjs`): its TanStack config turns on rules that read types (`no-unnecessary-condition` among them), so a file's result there changes with other files that eslint's cache does not watch.
+  They are linted together in a run of their own, whose cache is named by every source of their TypeScript programs, the built declarations included.
+  A change to any of them lints all of them again.
 
-The test fails if a file outside `apps/web` takes such a rule or an `import/` one, or if the app's program gains a source the digest does not read.
+The test fails if a file outside those directories takes such a rule or an `import/` one, or if one of their programs gains a source the digest does not read.
 tsc's incremental build checks dependency types and compiler options itself.
 Where a file that a cache's name digests changes while the tool runs, the cache written is removed and not shared.
 A file changed and changed back within one run goes unnoticed.

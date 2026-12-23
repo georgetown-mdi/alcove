@@ -17,7 +17,7 @@ import {
 } from "../../utils/jobFixtures";
 
 import type { AcceptedConnection } from "@jobs/intentConfig";
-import type { JobAcceptanceIntent } from "@jobContract/intentSchemas";
+import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 
 // The console accepts an invitation through an `alcove accept --no-run`
 // child: a fixed template of server paths, with this party's label and

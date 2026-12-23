@@ -78,7 +78,7 @@ import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 import type { LinkageStrategy } from "@alcove/core";
 import type { RailStep } from "@psi/rail";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 const TRANSPORT_NOTES: Record<DirectTransport, string> = {
   sftp: "SFTP",

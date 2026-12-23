@@ -1,10 +1,10 @@
 import path from "node:path";
 
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { jobPathPresent } from "./workdir";
 import { runArtifactKindsIn } from "./runArtifacts";
 
-import type { JobFolderContents } from "@jobContract/jobFolderContents";
+import type { JobFolderContents } from "@alcove/console-job-api/jobFolderContents";
 
 /** Read which of a run's files are in `workdir`, an already-resolved job
  * workdir. */

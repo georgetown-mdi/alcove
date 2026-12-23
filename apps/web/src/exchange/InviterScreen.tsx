@@ -370,12 +370,12 @@ import type { ConfigurationHandBackAnswer } from "@psi/jobClient/mountedConfigCl
 import type { ConfigurationSaveState } from "@console/mountedConfiguration";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { InviterSpineStep } from "./inviterScreenModel";
-import type { MintedConsoleInvitation } from "@jobContract/consoleInvitation";
+import type { MintedConsoleInvitation } from "@alcove/console-job-api/consoleInvitation";
 import type { PageMint } from "./keptConfigurationSettingsModel";
 import type { PendingInvitation } from "./pendingInvitation";
 import type { Section } from "./stepRestore";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
-import type { SignalingServerProjection } from "@jobContract/signalingServer";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
+import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
 import type {
   HostedSftpConnectionErrors,

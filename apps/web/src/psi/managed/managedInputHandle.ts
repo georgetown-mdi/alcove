@@ -29,7 +29,7 @@
  * the results write applies the same unattended rule -- query, never prompt.
  */
 
-import { MAX_CSV_FILE_BYTES } from "@components/csvIntake";
+import { MAX_CSV_FILE_BYTES } from "@alcove/core";
 
 import { loadCSVFileOffMainThread } from "../workers/csvParseController";
 

@@ -21,7 +21,7 @@ import {
 } from "@console/mountedConfiguration";
 
 import { availableTransports, transportOffered } from "@psi/transportChooser";
-import { isJobChannel } from "@jobContract/intentSchemas";
+import { isJobChannel } from "@alcove/console-job-api/intentSchemas";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -75,7 +75,7 @@ import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
 import type { Transport } from "@psi/transportChooser";
 
 import type { AlertContent } from "@components/csvIntake";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 /**
  * The inviter console's whole state and the transitions that move it: the step the

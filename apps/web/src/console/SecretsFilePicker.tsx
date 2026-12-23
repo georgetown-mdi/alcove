@@ -12,7 +12,7 @@ import {
 
 import { sanitizeForDisplay } from "@alcove/core";
 
-import { VERIFY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import { VERIFY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { fetchMountEntries } from "@psi/jobClient/sftpAuthoringClient";
 
 import styles from "@styles/app.module.css";

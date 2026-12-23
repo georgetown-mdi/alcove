@@ -20,18 +20,20 @@ import ts from "typescript";
 import { afterAll, describe, expect, test } from "vitest";
 
 /**
- * src/jobContract holds the job API's contract, which the console server and the
- * browser client both import, so nothing any of its modules reaches may be
- * server-only. The walk refuses a Node builtin (`node:`-prefixed or not), the
- * environment-schema loader (`env-schema`, and the `dotenv` behind it) and any
- * module under src/jobs.
+ * packages/console-job-api holds the job API's contract and
+ * packages/printed-run-commands the command lines both sides show, and the
+ * console server and the browser client both import them, so nothing any of
+ * their modules reaches may be server-only. The walk refuses a Node builtin
+ * (`node:`-prefixed or not), the environment-schema loader (`env-schema`, and
+ * the `dotenv` behind it) and any module under src/jobs.
  *
  * It parses each module's syntax tree for specifiers, and resolves the app's own
  * path aliases (apps/web/tsconfig.json) and relative paths with the TypeScript
- * resolver. A bare package specifier is left alone: a dependency's own graph is
- * not asserted.
+ * resolver, and follows an import of either package into its source. Any other
+ * bare package specifier is left alone: a dependency's own graph is not
+ * asserted.
  *
- * Run it with `npx vitest run apps/web/test/unit/jobContractBrowserSafe.test.ts`.
+ * Run it with `npx vitest run apps/web/test/unit/consoleJobApiBrowserSafe.test.ts`.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -91,8 +93,19 @@ const appTree = treeAt(webRoot);
 
 const NODE_BUILTINS = new Set(builtinModules);
 
-/** The directory holding the contract, relative to src. */
-const CONTRACT_DIRECTORY = "jobContract";
+/** The source directories of the packages the walk covers. */
+const CONTRACT_SOURCES = ["console-job-api", "printed-run-commands"].map(
+  (name) => resolve(webRoot, "../../packages", name, "src"),
+);
+
+/** Module `file` of package `name`, relative to the app's src as the walk names
+ * every file. */
+function contractFile(name: string, file: string): string {
+  return relative(
+    appTree.src,
+    resolve(webRoot, "../../packages", name, "src", file),
+  );
+}
 
 /** The packages that read the server's environment: the schema loader the
  * server configuration uses, and the dotenv reader it loads files through. */
@@ -112,15 +125,19 @@ function isServerJobModule(file: string): boolean {
   return file.split(sep)[0] === "jobs";
 }
 
-/** Every TypeScript source under src/jobContract, relative to src. */
+/** Every TypeScript source of the two packages, relative to the app's src. */
 function contractFiles(): Array<string> {
-  return readdirSync(join(appTree.src, CONTRACT_DIRECTORY), {
-    recursive: true,
-    encoding: "utf8",
-  })
-    .filter((entry) => /\.tsx?$/.test(entry))
-    .map((entry) => join(CONTRACT_DIRECTORY, entry))
-    .sort();
+  return CONTRACT_SOURCES.flatMap((directory) =>
+    readdirSync(directory, { recursive: true, encoding: "utf8" })
+      .filter((entry) => /\.tsx?$/.test(entry))
+      .map((entry) => relative(appTree.src, join(directory, entry))),
+  ).sort();
+}
+
+/** Whether `path` is a source of one of the two packages, which the resolver
+ * reports as an external library. */
+function isContractSource(path: string): boolean {
+  return CONTRACT_SOURCES.some((directory) => path.startsWith(directory + sep));
 }
 
 /** Whether `specifier` names a Node builtin, in either spelling: `node:fs` and
@@ -130,8 +147,8 @@ function isNodeBuiltin(specifier: string): boolean {
   return NODE_BUILTINS.has(specifier.split("/")[0]);
 }
 
-/** What a specifier names: one of the app's own files, a bare package left
- * alone, or a path under the app that resolves to nothing. */
+/** What a specifier names: a file of the app or of the two packages, a bare
+ * package left alone, or a path under the app that resolves to nothing. */
 type Resolution =
   | { readonly kind: "source"; readonly file: string }
   | { readonly kind: "bare" }
@@ -151,7 +168,11 @@ function resolveSource(
     ts.sys,
   );
   if (resolvedModule === undefined) return { kind: "unresolved" };
-  if (resolvedModule.isExternalLibraryImport === true) return { kind: "bare" };
+  if (
+    resolvedModule.isExternalLibraryImport === true &&
+    !isContractSource(resolvedModule.resolvedFileName)
+  )
+    return { kind: "bare" };
   return {
     kind: "source",
     file: relative(tree.src, resolvedModule.resolvedFileName),
@@ -259,23 +280,23 @@ afterAll(() => {
 describe("the job API contract stays loadable in the browser", () => {
   const files = contractFiles();
 
-  test("the directory holds the contract modules the walk is meant to cover", () => {
+  test("the packages hold the contract modules the walk is meant to cover", () => {
     expect(files).toEqual(
       expect.arrayContaining([
-        join(CONTRACT_DIRECTORY, "disclosedConfiguration.ts"),
-        join(CONTRACT_DIRECTORY, "handoffBindPaths.ts"),
-        join(CONTRACT_DIRECTORY, "intentSchemas.ts"),
-        join(CONTRACT_DIRECTORY, "jobCreateRefusal.ts"),
-        join(CONTRACT_DIRECTORY, "jobFolderContents.ts"),
-        join(CONTRACT_DIRECTORY, "jobHandoff.ts"),
-        join(CONTRACT_DIRECTORY, "mountBrowsePurpose.ts"),
-        join(CONTRACT_DIRECTORY, "recordUnavailableReason.ts"),
-        join(CONTRACT_DIRECTORY, "relayCheckResponses.ts"),
-        join(CONTRACT_DIRECTORY, "relayEvent.ts"),
-        join(CONTRACT_DIRECTORY, "runArtifactNames.ts"),
-        join(CONTRACT_DIRECTORY, "sftpConnection.ts"),
-        join(CONTRACT_DIRECTORY, "workInputName.ts"),
-        join(CONTRACT_DIRECTORY, "workInputResponses.ts"),
+        contractFile("console-job-api", "disclosedConfiguration.ts"),
+        contractFile("printed-run-commands", "handoffBindPaths.ts"),
+        contractFile("console-job-api", "intentSchemas.ts"),
+        contractFile("console-job-api", "jobCreateRefusal.ts"),
+        contractFile("console-job-api", "jobFolderContents.ts"),
+        contractFile("console-job-api", "jobHandoff.ts"),
+        contractFile("console-job-api", "mountBrowsePurpose.ts"),
+        contractFile("console-job-api", "recordUnavailableReason.ts"),
+        contractFile("console-job-api", "relayCheckResponses.ts"),
+        contractFile("console-job-api", "relayEvent.ts"),
+        contractFile("console-job-api", "runArtifactNames.ts"),
+        contractFile("console-job-api", "sftpConnection.ts"),
+        contractFile("console-job-api", "workInputName.ts"),
+        contractFile("console-job-api", "workInputResponses.ts"),
       ]),
     );
   });
@@ -297,13 +318,17 @@ describe("the job API contract stays loadable in the browser", () => {
     expect(reached.filter(isServerJobModule)).toEqual([]);
   });
 
-  test("the walk reaches the app sources it is meant to, and resolves them", () => {
+  test("the walk follows one package into the other", () => {
     const { files: reached } = importGraph(
       appTree,
-      join(CONTRACT_DIRECTORY, "intentSchemas.ts"),
+      contractFile("console-job-api", "jobHandoff.ts"),
     );
-    expect(reached).toContain(join(CONTRACT_DIRECTORY, "workInputName.ts"));
-    expect(reached).toContain(join("components", "csvIntake.ts"));
+    expect(reached).toContain(
+      contractFile("printed-run-commands", "handoffBindPaths.ts"),
+    );
+    expect(reached).toContain(
+      contractFile("printed-run-commands", "connectionPathFields.ts"),
+    );
     expect(reached.length).toBeGreaterThan(2);
   });
 
@@ -393,7 +418,7 @@ describe("the walk resolves every alias apps/web/tsconfig.json declares", () => 
   test("a real package the catch-all also matches stays bare", () => {
     const { bare, unresolved } = importGraph(
       appTree,
-      join(CONTRACT_DIRECTORY, "intentSchemas.ts"),
+      contractFile("console-job-api", "intentSchemas.ts"),
     );
     expect(unresolved).toEqual([]);
     expect(

@@ -12,8 +12,8 @@ import {
   renderedDisplayCost,
 } from "@alcove/core";
 
-import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
-import { browseSegment } from "@jobContract/workInputName";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
+import { browseSegment } from "@alcove/console-job-api/workInputName";
 
 import {
   JOB_DATA_ROOT_ENV,

@@ -11,7 +11,7 @@ import {
   withSuppliedCredentials,
 } from "@console/mountedConfiguration";
 
-import type { DisclosedExchangeDocument } from "@jobContract/disclosedConfiguration";
+import type { DisclosedExchangeDocument } from "@alcove/console-job-api/disclosedConfiguration";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 
 // The review step asks for a credential an opened sftp configuration names

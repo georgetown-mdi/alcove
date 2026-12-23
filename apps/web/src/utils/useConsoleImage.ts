@@ -7,7 +7,7 @@ import {
 
 import { isConsoleBuild } from "./clientConfig";
 
-import type { ConsoleImage } from "@jobContract/consoleImage";
+import type { ConsoleImage } from "@alcove/console-job-api/consoleImage";
 
 /**
  * The image the console runs, fetched once per mount on a console build; any

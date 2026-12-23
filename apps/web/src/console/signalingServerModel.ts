@@ -19,7 +19,7 @@ import {
   parseWebSocketRelayUrl,
 } from "@psi/transport/ownRelaySetting";
 import { invitationReach } from "@exchange/invitationReach";
-import { ownRelayInvitationLocator } from "@jobContract/signalingServer";
+import { ownRelayInvitationLocator } from "@alcove/console-job-api/signalingServer";
 import { refusedSignalingEndpointField } from "@psi/transport/signalingAddress";
 
 import {
@@ -31,10 +31,10 @@ import {
 import type {
   JobOwnRelay,
   SignalingServerProjection,
-} from "@jobContract/signalingServer";
+} from "@alcove/console-job-api/signalingServer";
 import type { RelayRegistrar, WebRTCEndpoint } from "@alcove/core";
 import type { InvitationReach } from "@exchange/invitationReach";
-import type { JobSignalingServerEndpoint } from "@jobContract/intentSchemas";
+import type { JobSignalingServerEndpoint } from "@alcove/console-job-api/intentSchemas";
 
 /** The public Alcove web app, which publishes the coordination server it uses
  * at `/alcove.json`. The console fills it in only when the operator asks. */

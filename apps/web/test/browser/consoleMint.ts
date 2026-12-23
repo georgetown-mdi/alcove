@@ -5,7 +5,7 @@ import { sftpEndpointForConnection } from "@console/sftpConnectionChoice";
 
 import type { ConnectionEndpoint, LinkageTerms } from "@alcove/core";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 // The console's `POST /api/jobs/invitation` answer for the browser suites,
 // which stub the job API at the fetch boundary: the token `alcove invite`

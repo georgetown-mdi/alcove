@@ -14,19 +14,19 @@ import {
 import {
   CREDENTIAL_FILE_FIELDS,
   credentialFileReference,
-} from "@jobContract/connectionPathFields";
+} from "@alcove/printed-run-commands/connectionPathFields";
 import {
   JOB_FILE_NAMES,
   PREVIOUS_CONFIGURATION_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
   TERMS_PROPOSAL_FILE_NAME,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import { SIGNING_CERTIFICATE_FILE_NAME } from "./signingIdentity";
 import { isPathWithin } from "./pathContainment";
 import { isValidJobId } from "./workdir";
 import { readBoundedMountedFile } from "./boundedMountedFile";
 
-import type { CredentialFileField } from "@jobContract/connectionPathFields";
+import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 
 /** The names of the console's own files in the working folder, none of them an
  * input, each with how a refusal names it to the operator. */

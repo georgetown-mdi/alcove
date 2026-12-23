@@ -17,8 +17,8 @@ import {
   USAGE_EXIT_CODE,
 } from "@alcove/cli-contract";
 
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
-import { isRelayCheckStatus } from "@jobContract/relayCheckResponses";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+import { isRelayCheckStatus } from "@alcove/console-job-api/relayCheckResponses";
 
 import {
   ConfigurationLoadRefusedError,
@@ -38,7 +38,7 @@ import type {
 import type {
   RelayCheckLine,
   RelayCheckUnavailableReason,
-} from "@jobContract/relayCheckResponses";
+} from "@alcove/console-job-api/relayCheckResponses";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 

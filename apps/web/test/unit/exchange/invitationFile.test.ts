@@ -29,7 +29,7 @@ import {
 } from "@exchange/invitationFile";
 import { INVITATION_FILE_ARGUMENT } from "@exchange/acceptKit";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
-import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
+import { MAX_INVITATION_FILE_BYTES } from "@alcove/console-job-api/invitationFile";
 import { deepLinkFor } from "@psi/invitation";
 import { triggerBlobDownload } from "@components/blobDownload";
 

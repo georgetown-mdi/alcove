@@ -15,11 +15,11 @@ import {
   MAX_IDENTITY_LENGTH,
   SIGNING_IDENTITY_FILE_NAME,
   jobZeroSetupIntentSchema,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   parseRunArtifactName,
   runArtifactNames,
-} from "@jobContract/runArtifactNames";
+} from "@alcove/console-job-api/runArtifactNames";
 
 import { JobManager, SigningFingerprintBusyError } from "@jobs/jobManager";
 import { MAX_SIGNING_FINGERPRINT_BODY_BYTES } from "@jobs/routeSupport";
@@ -39,7 +39,7 @@ import {
   validZeroSetupIntent,
 } from "../../utils/jobFixtures";
 
-import type { JobCreateIntent } from "@jobContract/intentSchemas";
+import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 
 // The HTTP boundary of the console's signing surface: what the fingerprint route
 // maps each condition to, what the receipt route will and will not serve, and

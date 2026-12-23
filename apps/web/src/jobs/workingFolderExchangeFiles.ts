@@ -19,16 +19,16 @@ import {
 import {
   CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
-} from "@jobContract/connectionPathFields";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+} from "@alcove/printed-run-commands/connectionPathFields";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
 import { JOB_FILE_MODE, jobPathPresent, resolveWorkdirFile } from "./workdir";
 import { MAX_CONFIGURATION_FILE_BYTES } from "./configLoad";
 import { MAX_MOUNTED_KEY_FILE_BYTES } from "./mountedKeyFile";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 
-import type { CredentialFileField } from "@jobContract/connectionPathFields";
-import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
+import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
+import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 /** The paths of an exchange's configuration and key file. */
 export interface ExchangeFilePaths {

@@ -7,7 +7,7 @@ import {
 import {
   jobConfigurationHandBackSchema,
   jobConfigurationSettingsSaveSchema,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";

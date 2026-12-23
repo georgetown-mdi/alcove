@@ -16,7 +16,7 @@ import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
 import { MAX_TOKEN_MAX_AGE_DAYS, sanitizeForDisplay } from "@alcove/core";
 
-import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 
 import {
   resolveSigningFingerprint,
@@ -64,7 +64,7 @@ import type {
   ReceiptsPartnerFingerprint,
   ReceiptsSigningMode,
 } from "@psi/receiptsModel";
-import type { WorkingFolderCommandLines as CommandLines } from "@psi/dockerRunCommand";
+import type { WorkingFolderCommandLines as CommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 import type { InPlaceSigningIdentityShown } from "./mountedConfiguration";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { SigningFingerprintOutcome } from "@psi/jobClient/signingIdentityClient";

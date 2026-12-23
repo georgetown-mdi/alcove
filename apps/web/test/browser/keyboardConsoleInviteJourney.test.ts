@@ -29,7 +29,7 @@ import {
 import { InviterScreen } from "@exchange/InviterScreen";
 import { Lobby } from "@exchange/Lobby";
 import { SAMPLE_FILES_ADDED } from "@console/ConsoleSampleData";
-import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
 
 import {
@@ -54,7 +54,7 @@ import { expectConsole } from "./expectedConsole";
 import { expectStepAccessible } from "./stepChecks";
 
 import type { ConsoleJobApi } from "./consoleStates";
-import type { JobHandoff } from "@jobContract/jobHandoff";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 
 // The console's invite flow driven from the keyboard alone (keyboardOnly.ts):
 // a file from the working folder, the console's cards on Review & create, the

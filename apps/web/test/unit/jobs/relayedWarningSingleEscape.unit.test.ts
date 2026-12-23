@@ -39,7 +39,7 @@ import {
 } from "../../utils/jobFixtures";
 
 import type { JobRecord } from "@jobs/jobManager";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 // Every warning the CLI raises reaches a console seat escaped exactly once:
 // the CLI writes the text unescaped beside its own escape of it, the relay

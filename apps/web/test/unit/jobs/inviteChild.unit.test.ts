@@ -24,7 +24,7 @@ import {
   SftpUnavailableError,
 } from "@jobs/jobManager";
 import { invitationTokenOf, inviteArgv } from "@jobs/inviteChild";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 
 import {
@@ -46,7 +46,7 @@ import type {
   JobFiledropInvitationRequest,
   JobSftpInvitationRequest,
   JobWebrtcInvitationRequest,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
 // The console mints a WebRTC invitation through an offline `alcove invite`
 // child over the alcove.yaml it writes from the card's settings: every

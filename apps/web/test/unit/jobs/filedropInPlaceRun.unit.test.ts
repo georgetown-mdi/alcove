@@ -10,7 +10,7 @@ import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
   runsInPlace,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   JobManager,
   JobSigningIdentityExposedError,
@@ -26,7 +26,7 @@ import {
   validIntent,
 } from "../../utils/jobFixtures";
 
-import type { JobCreateIntent } from "@jobContract/intentSchemas";
+import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
 // A run of a shared-folder alcove.yaml the operator opened in the console runs

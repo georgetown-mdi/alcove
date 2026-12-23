@@ -86,6 +86,16 @@ const OTHER_ALCOVE_STRINGS: readonly string[] = [
   "alcove-ml-dsa-87-probe/v1",
 ];
 
+// Names of the files a console run writes, which no key derivation, hash or
+// signature takes as a domain. A name built around the run's time is listed by
+// its fixed text before that time.
+const FILE_NAMES: readonly string[] = ["alcove-certificate.json"];
+const TIMED_FILE_NAME_STEMS: readonly string[] = [
+  "alcove-results-",
+  "alcove-record-",
+  "alcove-receipt-",
+];
+
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 interface SourceLiteral {
@@ -140,8 +150,12 @@ function displayLiteral(literal: SourceLiteral): string {
 // a template) all stand for the family's prefix.
 function enumeratedUnit(literal: SourceLiteral): string | undefined {
   if (literal.interpolated) {
-    return LABEL_FAMILIES.has(literal.text) ? literal.text : undefined;
+    return LABEL_FAMILIES.has(literal.text) ||
+      TIMED_FILE_NAME_STEMS.includes(literal.text)
+      ? literal.text
+      : undefined;
   }
+  if (FILE_NAMES.includes(literal.text)) return literal.text;
   if (SINGLE_LABELS.includes(literal.text)) return literal.text;
   if (OTHER_ALCOVE_STRINGS.includes(literal.text)) return literal.text;
   if (LABEL_FAMILIES.has(literal.text)) return literal.text;
@@ -191,6 +205,8 @@ describe("the domain-separation label space", () => {
       ...SINGLE_LABELS,
       ...LABEL_FAMILIES.keys(),
       ...OTHER_ALCOVE_STRINGS,
+      ...FILE_NAMES,
+      ...TIMED_FILE_NAME_STEMS,
       ...SOURCE_LITERALS.map(
         (literal) => enumeratedUnit(literal) ?? literal.text,
       ),

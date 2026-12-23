@@ -17,7 +17,7 @@ import {
 import { acceptanceConfigSet } from "@jobs/acceptChild";
 import { acceptanceIntentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { acceptorServerJobConfig } from "@exchange/useAcceptorExchange";
-import { jobExchangeIntentSchema } from "@jobContract/intentSchemas";
+import { jobExchangeIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { acceptedConfigDocument } from "../utils/jobFixtures";
 

@@ -51,8 +51,8 @@ import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import type {
   DisclosedExchangeDocument,
   InPlaceSigningIdentity,
-} from "@jobContract/disclosedConfiguration";
-import type { JobConfigurationHandBack } from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/disclosedConfiguration";
+import type { JobConfigurationHandBack } from "@alcove/console-job-api/intentSchemas";
 import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { MountedConfigurationState } from "@console/mountedConfiguration";
 

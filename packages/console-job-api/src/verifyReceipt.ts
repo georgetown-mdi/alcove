@@ -11,9 +11,9 @@ import { MAX_FOLDER_NAME_LENGTH, maxCodeUnits } from "@alcove/core";
 import {
   jobCsvDelimiterSchema,
   jobInputFileReferenceSchema,
-} from "./intentSchemas";
+} from "./intentSchemas.ts";
 
-import type { JobInputFileReference } from "./intentSchemas";
+import type { JobInputFileReference } from "./intentSchemas.ts";
 
 /** The files `alcove receipt verify` reads, each named by a path in the
  * working folder. */

@@ -5,11 +5,11 @@ import {
   IMAGE_REGISTRIES,
   imageDigest,
   imageRegistry,
-} from "@utils/alcoveImage";
+} from "@alcove/printed-run-commands/alcoveImage";
 
 import { isJobApiEnabled, readJobApiConfig } from "./gate";
 
-import type { ConsoleImage } from "@jobContract/consoleImage";
+import type { ConsoleImage } from "@alcove/console-job-api/consoleImage";
 
 const log = getLogger("job-api");
 
