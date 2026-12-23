@@ -7,7 +7,10 @@
 // what it cannot show: docs/notes/linkage-rule-grounding.md, The synthetic
 // regression corpus.
 
-import { SSN4_FROM_SSN_STEPS, SSN_STEPS } from "../../src/defaults/ssnSteps.ts";
+import {
+  SSN4_FROM_SSN_STEPS,
+  SSN_STEPS,
+} from "../../src/internal/defaults/ssnSteps.ts";
 import { runPipeline } from "../../src/standardization.ts";
 
 /** The input columns, each named for the field type it is inferred as. */

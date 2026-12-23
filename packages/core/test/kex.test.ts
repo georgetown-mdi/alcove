@@ -51,7 +51,7 @@ import {
 } from "../src/connection/messageConnection.ts";
 import { packValue } from "../src/connection/peerjsWire.ts";
 import { failureCauseOf } from "../src/failureCause.ts";
-import { BoundedInboundFrames } from "../src/main.ts";
+import { BoundedInboundFrames } from "../src/connection/webrtcInboundBounds.ts";
 
 import { PassthroughConnection } from "./utils/passthroughConnection.ts";
 

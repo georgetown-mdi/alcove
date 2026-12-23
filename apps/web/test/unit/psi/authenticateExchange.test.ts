@@ -1,32 +1,34 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
-  ConnectionError,
+  AEAD_ENVELOPE_VERSION,
   EncryptedMessageConnection,
+} from "@alcove/core/connection/encryptedMessageConnection";
+import {
+  ConnectionError,
   PartnerCopyBehindError,
   causeChainSome,
-  deriveHistoryVerifier,
-  isPartnerProtocolRefusal,
-  noCommonVersionMessage,
-  olderVersionOf,
-} from "@alcove/core";
-
+} from "@alcove/core/errors";
 import {
-  AEAD_ENVELOPE_VERSION,
-  createMessagePipe,
-  runKex,
-} from "@alcove/core/testing";
+  isPartnerProtocolRefusal,
+  olderVersionOf,
+} from "@alcove/core/failureClass";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { noCommonVersionMessage } from "@alcove/core/versionHello";
+
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { runKex } from "@alcove/core/kex";
 
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 
-import type * as AlcoveCore from "@alcove/core";
-import type { MessageConnection } from "@alcove/core";
+import type * as AuthModule from "@alcove/core/auth";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 // Core's handshake runs for real; one test forces its result to carry no
 // encryption decision, which the OR of the two requests cannot produce.
 const forceNoEncryption = vi.hoisted(() => ({ value: false }));
-vi.mock("@alcove/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof AlcoveCore>();
+vi.mock("@alcove/core/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof AuthModule>();
   return {
     ...actual,
     authenticateConnection: async (

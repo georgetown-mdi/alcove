@@ -4,7 +4,7 @@ import {
   csvDelimiterRefusal,
   isCsvDelimiterChoice,
   normalizeCsvDelimiter,
-} from "@alcove/core";
+} from "@alcove/core/csvDelimiter";
 
 /**
  * The field-delimiter choice an intake surface offers beside its file picker, and

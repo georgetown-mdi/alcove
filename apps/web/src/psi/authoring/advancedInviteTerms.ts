@@ -1,10 +1,10 @@
 import {
   DEFAULT_LINKAGE_RULE_SET,
   authoredLinkageFields,
-  decideLinkageTermsVerdict,
   getDefaultLinkageTerms,
-  referencedLinkageFieldNames,
-} from "@alcove/core";
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+import { referencedLinkageFieldNames } from "@alcove/core/config/linkageTermsSchema";
 
 import { normalizeLinkageTermsText } from "../linkageTermsText";
 import { payloadSendForMetadata } from "../metadataEditing";
@@ -12,16 +12,18 @@ import { payloadSendForMetadata } from "../metadataEditing";
 import { outputForDirection } from "./advancedInviteTypes";
 
 import type {
-  ExchangeDataSpec,
   LinkageField,
   LinkageKey,
-  LinkageKeyFitness,
   LinkageTerms,
+  Payload,
+} from "@alcove/core/config/linkageTermsSchema";
+import type {
   Metadata,
   OwnColumnSelection,
-  Payload,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { LinkageKeyFitness } from "@alcove/core/linkageSatisfiability";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type { AdvancedInviteDraft, DraftKey } from "./advancedInviteTypes";
 

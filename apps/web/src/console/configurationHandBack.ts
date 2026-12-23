@@ -1,4 +1,4 @@
-import { MAX_TEXT_LENGTH } from "@alcove/core";
+import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
 
 import { NOTE_CONTROL_CHAR_PATTERN } from "@alcove/console-job-api/intentSchemas";
 import { matchingKeyField } from "@psi/matchingKeyModel";
@@ -25,13 +25,13 @@ import type {
   JobConfigurationSettingsSave,
 } from "@alcove/console-job-api/intentSchemas";
 import type {
-  LinkageTerms,
   Metadata,
   OwnColumnSelection,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
 import type { InviterEditor } from "@psi/inviterEditor";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ReceiptsDraft } from "@psi/receiptsModel";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type { ConnectionTuningDraft } from "./connectionTuningModel";
 import type { ExchangeFilesDraft } from "./exchangeFilesModel";

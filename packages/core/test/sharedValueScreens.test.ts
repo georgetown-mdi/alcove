@@ -14,7 +14,7 @@ import { safeParseStandardization } from "../src/config/standardizationSchema.ts
 import {
   droppedSharedValues,
   moreDistinctPeopleThan,
-} from "../src/sharedValueScreen.ts";
+} from "../src/internal/sharedValueScreen.ts";
 
 import type { ColumnMetadata } from "../src/config/metadata.ts";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";

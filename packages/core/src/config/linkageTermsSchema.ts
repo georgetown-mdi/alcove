@@ -1,31 +1,31 @@
 import { z } from "zod";
 import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
-import { MAX_LINKAGE_ENTRIES } from "./linkageTermsBounds.ts";
+import { MAX_LINKAGE_ENTRIES } from "../internal/config/linkageTermsBounds.ts";
 import { declaredWidthRefusal } from "../fanOutFunctions.ts";
 import { AlgorithmSchema } from "./algorithm.ts";
 import type { Algorithm } from "./algorithm.ts";
 import { camelizeKeys, MAX_NESTING_DEPTH } from "../utils/camelizeKeys.ts";
-import { safeParseCamelized } from "./safeParseCamelized.ts";
-import { droppedSettingIssues } from "./unreadKeys.ts";
-import { boundedArray } from "../utils/boundedArray.ts";
+import { safeParseCamelized } from "../internal/config/safeParseCamelized.ts";
+import { droppedSettingIssues } from "../internal/config/unreadKeys.ts";
+import { boundedArray } from "../internal/utils/boundedArray.ts";
 import {
   emptyMatchingDelimiterMessage,
   findNameClassRefusal,
   findTransformRegexRefusal,
   regexStepPatternParam,
   transformPatternSizeMessage,
-} from "./transformRegexDialect.ts";
+} from "../internal/config/transformRegexDialect.ts";
 import type {
   NameClassRefusal,
   TransformRegexRefusal,
-} from "./transformRegexDialect.ts";
+} from "../internal/config/transformRegexDialect.ts";
 import {
   transformParamAbsenceRefusals,
   transformParamTypeRefusals,
-} from "./transformParamTypes.ts";
-import type { TransformParamRefusalOptions } from "./transformParamTypes.ts";
+} from "../internal/config/transformParamTypes.ts";
+import type { TransformParamRefusalOptions } from "../internal/config/transformParamTypes.ts";
 import { transformParamDisplayRefusals } from "./transformParamDisplay.ts";
-import { exceedsOwnKeyCount } from "../utils/objectKeyCount.ts";
+import { exceedsOwnKeyCount } from "../internal/utils/objectKeyCount.ts";
 import { loneSurrogateIndex } from "../utils/wellFormedString.ts";
 import { BIDI_CONTROL_PATTERN } from "../utils/nameControls.ts";
 import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
@@ -144,6 +144,7 @@ export const NAME_SHAPE_PATTERN =
 /**
  * Shared refusal message for a name-class shape rejection. A fixed literal, as
  * {@link TEXT_CONTROL_CHAR_MESSAGE} is.
+ * @internal
  */
 export const NAME_SHAPE_MESSAGE =
   "a linkage terms name must not contain a control or text-direction character";

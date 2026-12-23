@@ -20,13 +20,11 @@ import { Dropzone } from "@mantine/dropzone";
 
 import { alertRoleFor } from "@theme";
 
-import {
-  LEGAL_AGREEMENT_FIELD_NOT_STATED,
-  MAX_CSV_FILE_BYTES,
-  deriveAcceptedLinkageTerms,
-  getLogger,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/core/consent/invitationSummary";
+import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   acceptorDeduplicateRefusal,
@@ -244,19 +242,19 @@ import type {
   FieldErrors,
 } from "./acceptorScreenModel";
 import type {
-  CSVRow,
-  Metadata,
-  SFTPConnectionConfig,
-  SemanticType,
   Standardization,
   StandardizationStep,
-} from "@alcove/core";
+} from "@alcove/core/config/standardizationSchema";
 import type { AcceptorLaunchSource } from "./useAcceptorExchange";
 import type { AcceptorStep } from "./acceptorModel";
+import type { CSVRow } from "@alcove/core/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { CoverageInput } from "@components/useNonEmptyRates";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
+import type { SemanticType } from "@alcove/core/config/semanticType";
 
 import type {
   ManageOfferChoices,

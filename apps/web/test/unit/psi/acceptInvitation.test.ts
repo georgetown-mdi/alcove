@@ -2,14 +2,14 @@ import { describe, expect, test } from "vitest";
 import { ZodError } from "zod";
 
 import {
-  deriveAcceptedLinkageTerms,
-  encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
   prepareForExchange,
   resolveLinkageCardinality,
-} from "@alcove/core";
-import { validateCompatibility } from "@alcove/core/testing";
+} from "@alcove/core/exchange";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import {
   BROWSER_SFTP_RETAINED_FILES_REFUSAL,
@@ -24,9 +24,9 @@ import { selectExchangeDriver } from "../../../src/psi/exchangeDriverSelection.j
 import type {
   ConnectionEndpoint,
   InvitationToken,
-  LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
 import type { DeploymentProfile } from "@utils/clientConfig";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 const webrtcEndpoint: ConnectionEndpoint = {
   channel: "webrtc",

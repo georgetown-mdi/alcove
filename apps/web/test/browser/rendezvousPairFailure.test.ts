@@ -2,7 +2,7 @@
 
 import { afterEach, expect, inject, test, vi } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { canReachServer } from "../utils/pspiFixtures.js";
 import { connectRendezvousPair } from "../utils/rendezvousPair.js";

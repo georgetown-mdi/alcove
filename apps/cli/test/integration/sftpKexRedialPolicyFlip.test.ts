@@ -2,10 +2,8 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { afterEach, expect, vi } from "vitest";
-import {
-  FileSyncConnection,
-  TransportOperationStalledError,
-} from "@alcove/core";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { TransportOperationStalledError } from "@alcove/core/errors";
 
 import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";

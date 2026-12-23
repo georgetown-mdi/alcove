@@ -22,7 +22,7 @@ import {
   StandardizationTermsError,
   UsageError,
 } from "../../src/errors.ts";
-import { singlePassDatasetExceedsCap } from "../../src/singlePassSize.ts";
+import { singlePassDatasetExceedsCap } from "../../src/internal/singlePassSize.ts";
 import {
   failureCauseOf,
   singlePassOverLimitRemedy,

@@ -9,7 +9,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 import {
   drawUniformPermutation,
   HeldPermutation,
-} from "../../src/psi/countOnlyPermutation.ts";
+} from "../../src/internal/psi/countOnlyPermutation.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   ShardedPsiEngine,

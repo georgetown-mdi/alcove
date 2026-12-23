@@ -1,11 +1,9 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  divergentPartnerCertificateMessage,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+import { divergentPartnerCertificateMessage } from "@alcove/core/exchange/signingChecks";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { page } from "vitest/browser";
 
@@ -56,7 +54,7 @@ vi.mock("@psi/transport/rendezvous", async () =>
 
 // Core attaches the two fingerprints to the refusal it raises at the terms
 // exchange; the stubbed run's refusal is marked here instead.
-vi.mock("@alcove/core", async (importOriginal) => {
+vi.mock("@alcove/core/exchange/signingChecks", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
@@ -72,7 +70,11 @@ vi.mock("@alcove/core", async (importOriginal) => {
 // The run is stubbed to the divergent refusal: nothing dials a partner.
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const core = await import("@alcove/core");
+  const { ReceiptVerificationError } =
+    await import("@alcove/core/records/signedReceipt");
+  const {
+    divergentPartnerCertificateMessage: coreDivergentPartnerCertificateMessage,
+  } = await import("@alcove/core/exchange/signingChecks");
   const store = await import("@psi/managed/managedExchangeStore");
   return {
     ...actual,
@@ -91,8 +93,8 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
           },
           0,
         );
-      const error = new core.ReceiptVerificationError(
-        core.divergentPartnerCertificateMessage({
+      const error = new ReceiptVerificationError(
+        coreDivergentPartnerCertificateMessage({
           pinned: `${"P".repeat(42)}A`,
           presented: `${"Q".repeat(42)}A`,
         }),

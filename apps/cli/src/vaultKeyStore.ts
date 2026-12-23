@@ -1,18 +1,21 @@
+import { SHARED_SECRET_REGEX } from "@alcove/core/config/connection";
+import {
+  KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
+  KeyFileSchema,
+  serializeKeyFile,
+} from "@alcove/core/config/keyFile";
 import {
   DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
   DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
   DEFAULT_VAULT_KV_MOUNT,
-  InternalConsistencyError,
-  KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
-  KeyFileSchema,
+  type VaultKeyStoreConfig,
+} from "@alcove/core/config/keyStore";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { readBoundedJsonBody } from "@alcove/core/utils/boundedJsonBody";
+import {
   messageWithOperatorText,
   operatorSuppliedText,
-  readBoundedJsonBody,
-  SHARED_SECRET_REGEX,
-  serializeKeyFile,
-  UsageError,
-  type VaultKeyStoreConfig,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
 
 import {
   invitationKeyRefusalError,

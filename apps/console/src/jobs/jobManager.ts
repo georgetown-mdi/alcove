@@ -12,21 +12,21 @@ import {
   isWarningEventPartnerCertificateMove,
 } from "@alcove/cli-contract";
 import {
-  MAX_ERROR_CAUSE_DEPTH,
   NestingDepthExceededError,
   NodeCountExceededError,
-  decodeInvitation,
-  errorWithPartnerCauseLinks,
-  getLogger,
-  isBareFolderName,
-  normalizeCsvDelimiter,
-  parseExchangeSpec,
-  parseSensitiveYaml,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-  serializeExchangeDocument,
-  sftpUrlDirectoryFault,
-} from "@alcove/core";
+} from "@alcove/core/utils/camelizeKeys";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { errorWithPartnerCauseLinks } from "@alcove/core/utils/partnerOriginText";
+import { getLogger } from "@alcove/core/utils/logger";
+import { isBareFolderName } from "@alcove/core/config/folderName";
+import { normalizeCsvDelimiter } from "@alcove/core/csvDelimiter";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { sftpUrlDirectoryFault } from "@alcove/core/config/sftpUrl";
 
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
@@ -231,11 +231,6 @@ import type {
   ExchangeFilePaths,
 } from "./workingFolderExchangeFiles";
 import type {
-  ExchangeRecordOutcome,
-  ExchangeSpec,
-  PartnerOriginText,
-} from "@alcove/core";
-import type {
   JobSftpServerEntry,
   SftpConnectionProjection,
 } from "@alcove/console-job-api/sftpConnection";
@@ -255,9 +250,12 @@ import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigSetTerms } from "./settingsChild";
 import type { ConfigShowChildResult } from "./configShowChild";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
+import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
 import type { RecordUnavailableReason } from "@alcove/console-job-api/recordUnavailableReason";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";

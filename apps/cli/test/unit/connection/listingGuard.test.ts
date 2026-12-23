@@ -1,12 +1,11 @@
 import { describe, expect, test } from "vitest";
+import { DirectoryListingBoundsError, UsageError } from "@alcove/core/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  DirectoryListingBoundsError,
   DISPLAY_TRUNCATION_MARKER,
-  MAX_ERROR_CAUSE_DEPTH,
-  sanitizeErrorForDisplay,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   MAX_DIRECTORY_ENTRIES,

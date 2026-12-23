@@ -463,7 +463,7 @@ export function builtInRuleChoiceOf(
  * rather than throwing: the built-in rules hold no such value, so nothing
  * incomparable is one of them.
  *
- * @internal exported for the web editor's key reconciliation, which
+ * Exported for the web editor's key reconciliation, which
  * matches a draft key to an offer under this same equality.
  */
 export function encodeForComparison(value: unknown): string | null {

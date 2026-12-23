@@ -3,7 +3,8 @@
  * an explicitly mapped projection of the settings the authoring forms edit.
  */
 
-import type { ExchangeSpec, SigningConfig } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { SigningConfig } from "@alcove/core/config/signing";
 
 import type { JobSigningIdentityLocation } from "./intentSchemas.ts";
 

@@ -5,7 +5,10 @@
  * states: what each outcome of the take states. No rendering and no I/O.
  */
 
-import { turnUrlIsAllowed, webSocketRelayUrlIsAllowed } from "@alcove/core";
+import {
+  turnUrlIsAllowed,
+  webSocketRelayUrlIsAllowed,
+} from "@alcove/core/config/connection";
 
 import {
   INVITATION_FILE_EMPTY,

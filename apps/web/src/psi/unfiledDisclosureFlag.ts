@@ -24,7 +24,8 @@
  * still runs, unlocked, and the loss that admits is stated with the limit above.
  */
 
-import { getLogger, parseBoundedJson } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
 
 import { whenDiagnostic } from "@utils/diagnostics";
 

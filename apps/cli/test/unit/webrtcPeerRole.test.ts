@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
-import { safeParseConnectionConfig } from "@alcove/core";
+import { safeParseConnectionConfig } from "@alcove/core/config/connection";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
 
 import { withWebRTCPeerRole } from "../../src/webrtcPeerRole";
 

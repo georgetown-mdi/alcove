@@ -14,7 +14,7 @@ import { Client } from "../src/contrib/models/client.ts";
 import { MAX_SIGNALING_PAYLOAD_BYTES } from "../src/contrib/services/webSocketServer/index.ts";
 import { MessageType } from "../src/contrib/enums.ts";
 import defaultConfig from "../src/contrib/config/index.ts";
-import { deriveRendezvousPeerId } from "@alcove/core";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { serializeFrame } from "../src/contrib/models/messageQueue.ts";
 
 import type { IMessage } from "../src/contrib/models/message.ts";

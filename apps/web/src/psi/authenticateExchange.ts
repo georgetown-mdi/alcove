@@ -1,23 +1,20 @@
 import {
   ConnectionError,
-  EncryptedMessageConnection,
-  authenticateConnection,
   causeChainSome,
-  detectSupportedVersions,
   errorMessage,
-  isPartnerProtocolRefusal,
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { authenticateConnection } from "@alcove/core/auth";
+import { detectSupportedVersions } from "@alcove/core/kex";
+import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
 
-import type {
-  AuthResult,
-  ConnectionErrorKind,
-  HandshakeRole,
-  MessageConnection,
-  RotationHistoryEntry,
-  RotationState,
-} from "@alcove/core";
+import type { AuthResult, RotationState } from "@alcove/core/auth";
+import type { ConnectionErrorKind } from "@alcove/core/errors";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 
 // ConnectionError kinds that are not a peer-trust problem and pass through
 // unchanged; every other handshake failure is re-tagged `security`.

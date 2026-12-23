@@ -3,21 +3,24 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
+import { loadCSVFile } from "@alcove/core/file";
 import {
   buildOutputTable,
+  preparePayload,
+  toCommittedPayload,
+} from "@alcove/core/payloadExchange";
+import {
   deriveOurIdColumn,
-  loadCSVFile,
   reconstructCommittedData,
   toRetainedResult,
   verifyExchangeRecord,
-} from "@alcove/core";
-import {
-  buildExchangeRecord,
-  preparePayload,
-  toCommittedPayload,
-} from "@alcove/core/testing";
-import type { CSVRow, LinkageTerms, Metadata } from "@alcove/core";
-import type { AssociationTable, PartnerPayload } from "@alcove/core/testing";
+} from "@alcove/core/records/recordVerification";
+import { buildExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { CSVRow } from "@alcove/core/file";
+import type { PartnerPayload } from "@alcove/core/payloadExchange";
+import type { AssociationTable } from "@alcove/core/psi/associationTable";
 
 import { writeOutput } from "../../../src/util/dataIo";
 

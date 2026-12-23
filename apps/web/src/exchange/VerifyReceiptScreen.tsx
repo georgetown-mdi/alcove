@@ -20,17 +20,17 @@ import { Dropzone } from "@mantine/dropzone";
 import { alertRoleFor } from "@theme";
 
 import {
-  MAX_AGREED_TERMS_FILE_BYTES,
-  MAX_CSV_FILE_BYTES,
   deriveOurIdColumn,
-  getLogger,
   reconstructCommittedData,
   reproductionMismatchCauses,
-  resultCsvDelimiter,
-  sanitizeErrorForDisplay,
   toRetainedResult,
   verifyExchangeRecord,
-} from "@alcove/core";
+} from "@alcove/core/records/recordVerification";
+import { MAX_AGREED_TERMS_FILE_BYTES } from "@alcove/core/records/agreedTerms";
+import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { getLogger } from "@alcove/core/utils/logger";
+import { resultCsvDelimiter } from "@alcove/core/csvDelimiter";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -72,13 +72,9 @@ import {
 import { WorkShell } from "./WorkShell";
 
 import type {
-  AgreedTerms,
-  Displayable,
-  DualSignedRecord,
   ExchangeRecord,
-  RecordVerificationReport,
   VerificationKeys,
-} from "@alcove/core";
+} from "@alcove/core/records/exchangeRecord";
 import type {
   PastedTerms,
   SavedExchangePartnerValues,
@@ -88,8 +84,12 @@ import type {
   VerdictTone,
   VerdictViewModel,
 } from "./verifyReceiptModel";
+import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 import type { FileRejection } from "@mantine/dropzone";
 import type { ReactNode } from "react";
+import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
 import type { StatusColour } from "@theme";
 
 const log = getLogger("VerifyReceiptScreen");

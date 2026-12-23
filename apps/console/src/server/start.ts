@@ -1,4 +1,5 @@
-import { getLogger, sanitizeErrorForDisplay, setLogLevel } from "@alcove/core";
+import { getLogger, setLogLevel } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   bootSftpCredentialScratchDir,

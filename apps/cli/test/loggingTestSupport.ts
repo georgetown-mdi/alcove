@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, vi } from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
-import { withCapturedLogs, type LogEntry } from "@alcove/core/testing";
+import {
+  withCapturedLogs,
+  type LogEntry,
+} from "@alcove/core/testing/capturedLogs";
 import {
   getDiagnosticSink,
   setDiagnosticSink,
   setLogLevel,
   type DiagnosticSink,
-} from "@alcove/core";
+} from "@alcove/core/utils/logger";
 
 /**
  * Register beforeEach/afterEach hooks that snapshot core's diagnostic sink

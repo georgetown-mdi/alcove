@@ -11,7 +11,7 @@ import PSI from "@openmined/psi.js";
 import { exchangeRecordFromFailure } from "../../src/exchange/failureRecords.ts";
 import { resolveCountOnlyRun, runExchange } from "../../src/exchange.ts";
 import { assertKeyConditionsAdmitted } from "../../src/linkageKeyCondition.ts";
-import { receiveCountReport } from "../../src/psi/countReport.ts";
+import { receiveCountReport } from "../../src/internal/psi/countReport.ts";
 import { verifyCommitmentOpening } from "../../src/records/exchangeRecord.ts";
 import {
   UsageError,

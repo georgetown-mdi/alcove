@@ -6,31 +6,37 @@ import { APPLY_DRY_RUN_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 import { namesSameFile } from "@alcove/cli-contract/config-paths";
 
+import { stripInvitationWhitespace } from "@alcove/core/config/invitation";
+import { disclosedColumnNames } from "@alcove/core/config/metadata";
 import {
-  assertTermsRunnable,
+  decodeTermsUpdate,
+  TermsUpdateRefusedError,
+} from "@alcove/core/config/termsUpdate";
+import { UsageError } from "@alcove/core/errors";
+import { assertTermsRunnable } from "@alcove/core/exchange";
+import {
   changedPartnerBoundTerms,
   compareTerms,
-  decodeTermsUpdate,
-  disclosedColumnNames,
-  keepFirstPartyLineBreaks,
+  termsDeltaIsEmpty,
+} from "@alcove/core/linkageTermsNegotiation";
+import { partnerTermsUpdateCommands } from "@alcove/core/partnerCommands";
+import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  partnerTermsUpdateCommands,
+} from "@alcove/core/utils/operatorSuppliedText";
+import {
+  keepFirstPartyLineBreaks,
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
-  stripInvitationWhitespace,
-  termsDeltaIsEmpty,
-  TermsUpdateRefusedError,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { TermsUpdate } from "@alcove/core/config/termsUpdate";
 import type {
-  ExchangeSpec,
-  LinkageTerms,
   PartnerBoundTerms,
   TermsDelta,
-  TermsUpdate,
-} from "@alcove/core";
+} from "@alcove/core/linkageTermsNegotiation";
 
 import {
   deriveAcceptedInvitationTerms,

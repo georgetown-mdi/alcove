@@ -1,11 +1,9 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import {
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import { page } from "vitest/browser";
 
@@ -25,8 +23,9 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
-import type { WebRTCEndpoint, WebRTCExchangeLocator } from "@alcove/core";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // An accepting party's attended re-run, from the Run button through the real
 // driver to the dial: the dial goes to the signaling server the record saved

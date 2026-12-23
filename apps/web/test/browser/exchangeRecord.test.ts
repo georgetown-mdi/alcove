@@ -4,16 +4,13 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  buildExchangeRecord,
   parseExchangeRecord,
   parseVerificationKeys,
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core";
-
-import {
-  buildExchangeRecord,
   verifyRecordCommitments,
-} from "@alcove/core/testing";
+} from "@alcove/core/records/exchangeRecord";
 
 import vectorsRaw from "../../../../packages/core/test/vectors/exchange-record-vectors.json?raw";
 

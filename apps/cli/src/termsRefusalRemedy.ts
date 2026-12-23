@@ -6,23 +6,25 @@
 // terms are agreed on, so a fresh invitation sets it up again; or a quick
 // exchange, whose terms each party infers from its own input file.
 
+import { CONTACT_AND_LOCATION_FIELD_TYPES } from "@alcove/core/defaults/builtInLinkageTerms";
 import {
-  CONTACT_AND_LOCATION_FIELD_TYPES,
   annotate,
   annotationKey,
   annotationOf,
-  matchedFieldColumns,
+} from "@alcove/core/failureAnnotation";
+import {
   partnerTermsApplyCommands,
   partnerTermsUpdateCommands,
-  redactAndSanitizeForDisplay,
+} from "@alcove/core/partnerCommands";
+import {
   termsDifferenceLocalKeys,
   termsDifferenceRefusedBy,
-} from "@alcove/core";
-import type {
-  LinkageTerms,
-  Metadata,
-  TermsDifferenceRefusedBy,
-} from "@alcove/core";
+} from "@alcove/core/protocolSetup";
+import { matchedFieldColumns } from "@alcove/core/standardization";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
 import { partnerCommandBlock } from "./partnerCommandLines";
 

@@ -1,7 +1,7 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, expect, test, vi } from "vitest";
-import { getDefaultLinkageTerms } from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { page } from "vitest/browser";
 
@@ -14,7 +14,7 @@ import { useDelimiterRecheck } from "@recurring/useDelimiterRecheck";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type * as ManagedInputHandle from "@psi/managed/managedInputHandle";
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 const reads = vi.hoisted(() => ({
   count: 0,

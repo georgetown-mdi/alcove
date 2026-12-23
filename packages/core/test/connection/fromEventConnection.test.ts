@@ -8,7 +8,7 @@ import {
 } from "../../src/connection/fileSyncFraming.ts";
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
 import { fromEventConnection } from "../../src/connection/messageConnection.ts";
-import { withCapturedLogs } from "../../src/testing.ts";
+import { withCapturedLogs } from "../../src/testing/capturedLogs.ts";
 import logLibrary from "loglevel";
 
 import { makeMockClient } from "../utils/support.ts";

@@ -11,7 +11,7 @@
  * caller's, matching the run+rotate module's clock discipline.
  */
 
-import { MS_PER_DAY } from "@alcove/core";
+import { MS_PER_DAY } from "@alcove/core/utils/msPerDay";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 

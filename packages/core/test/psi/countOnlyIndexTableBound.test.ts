@@ -9,7 +9,7 @@ import {
   CHUNKED_ENVELOPE_VERSION,
   aeadEnvelopeOverheadBytes,
 } from "../../src/connection/encryptedMessageConnection.ts";
-import { fileSyncMessageFileBytes } from "../../src/connection/fileSyncOutboundBound.ts";
+import { fileSyncMessageFileBytes } from "../../src/internal/connection/fileSyncOutboundBound.ts";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
@@ -24,7 +24,7 @@ import {
 } from "../../src/connection/webrtcOutboundBound.ts";
 import { RoundCapacityError, RoundSetLimitError } from "../../src/errors.ts";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
-import { encodeIndexTable } from "../../src/psi/countOnlyPermutation.ts";
+import { encodeIndexTable } from "../../src/internal/psi/countOnlyPermutation.ts";
 import { linkViaCountOnlyPSI } from "../../src/psi/link.ts";
 import {
   PSIParticipant,

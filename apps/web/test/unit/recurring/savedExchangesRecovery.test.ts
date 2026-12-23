@@ -3,8 +3,8 @@ import { describe, expect, test } from "vitest";
 import {
   FormatMigrationError,
   migrateOnRead,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/config/formatMigration";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   LATER_VERSION_RECORDS_CAUSE,

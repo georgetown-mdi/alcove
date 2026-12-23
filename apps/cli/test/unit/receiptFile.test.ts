@@ -9,8 +9,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 // @alcove/core export replaced; everything else stays real.
 const logCapture = vi.hoisted(() => ({ warnings: [] as string[] }));
 
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
+vi.mock("@alcove/core/utils/logger", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/utils/logger")>();
   return {
     ...actual,
     getLogger: () => ({
@@ -29,7 +30,7 @@ import {
   parseDualSignedRecord,
   SIGNED_RECEIPT_V2_VERSION,
   type DualSignedRecord,
-} from "@alcove/core";
+} from "@alcove/core/records/signedReceipt";
 
 import {
   receiptFilePathIn,

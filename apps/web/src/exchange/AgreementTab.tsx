@@ -2,7 +2,10 @@ import { useEffect, useRef } from "react";
 
 import { Checkbox, TextInput } from "@mantine/core";
 
-import { MAX_NAME_LENGTH, MAX_TEXT_LENGTH } from "@alcove/core";
+import {
+  MAX_NAME_LENGTH,
+  MAX_TEXT_LENGTH,
+} from "@alcove/core/config/linkageTermsSchema";
 
 import styles from "@styles/app.module.css";
 

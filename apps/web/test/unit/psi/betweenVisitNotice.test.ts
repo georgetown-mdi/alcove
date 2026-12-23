@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { getDefaultLinkageTerms } from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   COMPROMISE_ACKNOWLEDGE_LABEL,

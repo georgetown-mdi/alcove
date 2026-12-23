@@ -28,7 +28,7 @@ import {
 import { validateCompatibility } from "../src/linkageTermsNegotiation.ts";
 import { declaredEffectiveKeyCount } from "../src/fanOutFunctions.ts";
 import { decideLinkageTermsVerdict } from "../src/linkageSatisfiability.ts";
-import { isFillerDateOfBirth } from "../src/defaults/dateOfBirthFiller.ts";
+import { isFillerDateOfBirth } from "../src/internal/defaults/dateOfBirthFiller.ts";
 import { getDefaultStandardization } from "../src/defaults/builtInStandardization.ts";
 import { inferMetadata } from "../src/config/metadata.ts";
 import {

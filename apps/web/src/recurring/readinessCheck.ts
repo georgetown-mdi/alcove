@@ -27,7 +27,7 @@ import type { HandlePermissionQuery } from "@psi/managed/managedInputHandle";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { OwnOriginReach } from "@utils/networkStatus";
 import type { SignalingAddress } from "@psi/transport/signalingAddress";
-import type { WebRTCEndpoint } from "@alcove/core";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /**
  * The readiness check a scheduled exchange's page offers: the checks the

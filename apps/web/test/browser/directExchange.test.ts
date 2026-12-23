@@ -11,12 +11,12 @@ import "@mantine/core/styles.css";
 
 import {
   CONSENT_FACTS,
-  CSV_DELIMITER_DETECT,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
-} from "@alcove/core";
+} from "@alcove/core/consent/consentFacts";
+import { CSV_DELIMITER_DETECT } from "@alcove/core/csvDelimiter";
 
 import {
   SINGLE_PASS_DISCLOSURE_TITLE,

@@ -68,7 +68,7 @@ const LINTER_WARM_UP_TIMEOUT_MS = 30_000;
 
 // Reserved for the canary: a guarded path that exists on disk, parses, and is
 // linted by nothing else here.
-const CORE_FILE_FIRST_PARSE = resolve(repoRoot, "packages/core/src/main.ts");
+const CORE_FILE_FIRST_PARSE = resolve(repoRoot, "packages/core/src/file.ts");
 
 // Each entry is a statement body appended to a preamble that declares the
 // bindings it uses, so a case looks like the line a contributor would write.

@@ -2,14 +2,18 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   MAX_RELAY_LOCATOR_URLS,
+  generateSharedSecret,
+} from "@alcove/core/config/connection";
+import {
   REMOVED_EXCHANGE_ID_TEXT,
   REMOVED_RELAY_KEY_TEXT,
+  enrollRelayKeyWithinWait,
+} from "@alcove/core/relayRegistrarClient";
+import {
   deriveRelayExchangeId,
   deriveRelayKey,
-  enrollRelayKeyWithinWait,
-  generateSharedSecret,
-  getLogger,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   DEFAULT_RELAY_DIAL_WAIT_MS,
@@ -21,7 +25,7 @@ import {
   defaultRelayPreviousNotEnrolledNotice,
 } from "../../../src/psi/transport/defaultRelayRefusal.js";
 
-import type { RelayEnrollmentWithinWait } from "@alcove/core";
+import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
 
 const REFUSED_NOTICE = defaultRelayNotEnrolledNotice({ cause: "other" });
 const UNANSWERED_NOTICE = defaultRelayNotEnrolledNotice({

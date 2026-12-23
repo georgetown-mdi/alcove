@@ -3,8 +3,8 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { expect } from "vitest";
-import { FileSyncConnection } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { MAX_DIRECTORY_ENTRIES } from "../../src/connection/listingGuard";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";

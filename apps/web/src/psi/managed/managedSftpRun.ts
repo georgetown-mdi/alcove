@@ -8,7 +8,7 @@
  * A record that runs over SFTP.
  */
 
-import { UsageError } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
 
 import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
 

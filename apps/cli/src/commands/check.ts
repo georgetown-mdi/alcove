@@ -14,17 +14,16 @@ import {
   type CheckRelayCauseKind,
   type CheckRemedy,
 } from "@alcove/cli-contract";
-import {
-  DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
-  failureCauseOf,
-  keyFileRefusedAsNewer,
-  normalizeFiledropPath,
-  reasonTermsCannotStateIdentity,
-  redactAndSanitizeForDisplay,
-  sanitizeForDisplay,
-  withTimeout,
-} from "@alcove/core";
-import type { CertificateBody, ExchangeSpec } from "@alcove/core";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { keyFileRefusedAsNewer } from "@alcove/core/config/keyFile";
+import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
+import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { withTimeout } from "@alcove/core/utils/promise";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { CertificateBody } from "@alcove/core/records/signingIdentity";
 
 import { loadExistingCertificateModeIdentity } from "../certificateModeIdentity";
 import { DEFAULT_CONFIG_PATH } from "../config";

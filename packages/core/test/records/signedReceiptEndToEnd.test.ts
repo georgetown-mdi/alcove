@@ -37,7 +37,7 @@ import {
   signingKeyHandleFromIdentity,
 } from "../../src/records/signingIdentity.ts";
 import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "../../src/utils/sanitizeForDisplay.ts";
-import { canonicalBytesPastStringCap } from "../../src/utils/canonicalHmac.ts";
+import { canonicalBytesPastStringCap } from "../../src/internal/utils/canonicalHmac.ts";
 import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import { toCommittedPayload } from "../../src/payloadExchange.ts";
 

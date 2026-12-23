@@ -10,8 +10,8 @@ import {
   locateSigningIdentity,
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/cli-contract/signing-identity-location";
-import { getLogger } from "@alcove/core";
-import type { ConnectionEndpoint } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 
 import { connectionFromURL } from "../../src/connectionFromUrl";
 import {

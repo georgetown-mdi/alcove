@@ -11,7 +11,7 @@ import {
   MAX_DATE_FORMAT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
 } from "../../src/config/linkageTermsSchema.ts";
-import { EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE } from "../../src/config/transformRegexDialect.ts";
+import { EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE } from "../../src/internal/config/transformRegexDialect.ts";
 import { oversizedTransformPattern } from "../utils/oversizedPatterns.ts";
 
 // --- Descriptor / registry parity --------------------------------------------

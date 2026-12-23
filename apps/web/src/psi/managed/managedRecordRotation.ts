@@ -4,11 +4,9 @@
  * marker.
  */
 
-import {
-  InternalConsistencyError,
-  offerablePrevious,
-  pruneRotationHistory,
-} from "@alcove/core";
+import { InternalConsistencyError } from "@alcove/core/errors";
+import { offerablePrevious } from "@alcove/core/auth";
+import { pruneRotationHistory } from "@alcove/core/rotationHistory";
 
 import {
   parseManagedExchangeRecord,
@@ -24,7 +22,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { PendingRelayRegistration } from "./managedRecordRelayRegistration";
-import type { RotationHistoryEntry } from "@alcove/core";
+import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 
 /** The secret a rotation write retires: its history verifier, which the
  * caller derives before the write's transaction opens, and the instant the

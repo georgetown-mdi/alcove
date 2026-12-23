@@ -1,8 +1,8 @@
 import {
-  PARTNER_LABELLED_VALUE_BUDGET,
   clipToRenderedCostKeepingEnd,
   sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/core/utils/partnerOriginText";
 
 import {
   COORDINATION_SERVER_CHANGED_REFUSAL,

@@ -1,10 +1,12 @@
 import {
   TERMS_UPDATE_NEWER_REMEDY,
   TermsUpdateRefusedError,
+} from "@alcove/core/config/termsUpdate";
+import {
   partnerCommandsSentence,
   partnerTermsApplyCommands,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/partnerCommands";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { ManagedTermsUpdateNotAppliedError } from "@psi/managed/managedTermsUpdate";
@@ -15,7 +17,7 @@ import type {
   ManagedTermsUpdateReading,
   ManagedTermsUpdateRefusal,
 } from "@psi/managed/managedTermsUpdate";
-import type { ColumnMetadata } from "@alcove/core";
+import type { ColumnMetadata } from "@alcove/core/config/metadata";
 
 export const CHANGE_TERMS_TITLE = "Change terms";
 

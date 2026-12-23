@@ -11,7 +11,7 @@ import {
   sftpUrlDirectoryFault,
   urlPathForRemoteDirectory,
 } from "../../src/config/sftpUrl.ts";
-import { joinFileSyncPath } from "../../src/connection/fileSyncPath.ts";
+import { joinFileSyncPath } from "../../src/internal/connection/fileSyncPath.ts";
 import { UsageError } from "../../src/errors.ts";
 
 describe("parseSftpUrl", () => {

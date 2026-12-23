@@ -23,8 +23,8 @@
 import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
-  TURN_PROVIDER_NAMES,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
 
 import { dateTimeLabel } from "../formatting";
 

@@ -3,8 +3,8 @@ import { describe, expect, test } from "vitest";
 import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  payloadReceiveFilledNotice,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
 
 import {
   appendSanitizedRunWarning,

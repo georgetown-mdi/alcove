@@ -29,7 +29,7 @@
  * the results write applies the same unattended rule -- query, never prompt.
  */
 
-import { MAX_CSV_FILE_BYTES } from "@alcove/core";
+import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
 
 import { loadCSVFileOffMainThread } from "../workers/csvParseController";
 
@@ -38,7 +38,7 @@ import {
   assessManagedInputColumns,
 } from "./managedInputGuard";
 
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import type { CSVParseRows } from "../workers/csvParseController";
 

@@ -6,42 +6,50 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
-  ConnectionError,
-  decodeInvitation,
-  DEFAULT_PEER_TIMEOUT_MS,
-  deriveHistoryVerifier,
-  DEFAULT_SFTP_POLLING_FREQUENCY_MS,
-  deriveAcceptedLinkageTerms,
+} from "@alcove/core/config/connectionGuidance";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import {
   disclosedColumnNames,
-  failureCauseOf,
-  getDefaultLinkageTerms,
-  getLogger,
   inferMetadata,
+} from "@alcove/core/config/metadata";
+import {
+  DEFAULT_PEER_TIMEOUT_MS,
+  DEFAULT_SFTP_POLLING_FREQUENCY_MS,
+} from "@alcove/core/config/waitDefaults";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import {
+  ConnectionError,
   LinkageTermsUnsatisfiableError,
-  MAX_NAME_LENGTH,
   OperatorConfigError,
-  sanitizeErrorForDisplay,
   UsageError,
-} from "@alcove/core";
-import { StandardizationTermsError } from "@alcove/core/testing";
-import type {
-  Algorithm,
-  ConnectionConfig,
-  LinkageTerms,
-  Metadata,
-  Standardization,
-} from "@alcove/core";
+  StandardizationTermsError,
+} from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { Algorithm } from "@alcove/core/config/algorithm";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 // Wrap inferMetadata as a passthrough spy: header inference discloses only
 // short alias names, so the over-long-name refusal at the mint is reached by
 // substituting the inferred metadata for one call.
-vi.mock("@alcove/core", async () => {
-  const actual =
-    await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
-  return { ...actual, inferMetadata: vi.fn(actual.inferMetadata) };
+vi.mock("@alcove/core/config/metadata", async () => {
+  const actual = await vi.importActual<
+    typeof import("@alcove/core/config/metadata")
+  >("@alcove/core/config/metadata");
+  return {
+    ...actual,
+    inferMetadata: vi.fn(actual.inferMetadata),
+  };
 });
 
 // Mock only runOnlineBootstrap, so the online-handler wiring can be asserted

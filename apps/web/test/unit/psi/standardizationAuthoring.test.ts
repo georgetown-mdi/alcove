@@ -1,16 +1,16 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  FAN_OUT_FUNCTION_NAMES,
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
-  descriptorFor,
-  getDefaultStandardization,
-  lastNameColumn,
-  prepareForExchange,
   runPipeline,
-  safeParseStandardization,
-  stepCanEmptyRealizedValue,
-} from "@alcove/core";
+} from "@alcove/core/standardization";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
+import { descriptorFor } from "@alcove/core/standardizationStepParams";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { lastNameColumn } from "@alcove/core/personColumns";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { safeParseStandardization } from "@alcove/core/config/standardizationSchema";
+import { stepCanEmptyRealizedValue } from "@alcove/core/linkageSatisfiability";
 
 import {
   EXPERT_FUNCTION_GROUPS_FAN_OUT_ONLY,
@@ -37,12 +37,12 @@ import {
 } from "../../../src/psi/standardizationAuthoring.js";
 
 import type {
-  ColumnMetadata,
   LinkageField,
   LinkageTerms,
-  Standardization,
   TransformStep,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { ColumnMetadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type { FieldStepOverride } from "../../../src/psi/standardizationAuthoring.js";
 

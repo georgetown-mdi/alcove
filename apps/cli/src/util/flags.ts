@@ -6,15 +6,17 @@ import type { Arguments } from "yargs";
 
 import { USAGE_EXIT_CODE } from "@alcove/cli-contract";
 import {
+  MAX_TIMEOUT_SECONDS,
+  IGNORE_FILES_OLDER_THAN_INFINITE,
+} from "@alcove/core/config/connection";
+import {
   csvDelimiterRefusal,
   isCsvDelimiterChoice,
-  MAX_TIMEOUT_SECONDS,
-  MAX_TIMER_MS,
   normalizeCsvDelimiter,
-  sanitizeErrorForDisplay,
-  IGNORE_FILES_OLDER_THAN_INFINITE,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/csvDelimiter";
+import { UsageError } from "@alcove/core/errors";
+import { MAX_TIMER_MS } from "@alcove/core/utils/promise";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { BARE_INVOCATION_SUMMARY, BareInvocationError } from "../usageHints";
 import { parseDurationFlag, parseFineDurationFlag } from "./duration";

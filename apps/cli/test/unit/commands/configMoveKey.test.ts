@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import { generateSharedSecret, serializeKeyFile } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
 
 import { buildCli } from "../../../src/cliParser";
 import * as keyFileModule from "../../../src/keyFile";

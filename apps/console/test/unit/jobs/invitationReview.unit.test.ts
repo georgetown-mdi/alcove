@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 
 import { INVITATION_REVIEW_OUTPUT_VERSION } from "@alcove/cli-contract";
-import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core";
+import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core/config/invitation";
 
 import { runInvitationReview } from "@jobs/invitationReview";
 

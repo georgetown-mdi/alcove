@@ -3,12 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-import {
-  encodeInvitation,
-  getDefaultLinkageTerms,
-  serializeExchangeDocument,
-} from "@alcove/core";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import { parse as parseYaml } from "yaml";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
 import {
   FINGERPRINT_OUTPUT_VERSION,
@@ -22,7 +20,6 @@ import { HeldInvitations } from "@jobs/heldInvitations";
 import { REVIEWED_INVITATION } from "@alcove/testkit/reviewedInvitation";
 
 import type { CliRunControls, JobTerminalState } from "@jobs/cliDriver";
-import type { ExchangeSpec, LinkageTerms, RelayLocator } from "@alcove/core";
 import type {
   JobFiledropAcceptanceIntent,
   JobFiledropExchangeIntent,
@@ -36,8 +33,11 @@ import type {
   JobZeroSetupFiledropIntent,
   JobZeroSetupSftpIntent,
 } from "@alcove/console-job-api/intentSchemas";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { JobManager } from "@jobs/jobManager";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { RelayLocator } from "@alcove/core/config/connection";
 
 /** The stub CLI the driver tests point JOB_CLI_BINARY at. */
 export const STUB_CLI_PATH = fileURLToPath(

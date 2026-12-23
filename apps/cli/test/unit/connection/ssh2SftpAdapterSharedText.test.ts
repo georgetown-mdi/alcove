@@ -9,8 +9,8 @@ import { describe, expect, test, vi } from "vitest";
 import {
   TransportOperationStalledError,
   UsageError,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "../../../src/connection/libraryIncompatibility";
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";

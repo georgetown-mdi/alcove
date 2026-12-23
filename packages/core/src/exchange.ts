@@ -94,8 +94,11 @@ import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
   singlePassValueSlotCeiling,
-} from "./psi/singlePassSizing.ts";
-import { singlePassDatasetExceedsCap, valueSlots } from "./singlePassSize.ts";
+} from "./internal/psi/singlePassSizing.ts";
+import {
+  singlePassDatasetExceedsCap,
+  valueSlots,
+} from "./internal/singlePassSize.ts";
 import { failureCauseSentence, markFailureCause } from "./failureCause.ts";
 import type { InboundPsiFrameUse } from "./connection/inboundFrameMemory.ts";
 import {
@@ -136,9 +139,9 @@ import type { LinkageTerms } from "./config/linkageTermsSchema.ts";
 import type { StandardizedDataset } from "./standardization.ts";
 import type { HandshakeRole } from "./connection/handshakeRole.ts";
 import type { AssociationTable } from "./psi/associationTable.ts";
-import type { PsiRole } from "./exchange/psiRole.ts";
+import type { PsiRole } from "./internal/exchange/psiRole.ts";
 import type { Algorithm } from "./config/algorithm.ts";
-import { partnerStepWaitMs } from "./connection/partnerStepWait.ts";
+import { partnerStepWaitMs } from "./internal/connection/partnerStepWait.ts";
 import type { MessageConnection } from "./connection/messageConnection.ts";
 import type { PresentedHostKey } from "./utils/sshHostKey.ts";
 import type { ExchangeSpec } from "./config/exchangeSpec.ts";
@@ -165,9 +168,9 @@ import { carryingExchangeRecord } from "./exchange/failureRecords.ts";
 import {
   assertPresentedDeduplicateOrAbort,
   resolvePayloadDisclosureOrAbort,
-} from "./exchange/termsRefusals.ts";
-import { buildOwedExchangeRecord } from "./exchange/owedRecord.ts";
-import { runPsiPhase } from "./exchange/psiPhase.ts";
+} from "./internal/exchange/termsRefusals.ts";
+import { buildOwedExchangeRecord } from "./internal/exchange/owedRecord.ts";
+import { runPsiPhase } from "./internal/exchange/psiPhase.ts";
 import {
   stillWorkingLayer,
   type PartnerProgressReporter,
@@ -181,8 +184,8 @@ export {
   assertPresentedDeduplicateMatchesInvitation,
   resolveBothDirectionsDisclosePayload,
   resolveDirectionDisclosesPayload,
-} from "./exchange/termsRefusals.ts";
-export type { PayloadDisclosureDirections } from "./exchange/termsRefusals.ts";
+} from "./internal/exchange/termsRefusals.ts";
+export type { PayloadDisclosureDirections } from "./internal/exchange/termsRefusals.ts";
 
 type Prettify<T> = {
   [K in keyof T]: T[K];
@@ -429,6 +432,7 @@ export function assertMatchedPairsWellFormed(
  * figure both parties derive identically from the single exchanged table
  * (docs/spec/EXCHANGE_RECORD.md, Result size under a deduplicating
  * cardinality).
+ * @internal
  */
 export function matchedPairCount(associationTable: AssociationTable): number {
   return associationTable[0].length;
@@ -1140,6 +1144,7 @@ export function countIsPartnerReported(
   );
 }
 
+/** @internal */
 export interface RunExchangeOptions {
   /** The loaded PSI WASM/native library instance. */
   psiLibrary: PackedEngine;

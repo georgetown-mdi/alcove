@@ -2,15 +2,16 @@ import { describe, expect, test } from "vitest";
 
 import {
   assembleExchangeSpec,
-  atLowestExchangeFileVersion,
   connectionFromLocator,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
+} from "@alcove/core/config/exchangeFile";
+import {
+  atLowestExchangeFileVersion,
   parseExchangeSpec,
-  parseSensitiveYaml,
-  snakeizeKey,
-  snakeizeKeys,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeSpec";
+import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
 
 import { stringify as stringifyYaml } from "yaml";
 
@@ -48,11 +49,13 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import type {
   ExchangeLocator,
-  ExchangeSpec,
+  WebRTCExchangeLocator,
+} from "@alcove/core/config/exchangeFile";
+import type {
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-  WebRTCExchangeLocator,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // Reading a command-line alcove.yaml back as a configuration-only record: what

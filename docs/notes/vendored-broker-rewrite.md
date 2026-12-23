@@ -73,7 +73,7 @@ Upstream, queried on 2026-11-10 through the GitHub API and the npm registry:
   The repository is not archived.
 - No GitHub advisory names `peer`.
 
-The one runtime library besides core's `untrusted-text` subpath is `ws`.
+The one runtime library besides the core modules it reads is `ws`.
 It had two advisories in 2026, GHSA-58qx-3vcg-4xpx (fixed in 8.20.1) and GHSA-96hv-2xvq-fx4p (fixed in 8.21.0); the lockfile installs 8.22.0.
 Node has no WebSocket server of its own, so `ws` stays under either answer.
 

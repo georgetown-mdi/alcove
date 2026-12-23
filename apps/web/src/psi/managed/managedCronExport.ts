@@ -80,12 +80,10 @@
  * and any `expires` ride the key file alone.
  */
 
-import {
-  ExchangeSpecSchema,
-  relayRegistrarLabel,
-  serializeExchangeDocument,
-  serializeKeyFile,
-} from "@alcove/core";
+import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+import { relayRegistrarLabel } from "@alcove/core/relayRegistrarClient";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
 
 import {
   HANDOFF_LOG_FILE_NAME,
@@ -112,16 +110,16 @@ import { MANAGED_INPUT_FILE_NAME } from "./managedInputHandle";
 
 import type {
   ConnectionConfig,
-  ExchangeSpec,
   RelayRegistrar,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPaths";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 

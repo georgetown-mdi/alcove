@@ -5,7 +5,8 @@
  * drop one from that trust surface.
  */
 
-import { disclosedColumnNames, formatCount } from "@alcove/core";
+import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { formatCount } from "@alcove/core/utils/formatCount";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -20,7 +21,7 @@ import {
   lifetimeLabel,
 } from "./formatting";
 import type { InviterEditor } from "./inviterEditor";
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { OutputDirection } from "./authoring/advancedInviteTypes";
 
 import type { RunOutputs } from "./runOutputs";

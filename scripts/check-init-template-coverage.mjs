@@ -446,31 +446,30 @@ export const initTemplateInputs = () => ({
 
 /**
  * The templates the check compares, rendered by the CLI's own renderer over
- * the built-in linkage terms: the sftp default and a filedrop block. Returns
- * them with the core module whose schema they are held to.
+ * the built-in linkage terms: the sftp default and a filedrop block.
  */
 export async function renderTemplates() {
-  const core = await import("@alcove/core");
+  const { getDefaultLinkageTerms } =
+    await import("@alcove/core/defaults/builtInLinkageTerms");
   const { renderConfigTemplate } = await import(
     pathToFileURL(resolve(root, CONFIG_TEMPLATE)).href
   );
-  const data = { linkageTerms: core.getDefaultLinkageTerms("Org") };
-  return {
-    core,
-    templates: [
-      renderConfigTemplate(data),
-      renderConfigTemplate(data, {
-        channel: "filedrop",
-        path: "/REPLACE_WITH_SHARED_DIRECTORY",
-      }),
-    ],
-  };
+  const data = { linkageTerms: getDefaultLinkageTerms("Org") };
+  return [
+    renderConfigTemplate(data),
+    renderConfigTemplate(data, {
+      channel: "filedrop",
+      path: "/REPLACE_WITH_SHARED_DIRECTORY",
+    }),
+  ];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { default: YAML } = await import("yaml");
-  const { core, templates } = await renderTemplates();
-  const schema = schemaKeyPaths(core.ExchangeSpecSchema);
+  const { ExchangeSpecSchema } =
+    await import("@alcove/core/config/exchangeSpec");
+  const templates = await renderTemplates();
+  const schema = schemaKeyPaths(ExchangeSpecSchema);
   const documented = new Set();
   for (const template of templates)
     for (const path of templateKeyPaths(template, YAML)) documented.add(path);

@@ -1,27 +1,26 @@
 import { describe, expect, test } from "vitest";
 
+import { toFrameBytes, chunkPacked } from "@alcove/core/connection/peerjsWire";
 import {
   BoundedInboundFrames,
-  ConnectionError,
-  toFrameBytes,
-} from "@alcove/core";
+  boundedInboundFramesWithBounds,
+} from "@alcove/core/connection/webrtcInboundBounds";
+import { ConnectionError } from "@alcove/core/errors";
 import {
   WEBRTC_CHUNK_ENVELOPE_FIXTURES,
   WEBRTC_CHUNK_SEQUENCE_FIXTURES,
   WEBRTC_INBOUND_FRAME_FIXTURES,
   WEBRTC_MALFORMED_DATAGRAM_FIXTURES,
-  boundedInboundFramesWithBounds,
-  chunkPacked,
   comparableVerdict,
   frameScanRefusal,
   preScanVerdict,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
 
 import type {
   CappedRule,
   FrameVerdict,
   WebrtcFrameFixture,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
 
 // The WebRTC inbound bound applies core's structural pre-scan
 // (packages/core/src/connection/binaryPackBounds.ts), which decides what a frame
@@ -32,7 +31,7 @@ import type {
 // reassembler refuses, a refusal the two attribute to different rules, and a rule
 // that fires on a whole frame but not on the same frame arriving in chunks.
 //
-// The set itself is on `@alcove/core/testing`, shared with the web app's receive
+// The set itself is in core's testing/ folder, shared with the web app's receive
 // path, which is held to it the same way (apps/web/test/unit/psi/
 // webrtcInboundParity.test.ts) -- so the two transports' verdicts are compared
 // against one reference and therefore against each other. The assertion driving

@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { MAX_TRANSFORM_PATTERN_LENGTH } from "@alcove/core";
+import { MAX_TRANSFORM_PATTERN_LENGTH } from "@alcove/core/config/linkageTermsSchema";
 
 import { MAX_COVERAGE_BODY_BYTES } from "@jobs/workInputs";
 
@@ -18,7 +18,7 @@ import { route as SamplesRoute } from "../../../src/server/routes/inputs/samples
 
 import { STUB_CLI_PATH } from "../../utils/jobFixtures";
 
-import type { Standardization } from "@alcove/core";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 

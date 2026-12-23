@@ -3,11 +3,11 @@ import { z } from "zod";
 import {
   boundedBase64UrlSchema,
   boundedMlDsa87SignatureSchema,
-} from "./boundedBase64Url.ts";
+} from "../internal/records/boundedBase64Url.ts";
 import { canonicalBytes } from "../utils/canonical.ts";
 import { safeParseLinkageTerms } from "../config/linkageTermsSchema.ts";
 import { migrateOnRead } from "../config/formatMigration.ts";
-import { canonicalHmacSha256 } from "../utils/canonicalHmac.ts";
+import { canonicalHmacSha256 } from "../internal/utils/canonicalHmac.ts";
 import { hkdfDerive, toBase64Url } from "../utils/crypto.ts";
 import { receiveAfterTerms } from "../partnerAbortFrame.ts";
 import {
@@ -176,6 +176,7 @@ const RECEIPT_BINDER_BYTES = 32;
  * and fail the swap. Passing an unrecognized role throws rather than silently
  * deriving one the two parties may not agree on, mirroring
  * {@link deriveAbortToken}.
+ * @internal
  */
 export async function deriveReceiptBinder(
   sessionKey: Uint8Array<ArrayBuffer>,
@@ -215,6 +216,7 @@ export async function deriveReceiptBinder(
  * record commitments, the association-table pairing) are absent -- they are
  * not mutually verifiable. Full rationale: docs/spec/EXCHANGE_RECORD.md
  * ("Signed receipt").
+ * @internal
  */
 export interface ReceiptContent {
   termsHash: string;
@@ -357,6 +359,7 @@ function receiptSignatureBytes(
  * @param content   The shared receipt content both parties sign.
  * @param signerRole  This signer's handshake role, bound into the signed
  *   bytes.
+ * @internal
  */
 export async function signReceiptContent(
   signer: SigningKeyHandle,
@@ -378,6 +381,7 @@ export async function signReceiptContent(
  *
  * @throws {SigningError} for a handle whose ML-DSA-87 key does not go with
  *   its certificate: none beside a dual certificate, or one beside any other.
+ * @internal
  */
 export async function signReceiptBlock(
   signer: SigningKeyHandle,
@@ -444,6 +448,7 @@ async function verifyEcdsaReceiptSignature(
  * {@link verifyPartnerReceipt}) -- verifying against an untrusted
  * certificate proves only that the certificate signed itself, not that it
  * is the pinned partner.
+ * @internal
  */
 export async function verifyReceiptSignature(
   certificate: SigningCertificate,
@@ -468,6 +473,7 @@ export async function verifyReceiptSignature(
  * for, or that lacks one its certificate does, fails. Never throws, as
  * {@link verifyReceiptSignature} does not, and holds the same precondition: the
  * certificate's trust is decided before this is consulted.
+ * @internal
  */
 export async function checkReceiptSignatures(
   block: SignedReceiptParty,

@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import * as path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
-import { disclosedColumnNames, inferMetadata } from "@alcove/core";
+import {
+  disclosedColumnNames,
+  inferMetadata,
+} from "@alcove/core/config/metadata";
 
 import { buildCli } from "../../src/cliParser";
 import { ZERO_SETUP_OPTION_GROUPS } from "../../src/commands/zeroSetup";

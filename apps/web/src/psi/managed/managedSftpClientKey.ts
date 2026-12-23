@@ -14,7 +14,7 @@
  * SFTP client key.
  */
 
-import { UsageError } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
 
 import {
   NonExtractableEcdsaP256KeyPair,

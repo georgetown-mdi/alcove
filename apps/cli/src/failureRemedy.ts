@@ -8,22 +8,25 @@
 // logs beside a failure (bothSweptStep, missingReceiptWarning).
 
 import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
+import { IGNORE_FILES_OLDER_THAN_KEY } from "@alcove/core/config/connection";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { markStatesItsOwnNextStep } from "@alcove/core/errors";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+} from "@alcove/core/failureAnnotation";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseOf,
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
-  keepOperatorSuppliedText,
-  markStatesItsOwnNextStep,
   MATCHES_OVER_LIMIT_REMEDY,
   memoryShortfallSplitStep,
-  messageWithOperatorText,
-  operatorSuppliedText,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
-  redactAndRenderOperatorSuppliedText,
   relayConnectionFailedRemedy,
   relayProofExpiredRemedy,
   relayRegistrarUnreachableRemedy,
@@ -32,18 +35,19 @@ import {
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   singlePassOverLimitRemedy,
   sshKeyExchangePrimitiveNames,
-  TURN_PROVIDER_NAMES,
   turnCredentialNotMintedRemedy,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
-  IGNORE_FILES_OLDER_THAN_KEY,
   type FailureCause,
   type FailureCauseKind,
   type FailureCauseOfKind,
+} from "@alcove/core/failureCause";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
   type MessageWithOperatorText,
-  annotate,
-  annotationKey,
-  annotationOf,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";

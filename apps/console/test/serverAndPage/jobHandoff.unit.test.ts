@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import { safeParseExchangeSpec } from "@alcove/core";
+import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,

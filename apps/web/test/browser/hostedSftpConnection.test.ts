@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
-import { UsageError } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
 
 import "@mantine/core/styles.css";
 
@@ -40,7 +40,7 @@ import type {
   BrowserHostKeyTrustDeps,
 } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { HostedSftpConnectionValues } from "@exchange/hostedSftpConnection";
-import type { PresentedHostKey } from "@alcove/core";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 
 // The parts of a hosted SFTP inviter, each on its own: the connection form

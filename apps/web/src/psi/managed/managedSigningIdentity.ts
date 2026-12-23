@@ -6,13 +6,13 @@
  * for its certificate before handing it out (`../signingIdentityStore.ts`).
  */
 
-import { getLogger } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import { getSigningIdentity } from "../signingIdentityStore";
 
 import { managedSigningFingerprint } from "./managedExchangeRecord";
 
-import type { SigningKeyHandle } from "@alcove/core";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 

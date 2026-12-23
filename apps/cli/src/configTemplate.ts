@@ -1,30 +1,33 @@
 import YAML from "yaml";
 
 import {
-  annotateUnsetPayloadReceive,
-  atLowestExchangeFileVersion,
-  commentBlock,
-  commentKey,
-  CONNECTION_BLOCK_DOC_URL,
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
+  DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
+  INACTIVITY_TIMEOUT_KEY,
+} from "@alcove/core/config/connection";
+import {
+  CONNECTION_BLOCK_DOC_URL,
+  FILE_SYNC_INACTIVITY_LINES,
+  POLL_INTERVAL_LINES,
+} from "@alcove/core/config/connectionGuidance";
+import {
+  PLACEHOLDER_SFTP_HOST,
+  PLACEHOLDER_SSH_USERNAME,
+} from "@alcove/core/config/endpointProducer";
+import { annotateUnsetPayloadReceive } from "@alcove/core/config/exchangeDocument";
+import { atLowestExchangeFileVersion } from "@alcove/core/config/exchangeSpec";
+import { identifierTypedColumnNames } from "@alcove/core/config/metadata";
+import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
   DEFAULT_PEER_TIMEOUT_MS,
   defaultPollingFrequencyMs,
-  DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
-  FILE_SYNC_INACTIVITY_LINES,
-  identifierTypedColumnNames,
-  INACTIVITY_TIMEOUT_KEY,
-  PLACEHOLDER_SFTP_HOST,
-  PLACEHOLDER_SSH_USERNAME,
-  POLL_INTERVAL_LINES,
-  snakeizeKeys,
-} from "@alcove/core";
-import type {
-  ExchangeSpec,
-  LinkageTerms,
-  Metadata,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/waitDefaults";
+import { commentBlock, commentKey } from "@alcove/core/config/yamlComments";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 /**
  * The exchange-data portion of a template, as produced by `buildDataSpec`: the

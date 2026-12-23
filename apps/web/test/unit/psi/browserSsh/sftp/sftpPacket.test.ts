@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { MAX_DIRECTORY_ENTRIES } from "@alcove/core";
+import { MAX_DIRECTORY_ENTRIES } from "@alcove/core/connection/transportOperationBounds";
 
 import {
   SFTP_MAX_HANDLE_BYTES,

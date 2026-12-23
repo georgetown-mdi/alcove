@@ -8,16 +8,14 @@
  */
 
 import {
-  UsageError,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { UsageError } from "@alcove/core/errors";
 
-import type {
-  FailureCause,
-  PresentedHostKey,
-  SFTPConnectionConfig,
-} from "@alcove/core";
+import type { FailureCause } from "@alcove/core/failureCause";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 const HOST_KEY_NOT_TRUSTED: FailureCause = {
   kind: "sftp-host-key-not-trusted",

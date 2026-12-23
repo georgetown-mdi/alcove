@@ -9,7 +9,7 @@ import { parseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import {
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "../../src/consent/linkageTermConsentCoverage.ts";
+} from "../../src/testing/consent/linkageTermConsentCoverage.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 
 import type {

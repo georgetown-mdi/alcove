@@ -148,16 +148,15 @@ const REFUSED = [
 // to use, and within-workspace relative paths that climb but stay inside.
 const ACCEPTED = [
   ["packages/core/src", CORE_SRC, "./utils/boundedJson"],
-  ["packages/core/test", CORE_TEST, "../src/main"],
+  ["packages/core/test", CORE_TEST, "../src/file"],
   ["packages/peerjs-broker/src", BROKER_SRC, "./contrib/index.ts"],
-  ["apps/cli/src", CLI_SRC, "@alcove/core"],
-  ["apps/cli/src", CLI_SRC, "@alcove/core/testing"],
+  ["apps/cli/src", CLI_SRC, "@alcove/core/file"],
   ["apps/cli/test", CLI_TEST, "../../src/protocol"],
-  ["apps/web/src", WEB_SRC, "@alcove/core"],
+  ["apps/web/src", WEB_SRC, "@alcove/core/file"],
   ["apps/web/src", WEB_SRC, "../../src/utils/seo"],
-  ["apps/web", WEB_OUTSIDE_SRC, "@alcove/core"],
+  ["apps/web", WEB_OUTSIDE_SRC, "@alcove/core/file"],
   ["apps/web", WEB_OUTSIDE_SRC, "./src/console/consoleGate"],
-  ["apps/console/src", CONSOLE_SRC, "@alcove/core"],
+  ["apps/console/src", CONSOLE_SRC, "@alcove/core/file"],
   ["apps/console/src", CONSOLE_SRC, "../jobs/jobManager"],
   [
     "apps/console/test/serverAndPage",

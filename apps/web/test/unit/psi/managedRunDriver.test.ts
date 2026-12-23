@@ -5,28 +5,30 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   ConnectionError,
   InternalConsistencyError,
-  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
-  ReceiptVerificationError,
   RoundSetLimitError,
-  assertFirstRoundWithinSetMaximum,
-  deriveRelayKey,
-  describeResolvedRunShape,
+} from "@alcove/core/errors";
+import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  getLogger,
-  loadPsiBackend,
-  payloadReceiveFilledNotice,
-  runExchange,
-} from "@alcove/core";
+} from "@alcove/core/exchange/failureRecords";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getLogger } from "@alcove/core/utils/logger";
+import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
+import { runExchange } from "@alcove/core/exchange";
 
 import {
-  AEAD_ENVELOPE_VERSION,
-  AGREED_TERMS_VERSION,
   minimalExchangeResult,
   minimalPreparedExchange,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/minimalExchange";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import { AGREED_TERMS_VERSION } from "@alcove/core/records/agreedTerms";
 
 import {
   DISCLOSURE_NOT_FILED_WARNING,
@@ -105,23 +107,23 @@ import type { RunnableManagedExchangeRecord } from "../../../src/psi/managed/man
 import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
-import type * as AlcoveCore from "@alcove/core";
+import type * as BuiltInLinkageTermsModule from "@alcove/core/defaults/builtInLinkageTerms";
+import type * as ExchangeModule from "@alcove/core/exchange";
+import type * as FailureRecordsModule from "@alcove/core/exchange/failureRecords";
+import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
 import type * as ManagedRelayRegistration from "../../../src/psi/managed/managedRelayRegistration.js";
-import type {
-  BuiltExchangeRecord,
-  HandshakeRole,
-  MessageConnection,
-  PinnedCertificateSelfSignature,
-  PsiBackendSelection,
-  ReleasableTermsRotation,
-  RendezvousRole,
-  SigningKeyHandle,
-} from "@alcove/core";
+import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
+import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
+import type { ReleasableTermsRotation } from "@alcove/core/protocolSetup";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
-import type {
-  ResolvedRunShape,
-  RunExchangeOptions,
-} from "@alcove/core/testing";
+import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
+import type { RunExchangeOptions } from "@alcove/core/exchange";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
@@ -335,27 +337,52 @@ vi.mock("@psi/runOutputs", () => ({
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
-vi.mock("@alcove/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof AlcoveCore>();
-  const stubPartnerTerms = actual.getDefaultLinkageTerms(
-    "Managed re-run partner fixture",
-  );
+vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
+  const actual = await importOriginal<typeof FirstRoundCapacityModule>();
   return {
     ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
       actual.assertFirstRoundWithinSetMaximum,
     ),
+  };
+});
+
+vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
+  const actual = await importOriginal<typeof PsiBackendModule>();
+  return {
+    ...actual,
     loadPsiBackend: vi.fn(() =>
       Promise.resolve({
         library: {} as PackedEngine,
         backend: "wasm",
       } satisfies PsiBackendSelection),
     ),
+  };
+});
+
+vi.mock("@alcove/core/exchange", async (importOriginal) => {
+  const actual = await importOriginal<typeof ExchangeModule>();
+  const { getDefaultLinkageTerms: actualDefaultLinkageTerms } =
+    await vi.importActual<typeof BuiltInLinkageTermsModule>(
+      "@alcove/core/defaults/builtInLinkageTerms",
+    );
+  const stubPartnerTerms = actualDefaultLinkageTerms(
+    "Managed re-run partner fixture",
+  );
+  return {
+    ...actual,
     runExchange: vi.fn(() =>
       Promise.resolve(
         minimalExchangeResult({ partnerTerms: stubPartnerTerms }),
       ),
     ),
+  };
+});
+
+vi.mock("@alcove/core/exchange/failureRecords", async (importOriginal) => {
+  const actual = await importOriginal<typeof FailureRecordsModule>();
+  return {
+    ...actual,
     // Core marks a record-bearing failure through a module-private WeakMap, so a
     // suite that never runs the real exchange cannot produce one; the accessor is
     // mocked here and each test states which side of the payload send its failure
@@ -2588,7 +2615,9 @@ describe("filing a stopped run's disclosure", () => {
     });
     mockedRunExchange.mockRejectedValueOnce(failure);
     const { exchangeRecordFromFailure: realRecordFromFailure } =
-      await vi.importActual<typeof AlcoveCore>("@alcove/core");
+      await vi.importActual<typeof FailureRecordsModule>(
+        "@alcove/core/exchange/failureRecords",
+      );
     mockedRecordFromFailure.mockImplementationOnce(realRecordFromFailure);
     const logged = vi.spyOn(log, "error").mockImplementation(() => {});
     const onWarning = vi.fn();

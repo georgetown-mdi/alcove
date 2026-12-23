@@ -108,6 +108,7 @@ export async function deriveRelayRegistrarProofKey(
  * @throws {Error} if `relayKey` is not 64 lowercase hex characters, `method`
  *   is not `PUT` or `DELETE`, `exchangeId` is an id the registrar refuses, or
  *   `now` is not a valid date at or after the Unix epoch.
+ * @internal
  */
 export async function relayRegistrarAuthorization({
   relayKey,

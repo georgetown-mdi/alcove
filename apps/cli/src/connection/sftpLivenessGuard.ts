@@ -2,11 +2,11 @@ import { Readable } from "node:stream";
 
 import {
   fittedCauseLink,
-  redactAndSanitizeForDisplay,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
-  TransportOperationStalledError,
-} from "@alcove/core";
+} from "@alcove/core/connection/transportOperationBounds";
+import { TransportOperationStalledError } from "@alcove/core/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 /**
  * Per-operation liveness bounds for the SFTP adapter's server-driven

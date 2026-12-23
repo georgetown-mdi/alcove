@@ -3,13 +3,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { UsageError, parseExchangeSpec, turnServerEntries } from "@alcove/core";
+import { turnServerEntries } from "@alcove/core/config/connection";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { UsageError } from "@alcove/core/errors";
 import type {
   ConnectionConfig,
-  ExchangeSpec,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   applyConnectionCredentials,

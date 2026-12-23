@@ -4,15 +4,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import logLibrary from "loglevel";
+import { UsageError } from "@alcove/core/errors";
 import {
   type DiagnosticSink,
   getDiagnosticSink,
   getLogger,
+  setDiagnosticSink,
+} from "@alcove/core/utils/logger";
+import {
   keepFirstPartyLineBreaks,
   sanitizeErrorForDisplay,
-  setDiagnosticSink,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   configureLogFile,

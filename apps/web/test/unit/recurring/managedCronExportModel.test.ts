@@ -3,12 +3,12 @@ import { describe, expect, test } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  parseExchangeSpec,
-  parseSensitiveYaml,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   CLI_BUILT_IN_STUN_URI,
@@ -33,7 +33,10 @@ import {
 } from "@psi/managed/managedExchangeRecord";
 import { relayUrlHoldMessage } from "@recurring/managedConnectionSettingsModel";
 
-import type { ExchangeLocator, WebRTCExchangeLocator } from "@alcove/core";
+import type {
+  ExchangeLocator,
+  WebRTCExchangeLocator,
+} from "@alcove/core/config/exchangeFile";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ScheduledRunLines } from "@recurring/managedCronExportModel";

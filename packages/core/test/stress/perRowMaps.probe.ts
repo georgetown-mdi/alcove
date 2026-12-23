@@ -11,7 +11,7 @@ import {
   entityClusters,
 } from "../../src/psi/entityClosure.ts";
 import { linkViaPSI } from "../../src/psi/link.ts";
-import { describeLocalRoundGrouping } from "../../src/psi/roundGrouping.ts";
+import { describeLocalRoundGrouping } from "../../src/internal/psi/roundGrouping.ts";
 
 import type { ClosureBlock } from "../../src/psi/entityClosure.ts";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";

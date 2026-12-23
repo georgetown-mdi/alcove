@@ -8,7 +8,7 @@
  */
 
 import { CONFIG_SETTING_PROBLEM_TEXT } from "@alcove/cli-contract";
-import { sanitizeForDisplay } from "@alcove/core";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { cliMessageSentence } from "@console/consoleInvitationModel";
 

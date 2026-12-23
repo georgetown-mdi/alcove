@@ -10,12 +10,10 @@ import { createElement } from "react";
 // exchange browser suites' shared discipline).
 import "@mantine/core/styles.css";
 
-import {
-  MAX_NAME_LENGTH,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
-import { minimalPreparedExchange } from "@alcove/core/testing";
+import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { InviterScreen } from "@exchange/InviterScreen";

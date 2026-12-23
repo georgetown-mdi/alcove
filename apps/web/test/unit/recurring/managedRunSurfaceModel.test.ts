@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { displayText } from "@alcove/core";
+import { displayText } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   MANAGED_RUN_INITIAL,
@@ -34,11 +34,12 @@ import type {
   ManagedRunSurfaceState,
   ManagedSurfaceViewInputs,
 } from "@recurring/managedRunSurfaceModel";
-import type { ResolvedMatching, TermsChange } from "@alcove/core";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
+import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { TermsChange } from "@alcove/core/protocolSetup";
 
 function runnableRecord(sharedSecret: string): RunnableManagedExchangeRecord {
   return runnableManagedExchangeOrRefuse(

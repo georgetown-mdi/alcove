@@ -1,11 +1,9 @@
-import {
-  BIDI_CONTROL_PATTERN,
-  TEXT_CONTROL_CHAR_PATTERN,
-  disclosedColumnNames,
-  displayPartyIdentity,
-  holdsPrivateKeyMaterial,
-  summarizeInvitation,
-} from "@alcove/core";
+import { BIDI_CONTROL_PATTERN } from "@alcove/core/utils/nameControls";
+import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/core/config/linkageTermsSchema";
+import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { holdsPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 
 import { commitAcceptance } from "@psi/acceptConsent";
 
@@ -32,8 +30,9 @@ import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints
 
 import { partnerResultOf } from "./trustFooter";
 
-import type { InvitationSummary, Metadata } from "@alcove/core";
+import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
 import type { LedgerOutcome } from "@psi/ledger";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { PartnerResult } from "./trustFooter";
 
 import type {

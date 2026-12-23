@@ -3,13 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { COMMAND_LINE_EXPORT_RELAY_CASES } from "@alcove/core/testing";
+import { COMMAND_LINE_EXPORT_RELAY_CASES } from "@alcove/core/testing/config/commandLineExportRelayDocuments";
 
 import { loadConfig } from "../../src/config/exchangeConfig";
 import { saveKeyFile } from "../../src/keyFile";
 import { relayRegistrarForRun } from "../../src/relayRegistrar";
 
-// The CLI half of the set in `@alcove/core/testing`; its module header states the design.
+// The CLI half of the set imported from core above; its module header states the design.
 
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import { ConnectionError, TermsChangeRefusedError } from "@alcove/core";
-import type { TermsDelta } from "@alcove/core";
+import { ConnectionError } from "@alcove/core/errors";
+import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
+import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 import {
   recordTermsChangeNotTaken,

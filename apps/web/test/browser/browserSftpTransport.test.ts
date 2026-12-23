@@ -3,7 +3,8 @@
 import { afterEach, expect, test } from "vitest";
 import { commands } from "vitest/browser";
 
-import { AuthenticationError, FileSyncConnection } from "@alcove/core";
+import { AuthenticationError } from "@alcove/core/errors";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";

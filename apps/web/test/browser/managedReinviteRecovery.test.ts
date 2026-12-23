@@ -3,13 +3,11 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import {
-  decodeInvitation,
-  deriveRelayKey,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
-import { relayRegistrarAuthorization } from "@alcove/core/testing";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { relayRegistrarAuthorization } from "@alcove/core/relayRegistrarProof";
 
 import {
   MANAGED_RELAY_REENROLLMENT_STEP,
@@ -50,8 +48,9 @@ import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
 import { expectConsole } from "./expectedConsole";
 
-import type { RelayRegistrar, WebRTCExchangeLocator } from "@alcove/core";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The fast re-invite recovery, driven against the real store: a re-invite rotates the
 // stored secret, drops the consumed failure bookkeeping, clears the restore markers,

@@ -1,4 +1,7 @@
-import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "@alcove/core";
+import {
+  MAX_NAME_LENGTH,
+  NAME_SHAPE_PATTERN,
+} from "@alcove/core/config/linkageTermsSchema";
 
 import {
   MAX_STANDARDIZATION_STEPS,
@@ -7,7 +10,7 @@ import {
 } from "@alcove/console-job-api/intentSchemas";
 import { isolatedColumnName } from "@components/ColumnName";
 
-import type { Standardization } from "@alcove/core";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 /**
  * The 1-based positions of columns with an empty (zero-length) name, in column

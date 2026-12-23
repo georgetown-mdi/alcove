@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { PasswordInput } from "@mantine/core";
-import { describeResolvedMatching } from "@alcove/core";
+import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 import styles from "@styles/app.module.css";

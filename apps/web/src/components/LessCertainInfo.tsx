@@ -1,4 +1,4 @@
-import { LESS_CERTAIN_KEY_COPY } from "@alcove/core";
+import { LESS_CERTAIN_KEY_COPY } from "@alcove/core/consent/consentFacts";
 
 import { InfoButton } from "@components/InfoButton";
 

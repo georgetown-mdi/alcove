@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { getDefaultLinkageTerms } from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   consoleRoot,

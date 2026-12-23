@@ -2,26 +2,23 @@ import { describe, expect, test } from "vitest";
 
 import {
   AGREED_TERMS_VERSION,
-  minimalExchangeResult,
-  minimalPreparedExchange,
-} from "@alcove/core/testing";
+  parseAgreedTerms,
+} from "@alcove/core/records/agreedTerms";
 import {
   buildRunOutputs,
   failedRunRecordOffer,
   recordDownloadUrls,
 } from "@psi/runOutputs";
 import {
-  getDefaultLinkageTerms,
-  parseAgreedTerms,
-  serializeDualSignedRecord,
-} from "@alcove/core";
+  minimalExchangeResult,
+  minimalPreparedExchange,
+} from "@alcove/core/testing/minimalExchange";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
 
-import type {
-  AgreedTerms,
-  DualSignedRecord,
-  ExchangeResult,
-  PreparedExchange,
-} from "@alcove/core";
+import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 import type { ObjectUrls } from "@psi/runOutputs";
 
 // A recording ObjectUrls fake: each create hands out a distinct url (or throws

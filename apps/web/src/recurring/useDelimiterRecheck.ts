@@ -6,7 +6,7 @@ import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirecto
 import { delimiterRecheckFrom } from "./localDocumentFieldsModel";
 
 import type { DelimiterRecheck } from "./localDocumentFieldsModel";
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 /**
  * Re-read the stored input file under a delimiter the operator has changed to,

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   buildManagedExchangeRecord,

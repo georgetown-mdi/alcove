@@ -8,8 +8,8 @@ import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   UsageError,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import { SFTP_PUT_PROGRESS_CHUNK_BYTES } from "../../../src/connection/sftpLivenessGuard";

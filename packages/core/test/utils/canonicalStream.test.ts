@@ -10,11 +10,11 @@ import {
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListParts,
-} from "../../src/psi/matchedListParts.ts";
+} from "../../src/internal/psi/matchedListParts.ts";
 import {
   payloadRowsSource,
   readPayloadPartBody,
-} from "../../src/psi/payloadRowParts.ts";
+} from "../../src/internal/psi/payloadRowParts.ts";
 import {
   computeCommitment,
   type CommitmentName,
@@ -31,7 +31,7 @@ import {
 import {
   canonicalBytesPastStringCap,
   canonicalHmacSha256,
-} from "../../src/utils/canonicalHmac.ts";
+} from "../../src/internal/utils/canonicalHmac.ts";
 import { hkdfDerive, hmacSha256, toBase64Url } from "../../src/utils/crypto.ts";
 
 // The chunked encoder and the HMAC over it are held to the one-shot encoding:

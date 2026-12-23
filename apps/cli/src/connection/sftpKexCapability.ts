@@ -9,12 +9,15 @@
 
 import { generateKeyPairSync } from "node:crypto";
 
+import { UsageError } from "@alcove/core/errors";
 import {
   failureCauseSentence,
   markFailureCause,
-  UsageError,
-} from "@alcove/core";
-import type { FailureCause, SshKeyExchangePrimitive } from "@alcove/core";
+} from "@alcove/core/failureCause";
+import type {
+  FailureCause,
+  SshKeyExchangePrimitive,
+} from "@alcove/core/failureCause";
 
 /**
  * A key-agreement primitive an SSH key-exchange algorithm can be built on,

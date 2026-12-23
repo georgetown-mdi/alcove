@@ -95,6 +95,7 @@ for (const { generator } of check.GENERATED_VECTORS)
   "check:egress-claims": unparsed("check-egress-claims.mjs"),
   "check:run-failure-sink": unparsed("check-run-failure-sink.mjs"),
   "check:internal-fault-throws": unparsed("check-internal-fault-throws.mjs"),
+  "check:internal-imports": whole("check-internal-imports.mjs"),
   "check:web-config-native-load": program(
     "check-web-config-native-load.mjs",
     `const refused = { ok: false, code: check.REJECTION_CODE };

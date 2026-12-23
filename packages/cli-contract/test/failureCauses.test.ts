@@ -4,11 +4,11 @@ import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   INVALID_TERM_MAX_LENGTH,
   failureCauseFromUntrusted,
-  parseBoundedJson,
-  sanitizeForDisplay,
-} from "@alcove/core";
-import { FAILURE_CAUSE_KINDS } from "@alcove/core/testing";
-import type { FailureCause } from "@alcove/core";
+  FAILURE_CAUSE_KINDS,
+} from "@alcove/core/failureCause";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import type { FailureCause } from "@alcove/core/failureCause";
 
 import {
   FAILURE_CAUSE_STREAM_FIELDS,

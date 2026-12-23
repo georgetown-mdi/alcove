@@ -1,19 +1,21 @@
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import { serializeAgreedTerms } from "@alcove/core/records/agreedTerms";
 import {
-  getLogger,
-  operatorSuppliedText,
-  recordFileStamp,
-  redactAndRenderOperatorSuppliedText,
-  sanitizeErrorForDisplay,
-  serializeAgreedTerms,
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core";
+} from "@alcove/core/records/exchangeRecord";
+import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { getLogger } from "@alcove/core/utils/logger";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import {
+  redactAndRenderOperatorSuppliedText,
+  sanitizeErrorForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type {
-  AgreedTerms,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core";
+} from "@alcove/core/records/exchangeRecord";
 
 import { writeFileOwnerOnly } from "./fileUtils";
 

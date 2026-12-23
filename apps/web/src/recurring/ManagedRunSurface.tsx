@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { Alert, Button, FileButton, Loader } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
-import { describeResolvedMatching } from "@alcove/core";
+import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 
 import {
   useActionAfterNetworkCheck,

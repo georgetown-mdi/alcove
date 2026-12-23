@@ -6,7 +6,7 @@
  * Enrolling at a default relay).
  */
 
-import type { RelayEnrollmentWithinWait } from "@alcove/core";
+import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
 
 /** Every {@link DefaultRelayRefusalCause}, in the order the spec lists them. */
 export const DEFAULT_RELAY_REFUSAL_CAUSES = [

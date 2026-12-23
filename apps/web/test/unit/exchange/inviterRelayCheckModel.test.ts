@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  ConnectionError,
   DEFAULT_MAX_DISPLAY_LENGTH,
-  RELAY_CHECK_BOUND_MS,
   sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { ConnectionError } from "@alcove/core/errors";
+import { RELAY_CHECK_BOUND_MS } from "@alcove/core/relayCheck";
 
 import {
   HELLO_ANSWER_WAIT_MS,

@@ -3,14 +3,13 @@
 // refuses the same inputs, in its own wording.
 import { describe, expect, test } from "vitest";
 
-import * as core from "../../src/main.ts";
 import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   MAX_RELAY_REGISTRAR_URL_LENGTH,
   RelayRegistrarSchema,
   safeParseConnectionConfig,
 } from "../../src/config/connection.ts";
-import { DialPortSchema } from "../../src/config/dialPort.ts";
+import { DialPortSchema } from "../../src/internal/config/dialPort.ts";
 import type { FormatVersionPolicy } from "../../src/config/formatVersion.ts";
 import {
   decodeInvitation,
@@ -322,10 +321,4 @@ describe("the default pipeline table", () => {
       defaultStepsForType("date_of_birth", { dateInputFormat: "YYYY-MM-DD" }),
     );
   });
-});
-
-test("the camelizing terms schema and its width bound stay off the main entry point", () => {
-  expect(Object.keys(core)).not.toContain("InvitationLinkageTermsSchema");
-  expect(Object.keys(core)).not.toContain("PARAMS_WIDTH_BOUND");
-  expect(Object.keys(core)).not.toContain("parsedBodyRefusals");
 });

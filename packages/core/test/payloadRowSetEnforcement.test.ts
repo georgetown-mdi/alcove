@@ -9,9 +9,11 @@ import type { AssociationTable } from "../src/psi/associationTable.ts";
 // its own table, as a conforming sender's do.
 const tables = vi.hoisted(() => new Map<string, AssociationTable>());
 
-vi.mock("../src/exchange/psiPhase.ts", async (importOriginal) => {
+vi.mock("../src/internal/exchange/psiPhase.ts", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../src/exchange/psiPhase.ts")>();
+    await importOriginal<
+      typeof import("../src/internal/exchange/psiPhase.ts")
+    >();
   return {
     ...original,
     runPsiPhase: (

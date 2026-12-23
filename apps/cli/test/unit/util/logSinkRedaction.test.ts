@@ -4,7 +4,11 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 import logLibrary from "loglevel";
-import { getDiagnosticSink, getLogger, setDiagnosticSink } from "@alcove/core";
+import {
+  getDiagnosticSink,
+  getLogger,
+  setDiagnosticSink,
+} from "@alcove/core/utils/logger";
 
 import {
   configureLogFile,

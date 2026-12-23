@@ -2,10 +2,10 @@ import { expect, test } from "vitest";
 
 import {
   encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
   readInvitationText,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { invitationMessage } from "@exchange/invitationMessage";
 import { invitationReview } from "@exchange/invitationFile";

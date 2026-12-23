@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
-import { computeHostKeyFingerprint } from "@alcove/core/testing";
+import { computeHostKeyFingerprint } from "@alcove/core/utils/sshHostKey";
 
 import {
   BROWSER_SSH_KEY_EXCHANGES,

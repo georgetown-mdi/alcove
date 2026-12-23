@@ -1,4 +1,4 @@
-import type { InvitationKeySummary } from "@alcove/core";
+import type { InvitationKeySummary } from "@alcove/core/consent/invitationSummary";
 
 /**
  * A linkage key's fields in plain words, with any either-order and

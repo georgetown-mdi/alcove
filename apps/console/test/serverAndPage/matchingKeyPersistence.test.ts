@@ -2,12 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import {
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-  parseExchangeSpec,
-} from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {
   EMPTY_SAVE_FIELDS,
@@ -34,8 +32,9 @@ import {
   validSftpIntent,
 } from "../utils/jobFixtures";
 
-import type { CSVRow, WebRTCEndpoint } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 // Where the matched-key choice lands once it leaves the editor: the artifacts an
 // authored exchange produces, the read-back a recurring run depends on, and the

@@ -14,7 +14,6 @@ import {
   PARTNER_STOPPED_AT_MATCHING_REMEDY,
   PARTNER_STOPPED_RESPONDING_REMEDY,
   SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
-  TURN_PROVIDER_NAMES,
   UNREAD_MESSAGES_OVER_LIMIT_REMEDY,
   failureCauseSentence,
   memoryShortfallSplitStep,
@@ -24,7 +23,8 @@ import {
   setOverLimitRemedy,
   singlePassOverLimitRemedy,
   turnCredentialNotMintedRemedy,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
 import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
 
 import {
@@ -69,7 +69,7 @@ import type {
   FailureCause,
   FailureCauseKind,
   FailureCauseOfKind,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { generateSharedSecret } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   STANDING_CONDITION_CLEAR_LABEL,

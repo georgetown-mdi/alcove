@@ -7,10 +7,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/main.ts",
-    "./testing": "./src/testing.ts",
-    "./untrusted-text": "./src/untrustedText.ts",
-    "./websocket-relay": "./src/websocketRelay.ts"
+    "./*": "./src/*.ts",
+    "./internal/*": null
   },
   "scripts": {
     "test": "vitest run --project unit",

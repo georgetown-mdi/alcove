@@ -3,12 +3,10 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import {
-  FormatMigrationError,
-  deriveHistoryVerifier,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   IDB_VERSION,
@@ -81,13 +79,14 @@ import {
   neighbouringRecordVersion,
 } from "../utils/disclosureFixtures";
 
-import type { ExchangeRecord, WebRTCExchangeLocator } from "@alcove/core";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
  * record here is created with a shared secret, and the export, hand-off, and run

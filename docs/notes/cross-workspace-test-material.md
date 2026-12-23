@@ -7,7 +7,10 @@ title: "Where cross-workspace test material lives"
 _Status: decided and built. Alcove first decided to add no dedicated home,
 naming the conditions that would reopen the question; one of them then fired,
 and the home exists as `packages/testkit` -- private, unpublished, consumed as
-raw TypeScript -- holding what `@alcove/core/testing` cannot. This note records
+raw TypeScript -- holding what core's `testing/` folder cannot. That folder,
+`packages/core/src/testing/`, took the place of the `@alcove/core/testing` entry
+this note names throughout
+([Later: the entry became a folder](#later-the-entry-became-a-folder)). This note records
 the constraints that shaped both decisions, what fired the trigger and what the
 second decision was measured against, what each piece of test-only material
 inside `packages/core/src` is, and the alternatives weighed and not adopted. See
@@ -92,7 +95,7 @@ Later (2026-10-15): the reason given for the testkit above, a dependency
 wire with it, and core's rollup config keeps every declared dependency external,
 so a frame set in `dist/testing.*` does not inline a copy of the codec. The set
 therefore meets the `@alcove/core/testing` condition and takes that channel
-(`packages/core/src/connection/webrtcInboundFrameFixtures.ts`), under the
+(`packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`), under the
 admission rule in docs/TESTING.md, Shared test material, and the testkit
 declares no packer.
 
@@ -268,6 +271,23 @@ neither entry: only core's own tests call it, and they import it from source.
 The published entry points build together with a shared chunk, since a refusal
 class one entry publishes has to be the class another entry's code throws.
 
+## Later: the entry became a folder
+
+Later (2026-12-23): core has no entry files. Another workspace imports each core
+module by its path, so `src/testing.ts`, the main entry and their two lists of
+names are gone, and with them the choice of which entry a name goes on.
+
+- The files that hold only test material moved into
+  `packages/core/src/testing/`, and a test imports each by its path. The helpers
+  `testing.ts` defined are in `associationTableOrder.ts` and `capturedLogs.ts`
+  there.
+- A name that product code defines and only tests name outside core, such as
+  `computeKexKeys`, is imported from its own module.
+- `scripts/check-internal-imports.mjs` refuses a `testing/` import in product
+  code, and a product import of a name tagged `@internal`.
+- Nothing is published, so no fixture ships: a built file holds a fixture only
+  where product code imports it, which that check refuses.
+
 ## Alternatives weighed
 
 - **Drop web's project reference to core.** One line out of
@@ -344,11 +364,6 @@ neither decision introduced.
 The operational form of this, in the place a contributor meets it, is in
 [TESTING.md](../TESTING.md#shared-test-material).
 
-- The shipped `dist/testing.*` surface is still unpriced. The export-map ruling
-  above settled whether `./testing` stays a public subpath without pricing what
-  it ships, so what is left to price it is a consumer raising it, or a
-  package-size or supply-chain review. Until then the material on that channel
-  stays where it is.
 - The composite/references arms above are untaken, and the testkit did not force
   them.
 - The testkit's admission rule is held by review, not by a check. It has one

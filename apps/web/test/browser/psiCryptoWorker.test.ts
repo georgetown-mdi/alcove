@@ -3,13 +3,13 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  InProcessPsiEngine,
   classifyFailure,
   isPartnerProtocolRefusal,
-} from "@alcove/core";
-import { ProtocolRefusalError } from "@alcove/core/testing";
+} from "@alcove/core/failureClass";
+import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
+import { ProtocolRefusalError } from "@alcove/core/errors";
 
 import {
   createBrowserPsiEngineFactory,
@@ -26,7 +26,7 @@ import type {
   PsiCryptoWorker,
   SpawnPsiCryptoWorker,
 } from "@psi/workers/psiCryptoController";
-import type { PsiEngine, PsiEngineMode } from "@alcove/core";
+import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 

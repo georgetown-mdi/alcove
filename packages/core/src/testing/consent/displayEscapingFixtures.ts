@@ -1,0 +1,224 @@
+// Shared fixtures for the display-escaping halves that run over the invitation
+// consent summary: the object walk in this package, and the web app's
+// render-boundary walk over the mounted consent screen. One copy,
+// so the two cannot drift apart on what a hostile invitation looks like.
+
+import { DEFAULT_LINKAGE_RULE_SET } from "../../defaults/builtInLinkageTerms.ts";
+
+import type { InvitationToken } from "../../config/invitation.ts";
+import type { LinkageTerms } from "../../config/linkageTermsSchema.ts";
+
+/**
+ * @internal
+ *
+ * Inviter-crafted characters neither a terminal nor JSX escaping neutralizes,
+ * built from their code points so this source holds no raw control or bidi
+ * byte: an ESC that drives ANSI, a right-to-left override, and a BEL.
+ */
+export const ESC = String.fromCodePoint(0x1b);
+export const RLO = String.fromCodePoint(0x202e);
+export const BEL = String.fromCodePoint(0x07);
+
+/**
+ * @internal
+ *
+ * Printable ASCII (U+0020-U+007E), the character set `sanitizeForDisplay` leaves
+ * intact and escapes everything else into. Shared by the unit walk over the
+ * summary and the render-boundary walk over the mounted DOM so the two halves
+ * cannot drift apart on what "escaped" means.
+ */
+export const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
+
+/**
+ * @internal
+ *
+ * Linkage terms in which EVERY partner-controlled string holds one of the
+ * hostile code points above, so a summary or a rendered screen built from them
+ * reaches each field with something to escape -- and a field that reaches
+ * either without escaping is caught wherever it lands, with nothing to
+ * enumerate.
+ *
+ * The exceptions are the values a summary position is KEYED ON rather than filled
+ * from: the `replace_regex` function name and its `pattern` / `replacement`
+ * parameter names, and the `generateFuzzyComparisons` enum. Each must be exactly
+ * what the standardization layer recognizes for the position it unlocks (the
+ * glossary description, the fuzzy-comparison label) to exist at all, and each of
+ * those positions holds first-party copy keyed by that recognized value. Reaching
+ * them is what the walk needs; the hostile bytes sit in the partner text beside
+ * them (the pattern's value, the field and key names).
+ *
+ * By design, this goes beyond what the schema admits, on two counts.
+ * `version`, `date`, and `expirationDate` are format-constrained (semver,
+ * `z.iso.date`). The four free-text fields -- `identity`, the legal
+ * agreement's `purpose`, the payload `description`, and the constraint
+ * `exclude` value -- are held to the control-character rule
+ * (`TEXT_CONTROL_CHAR_PATTERN`, config/linkageTermsSchema.ts), which refuses
+ * the ESC and BEL they hold here, and the first three refuse the bidi override
+ * beside it (`TEXT_DIRECTION_MESSAGE`), which all three hold here. The values a
+ * decoded token can still hold an override in are that `exclude` value and the
+ * two no character rule shapes at all: a transform `params` value and the
+ * `allowedCharacters` class. Every
+ * field holds a hostile code point here because the display boundary's contract
+ * is uniform and does not depend on any of that validation staying in place --
+ * the same reason `summarizeInvitation` routes the dates through the
+ * sanitizer.
+ */
+/**
+ * @internal
+ *
+ * {@link hostileTerms}' own identity, exported so a display-boundary test can
+ * name the string without reading it back through the terms' optional
+ * `identity`, which types as possibly absent.
+ */
+export const HOSTILE_IDENTITY = `Acme${ESC}[31m${RLO}org`;
+
+export const hostileTerms: LinkageTerms = {
+  version: `1.0.0${BEL}`,
+  identity: HOSTILE_IDENTITY,
+  date: `2026-01-15${BEL}`,
+  algorithm: "psi",
+  linkageStrategy: "cascade",
+  // Both parties receive: a summary states no arriving column set for an
+  // invitation that shares no result, which would leave the payload send names
+  // out of the walk with nothing to escape.
+  output: { expectsOutput: true, shareWithPartner: true },
+  deduplicate: false,
+  linkageFields: [
+    { name: `last${BEL}name`, type: "last_name" },
+    {
+      name: "first_name",
+      type: "first_name",
+      constraints: {
+        allowedCharacters: `A-Z${RLO}`,
+        exclude: [`exclu${BEL}ded`],
+      },
+    },
+    { name: `unde${BEL}clared`, type: "ssn" },
+  ],
+  linkageKeys: [
+    {
+      name: `key${BEL}one`,
+      elements: [
+        {
+          field: "first_name",
+          name: `elem${RLO}one`,
+          transform: [
+            { function: "substring", params: { start: 1, length: 3 } },
+          ],
+        },
+        {
+          field: `last${BEL}name`,
+          transform: [
+            {
+              function: `mystery${BEL}fn`,
+              params: { [`pat${RLO}tern`]: `${ESC}[31m` },
+            },
+            // A recognized function, so the step holds a glossary description
+            // beside its partner-controlled param values.
+            {
+              function: "replace_regex",
+              params: { pattern: `[${BEL}]`, replacement: `${ESC}[32m` },
+            },
+          ],
+        },
+        {
+          field: `unde${BEL}clared`,
+          generateFuzzyComparisons: "transpositions",
+        },
+      ],
+      swap: [`elem${RLO}one`, `last${BEL}name`],
+    },
+    // Names alone, so the summary holds the less certain marker too, and a
+    // condition naming an undeclared field, the one condition line that holds
+    // partner text.
+    {
+      name: `key${RLO}two`,
+      elements: [{ field: "first_name" }, { field: `last${BEL}name` }],
+      condition: { missingField: `birth${ESC}date` },
+    },
+  ],
+  payload: {
+    send: [{ name: `risk${BEL}score`, description: `sco${RLO}re` }],
+    receive: [{ name: `outcome${RLO}` }],
+  },
+  legalAgreement: {
+    reference: `MOU${BEL}-0042`,
+    purpose: `Audit${RLO} and evaluation`,
+    expirationDate: `2027-12-31${BEL}`,
+  },
+};
+
+/**
+ * @internal
+ *
+ * The decoded-token subset `summarizeInvitation` takes: linkage terms plus the
+ * partner-controlled values the terms themselves do not hold -- the invitation's
+ * expiry instant and a file-drop endpoint's advisory path.
+ */
+type HostileSource = Pick<
+  InvitationToken,
+  "linkageTerms" | "expires" | "connectionEndpoint"
+>;
+
+/**
+ * @internal
+ *
+ * {@link hostileTerms} as the decoded-token subset.
+ */
+export const hostileSource: HostileSource = {
+  linkageTerms: hostileTerms,
+  expires: `2026-02-01T00:00:00.000Z${BEL}`,
+  connectionEndpoint: { channel: "filedrop", path: `drop${BEL}box` },
+};
+
+// The relay hosts a hostile invitation names, held apart from the urls so no
+// url literal in shipped source names a host.
+const HOSTILE_RELAY_HOSTS = {
+  turn: `relay${ESC}.example`,
+  stun: `relay${RLO}.example`,
+  registrar: `registrar${BEL}.example`,
+  websocket: `wsrelay${ESC}.example`,
+};
+
+/**
+ * @internal
+ *
+ * Every hostile variant the display-escaping halves run over, named for the
+ * failure message. Both walk this list -- the unit walk summarizes each and the
+ * browser walk mounts each -- so a variant added to reach a summary position one
+ * terms document cannot hold alongside the others is escaped-checked at both
+ * altitudes rather than only where it was added.
+ */
+export const hostileVariants: ReadonlyArray<{
+  name: string;
+  source: HostileSource;
+}> = [
+  { name: "transforms on both swapped elements", source: hostileSource },
+  {
+    name: "the built-in keys",
+    source: {
+      ...hostileSource,
+      linkageTerms: {
+        ...hostileTerms,
+        linkageFields: [...DEFAULT_LINKAGE_RULE_SET.linkageFields],
+        linkageKeys: [...DEFAULT_LINKAGE_RULE_SET.linkageKeys],
+      },
+    },
+  },
+  {
+    name: "a webrtc endpoint naming a relay",
+    source: {
+      ...hostileSource,
+      connectionEndpoint: {
+        channel: "webrtc",
+        host: "peer.example",
+        relay: {
+          turn: [`turns:${HOSTILE_RELAY_HOSTS.turn}:443`],
+          stun: [`stun:${HOSTILE_RELAY_HOSTS.stun}`],
+          websocket: `wss://${HOSTILE_RELAY_HOSTS.websocket}/relay`,
+          registrar: `https://${HOSTILE_RELAY_HOSTS.registrar}`,
+        },
+      },
+    },
+  },
+];

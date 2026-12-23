@@ -15,12 +15,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
-  getDefaultLinkageTerms,
   parseSensitiveJson,
   parseSensitiveYaml,
-  recordFileStamp,
-  snakeizeKeys,
-} from "@alcove/core";
+} from "@alcove/core/sensitiveFile";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 import { stringify as stringifyYaml } from "yaml";
 
 import { JobManager, TERMS_PROPOSAL_REFUSAL } from "@jobs/jobManager";

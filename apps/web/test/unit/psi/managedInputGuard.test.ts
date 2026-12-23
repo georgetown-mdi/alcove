@@ -1,12 +1,12 @@
 import {
-  LinkageTermsUnsatisfiableError,
   assembleExchangeSpec,
   connectionFromLocator,
-  getDefaultLinkageTerms,
-  getDefaultStandardization,
-  inferMetadata,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
 import { describe, expect, test } from "vitest";
+import { LinkageTermsUnsatisfiableError } from "@alcove/core/errors";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   ManagedInputError,
@@ -17,7 +17,8 @@ import {
 import { lastRunSchema } from "@psi/managed/managedExchangeRecord";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 
-import type { ExchangeSpec, WebRTCExchangeLocator } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The pure, platform-free half of the run-start input guard, tested in Node
 // without a file handle, a permission prompt, or a database: the column-shape

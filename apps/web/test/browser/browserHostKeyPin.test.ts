@@ -3,7 +3,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 
-import { AuthenticationError, FileSyncConnection } from "@alcove/core";
+import { AuthenticationError } from "@alcove/core/errors";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 
 import {
   connectBrowserSsh,
@@ -15,11 +16,12 @@ import type {
   BrowserSshHostVerifier,
   BrowserSshSftpSession,
 } from "@psi/transport/browserSsh/browserSshClient";
-import type { FileTransportClient, SFTPConnectionConfig } from "@alcove/core";
 import type {
   SshTarget,
   SshTargetOptions,
 } from "../devServer/sshTargetCommands";
+import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 /**
  * Core's host-key pin check, handed to the browser SSH client's `onHostKey`,

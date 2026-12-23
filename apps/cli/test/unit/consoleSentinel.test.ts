@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   keepFirstPartyLineBreaks,
   sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   ConsoleSentinel,

@@ -12,45 +12,55 @@ import { z } from "zod";
 import {
   AllowedRelaySchema,
   IGNORE_FILES_OLDER_THAN_INFINITE,
-  LinkageTermsSchema,
-  MAX_CSV_FILE_BYTES,
-  MAX_INVITATION_LIFETIME_SECONDS,
-  MAX_NAME_LENGTH,
   MAX_RECONNECT_ATTEMPTS,
-  MAX_SIGNALING_SERVER_URL_LENGTH,
-  MAX_TEXT_LENGTH,
   MAX_TIMEOUT_SECONDS,
-  MAX_TRANSFORM_PATTERN_LENGTH,
-  MetadataSchema,
-  OwnColumnSelectionSchema,
-  PEER_ID_RANDOM_HEX_LENGTH,
   SHARED_SECRET_REGEX,
-  StandardizationSchema,
-  csvDelimiterRefusal,
-  expandPeerIdTemplate,
-  holdsPrivateKeyMaterial,
-  isCsvDelimiterChoice,
-  maxCodeUnits,
-  normalizeCsvDelimiter,
-  parsePeerIdTemplate,
   relayLocatorSchema,
   safeParseFileSyncOptions,
   tokenMaxAgeDaysSchema,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import {
+  LinkageTermsSchema,
+  MAX_NAME_LENGTH,
+  MAX_TEXT_LENGTH,
+  MAX_TRANSFORM_PATTERN_LENGTH,
+} from "@alcove/core/config/linkageTermsSchema";
+import {
+  MetadataSchema,
+  OwnColumnSelectionSchema,
+} from "@alcove/core/config/metadata";
+import {
+  PEER_ID_RANDOM_HEX_LENGTH,
+  expandPeerIdTemplate,
+  parsePeerIdTemplate,
+} from "@alcove/core/config/peerIdTemplate";
+import {
+  csvDelimiterRefusal,
+  isCsvDelimiterChoice,
+  normalizeCsvDelimiter,
+} from "@alcove/core/csvDelimiter";
+import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { MAX_SIGNALING_SERVER_URL_LENGTH } from "@alcove/core/signalingDiscovery";
+import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
+import { holdsPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
 
 import { INVITATION_REFERENCE_PATTERN } from "./invitationFile.ts";
 import { isAdmissibleInputName } from "./workInputName.ts";
 
 import type {
-  LinkageTerms,
   Metadata,
   OwnColumnSelection,
+} from "@alcove/core/config/metadata";
+import type {
   PartnerPredecessor,
-  PeerIdFieldSource,
-  RelayLocator,
   SigningConfig,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/signing";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { PeerIdFieldSource } from "@alcove/core/config/peerIdTemplate";
+import type { RelayLocator } from "@alcove/core/config/connection";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 /** Upper bound on a zero-setup `identity` label, the CLI's `--identity` value. */
 export const MAX_IDENTITY_LENGTH = 1024;

@@ -9,8 +9,9 @@ import { afterEach, expect, test, vi } from "vitest";
 // the result table and the record this test reads are built by the real ones.
 const logCapture = vi.hoisted(() => ({ infos: [] as string[] }));
 
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
+vi.mock("@alcove/core/utils/logger", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/utils/logger")>();
   return {
     ...actual,
     getLogger: () => ({
@@ -25,20 +26,23 @@ vi.mock("@alcove/core", async (importActual) => {
   };
 });
 
+import { loadCSVFile } from "@alcove/core/file";
 import {
   buildOutputTable,
-  loadCSVFile,
-  parseExchangeRecord,
-  toRetainedResult,
-} from "@alcove/core";
-import {
-  buildExchangeRecord,
-  matchedPairCount,
   preparePayload,
   toCommittedPayload,
-} from "@alcove/core/testing";
-import type { CSVRow, LinkageTerms, Metadata } from "@alcove/core";
-import type { AssociationTable, PartnerPayload } from "@alcove/core/testing";
+} from "@alcove/core/payloadExchange";
+import {
+  parseExchangeRecord,
+  buildExchangeRecord,
+} from "@alcove/core/records/exchangeRecord";
+import { toRetainedResult } from "@alcove/core/records/recordVerification";
+import { matchedPairCount } from "@alcove/core/exchange";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { CSVRow } from "@alcove/core/file";
+import type { PartnerPayload } from "@alcove/core/payloadExchange";
+import type { AssociationTable } from "@alcove/core/psi/associationTable";
 
 import { recordFilePathIn, writeExchangeRecord } from "../../../src/recordFile";
 import { writeOutput } from "../../../src/util/dataIo";

@@ -11,7 +11,7 @@
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
 import type { AcceptKitEndpoint, AcceptKitExchange } from "./acceptKit";
-import type { InvitationToken } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 

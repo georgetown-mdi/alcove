@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { disclosedColumnNames } from "@alcove/core";
+import { disclosedColumnNames } from "@alcove/core/config/metadata";
 
 import {
   editorFromCsv,
@@ -27,7 +27,7 @@ import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
-import type { SigningKeyHandle } from "@alcove/core";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 // Headers chosen from inferMetadata's exact-match alias table, as the inviter
 // model's own fixture is: four linkage types, one identifier, and one

@@ -13,11 +13,11 @@ import { randomBytes } from "node:crypto";
 
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
-  InProcessPsiEngine,
   MAX_PSI_DECODE_ELEMENTS,
-  generateSharedSecret,
-} from "@alcove/core";
+} from "@alcove/core/connection/frameSize";
+import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import { chromium } from "playwright";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { startStandaloneBroker } from "../utils/standaloneBroker.ts";
 
@@ -45,7 +45,7 @@ import type { RoundOutcome, RoundSide } from "./wrappedRoundParty.ts";
 import type { StepWindow, WorkerHeapStep } from "./browserRoundMemory.ts";
 import type { Worker as PageWorker } from "playwright";
 import type { PartnerProbe } from "./browserWrappedRound.partner.page.ts";
-import type { PsiEngineMode } from "@alcove/core";
+import type { PsiEngineMode } from "@alcove/core/psi/psiEngine";
 
 // One PSI round with the browser as one party, its sets crossing a WebRTC data
 // channel as the web app's do: core's participant over the web app's PeerJS

@@ -62,7 +62,7 @@ What the figures decide:
 ## The design as built
 
 - **The message.**
-  A still-working frame: a JSON object with `working` set to `true` and an optional integer `percent` from 0 to 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame)); the first frame is the bare `{"working":true}`, and each frame after it carries the sender's percent of the operation in flight when one is (`packages/core/src/exchange/psiPhase.ts`, `packages/core/src/exchange/stillWorking.ts`). It travels inside the encrypted stream like every frame after the key exchange.
+  A still-working frame: a JSON object with `working` set to `true` and an optional integer `percent` from 0 to 100 ([LINKAGE_MESSAGES.md](../spec/LINKAGE_MESSAGES.md#the-still-working-frame)); the first frame is the bare `{"working":true}`, and each frame after it carries the sender's percent of the operation in flight when one is (`packages/core/src/internal/exchange/psiPhase.ts`, `packages/core/src/exchange/stillWorking.ts`). It travels inside the encrypted stream like every frame after the key exchange.
 - **Which connections send it.**
   An optional connection member, `exchangesStillWorkingFrames`, which the CLI and web data-channel and WebSocket relay connections state and the encryption layer forwards.
   A file-sync connection states none, so no still-working frame is sent there, and one that arrives fails the awaited frame's parse as a `protocol` error.

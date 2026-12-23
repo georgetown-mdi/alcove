@@ -1,4 +1,4 @@
-import { ISSUES_URL } from "@alcove/core";
+import { ISSUES_URL } from "@alcove/core/projectLinks";
 
 /**
  * Where an operator sends a report that this build and an installed transport

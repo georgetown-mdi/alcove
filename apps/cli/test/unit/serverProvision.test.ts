@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
-import { InternalConsistencyError, UsageError } from "@alcove/core";
-import type { ConnectionConfig } from "@alcove/core";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 
 import {
   createProvisionedServer,

@@ -4,17 +4,15 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
-import {
-  encodeInvitation,
-  inferMetadataForEveryColumn,
-  serializeKeyFile,
-} from "@alcove/core";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { inferMetadataForEveryColumn } from "@alcove/core/config/metadata";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type {
   ConnectionEndpoint,
-  ExchangeSpec,
   InvitationToken,
-  KeyFile,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { KeyFile } from "@alcove/core/config/keyFile";
 
 import {
   INVITATION_REVIEW_OUTPUT_VERSION,

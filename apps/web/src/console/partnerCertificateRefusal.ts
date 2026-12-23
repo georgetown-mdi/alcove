@@ -2,14 +2,14 @@ import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
   REPLACED_PARTNER_CERTIFICATE_SENTENCE,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
 
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
 
 import type {
   DivergentPartnerCertificate,
   PartnerCertificateRefusalKind,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
 import type { ExchangeSeat } from "@exchange/exchangeRun";
 import type { PartnerCertificateTrustOutcome } from "@psi/jobClient/partnerCertificateTrustClient";
 

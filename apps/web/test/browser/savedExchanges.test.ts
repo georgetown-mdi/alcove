@@ -2,13 +2,13 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
-  assembleExchangeSpec,
   computeCertificateFingerprint,
-  generateSharedSecret,
   generateSigningIdentity,
-  getDefaultLinkageTerms,
   serializeSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import { page, userEvent } from "vitest/browser";
 

@@ -1,4 +1,4 @@
-import { sftpUrlDirectoryFault } from "@alcove/core";
+import { sftpUrlDirectoryFault } from "@alcove/core/config/sftpUrl";
 
 /*
  * The fixed tokens a `POST /api/jobs` refusal states in its body, so the browser

@@ -1,11 +1,11 @@
-import { disclosedColumnNames, inferMetadata } from "@alcove/core";
+import {
+  disclosedColumnNames,
+  inferMetadata,
+} from "@alcove/core/config/metadata";
 
-import type {
-  ColumnMetadata,
-  Metadata,
-  Payload,
-  SemanticType,
-} from "@alcove/core";
+import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
+import type { Payload } from "@alcove/core/config/linkageTermsSchema";
+import type { SemanticType } from "@alcove/core/config/semanticType";
 
 /**
  * The pure model behind the web metadata grid: the collapsed disclosure control,

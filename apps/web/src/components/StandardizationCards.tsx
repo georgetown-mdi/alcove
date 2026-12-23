@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconPlus } from "@tabler/icons-react";
 
-import { fieldSourceColumnTypes } from "@alcove/core";
+import { fieldSourceColumnTypes } from "@alcove/core/standardization";
 
 import {
   SEMANTIC_TYPE_LABELS,
@@ -23,11 +23,11 @@ import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
 
 import type {
-  LinkageField,
-  Metadata,
   Standardization,
   StandardizationStep,
-} from "@alcove/core";
+} from "@alcove/core/config/standardizationSchema";
+import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { ReactNode } from "react";
 
 /**

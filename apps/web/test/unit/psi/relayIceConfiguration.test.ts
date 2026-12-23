@@ -5,12 +5,12 @@ import { default as EventEmitter } from "eventemitter3";
 import {
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
   deriveRelayKey,
-  encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
   mintRelayCredential,
   mintRunRelayCredential,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   buildIceServers,
@@ -23,7 +23,8 @@ import { prepareAcceptedInvitation } from "../../../src/psi/acceptInvitation.js"
 import { relayForRun } from "../../../src/psi/transport/ownRelaySetting.js";
 import { relayWithDefaultForRun } from "../../../src/psi/transport/defaultRelay.js";
 
-import type { WebRTCEndpoint, enrollRelayKeyWithinWait } from "@alcove/core";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
 
 import type { OwnRelayRead } from "../../../src/psi/transport/ownRelaySetting.js";
 import type Peer from "peerjs";

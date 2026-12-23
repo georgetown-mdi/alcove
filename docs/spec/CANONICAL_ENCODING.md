@@ -308,7 +308,7 @@ the exchange has disclosed.
 
 A received payload frame MUST be well-formed the same way -- every column name
 and every cell. The frame holds them as UTF-8, and the payload part reader
-(`packages/core/src/psi/payloadRowParts.ts`) refuses a part whose bytes are not
+(`packages/core/src/internal/psi/payloadRowParts.ts`) refuses a part whose bytes are not
 well-formed UTF-8 where the part is read, so no name or value it yields holds
 an unpaired surrogate. Those names and values are committed verbatim by the
 receipt MACs and by the record's payload commitments, which are likewise
@@ -431,7 +431,7 @@ validating the whole value. It writes the brackets, commas, colons and member
 names itself, ordering members by UTF-16 code units, and takes each
 primitive's encoding from `canonicalize`, so a chunk ends only between two
 whole tokens. For the exchange record's commitments and the receipt's payload
-MACs, `packages/core/src/utils/canonicalHmac.ts` copies these chunks into one
+MACs, `packages/core/src/internal/utils/canonicalHmac.ts` copies these chunks into one
 byte array and computes HMAC-SHA-256 over it with one `crypto.subtle` call, so
 the encoding is never held as one string, whose length V8 caps. A received
 payload's rows reach that writer as a `CanonicalArraySource`, a length and a

@@ -33,12 +33,14 @@ import { reviewValidation } from "@psi/inviterModel";
 
 import {
   CONTACT_AND_LOCATION_FIELD_TYPES,
+  precisionFloorLabel,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   LESS_CERTAIN_KEY_COPY,
   ONE_FIELD_KEY_COPY,
-  linkageKeyIsLessCertain,
-  precisionFloorLabel,
-} from "@alcove/core";
+} from "@alcove/core/consent/consentFacts";
+import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
 
 import {
   LINKAGE_STRATEGY_OPTION_COPY,
@@ -62,7 +64,10 @@ import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { createAppMount } from "./renderApp";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type { LinkageField, LinkageStrategy } from "@alcove/core";
+import type {
+  LinkageField,
+  LinkageStrategy,
+} from "@alcove/core/config/linkageTermsSchema";
 
 // A minimal file with a date_of_birth column, so the seeded default keys
 // include one built from it (the element the dead-key transform below targets).

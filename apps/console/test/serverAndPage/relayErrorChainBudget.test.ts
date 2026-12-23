@@ -3,15 +3,17 @@ import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 
 import {
+  CAUSE_DEPTH_ELISION_MARKER,
+  joinErrorCauseChain,
+  sanitizeErrorForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-  DirectoryListingBoundsError,
-  MAX_ERROR_CAUSE_DEPTH,
-  joinErrorCauseChain,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
-import { CAUSE_DEPTH_ELISION_MARKER } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { DirectoryListingBoundsError } from "@alcove/core/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
 
 import {
   EMPTY_CHAIN_LINK,

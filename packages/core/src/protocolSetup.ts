@@ -2,7 +2,7 @@ import * as z from "zod";
 import { maxCodeUnits } from "./utils/maxCodeUnits.ts";
 
 import type { HandshakeRole } from "./connection/handshakeRole.ts";
-import type { PsiRole } from "./exchange/psiRole.ts";
+import type { PsiRole } from "./internal/exchange/psiRole.ts";
 import type { LinkageTerms, Output } from "./config/linkageTermsSchema.ts";
 import type { PresentedHostKey } from "./utils/sshHostKey.ts";
 import {
@@ -50,7 +50,7 @@ import {
   partnerOriginTextList,
 } from "./utils/partnerOriginText.ts";
 import type { PartnerOriginTextList } from "./utils/partnerOriginText.ts";
-import { boundedArray } from "./utils/boundedArray.ts";
+import { boundedArray } from "./internal/utils/boundedArray.ts";
 import { PROTOCOL_VERSION } from "./versionHello.ts";
 import {
   ConnectionError,
@@ -1109,6 +1109,7 @@ async function responderNextSecret(
  * (`rotation.inputs.negotiatedProtocolVersion`); without it, a run with no key
  * exchange, `unkeyedProtocolVersion`, the version the file-sync rendezvous
  * hellos selected, or {@link PROTOCOL_VERSION} where nothing selected one.
+ * @internal
  */
 export async function exchangeTerms(
   conn: MessageConnection,

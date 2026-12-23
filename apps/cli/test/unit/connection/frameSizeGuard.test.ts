@@ -2,13 +2,15 @@ import { Readable } from "node:stream";
 
 import { describe, expect, test, vi } from "vitest";
 import {
-  DEFAULT_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
   FrameSizeExceededError,
-  sanitizeErrorForDisplay,
   TransportOperationStalledError,
   UsageError,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  DEFAULT_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+} from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   createCappedSink,

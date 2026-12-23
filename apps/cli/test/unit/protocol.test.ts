@@ -5,16 +5,18 @@ import path from "node:path";
 
 import { vi, test, expect, beforeEach, afterEach } from "vitest";
 import YAML from "yaml";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { PreparedExchange } from "@alcove/core/exchange";
 import type {
-  PreparedExchange,
-  BuiltExchangeRecord,
-  DualSignedRecord,
-  ExchangeRecord,
-  HandshakeRole,
   ReleasableTermsRotation,
   TermsRotation,
+} from "@alcove/core/protocolSetup";
+import type {
+  BuiltExchangeRecord,
+  ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core";
+} from "@alcove/core/records/exchangeRecord";
+import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 
 import {
   denyDirectoryWrites,
@@ -274,9 +276,36 @@ vi.mock("../../src/transportTeardown", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
-  const { deriveNextSecret } = await import("@alcove/core/testing");
+vi.mock("@alcove/core/utils/logger", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/utils/logger")>();
+  return {
+    ...actual,
+    // Replace getLogger so that runProtocol's log.warn / log.error calls are
+    // captured in mockState and can be asserted by individual tests. The
+    // logger is only used for informational output; replacing it does not
+    // affect key-exchange or PSI correctness.
+    getLogger: (_name: string) => ({
+      info: (msg: string, ...args: unknown[]) => {
+        mockState.infos.push([msg, ...args.map(String)].join(" "));
+      },
+      warn: (msg: string, ...args: unknown[]) => {
+        mockState.warnings.push([msg, ...args.map(String)].join(" "));
+      },
+      error: (msg: string, ...args: unknown[]) => {
+        mockState.errors.push([msg, ...args.map(String)].join(" "));
+      },
+      debug: (msg: string, ...args: unknown[]) => {
+        mockState.debugs.push([msg, ...args.map(String)].join(" "));
+      },
+      trace: () => {},
+    }),
+  };
+});
+
+vi.mock("@alcove/core/exchange", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
   // The real runExchange stores the next secret inside its terms exchange
   // through `options.rotation`; every implementation this mock takes makes that
   // store first, as a proceeding terms exchange does -- the responder reports
@@ -333,27 +362,24 @@ vi.mock("@alcove/core", async (importActual) => {
   runExchangeMock.mockImplementation(defaultRunExchange);
   return {
     ...actual,
-    // Replace getLogger so that runProtocol's log.warn / log.error calls are
-    // captured in mockState and can be asserted by individual tests. The
-    // logger is only used for informational output; replacing it does not
-    // affect key-exchange or PSI correctness.
-    getLogger: (_name: string) => ({
-      info: (msg: string, ...args: unknown[]) => {
-        mockState.infos.push([msg, ...args.map(String)].join(" "));
-      },
-      warn: (msg: string, ...args: unknown[]) => {
-        mockState.warnings.push([msg, ...args.map(String)].join(" "));
-      },
-      error: (msg: string, ...args: unknown[]) => {
-        mockState.errors.push([msg, ...args.map(String)].join(" "));
-      },
-      debug: (msg: string, ...args: unknown[]) => {
-        mockState.debugs.push([msg, ...args.map(String)].join(" "));
-      },
-      trace: () => {},
-    }),
     runExchange: runExchangeMock,
+    describeExchangeStages: vi.fn().mockReturnValue([]),
+  };
+});
+
+vi.mock("@alcove/core/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core/auth")>();
+  return {
+    ...actual,
     authenticateConnection: vi.fn(actual.authenticateConnection),
+  };
+});
+
+vi.mock("@alcove/core/records/mlDsa87", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/records/mlDsa87")>();
+  return {
+    ...actual,
     // The record a terminated run hands back on its error, and the predicate for
     // the case where one was owed and its build threw. Core marks the error
     // inside runExchange, which is mocked here, so both accessors are mocked
@@ -363,12 +389,37 @@ vi.mock("@alcove/core", async (importActual) => {
       verifies: async () => true,
       signs: async () => mockState.mlDsa87Signs,
     },
+  };
+});
+
+vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/exchange/failureRecords")>();
+  return {
+    ...actual,
     exchangeRecordFromFailure: vi.fn().mockReturnValue(undefined),
     exchangeRecordOwedButUnbuilt: vi.fn().mockReturnValue(false),
-    describeExchangeStages: vi.fn().mockReturnValue([]),
+  };
+});
+
+vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/payloadExchange")>();
+  return {
+    ...actual,
     buildOutputTableRows: vi
       .fn()
       .mockReturnValue({ headers: [], rowCount: 0, rows: [] }),
+  };
+});
+
+vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+  const actual =
+    await importActual<
+      typeof import("@alcove/core/exchange/firstRoundCapacity")
+    >();
+  return {
+    ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
       actual.assertFirstRoundWithinSetMaximum,
     ),
@@ -432,73 +483,94 @@ vi.mock("../../src/connection/ssh2SftpAdapter", () => {
 });
 
 import {
-  buildOutputTableRows,
-  DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
-  parseExchangeRecord,
-  parseVerificationKeys,
-  runExchange,
-  exchangeRecordFromFailure,
-  exchangeRecordOwedButUnbuilt,
-  AuthenticationError,
   NEW_INVITATION_REMEDY,
-  NEXT_SECRET_STORE_FAILED_ABORT_REASON,
-  PSI_SET_REFUSED_ABORT_REASON,
-  LOCAL_FAULT_ABORT_REASON,
+  authenticateConnection,
+} from "@alcove/core/auth";
+import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { fromEventConnection } from "@alcove/core/connection/messageConnection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { describeEntityClusters } from "@alcove/core/entityClusterReport";
+import {
+  AuthenticationError,
   PeerAbortError,
   ConnectionError,
   causeChainSome,
   FrameSizeExceededError,
   InternalConsistencyError,
-  FileSyncConnection,
-  fromEventConnection,
-  authenticateConnection,
-  generateSigningIdentity,
-  isDualCertificate,
-  signingKeyHandleFromIdentity,
   OperatorConfigError,
-  ReceiptVerificationError,
   isPeerWaitTimeout,
-  KEX_HANDSHAKE_TIMEOUT_MESSAGE,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-  describeEntityClusters,
-  describeResolvedMatching,
-  describeResolvedRunShape,
-  getDefaultLinkageTerms,
-  getLogger,
-  DEFAULT_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  describeExchangeStages,
-  assertFirstRoundWithinSetMaximum,
-  prepareForExchange,
   RoundCapacityError,
   RoundSetLimitError,
-  parseAgreedTerms,
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
+  InvitationTermDivergenceError,
+  ProtocolRefusalError,
+} from "@alcove/core/errors";
+import {
+  runExchange,
+  describeExchangeStages,
+  prepareForExchange,
+} from "@alcove/core/exchange";
+import {
+  exchangeRecordFromFailure,
+  exchangeRecordOwedButUnbuilt,
+} from "@alcove/core/exchange/failureRecords";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
-  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
 import {
-  InvitationTermDivergenceError,
-  ProtocolRefusalError,
-  operatorSuppliedSpans,
+  describeResolvedMatching,
+  describeResolvedRunShape,
+} from "@alcove/core/pairTableProjection";
+import {
+  NEXT_SECRET_STORE_FAILED_ABORT_REASON,
+  PSI_SET_REFUSED_ABORT_REASON,
+  LOCAL_FAULT_ABORT_REASON,
+  PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
+} from "@alcove/core/partnerAbortFrame";
+import { buildOutputTableRows } from "@alcove/core/payloadExchange";
+import {
+  parseAgreedTerms,
   AGREED_TERMS_VERSION,
-  AEAD_ENVELOPE_VERSION,
+} from "@alcove/core/records/agreedTerms";
+import {
+  parseExchangeRecord,
+  parseVerificationKeys,
+} from "@alcove/core/records/exchangeRecord";
+import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import {
+  generateSigningIdentity,
+  isDualCertificate,
+  signingKeyHandleFromIdentity,
+} from "@alcove/core/records/signingIdentity";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  sanitizeForDisplay,
+  DEFAULT_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import {
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
-  minimalPreparedExchange,
-  PROTOCOL_VERSION,
-} from "@alcove/core/testing";
-import type { InactivityLimitSource, MessageConnection } from "@alcove/core";
+} from "@alcove/core/connection/fileSyncFraming";
+import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
+import { PROTOCOL_VERSION } from "@alcove/core/versionHello";
 import type {
-  AssociationTable,
-  PartnerPayload,
-  ResolvedRunShape,
-} from "@alcove/core/testing";
+  InactivityLimitSource,
+  MessageConnection,
+} from "@alcove/core/connection/messageConnection";
+import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
+import type { PartnerPayload } from "@alcove/core/payloadExchange";
+import type { AssociationTable } from "@alcove/core/psi/associationTable";
 import {
   isNoHealSaveFailure,
   runProtocol,
@@ -550,7 +622,7 @@ import {
 } from "../../src/util/exit";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
-import { serializeKeyFile } from "@alcove/core";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { vaultKeyStore } from "../../src/vaultKeyStore";
 import { fakeVault, type FakeVault } from "../fakeVault";
 import {
@@ -708,8 +780,11 @@ afterEach(async () => {
   vi.mocked(exchangeRecordOwedButUnbuilt).mockReturnValue(false);
   vi.mocked(authenticateConnection).mockReset();
   vi.mocked(authenticateConnection).mockImplementation(
-    (await vi.importActual<typeof import("@alcove/core")>("@alcove/core"))
-      .authenticateConnection,
+    (
+      await vi.importActual<typeof import("@alcove/core/auth")>(
+        "@alcove/core/auth",
+      )
+    ).authenticateConnection,
   );
   mockState.dropDir = "";
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -2056,8 +2131,9 @@ test("a partner-shaped output-phase fault exits 76, not the local write-loss cod
   // result file failing to reach disk is stamped. The terminal event's `output`
   // category still covers it, since the exchange did complete and must not be
   // re-run.
-  const { buildOutputTableRows: coreBuildOutputTable } =
-    await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
+  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
+    typeof import("@alcove/core/payloadExchange")
+  >("@alcove/core/payloadExchange");
   const payloadMissingAMatchedRow: PartnerPayload = {
     columns: ["dob"],
     rowIndices: [5],
@@ -2133,8 +2209,9 @@ test("a partner-shaped output-phase fault reports the post-exchange persistence 
   // A --save or online invite/accept run whose result table cannot be built
   // never writes its configuration or key, and the partner may have saved
   // theirs, so the skipped step is named on fd 3 before the terminal error.
-  const { buildOutputTableRows: coreBuildOutputTable } =
-    await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
+  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
+    typeof import("@alcove/core/payloadExchange")
+  >("@alcove/core/payloadExchange");
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
     coreBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
@@ -2305,8 +2382,9 @@ test("a result-delivery failure on a relay-registering run does not report a loc
   // The relay key registration writes nothing to this party's disk, so the
   // skipped-persistence notice a failed result raises for a local write does
   // not apply to it; the exchange command registers on its failure path.
-  const { buildOutputTableRows: coreBuildOutputTable } =
-    await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
+  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
+    typeof import("@alcove/core/payloadExchange")
+  >("@alcove/core/payloadExchange");
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
     coreBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
@@ -2384,8 +2462,9 @@ test("a partner payload missing a matched row still leaves the record and the re
   // runExchange completed and returned its audit and the signed receipt,
   // so the disclosure happened; the partner payload then fails the real core
   // table build. The failure is raised only after both artifacts are on disk.
-  const { buildOutputTableRows: coreBuildOutputTable } =
-    await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
+  const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
+    typeof import("@alcove/core/payloadExchange")
+  >("@alcove/core/payloadExchange");
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
     coreBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
@@ -2450,10 +2529,17 @@ test("a single-pass run's stages event names every stage id it emits", async () 
   // encrypt and match stages a party then emits follows its role; here one
   // party emits every one of them, so no id can go unlisted whatever the role.
   // Its closing "done" marker is not a stage and reaches neither event.
-  const actual =
-    await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
+  const {
+    describeExchangeStages: actualDescribeExchangeStages,
+    CONFIRMING_PROTOCOL_STAGE_ID,
+  } = await vi.importActual<typeof import("@alcove/core/exchange")>(
+    "@alcove/core/exchange",
+  );
+  const { SINGLE_PASS_STAGE_IDS } = await vi.importActual<
+    typeof import("@alcove/core/psi/link")
+  >("@alcove/core/psi/link");
   vi.mocked(describeExchangeStages).mockImplementation(
-    actual.describeExchangeStages,
+    actualDescribeExchangeStages,
   );
   vi.mocked(runExchange).mockImplementation((async (
     _conn: unknown,
@@ -2461,8 +2547,8 @@ test("a single-pass run's stages event names every stage id it emits", async () 
     _prepared: unknown,
     options: { onStage?: (id: string) => void },
   ) => {
-    options.onStage?.(actual.CONFIRMING_PROTOCOL_STAGE_ID);
-    for (const id of Object.values(actual.SINGLE_PASS_STAGE_IDS))
+    options.onStage?.(CONFIRMING_PROTOCOL_STAGE_ID);
+    for (const id of Object.values(SINGLE_PASS_STAGE_IDS))
       options.onStage?.(id);
     // The end-of-round marker linkViaSinglePassPSI passes last.
     options.onStage?.("done");
@@ -2511,10 +2597,15 @@ test("a single-pass run's stages event names every stage id it emits", async () 
 test("a count-only run declaring single-pass lists the cascade's stages and no single-pass stage", async () => {
   // A count-only run takes the cascade's rounds whichever strategy its terms
   // name, so the stages event is core's list alone (describeExchangeStages).
-  const actual =
-    await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
+  const { describeExchangeStages: actualDescribeExchangeStages } =
+    await vi.importActual<typeof import("@alcove/core/exchange")>(
+      "@alcove/core/exchange",
+    );
+  const { SINGLE_PASS_STAGE_IDS } = await vi.importActual<
+    typeof import("@alcove/core/psi/link")
+  >("@alcove/core/psi/link");
   vi.mocked(describeExchangeStages).mockImplementation(
-    actual.describeExchangeStages,
+    actualDescribeExchangeStages,
   );
   const countOnlySinglePass = {
     ...minimalPrepared,
@@ -2553,10 +2644,10 @@ test("a count-only run declaring single-pass lists the cascade's stages and no s
     (s) => s.id,
   );
   expect(listed).toEqual(
-    actual.describeExchangeStages(countOnlySinglePass).map((s) => s.id),
+    actualDescribeExchangeStages(countOnlySinglePass).map((s) => s.id),
   );
   expect(listed.length).toBeGreaterThan(1);
-  for (const id of Object.values(actual.SINGLE_PASS_STAGE_IDS))
+  for (const id of Object.values(SINGLE_PASS_STAGE_IDS))
     expect(listed).not.toContain(id);
 }, 20_000);
 
@@ -3613,8 +3704,9 @@ test.each([
     false,
   ],
 ])("%s", async (_, keyed) => {
-  const { KEX_MESSAGE_MAX_BYTES } =
-    await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
+  const { KEX_MESSAGE_MAX_BYTES } = await vi.importActual<
+    typeof import("@alcove/core/connection/frameSize")
+  >("@alcove/core/connection/frameSize");
   const keyFile = path.join(tmpDir, "a.key");
   if (keyed) saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
   let options: { maxJsonMessageBytes?: number } | undefined;
@@ -3729,20 +3821,26 @@ test.each([
 ] as const)(
   "%s",
   async (_name, suite, line) => {
-    const actual =
-      await vi.importActual<typeof import("@alcove/core")>("@alcove/core");
+    const { authenticateConnection: actualAuthenticateConnection } =
+      await vi.importActual<typeof import("@alcove/core/auth")>(
+        "@alcove/core/auth",
+      );
+    const { supportedVersions } =
+      await vi.importActual<typeof import("@alcove/core/kex")>(
+        "@alcove/core/kex",
+      );
     // This process passes the ML-KEM-1024 detection, so both parties offer
     // suite 4 unless one is held to the suite-3 offer.
     if (suite === 3)
       vi.mocked(authenticateConnection).mockImplementation(
         (conn, authentication, role, requestEncryption, rotationState) =>
-          actual.authenticateConnection(
+          actualAuthenticateConnection(
             conn,
             authentication,
             role,
             requestEncryption,
             rotationState,
-            actual.supportedVersions(),
+            supportedVersions(),
           ),
       );
     const keyFileA = path.join(tmpDir, "a.key");

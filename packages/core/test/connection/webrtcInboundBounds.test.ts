@@ -19,8 +19,10 @@ import {
   packValue,
   toFrameBytes,
 } from "../../src/connection/peerjsWire.ts";
-import { BoundedInboundFrames } from "../../src/main.ts";
-import { boundedInboundFramesWithBounds } from "../../src/testing.ts";
+import {
+  BoundedInboundFrames,
+  boundedInboundFramesWithBounds,
+} from "../../src/connection/webrtcInboundBounds.ts";
 
 /** One chunk envelope, built directly so a test can choose every field. */
 function chunk(

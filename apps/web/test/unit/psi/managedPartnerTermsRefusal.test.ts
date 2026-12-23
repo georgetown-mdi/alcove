@@ -1,5 +1,6 @@
-import { createMessagePipe, exchangeTerms } from "@alcove/core/testing";
 import { describe, expect, test } from "vitest";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { exchangeTerms } from "@alcove/core/protocolSetup";
 
 import {
   PARTNER_REFUSED_TERMS_REMEDY,
@@ -30,7 +31,7 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
 
 // A managed exchange whose partner refused its linkage terms at the terms

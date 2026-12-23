@@ -2,11 +2,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
-import {
-  ConnectionError,
-  classifyFailure,
-  generateSharedSecret,
-} from "@alcove/core";
+import { ConnectionError } from "@alcove/core/errors";
+import { classifyFailure } from "@alcove/core/failureClass";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   MAX_RECORDED_ICE_ERRORS,

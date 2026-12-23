@@ -20,9 +20,9 @@ import {
 
 import {
   MAX_DECLARED_NAMES_SHOWN,
-  OUTBOUND_SEND_NO_PAYLOAD_SENTENCE,
   unshownDeclaredNamesLine,
-} from "@alcove/core";
+} from "@alcove/core/consent/declaredNameBound";
+import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/core/consent/consentFacts";
 
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { CopyableCode } from "@components/CopyableCode";
@@ -65,12 +65,12 @@ import type {
 import type {
   LinkageField,
   LinkageTerms,
-  Metadata,
-  SemanticType,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { ReactNode } from "react";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";
+import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 /**
  * The operator's OWN CSV headers as the declaration notice lists them: through the

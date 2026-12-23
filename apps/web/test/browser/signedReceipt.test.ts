@@ -6,31 +6,31 @@ import { describe, expect, test } from "vitest";
 import {
   checkReceiptSignatures,
   deriveReceiptBinder,
+  parseDualSignedRecord,
   signReceiptContent,
-  verifyCertificateSelfSignature,
   verifyReceiptSignature,
-} from "@alcove/core/testing";
+} from "@alcove/core/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   parseCertificate,
-  parseDualSignedRecord,
   parseSigningIdentity,
   signingKeyHandleFromIdentity,
-  verifyDualSignedRecord,
+  verifyCertificateSelfSignature,
   verifyPartnerSuccession,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
 
 import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-vectors.json?raw";
 import receiptVectorsRaw from "../../../../packages/core/test/vectors/signed-receipt-vectors.json?raw";
 
 import type {
-  DualSignedRecord,
   SigningCertificate,
   SigningIdentity,
   SuccessionStatement,
-} from "@alcove/core";
-import type { P256PrivateJwk } from "@alcove/core/testing";
+} from "@alcove/core/records/signingIdentity";
+import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { P256PrivateJwk } from "@alcove/core/records/signingKeys";
 
 // The companion to packages/core/test/records/signedReceipt.test.ts and
 // signingIdentity.test.ts: it runs the same checked-in vectors through the

@@ -1,16 +1,14 @@
-import { getLogger } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import { openPeerMessageConnection } from "./peerMessageConnection";
 
-import type {
-  ConnectionConfig,
-  HandshakeRole,
-  MessageConnection,
-  PresentedHostKey,
-} from "@alcove/core";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 import type { DataConnection } from "peerjs";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type Peer from "peerjs";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { WebRtcPathFailure } from "./relayFallback";
 
 const log = getLogger("runConnection");

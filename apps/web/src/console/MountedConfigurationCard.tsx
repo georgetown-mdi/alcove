@@ -5,7 +5,7 @@ import {
   IconInfoCircle,
 } from "@tabler/icons-react";
 
-import { sanitizeForDisplay } from "@alcove/core";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { SAVE_AND_MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";

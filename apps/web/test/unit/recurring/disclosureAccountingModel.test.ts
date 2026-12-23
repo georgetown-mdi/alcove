@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { UNNAMED_PARTY_LABEL } from "@alcove/core";
+import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 
 import {
   DISCLOSED_AT_LABEL,
@@ -26,7 +26,7 @@ import { disclosureRecord } from "../../utils/disclosureFixtures.js";
 
 import type { DisclosureAccounting } from "../../../src/psi/disclosureAccounting.js";
 import type { DisclosureFact } from "../../../src/recurring/disclosureAccountingModel.js";
-import type { ExchangeRecord } from "@alcove/core";
+import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
 
 /**
  * The accounting of disclosures as a reader meets it: the per-run facts on screen

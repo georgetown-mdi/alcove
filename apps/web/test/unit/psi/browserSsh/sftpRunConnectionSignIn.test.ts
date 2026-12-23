@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { statesItsOwnNextStep } from "@alcove/core";
+import { statesItsOwnNextStep } from "@alcove/core/errors";
 
 import {
   BrowserSshPasswordNotOfferedError,
@@ -9,7 +9,7 @@ import {
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
-import type { FileTransportClient } from "@alcove/core";
+import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
 
 // A sign-in refusal raised by the transport's connect leaves the run
 // connection unchanged and marked as stating its own next step, so an alert

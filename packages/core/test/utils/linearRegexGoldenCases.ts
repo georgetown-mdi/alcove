@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type {
   CompiledLinearRegex,
   ScanBudget,
-} from "../../src/utils/linearRegex.ts";
+} from "../../src/internal/utils/linearRegex.ts";
 
 // The cases and the profile behind linear-regex-golden.jsonl. Both the test
 // (linearRegexGolden.test.ts) and the generator (generate-linear-regex-golden.mjs)

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { holdsPrivateKeyMaterial, maxCodeUnits } from "@alcove/core";
+import { holdsPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
 
 import {
   IDENTITY_CONTROL_CHAR_MESSAGE,

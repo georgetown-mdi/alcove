@@ -402,7 +402,7 @@ The server observed refusing renames answered each of these with `SSH_FX_NO_SUCH
 
 ## The wait through a partner's PSI step
 
-A party computing a PSI step sends nothing until the step is done, and over `sftp` and `filedrop` no still-working message shows that it is computing. So once both parties' counts are known, a party on the default inactivity budget waits longer for its partner, for as long as the counts call for. `partnerStepWaitMs` (`packages/core/src/connection/partnerStepWait.ts`) derives the wait, the same in the web application and the CLI.
+A party computing a PSI step sends nothing until the step is done, and over `sftp` and `filedrop` no still-working message shows that it is computing. So once both parties' counts are known, a party on the default inactivity budget waits longer for its partner, for as long as the counts call for. `partnerStepWaitMs` (`packages/core/src/internal/connection/partnerStepWait.ts`) derives the wait, the same in the web application and the CLI.
 
 **The sum.** One hour (`DEFAULT_PEER_INACTIVITY_TIMEOUT_MS`), plus two PSI steps over the larger of the two parties' sets at the recorded rate times the margin. The hour stays in the sum for a sync service's own delay in delivering a file.
 

@@ -1,13 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  ConnectionError,
   deriveRelayExchangeId,
   deriveRelayKey,
-  enrollRelayKeyWithinWait,
-  generateSharedSecret,
   mintRunRelayCredential,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { ConnectionError } from "@alcove/core/errors";
+import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   checkTurnRelay,
@@ -17,13 +17,11 @@ import {
 } from "../../../src/psi/transport/exchangeRelayCheck.js";
 
 import type {
-  MessageConnection,
-  RelayEnrollmentWithinWait,
-} from "@alcove/core";
-import type {
   PeerConnectionFactory,
   WebSocketRelayParking,
 } from "../../../src/psi/transport/exchangeRelayCheck.js";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
 import type { WebSocketRelayConnectionOptions } from "../../../src/psi/transport/websocketRelayConnection.js";
 
 // The web check of an exchange's relays, driven with fake peer connections

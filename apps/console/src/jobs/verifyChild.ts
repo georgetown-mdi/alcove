@@ -29,7 +29,7 @@ import type {
   VerifyVerdict,
 } from "@alcove/console-job-api/verifyReceipt";
 import type { CapturedChildStop } from "./capturedCliChild";
-import type { PartnerOriginText } from "@alcove/core";
+import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
 
 /** The child's budget: it reads a re-supplied input and result whole. */
 const VERIFY_SIGTERM_MS = 300_000;

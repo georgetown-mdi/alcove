@@ -5,7 +5,7 @@ import {
   removeDuplicatesAndUndefineds,
   RoundSetCounter,
 } from "../../src/psi/link.ts";
-import { MAX_MAP_SHARD_ENTRIES } from "../../src/psi/shardedMap.ts";
+import { MAX_MAP_SHARD_ENTRIES } from "../../src/internal/psi/shardedMap.ts";
 
 // A round's deduplication past the entries one V8 Map holds: 2^24 + 1
 // distinct values, so the last opens a second shard, and a final row repeating

@@ -2,19 +2,16 @@ import { describe, expect, test, vi } from "vitest";
 
 import { Peer } from "peerjs";
 
+import { ConnectionError, InternalConsistencyError } from "@alcove/core/errors";
 import {
-  ConnectionError,
-  InternalConsistencyError,
-  MAX_CSV_FILE_BYTES,
-  MAX_WEBRTC_STRING_BYTES,
   PeerJsFrameEncoder,
-  classifyFailure,
-  packCloseSentinel,
-} from "@alcove/core";
-import {
-  boundedInboundFramesWithBounds,
   chunkPacked,
-} from "@alcove/core/testing";
+  packCloseSentinel,
+} from "@alcove/core/connection/peerjsWire";
+import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
+import { MAX_WEBRTC_STRING_BYTES } from "@alcove/core/connection/binaryPackBounds";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { classifyFailure } from "@alcove/core/failureClass";
 
 import {
   boundChunkReassembly,
@@ -23,7 +20,7 @@ import {
 
 import type { DataConnection } from "peerjs";
 
-// What the shared fixtures on `@alcove/core/testing` cannot reach: how the read
+// What core's shared webrtcInboundFrameFixtures cannot reach: how the read
 // installed over PeerJS's `_handleDataMessage` hands on what core's reassembler
 // returns, and how it fails. Every bound and every refusal the reassembler
 // applies is driven through this read by webrtcInboundParity.test.ts.

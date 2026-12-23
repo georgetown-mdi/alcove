@@ -1,6 +1,6 @@
 import { SPLIT_DIRECTORY_RETAIN_REQUIREMENT } from "./sftpConnectionForm";
 
-import type { SFTPEndpoint } from "@alcove/core";
+import type { SFTPEndpoint } from "@alcove/core/config/invitation";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 /**

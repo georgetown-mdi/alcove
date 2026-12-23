@@ -1,9 +1,7 @@
-import {
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
-  runsSinglePassLink,
-} from "@alcove/core";
+import { COUNT_ONLY_DECLARED_STRATEGY_STATEMENT } from "@alcove/core/consent/consentFacts";
+import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
 
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 /**
  * The note shown when `single-pass` is selected (on the authoring side) or

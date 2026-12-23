@@ -1,4 +1,4 @@
-import { sanitizeForDisplay } from "@alcove/core";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
@@ -27,7 +27,7 @@ import type {
 } from "@psi/receiptsModel";
 import type { LoadedAuthoringState } from "./loadedConfig";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
-import type { WebRTCEndpoint } from "@alcove/core";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /**
  * The console's offer to open the command-line configuration sitting in its

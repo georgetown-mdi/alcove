@@ -16,43 +16,55 @@ import {
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
+import { UNALLOCATED_SERVER_HOST_MESSAGE } from "@alcove/core/config/connection";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
-  DEFAULT_SFTP_POLLING_FREQUENCY_MS,
-  deriveHistoryVerifier,
-  disclosedColumnNames,
-  DISPLAY_TRUNCATION_MARKER,
+} from "@alcove/core/config/connectionGuidance";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import {
   encodeInvitation,
-  generateSigningIdentity,
+  MAX_ENDPOINT_HOST_LENGTH,
+  MAX_RAW_INVITATION_LENGTH,
+} from "@alcove/core/config/invitation";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import {
+  disclosedColumnNames,
+  inferMetadata,
+} from "@alcove/core/config/metadata";
+import { DEFAULT_SFTP_POLLING_FREQUENCY_MS } from "@alcove/core/config/waitDefaults";
+import {
+  LinkageTermsUnsatisfiableError,
+  UsageError,
+} from "@alcove/core/errors";
+import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import {
   getDiagnosticSink,
   getLogger,
-  inferMetadata,
-  LinkageTermsUnsatisfiableError,
-  parseExchangeSpec,
+  setDiagnosticSink,
+} from "@alcove/core/utils/logger";
+import {
   redactPrivateKeyMaterial,
   sanitizeErrorForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-  serializeKeyFile,
-  setDiagnosticSink,
-  UNALLOCATED_SERVER_HOST_MESSAGE,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
 import {
   BEL,
   ESC,
-  MAX_ENDPOINT_HOST_LENGTH,
-  MAX_RAW_INVITATION_LENGTH,
   PRINTABLE_ASCII,
   RLO,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/consent/displayEscapingFixtures";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 import type {
-  ConnectionConfig,
   ConnectionEndpoint,
-  Displayable,
   InvitationToken,
-  LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
 
 // Mock only the two terminal reads; the rest of util/prompt, and every other
 // util module (util/dataIo's openInputSource, which the `-` stdin tests exercise

@@ -12,22 +12,24 @@ import { useAcceptorExchange } from "../../../src/exchange/useAcceptorExchange.j
 import { useInviterExchange } from "../../../src/exchange/useInviterExchange.js";
 import { waitForIncomingConnection } from "../../../src/psi/transport/waitForConnection.js";
 
-import type * as AlcoveCore from "@alcove/core";
+import type * as ExchangeModule from "@alcove/core/exchange";
+import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
+import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
 import type {
-  HandshakeRole,
   InvitationToken,
-  LinkageTerms,
-  MessageConnection,
-  PreparedExchange,
-  PsiBackendSelection,
-  RendezvousRole,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
 import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.js";
 import type { DataConnection } from "peerjs";
 import type { GeneratedInvitation } from "../../../src/psi/invitation.js";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 /**
  * The handshake role each ONE-SHOT web flow hands the key exchange, taken from
@@ -137,9 +139,22 @@ vi.mock("react", async (importOriginal) => {
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
-vi.mock("@alcove/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof AlcoveCore>();
-  const { StandardizedDataset } = await import("@alcove/core/testing");
+vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
+  const actual = await importOriginal<typeof PsiBackendModule>();
+  return {
+    ...actual,
+    loadPsiBackend: vi.fn(() =>
+      Promise.resolve({
+        library: {} as PackedEngine,
+        backend: "wasm",
+      } satisfies PsiBackendSelection),
+    ),
+  };
+});
+
+vi.mock("@alcove/core/exchange", async (importOriginal) => {
+  const actual = await importOriginal<typeof ExchangeModule>();
+  const { StandardizedDataset } = await import("@alcove/core/standardization");
   const stubLinkageTerms: LinkageTerms = {
     version: "1.0.0",
     date: "2026-01-01",
@@ -152,12 +167,6 @@ vi.mock("@alcove/core", async (importOriginal) => {
   };
   return {
     ...actual,
-    loadPsiBackend: vi.fn(() =>
-      Promise.resolve({
-        library: {} as PackedEngine,
-        backend: "wasm",
-      } satisfies PsiBackendSelection),
-    ),
     // The rows and terms are not this file's subject, so the prepared exchange
     // is a stand-in and the stage tree built from it is empty.
     prepareForExchange: vi.fn(
@@ -171,6 +180,13 @@ vi.mock("@alcove/core", async (importOriginal) => {
         }) satisfies PreparedExchange,
     ),
     describeExchangeStages: vi.fn(() => []),
+  };
+});
+
+vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
+  const actual = await importOriginal<typeof FirstRoundCapacityModule>();
+  return {
+    ...actual,
     // The acceptor's prepared exchange is a stand-in with no terms to size.
     assertFirstRoundWithinSetMaximum: vi.fn(),
   };

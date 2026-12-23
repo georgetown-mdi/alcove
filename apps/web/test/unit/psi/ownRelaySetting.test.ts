@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
-  deriveRelayExchangeId,
   generateSharedSecret,
   relayUrlListSchema,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { deriveRelayExchangeId } from "@alcove/core/relayCredential";
 
 import {
   MAX_RELAY_URLS,

@@ -1,4 +1,5 @@
-import { WorkerPsiEngine, shardStalledError } from "@alcove/core";
+import { WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
+import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import {
   BROWSER_PSI_SHARD_PROGRESS_TIMEOUT_MS,
@@ -13,7 +14,7 @@ import type {
   PsiEngine,
   PsiEngineMode,
   PsiProcessedElementsReporter,
-} from "@alcove/core";
+} from "@alcove/core/psi/psiEngine";
 
 import type {
   BrowserPsiEngineFactory,

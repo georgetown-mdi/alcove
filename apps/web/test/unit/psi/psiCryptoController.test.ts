@@ -8,12 +8,11 @@ import {
   encodePsiWorkerInit,
 } from "../../../src/psi/workers/psiCryptoController.js";
 
+import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
 import type {
-  PsiEngine,
-  PsiEngineMode,
   PsiWorkerRequest,
   PsiWorkerResponse,
-} from "@alcove/core";
+} from "@alcove/core/psi/psiWorkerEngine";
 
 import type {
   PsiCryptoWorker,

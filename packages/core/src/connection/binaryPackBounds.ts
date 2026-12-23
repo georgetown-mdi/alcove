@@ -142,6 +142,7 @@ export const MAX_WEBRTC_STRING_BYTES = 200 * 1024 ** 2;
  *   {@link scanFrameStructure}).
  * - `map-key`: a map key that is not a string on the wire (see
  *   {@link scanFrameStructure}).
+ * @internal
  */
 export type FrameStructureRefusal =
   | { readonly rule: "nesting-depth"; readonly limit: number }

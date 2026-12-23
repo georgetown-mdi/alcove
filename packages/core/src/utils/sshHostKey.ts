@@ -58,6 +58,7 @@ function placeholderKeyType(typeBytes: Uint8Array): string {
  * charset, a {@link placeholderKeyType} otherwise, and `"(unknown)"` rather
  * than a throw when the blob has no readable type. See
  * docs/spec/SFTP_CONNECTION.md#sftp-host-key-verification.
+ * @internal
  */
 function keyTypeFromBlob(blob: Uint8Array): string {
   if (blob.length < 4) return UNREADABLE_KEY_TYPE;
@@ -97,6 +98,7 @@ function fromBase64Unpadded(b64: string): Uint8Array {
  *
  * @param keyBlob - raw blob from ssh2's `hostVerifier`; `hostHash` must not be
  *   set, since it makes ssh2 pass a pre-hashed key.
+ * @internal
  */
 export async function computeHostKeyFingerprint(
   keyBlob: Uint8Array<ArrayBuffer>,

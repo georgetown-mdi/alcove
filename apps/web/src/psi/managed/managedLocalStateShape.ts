@@ -16,22 +16,20 @@
 
 import { z } from "zod";
 
-import {
-  LinkageTermsSchema,
-  formatVersionFollows,
-  getLogger,
-  maxCodeUnits,
-} from "@alcove/core";
+import { LinkageTermsSchema } from "@alcove/core/config/linkageTermsSchema";
+import { formatVersionFollows } from "@alcove/core/config/formatMigration";
+import { getLogger } from "@alcove/core/utils/logger";
+import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
 
-import type {
-  LinkageTerms,
-  PartnerDeduplicateChange,
-  PayloadColumnsChange,
-} from "@alcove/core";
 import type {
   ManagedBackupLocation,
   ManagedBackupMarker,
 } from "./managedBackupState";
+import type {
+  PartnerDeduplicateChange,
+  PayloadColumnsChange,
+} from "@alcove/core/linkageTermsNegotiation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ZodType } from "zod";
 
 const log = getLogger("managedLocalState");

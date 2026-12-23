@@ -3,8 +3,8 @@ import type { Arguments } from "yargs";
 import {
   CSV_DELIMITER_DETECT,
   csvDelimiterRefusal,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/csvDelimiter";
+import { UsageError } from "@alcove/core/errors";
 
 import { csvDelimiterFlag } from "../../../src/util/flags";
 import { buildCli } from "../../../src/cliParser";

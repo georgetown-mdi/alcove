@@ -4,29 +4,31 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   DEMO_SITE_ORIGIN,
-  FAN_OUT_FUNCTION_NAMES,
+  REDIRECTED_DEMO_SITE_ORIGIN,
+  isDemoSiteLinkOrigin,
+} from "@alcove/core/config/demoSiteLink";
+import {
   INVITATION_LIFETIME_SECONDS,
   MAX_INVITATION_LIFETIME_SECONDS,
-  MAX_NAME_LENGTH,
-  MAX_RELAY_LOCATOR_URLS,
-  REDIRECTED_DEMO_SITE_ORIGIN,
-  assertPayloadSendDisclosed,
-  decodeInvitation,
-  deriveAcceptedLinkageTerms,
-  disclosedColumnNames,
-  encodeInvitation,
-  getDefaultLinkageTerms,
-  inferMetadata,
-  isDemoSiteLinkOrigin,
-  readInvitationText,
-  runEnrollsAtInvitationRegistrar,
-  summarizeInvitation,
-} from "@alcove/core";
-
-import {
   MAX_RAW_INVITATION_LENGTH,
-  validateCompatibility,
-} from "@alcove/core/testing";
+  decodeInvitation,
+  encodeInvitation,
+  readInvitationText,
+} from "@alcove/core/config/invitation";
+import {
+  disclosedColumnNames,
+  inferMetadata,
+} from "@alcove/core/config/metadata";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
+import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { MAX_RELAY_LOCATOR_URLS } from "@alcove/core/config/connection";
+import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { runEnrollsAtInvitationRegistrar } from "@alcove/core/relayCredential";
+import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+
+import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import {
   ACCEPT_ROUTE_PATH,
@@ -43,9 +45,10 @@ import {
 import { prepareAcceptedInvitation } from "../../../src/psi/acceptInvitation.js";
 import { webrtcEndpointForSignalingServer } from "../../../src/console/signalingServerModel.js";
 
-import type { LinkageTerms, Metadata } from "@alcove/core";
 import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { InvitationLocation } from "../../../src/psi/invitation.js";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { OwnRelay } from "../../../src/psi/transport/ownRelaySetting.js";
 
 const build = vi.hoisted(() => ({

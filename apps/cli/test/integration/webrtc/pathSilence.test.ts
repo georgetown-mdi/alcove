@@ -1,7 +1,7 @@
 import { RTCPeerConnection } from "werift";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { openWebRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
@@ -11,7 +11,7 @@ import { startRefusingStunServer } from "./refusingStunServer";
 import type { WeriftPeerConfiguration } from "../../../src/connection/webrtc/weriftPeer";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 /**
  * A CLI exchange whose path goes silent for longer than werift takes to report

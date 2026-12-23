@@ -11,7 +11,7 @@ import { createElement } from "react";
 // bar, intercepting the clicks this walk makes.
 import "@mantine/core/styles.css";
 
-import { decodeInvitation } from "@alcove/core";
+import { decodeInvitation } from "@alcove/core/config/invitation";
 
 import {
   ALLOWED_RELAYS_FIELD_DESCRIPTION,

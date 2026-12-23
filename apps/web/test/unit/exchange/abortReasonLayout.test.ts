@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { errorWithPartnerCauseLinks } from "@alcove/core";
-import { partnerOriginTextList } from "@alcove/core/testing";
+import {
+  errorWithPartnerCauseLinks,
+  partnerOriginTextList,
+} from "@alcove/core/utils/partnerOriginText";
 
 import { failureFor } from "@exchange/useInviterExchange";
 import { layOutValueLineBreaks } from "@exchange/RunSurface";

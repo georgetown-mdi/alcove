@@ -9,9 +9,9 @@ import {
   expandsOnReceiverOnly,
   transpositionCandidates,
   MAX_FUZZY_EXPANSION_INPUT_LENGTH,
-} from "../src/fuzzyComparisons.ts";
+} from "../src/internal/fuzzyComparisons.ts";
 import { UsageError } from "../src/errors.ts";
-import { isCalendarDateValid } from "../src/utils/calendarDate.ts";
+import { isCalendarDateValid } from "../src/internal/utils/calendarDate.ts";
 import type { GenerateFuzzyComparisons } from "../src/config/linkageTermsSchema.ts";
 
 const FUZZY_KINDS: readonly GenerateFuzzyComparisons[] = [

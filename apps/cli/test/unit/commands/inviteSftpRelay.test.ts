@@ -6,13 +6,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import {
-  UsageError,
-  decodeInvitation,
-  getDefaultLinkageTerms,
-  getLogger,
-  inferMetadata,
-} from "@alcove/core";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   handler as inviteHandler,

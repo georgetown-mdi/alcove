@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { referencedCredentialPaths } from "@jobs/referencedCredentialFiles";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();
 

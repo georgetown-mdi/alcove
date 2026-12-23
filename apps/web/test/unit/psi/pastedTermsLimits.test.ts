@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { snakeizeKeys } from "@alcove/core";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import {
   buildAdvancedTerms,
@@ -13,7 +13,7 @@ import {
 import { importLinkageTerms } from "@psi/linkageTermsIO";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 const withSsn: AcquiredCsv = {
   fileName: "clients.csv",

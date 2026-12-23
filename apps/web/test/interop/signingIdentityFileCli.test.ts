@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { FINGERPRINT_REGEX } from "@alcove/core";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 
 import {
   createSigningIdentity,

@@ -1,13 +1,13 @@
 import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
-  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
-} from "@alcove/core";
+} from "@alcove/core/partnerAbortFrame";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 
 import type {
   DivergentPartnerCertificate,
   PartnerCertificateRefusalKind,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
 
 import type { ExchangeSeat } from "./exchangeRun";
 

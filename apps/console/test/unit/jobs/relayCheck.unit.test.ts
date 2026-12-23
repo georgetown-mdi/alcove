@@ -9,12 +9,12 @@ import { waitFor } from "@alcove/testkit/waitFor";
 import { stringify as stringifyYaml } from "yaml";
 
 import {
-  DISPLAY_TRUNCATION_MARKER,
   INVITATION_RELAY_ENROLLMENT_WAIT_MS,
   RELAY_CHECK_BOUND_MS,
   relayHostStatementLines,
-  snakeizeKeys,
-} from "@alcove/core";
+} from "@alcove/core/relayCheck";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import {
   ConsoleShuttingDownError,

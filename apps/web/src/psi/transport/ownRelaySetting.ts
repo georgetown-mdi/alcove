@@ -12,18 +12,18 @@
 import { z } from "zod";
 
 import {
-  TURN_PROVIDERS,
   TurnProviderKeyIdSchema,
-  maxCodeUnits,
   readRelayUrlValue,
   relayUrlListSchema,
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
   webSocketRelayUrlSchema,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { TURN_PROVIDERS } from "@alcove/core/config/turnProviders";
+import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
 
 import type { RelayLocator } from "./rendezvous";
-import type { TurnProviderEntry } from "@alcove/core";
+import type { TurnProviderEntry } from "@alcove/core/config/connection";
 
 /** How many urls each list holds at most. */
 export const MAX_RELAY_URLS = 8;

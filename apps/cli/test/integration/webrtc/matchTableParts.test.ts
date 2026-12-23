@@ -1,18 +1,17 @@
 import PSI from "@openmined/psi.js";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
-import { EncryptedMessageConnection, generateSharedSecret } from "@alcove/core";
-import {
-  PSIParticipant,
-  boundedInboundFramesWithBounds,
-  linkViaPSI,
-} from "@alcove/core/testing";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { linkViaPSI } from "@alcove/core/psi/link";
+import { PSIParticipant } from "@alcove/core/psi/participant";
 
 import { openWebRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import { startBrokerProcess } from "../../signaling/brokerProcess";
 import { startRefusingStunServer } from "./refusingStunServer";
 
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 

@@ -52,10 +52,10 @@
  */
 
 import {
-  LinkageTermsUnsatisfiableError,
   classifyFailure,
   isTrustBoundaryFailure,
-} from "@alcove/core";
+} from "@alcove/core/failureClass";
+import { LinkageTermsUnsatisfiableError } from "@alcove/core/errors";
 
 import { PartnerSecretNotSavedError } from "../partnerSecretNotSaved";
 import { ProviderTurnMintError } from "../transport/providerTurn";

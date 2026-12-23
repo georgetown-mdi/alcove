@@ -12,13 +12,13 @@ import type {
   SigningIdentitySource,
   SigningIdentityUnavailable,
 } from "@alcove/cli-contract/signing-identity-location";
+import { UsageError } from "@alcove/core/errors";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  UsageError,
-} from "@alcove/core";
-import type { MessageWithOperatorText } from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import type { MessageWithOperatorText } from "@alcove/core/utils/operatorSuppliedText";
 
 import { expandTilde } from "./fileUtils";
 import { configFileArgument, shownPath } from "./util/commandLine";

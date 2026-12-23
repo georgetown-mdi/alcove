@@ -8,43 +8,46 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import {
-  ConnectionError,
-  DEFAULT_FILEDROP_POLLING_FREQUENCY_MS,
-  deriveHistoryVerifier,
-  getDefaultLinkageTerms,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
-  getDiagnosticSink,
-  getLogger,
-  inferDateInputFormatFromSource,
-  inferMetadata,
-  inferMetadataForEveryColumn,
-  InternalConsistencyError,
   LOW_POLLING_FREQUENCY_WARN_MS,
   MAX_RECONNECT_ATTEMPTS,
-  parseExchangeSpec,
+  safeParseConnectionConfig,
+  SHARED_SECRET_REGEX,
+} from "@alcove/core/config/connection";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import {
+  inferMetadata,
+  inferMetadataForEveryColumn,
+} from "@alcove/core/config/metadata";
+import { DEFAULT_FILEDROP_POLLING_FREQUENCY_MS } from "@alcove/core/config/waitDefaults";
+import { COUNT_ONLY_DECLARED_STRATEGY_STATEMENT } from "@alcove/core/consent/consentFacts";
+import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import {
+  ConnectionError,
+  InternalConsistencyError,
   PeerAbortError,
   RoundSetLimitError,
-  safeParseConnectionConfig,
-  setDiagnosticSink,
-  SHARED_SECRET_REGEX,
   UsageError,
-  redactUrlCredentials,
-  sanitizeErrorForDisplay,
-  summarizeInvitation,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { inferDateInputFormatFromSource } from "@alcove/core/inferDateInputFormat";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import {
-  CsvRowParseError,
-  INFER_DATE_SCAN_CAP,
-  operatorSuppliedSpans,
-  CSV_LINE_BYTE_CEILING,
-  minimalPreparedExchange,
-} from "@alcove/core/testing";
+  getDiagnosticSink,
+  getLogger,
+  setDiagnosticSink,
+} from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
+import { CsvRowParseError, CSV_LINE_BYTE_CEILING } from "@alcove/core/file";
+import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { INFER_DATE_SCAN_CAP } from "@alcove/core/utils/date";
+import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
 import type {
   ConnectionConfig,
-  ConnectionEndpoint,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 
 import { saveConfig } from "../../src/config";
 import { checkFiledropDirectory } from "../../src/connection/localFSClient";

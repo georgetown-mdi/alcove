@@ -4,16 +4,13 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { expect } from "vitest";
+import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/core/config/connection";
 import {
-  DEFAULT_MAX_RECONNECT_ATTEMPTS,
   FileSyncConnection,
-  PeerAbortError,
-  UsageError,
-} from "@alcove/core";
-import {
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-  withCapturedLogs,
-} from "@alcove/core/testing";
+} from "@alcove/core/connection/fileSyncConnection";
+import { PeerAbortError, UsageError } from "@alcove/core/errors";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import {

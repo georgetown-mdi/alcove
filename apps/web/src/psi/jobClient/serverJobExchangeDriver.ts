@@ -1,16 +1,4 @@
 import {
-  ProcessState,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  failureCauseFromUntrusted,
-  getLogger,
-  isImplementedKexSuite,
-  joinErrorCauseChain,
-  markStatesItsOwnNextStep,
-  parseBoundedJson,
-  recordFileStamp,
-  sanitizeForDisplay,
-} from "@alcove/core";
-import {
   UNREADABLE_EVENT,
   isErrorEventPartnerCertificate,
   isEventType,
@@ -18,6 +6,18 @@ import {
   isProgressPercent,
   unknownEventNotice,
 } from "@alcove/cli-contract";
+import {
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { ProcessState } from "@alcove/core/psi/participant";
+import { failureCauseFromUntrusted } from "@alcove/core/failureCause";
+import { getLogger } from "@alcove/core/utils/logger";
+import { isImplementedKexSuite } from "@alcove/core/kex";
+import { joinErrorCauseChain } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { markStatesItsOwnNextStep } from "@alcove/core/errors";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 
 import {
   MAX_JOB_STATUS_RESPONSE_BYTES,
@@ -54,18 +54,9 @@ import {
 } from "@alcove/console-job-api/relayErrorChain";
 
 import type {
-  DivergentPartnerCertificate,
   EntityClusterShape,
   EntityClusterSummary,
-  FailureCause,
-  LinkageTerms,
-  Metadata,
-  OlderVersionSide,
-  OwnColumnSelection,
-  PayloadColumnsChange,
-  Standardization,
-  TermsDelta,
-} from "@alcove/core";
+} from "@alcove/core/psi/entityClosure";
 import type { ExchangeDriver, ExchangeDriverEvents } from "../exchangeDriver";
 import type {
   ExchangeErrorCategory,
@@ -85,12 +76,25 @@ import type {
   JobCreateRefusalReason,
   RefusedSftpServer,
 } from "@alcove/console-job-api/jobCreateRefusal";
+import type {
+  Metadata,
+  OwnColumnSelection,
+} from "@alcove/core/config/metadata";
+import type {
+  PayloadColumnsChange,
+  TermsDelta,
+} from "@alcove/core/linkageTermsNegotiation";
+import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { FailureCause } from "@alcove/core/failureCause";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { OlderVersionSide } from "@alcove/core/errors";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RunDiagnosticsIntentFields } from "../runDiagnosticsModel";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 const log = getLogger("serverJobExchangeDriver");

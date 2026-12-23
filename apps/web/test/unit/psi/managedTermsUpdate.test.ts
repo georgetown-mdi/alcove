@@ -2,18 +2,20 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ZodError } from "zod";
 
 import {
-  PLACEHOLDER_IDENTITY,
   TERMS_UPDATE_NEWER_REMEDY,
-  UsageError,
   decodeTermsUpdate,
-  deriveAcceptedLinkageTerms,
-  disclosedColumnNames,
   encodeTermsUpdate,
-  generateSharedSecret,
-  inferMetadata,
   termsUpdateFor,
-} from "@alcove/core";
-import { validateCompatibility } from "@alcove/core/testing";
+} from "@alcove/core/config/termsUpdate";
+import {
+  disclosedColumnNames,
+  inferMetadata,
+} from "@alcove/core/config/metadata";
+import { PLACEHOLDER_IDENTITY } from "@alcove/core/config/partyIdentityLabel";
+import { UsageError } from "@alcove/core/errors";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import { managedExchangeLockName } from "@psi/managed/managedExchangeLock";
 
@@ -66,17 +68,14 @@ import {
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type * as ManagedRecordTermsModule from "@psi/managed/managedRecordTerms";
-import type {
-  ColumnMetadata,
-  ExchangeSpec,
-  FormatVersionPolicy,
-  LinkageTerms,
-  Metadata,
-} from "@alcove/core";
+import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { FormatVersionPolicy } from "@alcove/core/config/formatVersion";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedTermsChangeWrite } from "@psi/managed/managedRecordTerms";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
 

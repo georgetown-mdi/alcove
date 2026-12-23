@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { Alert, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
-import { isSilentEmpty } from "@alcove/core";
+import { isSilentEmpty } from "@alcove/core/fieldCoverage";
 
 import {
   FieldCoverage,
@@ -16,15 +16,13 @@ import { StandardizationCards } from "@components/StandardizationCards";
 import { declaredFieldsFor } from "@psi/inviterEditor";
 import styles from "@styles/app.module.css";
 
-import type {
-  FieldValueCoverage,
-  LinkageField,
-  StandardizationStep,
-} from "@alcove/core";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { ColumnSamples } from "@psi/columnSamples";
+import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
 import type { InviterEditor } from "@psi/inviterEditor";
+import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
 import type { OverlongColumnName } from "@psi/columnNames";
+import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
 
 /**
  * The Cleaning tab: per-field pipelines with previews and whole-file coverage,

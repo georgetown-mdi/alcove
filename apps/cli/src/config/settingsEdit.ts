@@ -1,16 +1,16 @@
 import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { UsageError } from "@alcove/core/errors";
+import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
 import {
-  disclosedColumnNames,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  parseExchangeSpec,
-  snakeizeKey,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
 
 import { isCollection, isMap } from "yaml";
 import type { Document } from "yaml";

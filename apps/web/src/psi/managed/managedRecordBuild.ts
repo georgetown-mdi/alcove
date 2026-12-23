@@ -4,10 +4,10 @@
  */
 
 import {
-  ExchangeSpecSchema,
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
+import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
 
 import { OwnRelaySchema } from "../transport/ownRelaySetting";
 
@@ -22,13 +22,6 @@ import {
 } from "./managedExchangeRecord";
 
 import type {
-  ExchangeSpec,
-  RelayRegistrar,
-  RotationHistoryEntry,
-  SFTPConnectionConfig,
-  WebRTCExchangeLocator,
-} from "@alcove/core";
-import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
@@ -37,7 +30,14 @@ import type {
   ManagedSigningIdentityField,
   ManagedStandingCondition,
 } from "./managedExchangeRecord";
+import type {
+  RelayRegistrar,
+  SFTPConnectionConfig,
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { OwnRelay } from "../transport/ownRelaySetting";
+import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /**
  * The SFTP connection a saved browser run is stored with: the server's host,

@@ -15,7 +15,7 @@ import {
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../../src/psi/singlePassSizing.ts";
+} from "../../src/internal/psi/singlePassSizing.ts";
 import {
   ConnectionError,
   PartnerProtocolRefusalError,

@@ -3,11 +3,11 @@ import {
   LinkageTermsUnsatisfiableError,
   RoundSetLimitError,
   UsageError,
-  assertFirstRoundWithinSetMaximum,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+} from "@alcove/core/errors";
 import { describe, expect, test, vi } from "vitest";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   assessManagedInputColumns,
@@ -29,7 +29,7 @@ import {
   rerunFailureLastRun,
   tooLargeReadingOf,
 } from "@psi/managed/managedRun";
-import { StandardizedKeyIterable } from "@alcove/core/testing";
+import { StandardizedKeyIterable } from "@alcove/core/standardization";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 
@@ -39,7 +39,7 @@ import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { CSVRow } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 
 // The desync-versus-attack tier derivation, tested in Node: each recorded benign state

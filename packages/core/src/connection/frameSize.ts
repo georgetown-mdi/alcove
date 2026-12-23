@@ -64,7 +64,7 @@ export const BROWSER_PSI_SET_MAX_ELEMENTS = 8_388_608;
 /**
  * Upper bound on a decoded record count, enforced by `recordCountField`, so
  * the products in `singlePassDatasetExceedsCap` and `psiElementBounds`
- * (singlePassSize.ts, psi/singlePassSizing.ts) are exact integers by check (docs/spec/PROTOCOL.md,
+ * (singlePassSize.ts, internal/psi/singlePassSizing.ts) are exact integers by check (docs/spec/PROTOCOL.md,
  * The exact-integer precision of the cell-count gate is a check).
  */
 export const MAX_RECORD_COUNT = 1_000_000_000_000;

@@ -1,16 +1,16 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  BROWSER_PSI_SET_MAX_ELEMENTS,
   ConnectionError,
   InternalConsistencyError,
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
-  generateSharedSecret,
   markStatesItsOwnNextStep,
-  prepareForExchange,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,
@@ -52,8 +52,10 @@ import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServe
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { keptWorkingFolderFilesSteps } from "@console/consoleInvitationModel";
 
-import type { CSVRow, LinkageTerms, Metadata } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 
 const WORK_FILE: JobInputSource = {
   kind: "workFile",

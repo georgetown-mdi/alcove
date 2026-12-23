@@ -1,4 +1,4 @@
-import { MAX_DIRECTORY_ENTRIES } from "@alcove/core";
+import { MAX_DIRECTORY_ENTRIES } from "@alcove/core/connection/transportOperationBounds";
 
 import { SftpNameCountOverCapError, SftpProtocolError } from "./sftpErrors";
 

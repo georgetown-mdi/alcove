@@ -9,8 +9,8 @@ import {
   generateSigningIdentity,
   isDualCertificate,
   signingKeyHandleFromIdentity,
-} from "@alcove/core";
-import type { MlDsa87Support } from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 
 import type { SigningPersist } from "../../src/protocol";
 import { noteSigningIdentityWithoutMlDsa87 } from "../../src/run/prepare";

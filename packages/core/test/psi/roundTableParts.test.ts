@@ -14,9 +14,9 @@ import { binaryPackByteStringLength } from "../../src/connection/webrtcOutboundB
 import { ConnectionError, UsageError } from "../../src/errors.ts";
 import { failureCauseOf } from "../../src/failureCause.ts";
 import { PSI_SET_REFUSED_ABORT_REASON } from "../../src/partnerAbortFrame.ts";
-import { matchedListParts } from "../../src/psi/matchedListParts.ts";
+import { matchedListParts } from "../../src/internal/psi/matchedListParts.ts";
 import { psiSetPartPayloadBytes } from "../../src/psi/psiSetParts.ts";
-import { readPartnerRoundGrouping } from "../../src/psi/roundGrouping.ts";
+import { readPartnerRoundGrouping } from "../../src/internal/psi/roundGrouping.ts";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
@@ -24,16 +24,16 @@ import {
   roundGroupingSource,
   sendRoundGrouping,
   sendRoundIndexList,
-} from "../../src/psi/roundTableParts.ts";
+} from "../../src/internal/psi/roundTableParts.ts";
 import {
   OMITTED_GROUPING_LAYOUT,
   OWNER_LISTS_LAYOUT,
   RUN_LENGTHS_LAYOUT,
-} from "../../src/psi/uint32ListParts.ts";
+} from "../../src/internal/psi/uint32ListParts.ts";
 import { partFrame, readPartFrame } from "../utils/matchedListPartFrames.ts";
 
-import type { RoundGroupingField } from "../../src/psi/roundGrouping.ts";
-import type { RoundGroupingSizeBounds } from "../../src/psi/roundTableParts.ts";
+import type { RoundGroupingField } from "../../src/internal/psi/roundGrouping.ts";
+import type { RoundGroupingSizeBounds } from "../../src/internal/psi/roundTableParts.ts";
 
 // A cascade round's association table and original-index list, sent as
 // matched-record lists in parts on a WebRTC connection, and every part

@@ -1,7 +1,7 @@
-import { EncryptedMessageConnection } from "@alcove/core";
-import { createMessagePipe } from "@alcove/core/testing";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 /** A session key both ends of {@link aeadWrappedPipe} derive their AEAD keys
  * from. */

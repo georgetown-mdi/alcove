@@ -19,7 +19,7 @@ import {
   INVITATION_REFUSAL_REASONS,
   INVITATION_REVIEW_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
-import { parseBoundedJson } from "@alcove/core";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
 
 import { MAX_INVITATION_REVIEW_LINE_BYTES } from "@alcove/console-job-api/invitationFile";
 
@@ -34,7 +34,7 @@ import type {
   InvitationTextStatus,
   JobInvitationReviewResponse,
 } from "@alcove/console-job-api/invitationFile";
-import type { PartnerOriginText } from "@alcove/core";
+import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 

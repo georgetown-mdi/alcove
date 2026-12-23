@@ -1,6 +1,6 @@
 import Peer from "peerjs";
 
-import { deriveRendezvousPeerId } from "@alcove/core";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 
 import type { DataConnection } from "peerjs";
 

@@ -10,7 +10,10 @@ import {
 import type { FileDropConnectionConfig } from "../../src/config/connection.ts";
 import { sizedControlName } from "../../src/connection/fileSyncNames.ts";
 import { makeMockClient, type MockClientOptions } from "./support.ts";
-import { withCapturedLogs, type LogEntry } from "../../src/testing.ts";
+import {
+  withCapturedLogs,
+  type LogEntry,
+} from "../../src/testing/capturedLogs.ts";
 import logLibrary from "loglevel";
 
 // Observing a line below WARN needs the root level raised to "trace" and the

@@ -1,14 +1,14 @@
 import {
-  ConnectionError,
   failureCauseSentence,
   markFailureCause,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { ConnectionError } from "@alcove/core/errors";
 
 import { takeInboundConnection } from "./inboundConnections";
 import { watchIceGathering } from "./iceGathering";
 
 import type { DataConnection } from "peerjs";
-import type { FailureCause } from "@alcove/core";
+import type { FailureCause } from "@alcove/core/failureCause";
 import type Peer from "peerjs";
 import type { WebRtcPathFailure } from "./relayFallback";
 

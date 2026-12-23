@@ -11,12 +11,12 @@ import { stringify as stringifyYaml } from "yaml";
 
 import {
   DISPLAY_TRUNCATION_MARKER,
-  parseExchangeSpec,
-  parseSensitiveYaml,
   renderedDisplayCost,
-  snakeizeKeys,
-} from "@alcove/core";
-import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { PARTNER_LABELLED_VALUE_BUDGET } from "@alcove/core/utils/partnerOriginText";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 

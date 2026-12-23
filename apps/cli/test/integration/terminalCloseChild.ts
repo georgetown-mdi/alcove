@@ -11,7 +11,7 @@
 // like a passing case for the other mode. No process.exit(), by design: the
 // exit code must come from a drained event loop.
 import logLibrary from "loglevel";
-import { FileSyncConnection } from "@alcove/core";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 

@@ -43,7 +43,7 @@ The measurement scripts are not kept;
 **Mechanism.**
 Where a round's candidate pairs admit more than one largest pairing, the sweep keeps the first in (sender rank, receiver rank) order,
 so the role, and each party's row order, decide which largest pairing the table holds.
-Code: `roundCandidatePairSweep` and `firstLargestPairing` in `packages/core/src/psi/roundResolution.ts`,
+Code: `roundCandidatePairSweep` and `firstLargestPairing` in `packages/core/src/internal/psi/roundResolution.ts`,
 fed ranks from the two groupings under the cascade and rows by `replaySinglePassCascade` (`packages/core/src/psi/link.ts`) under single-pass.
 Spec: the stated limit in [Record-level resolution: canonical order and tiebreak](../spec/FAN_OUT_MATCHING.md#record-level-resolution-canonical-order-and-tiebreak).
 
@@ -90,7 +90,7 @@ It costs nothing in disclosure or traffic, and leaves the row-order dependence i
 `transpositions`, `adjacent_years`, `adjacent_days` and `day_month_swaps` expand on the receiver alone,
 and the within-round uniqueness rule then reads the expanded candidates,
 so a variant can collide with another of a party's own records only when that party receives.
-Code: `expandsOnReceiverOnly` and `expandFuzzyComparisons` (`packages/core/src/fuzzyComparisons.ts`);
+Code: `expandsOnReceiverOnly` and `expandFuzzyComparisons` (`packages/core/src/internal/fuzzyComparisons.ts`);
 the drop in `SingleHolderRoundSet` and `RoundValueParticipation` (`packages/core/src/psi/link.ts`).
 Spec: the stated limit in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions),
 and its count-only reading in [Candidate sets under count-only](../spec/PSI_C.md#candidate-sets-under-count-only).
@@ -154,7 +154,7 @@ Measure the bound on the would-be expansion in both roles, so a sending party dr
 
 **Mechanism.**
 The three date expansions refuse the exchange at the first value that is not eight digits, and in the build measured only the expanding party read the value, so only the receiver refused.
-Code: `expandFuzzyComparisons` and the date candidate functions (`packages/core/src/fuzzyComparisons.ts`).
+Code: `expandFuzzyComparisons` and the date candidate functions (`packages/core/src/internal/fuzzyComparisons.ts`).
 Spec: the rule "both roles refuse a date value that is not eight digits" in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions), which retires the limit this section measured.
 
 **Driven input.**
@@ -168,7 +168,7 @@ These figures are from the 2026-11-04 build, which had no check on the sender.
 
 **Deterministic rule, built.**
 Check the shape in both roles: the sending party applies the receiver's check to each value it builds for a date element, and gives the receiver's refusal
-([Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions); `checksInputWithoutExpanding`, `packages/core/src/fuzzyComparisons.ts`).
+([Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions); `checksInputWithoutExpanding`, `packages/core/src/internal/fuzzyComparisons.ts`).
 The driven input above is refused in both roles, under both strategies,
 as [`roleSwapDeterminism.test.ts`](../../packages/core/test/roleSwapDeterminism.test.ts) pins.
 - Where: as each round's values are built, not in a pass over every row before the rounds.
@@ -268,7 +268,7 @@ Each of these was driven or is pinned by a suite, and none changed a table or a 
   Every run draws fresh PSI keys, and every configuration above gave one outcome in 20 of 20 runs.
   The PSI setup uses the library's exact `Raw` structure (`packages/core/src/psi/psiEngine.ts`), so there is no false-positive rate to vary.
 - **Count-only randomness.**
-  The dummies (`CountOnlyDummies`, `packages/core/src/psi/countOnlyRounds.ts`) and the permutation (`drawUniformPermutation`, `packages/core/src/psi/countOnlyPermutation.ts`) are drawn fresh each run, and every `psi-c` count above reproduced 20 of 20.
+  The dummies (`CountOnlyDummies`, `packages/core/src/internal/psi/countOnlyRounds.ts`) and the permutation (`drawUniformPermutation`, `packages/core/src/internal/psi/countOnlyPermutation.ts`) are drawn fresh each run, and every `psi-c` count above reproduced 20 of 20.
 - **Linkage strategy.**
   Every configuration gave the same table under `cascade` and `single-pass`, as [`strategyDifferentialVectors.test.ts`](../../packages/core/test/psi/strategyDifferentialVectors.test.ts) pins.
 - **Sharding.**

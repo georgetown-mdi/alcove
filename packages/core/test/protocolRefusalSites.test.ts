@@ -122,18 +122,17 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
   ],
   "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.refuseAfterFailedRound":
     [PARTNER],
-  "packages/core/src/psi/countOnlyPermutation.ts :: assertIndexTableNamesEachPseudonym > refusal":
+  "packages/core/src/internal/psi/countOnlyPermutation.ts :: assertIndexTableNamesEachPseudonym > refusal":
     [PARTNER],
   "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.permutedRoundOf": [
     PARTNER,
   ],
-  "packages/core/src/psi/countOnlyPermutation.ts :: assertResponseElementsDistinct > refusal":
+  "packages/core/src/internal/psi/countOnlyPermutation.ts :: assertResponseElementsDistinct > refusal":
     [PARTNER],
   // A count-only round's partner set or index table is not of the record
   // count the partner declared.
-  "packages/core/src/psi/countOnlyPermutation.ts :: decodeIndexTable": [
-    PARTNER,
-  ],
+  "packages/core/src/internal/psi/countOnlyPermutation.ts :: decodeIndexTable":
+    [PARTNER],
   "packages/core/src/psi/participant.ts :: PSIParticipant.sendPermutedRound": [
     PARTNER,
   ],

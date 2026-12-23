@@ -2,13 +2,13 @@ import { expect, test } from "vitest";
 
 import {
   INVITATION_NEWER_REMEDY,
-  KeyFoldCollisionError,
-  UsageError,
   decodeInvitation,
   encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { KeyFoldCollisionError } from "@alcove/core/utils/camelizeKeys";
+import { UsageError } from "@alcove/core/errors";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   NEWER_INVITATION_BODY,

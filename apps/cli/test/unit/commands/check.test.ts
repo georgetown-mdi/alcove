@@ -29,8 +29,8 @@ import {
   generateSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
-} from "@alcove/core";
-import type { SigningIdentity } from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 
 import { buildCli } from "../../../src/cliParser";
 import { problemsReport } from "../../../src/commands/check";

@@ -1,10 +1,12 @@
 import {
-  InProcessPsiEngine,
   ShardedPsiEngine,
+  shardHelperMode,
+} from "@alcove/core/psi/shardedPsiEngine";
+import {
   WorkerPsiEngine,
   servePsiEngine,
-  shardHelperMode,
-} from "@alcove/core";
+} from "@alcove/core/psi/psiWorkerEngine";
+import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 
 import {
   createBufferingRequestRouter,
@@ -12,11 +14,11 @@ import {
 } from "./psiCryptoController";
 
 import type {
-  PsiBackendSelection,
   PsiWorkerHandle,
   PsiWorkerRequest,
   PsiWorkerResponse,
-} from "@alcove/core";
+} from "@alcove/core/psi/psiWorkerEngine";
+import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
 
 import type {
   PsiCryptoWorkerSeed,

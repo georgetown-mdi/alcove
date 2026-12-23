@@ -10,12 +10,10 @@
 
 import { getHeapStatistics } from "node:v8";
 
-import {
-  assertFirstRoundWithinSetMaximum,
-  prepareForExchange,
-  RoundSetLimitError,
-  summarizeDatasetConstraintViolations,
-} from "@alcove/core";
+import { RoundSetLimitError } from "@alcove/core/errors";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { summarizeDatasetConstraintViolations } from "@alcove/core/valueConstraints";
 
 import {
   checkInputFitsMainThreadHeap,

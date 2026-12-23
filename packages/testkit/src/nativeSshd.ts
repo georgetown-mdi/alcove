@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { computeHostKeyFingerprint } from "@alcove/core/testing";
+import { computeHostKeyFingerprint } from "@alcove/core/utils/sshHostKey";
 
 const execFileAsync = promisify(execFile);
 

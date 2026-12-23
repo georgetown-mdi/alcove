@@ -13,11 +13,14 @@ import {
 import { ConnectionError, RoundSetLimitError } from "./errors.ts";
 import { annotate, annotationKey, annotationOf } from "./failureAnnotation.ts";
 import { formatCount } from "./utils/formatCount.ts";
-import { singlePassCeilingBreach, valueSlots } from "./singlePassSize.ts";
+import {
+  singlePassCeilingBreach,
+  valueSlots,
+} from "./internal/singlePassSize.ts";
 
 import type { TurnProviderEntry } from "./config/connection.ts";
 import type { RoundSetLimitReason } from "./errors.ts";
-import type { SinglePassPartySize } from "./singlePassSize.ts";
+import type { SinglePassPartySize } from "./internal/singlePassSize.ts";
 
 /** Every {@link PartnerMeetingChannel}. */
 export const PARTNER_MEETING_CHANNELS = ["filedrop", "sftp", "webrtc"] as const;
@@ -801,6 +804,7 @@ export type FailureCauseOfKind<K extends FailureCauseKind> = Extract<
  * Every {@link FailureCauseKind}: the allowlist a consumer of a cause read
  * from outside this process checks the kind against
  * ({@link failureCauseFromUntrusted}).
+ * @internal
  */
 export const FAILURE_CAUSE_KINDS = [
   "partner-never-arrived",

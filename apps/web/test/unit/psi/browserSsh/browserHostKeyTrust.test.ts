@@ -2,10 +2,10 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
-  UsageError,
   failureCauseOf,
   failureCauseSentence,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { UsageError } from "@alcove/core/errors";
 
 import {
   BrowserHostKeyFirstUseRefusedError,
@@ -14,7 +14,7 @@ import {
 import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
-import type { SFTPConnectionConfig } from "@alcove/core";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 const PRESENTED = `SHA256:${"P".repeat(42)}A`;
 const PUBLISHED = `SHA256:${"Q".repeat(42)}A`;

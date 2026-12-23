@@ -3,23 +3,27 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
+  signReceiptBlock,
+} from "@alcove/core/records/signedReceipt";
+import {
   SIGNING_CERTIFICATE_V2_VERSION,
   SIGNING_CERTIFICATE_VERSION,
-  assembleExchangeSpec,
   computeCertificateFingerprint,
-  connectionFromLocator,
-  generateSharedSecret,
   generateSigningIdentity,
-  getDefaultLinkageTerms,
   isDualCertificate,
   parseSigningIdentity,
   serializeCertificate,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
-  verifyDualSignedRecord,
   verifyPartnerSuccession,
-} from "@alcove/core";
-import { signReceiptBlock } from "@alcove/core/testing";
+} from "@alcove/core/records/signingIdentity";
+import {
+  assembleExchangeSpec,
+  connectionFromLocator,
+} from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
 
 import {
   ALREADY_SUCCEEDED_MESSAGE,
@@ -62,9 +66,12 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
-import type { DualSignedRecord, SigningKeyHandle } from "@alcove/core";
+import type {
+  DualSignedRecord,
+  ReceiptContent,
+} from "@alcove/core/records/signedReceipt";
 import type { FakeIndexedDb } from "../../utils/fakeIndexedDb";
-import type { ReceiptContent } from "@alcove/core/testing";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 let fake: FakeIndexedDb;
 

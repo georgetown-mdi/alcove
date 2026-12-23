@@ -44,14 +44,14 @@ import {
   type StillWorkingLayer,
 } from "../../src/exchange/stillWorking.ts";
 import { PARTNER_SILENCE_BOUND_MS } from "../../src/config/waitDefaults.ts";
-import { runPsiPhase } from "../../src/exchange/psiPhase.ts";
+import { runPsiPhase } from "../../src/internal/exchange/psiPhase.ts";
 import { MAX_PSI_DECODE_ELEMENTS } from "../../src/connection/frameSize.ts";
 import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
 } from "../../src/psi/psiEngine.ts";
-import { psiElementBounds } from "../../src/psi/singlePassSizing.ts";
+import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 import type { StandardizedKeyIterable } from "../../src/standardization.ts";
 import type { PsiOperation, PsiProgress } from "../../src/psi/participant.ts";
 import { prepared } from "../utils/support.ts";

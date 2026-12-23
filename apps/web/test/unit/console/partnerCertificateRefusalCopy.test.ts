@@ -2,12 +2,14 @@ import { describe, expect, test } from "vitest";
 
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
   divergentPartnerCertificateMessage,
   replacedPartnerCertificateMessage,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,

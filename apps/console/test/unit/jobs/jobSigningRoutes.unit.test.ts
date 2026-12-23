@@ -9,7 +9,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
 
 import {
   MAX_IDENTITY_LENGTH,

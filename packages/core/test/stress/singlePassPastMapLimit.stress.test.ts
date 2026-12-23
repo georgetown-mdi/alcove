@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 import type { ProbeCase, ProbeResult } from "./singlePassPastMapLimit.probe.ts";
-import { MAX_MAP_SHARD_ENTRIES } from "../../src/psi/shardedMap.ts";
+import { MAX_MAP_SHARD_ENTRIES } from "../../src/internal/psi/shardedMap.ts";
 import { stressMemory } from "./stressMemory.ts";
 
 // The single-pass structures that hold one entry a distinct value or a row,

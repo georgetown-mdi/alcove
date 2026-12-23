@@ -1,6 +1,6 @@
 import { download, upload } from "./benchSetTransfer";
 
-import type { PsiEngine } from "@alcove/core";
+import type { PsiEngine } from "@alcove/core/psi/psiEngine";
 
 // The page half of a bench partner's engine, bundled into the partner's page:
 // each engine operation is one call to the bench, which runs it on a Node

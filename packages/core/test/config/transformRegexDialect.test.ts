@@ -4,10 +4,10 @@ import {
   MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE,
   REGEX_STEP_PATTERN_PARAM,
   findTransformRegexRefusal,
-} from "../../src/config/transformRegexDialect.ts";
+} from "../../src/internal/config/transformRegexDialect.ts";
 import { STANDARDIZATION_FUNCTION_DESCRIPTORS } from "../../src/standardization.ts";
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
-import { patternWeightedSize } from "../../src/utils/linearRegex.ts";
+import { patternWeightedSize } from "../../src/internal/utils/linearRegex.ts";
 
 // A terms shape holding a single element transform, enough for the gate walk.
 const termsWith = (

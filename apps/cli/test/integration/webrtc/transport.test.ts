@@ -7,20 +7,17 @@ import { RTCPeerConnection } from "werift";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import {
-  ConnectionError,
-  EncryptedMessageConnection,
-  MAX_WEBRTC_FRAME_BYTES,
-  PEERJS_CHUNK_MTU,
-  generateSharedSecret,
   packCloseSentinel,
-  setDiagnosticSink,
-  setLogLevel,
-} from "@alcove/core";
-import {
-  boundedInboundFramesWithBounds,
   packValue,
-} from "@alcove/core/testing";
+} from "@alcove/core/connection/peerjsWire";
+import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
+import { ConnectionError } from "@alcove/core/errors";
+import { setDiagnosticSink, setLogLevel } from "@alcove/core/utils/logger";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
 
 import {
   FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,
@@ -46,7 +43,7 @@ import type { RTCIceServer } from "werift";
 import type { WebRtcPeerSession } from "../../../src/connection/webrtc/weriftPeer";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 /**
  * The CLI WebRTC transport end to end: two real werift peers, real ICE, real

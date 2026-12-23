@@ -2,17 +2,16 @@ import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 import {
   AuthenticationError,
   ConnectionError,
-  deriveRendezvousPeerId,
-  failureCauseOf,
-  generateSharedSecret,
   InternalConsistencyError,
-  sanitizeErrorForDisplay,
-  setDiagnosticSink,
-  setLogLevel,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { setDiagnosticSink, setLogLevel } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 import {

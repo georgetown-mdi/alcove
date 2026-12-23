@@ -4,9 +4,9 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
-import { deriveRelayKey } from "@alcove/core";
-import { relayRegistrarAuthorization } from "@alcove/core/testing";
-import type { PreparedExchange } from "@alcove/core";
+import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { relayRegistrarAuthorization } from "@alcove/core/relayRegistrarProof";
+import type { PreparedExchange } from "@alcove/core/exchange";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -30,9 +30,9 @@ import {
 
 const logged = vi.hoisted(() => ({ errors: [] as string[] }));
 
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
-  const { StandardizedDataset } = await import("@alcove/core/testing");
+vi.mock("@alcove/core/utils/logger", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/utils/logger")>();
   return {
     ...actual,
     getLogger: () => ({
@@ -42,6 +42,14 @@ vi.mock("@alcove/core", async (importActual) => {
       warn: () => {},
       error: (msg: string) => logged.errors.push(msg),
     }),
+  };
+});
+
+vi.mock("@alcove/core/exchange", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+  const { StandardizedDataset } = await import("@alcove/core/standardization");
+  return {
+    ...actual,
     prepareForExchange: vi.fn(
       () =>
         ({

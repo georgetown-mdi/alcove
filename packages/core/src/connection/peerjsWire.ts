@@ -242,6 +242,7 @@ export function toFrameBytes(data: unknown): Uint8Array {
  * the library descends one call frame per element and overflows the stack a few
  * thousand matched records in, while the encoder walks the frame with an
  * explicit stack and emits the same bytes (docs/spec/WEBRTC_TRANSPORT.md).
+ * @internal
  */
 export function packValue(value: unknown): Uint8Array {
   return new Uint8Array(encodeBinaryPackValue(value));
@@ -260,6 +261,7 @@ const CLOSE_SENTINEL_BYTES = packCloseSentinel();
  * wire, or return it whole when it is at or under the MTU. The envelope's key
  * order (`__peerData`, `n`, `data`, `total`) matches PeerJS's chunker so the
  * emitted bytes are identical, not merely equivalent.
+ * @internal
  */
 export function chunkPacked(
   packed: Uint8Array,
@@ -338,6 +340,7 @@ function isChunkOrdinal(value: unknown): value is number {
  * @throws {ConnectionError} of kind `protocol` if the value has a
  *         `__peerData` that is neither the close sentinel nor a well-formed
  *         chunk envelope, or inherits from binary data without being binary.
+ * @internal
  */
 export function classifyInboundValue(unpacked: unknown): InboundValue {
   if (inheritsFromBinaryWithoutBeingBinary(unpacked)) {
@@ -386,6 +389,7 @@ export function classifyInboundValue(unpacked: unknown): InboundValue {
  * @throws {ConnectionError} of kind `protocol` on a truncated or malformed body;
  *         `unpack`'s own throw holds a span of peer bytes, so it is replaced
  *         rather than wrapped.
+ * @internal
  */
 export function unpackFrame(bytes: Uint8Array): unknown {
   try {
@@ -399,6 +403,7 @@ export function unpackFrame(bytes: Uint8Array): unknown {
  * Join a completed reassembly's slices into the packed frame they encode.
  * `parts` is indexed by chunk ordinal and must be dense; the caller
  * (`webrtcInboundBounds.ts`) only calls this once every ordinal has arrived.
+ * @internal
  */
 export function concatChunks(parts: Array<Uint8Array>): Uint8Array {
   let total = 0;

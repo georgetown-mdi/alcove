@@ -25,7 +25,8 @@
  * (./managedReinviteAcceptDriver.ts).
  */
 
-import { compareTerms, isInvitationExpired } from "@alcove/core";
+import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
+import { isInvitationExpired } from "@alcove/core/config/invitation";
 
 import { freshSetupSecretRotation } from "./managedReinvite";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
@@ -34,7 +35,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
 import type { ManagedExchangeAcceptedReinviteRotation } from "./managedRecordReinvite";
 import type { ManagedReinviteCheckedTerms } from "./managedExchangeStore";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";

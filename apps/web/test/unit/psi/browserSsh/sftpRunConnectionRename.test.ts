@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/core";
+import { WRITE_WITHOUT_RENAMING_KEY } from "@alcove/core/config/connection";
 
 import {
   BROWSER_RENAME_REFUSED_GUIDANCE,
@@ -11,7 +11,7 @@ import {
   SftpSessionClosedError,
 } from "@psi/transport/browserSsh/sftp/sftpErrors";
 
-import type { FileTransportClient } from "@alcove/core";
+import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
 
 // The browser run's first rename is its hello file's, into an empty shared
 // directory. Whatever stops that rename, the message the run fails with is

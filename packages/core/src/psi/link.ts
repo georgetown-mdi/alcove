@@ -13,7 +13,7 @@ import {
   type RoundGroupingBounds,
   type RoundGroupingField,
   type RoundOwnership,
-} from "./roundGrouping.ts";
+} from "../internal/psi/roundGrouping.ts";
 import {
   groupDistinctByKey,
   groupOf,
@@ -21,12 +21,12 @@ import {
   Int32Builder,
   sortedDistinctInt32,
   type Int32Groups,
-} from "./int32Groups.ts";
+} from "../internal/psi/int32Groups.ts";
 import {
   resolveRoundCandidatePairs,
   roundCandidatePairSweep,
   type RoundAcceptance,
-} from "./roundResolution.ts";
+} from "../internal/psi/roundResolution.ts";
 import type { AssociationTable } from "./associationTable.ts";
 import {
   connectionEndReader,
@@ -41,12 +41,12 @@ import {
   partyFansOut,
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "./singlePassSizing.ts";
+} from "../internal/psi/singlePassSizing.ts";
 import {
   singlePassCeilingBreach,
   valueSlots,
   type SinglePassPartySize,
-} from "../singlePassSize.ts";
+} from "../internal/singlePassSize.ts";
 import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
 import {
   assertRoundDiagonalClosure,
@@ -69,7 +69,7 @@ import {
   type PartnerIndexGrouping,
   type PartnerIndexOwnerRuns,
   type PartnerIndexRules,
-} from "../utils/partnerIndices.ts";
+} from "../internal/utils/partnerIndices.ts";
 import {
   candidateSetIsImplementedForStrategy,
   manyToManyIsImplementedForStrategy,
@@ -82,8 +82,8 @@ import {
   ConnectionError,
   markStatesItsOwnNextStep,
 } from "../errors.ts";
-import { receivePsiBinaryFrame } from "./psiBinaryFrame.ts";
-import { abortOnResponseLengthRefusal } from "./responseLengthRefusal.ts";
+import { receivePsiBinaryFrame } from "../internal/psi/psiBinaryFrame.ts";
+import { abortOnResponseLengthRefusal } from "../internal/psi/responseLengthRefusal.ts";
 import {
   MAX_ABORT_FRAME_AFTER_TERMS_BYTES,
   PSI_SET_TOO_LARGE_ABORT_REASON,
@@ -94,7 +94,7 @@ import {
   sendMatchedList,
   sendMatchedListWithin,
   type BinaryListSource,
-} from "./matchedListParts.ts";
+} from "../internal/psi/matchedListParts.ts";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetByteBound,
@@ -111,22 +111,28 @@ import {
   receiveWordList,
   wordListEntryBytes,
   wordListSource,
-} from "./uint32ListParts.ts";
-import { DistinctValues } from "../utils/distinctValues.ts";
+} from "../internal/psi/uint32ListParts.ts";
+import { DistinctValues } from "../internal/utils/distinctValues.ts";
 import {
   EventLoopPacer,
   PACED_STRETCH_RECORDS,
   runPaced,
   type PaceableSteps,
-} from "../utils/eventLoop.ts";
-import { MAX_MAP_SHARD_ENTRIES, ShardedMap } from "./shardedMap.ts";
-import { receiveCountReport, sendCountReport } from "./countReport.ts";
-import { fileSyncMessageFileBytes } from "../connection/fileSyncOutboundBound.ts";
+} from "../internal/utils/eventLoop.ts";
+import {
+  MAX_MAP_SHARD_ENTRIES,
+  ShardedMap,
+} from "../internal/psi/shardedMap.ts";
+import {
+  receiveCountReport,
+  sendCountReport,
+} from "../internal/psi/countReport.ts";
+import { fileSyncMessageFileBytes } from "../internal/connection/fileSyncOutboundBound.ts";
 import {
   runCountOnlyRounds,
   type CountOnlyDeclaredCounts,
   type CountOnlyRoundWidths,
-} from "./countOnlyRounds.ts";
+} from "../internal/psi/countOnlyRounds.ts";
 
 import { getLoggerForVerbosity } from "../utils/logger.ts";
 import { ISSUES_URL } from "../projectLinks.ts";
@@ -985,6 +991,7 @@ class RoundGrouping implements RoundGroupingExchange {
  *   party's, which makes the half non-decreasing instead
  *   (docs/spec/DEDUPLICATING_MATCHES.md, Deriving one table from the exchanged
  *   association maps).
+ * @internal
  */
 export async function linkViaPSI(
   protocol: {
@@ -2073,6 +2080,7 @@ export type SinglePassStageId =
  * @param checkOwnValues - Optional check handed the count of this party's
  *   own distinct values once they are gathered, before any is masked. A
  *   throw refuses the run.
+ * @internal
  */
 export async function linkViaSinglePassPSI(
   protocol: {
@@ -3687,6 +3695,7 @@ export function decodeSinglePassReplyTail(bytes: Uint8Array): {
  * response, and the tail, each sent as a PSI set is, in parts of at most
  * `payloadBytes` set bytes under the part header (docs/spec/LINKAGE_MESSAGES.md,
  * Single-pass messages in parts).
+ * @internal
  */
 export function* singlePassReplyParts(
   setup: Uint8Array,

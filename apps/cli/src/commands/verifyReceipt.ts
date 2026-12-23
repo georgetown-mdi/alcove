@@ -1,70 +1,85 @@
 import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
 
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { loadCSVFile } from "@alcove/core/file";
+import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
+import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/core/receiptVerdictText";
 import {
-  anchorsPhrase,
-  decideSignedReceiptVerdict,
-  deriveOurIdColumn,
+  MAX_AGREED_TERMS_FILE_BYTES,
+  parseAgreedTerms,
+} from "@alcove/core/records/agreedTerms";
+import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_RECORD_MIGRATIONS,
   EXCHANGE_RECORD_VERSION,
-  FINGERPRINT_REGEX,
-  InternalConsistencyError,
-  loadCSVFile,
-  MAX_AGREED_TERMS_FILE_BYTES,
-  parseAgreedTerms,
   parseExchangeRecord,
   parseVerificationKeys,
-  readDualSignedRecord,
+} from "@alcove/core/records/exchangeRecord";
+import {
+  deriveOurIdColumn,
   reconstructCommittedData,
   recordAlterationIsTheOnlyExplanation,
   recordedVersionReadable,
+  reproductionMismatchCauses,
+  resuppliedFilesAreFromAnotherRun,
+  toRetainedResult,
+  verifyExchangeRecord,
+} from "@alcove/core/records/recordVerification";
+import {
+  readDualSignedRecord,
+  SIGNED_RECEIPT_MIGRATIONS,
+  SIGNED_RECEIPT_VERSION,
+} from "@alcove/core/records/signedReceipt";
+import {
+  anchorsPhrase,
+  decideSignedReceiptVerdict,
+  signedRecordExpectations,
+  verifyDualSignedRecord,
+} from "@alcove/core/records/signedReceiptVerification";
+import { verificationTerms } from "@alcove/core/records/verificationTerms";
+import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  OWN_IDENTITY_UNMATCHED_SENTENCE,
+} from "@alcove/core/utils/operatorSuppliedText";
+import {
   redactAndRenderOperatorSuppliedText,
-  reproductionMismatchCauses,
-  resuppliedFilesAreFromAnotherRun,
   sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-  SIGNED_RECEIPT_MIGRATIONS,
-  SIGNED_RECEIPT_VERSION,
-  signedRecordExpectations,
-  termsAsTheRunStatedThem,
-  toRetainedResult,
-  UsageError,
-  verificationTerms,
-  verifyDualSignedRecord,
-  verifyExchangeRecord,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import type { FormatMigrations } from "@alcove/core/config/formatMigration";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { PartnerPredecessor } from "@alcove/core/config/signing";
+import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type {
-  AgreedTerms,
-  AgreedTermsFileDifference,
+  ExchangeRecord,
+  VerificationKeys,
+} from "@alcove/core/records/exchangeRecord";
+import type {
+  CommitmentStatus,
+  RecordVerificationReport,
+  ResultSizeStatus,
+  TermsHashStatus,
+} from "@alcove/core/records/recordVerification";
+import type { ReadDualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type {
   AnchoredCertificateStatus,
   AssertedIdentityStatus,
   CertificateBindingStatus,
-  CommitmentStatus,
-  Displayable,
   DualSignedRecordVerificationReport,
-  ExchangeRecord,
-  FormatMigrations,
-  LinkageTerms,
   LocalIdentityAnchor,
   LocalIdentitySource,
-  PartnerPredecessor,
-  ReadDualSignedRecord,
   ReceiptSignatureStatus,
-  RecordVerificationReport,
-  ResultSizeStatus,
   RunBindingStatus,
   SignatureAlgorithms,
   SignedReceiptVerdictGuidance,
   SignedReceiptVerdictParty,
-  TermsHashStatus,
   UnanchoredCertificateClause,
-  VerificationKeys,
-} from "@alcove/core";
+} from "@alcove/core/records/signedReceiptVerification";
+import type { AgreedTermsFileDifference } from "@alcove/core/records/verificationTerms";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   RECEIPT_VERIFICATION_FAILED_EXIT_CODE,

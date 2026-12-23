@@ -10,7 +10,8 @@ import {
   Textarea,
 } from "@mantine/core";
 
-import { isDisclosedToPartner, termsDeltaSections } from "@alcove/core";
+import { isDisclosedToPartner } from "@alcove/core/config/metadata";
+import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,

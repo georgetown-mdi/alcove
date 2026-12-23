@@ -47,7 +47,7 @@ import type {
   SavedExchangeOfferChannel,
   SavedExchangeOfferState,
 } from "./savedExchangeOfferModel";
-import type { InvitationToken } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { PendingSigningChange } from "@recurring/partnerReinviteModel";
 
 /**

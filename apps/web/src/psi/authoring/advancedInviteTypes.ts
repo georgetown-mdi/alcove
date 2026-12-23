@@ -1,17 +1,19 @@
 import type {
-  Algorithm,
   LinkageField,
   LinkageKey,
   LinkageKeyElement,
   LinkageStrategy,
   LinkageTerms,
-  Metadata,
   Output,
-  OwnColumnSelection,
   Payload,
-  PrecisionFloorSelection,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type {
+  Metadata,
+  OwnColumnSelection,
+} from "@alcove/core/config/metadata";
+import type { Algorithm } from "@alcove/core/config/algorithm";
+import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 /**
  * The data model of the inviter's authoring console: the draft the editor holds,

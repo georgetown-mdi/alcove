@@ -57,8 +57,9 @@ export interface InboundFrameLimits {
 }
 
 /**
- * Per-bound overrides, reached only through `@alcove/core/testing`: the spec
- * fixes these limits, so no production caller sets them.
+ * Per-bound overrides, for tests alone: the spec fixes these limits, so no
+ * production caller sets them.
+ * @internal
  */
 export type InboundBoundOverrides = Partial<InboundFrameLimits>;
 
@@ -344,8 +345,8 @@ class BoundedInboundFramesWithBounds extends BoundedInboundFrames {
 
 /**
  * A {@link BoundedInboundFrames} with some limits lowered, so a suite can reach
- * a bound without sending hundreds of MiB. Exported from `@alcove/core/testing`
- * only.
+ * a bound without sending hundreds of MiB.
+ * @internal
  */
 export function boundedInboundFramesWithBounds(
   overrides: InboundBoundOverrides,

@@ -4,11 +4,9 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import type { CheckRemedy, CheckRemedyKind } from "@alcove/cli-contract";
-import {
-  isWebSocketRelayRefusal,
-  webSocketRelayRefusalWords,
-} from "@alcove/core";
-import { WebSocketRelayCloseCode } from "@alcove/core/websocket-relay";
+import { isWebSocketRelayRefusal } from "@alcove/core/relayCheck";
+import { webSocketRelayRefusalWords } from "@alcove/core/relayCheckWords";
+import { WebSocketRelayCloseCode } from "@alcove/core/websocketRelayCloseCodes";
 
 import { checkRelay } from "../../../src/commands/relayCheck";
 import {

@@ -1,4 +1,4 @@
-import { readBoundedJsonBody } from "@alcove/core";
+import { readBoundedJsonBody } from "@alcove/core/utils/boundedJsonBody";
 
 /**
  * Body-shape helpers shared by the same-origin job-API clients: the one bounded

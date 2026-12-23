@@ -12,7 +12,7 @@ import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
 } from "../connection/frameSize.ts";
-import { fileSyncMessageFileBytes } from "../connection/fileSyncOutboundBound.ts";
+import { fileSyncMessageFileBytes } from "../internal/connection/fileSyncOutboundBound.ts";
 import {
   binaryPackByteStringLength,
   PSI_ENCODED_ELEMENT_BYTES,
@@ -24,8 +24,8 @@ import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   sendAbort,
 } from "../partnerAbortFrame.ts";
-import { receivePsiBinaryFrame } from "./psiBinaryFrame.ts";
-import { asResponseLengthRefusal } from "./responseLengthRefusal.ts";
+import { receivePsiBinaryFrame } from "../internal/psi/psiBinaryFrame.ts";
+import { asResponseLengthRefusal } from "../internal/psi/responseLengthRefusal.ts";
 
 import type { MessageConnection } from "../connection/messageConnection.ts";
 
@@ -33,6 +33,7 @@ import type { MessageConnection } from "../connection/messageConnection.ts";
  * Bytes of the header every part of a PSI set begins with: the part's index
  * and the set's part count, each an unsigned 32-bit integer, then the set's
  * byte length, an unsigned 64-bit integer, all big-endian.
+ * @internal
  */
 export const PSI_SET_PART_HEADER_BYTES = 16;
 
@@ -44,6 +45,7 @@ const MAX_PART_COUNT = 0xffff_ffff;
  * plus {@link PSI_SET_MAX_FRAMING_BYTES}. The element count is the smaller of
  * `elementBound` and {@link MAX_PSI_DECODE_ELEMENTS}, the two ceilings the
  * element scan applies once the parts are joined.
+ * @internal
  */
 export function psiSetByteBound(elementBound: number): number {
   return (
@@ -92,6 +94,7 @@ function largestWebRtcFrameBytes(maxFrameBytes: number): number {
  * frame bound, a file-sync channel's the message-file bound; a connection
  * stating neither is held to {@link MAX_FRAME_SIZE_BYTES}. The one place the
  * part size is chosen.
+ * @internal
  */
 export function psiSetPartPayloadBytes(conn: MessageConnection): number {
   // The envelope a frame of at most `bound` bytes takes is at most the one a

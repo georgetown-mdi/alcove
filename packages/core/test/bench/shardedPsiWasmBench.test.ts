@@ -10,7 +10,7 @@ import {
   mergeAssociationChunks,
   sortedSetup,
 } from "./shardedPsiWasmBench.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import { chunkRanges } from "../../src/psi/psiChunks.ts";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import {

@@ -47,17 +47,19 @@
  */
 
 import {
-  FINGERPRINT_REGEX,
   RelayRegistrarSchema,
-  keyFileFieldNameForDisplay,
-  migrateOnRead,
-  newerFormatMemberMessage,
-  parseExchangeSpec,
+  tokenMaxAgeDaysSchema,
+} from "@alcove/core/config/connection";
+import {
   parseSensitiveJson,
   parseSensitiveYaml,
-  serializeExchangeDocument,
-  tokenMaxAgeDaysSchema,
-} from "@alcove/core";
+} from "@alcove/core/sensitiveFile";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { keyFileFieldNameForDisplay } from "@alcove/core/config/keyFile";
+import { migrateOnRead } from "@alcove/core/config/formatMigration";
+import { newerFormatMemberMessage } from "@alcove/core/config/formatVersion";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
 import { z } from "zod";
 
@@ -76,11 +78,6 @@ import { raisedStandingCondition } from "./managedRecordLastRun";
 import { refuseDocumentNotHeld } from "./managedCommandLineImport";
 
 import type {
-  ExchangeSpec,
-  FormatMigrations,
-  RelayRegistrar,
-} from "@alcove/core";
-import type {
   ManagedExchangeKeyPair,
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
@@ -90,7 +87,10 @@ import type {
   ManagedStandingCondition,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { FormatMigrations } from "@alcove/core/config/formatMigration";
 import type { OwnRelay } from "../transport/ownRelaySetting";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
 import type { ZodType } from "zod";
 
 /** The MIME type the artifact downloads as; it is a JSON document. */

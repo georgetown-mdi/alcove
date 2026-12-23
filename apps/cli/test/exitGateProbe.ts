@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { FileSyncConnection } from "@alcove/core";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 
 import { buildCli } from "../src/cliParser";
 import { isRunEnded } from "../src/util/exit";

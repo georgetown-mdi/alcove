@@ -9,7 +9,7 @@ import { createElement } from "react";
 // Load Mantine's stylesheet so components render with their real geometry.
 import "@mantine/core/styles.css";
 
-import { decodeInvitation } from "@alcove/core";
+import { decodeInvitation } from "@alcove/core/config/invitation";
 
 import { InviterScreen } from "@exchange/InviterScreen";
 import { SftpCredentialWarnings } from "@console/SftpCredentialWarnings";

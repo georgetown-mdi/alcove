@@ -21,13 +21,13 @@
 
 import logLibrary from "loglevel";
 
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/link";
 import {
-  SINGLE_PASS_STAGE_IDS,
-  formatCount,
   type PsiOperation,
   type PsiProgress,
   type PsiProgressReporter,
-} from "@alcove/core";
+} from "@alcove/core/psi/participant";
+import { formatCount } from "@alcove/core/utils/formatCount";
 
 import { isProgressPercent } from "@alcove/cli-contract";
 

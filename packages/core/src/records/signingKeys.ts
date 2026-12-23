@@ -65,7 +65,9 @@ export interface P256PublicJwk {
 
 /** P-256 private key as a JWK: the public coordinates plus the 32-byte private
  * scalar `d`, unpadded base64url. As sensitive as any private key; persisted
- * owner-read-only and never shared. */
+ * owner-read-only and never shared.
+ * @internal
+ */
 export interface P256PrivateJwk extends P256PublicJwk {
   d: string;
 }

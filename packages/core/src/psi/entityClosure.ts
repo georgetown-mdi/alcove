@@ -4,12 +4,12 @@ import {
 } from "../errors.ts";
 import { ISSUES_URL } from "../projectLinks.ts";
 import type { AssociationTable } from "./associationTable.ts";
-import { runUnpaced } from "../utils/eventLoop.ts";
+import { runUnpaced } from "../internal/utils/eventLoop.ts";
 import {
   groupDistinctByKey,
   indexInSorted,
   sortedDistinct,
-} from "./int32Groups.ts";
+} from "../internal/psi/int32Groups.ts";
 
 /**
  * One entity cluster of an association table: a connected component of the
@@ -243,7 +243,7 @@ export interface EntityClusterSummary {
  * set produces -- is held to both rather than having them flattened into one
  * grouping this could not see past.
  *
- * The returned-list check (`resolveRunGroupedReturn`, utils/partnerIndices.ts)
+ * The returned-list check (`resolveRunGroupedReturn`, internal/utils/partnerIndices.ts)
  * runs ahead of this one and holds the partner's runs to the pairing this party
  * resolved, within a round and across them: each round's rows fall into the
  * sets of this party's records the round accepted together, and no row is named

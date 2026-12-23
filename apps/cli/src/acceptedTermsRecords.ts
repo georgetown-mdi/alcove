@@ -13,18 +13,16 @@
  * which sets the persistence-loss exit code.
  */
 
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
 import {
-  deriveAcceptedLinkageTerms,
-  operatorSuppliedText,
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-} from "@alcove/core";
-import type {
-  ExchangeSpec,
-  InvitationToken,
-  LinkageTerms,
-  RelayLocator,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { RelayLocator } from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 import {
   type AcceptedPinRefresh,

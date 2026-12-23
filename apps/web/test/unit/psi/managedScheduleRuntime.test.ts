@@ -2,19 +2,21 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   SIGNED_RECEIPT_VERSION,
-  computeCertificateFingerprint,
-  describeResolvedRunShape,
-  generateSharedSecret,
-  generateSigningIdentity,
-  getDefaultLinkageTerms,
-  getLogger,
   parseDualSignedRecord,
-  payloadReceiveFilledNotice,
   serializeDualSignedRecord,
+  signReceiptContent,
+} from "@alcove/core/records/signedReceipt";
+import {
+  computeCertificateFingerprint,
+  generateSigningIdentity,
   signingKeyHandleFromIdentity,
-  verifyDualSignedRecord,
-} from "@alcove/core";
-import { signReceiptContent } from "@alcove/core/testing";
+} from "@alcove/core/records/signingIdentity";
+import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getLogger } from "@alcove/core/utils/logger";
+import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
+import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
 
 import {
   buildManagedExchangeRecord,
@@ -49,8 +51,10 @@ import {
 } from "../../../src/psi/parkedResultsStore.js";
 import { MAX_PARKED_RESULT_BYTES } from "../../../src/psi/resultSizeProjection.js";
 
-import type { DualSignedRecord } from "@alcove/core";
-import type { ReceiptContent } from "@alcove/core/testing";
+import type {
+  DualSignedRecord,
+  ReceiptContent,
+} from "@alcove/core/records/signedReceipt";
 
 import type {
   ManagedExchangeRecord,

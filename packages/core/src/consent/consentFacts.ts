@@ -21,7 +21,10 @@ import type { Algorithm } from "../config/algorithm.ts";
  */
 export type ConsentFactBasis = "enforced" | "trust-contingent";
 
-/** One classified fact of the acceptance display. */
+/**
+ * One classified fact of the acceptance display.
+ * @internal
+ */
 export interface ConsentFact {
   /** Which of the two registers this fact belongs to. */
   basis: ConsentFactBasis;
@@ -326,7 +329,7 @@ export const CONSENT_FACTS = {
    * metadata discloses a column against this party's declared-empty
    * `payload.receive` refuses BOTH parties before the linkage round, the
    * association table and the payload (`resolveBothDirectionsDisclosePayload`,
-   * exchange/termsRefusals.ts). Either the partner's half is withheld or the
+   * internal/exchange/termsRefusals.ts). Either the partner's half is withheld or the
    * exchange stops before it could move, which is what `enforced` means here.
    * It stays a fact of its own rather than folding into
    * `partnerOwnMembershipWithheld` because an acceptance surface must not
@@ -706,6 +709,7 @@ export type ConsentFactId = keyof typeof CONSENT_FACTS;
  * can reach. A surface without that control derives the side false
  * ({@link deriveAcceptedLinkageTerms}), so these sentences would describe a run it
  * never conducts. The per-surface note checks read this set.
+ * @internal
  */
 export const ACCEPTOR_DEDUPLICATE_CONTROL_FACTS = [
   "partnerReadsDuplicateGrouping",
@@ -718,6 +722,7 @@ export const ACCEPTOR_DEDUPLICATE_CONTROL_FACTS = [
  * invitation or acceptance record is behind either configuration, so an
  * acceptance surface must not render them. Every id ends in `SelfAuthored`, which
  * a core test pins so a new one cannot be left out of this list.
+ * @internal
  */
 export const SELF_AUTHORED_EXCHANGE_FACTS = [
   "outboundSendSelfAuthored",
@@ -804,7 +809,7 @@ export const DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT =
 /**
  * What an inviting party's `deduplicate` costs the accepting party it does not
  * group, shared by both acceptor-side notes and pinned across surfaces by
- * `consent/linkageTermConsentCoverage.ts`. It states the outcome; the mechanism is
+ * `testing/consent/linkageTermConsentCoverage.ts`. It states the outcome; the mechanism is
  * in docs/notes/deduplicate-matching-semantics.md.
  */
 export const DEDUPLICATE_ACCEPTOR_WIDENING_NOTE =

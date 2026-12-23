@@ -18,8 +18,8 @@ import {
   splitDirectoriesAreWhole,
   splitDirectoriesDiffer,
   type FileSyncDirectories,
-} from "./fileSyncDirectories.ts";
-import { DialPortSchema } from "./dialPort.ts";
+} from "../internal/config/fileSyncDirectories.ts";
+import { DialPortSchema } from "../internal/config/dialPort.ts";
 import { parseBoundedJson } from "../utils/boundedJson.ts";
 import { fromBase64Url, toBase64Url } from "../utils/crypto.ts";
 import { UsageError } from "../errors.ts";
@@ -195,6 +195,7 @@ export const MAX_ENDPOINT_HOST_LENGTH = 256;
 /**
  * Upper bound on a partner-controlled endpoint `path`, anchored to POSIX
  * `PATH_MAX`. Defense in depth beside {@link MAX_ENCODED_INVITATION_LENGTH}.
+ * @internal
  */
 export const MAX_ENDPOINT_PATH_LENGTH = 4096;
 

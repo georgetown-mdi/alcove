@@ -1,15 +1,16 @@
 import {
-  CSV_DELIMITER_DETECT,
   assembleExchangeSpec,
   connectionFromLocator,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { CSV_DELIMITER_DETECT } from "@alcove/core/csvDelimiter";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import { acquireValidatedManagedInput } from "@psi/managed/managedInputHandle";
 
-import type { ExchangeSpec, WebRTCExchangeLocator } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The stored field delimiter reaching the run-start re-read: a scheduled run has
 // nobody present to choose one, so the document's own value is what the read

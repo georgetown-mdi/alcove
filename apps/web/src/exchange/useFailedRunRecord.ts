@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 
-import { getLogger } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import { failedRunRecordOffer, recordDownloadUrls } from "@psi/runOutputs";
 
 import type { AvailableRecordOffer } from "@psi/runOutputs";
-import type { BuiltExchangeRecord } from "@alcove/core";
+import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 
 const log = getLogger("useFailedRunRecord");
 

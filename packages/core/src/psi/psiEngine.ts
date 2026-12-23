@@ -10,14 +10,14 @@ import type {
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../connection/psiElementScan.ts";
+} from "../internal/connection/psiElementScan.ts";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
   markPsiLibraryFailure,
   PartnerProtocolRefusalError,
 } from "../errors.ts";
-import { DistinctValues } from "../utils/distinctValues.ts";
+import { DistinctValues } from "../internal/utils/distinctValues.ts";
 import {
   assertIndexTableNamesEachPseudonym,
   assertResponseElementsDistinct,
@@ -25,11 +25,11 @@ import {
   drawBlockOrders,
   HeldPermutation,
   PermutedCountReplay,
-} from "./countOnlyPermutation.ts";
+} from "../internal/psi/countOnlyPermutation.ts";
 import { chunkRangesOfSize, psiChunkRanges } from "./psiChunks.ts";
 
 import type { PsiChunkRange } from "./psiChunks.ts";
-import type { Config } from "./psiConfig.ts";
+import type { Config } from "../internal/psi/psiConfig.ts";
 
 export type { PackedEngine };
 
@@ -109,7 +109,7 @@ export function knownEngineMode(mode: PsiEngineMode): PsiEngineMode {
 
 // Runs a PSI library call over a partner's frame, tagging what it throws as
 // the library's failure: the one failure the frame boundary above reports as
-// the frame failing to decode (decodePsiBinaryFrame, psi/psiBinaryFrame.ts).
+// the frame failing to decode (decodePsiBinaryFrame, internal/psi/psiBinaryFrame.ts).
 function fromLibrary<T>(call: () => T): T {
   try {
     return call();

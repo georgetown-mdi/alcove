@@ -4,8 +4,8 @@ import net from "node:net";
 
 import logLibrary from "loglevel";
 import { describe, expect, test } from "vitest";
-import { setLogLevel } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { setLogLevel } from "@alcove/core/utils/logger";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { serverAuth, sftpServer } from "../sftpServer/testContext";
@@ -196,7 +196,7 @@ describe("an ssh2 client error outside any operation", () => {
   test("a reset behind a refused dial is not a second failure", async () => {
     const listener = createRefusingResettingListener();
     // A `getLoggerForVerbosity` logger is never more verbose than the root live
-    // when it is built (`@alcove/core/testing`, `withCapturedLogs`), so the
+    // when it is built (`withCapturedLogs`), so the
     // root is raised before the adapter is constructed -- otherwise the trace
     // arm would be a level that emits nothing and the case could not tell
     // "routed to trace" from "never raised".

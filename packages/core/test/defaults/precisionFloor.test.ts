@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import * as core from "../../src/main.ts";
+import * as builtInLinkageTerms from "../../src/defaults/builtInLinkageTerms.ts";
 import {
+  CONTACT_AND_LOCATION_FIELD_TYPES,
   DEFAULT_LINKAGE_RULE_SET,
   DEFAULT_PRECISION_FLOOR_SELECTION,
   PRECISION_FLOORS,
@@ -133,14 +134,14 @@ describe("the rules marked less certain", () => {
       );
   });
 
-  test("leave no coverage question in core's exports", () => {
+  test("leave no coverage question in the module's exports", () => {
     for (const retired of [
       "ONE_STATE_OR_METRO_AREA_QUESTION",
       "ONE_STATE_OR_METRO_AREA_HELP",
       "ONE_STATE_OR_METRO_AREA_NOT_ASKED",
       "precisionFloorAsksCoverage",
     ])
-      expect(Object.keys(core)).not.toContain(retired);
+      expect(Object.keys(builtInLinkageTerms)).not.toContain(retired);
     expect(DEFAULT_PRECISION_FLOOR_SELECTION).toStrictEqual({ floor: 95 });
   });
 });
@@ -457,14 +458,16 @@ describe("the quick exchange's selection", () => {
 });
 
 describe("the guided opt-in offers", () => {
-  test("are retired from core", () => {
-    expect(Object.keys(core)).not.toContain("optInLinkageKeys");
-    expect(Object.keys(core)).not.toContain("isOptInLinkageKey");
-    expect(Object.keys(core)).not.toContain("OPT_IN_LINKAGE_FIELD_TYPES");
+  test("are retired from the module", () => {
+    expect(Object.keys(builtInLinkageTerms)).not.toContain("optInLinkageKeys");
+    expect(Object.keys(builtInLinkageTerms)).not.toContain("isOptInLinkageKey");
+    expect(Object.keys(builtInLinkageTerms)).not.toContain(
+      "OPT_IN_LINKAGE_FIELD_TYPES",
+    );
   });
 
   test("leave one list of the contact and location types", () => {
-    expect(core.CONTACT_AND_LOCATION_FIELD_TYPES).toStrictEqual([
+    expect(CONTACT_AND_LOCATION_FIELD_TYPES).toStrictEqual([
       "phone_number",
       "email_address",
       "zip_code",
@@ -473,7 +476,7 @@ describe("the guided opt-in offers", () => {
 });
 
 describe("the rule-set citation", () => {
-  test("is retired from core", () => {
+  test("is retired from the module", () => {
     for (const retired of [
       "BUILT_IN_LINKAGE_RULE_SETS",
       "checkLinkageRuleSetCitation",
@@ -483,7 +486,7 @@ describe("the rule-set citation", () => {
       "resolveLinkageRuleSetCitation",
       "ruleSetCitation",
     ])
-      expect(Object.keys(core)).not.toContain(retired);
+      expect(Object.keys(builtInLinkageTerms)).not.toContain(retired);
   });
 });
 

@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   decodeInvitation,
-  deriveAcceptedLinkageTerms,
   encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   MANAGED_EXCHANGE_DB_NAME,
@@ -109,7 +109,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { RelayRegistrar } from "@alcove/core";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
 
 /**
  * The transaction mechanics every managed and psi/ store function shares --

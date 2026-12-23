@@ -1,10 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  keyConditionRefusal,
-  safeParseLinkageTerms,
-  summarizeInvitation,
-} from "@alcove/core";
+import { keyConditionRefusal } from "@alcove/core/linkageKeyCondition";
+import { safeParseLinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 
 import {
   KEY_CONDITION_CONTROL,
@@ -26,7 +24,10 @@ import {
   keyIsSupplyable,
 } from "../../../src/psi/authoring/advancedInviteDraft.js";
 
-import type { LinkageField, LinkageKey } from "@alcove/core";
+import type {
+  LinkageField,
+  LinkageKey,
+} from "@alcove/core/config/linkageTermsSchema";
 import type { AdvancedInviteDraft } from "../../../src/psi/authoring/advancedInvite.js";
 
 const DECLARED: Array<LinkageField> = [

@@ -9,6 +9,9 @@ import webConfig, {
   sharedSyntaxBans,
 } from "./apps/web/eslint.config.js";
 import {
+  BROKER_CORE_MODULES,
+  RELAY_CORE_MODULES,
+  coreModulesBesides,
   crossWorkspaceImportBans,
   noBareRootLoglevelEmit,
   noBareStringLengthBound,
@@ -310,9 +313,6 @@ const coreYamlRawParserImportBan = {
   message:
     "Parse operator/credential files through packages/core/src/sensitiveFile.ts; do not import yaml's raw parsers directly.",
 };
-
-const RELAY_CORE_SUBPATH_MESSAGE =
-  "Import what this workspace uses from @alcove/core/websocket-relay; the package root pulls core's whole dependency set into a network-facing process's runtime closure. A name the subpath lacks is added to packages/core/src/websocketRelay.ts.";
 
 const BINARYPACK_LIBRARY_IMPORT_MESSAGE =
   "Do not import peerjs-js-binarypack here: Alcove's encoder and the structural pre-scan implement the wire format themselves, and the library is only the oracle their differential suites compare against (docs/spec/WEBRTC_STACK.md).";
@@ -688,13 +688,8 @@ export default tseslint.config(
       // Close the named-import bypass (`import { parse } from "yaml"`); the
       // chokepoint imports the YAML default, so this never hits legitimate code.
       //
-      // The `@alcove/core` entry beside it holds this workspace to the
-      // `./untrusted-text` subpath. The broker is a network-facing process, so
-      // its runtime closure is the set of packages an advisory can force a
-      // redeploy of it over; the package root reaches every dependency core
-      // declares, the subpath none of them. It bans the exact specifier only, so
-      // a subpath import is untouched. The measured closure behind it:
-      // scripts/service-bundles.test.mjs.
+      // The core pattern beside it holds this workspace to the core modules
+      // that reach no package (BROKER_CORE_MODULES in eslint.boundaries.mjs).
       "no-restricted-imports": [
         "error",
         {
@@ -705,13 +700,11 @@ export default tseslint.config(
               message:
                 "Parse operator/credential files through @alcove/core; do not import yaml's raw parsers directly.",
             },
-            {
-              name: "@alcove/core",
-              message:
-                "Import the helpers this workspace uses from @alcove/core/untrusted-text; the package root pulls core's whole dependency set into a network-facing process's runtime closure. A helper the subpath lacks is added to packages/core/src/untrustedText.ts.",
-            },
           ],
-          patterns: crossWorkspaceImportBans.packages,
+          patterns: [
+            ...crossWorkspaceImportBans.packages,
+            coreModulesBesides(BROKER_CORE_MODULES, "BROKER_CORE_MODULES"),
+          ],
         },
       ],
       // no-restricted-properties rather than a CallExpression selector, so the
@@ -723,7 +716,7 @@ export default tseslint.config(
           object: "JSON",
           property: "parse",
           message:
-            "Parse a peer's signaling frame through @alcove/core's parseBoundedJson; it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the broker every peer shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
+            "Parse a peer's signaling frame through parseBoundedJson (@alcove/core/utils/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the broker every peer shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
         },
       ],
     },
@@ -735,12 +728,10 @@ export default tseslint.config(
     // the process holds. It reaches the chokepoints through its `@alcove/core`
     // dependency and owns none.
     //
-    // The `@alcove/core` entries hold this workspace to the
-    // `./websocket-relay` subpath, as the broker is held to its own: the
-    // package root reaches every dependency core declares, the subpath none of
-    // them. The measured closure behind the ban:
-    // scripts/service-bundles.test.mjs. The SFTP relay takes the same block: it
-    // also listens for any browser, and reaches core through the same subpath.
+    // The core pattern holds this workspace to RELAY_CORE_MODULES
+    // (eslint.boundaries.mjs), as the broker is held to its own list. The SFTP
+    // relay takes the same block: it also listens for any browser, and reaches
+    // core through the same modules.
     files: [
       "packages/websocket-relay/src/**/*.ts",
       "packages/sftp-relay/src/**/*.ts",
@@ -769,17 +760,10 @@ export default tseslint.config(
               message:
                 "Parse operator/credential files through @alcove/core; do not import yaml's raw parsers directly.",
             },
-            {
-              name: "@alcove/core",
-              message: RELAY_CORE_SUBPATH_MESSAGE,
-            },
           ],
           patterns: [
             ...crossWorkspaceImportBans.packages,
-            {
-              group: ["@alcove/core/*", "!@alcove/core/websocket-relay"],
-              message: RELAY_CORE_SUBPATH_MESSAGE,
-            },
+            coreModulesBesides(RELAY_CORE_MODULES, "RELAY_CORE_MODULES"),
           ],
         },
       ],
@@ -789,7 +773,7 @@ export default tseslint.config(
           object: "JSON",
           property: "parse",
           message:
-            "Parse a party's relay frame through @alcove/core/websocket-relay's parseBoundedJson; it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the relay every pairing shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
+            "Parse a party's relay frame through parseBoundedJson (@alcove/core/utils/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the relay every pairing shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
         },
       ],
     },

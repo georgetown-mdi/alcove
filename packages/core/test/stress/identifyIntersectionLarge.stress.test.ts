@@ -4,7 +4,7 @@ import PSI from "@openmined/psi.js";
 
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { psiElementBounds } from "../../src/psi/singlePassSizing.ts";
+import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 
 // End-to-end stress: a full identifyIntersection round at large N,
 // exercising the whole pipeline including protobuf marshalling cost --

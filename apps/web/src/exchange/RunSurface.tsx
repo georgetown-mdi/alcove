@@ -15,14 +15,12 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
-import {
-  DEFAULT_PEER_TIMEOUT_MS,
-  DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
-  describeEntityClusters,
-  describeKexSuite,
-  formatCount,
-  replaceControlCharactersForDisplay,
-} from "@alcove/core";
+import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { describeEntityClusters } from "@alcove/core/entityClusterReport";
+import { describeKexSuite } from "@alcove/core/kex";
+import { formatCount } from "@alcove/core/utils/formatCount";
+import { replaceControlCharactersForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { RESULT_DOWNLOAD_NAME } from "@psi/exchangeLifecycle";
 import { dateTimeLabel } from "@psi/formatting";

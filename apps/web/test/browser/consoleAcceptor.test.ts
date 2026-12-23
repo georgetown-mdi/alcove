@@ -12,9 +12,9 @@ import "@mantine/core/styles.css";
 import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
-  generateSharedSecret,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   ACCEPTED_INVITATION_ALLOWED_RELAYS_SCOPE,
@@ -64,9 +64,9 @@ import { expectConsole } from "./expectedConsole";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-  LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // This suite exercises the CONSOLE acceptor seat: the accurate unsupported-shape
 // gate, the shared-folder confirmation, and the server-job run surface (the

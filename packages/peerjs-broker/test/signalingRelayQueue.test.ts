@@ -3,7 +3,10 @@ import http from "node:http";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import WebSocket from "ws";
 
-import { getDiagnosticSink, setDiagnosticSink } from "@alcove/core";
+import {
+  getDiagnosticSink,
+  setDiagnosticSink,
+} from "@alcove/core/utils/logger";
 
 import {
   MessageQueue,
@@ -19,7 +22,7 @@ import { KEY } from "./signalingHarness.ts";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import type { AddressInfo } from "node:net";
-import type { DiagnosticSink } from "@alcove/core";
+import type { DiagnosticSink } from "@alcove/core/utils/logger";
 import type { IMessage } from "../src/contrib/models/message.ts";
 import type { IRealm } from "../src/contrib/models/realm.ts";
 import type { SerializedFrame } from "../src/contrib/models/messageQueue.ts";

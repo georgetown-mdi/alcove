@@ -3,15 +3,13 @@
 // leaves out (`selectRunRelay` in core). Operator page:
 // docs/EXCHANGE_REFERENCE.md, connection.allowed_relays.
 
-import {
-  LEFT_OUT_BY_CONNECTION_ALLOWED_RELAYS,
-  redactAndSanitizeForDisplay,
-} from "@alcove/core";
+import { LEFT_OUT_BY_CONNECTION_ALLOWED_RELAYS } from "@alcove/core/relayCheck";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import type {
   RunRelaySelection,
   RunTurnServer,
   RunWebSocketRelay,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
 
 /** The mark of a TURN url the setting keeps. */
 export const KEPT_BY_ALLOWED_RELAYS = "kept by connection.allowed_relays";

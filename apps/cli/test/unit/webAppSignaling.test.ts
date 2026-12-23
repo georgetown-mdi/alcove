@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ConnectionError, UsageError } from "@alcove/core";
+import { ConnectionError, UsageError } from "@alcove/core/errors";
 
 import { exitCodeForError } from "../../src/util/exit";
 import { resolveWebAppSignalingServer } from "../../src/webAppSignaling";

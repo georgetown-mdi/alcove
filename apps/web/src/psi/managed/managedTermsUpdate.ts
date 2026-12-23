@@ -7,16 +7,16 @@
 
 import {
   TermsUpdateRefusedError,
-  UsageError,
-  assertTermsRunnable,
-  compareTerms,
   decodeTermsUpdate,
   encodeTermsUpdate,
-  stripInvitationWhitespace,
   termsUpdateFor,
-  unnamedPartyIdentity,
-} from "@alcove/core";
+} from "@alcove/core/config/termsUpdate";
+import { UsageError } from "@alcove/core/errors";
 import { ZodError } from "zod";
+import { assertTermsRunnable } from "@alcove/core/exchange";
+import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
+import { stripInvitationWhitespace } from "@alcove/core/config/invitation";
+import { unnamedPartyIdentity } from "@alcove/core/config/partyIdentityLabel";
 
 import {
   ManagedExchangeSecretChangedError,
@@ -33,16 +33,16 @@ import { managedExchangeLapsed } from "./managedExpiry";
 import { runnableManagedExchange } from "./managedExchangeRecord";
 
 import type {
-  LinkageTerms,
-  MatchingKeyUnavailableReason,
-  TermsDelta,
-  TermsUpdate,
-  TermsUpdateCheck,
-} from "@alcove/core";
-import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type {
+  TermsUpdate,
+  TermsUpdateCheck,
+} from "@alcove/core/config/termsUpdate";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
+import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /**
  * Save which of the exchange's offered columns it sends

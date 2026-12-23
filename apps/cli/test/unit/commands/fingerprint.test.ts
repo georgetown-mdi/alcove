@@ -4,17 +4,17 @@ import os from "node:os";
 import path from "node:path";
 import type { Arguments } from "yargs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { UsageError } from "@alcove/core/errors";
 import {
-  DISPLAY_TRUNCATION_MARKER,
-  MAX_TEXT_LENGTH,
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
-  UsageError,
   computeCertificateFingerprint,
-  getLogger,
   generateSigningIdentity,
   serializeCertificate,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { getLogger } from "@alcove/core/utils/logger";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
 import {
   handler,
   readConfigHints,

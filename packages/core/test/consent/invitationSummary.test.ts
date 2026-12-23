@@ -32,7 +32,7 @@ import {
   parseLinkageTerms,
   safeParseLinkageTerms,
 } from "../../src/config/linkageTermsSchema.ts";
-import { declaredTransformParamType } from "../../src/config/transformParamTypes.ts";
+import { declaredTransformParamType } from "../../src/internal/config/transformParamTypes.ts";
 import { camelizeKeys } from "../../src/utils/camelizeKeys.ts";
 import { runPipeline } from "../../src/standardization.ts";
 import {

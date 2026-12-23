@@ -3,13 +3,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { getLogger } from "@alcove/core";
-import { operatorSuppliedSpans } from "@alcove/core/testing";
+import { getLogger } from "@alcove/core/utils/logger";
+import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
 import type {
-  DualSignedRecord,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core";
+} from "@alcove/core/records/exchangeRecord";
+import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 
 import { assertNoProvisionConflicts } from "../../src/commands/provision";
 import { logOnlineBootstrapOutcome } from "../../src/onlineBootstrap";

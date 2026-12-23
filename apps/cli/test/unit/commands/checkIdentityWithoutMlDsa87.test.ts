@@ -4,7 +4,10 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import { generateSigningIdentity, isDualCertificate } from "@alcove/core";
+import {
+  generateSigningIdentity,
+  isDualCertificate,
+} from "@alcove/core/records/signingIdentity";
 
 import { buildCli } from "../../../src/cliParser";
 import { configurationProblems } from "../../../src/commands/check";
@@ -15,12 +18,22 @@ import { captureStdio } from "../../loggingTestSupport";
 
 // The signing identity's load is put on a runtime that verifies ML-DSA-87 and
 // cannot sign with it, as signingIdentityFileMlDsa.test.ts puts it.
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
+vi.mock("@alcove/core/records/mlDsa87", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/records/mlDsa87")>();
   const cannotSign = { verifies: async () => true, signs: async () => false };
   return {
     ...actual,
     RUNTIME_ML_DSA_87_SUPPORT: cannotSign,
+  };
+});
+
+vi.mock("@alcove/core/records/signingIdentity", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/records/signingIdentity")>();
+  const cannotSign = { verifies: async () => true, signs: async () => false };
+  return {
+    ...actual,
     parseSigningIdentity: (raw: unknown) =>
       actual.parseSigningIdentity(raw, { mlDsa87: cannotSign }),
   };

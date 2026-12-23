@@ -36,6 +36,7 @@ export { MAX_ERROR_CAUSE_DEPTH };
  * renders identically. A copy can claim a loss that did not happen but cannot
  * conceal one that did, so the marker's absence is what an operator can rely
  * on (docs/spec/DISPLAY_REDACTION.md#message-display-budgets).
+ * @internal
  */
 export const CAUSE_DEPTH_ELISION_MARKER = "...[further causes elided]";
 

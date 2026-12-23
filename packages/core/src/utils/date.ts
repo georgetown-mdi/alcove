@@ -28,6 +28,7 @@ export type CandidateDateFormat = (typeof CANDIDATE_DATE_FORMATS)[number];
  * The cap counts every non-empty value iterated, including values that no
  * candidate can parse (noise). A column with many leading noise values may
  * exhaust the cap before any format is inferred.
+ * @internal
  */
 export const INFER_DATE_SCAN_CAP = 1000;
 

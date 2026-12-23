@@ -4,11 +4,9 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import {
-  encodeInvitation,
-  generateSigningIdentity,
-  parseExchangeSpec,
-} from "@alcove/core";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 
 import { buildCli } from "../../../src/cliParser";
 import { captureProcessExit } from "../../exitCapture";

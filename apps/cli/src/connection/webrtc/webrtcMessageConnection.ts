@@ -1,24 +1,24 @@
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core/config/connection";
+import { QueuedMessageConnection } from "@alcove/core/connection/messageConnection";
+import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
 import {
   ConnectionError,
   DeliveryUnconfirmedError,
-  INACTIVITY_TIMEOUT_KEY,
-  QueuedMessageConnection,
   asConnectionError,
+} from "@alcove/core/errors";
+import {
   failureCauseSentence,
   markFailureCause,
-  packCloseSentinel,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 
 import { inactivityTimeoutGuidance } from "../timeoutGuidance";
 import { framedTransport, sendCutError } from "./framedTransport";
 import { openWebRtcPeerSession } from "./weriftPeer";
 
 import type { WebRtcPeerOptions, WebRtcPeerSession } from "./weriftPeer";
-import type {
-  BoundedInboundFrames,
-  FailureCauseOfKind,
-  MessageConnection,
-} from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import type { FailureCauseOfKind } from "@alcove/core/failureCause";
 import type { RTCDataChannel } from "werift";
 
 /**

@@ -1,15 +1,17 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  MAX_DECLARED_NAMES_SHOWN,
   MAX_NAME_LENGTH,
+  safeParseLinkageTerms,
+} from "@alcove/core/config/linkageTermsSchema";
+import {
   assertDisclosedNamesCarriable,
   assertPayloadSendDisclosed,
-  deriveAcceptedLinkageTerms,
-  runPipeline,
-  safeParseLinkageTerms,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/payloadExchange";
+import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/core/consent/declaredNameBound";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { runPipeline } from "@alcove/core/standardization";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   acceptorCleaningAttention,
@@ -57,16 +59,14 @@ import {
 } from "@psi/metadataEditing";
 import { cleaningSettingsOf } from "@psi/standardizationAuthoring";
 
-import type {
-  CSVRow,
-  FieldValueCoverage,
-  LinkageTerms,
-  Metadata,
-  Standardization,
-} from "@alcove/core";
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
+import type { CSVRow } from "@alcove/core/file";
 import type { CleaningSettings } from "@psi/standardizationAuthoring";
 import type { DisclosureChoice } from "@psi/metadataEditing";
+import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 // Two single-element keys, one per name field, so a CSV can satisfy both, one, or
 // neither -- the three verdict outcomes. Adopted verbatim from the invitation; the

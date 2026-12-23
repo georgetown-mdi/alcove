@@ -1,16 +1,17 @@
+import { isTurnProviderEntry } from "@alcove/core/config/connection";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { ConnectionError, UsageError } from "@alcove/core/errors";
 import {
-  ConnectionError,
   failureCauseSentence,
-  isTurnProviderEntry,
   markFailureCause,
+} from "@alcove/core/failureCause";
+import { mintRunRelayCredential } from "@alcove/core/relayCredential";
+import {
   mintProviderTurnCredential,
-  mintRunRelayCredential,
   providerTurnEntryToMint,
   TURN_PROVIDER_MINT_HOSTS,
-  TURN_PROVIDER_NAMES,
   turnProviderMintFailureCause,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/turnProvider";
 
 import {
   DEFAULT_CHANNEL_OPEN_TIMEOUT_MS,
@@ -22,13 +23,15 @@ import {
 
 import type { AttemptIceServers } from "./weriftPeer";
 import type {
-  MintedTurnServer,
   TurnEntry,
   TurnProviderEntry,
+  WebRTCConnectionConfig,
+} from "@alcove/core/config/connection";
+import type {
+  MintedTurnServer,
   TurnProviderMintOutcome,
   TurnProviderTransport,
-  WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/turnProvider";
 
 /**
  * The servers a run minted for the provider `turn` entry it uses

@@ -1,8 +1,8 @@
-import { PROJECT_SITE_URL } from "@alcove/core";
+import { PROJECT_SITE_URL } from "@alcove/core/projectLinks";
 
 import { isConsoleBuild } from "@utils/clientConfig";
 
-export { PROJECT_SITE_URL, SOURCE_CODE_URL } from "@alcove/core";
+export { PROJECT_SITE_URL, SOURCE_CODE_URL } from "@alcove/core/projectLinks";
 
 /** The Massive Data Institute's page for its privacy-enhancing technologies work. */
 export const MDI_PETS_URL = "https://mdi.georgetown.edu/pets/";

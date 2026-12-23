@@ -1,8 +1,10 @@
 import { expect, test, describe, vi } from "vitest";
 
-vi.mock("../src/utils/linearRegex.ts", async (importOriginal) => {
+vi.mock("../src/internal/utils/linearRegex.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("../src/utils/linearRegex.ts")>();
+    await importOriginal<
+      typeof import("../src/internal/utils/linearRegex.ts")
+    >();
   return {
     ...actual,
     compileLinearRegex: vi.fn(actual.compileLinearRegex),
@@ -24,11 +26,11 @@ import type {
 import {
   allowedCharactersPattern,
   patternRefusal,
-} from "../src/config/transformRegexDialect.ts";
+} from "../src/internal/config/transformRegexDialect.ts";
 import {
   compileLinearRegex,
   inDialectWeightedSize,
-} from "../src/utils/linearRegex.ts";
+} from "../src/internal/utils/linearRegex.ts";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,

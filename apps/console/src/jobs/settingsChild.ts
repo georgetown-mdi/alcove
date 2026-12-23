@@ -15,17 +15,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { IGNORE_FILES_OLDER_THAN_INFINITE, snakeizeKeys } from "@alcove/core";
+import { IGNORE_FILES_OLDER_THAN_INFINITE } from "@alcove/core/config/connection";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
-import type {
-  LinkageTerms,
-  Metadata,
-  PartnerOriginText,
-  Standardization,
-} from "@alcove/core";
 import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 

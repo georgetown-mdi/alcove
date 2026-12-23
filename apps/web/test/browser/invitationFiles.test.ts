@@ -11,8 +11,8 @@ import "@mantine/core/styles.css";
 import {
   decodeInvitation,
   encodeInvitation,
-  generateSharedSecret,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   DEMO_SITE_LINK_REFUSAL,
@@ -41,7 +41,7 @@ import { captureDownloads } from "./captureDownloads";
 
 import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { InvitationToken } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 

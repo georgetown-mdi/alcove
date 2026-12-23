@@ -8,7 +8,8 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import { stringify as stringifyYaml } from "yaml";
 
-import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import {
   JOB_FILE_NAMES,
@@ -63,7 +64,7 @@ import type {
   JobCreateIntent,
   JobInputFileReference,
 } from "@alcove/console-job-api/intentSchemas";
-import type { ExchangeRecordOutcome } from "@alcove/core";
+import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
 import type { JobManager as JobManagerType } from "@jobs/jobManager";
 
 /** The artifact names of a run whose record states the `createdAt` these

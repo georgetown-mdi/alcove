@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { deriveHistoryVerifier, UsageError } from "@alcove/core";
-import type { ConnectionConfig } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 
 import { fileKeyStore } from "../../src/keyStore";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";

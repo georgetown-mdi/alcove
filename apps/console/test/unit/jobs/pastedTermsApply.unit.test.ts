@@ -6,11 +6,11 @@ import { stringify as stringifyYaml } from "yaml";
 
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
-  MAX_PAYLOAD_ENTRIES,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-  snakeizeKeys,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { MAX_PAYLOAD_ENTRIES } from "@alcove/core/config/linkageTermsSchema";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import {

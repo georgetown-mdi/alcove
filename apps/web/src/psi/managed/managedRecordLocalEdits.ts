@@ -17,15 +17,13 @@ import {
 import { deriveEditedExpiry } from "./managedTokenAgeEdit";
 
 import type {
-  ExchangeSpec,
-  OwnColumnSelection,
-  WebRTCExchangeLocator,
-} from "@alcove/core";
-import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
 } from "./managedExchangeRecord";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { OwnColumnSelection } from "@alcove/core/config/metadata";
 import type { OwnRelay } from "../transport/ownRelaySetting";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /**
  * Apply a working-folder grant to a record, producing a validated new record with

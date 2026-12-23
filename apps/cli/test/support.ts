@@ -1,12 +1,12 @@
 // The helpers the CLI suites share: a bounded poll, a prepared exchange over
 // first-name terms, and the invitation token encoding below its schema check.
 
+import { type LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import {
   prepareForExchange,
   type ExchangeDataSpec,
-  type LinkageTerms,
   type PreparedExchange,
-} from "@alcove/core";
+} from "@alcove/core/exchange";
 
 // --- Polling -------------------------------------------------------------------
 

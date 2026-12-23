@@ -6,18 +6,22 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import {
-  DEFAULT_LINKAGE_RULE_SET,
   ExchangeSpecSchema,
+  parseExchangeSpec,
+} from "@alcove/core/config/exchangeSpec";
+import { safeParseMetadata } from "@alcove/core/config/metadata";
+import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
+import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
+import {
+  DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
-  StandardizationSchema,
-  UsageError,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import {
   getDiagnosticSink,
   getLogger,
-  linkageKeyIsLessCertain,
-  parseExchangeSpec,
-  safeParseMetadata,
   setDiagnosticSink,
-} from "@alcove/core";
+} from "@alcove/core/utils/logger";
 
 import {
   FIELD_DOCS,

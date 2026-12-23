@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
@@ -14,7 +14,7 @@ import {
   drawUniformPermutation,
   HeldPermutation,
   PermutedCountReplay,
-} from "../../src/psi/countOnlyPermutation.ts";
+} from "../../src/internal/psi/countOnlyPermutation.ts";
 import {
   InProcessPsiEngine,
   type InProcessPsiEngineOptions,

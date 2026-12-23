@@ -15,12 +15,12 @@ import {
   matchedListParts,
   receiveListParts,
   type BinaryListSource,
-} from "../../src/psi/matchedListParts.ts";
+} from "../../src/internal/psi/matchedListParts.ts";
 import { joinPayloadParts } from "../../src/payloadExchange.ts";
 import {
   payloadRowsSource,
   readPayloadPartBody,
-} from "../../src/psi/payloadRowParts.ts";
+} from "../../src/internal/psi/payloadRowParts.ts";
 import { plainPayload } from "../utils/plainPayload.ts";
 import {
   INDEX_LIST_LAYOUT,
@@ -33,7 +33,7 @@ import {
   RUN_LENGTHS_LAYOUT,
   wordListEntryBytes,
   wordListSource,
-} from "../../src/psi/uint32ListParts.ts";
+} from "../../src/internal/psi/uint32ListParts.ts";
 
 type MappedElementEntry = Parameters<typeof mappedElementSource>[0][number];
 

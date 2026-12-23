@@ -23,6 +23,7 @@ const PERSON_COLUMN_TYPES: ReadonlyArray<SemanticType> = [
  * transformation in `standardization` reading it for a linkage field of that
  * type, else the default pipeline for the type, a date's format inferred from
  * the column. A type with no such column is left out.
+ * @internal
  */
 export function personColumns(
   standardization: Standardization | undefined,

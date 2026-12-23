@@ -1,13 +1,13 @@
 import "../../utils/zodJitless";
 
-import { computeFieldCoverage } from "@alcove/core";
+import { computeFieldCoverage } from "@alcove/core/fieldCoverage";
 
 import type {
   AggregateRequest,
   AggregateResponse,
 } from "./nonEmptyAggregateController";
 
-import type { CSVRow } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
 
 /**
  * The off-main-thread entry for the silent-empty aggregate. Seeded once with the

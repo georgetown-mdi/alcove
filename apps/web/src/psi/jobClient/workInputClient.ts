@@ -6,12 +6,13 @@ import {
   readJsonOrNull,
 } from "./jobApiBody";
 
-import type { FieldValueCoverage, Standardization } from "@alcove/core";
 import type {
   JobInputListing,
   JobInputProfile,
   JobInputProfileErrorCode,
 } from "@alcove/console-job-api/workInputResponses";
+import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 /**
  * The browser-side client for the console's work-input API

@@ -5,7 +5,7 @@ import {
   getDefaultStandardization,
 } from "../src/defaults/builtInStandardization.ts";
 import { getDefaultLinkageTerms } from "../src/defaults/builtInLinkageTerms.ts";
-import { SECONDARY_UNIT_DESIGNATORS } from "../src/defaults/secondaryUnitDesignators.ts";
+import { SECONDARY_UNIT_DESIGNATORS } from "../src/internal/defaults/secondaryUnitDesignators.ts";
 import {
   createDateFormatInferrer,
   inferDateFormat,
@@ -26,11 +26,11 @@ import { prepareForExchange } from "../src/exchange.ts";
 import {
   patternConformsToDialect,
   patternWeightedSize,
-} from "../src/utils/linearRegex.ts";
+} from "../src/internal/utils/linearRegex.ts";
 import {
   MAX_TRANSFORM_PATTERN_WEIGHTED_SIZE,
   regexStepPatternParam,
-} from "../src/config/transformRegexDialect.ts";
+} from "../src/internal/config/transformRegexDialect.ts";
 import type { ColumnMetadata } from "../src/config/metadata.ts";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type {

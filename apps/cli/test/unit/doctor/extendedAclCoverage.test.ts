@@ -3,13 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import logLibrary from "loglevel";
+import { UsageError } from "@alcove/core/errors";
+import { getDiagnosticSink, getLogger } from "@alcove/core/utils/logger";
 import {
-  getDiagnosticSink,
-  getLogger,
   joinErrorCauseChain,
   sanitizeErrorForDisplay,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { configureLogFile } from "../../../src/util/logging";

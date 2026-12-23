@@ -1,4 +1,4 @@
-import { RELAY_CHECK_BOUND_MS } from "@alcove/core";
+import { RELAY_CHECK_BOUND_MS } from "@alcove/core/relayCheck";
 
 import type {
   RelayCheckLine,

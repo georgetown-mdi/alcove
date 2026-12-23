@@ -4,12 +4,9 @@ import path from "node:path";
 
 import { vi, test, expect, beforeEach, afterEach } from "vitest";
 
-import type {
-  ExchangeResult,
-  MessageConnection,
-  PreparedExchange,
-  TermsRotation,
-} from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type { TermsRotation } from "@alcove/core/protocolSetup";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import type { KeyFile } from "../../../src/keyFile";
 import { fileKeyStore } from "../../../src/keyStore";
@@ -66,10 +63,9 @@ vi.mock("@openmined/psi.js", () => ({
 // initiator/responder handshake completes over it. Capture the info lines (one
 // of them is asserted below), silence the rest, and stub the PSI exchange, which
 // would otherwise need the WASM stack and a dataset.
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
-  const { deriveNextSecret } = await import("@alcove/core/testing");
-  const stubLinkageTerms = actual.getDefaultLinkageTerms("Acceptor");
+vi.mock("@alcove/core/utils/logger", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/utils/logger")>();
   return {
     ...actual,
     getLogger: (_name: string) => ({
@@ -83,6 +79,13 @@ vi.mock("@alcove/core", async (importActual) => {
       debug: () => {},
       trace: () => {},
     }),
+  };
+});
+
+vi.mock("@alcove/core/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core/auth")>();
+  return {
+    ...actual,
     authenticateConnection: vi.fn(
       async (
         connection: MessageConnection,
@@ -108,6 +111,24 @@ vi.mock("@alcove/core", async (importActual) => {
           : result;
       },
     ),
+  };
+});
+
+vi.mock("@alcove/core/exchange", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+  const { getDefaultLinkageTerms } = await vi.importActual<
+    typeof import("@alcove/core/defaults/builtInLinkageTerms")
+  >("@alcove/core/defaults/builtInLinkageTerms");
+  const { PeerAbortError } = await vi.importActual<
+    typeof import("@alcove/core/errors")
+  >("@alcove/core/errors");
+  const { NEXT_SECRET_STORE_FAILED_ABORT_REASON } = await vi.importActual<
+    typeof import("@alcove/core/partnerAbortFrame")
+  >("@alcove/core/partnerAbortFrame");
+  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
+  const stubLinkageTerms = getDefaultLinkageTerms("Acceptor");
+  return {
+    ...actual,
     runExchange: vi.fn(async (...args: unknown[]) => {
       mockState.exchangeConnections.push(args[0]);
       mockState.exchangeOptions.push(
@@ -126,9 +147,9 @@ vi.mock("@alcove/core", async (importActual) => {
           rotation.partnerMayHoldNextSecret?.(true);
         await rotation.store(nextSecret);
         if (mockState.responderSaveFails && args[1] === "initiator")
-          throw new actual.PeerAbortError(
+          throw new PeerAbortError(
             undefined,
-            actual.NEXT_SECRET_STORE_FAILED_ABORT_REASON,
+            NEXT_SECRET_STORE_FAILED_ABORT_REASON,
           );
       }
       return {
@@ -146,7 +167,25 @@ vi.mock("@alcove/core", async (importActual) => {
       } satisfies ExchangeResult;
     }),
     describeExchangeStages: vi.fn().mockReturnValue([]),
+  };
+});
+
+vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/payloadExchange")>();
+  return {
+    ...actual,
     buildOutputTable: vi.fn().mockReturnValue({ headers: [], rows: [] }),
+  };
+});
+
+vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+  const actual =
+    await importActual<
+      typeof import("@alcove/core/exchange/firstRoundCapacity")
+    >();
+  return {
+    ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
       actual.assertFirstRoundWithinSetMaximum,
     ),
@@ -243,29 +282,33 @@ const { FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE, finalFrameUnconfirmed } =
   await import("../../../src/connection/webrtc/webrtcMessageConnection");
 const { failureRemedy, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
   await import("../../../src/failureRemedy");
+const { ConnectionError, UsageError, RoundSetLimitError } =
+  await import("@alcove/core/errors");
+const { markFailureCause } = await import("@alcove/core/failureCause");
+const { NEW_INVITATION_REMEDY } = await import("@alcove/core/auth");
+const { DISPLAY_TRUNCATION_MARKER } =
+  await import("@alcove/core/utils/sanitizeForDisplay");
+const { EncryptedMessageConnection } =
+  await import("@alcove/core/connection/encryptedMessageConnection");
 const {
-  ConnectionError,
-  markFailureCause,
-  NEW_INVITATION_REMEDY,
-  DISPLAY_TRUNCATION_MARKER,
-  EncryptedMessageConnection,
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
-  REMOVED_EXCHANGE_ID_TEXT,
-  REMOVED_RELAY_KEY_TEXT,
-  UsageError,
-  RoundSetLimitError,
-  assertFirstRoundWithinSetMaximum,
-  prepareForExchange,
   deriveRelayExchangeId,
   deriveRelayKey,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
   mintRunRelayCredential,
-  sanitizeErrorForDisplay,
-} = await import("@alcove/core");
+} = await import("@alcove/core/relayCredential");
+const { REMOVED_EXCHANGE_ID_TEXT, REMOVED_RELAY_KEY_TEXT } =
+  await import("@alcove/core/relayRegistrarClient");
+const { assertFirstRoundWithinSetMaximum } =
+  await import("@alcove/core/exchange/firstRoundCapacity");
+const { prepareForExchange } = await import("@alcove/core/exchange");
+const { generateSharedSecret } = await import("@alcove/core/config/connection");
+const { getDefaultLinkageTerms } =
+  await import("@alcove/core/defaults/builtInLinkageTerms");
+const { sanitizeErrorForDisplay } =
+  await import("@alcove/core/utils/sanitizeErrorForDisplay");
 const { fakeRegistrar, jsonResponse, registrationAnswer } =
   await import("../relayRegistrarFake");
-const { StandardizedDataset } = await import("@alcove/core/testing");
+const { StandardizedDataset } = await import("@alcove/core/standardization");
 
 /**
  * A pair of connections wired to each other: what one sends the other receives,
@@ -853,7 +896,7 @@ test("a finished exchange whose last message the partner never confirmed warns t
 
 test("a handshake that completes without the encryption is refused and no exchange runs", async () => {
   mockState.reportEncryptionOff = true;
-  const { ConnectionError } = await import("@alcove/core");
+  const { ConnectionError } = await import("@alcove/core/errors");
   const outcomes = await Promise.allSettled([
     runParty("inviter"),
     runParty("acceptor"),
@@ -871,7 +914,7 @@ test("a handshake that completes without the encryption is refused and no exchan
 });
 
 test("any other close failure of a finished exchange is not raised to the operator", async () => {
-  const { ConnectionError } = await import("@alcove/core");
+  const { ConnectionError } = await import("@alcove/core/errors");
   pair.inviter.close = async () => {
     throw new ConnectionError("the data channel did not close", "transport");
   };

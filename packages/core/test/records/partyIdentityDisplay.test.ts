@@ -10,7 +10,7 @@ import {
   ESC,
   hostileTerms,
   RLO,
-} from "../../src/consent/displayEscapingFixtures.ts";
+} from "../../src/testing/consent/displayEscapingFixtures.ts";
 
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 

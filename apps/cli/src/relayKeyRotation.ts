@@ -6,16 +6,16 @@
 
 import {
   ConnectionError,
-  registerRelayKey,
-  relayRegistrationOutcomeDetail,
-  sanitizeErrorForDisplay,
   UsageError,
   markStatesItsOwnNextStep,
-} from "@alcove/core";
-import type {
-  RelayRegistrar,
-  RelayRegistrationEnvironment,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import {
+  registerRelayKey,
+  relayRegistrationOutcomeDetail,
+} from "@alcove/core/relayRegistrarClient";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { RelayRegistrationEnvironment } from "@alcove/core/relayRegistrarClient";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -30,8 +30,8 @@ import {
 } from "./relayRegistrar";
 import { renderFailureForOperator, withExitCode } from "./util/exit";
 
-export { registerRelayKey } from "@alcove/core";
-export type { RelayRegistrationEnvironment } from "@alcove/core";
+export { registerRelayKey } from "@alcove/core/relayRegistrarClient";
+export type { RelayRegistrationEnvironment } from "@alcove/core/relayRegistrarClient";
 
 /** The step every lost-key outcome names. */
 export const RELAY_REENROLLMENT_STEP =

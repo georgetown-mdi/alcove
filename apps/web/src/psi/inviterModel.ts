@@ -8,16 +8,18 @@ import {
   CONSENT_FACTS,
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
+} from "@alcove/core/consent/consentFacts";
+import {
   authoredLinkageFields,
-  disclosedColumnNames,
-  formatCount,
-  isSilentEmpty,
   precisionFloorSelectionStatement,
-  runsSinglePassLink,
-  sanitizeForDisplay,
-  summarizeInvitation,
-  termsDeclareCandidateSet,
-} from "@alcove/core";
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { disclosedColumnNames } from "@alcove/core/config/metadata";
+import { formatCount } from "@alcove/core/utils/formatCount";
+import { isSilentEmpty } from "@alcove/core/fieldCoverage";
+import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { termsDeclareCandidateSet } from "@alcove/core/fanOutFunctions";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -61,10 +63,10 @@ import type {
 } from "./authoring/advancedInvite";
 
 import type {
-  FieldValueCoverage,
   LinkageField,
   LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
 
 import type { AcquiredCsv, InviterEditor } from "./inviterEditor";
 

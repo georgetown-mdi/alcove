@@ -1,4 +1,4 @@
-import { PEERJS_SERIALIZATION } from "@alcove/core";
+import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
 
 import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";

@@ -3,11 +3,9 @@ import { expect, test } from "vitest";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core";
-import {
-  createMessagePipe,
-  resolvePartnerCertificateOrAbort,
-} from "@alcove/core/testing";
+} from "@alcove/core/records/signingIdentity";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
 
 import { isErrorEventPartnerCertificate } from "@alcove/cli-contract";
 

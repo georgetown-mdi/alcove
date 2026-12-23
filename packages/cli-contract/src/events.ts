@@ -1,18 +1,18 @@
 // The schema of the CLI's fd-3 event stream. The contract a supervisor reads,
 // field by field: docs/spec/CLI_EVENTS.md.
 
-import { FINGERPRINT_REGEX } from "@alcove/core";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 
+import type { HandshakeSecretKind } from "@alcove/core/auth";
+import type { OlderVersionSide } from "@alcove/core/errors";
+import type { FailureCause } from "@alcove/core/failureCause";
+import type { ImplementedKexSuite } from "@alcove/core/kex";
 import type {
-  EntityClusterSummary,
-  FailureCause,
-  HandshakeSecretKind,
-  ImplementedKexSuite,
-  OlderVersionSide,
   PartnerDeduplicateChange,
   PayloadColumnsChange,
-  ResolvedMatching,
-} from "@alcove/core";
+} from "@alcove/core/linkageTermsNegotiation";
+import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
 
 import type { WarningSource } from "./warningSources.ts";
 

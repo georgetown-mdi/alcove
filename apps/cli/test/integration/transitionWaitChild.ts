@@ -14,7 +14,7 @@
 import fs from "node:fs";
 
 import logLibrary from "loglevel";
-import { FileSyncConnection } from "@alcove/core";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 

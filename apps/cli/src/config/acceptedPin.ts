@@ -1,4 +1,4 @@
-import type { SigningConfig } from "@alcove/core";
+import type { SigningConfig } from "@alcove/core/config/signing";
 
 import { isMap } from "yaml";
 

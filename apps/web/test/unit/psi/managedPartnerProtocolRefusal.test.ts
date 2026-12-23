@@ -1,17 +1,16 @@
 import {
   ConnectionError,
-  TermsChangeRefusedError,
-  supportedVersions,
-} from "@alcove/core";
-
-import {
-  PROTOCOL_VERSION,
   PartnerProtocolRefusalError,
-  createMessagePipe,
+} from "@alcove/core/errors";
+import {
+  TermsChangeRefusedError,
   exchangeTerms,
-  runKex,
-} from "@alcove/core/testing";
+} from "@alcove/core/protocolSetup";
+import { runKex, supportedVersions } from "@alcove/core/kex";
+
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { PROTOCOL_VERSION } from "@alcove/core/versionHello";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 
 import {
   PARTNER_PROTOCOL_REFUSAL_TITLE,
@@ -41,8 +40,9 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
-import type { LinkageTerms, OlderVersionSide } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
+import type { OlderVersionSide } from "@alcove/core/errors";
 
 const build = vi.hoisted(() => ({ console: false }));
 

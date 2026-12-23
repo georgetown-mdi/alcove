@@ -1,8 +1,8 @@
 import {
   partnerCommandsSentence,
   partnerTermsApplyCommands,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/partnerCommands";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   workingFolderFileListingAnnouncement,

@@ -5,15 +5,15 @@ import { describe, expect, test } from "vitest";
 import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
-  PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
-  PeerAbortError,
-  ReceiptVerificationError,
-} from "@alcove/core";
+} from "@alcove/core/partnerAbortFrame";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { PeerAbortError } from "@alcove/core/errors";
+import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
 import { failureFor } from "@exchange/useInviterExchange";
 import { ownCertificateRefusalCopy } from "@exchange/partnerCertificateCopy";
 
-import type { PartnerCertificateRefusalKind } from "@alcove/core";
+import type { PartnerCertificateRefusalKind } from "@alcove/core/exchange/signingChecks";
 
 // What an exchange run in this browser says when a signing certificate stops
 // it at the terms exchange: a partner's refusal of this side's certificate,

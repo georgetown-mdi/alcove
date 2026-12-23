@@ -42,7 +42,7 @@
  * of the names: a split rendezvous the console cannot name is still
  * described as two folders.
  */
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 

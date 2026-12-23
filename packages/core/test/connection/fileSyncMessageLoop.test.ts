@@ -33,8 +33,8 @@ import {
   MAX_FRAME_SIZE_BYTES,
   ABORT_TOKEN_BYTES,
 } from "../../src/connection/frameSize.ts";
-import { abortMarkerName } from "../../src/connection/abortMarker.ts";
-import { cancellableDelay } from "../../src/connection/fileSyncConstants.ts";
+import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";
+import { cancellableDelay } from "../../src/internal/connection/fileSyncConstants.ts";
 import {
   ConnectionError,
   UsageError,

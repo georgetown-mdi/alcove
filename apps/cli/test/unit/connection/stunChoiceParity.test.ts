@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { STUN_CHOICE_CASES } from "@alcove/core/testing";
+import { STUN_CHOICE_CASES } from "@alcove/core/testing/config/stunChoiceCases";
 
 import {
   WERIFT_BUILT_IN_STUN_URI,
@@ -8,8 +8,8 @@ import {
   iceServersFromConnection,
 } from "../../../src/connection/webrtc/weriftPeer";
 
-// The CLI half of the STUN choice parity set (`@alcove/core/testing`, whose
-// module header states what it holds). `apps/web` may not import `apps/cli`,
+// The CLI half of the STUN choice parity set (the core module
+// imported above states what it holds). `apps/web` may not import `apps/cli`,
 // so each app drives the set from its own test tree; the web half is
 // apps/web/test/unit/recurring/stunChoiceParity.test.ts, compared against the
 // same connections and so against each other. A run whose choice changes here

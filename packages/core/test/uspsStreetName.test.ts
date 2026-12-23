@@ -5,7 +5,7 @@ import {
   DIRECTIONALS,
   STREET_SUFFIXES,
   uspsStreetName,
-} from "../src/uspsStreetName.ts";
+} from "../src/internal/uspsStreetName.ts";
 
 const step = [{ function: "usps_street_name" }];
 

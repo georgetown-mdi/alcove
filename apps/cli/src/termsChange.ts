@@ -11,29 +11,33 @@
 import path from "node:path";
 
 import { besideFile } from "@alcove/cli-contract/config-paths";
+import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
+import { encodeTermsUpdate } from "@alcove/core/config/termsUpdate";
 import {
-  DISPLAY_TRUNCATION_MARKER,
-  encodeTermsUpdate,
+  OperatorConfigError,
+  markStatesItsOwnNextStep,
+} from "@alcove/core/errors";
+import {
   failureCauseSentence,
   markFailureCause,
-  OperatorConfigError,
-  operatorSuppliedText,
-  payloadReceiveFilledNotice,
+} from "@alcove/core/failureCause";
+import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-  termsDeltaSections,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  markStatesItsOwnNextStep,
-} from "@alcove/core";
-import type {
-  Displayable,
-  FailureCause,
-  getLogger,
-  PayloadReceiveFillAnswer,
-  TermsChange,
-  TermsDelta,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import type { PayloadReceiveFillAnswer } from "@alcove/core/exchange";
+import type { FailureCause } from "@alcove/core/failureCause";
+import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
+import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { getLogger } from "@alcove/core/utils/logger";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { termsUpdateWrite } from "./acceptedTermsRecords";
 import {

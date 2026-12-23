@@ -2,20 +2,22 @@ import crypto from "node:crypto";
 
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  INVITATION_RELAY_ENROLLMENT_WAIT_MS,
-  RELAY_CHECK_BOUND_MS,
-  WEBSOCKET_RELAY_CHECK_OUTCOMES,
-  parseBoundedJson,
-  relayCheckHeadline,
-  relayCheckPlan,
-  relayHostStatement,
   sanitizeForDisplay,
-  selectRunRelay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
 import {
   DOCTOR_FINDINGS_EXIT_CODE,
   USAGE_EXIT_CODE,
 } from "@alcove/cli-contract";
+import {
+  INVITATION_RELAY_ENROLLMENT_WAIT_MS,
+  RELAY_CHECK_BOUND_MS,
+  WEBSOCKET_RELAY_CHECK_OUTCOMES,
+  relayCheckHeadline,
+  relayCheckPlan,
+  relayHostStatement,
+} from "@alcove/core/relayCheck";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { selectRunRelay } from "@alcove/core/relayCredential";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { isRelayCheckStatus } from "@alcove/console-job-api/relayCheckResponses";
@@ -33,7 +35,7 @@ import type {
   RelayHostStatement,
   RelayTransport,
   WebSocketRelayCheckOutcome,
-} from "@alcove/core";
+} from "@alcove/core/relayCheck";
 
 import type {
   RelayCheckLine,

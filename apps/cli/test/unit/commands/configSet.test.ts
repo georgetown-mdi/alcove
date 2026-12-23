@@ -3,17 +3,18 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import {
   computeCertificateFingerprint,
   createSuccessionStatement,
-  generateSharedSecret,
   generateSigningIdentity,
-  parseExchangeSpec,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
 import YAML from "yaml";
-import type { FileSyncOptions, SigningIdentity } from "@alcove/core";
+import type { FileSyncOptions } from "@alcove/core/config/connection";
+import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 
 import { buildCli } from "../../../src/cliParser";
 import { signingIdentityEdits } from "../../../src/commands/configSet";

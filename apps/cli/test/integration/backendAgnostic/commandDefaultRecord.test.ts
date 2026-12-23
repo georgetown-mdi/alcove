@@ -5,8 +5,9 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { MockInstance } from "vitest";
-import { prepareForExchange, UNNAMED_PARTY_LABEL } from "@alcove/core";
-import type { ExchangeSpec } from "@alcove/core";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { buildCli } from "../../../src/cliParser";
 import { saveConfig } from "../../../src/config";

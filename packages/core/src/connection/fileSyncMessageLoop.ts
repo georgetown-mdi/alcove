@@ -45,8 +45,8 @@ import type { InactivityLimitSource } from "./messageConnection.ts";
 import type { FailureCauseOfKind } from "../failureCause.ts";
 import { MAX_DERIVED_FRAME_BYTES, MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
 import { inboundFrameReadBytes } from "./inboundFrameMemory.ts";
-import { joinFileSyncPath } from "./fileSyncPath.ts";
-import { renameOwnTemp } from "./fileSyncWrite.ts";
+import { joinFileSyncPath } from "../internal/connection/fileSyncPath.ts";
+import { renameOwnTemp } from "../internal/connection/fileSyncWrite.ts";
 import {
   MESSAGE_TYPE_OBJECT,
   MESSAGE_TYPE_BINARY,
@@ -70,12 +70,12 @@ import {
   isProtocolTempName,
   type AgreedHelloNames,
 } from "./fileSyncNames.ts";
-import { isExpectedAbortName } from "./abortMarker.ts";
+import { isExpectedAbortName } from "../internal/connection/abortMarker.ts";
 import type { FileInfo, FileTransportClient } from "./fileSyncConnection.ts";
 import {
   getUpToNamedCount,
   largerThanNamedCountMessage,
-} from "./namedCountRead.ts";
+} from "../internal/connection/namedCountRead.ts";
 import { INACTIVITY_TIMEOUT_KEY } from "../config/connection.ts";
 
 // A message write the transport could not settle, and the refusal of the next

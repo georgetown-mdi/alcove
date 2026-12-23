@@ -9,7 +9,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { serializeKeyFile, UsageError } from "@alcove/core";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { UsageError } from "@alcove/core/errors";
 import { describe, expect, test, vi } from "vitest";
 
 import {

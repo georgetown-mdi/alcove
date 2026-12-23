@@ -15,9 +15,10 @@ import {
   cleaningFanOutRefusedUnder,
 } from "@psi/standardizationAuthoring";
 
-import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core";
+import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
 
-import type { CSVRow, LinkageTerms } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // The count-only shape refusals as the ACCEPTING web operator meets them: an
 // out-of-shape document refused on import (core's schema, shared with the

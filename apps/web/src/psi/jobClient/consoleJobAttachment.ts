@@ -1,4 +1,5 @@
-import { getLogger, parseBoundedJson } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
 
 import { whenDiagnostic } from "@utils/diagnostics";
 

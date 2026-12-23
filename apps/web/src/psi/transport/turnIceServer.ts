@@ -8,7 +8,7 @@ import {
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
   deriveRelayKey,
   mintRelayCredential,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
 
 /**
  * Lifetime of the relay credential a run mints. It must outlast the peer wait

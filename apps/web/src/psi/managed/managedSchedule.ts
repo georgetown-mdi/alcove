@@ -16,7 +16,7 @@
  * of the managed modules, so every rule here is a pure function of its inputs.
  */
 
-import { MS_PER_DAY } from "@alcove/core";
+import { MS_PER_DAY } from "@alcove/core/utils/msPerDay";
 
 import {
   MAX_SCHEDULE_INTERVAL_DAYS,

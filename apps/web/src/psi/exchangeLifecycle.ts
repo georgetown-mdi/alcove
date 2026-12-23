@@ -3,15 +3,17 @@ import {
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
   PeerAbortError,
-  breaksRoleTieOnIdentity,
   causeChainSome,
+} from "@alcove/core/errors";
+import {
   classifyFailure,
-  describeResolvedRunShape,
-  exchangeRecordFromFailure,
-  getLogger,
   isTrustBoundaryFailure,
-  runExchange,
-} from "@alcove/core";
+} from "@alcove/core/failureClass";
+import { breaksRoleTieOnIdentity } from "@alcove/core/protocolSetup";
+import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
+import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
+import { getLogger } from "@alcove/core/utils/logger";
+import { runExchange } from "@alcove/core/exchange";
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
@@ -32,24 +34,22 @@ import type { PeerCloseOutcome } from "./transport/waitForPeerClose";
 import type { RunConnection } from "./transport/runConnection";
 import type { WebRtcPathHooks } from "./transport/relayFallback";
 
+import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
 import type {
-  BuiltExchangeRecord,
-  EntityClusterSummary,
-  ExchangeResult,
-  HandshakeRole,
-  ImplementedKexSuite,
-  MessageConnection,
   PartnerCertificateMove,
   PinnedCertificateSelfSignature,
-  PreparedExchange,
-  ProcessState,
-  PsiProgress,
-  ResolvedMatching,
-  SigningKeyHandle,
-} from "@alcove/core";
+} from "@alcove/core/exchange/signingChecks";
+import type { ProcessState, PsiProgress } from "@alcove/core/psi/participant";
+import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
 import type { ExchangeErrorCategory } from "@alcove/cli-contract";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
+import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
 import type { SignedRunReceipt } from "./signedRunReceipt";
+import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 const log = getLogger("exchangeLifecycle");
 

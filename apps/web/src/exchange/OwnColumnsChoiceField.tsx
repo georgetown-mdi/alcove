@@ -14,7 +14,7 @@ import {
 
 import styles from "@styles/app.module.css";
 
-import type { Metadata } from "@alcove/core";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
 /**

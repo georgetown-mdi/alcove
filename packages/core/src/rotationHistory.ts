@@ -77,6 +77,7 @@ function historyLabel(derivation: RotationHistoryDerivation): string {
 /**
  * The history verifier of a 32-byte secret:
  * `HKDF(secret, "alcove-rotation-history-v2:verifier", 32)`.
+ * @internal
  */
 export async function historyVerifierBytes(
   secret: Uint8Array<ArrayBuffer>,
@@ -146,6 +147,7 @@ async function historyMac(
 /**
  * The history proof `sender` makes under the verifier of its own current
  * secret: `HMAC(HKDF(verifier || k_his, proof label), e_I || e_R)`.
+ * @internal
  */
 export async function historyProof(
   verifier: Uint8Array<ArrayBuffer>,
@@ -170,6 +172,7 @@ function countBytes(count: number): Uint8Array<ArrayBuffer> {
  * The behind notice `sender` makes under the verifier of the peer's secret,
  * stating `count`: `HMAC(HKDF(verifier || k_his, notice label), u32(count) ||
  * e_I || e_R)`.
+ * @internal
  */
 export async function behindNotice(
   verifier: Uint8Array<ArrayBuffer>,

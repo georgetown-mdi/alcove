@@ -13,7 +13,7 @@ import {
   credentialFileReference,
 } from "./connectionPathFields.ts";
 
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import type {
   CredentialFileField,

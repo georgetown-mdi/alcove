@@ -1,23 +1,21 @@
 import {
-  CSV_DELIMITER_DETECT,
-  FormatMigrationError,
-  InternalConsistencyError,
-  KeyFileSchema,
-  MAX_REGISTRAR_RETRY_AFTER_SECONDS,
-  ROTATION_HISTORY_MAX_ENTRIES,
   assembleExchangeSpec,
   connectionFromLocator,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  handshakeRoleForRendezvousRole,
-  termsAsTheRunStatedThem,
-} from "@alcove/core";
-import {
-  computeTermsHash,
-  rotationHistoryPruneFixtures,
-} from "@alcove/core/testing";
+} from "@alcove/core/config/exchangeFile";
 import { describe, expect, test } from "vitest";
+import { CSV_DELIMITER_DETECT } from "@alcove/core/csvDelimiter";
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { InternalConsistencyError } from "@alcove/core/errors";
+import { KeyFileSchema } from "@alcove/core/config/keyFile";
+import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
 import { ZodError } from "zod";
+import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { rotationHistoryPruneFixtures } from "@alcove/core/testing/rotationHistoryPruneFixtures";
+import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
 
 import { DEFAULT_RELAY_REFUSAL_CAUSES } from "@psi/transport/defaultRelayRefusal";
 import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
@@ -101,11 +99,6 @@ import {
 import { withTimeZone } from "../../utils/hostTimeZone";
 
 import type {
-  LinkageTerms,
-  Metadata,
-  WebRTCExchangeLocator,
-} from "@alcove/core";
-import type {
   ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
@@ -114,8 +107,11 @@ import type {
   ManagedStandingCondition,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 const TEST_RETIRED = { verifier: "A".repeat(43), at: 0 };
 

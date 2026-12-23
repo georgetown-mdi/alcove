@@ -7,14 +7,13 @@
 
 import net from "node:net";
 
+import { causeChainSome, chainDetailCauses } from "@alcove/core/errors";
 import {
-  causeChainSome,
-  chainDetailCauses,
   failureCauseSentence,
   markFailureCause,
-  redactPrivateKeyMaterial,
-} from "@alcove/core";
-import type { FailureCause } from "@alcove/core";
+} from "@alcove/core/failureCause";
+import { redactPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { FailureCause } from "@alcove/core/failureCause";
 
 /** The port ssh2 dials when connect options hold none. */
 const SSH2_DEFAULT_PORT = 22;

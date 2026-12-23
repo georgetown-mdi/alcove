@@ -18,7 +18,7 @@ import {
 } from "./managedDetailModel";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { PartnerPredecessor } from "@alcove/core";
+import type { PartnerPredecessor } from "@alcove/core/config/signing";
 import type { StatusColour } from "@theme";
 
 /**

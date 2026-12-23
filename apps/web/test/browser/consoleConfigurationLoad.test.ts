@@ -11,8 +11,8 @@ import "@mantine/core/styles.css";
 import {
   getDefaultLinkageTerms,
   precisionFloorLabel,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { USE_BUILT_IN_RULES_LABEL } from "@psi/authoring/advancedInvite";
 

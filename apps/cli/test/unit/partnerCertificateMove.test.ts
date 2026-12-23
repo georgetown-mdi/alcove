@@ -5,12 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import YAML from "yaml";
 
-import {
-  getDefaultLinkageTerms,
-  parseExchangeSpec,
-  parseSensitiveYaml,
-  snakeizeKeys,
-} from "@alcove/core";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import type { WarningEventPartnerCertificateMove } from "@alcove/cli-contract";
 

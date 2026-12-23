@@ -1,12 +1,10 @@
-import {
-  FormatMigrationError,
-  KeyFileSchema,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  parseExchangeSpec,
-  parseSensitiveYaml,
-} from "@alcove/core";
 import { describe, expect, test } from "vitest";
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { KeyFileSchema } from "@alcove/core/config/keyFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
 
 import { ZodError } from "zod";
 import { stringify as stringifyYaml } from "yaml";
@@ -46,8 +44,9 @@ import type {
   ManagedExchangeSchedule,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { RelayRegistrar, WebRTCExchangeLocator } from "@alcove/core";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { RelayRegistrar } from "@alcove/core/config/connection";
+import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
  * here is built with a shared secret, and the export paths take the record type

@@ -15,18 +15,20 @@ import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 
 import {
   CONTACT_AND_LOCATION_FIELD_TYPES,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   DEFAULT_PRECISION_FLOOR_SELECTION,
-  LESS_CERTAIN_KEY_COPY,
-  LinkageStrategySchema,
-  ONE_FIELD_KEY_COPY,
   PRECISION_FLOORS,
-  linkageKeyIsLessCertain,
-  linkageKeyOneFieldMark,
   precisionFloorLabel,
-  runsSinglePassLink,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import {
+  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
+  LESS_CERTAIN_KEY_COPY,
+  ONE_FIELD_KEY_COPY,
+} from "@alcove/core/consent/consentFacts";
+import { LinkageStrategySchema } from "@alcove/core/config/linkageTermsSchema";
+import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
+import { linkageKeyOneFieldMark } from "@alcove/core/consent/oneFieldKey";
+import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   LINKAGE_STRATEGY_LABEL,
@@ -67,8 +69,9 @@ import styles from "@styles/app.module.css";
 import { BUILT_IN_RULES_GUIDE_URL } from "./userGuide";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type { LinkageStrategy, PrecisionFloorSelection } from "@alcove/core";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
+import type { LinkageStrategy } from "@alcove/core/config/linkageTermsSchema";
+import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
 
 /** The types the guided list states the shared-value caveat beside. */
 const SHARED_VALUE_CAVEAT_TYPES: ReadonlySet<string> = new Set([

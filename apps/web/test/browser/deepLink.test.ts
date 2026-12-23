@@ -13,9 +13,9 @@ import "@mantine/core/styles.css";
 
 import {
   encodeInvitation,
-  generateSharedSecret,
   readInvitationText,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { deepLinkFor } from "@psi/invitation";
@@ -24,7 +24,8 @@ import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { createAppMount } from "./renderApp";
 import { lifecycleCalls } from "./moduleMocks";
 
-import type { InvitationToken, LinkageTerms } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // AcceptorScreen reads the token from window.location.hash and links home, so a
 // plain-anchor Link is all this test exercises of the router boundary.

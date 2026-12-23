@@ -17,21 +17,22 @@ import { createElement } from "react";
 import {
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
+  serializeDualSignedRecord,
+  signReceiptBlock,
+  signReceiptContent,
+} from "@alcove/core/records/signedReceipt";
+import {
+  buildExchangeRecord,
+  serializeExchangeRecord,
+  serializeVerificationKeys,
+} from "@alcove/core/records/exchangeRecord";
+import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   serializeCertificate,
-  serializeDualSignedRecord,
-  serializeExchangeRecord,
   serializeSigningIdentity,
-  serializeVerificationKeys,
   signingKeyHandleFromIdentity,
-} from "@alcove/core";
-
-import {
-  buildExchangeRecord,
-  signReceiptBlock,
-  signReceiptContent,
-} from "@alcove/core/testing";
+} from "@alcove/core/records/signingIdentity";
 
 import {
   createSigningIdentity,
@@ -46,19 +47,21 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { startPageTrace } from "./pageTrace";
 
 import type {
-  DualSignedRecord,
+  CommittedPayload,
   ExchangeRecord,
-  LinkageTerms,
+  VerificationKeys,
+} from "@alcove/core/records/exchangeRecord";
+import type {
+  DualSignedRecord,
+  ReceiptContent,
+} from "@alcove/core/records/signedReceipt";
+import type {
   SigningCertificate,
   SigningIdentity,
-  VerificationKeys,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
-import type {
-  AssociationTable,
-  CommittedPayload,
-  ReceiptContent,
-} from "@alcove/core/testing";
+import type { AssociationTable } from "@alcove/core/psi/associationTable";
 
 import type { PageTrace } from "./pageTrace";
 

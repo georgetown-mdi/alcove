@@ -3,12 +3,10 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import {
-  sanitizeErrorForDisplay,
-  UsageError,
-  type getLogger,
-} from "@alcove/core";
-import { operatorSuppliedSpans } from "@alcove/core/testing";
+import { UsageError } from "@alcove/core/errors";
+import { type getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
 
 import { writeFileOwnerOnly } from "../../src/fileUtils";
 import { preflightKeyFilePath } from "../../src/keyFilePreflight";

@@ -1,4 +1,5 @@
-import { getLogger, sanitizeErrorForDisplay } from "@alcove/core";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import type { Server } from "node:http";
 

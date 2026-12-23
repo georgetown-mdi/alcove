@@ -6,14 +6,16 @@ import {
   DEFAULT_SERVICE_ACCOUNT_TOKEN_REFERENCE,
   DEFAULT_VAULT_KUBERNETES_AUTH_MOUNT,
   DEFAULT_VAULT_KV_MOUNT,
+  safeParseKeyStoreConfig,
+  type KeyStoreConfig,
+} from "@alcove/core/config/keyStore";
+import { UsageError } from "@alcove/core/errors";
+import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
+import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  safeParseKeyStoreConfig,
-  snakeizeKey,
-  UsageError,
-  type KeyStoreConfig,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
 
 import { referencesNameOneFile } from "./config/configFilePaths";
 import type { KeyStore } from "./keyStore";

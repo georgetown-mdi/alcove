@@ -5,14 +5,14 @@
 
 import { describe, expect, test } from "vitest";
 
+import { statesItsOwnNextStep } from "@alcove/core/errors";
 import {
   failureCauseFromUntrusted,
   failureCauseSentence,
   markFailureCause,
-  statesItsOwnNextStep,
   type FailureCause,
-} from "@alcove/core";
-import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing";
+} from "@alcove/core/failureCause";
+import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing/failureCauseSamples";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {

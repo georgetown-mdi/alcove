@@ -10,24 +10,32 @@ import { createHash } from "node:crypto";
 import logLibrary from "loglevel";
 
 import {
+  disclosedColumnNames,
+  inferredRecordIdentifierStatement,
+} from "@alcove/core/config/metadata";
+import {
   CONSENT_FACTS,
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
-  DEFAULT_PRECISION_FLOOR_SELECTION,
-  disclosedColumnNames,
-  heldBackColumnNames,
-  inferredRecordIdentifierStatement,
-  matchedFieldColumns,
+  ONE_FIELD_KEY_COPY,
+} from "@alcove/core/consent/consentFacts";
+import {
   matchedFieldEntry,
   matchedFieldsWithColumns,
-  ONE_FIELD_KEY_COPY,
-  precisionFloorSelectionStatement,
-  redactAndSanitizeForDisplay,
-  redactUrlCredentials,
   summarizeInvitation,
-  termsDeclareCandidateSet,
   withholdsPartnerAssociationTable,
-} from "@alcove/core";
+} from "@alcove/core/consent/invitationSummary";
+import {
+  DEFAULT_PRECISION_FLOOR_SELECTION,
+  precisionFloorSelectionStatement,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { termsDeclareCandidateSet } from "@alcove/core/fanOutFunctions";
+import {
+  heldBackColumnNames,
+  matchedFieldColumns,
+} from "@alcove/core/standardization";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
 
 import {
   consentSurfaceSink,
@@ -42,14 +50,12 @@ import { linkageStrategyNote } from "./linkageStrategyNote";
 import { logFileLinePattern, readLogFileTail } from "./util/logging";
 
 import type { ProtocolConnectionConfig } from "./protocol";
-import type {
-  InvitationSummary,
-  LinkageTerms,
-  Metadata,
-  PreparedExchange,
-  Standardization,
-  getLogger,
-} from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import type { getLogger } from "@alcove/core/utils/logger";
 
 /**
  * The heading the display leads with. It states nothing about timing: the

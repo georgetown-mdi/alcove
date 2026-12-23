@@ -13,23 +13,32 @@ import {
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
   DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT,
-  DEFAULT_LINKAGE_RULE_SET,
-  DEFAULT_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
   LESS_CERTAIN_KEY_COPY,
-  MAX_DECLARED_NAMES_SHOWN,
-  MAX_NAME_LENGTH,
   ONE_FIELD_KEY_COPY,
   PROPOSED_NOT_APPLIED_NOTES,
   UNRECOGNIZED_TRANSFORM_NOTE,
   builtInRuleChoiceStatement,
   describeDeduplicatePair,
+  missingFieldConditionStatement,
+} from "@alcove/core/consent/consentFacts";
+import {
+  DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
   linkageKeysAtPrecisionFloor,
-  missingFieldConditionStatement,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import {
+  DEFAULT_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
+  MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core";
+} from "@alcove/core/consent/declaredNameBound";
+import {
+  MAX_NAME_LENGTH,
+  MAX_PAYLOAD_ENTRIES,
+} from "@alcove/core/config/linkageTermsSchema";
 
 import {
   InvitationTerms,
@@ -41,18 +50,19 @@ import { lessCertainInfoLabel } from "@components/LessCertainInfo";
 
 import {
   BEL,
-  CONSENT_PROBE_TERMS,
-  COUNT_ONLY_PROBE_TERMS,
   ESC,
   HOSTILE_IDENTITY,
-  MAX_PAYLOAD_ENTRIES,
   PRINTABLE_ASCII,
   RLO,
-  consentRepresentationProbes,
   hostileSource,
   hostileTerms,
   hostileVariants,
-} from "@alcove/core/testing";
+} from "@alcove/core/testing/consent/displayEscapingFixtures";
+import {
+  CONSENT_PROBE_TERMS,
+  COUNT_ONLY_PROBE_TERMS,
+  consentRepresentationProbes,
+} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
 import { activate, control as namedControl } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import {
@@ -67,10 +77,10 @@ import { restoreMatchMedia, stubReducedMotion } from "./reducedMotion";
 import type { ComponentProps } from "react";
 
 import type {
-  ConnectionEndpoint,
   LinkageStrategy,
   LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 
 // Terms with two linkage keys whose breadth differs -- an exact key and a
 // first-initial-truncated one -- plus a constrained field, payload columns, and a

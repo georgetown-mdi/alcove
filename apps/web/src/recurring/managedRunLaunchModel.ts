@@ -11,17 +11,18 @@
 
 import {
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
-  RoundCapacityError,
-  TURN_PROVIDER_NAMES,
-  divergentPartnerCertificate,
   failureCauseOf,
   failureCauseSentence,
+} from "@alcove/core/failureCause";
+import { RoundCapacityError, isSetTooLargeError } from "@alcove/core/errors";
+import {
   isPartnerStopAtMatchingStart,
-  isSetTooLargeError,
   isShardStalled,
-  partnerCertificateCondition,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/failureClass";
+import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
+import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   CHANGE_SAVED_SERVER_REMEDY,
@@ -134,17 +135,15 @@ import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 import { PARTNER_REINVITE_TITLE } from "./partnerReinviteModel";
 
 import type {
-  DivergentPartnerCertificate,
-  FailureCauseOfKind,
-  MatchingKeyUnavailableReason,
-} from "@alcove/core";
-import type {
   ManagedExchangeRecord,
   TooLargeReading,
 } from "@psi/managed/managedExchangeRecord";
 import type { BenignRerunOutcome } from "@psi/managed/managedRun";
+import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { FailureCauseOfKind } from "@alcove/core/failureCause";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 
 export {
   INPUT_FAILURE_TITLE,

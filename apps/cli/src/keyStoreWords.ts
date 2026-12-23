@@ -1,9 +1,9 @@
+import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
 import {
   annotate,
   annotationKey,
   annotationOf,
-  NEW_INVITATION_REMEDY,
-} from "@alcove/core";
+} from "@alcove/core/failureAnnotation";
 
 /** Which store a run keeps its key in. */
 export type KeyStoreKind = "file" | "vault";

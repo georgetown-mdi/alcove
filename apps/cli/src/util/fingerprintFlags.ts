@@ -2,7 +2,7 @@
 // "-", and yargs reads a "-"-leading token after a string option as more
 // flags rather than as its value.
 
-import { FINGERPRINT_REGEX } from "@alcove/core";
+import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 
 /** The flags whose value is a certificate fingerprint. */
 export const FINGERPRINT_FLAGS: readonly string[] = ["--partner-fingerprint"];

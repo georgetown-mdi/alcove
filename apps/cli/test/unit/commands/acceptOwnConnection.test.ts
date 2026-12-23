@@ -3,8 +3,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { encodeInvitation, parseExchangeSpec } from "@alcove/core";
-import type { ConnectionEndpoint, ExchangeSpec } from "@alcove/core";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 
 import { buildCli } from "../../../src/cliParser";
 import { parseSensitiveYaml } from "../../../src/sensitiveFile";

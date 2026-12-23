@@ -10,20 +10,16 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 
-import {
-  checkValueConstraints,
-  isStepValid,
-  runPipeline,
-  sanitizeForDisplay,
-} from "@alcove/core";
+import { checkValueConstraints } from "@alcove/core/valueConstraints";
+import { isStepValid } from "@alcove/core/standardizationStepParams";
+import { runPipeline } from "@alcove/core/standardization";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import type { ColumnSamples } from "@psi/columnSamples";
 
-import type {
-  FieldValue,
-  LinkageField,
-  StandardizationStep,
-} from "@alcove/core";
+import type { FieldValue } from "@alcove/core/standardization";
+import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
+import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
 
 /** A badge's detail tooltip opens on focus as well as hover, and the badge is
  * a Tab stop, so a keyboard user can read it (WCAG 2.1.1, 1.4.13). */

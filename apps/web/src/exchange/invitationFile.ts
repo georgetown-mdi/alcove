@@ -5,7 +5,8 @@
  * invitation is ({@link invitationReview}).
  */
 
-import { isDemoSiteLinkOrigin, readInvitationText } from "@alcove/core";
+import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";
+import { readInvitationText } from "@alcove/core/config/invitation";
 
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { MAX_INVITATION_FILE_BYTES } from "@alcove/console-job-api/invitationFile";

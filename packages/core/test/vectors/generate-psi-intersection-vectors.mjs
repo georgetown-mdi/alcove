@@ -31,13 +31,13 @@ import { fileURLToPath } from "node:url";
 
 import PSI from "@openmined/psi.js";
 
+import { createMessagePipe } from "../../src/connection/messageConnection.ts";
+import { linkViaPSI } from "../../src/psi/link.ts";
+import { PSIParticipant } from "../../src/psi/participant.ts";
 import {
-  PSIParticipant,
   buildStandardizedDataset,
   StandardizedKeyIterable,
-  createMessagePipe,
-  linkViaPSI,
-} from "../../src/testing.ts";
+} from "../../src/standardization.ts";
 
 // PSI element-count bounds that never reject; mirrors
 // test/utils/psiElementBounds.ts. These tests exercise PSI correctness, not the
@@ -47,7 +47,7 @@ const UNBOUNDED_PSI_ELEMENTS = {
   request: Number.POSITIVE_INFINITY,
 };
 
-// Mirrors sortAssociationTable in src/testing.ts. Normal sort orders the pairs by the
+// Mirrors sortAssociationTable in src/testing/associationTableOrder.ts. Normal sort orders the pairs by the
 // local index (value[0]); reverse sort orders them by the partner index
 // (value[1]) and keeps the local index alongside, so a joiner sorted in reverse
 // lines up index-for-index with a starter sorted normally.

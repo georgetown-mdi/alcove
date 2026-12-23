@@ -16,14 +16,14 @@ import {
   type BinaryListSource,
   type ListPartContext,
   type MatchedListBound,
-} from "../../src/psi/matchedListParts.ts";
+} from "../../src/internal/psi/matchedListParts.ts";
 import {
   INDEX_LIST_LAYOUT,
   joinWordListParts,
   readWordListBody,
   wordListEntryBytes,
   wordListSource,
-} from "../../src/psi/uint32ListParts.ts";
+} from "../../src/internal/psi/uint32ListParts.ts";
 import { partFrame, readPartFrame } from "../utils/matchedListPartFrames.ts";
 
 // The parts a matched-record list is sent in, and every part sequence a

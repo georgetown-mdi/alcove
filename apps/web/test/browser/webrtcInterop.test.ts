@@ -3,8 +3,9 @@
 
 import { describe, expect, test } from "vitest";
 
-import { deriveRendezvousPeerId, encodeInvitation } from "@alcove/core";
-import { RENDEZVOUS_ROLES } from "@alcove/core/testing";
+import { RENDEZVOUS_ROLES } from "@alcove/core/rendezvousRoles";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { encodeInvitation } from "@alcove/core/config/invitation";
 
 import { prepareAcceptedInvitation } from "@psi/acceptInvitation";
 
@@ -12,9 +13,9 @@ import vectorsRaw from "../../../../packages/core/test/vectors/webrtc-interop-ve
 
 import type {
   InvitationToken,
-  RendezvousRole,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 /**
  * The browser companion to apps/web/test/unit/psi/webrtcInterop.test.ts: it runs

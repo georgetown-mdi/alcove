@@ -1,4 +1,4 @@
-import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/core";
+import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/core/connection/transportOperationBounds";
 
 /**
  * The SFTP adapter's session liveness figures; the heartbeat itself is core's

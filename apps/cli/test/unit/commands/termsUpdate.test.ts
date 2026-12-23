@@ -6,18 +6,20 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { inferMetadata } from "@alcove/core/config/metadata";
 import {
   decodeTermsUpdate,
-  deriveAcceptedLinkageTerms,
   encodeTermsUpdate,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-  parseExchangeSpec,
-  serializeKeyFile,
   termsUpdateFor,
-} from "@alcove/core";
-import type { ExchangeSpec, LinkageTerms, Metadata } from "@alcove/core";
+} from "@alcove/core/config/termsUpdate";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 import {
   TERMS_UPDATE_FILE_NAME_PATTERN,
   TERMS_UPDATE_OUTPUT_VERSION,

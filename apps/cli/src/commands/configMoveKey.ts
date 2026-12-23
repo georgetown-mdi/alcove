@@ -3,15 +3,15 @@ import fs from "node:fs";
 import type { Argv, Arguments } from "yargs";
 
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
+import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { UsageError } from "@alcove/core/errors";
+import { bytesEqual } from "@alcove/core/utils/crypto";
 import {
-  bytesEqual,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  redactAndRenderOperatorSuppliedText,
-  serializeKeyFile,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { loadConfigKeyStore, readConfigDocument } from "../config/loaders";

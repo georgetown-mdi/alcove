@@ -1,12 +1,9 @@
-import {
-  handshakeRoleForRendezvousRole,
-  loadCSVFile,
-  prepareForExchange,
-  runExchange,
-} from "@alcove/core";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import Peer from "peerjs";
+import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { loadCSVFile } from "@alcove/core/file";
 
 import {
   acceptorColumnsEditorState,
@@ -27,17 +24,15 @@ import { waitForIncomingConnection } from "@psi/transport/waitForConnection";
 
 import { LEG_ENVIRONMENT_FAILURE } from "./legTypes";
 
-import type {
-  CSVRow,
-  MessageConnection,
-  PreparedExchange,
-  RendezvousRole,
-} from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
 import type { DataConnection } from "peerjs";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { MatchedPair } from "./legTypes";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 import type { SignalingAddress } from "@psi/transport/signalingAddress";
 
 /**

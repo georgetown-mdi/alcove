@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 
-import { generateSharedSecret, summarizeInvitation } from "@alcove/core";
-
 import {
-  STANDARDIZATION_FUNCTION_NAMES,
   TRANSFORM_FUNCTION_GLOSSARY,
-} from "@alcove/core/testing";
+  summarizeInvitation,
+} from "@alcove/core/consent/invitationSummary";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+
+import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/core/standardization";
 
 import {
   RECEIPTS_DEFAULT,
@@ -15,10 +16,10 @@ import {
 import { commitAcceptance } from "@psi/acceptConsent";
 
 import type {
-  InvitationToken,
   LinkageKeyElement,
   LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 
 // Untrusted, inviter-crafted control characters JSX escaping does not
 // neutralize, built from escapes so the source contains no raw control bytes: an

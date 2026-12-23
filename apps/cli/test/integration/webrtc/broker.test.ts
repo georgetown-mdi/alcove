@@ -1,14 +1,14 @@
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { ConnectionError } from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import {
-  ConnectionError,
-  deriveRendezvousPeerId,
-  failureCauseOf,
-  generateSharedSecret,
   getDiagnosticSink,
   getLogger,
   setDiagnosticSink,
-} from "@alcove/core";
+} from "@alcove/core/utils/logger";
 
 import {
   BROKER_MESSAGE,

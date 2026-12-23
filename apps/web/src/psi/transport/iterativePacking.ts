@@ -3,7 +3,7 @@
 // PSI compute. Chunking and buffering stay with PeerJS. See
 // docs/spec/WEBRTC_TRANSPORT.md#outbound-encoding.
 
-import { encodeBinaryPackValue } from "@alcove/core";
+import { encodeBinaryPackValue } from "@alcove/core/connection/binaryPackEncode";
 
 import type { DataConnection } from "peerjs";
 

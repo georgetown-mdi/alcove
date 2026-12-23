@@ -10,7 +10,7 @@ import { createECDH } from "node:crypto";
 import loadWasm from "@openmined/psi.js";
 import loadNative from "@openmined/psi.js/psi_native_node.js";
 
-import { decodePsiBinaryFrame } from "../../src/psi/psiBinaryFrame.ts";
+import { decodePsiBinaryFrame } from "../../src/internal/psi/psiBinaryFrame.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { ShardedPsiEngine } from "../../src/psi/shardedPsiEngine.ts";
@@ -265,8 +265,8 @@ const engineRequest: FuzzTarget = {
   sources: [
     "psi/psiEngine.ts",
     "psi/shardedPsiEngine.ts",
-    "psi/psiBinaryFrame.ts",
-    "connection/psiElementScan.ts",
+    "internal/psi/psiBinaryFrame.ts",
+    "internal/connection/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,
   prepare: prepareKnownPoints,
@@ -348,8 +348,8 @@ const engineMatch: FuzzTarget = {
   name: "engine-match",
   sources: [
     "psi/psiEngine.ts",
-    "psi/psiBinaryFrame.ts",
-    "connection/psiElementScan.ts",
+    "internal/psi/psiBinaryFrame.ts",
+    "internal/connection/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,
   prepare: prepareKnownPoints,
@@ -623,7 +623,7 @@ const countOnlyRounds: FuzzTarget = {
   sources: [
     "psi/participant.ts",
     "psi/psiEngine.ts",
-    "psi/countOnlyPermutation.ts",
+    "internal/psi/countOnlyPermutation.ts",
     "psi/psiSetParts.ts",
   ],
   pullRequestCases: 1_500,

@@ -152,7 +152,9 @@ export type RunBindingStatus =
   "verified" | "mismatch" | "unpaired" | "not-checked";
 
 /** One party's slot (`initiator` or `responder`) in a verified dual-signed
- * record. */
+ * record.
+ * @internal
+ */
 export interface SignedReceiptPartyReport {
   /** The handshake role whose slot this is; the record keys parties by role. */
   role: HandshakeRole;

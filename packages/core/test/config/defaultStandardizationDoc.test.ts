@@ -12,9 +12,12 @@ import { safeParseLinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import { getDefaultStandardization } from "../../src/defaults/builtInStandardization.ts";
 import { runPipeline, suffixes, titles } from "../../src/standardization.ts";
 import { SEMANTIC_TYPES } from "../../src/config/semanticType.ts";
-import { US_STATE_CODES } from "../../src/usStateCodes.ts";
-import { DIRECTIONALS, STREET_SUFFIXES } from "../../src/uspsStreetName.ts";
-import { SECONDARY_UNIT_DESIGNATORS } from "../../src/defaults/secondaryUnitDesignators.ts";
+import { US_STATE_CODES } from "../../src/internal/usStateCodes.ts";
+import {
+  DIRECTIONALS,
+  STREET_SUFFIXES,
+} from "../../src/internal/uspsStreetName.ts";
+import { SECONDARY_UNIT_DESIGNATORS } from "../../src/internal/defaults/secondaryUnitDesignators.ts";
 import { snakeizeKeys } from "../../src/utils/camelizeKeys.ts";
 import {
   CANDIDATE_DATE_FORMATS,

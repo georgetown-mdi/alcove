@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   decodeInvitation,
-  deriveAcceptedLinkageTerms,
   encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   ManagedSignalingEndpointRefusedError,
@@ -30,7 +30,10 @@ import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRec
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
-import type { InvitationToken, WebRTCEndpoint } from "@alcove/core";
+import type {
+  InvitationToken,
+  WebRTCEndpoint,
+} from "@alcove/core/config/invitation";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,

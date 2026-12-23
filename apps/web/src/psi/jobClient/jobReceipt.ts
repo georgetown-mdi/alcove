@@ -12,7 +12,7 @@ import {
 } from "@psi/jobClient/jobStatusAsk";
 import { delayUntilAborted } from "@psi/delayUntilAborted";
 
-import { recordFileStamp } from "@alcove/core";
+import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
 
 /** The console endpoint the receipt downloads from; the console resolves the
  * file's path inside the job's own workdir. */

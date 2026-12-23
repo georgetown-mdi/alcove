@@ -12,8 +12,8 @@ import "@mantine/core/styles.css";
 import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
-  generateSharedSecret,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
@@ -34,8 +34,8 @@ import { expectConsole } from "./expectedConsole";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-  LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // The CONSOLE acceptor seat over SFTP: the operator authors the connection to the
 // SFTP server the PARTNER named in the invitation before the console can run the

@@ -1,4 +1,4 @@
-import { UsageError } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
 
 // The input contract `alcove doctor` reads. It is the environment, not flags:
 // the caller is the Windows file-drop setup script (and the host-side launcher

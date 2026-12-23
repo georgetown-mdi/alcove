@@ -4,7 +4,7 @@ import {
   DistinctValues,
   SCAN_UP_TO_VALUES,
   valueHash,
-} from "../../src/utils/distinctValues.ts";
+} from "../../src/internal/utils/distinctValues.ts";
 
 // Two distinct strings sharing a 30-bit hash, found by search so the collided
 // path is exercised without a hash of the test's own choosing.

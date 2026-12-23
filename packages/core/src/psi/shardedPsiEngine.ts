@@ -1,7 +1,7 @@
 import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
-} from "../connection/psiElementScan.ts";
+} from "../internal/connection/psiElementScan.ts";
 import { InternalConsistencyError, ShardStalledError } from "../errors.ts";
 import { chunkRanges } from "./psiChunks.ts";
 import { knownEngineMode } from "./psiEngine.ts";

@@ -22,8 +22,10 @@ import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 
 // Every single-pass run here is over the single-pass dataset ceiling, so one
 // that reached the single-pass link would be refused.
-vi.mock("../../src/singlePassSize.ts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/singlePassSize.ts")>()),
+vi.mock("../../src/internal/singlePassSize.ts", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../src/internal/singlePassSize.ts")
+  >()),
   singlePassCeilingBreach: () => "both",
 }));
 vi.mock("../../src/psi/link.ts", async (importOriginal) => {

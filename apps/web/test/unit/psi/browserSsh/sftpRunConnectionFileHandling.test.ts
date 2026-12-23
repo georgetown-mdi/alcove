@@ -1,11 +1,17 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { failureCauseOf, failureCauseSentence } from "@alcove/core";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/core/failureCause";
 
 import { BrowserSftpFileHandlingMismatchError } from "@psi/transport/browserSftpFileHandlingMismatch";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
-import type { FileInfo, FileTransportClient } from "@alcove/core";
+import type {
+  FileInfo,
+  FileTransportClient,
+} from "@alcove/core/connection/fileSyncConnection";
 
 // A partner whose hello states a file handling other than this browser's
 // (delete mode with the lock rendezvous) stops the run at the hello, with the

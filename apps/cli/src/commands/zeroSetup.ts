@@ -1,23 +1,22 @@
 import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
 
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { assertDeduplicateImplemented } from "@alcove/core/linkageTermsPolicy";
+import { getLogger } from "@alcove/core/utils/logger";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
 import {
-  assertDeduplicateImplemented,
-  getLogger,
-  InternalConsistencyError,
-  operatorSuppliedText,
-  prepareForExchange,
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageStrategy } from "@alcove/core/config/linkageTermsSchema";
 import type {
-  ConnectionConfig,
   ExchangeBootstrapResult,
-  ExchangeSpec,
-  LinkageStrategy,
   PreparedExchange,
-} from "@alcove/core";
+} from "@alcove/core/exchange";
 
 import {
   announceRetainMode,

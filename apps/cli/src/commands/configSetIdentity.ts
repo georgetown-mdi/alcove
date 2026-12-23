@@ -1,11 +1,14 @@
+import { UsageError } from "@alcove/core/errors";
+import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import {
-  computeCertificateFingerprint,
   keepOperatorSuppliedText,
   messageWithOperatorText,
-  sanitizeErrorForDisplay,
-  UsageError,
-} from "@alcove/core";
-import type { CertificateBody, OwnCertificateFingerprints } from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type {
+  CertificateBody,
+  OwnCertificateFingerprints,
+} from "@alcove/core/records/signingIdentity";
 
 import {
   pathsNameOneFile,

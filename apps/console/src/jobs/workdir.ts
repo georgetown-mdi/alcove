@@ -5,11 +5,12 @@ import path from "node:path";
 
 import { z } from "zod";
 
-import { EXCHANGE_RECORD_OUTCOMES, parseBoundedJson } from "@alcove/core";
+import { EXCHANGE_RECORD_OUTCOMES } from "@alcove/core/records/exchangeRecord";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
 
 import { isPathWithin } from "./pathContainment";
 
-import type { ExchangeRecordOutcome } from "@alcove/core";
+import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
 
 /**
  * A server-generated job id: a v4 UUID. The client never supplies it, and every

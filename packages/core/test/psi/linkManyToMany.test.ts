@@ -66,7 +66,7 @@ import {
   receiveHandPlayedRoundTable,
   sendHandPlayedOriginalIndexList,
 } from "../utils/matchedListPartFrames.ts";
-import { RETURNED_ELEMENT_LAYOUT } from "../../src/psi/uint32ListParts.ts";
+import { RETURNED_ELEMENT_LAYOUT } from "../../src/internal/psi/uint32ListParts.ts";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_RECORD_COUNT,

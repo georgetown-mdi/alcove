@@ -1,7 +1,5 @@
-import {
-  getDefaultLinkageTerms,
-  getDefaultStandardization,
-} from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
 
 // The completion run's synthetic population and the result a run with no size
 // limit returns over it. A row's SSN serial and the first four letters of its

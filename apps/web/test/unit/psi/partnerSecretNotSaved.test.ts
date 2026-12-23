@@ -1,11 +1,10 @@
+import { ConnectionError, PeerAbortError } from "@alcove/core/errors";
 import {
-  ConnectionError,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
-  PeerAbortError,
-  generateSharedSecret,
-} from "@alcove/core";
+} from "@alcove/core/partnerAbortFrame";
 import { describe, expect, test } from "vitest";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   NO_STANDING_CONDITION,

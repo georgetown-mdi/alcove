@@ -5,11 +5,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import YAML from "yaml";
 
-import {
-  getDefaultLinkageTerms,
-  sanitizeErrorForDisplay,
-  snakeizeKeys,
-} from "@alcove/core";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { refuseLocalWriteFault } from "../../src/commands/provision";
 import {

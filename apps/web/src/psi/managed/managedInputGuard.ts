@@ -6,11 +6,12 @@
  * file each run"). The file-reading half is {@link ./managedInputHandle.ts}.
  */
 
-import { decideLinkageTermsVerdict } from "@alcove/core";
+import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 
 import { failedRun } from "./managedRunRotate";
 
-import type { ExchangeSpec, LinkageField } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedExchangeLastRun } from "./managedExchangeRecord";
 
 /**

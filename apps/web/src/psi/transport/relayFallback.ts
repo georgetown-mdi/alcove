@@ -1,27 +1,24 @@
-import {
-  ConnectionError,
-  InternalConsistencyError,
-  deriveRelayKey,
-  failureCauseOf,
-  getLogger,
-  raceWebRtcAgainstRelays,
-} from "@alcove/core";
+import { ConnectionError, InternalConsistencyError } from "@alcove/core/errors";
+import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { getLogger } from "@alcove/core/utils/logger";
+import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
 
 import { parkWebSocketRelayConnection } from "./websocketRelayConnection";
 
 import type {
   ExchangePath,
   RelayFallbackAdapter,
-  RendezvousRole,
   WebRtcPathFailure,
-} from "@alcove/core";
+} from "@alcove/core/connection/relayFallback";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 import type { RunConnection } from "./runConnection";
 import type { WebSocketRelayConnectionOptions } from "./websocketRelayConnection";
 import type { WebSocketRelayForRun } from "./runRelayPlan";
 import type { WebSocketRelayWatch } from "./runRelayWatch";
 
-export type { WebRtcPathFailure } from "@alcove/core";
+export type { WebRtcPathFailure } from "@alcove/core/connection/relayFallback";
 
 /**
  * The fallback from WebRTC to the WebSocket relay

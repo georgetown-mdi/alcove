@@ -10,7 +10,7 @@ import { isAbortMarkerName } from "../src/connection/fileSyncNames.ts";
 import {
   abortMarkerName,
   isExpectedAbortName,
-} from "../src/connection/abortMarker.ts";
+} from "../src/internal/connection/abortMarker.ts";
 import { toBase64Url, fromBase64Url, bytesEqual } from "../src/utils/crypto.ts";
 
 const sessionKeyA = new Uint8Array(32).fill(0xa1);

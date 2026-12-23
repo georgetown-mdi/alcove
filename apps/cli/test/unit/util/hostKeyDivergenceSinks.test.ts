@@ -4,9 +4,9 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
-import { getLogger } from "@alcove/core";
-import type { PresentedHostKey } from "@alcove/core";
-import { reconcileHostKeyFingerprints } from "@alcove/core/testing";
+import { getLogger } from "@alcove/core/utils/logger";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
 
 import { EVENT_STREAM_FD, type WarningEvent } from "@alcove/cli-contract";
 

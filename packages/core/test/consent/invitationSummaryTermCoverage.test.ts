@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { consentRepresentationProbes } from "../../src/consent/linkageTermConsentCoverage.ts";
+import { consentRepresentationProbes } from "../../src/testing/consent/linkageTermConsentCoverage.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";

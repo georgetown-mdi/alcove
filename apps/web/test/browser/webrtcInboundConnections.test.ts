@@ -4,13 +4,11 @@ import { afterEach, beforeEach, expect, inject, test, vi } from "vitest";
 
 import Peer from "peerjs";
 
-import {
-  PEERJS_SERIALIZATION,
-  binaryBytes,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
+import { binaryBytes } from "@alcove/core/connection/binaryValue";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   clearManagedExchanges,
@@ -29,7 +27,7 @@ import { canReachServer } from "../utils/pspiFixtures.js";
 
 import type * as Rendezvous from "@psi/transport/rendezvous";
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 /**
  * The connections a registered peer is offered past the one a run takes, in

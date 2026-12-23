@@ -1,19 +1,23 @@
 import {
-  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   INVITATION_NEWER_REMEDY,
   InvitationDecodeError,
+  isInvitationTranscriptionFault,
+  isNewerInvitationVersionError,
+} from "@alcove/core/config/invitation";
+import {
   KeyFoldCollisionError,
   NestingDepthExceededError,
   NodeCountExceededError,
+} from "@alcove/core/utils/camelizeKeys";
+import {
   describeDecodeError,
-  isInvitationTranscriptionFault,
-  isNewerInvitationVersionError,
   rawDecodeErrorDescription,
-  redactAndSanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/describeDecodeError";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
 import { ZodError } from "zod";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
-import type { Displayable } from "@alcove/core";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
 
 /**
  * Why the accept route could not open the invitation in its link, shaped by the

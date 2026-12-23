@@ -31,9 +31,9 @@ import {
   declaresBothNullIfValues,
   describeParamFields,
   descriptorFor,
-  sanitizeForDisplay,
   validateParamValue,
-} from "@alcove/core";
+} from "@alcove/core/standardizationStepParams";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   EXPERT_FUNCTION_GROUPS_FAN_OUT_ONLY,
@@ -47,10 +47,8 @@ import {
   stepLabel,
 } from "@psi/standardizationAuthoring";
 
-import type {
-  ParamField,
-  StandardizationFunctionDescriptor,
-} from "@alcove/core";
+import type { ParamField } from "@alcove/core/standardizationStepParams";
+import type { StandardizationFunctionDescriptor } from "@alcove/core/standardization";
 
 import type { ReactNode } from "react";
 import type { StandardizationFunctionGroup } from "@psi/standardizationAuthoring";

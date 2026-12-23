@@ -1,18 +1,20 @@
 import type { Argv, Arguments } from "yargs";
 
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
+import { undeclaredColumnNames } from "@alcove/core/config/metadata";
 import {
   DEFAULT_LINKAGE_RULE_SET,
-  inferDateInputFormatFromSource,
-  keepOperatorSuppliedText,
   linkageTermsFromRuleSet,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import { inferDateInputFormatFromSource } from "@alcove/core/inferDateInputFormat";
+import {
+  keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  PLACEHOLDER_SSH_USERNAME,
-  redactAndRenderOperatorSuppliedText,
-  undeclaredColumnNames,
-  UsageError,
-} from "@alcove/core";
-import type { BuiltInLinkageRuleSet } from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { BuiltInLinkageRuleSet } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   configPlaceholderFields,

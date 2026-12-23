@@ -19,7 +19,7 @@ import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
 } from "../../src/connection/webrtcOutboundBound.ts";
-import { MAX_MAP_SHARD_ENTRIES } from "../../src/psi/shardedMap.ts";
+import { MAX_MAP_SHARD_ENTRIES } from "../../src/internal/psi/shardedMap.ts";
 import {
   InternalConsistencyError,
   RoundSetLimitError,

@@ -1,4 +1,5 @@
-import { isProtocolTempName, redactAndSanitizeForDisplay } from "@alcove/core";
+import { isProtocolTempName } from "@alcove/core/connection/fileSyncNames";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   transportOperationStalledError,

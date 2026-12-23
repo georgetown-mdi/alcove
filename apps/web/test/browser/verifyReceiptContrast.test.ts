@@ -11,13 +11,18 @@ import "@mantine/core/styles.css";
 
 import {
   SIGNED_RECEIPT_VERSION,
-  generateSigningIdentity,
   serializeDualSignedRecord,
+  signReceiptContent,
+} from "@alcove/core/records/signedReceipt";
+import {
+  buildExchangeRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
+} from "@alcove/core/records/exchangeRecord";
+import {
+  generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core";
-import { buildExchangeRecord, signReceiptContent } from "@alcove/core/testing";
+} from "@alcove/core/records/signingIdentity";
 
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
 
@@ -25,8 +30,11 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { sweepContrast, textContrast } from "./contrastSweep";
 import { clickSettled } from "./collapsePanels";
 
-import type { DualSignedRecord, LinkageTerms } from "@alcove/core";
-import type { ReceiptContent } from "@alcove/core/testing";
+import type {
+  DualSignedRecord,
+  ReceiptContent,
+} from "@alcove/core/records/signedReceipt";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // The verify screen's states past its initial mount, which the route sweep
 // (themeContrastSweep.test.ts) cannot reach: a verdict over a loaded signed

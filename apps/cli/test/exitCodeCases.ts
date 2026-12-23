@@ -3,10 +3,10 @@ import {
   ConnectionError,
   InternalConsistencyError,
   PeerAbortError,
-  ReceiptVerificationError,
   UsageError,
-} from "@alcove/core";
-import { ProtocolRefusalError } from "@alcove/core/testing";
+  ProtocolRefusalError,
+} from "@alcove/core/errors";
+import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 

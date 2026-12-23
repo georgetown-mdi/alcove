@@ -5,7 +5,7 @@ import type {
   LinkageField,
   LinkageKeyElement,
   LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
 
 /** The `version` of the line `alcove accept --review-only` prints. */
 export const INVITATION_REVIEW_OUTPUT_VERSION = 2;

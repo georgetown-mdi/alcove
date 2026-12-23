@@ -6,7 +6,7 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
 import {

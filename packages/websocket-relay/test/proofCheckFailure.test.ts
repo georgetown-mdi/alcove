@@ -16,11 +16,15 @@ import type { RunningRelay } from "./harness.ts";
 // well-formed key: core's proof key derivation throws for every key here. The
 // harness builds its proofs through core's main entry, which this leaves alone.
 
-vi.mock("@alcove/core/websocket-relay", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@alcove/core/websocket-relay")>()),
-  deriveWebSocketRelayProofKey: () =>
-    Promise.reject(new Error("the proof key could not be derived")),
-}));
+vi.mock("@alcove/core/websocketRelayProof", async (importOriginal) => {
+  return {
+    ...(await importOriginal<
+      typeof import("@alcove/core/websocketRelayProof")
+    >()),
+    deriveWebSocketRelayProofKey: () =>
+      Promise.reject(new Error("the proof key could not be derived")),
+  };
+});
 
 const running: RunningRelay[] = [];
 afterEach(async () => {

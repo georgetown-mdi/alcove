@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { safeParseCamelized } from "./safeParseCamelized.ts";
+import { safeParseCamelized } from "../internal/config/safeParseCamelized.ts";
 import { randomBytes, toBase64Url } from "../utils/crypto.ts";
 import {
   directoryFormsAreExclusive,
@@ -9,12 +9,12 @@ import {
   splitDirectoriesAreWhole,
   splitDirectoriesDiffer,
   type FileSyncDirectories,
-} from "./fileSyncDirectories.ts";
+} from "../internal/config/fileSyncDirectories.ts";
 import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
-import { boundedArray } from "../utils/boundedArray.ts";
+import { boundedArray } from "../internal/utils/boundedArray.ts";
 import { MAX_TIMER_MS } from "../utils/promise.ts";
 import { TURN_PROVIDERS } from "./turnProviders.ts";
-import { DialPortSchema } from "./dialPort.ts";
+import { DialPortSchema } from "../internal/config/dialPort.ts";
 import { SftpPortSchema } from "./sftpUrl.ts";
 import { sftpRelayUrlSchema } from "./sftpRelayUrl.ts";
 import {

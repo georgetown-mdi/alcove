@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { endpointFromConnection, sanitizeForDisplay } from "@alcove/core";
+import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   CONNECTION_TUNING_DEFAULT,
@@ -35,7 +36,7 @@ import {
 import { acceptorWebrtcTransport } from "@exchange/useAcceptorExchange";
 
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
-import type { WebRTCEndpoint } from "@alcove/core";
+import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 const HOSTED: SignalingServerProjection = {
   host: "signal.example.org",

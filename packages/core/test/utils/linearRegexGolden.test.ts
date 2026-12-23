@@ -6,7 +6,7 @@ import {
   compileLinearRegex,
   patternConformsToDialect,
   patternWeightedSize,
-} from "../../src/utils/linearRegex.ts";
+} from "../../src/internal/utils/linearRegex.ts";
 import { goldenCases, goldenProfile } from "./linearRegexGoldenCases.ts";
 
 // Golden values for the regex engine both parties run: for each case in

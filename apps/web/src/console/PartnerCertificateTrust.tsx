@@ -11,7 +11,7 @@ import {
   TRUST_PRESENTED_FINGERPRINT_LABEL,
 } from "./partnerCertificateRefusal";
 
-import type { DivergentPartnerCertificate } from "@alcove/core";
+import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 
 import type { PartnerCertificateTrustOutcome } from "@psi/jobClient/partnerCertificateTrustClient";
 

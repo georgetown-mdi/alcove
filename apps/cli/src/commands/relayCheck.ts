@@ -1,11 +1,11 @@
 import type { Argv, Arguments } from "yargs";
 
 import {
-  providerTurnEntryToMint,
   relayHostStatement,
   relayHostStatementLines,
-} from "@alcove/core";
-import type { WebRTCConnectionConfig } from "@alcove/core";
+} from "@alcove/core/relayCheck";
+import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
+import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
 
 import {
   mintProviderTurn,

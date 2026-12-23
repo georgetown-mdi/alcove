@@ -1,13 +1,12 @@
 import { z } from "zod";
 
+import { ConnectionError, UsageError } from "@alcove/core/errors";
 import {
-  ConnectionError,
   MAX_SIGNALING_SERVER_URL_LENGTH,
-  UsageError,
-  maxCodeUnits,
   publishedSignalingServerURL,
-  resolveWebAppSignalingServer,
-} from "@alcove/core";
+} from "@alcove/core/signalingDiscovery";
+import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
+import { resolveWebAppSignalingServer } from "@alcove/core/webAppSignaling";
 
 import {
   OWN_RELAY_REFUSED_PREFIX,
@@ -18,7 +17,7 @@ import { jobInvitationRelaySchema } from "@alcove/console-job-api/intentSchemas"
 import { JobApiConfigError } from "./gate";
 
 import type { JobOwnRelay } from "@alcove/console-job-api/signalingServer";
-import type { RelayLocator } from "@alcove/core";
+import type { RelayLocator } from "@alcove/core/config/connection";
 
 /**
  * The coordination server the operator authored for a webrtc job: where the

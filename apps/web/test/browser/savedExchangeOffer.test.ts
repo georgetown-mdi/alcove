@@ -8,11 +8,9 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import {
-  deriveAcceptedLinkageTerms,
-  encodeInvitation,
-  generateSharedSecret,
-} from "@alcove/core";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import {
   ACCEPT_AS_NEW_EXCHANGE_LABEL,
@@ -43,11 +41,11 @@ import { acceptorTerms } from "./acceptFixtures";
 
 import type {
   InvitationToken,
-  SFTPConnectionConfig,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),

@@ -10,16 +10,16 @@ import {
   CONSENT_FACTS,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   OUTBOUND_SEND_NO_PAYLOAD_SENTENCE,
-} from "@alcove/core";
+} from "@alcove/core/consent/consentFacts";
 
 import { InvitationTerms } from "@components/InvitationTerms";
 
-import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing";
+import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
 import { createAppMount } from "./renderApp";
 
 import type { ComponentProps, ReactNode } from "react";
 
-import type { LinkageTerms } from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // What this file measures is the renderer: which count-only sentences the consent
 // screen shows, in which tier, for which entitlements. The whole tier is reached

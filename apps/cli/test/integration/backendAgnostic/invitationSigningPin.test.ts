@@ -8,12 +8,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
 
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { prepareForExchange } from "@alcove/core/exchange";
 import {
   computeCertificateFingerprint,
-  deriveAcceptedLinkageTerms,
   generateSigningIdentity,
-  prepareForExchange,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 
 import { saveConfig } from "../../../src/config";

@@ -1,14 +1,14 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  DEMO_SITE_ORIGIN,
   decodeInvitation,
-  deriveAcceptedLinkageTerms,
-  deriveHistoryVerifier,
   encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   PARTNER_REINVITE_DEMO_SITE_LINK,
@@ -45,14 +45,12 @@ import { managedRecordFixture } from "../../utils/managedRecordFixture";
 import { managedReinviteRecoveryCopy } from "../../../src/recurring/managedRunLaunchModel";
 
 import type {
-  InvitationToken,
-  LinkageTerms,
-  SFTPConnectionConfig,
-} from "@alcove/core";
-import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>
   (await import("../../utils/clientConfigMock")).clientConfigMock(

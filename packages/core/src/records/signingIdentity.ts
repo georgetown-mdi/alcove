@@ -44,7 +44,7 @@ import {
   boundedBase64UrlSchema,
   boundedMlDsa87PublicKeySchema,
   boundedMlDsa87SignatureSchema,
-} from "./boundedBase64Url.ts";
+} from "../internal/records/boundedBase64Url.ts";
 import {
   migrateOnRead,
   readableFormatVersions,
@@ -52,7 +52,7 @@ import {
 import {
   signSuccessionStatement,
   verifySuccessionSignature,
-} from "./signingSuccession.ts";
+} from "../internal/records/signingSuccession.ts";
 
 import type { CanonicalValue } from "../utils/canonical.ts";
 import type { FormatMigrations } from "../config/formatMigration.ts";
@@ -995,6 +995,7 @@ export async function checkCertificateSelfSignature(
  * Whether a certificate's self-signatures are valid: `false` only where
  * {@link checkCertificateSelfSignature} finds `failed`, so a dual certificate
  * whose ML-DSA-87 self-signature this runtime cannot verify counts as valid.
+ * @internal
  */
 export async function verifyCertificateSelfSignature(
   cert: SigningCertificate,
@@ -1410,6 +1411,7 @@ export async function matchesPinnedFingerprint(
  * `mlDsa87` verifies ML-DSA-87; the result says whether it was.
  *
  * @throws {SigningError}
+ * @internal
  */
 export async function assertPartnerCertificateTrusted(
   certificate: SigningCertificate,

@@ -1,23 +1,27 @@
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core/config/connection";
+import { QueuedMessageConnection } from "@alcove/core/connection/messageConnection";
+import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
+import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
 import {
   ConnectionError,
-  INACTIVITY_TIMEOUT_KEY,
-  QueuedMessageConnection,
-  WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   asConnectionError,
-  buildWebSocketRelayProof,
   chainDetailCauses,
-  failureCauseSentence,
-  fittedCauseLink,
-  markFailureCause,
   markStatesItsOwnNextStep,
-  packCloseSentinel,
-  parseBoundedJson,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/core/failureCause";
+import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import {
+  WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
+  buildWebSocketRelayProof,
+} from "@alcove/core/websocketRelayProof";
 import {
   WebSocketRelayCloseCode,
   webSocketRelayCloseName,
   webSocketRelayRedialsOn,
-} from "@alcove/core/websocket-relay";
+} from "@alcove/core/websocketRelayCloseCodes";
 
 import { inactivityTimeoutGuidance } from "../timeoutGuidance";
 import { framedTransport, sendCutError } from "./framedTransport";
@@ -33,14 +37,14 @@ import {
   DEFAULT_RENDEZVOUS_TIMEOUT_MS,
 } from "./weriftPeer";
 
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
+import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
 import type {
-  BoundedInboundFrames,
   FailureCause,
   FailureCauseOfKind,
-  MessageConnection,
-  ParkedRelay,
-  RendezvousRole,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 
 /**
  * The CLI's transport over the WebSocket relay (docs/spec/WEBSOCKET_RELAY.md,

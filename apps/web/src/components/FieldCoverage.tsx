@@ -2,15 +2,13 @@ import { Alert, Text } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
-import { isSilentEmpty } from "@alcove/core";
+import { isSilentEmpty } from "@alcove/core/fieldCoverage";
 import { refusedColumnsSentence } from "@psi/columnNames";
 
-import type {
-  FieldValueCoverage,
-  LinkageField,
-  Standardization,
-} from "@alcove/core";
+import type { FieldValueCoverage } from "@alcove/core/fieldCoverage";
+import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
 import type { OverlongColumnName } from "@psi/columnNames";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 /** The default coverage pending copy: the hosted sweep runs in the browser, so it
  * displays as the near-instant local check it is. */

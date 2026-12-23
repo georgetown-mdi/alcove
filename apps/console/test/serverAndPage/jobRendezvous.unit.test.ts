@@ -10,8 +10,8 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
   sanitizeForDisplay,
-} from "@alcove/core";
-import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/core/config/invitation";
 
 import { MAX_INPUT_NAME_LENGTH } from "@alcove/console-job-api/workInputName";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";

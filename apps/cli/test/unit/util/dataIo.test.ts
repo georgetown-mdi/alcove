@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { sanitizeErrorForDisplay } from "@alcove/core";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { openInputSource } from "../../../src/util/dataIo";
 import { InputNotFoundError } from "../../../src/util/exit";

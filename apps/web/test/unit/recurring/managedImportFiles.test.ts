@@ -1,11 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  connectionFromLocator,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  snakeizeKeys,
-} from "@alcove/core";
+import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
 
 import { stringify as stringifyYaml } from "yaml";
 

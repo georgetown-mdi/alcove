@@ -7,7 +7,7 @@ import {
   sendMatchedList,
   MATCHED_LIST_PART_HEADER_BYTES,
   type ListPartContext,
-} from "../../src/psi/matchedListParts.ts";
+} from "../../src/internal/psi/matchedListParts.ts";
 import {
   INDEX_LIST_LAYOUT,
   MAPPED_ELEMENT_LAYOUT,
@@ -23,7 +23,7 @@ import {
   wordListSource,
   type WordListEntries,
   type WordListLayout,
-} from "../../src/psi/uint32ListParts.ts";
+} from "../../src/internal/psi/uint32ListParts.ts";
 
 // The 32-bit word body of a matched-record list's part: its exact bytes, and
 // every body a receiver refuses before it allocates anything

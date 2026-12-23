@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 
+import { UsageError } from "@alcove/core/errors";
 import {
-  UsageError,
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
 
 import {
   webSocketRelayDialsFor,

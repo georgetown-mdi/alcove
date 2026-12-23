@@ -8,9 +8,9 @@
  * the failure left behind.
  */
 
-import { isPartnerNextSecretStoreFailure } from "@alcove/core";
+import { isPartnerNextSecretStoreFailure } from "@alcove/core/failureClass";
 
-import type { HandshakeRole } from "@alcove/core";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 
 /**
  * The partner could not save the next shared secret. Its message is this

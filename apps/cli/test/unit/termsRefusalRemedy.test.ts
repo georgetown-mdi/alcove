@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { getDefaultLinkageTerms, inferMetadata } from "@alcove/core";
-import { createMessagePipe, exchangeTerms } from "@alcove/core/testing";
-import type { LinkageTerms, Metadata } from "@alcove/core";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { exchangeTerms } from "@alcove/core/protocolSetup";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {

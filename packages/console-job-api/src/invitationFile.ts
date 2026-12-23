@@ -6,7 +6,7 @@
  * pasted invitation" and "An invitation the console holds".
  */
 
-import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core";
+import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core/config/invitation";
 
 import { isAdmissibleInputName } from "./workInputName.ts";
 

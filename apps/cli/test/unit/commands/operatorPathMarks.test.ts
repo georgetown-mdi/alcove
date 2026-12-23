@@ -6,30 +6,30 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import {
-  encodeInvitation,
   EXCHANGE_KEYS_VERSION,
   EXCHANGE_RECORD_VERSION,
-  generateSharedSecret,
-  generateSigningIdentity,
-  signingKeyHandleFromIdentity,
-  getDefaultLinkageTerms,
-  getLogger,
-  inferMetadata,
-  sanitizeErrorForDisplay,
+} from "@alcove/core/records/exchangeRecord";
+import {
   serializeDualSignedRecord,
   SIGNED_RECEIPT_VERSION,
-} from "@alcove/core";
-import {
-  operatorSuppliedSpans,
   signReceiptContent,
-} from "@alcove/core/testing";
-import type {
-  ConnectionEndpoint,
-  ExchangeSpec,
-  LinkageTerms,
-} from "@alcove/core";
-import type { ReceiptContent } from "@alcove/core/testing";
+} from "@alcove/core/records/signedReceipt";
+import {
+  generateSigningIdentity,
+  signingKeyHandleFromIdentity,
+} from "@alcove/core/records/signingIdentity";
+import { getLogger } from "@alcove/core/utils/logger";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
 
 import {
   handler as acceptHandler,

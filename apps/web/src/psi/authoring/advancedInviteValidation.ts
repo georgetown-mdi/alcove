@@ -1,34 +1,46 @@
 import {
   CanonicalEncodingError,
+  canonicalString,
+} from "@alcove/core/utils/canonical";
+import {
   MAX_DISPLAYED_PARAMS,
-  MAX_INVITATION_LIFETIME_SECONDS,
-  MAX_NAME_LENGTH,
-  NAME_SHAPE_PATTERN,
   NULL_IF_BOTH_VALUE_PARAMS_MESSAGE,
   PRIVATE_KEY_FUNCTION_MESSAGE,
-  PRIVATE_KEY_IDENTITY_MESSAGE,
   PRIVATE_KEY_PARAM_MESSAGE,
   PRIVATE_KEY_PARAM_NAME_MESSAGE,
+  TRANSFORM_PARAM_COUNT_MESSAGE,
+} from "@alcove/core/config/transformParamDisplay";
+import {
+  MAX_NAME_LENGTH,
+  NAME_SHAPE_PATTERN,
+  PRIVATE_KEY_IDENTITY_MESSAGE,
   TEXT_CONTROL_CHAR_MESSAGE,
   TEXT_DIRECTION_MESSAGE,
-  TRANSFORM_PARAM_COUNT_MESSAGE,
-  UsageError,
-  assertDeduplicateImplemented,
-  canonicalString,
-  countOnlyShapeViolation,
-  countOnlyTransmitsColumn,
-  decideLinkageTermsVerdict,
-  descriptorFor,
-  disclosedColumnNames,
-  fieldSourceColumnTypes,
-  isStepValid,
-  keyConditionRefusal,
-  loneSurrogateIndex,
   safeParseLinkageTerms,
-  sanitizeForDisplay,
-  summarizeLinkageShortfall,
+} from "@alcove/core/config/linkageTermsSchema";
+import {
+  assertDeduplicateImplemented,
+  countOnlyShapeViolation,
   swapPairTransformsDiffer,
-} from "@alcove/core";
+} from "@alcove/core/linkageTermsPolicy";
+import {
+  countOnlyTransmitsColumn,
+  disclosedColumnNames,
+} from "@alcove/core/config/metadata";
+import {
+  decideLinkageTermsVerdict,
+  summarizeLinkageShortfall,
+} from "@alcove/core/linkageSatisfiability";
+import {
+  descriptorFor,
+  isStepValid,
+} from "@alcove/core/standardizationStepParams";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { UsageError } from "@alcove/core/errors";
+import { fieldSourceColumnTypes } from "@alcove/core/standardization";
+import { keyConditionRefusal } from "@alcove/core/linkageKeyCondition";
+import { loneSurrogateIndex } from "@alcove/core/utils/wellFormedString";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   SEMANTIC_TYPE_LABELS,
@@ -50,11 +62,9 @@ import { declarableFieldNames, keyIsSupplyable } from "./advancedInviteDraft";
 import { buildAdvancedTerms } from "./advancedInviteTerms";
 import { outputForDirection } from "./advancedInviteTypes";
 
-import type {
-  CountOnlyShapeViolation,
-  LinkageTerms,
-  LinkageTermsVerdict,
-} from "@alcove/core";
+import type { CountOnlyShapeViolation } from "@alcove/core/linkageTermsPolicy";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 
 import type { RefusedCleaningFanOut } from "../standardizationAuthoring";
 

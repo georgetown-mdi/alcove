@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
-  InProcessPsiEngine,
   InternalConsistencyError,
-  shardStalledError,
-} from "@alcove/core";
+  PartnerProtocolRefusalError,
+} from "@alcove/core/errors";
+import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import PSI from "@openmined/psi.js";
-import { PartnerProtocolRefusalError } from "@alcove/core/testing";
+import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
 import {
   createBrowserPsiEngineFactory,
@@ -18,13 +18,12 @@ import {
 } from "../../../src/psi/workers/psiWorkerPool.js";
 import { runPsiCryptoWorker } from "../../../src/psi/workers/psiCryptoWorkerProgram.js";
 
-import type * as AlcoveCore from "@alcove/core";
+import type * as ShardedPsiEngineModule from "@alcove/core/psi/shardedPsiEngine";
+import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
 import type {
-  PsiEngine,
-  PsiEngineMode,
   PsiWorkerRequest,
   PsiWorkerResponse,
-} from "@alcove/core";
+} from "@alcove/core/psi/psiWorkerEngine";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type {
@@ -53,8 +52,8 @@ const SMALL_SHARD = 16;
 const shardFloor = vi.hoisted(() => ({
   elements: undefined as number | undefined,
 }));
-vi.mock("@alcove/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof AlcoveCore>();
+vi.mock("@alcove/core/psi/shardedPsiEngine", async (importOriginal) => {
+  const actual = await importOriginal<typeof ShardedPsiEngineModule>();
   class FloorShardedPsiEngine extends actual.ShardedPsiEngine {
     constructor(
       ...[id, mode, primary, helpers, options]: ConstructorParameters<
@@ -67,7 +66,10 @@ vi.mock("@alcove/core", async (importOriginal) => {
       });
     }
   }
-  return { ...actual, ShardedPsiEngine: FloorShardedPsiEngine };
+  return {
+    ...actual,
+    ShardedPsiEngine: FloorShardedPsiEngine,
+  };
 });
 
 const wasm = await PSI();

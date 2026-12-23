@@ -81,7 +81,7 @@ The classification the two acceptance surfaces render it under -- enforced on th
 
 In retain mode with no sweep flag, the entry scan ([site 1](FILE_SYNC.md#the-five-enforcement-sites)) ignores the files an earlier exchange left instead of refusing them, and deletes none of them. Their names go into an in-memory set kept beside the foreign snapshot, and every later listing drops them before any check reads it: the rendezvous hello scans, the `poll()` scan ([site 3](FILE_SYNC.md#the-five-enforcement-sites)), the ack wait, and `hasOutstandingMessage` ([site 4](FILE_SYNC.md#the-five-enforcement-sites)). Delete mode keeps the refusal, with `--sweep-exchange-files` as the remedy.
 
-**What is ignored.** The scan classifies by name (`classifyRetainLeftovers`, [fileSyncLeftovers.ts](../../packages/core/src/connection/fileSyncLeftovers.ts)) over the inbound listing and, in a [split configuration](#split-inboundoutbound-directories), the outbound one:
+**What is ignored.** The scan classifies by name (`classifyRetainLeftovers`, [fileSyncLeftovers.ts](../../packages/core/src/internal/connection/fileSyncLeftovers.ts)) over the inbound listing and, in a [split configuration](#split-inboundoutbound-directories), the outbound one:
 
 - every ack marker and every message under a non-empty id, its writer's: for a message, what precedes its timestamp, counter and byte count, read right-anchored; for an ack, what precedes a non-empty acknowledged name;
 - every abort marker under a non-empty id;

@@ -4,14 +4,14 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import {
-  FileSyncConnection,
   FrameSizeExceededError,
   TransportOperationStalledError,
   UsageError,
-  sanitizeErrorForDisplay,
-} from "@alcove/core";
-import type { SFTPConnectionConfig } from "@alcove/core";
+} from "@alcove/core/errors";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 import Ssh2SftpClient from "ssh2-sftp-client";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";

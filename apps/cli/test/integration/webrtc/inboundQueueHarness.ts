@@ -1,27 +1,20 @@
-import {
-  EncryptedMessageConnection,
-  deriveAcceptedLinkageTerms,
-  generateSharedSecret,
-  prepareForExchange,
-  runExchange,
-} from "@alcove/core";
-import {
-  boundedInboundFramesWithBounds,
-  createMessagePipe,
-  psiSetPartPayloadBytes,
-} from "@alcove/core/testing";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { psiSetPartPayloadBytes } from "@alcove/core/psi/psiSetParts";
 
 import { openWebRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
 
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type {
-  BoundedInboundFrames,
-  ExchangeResult,
-  LinkageTerms,
-  MessageConnection,
-  Metadata,
-} from "@alcove/core";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
+import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import type { ExchangeResult } from "@alcove/core/exchange";
 
 /**
  * A whole exchange between two CLI parties over real werift peers, each

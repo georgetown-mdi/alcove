@@ -2,8 +2,8 @@
 // today. A change to the suite turns red every figure it moves.
 import { expect, test } from "vitest";
 
-import { PSI_MASKING_SUITE } from "../../src/connection/psiMaskingSuite.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_MASKING_SUITE } from "../../src/internal/connection/psiMaskingSuite.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_REQUEST_FRAMING_BYTES,
@@ -19,7 +19,7 @@ import { psiSetByteBound } from "../../src/psi/psiSetParts.ts";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../../src/psi/singlePassSizing.ts";
+} from "../../src/internal/psi/singlePassSizing.ts";
 
 const suite = PSI_MASKING_SUITE;
 

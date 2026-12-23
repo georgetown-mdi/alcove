@@ -9,7 +9,7 @@ import {
 
 import styles from "@styles/app.module.css";
 
-import type { MatchingKeyUnavailableReason } from "@alcove/core";
+import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 
 /**
  * The "Name the linkage key each match was made on" control: whether this

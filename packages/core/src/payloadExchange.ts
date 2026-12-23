@@ -27,17 +27,20 @@ import { readRowColumn } from "./file.ts";
 import type { CSVRow } from "./file.ts";
 import type { CommittedPayload } from "./records/exchangeRecord.ts";
 import type { MessageConnection } from "./connection/messageConnection.ts";
-import { receiveListParts, sendMatchedList } from "./psi/matchedListParts.ts";
+import {
+  receiveListParts,
+  sendMatchedList,
+} from "./internal/psi/matchedListParts.ts";
 import {
   ReceivedPayloadRows,
   payloadRowsSource,
   readPayloadPartBody,
   type PayloadPart,
   type PayloadRowsToSend,
-} from "./psi/payloadRowParts.ts";
-import { ShardedMap } from "./psi/shardedMap.ts";
+} from "./internal/psi/payloadRowParts.ts";
+import { ShardedMap } from "./internal/psi/shardedMap.ts";
 import { CanonicalArraySource } from "./utils/canonical.ts";
-import { distinctMatchedRows } from "./utils/distinctValues.ts";
+import { distinctMatchedRows } from "./internal/utils/distinctValues.ts";
 import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.ts";
 import { loneSurrogateIndex } from "./utils/wellFormedString.ts";
 import {
@@ -57,7 +60,10 @@ import {
 export type PayloadRows =
   ReadonlyArray<ReadonlyArray<string | null>> | ReceivedPayloadRows;
 
-/** The payload received from the exchange partner after PSI linkage. */
+/**
+ * The payload received from the exchange partner after PSI linkage.
+ * @internal
+ */
 export interface PartnerPayload {
   /**
    * All payload column names from the partner. Empty when partner had no data.
@@ -158,6 +164,7 @@ export type PayloadWireMessage =
  * column for nothing" opt-out, so it wins over any `isPayload: true` left on the
  * column. Returns a no-data message when the dataset has no transmittable payload
  * columns or no matched rows.
+ * @internal
  */
 export function preparePayload(
   rawRows: Array<CSVRow>,
@@ -526,6 +533,7 @@ export function assertPayloadRowsMatchPairedRows(
  * alter the on-disk record format. Received rows are committed through a
  * {@link CanonicalArraySource}, each row read as the encoding reaches it, so
  * they are not all held as strings at once.
+ * @internal
  */
 export function toCommittedPayload(
   payload: PayloadWireMessage | PartnerPayload,
@@ -596,7 +604,7 @@ export async function exchangePayloads(
   // close drains it (waits for the peer to consume the last written file
   // before cleanup deletes it), or the clean close flushes buffered frames
   // before teardown (WebRTC). See the send/close contract in
-  // connection/transportConnection.ts / messageConnection.ts and
+  // internal/connection/transportConnection.ts / messageConnection.ts and
   // docs/COMMUNICATION.md. Do not "fix" this by assuming send has delivered.
   await sendPayloadReportingHandOff(conn, localPayload, (): void => {
     onLocalPayloadSent?.(partnerPayload);

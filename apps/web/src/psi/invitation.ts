@@ -1,24 +1,28 @@
 import {
   INVITATION_ACCEPT_ROUTE_PATH,
   INVITATION_LIFETIME_SECONDS,
-  assertFanOutImplemented,
   assertInvitationLifetimeSeconds,
-  assertPayloadSendDisclosed,
+  decodeInvitation,
+  encodeInvitation,
+  endpointRequiresRetainedFiles,
+  invitationExpires,
+  relayLocatorFromOwnRelay,
+} from "@alcove/core/config/invitation";
+import {
+  assertFanOutImplemented,
   assertStandardizationMatchesTerms,
   assertTransformsCompile,
   assessLinkageSatisfiability,
   decideLinkageTermsVerdict,
-  decodeInvitation,
-  encodeInvitation,
-  endpointRequiresRetainedFiles,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
+} from "@alcove/core/linkageSatisfiability";
+import {
   inferMetadata,
-  invitationExpires,
   overlongDisclosedColumnPositions,
-  relayLocatorFromOwnRelay,
   termsStatingDeclaredPayloadSend,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   ownRelayForInvitation,
@@ -38,17 +42,19 @@ import {
 } from "./transport/defaultRelay";
 
 import type {
-  CSVRow,
   ConnectionEndpoint,
   FileDropEndpoint,
   InvitationToken,
-  LinkageTerms,
+  SFTPEndpoint,
+  WebRTCEndpoint,
+} from "@alcove/core/config/invitation";
+import type {
   Metadata,
   OwnColumnSelection,
-  SFTPEndpoint,
-  Standardization,
-  WebRTCEndpoint,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 import type { OwnRelay, RelayUrls } from "./transport/ownRelaySetting";
 import type { DefaultRelaySetting } from "@utils/clientConfig";

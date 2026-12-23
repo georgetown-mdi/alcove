@@ -3,26 +3,28 @@ import path from "node:path";
 
 import type {
   ConnectionConfig,
-  LinkageTerms,
-  MessageWithOperatorText,
-  Payload,
   RelayLocator,
-  SigningConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type {
+  LinkageTerms,
+  Payload,
+} from "@alcove/core/config/linkageTermsSchema";
+import type { SigningConfig } from "@alcove/core/config/signing";
+import type { MessageWithOperatorText } from "@alcove/core/utils/operatorSuppliedText";
+import { removeUnsetPayloadReceiveNote } from "@alcove/core/config/exchangeDocument";
+import { payloadReceiveFillsOnFirstRun } from "@alcove/core/config/recurringTerms";
 import {
   FINGERPRINT_REGEX,
+  partnerPinIsPresent,
+} from "@alcove/core/config/signing";
+import { OperatorConfigError, UsageError } from "@alcove/core/errors";
+import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
-  OperatorConfigError,
   operatorSuppliedText,
-  partnerPinIsPresent,
-  payloadReceiveFillsOnFirstRun,
-  redactAndRenderOperatorSuppliedText,
-  removeUnsetPayloadReceiveNote,
-  snakeizeKey,
-  snakeizeKeys,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { isAlias, isCollection, isMap, isNode, isScalar, visit } from "yaml";
 import type { Document, Node } from "yaml";

@@ -11,7 +11,8 @@ import { createElement, useState } from "react";
 // below the viewport after the click, and the menu hides its detached dropdown.
 import "@mantine/core/styles.css";
 
-import { ONE_FIELD_KEY_COPY, authoredLinkageFields } from "@alcove/core";
+import { ONE_FIELD_KEY_COPY } from "@alcove/core/consent/consentFacts";
+import { authoredLinkageFields } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   addKey,
@@ -29,7 +30,7 @@ import { createAppMount } from "./renderApp";
 
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
 import type { KeyVerdict } from "@psi/inviterEditor";
-import type { LinkageKeyElement } from "@alcove/core";
+import type { LinkageKeyElement } from "@alcove/core/config/linkageTermsSchema";
 
 // A file holding every default linkage column, so the seed keeps the full key set
 // -- several collapsed key cards, each its own disclosure.

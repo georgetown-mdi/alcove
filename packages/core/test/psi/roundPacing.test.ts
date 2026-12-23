@@ -16,15 +16,15 @@ import { PSIParticipant } from "../../src/psi/participant.ts";
 import {
   resolveRoundCandidatePairs,
   roundCandidatePairSweep,
-} from "../../src/psi/roundResolution.ts";
+} from "../../src/internal/psi/roundResolution.ts";
 import {
   EVENT_LOOP_HOLD_MS,
   EventLoopPacer,
   PACED_STRETCH_RECORDS,
   runPaced,
   runUnpaced,
-} from "../../src/utils/eventLoop.ts";
-import { sortAssociationTable } from "../../src/testing.ts";
+} from "../../src/internal/utils/eventLoop.ts";
+import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 

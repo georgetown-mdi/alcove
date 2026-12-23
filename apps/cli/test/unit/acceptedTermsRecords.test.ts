@@ -4,13 +4,13 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import {
-  deriveAcceptedLinkageTerms,
-  getDefaultLinkageTerms,
-  inferMetadata,
-  parseExchangeSpec,
-} from "@alcove/core";
-import type { ExchangeSpec, InvitationToken, LinkageTerms } from "@alcove/core";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 

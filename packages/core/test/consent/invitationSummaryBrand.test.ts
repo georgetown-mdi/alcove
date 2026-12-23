@@ -8,7 +8,7 @@ import {
   RLO,
   hostileSource,
   hostileVariants,
-} from "../../src/consent/displayEscapingFixtures.ts";
+} from "../../src/testing/consent/displayEscapingFixtures.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import { sanitizeForDisplay } from "../../src/utils/sanitizeForDisplay.ts";
 import { declaredPositions } from "../utils/declaredPositions.ts";

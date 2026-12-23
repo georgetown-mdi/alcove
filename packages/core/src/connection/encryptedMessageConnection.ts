@@ -9,7 +9,7 @@ import { enc } from "../utils/crypto.ts";
 import { type MessageConnection } from "./messageConnection.ts";
 import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
 import { binaryBytes } from "./binaryValue.ts";
-import { fileSyncMessageFileBytes } from "./fileSyncOutboundBound.ts";
+import { fileSyncMessageFileBytes } from "../internal/connection/fileSyncOutboundBound.ts";
 import {
   parseBoundedJson,
   JsonStructureBoundError,
@@ -28,7 +28,7 @@ import {
   chunkedEnvelopeBytes,
   decryptChunkedInPlace,
   encryptChunked,
-} from "./chunkedAead.ts";
+} from "../internal/connection/chunkedAead.ts";
 
 // Leading byte of the binary AEAD envelope: the negotiated envelope version,
 // this build's latest by default. A frame whose first byte is not that

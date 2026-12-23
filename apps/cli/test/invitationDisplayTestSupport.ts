@@ -1,13 +1,13 @@
 import { vi } from "vitest";
 
 import {
-  getDefaultLinkageTerms,
-  getLogger,
-  inferMetadata,
   type ConnectionEndpoint,
   type InvitationToken,
-  type LinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/invitation";
+import { type LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import { displayInvitation } from "../src/invitationDisplay";
 import { generateSharedSecret } from "../src/onlineBootstrap";

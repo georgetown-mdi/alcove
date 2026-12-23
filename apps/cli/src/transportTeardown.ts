@@ -1,9 +1,9 @@
 // The ceiling on closing a run's transport, and the notice when it is reached:
 // docs/spec/WEBRTC_TRANSPORT.md#budgets.
 
-import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/core";
+import { TEARDOWN_LEFTOVER_FILES_CLAUSE } from "@alcove/core/transportTeardownNotice";
 
-import type { ConnectionConfig } from "@alcove/core";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 
 import { settleWithinCeiling, type CeilingOutcome } from "./util/ceiling";
 import { heldResourceKinds } from "./util/exitGate";

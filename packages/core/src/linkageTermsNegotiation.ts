@@ -185,7 +185,7 @@ export type PartnerBoundTerms = Omit<
  * An edit that leaves the projection's canonical encoding unchanged changes
  * nothing {@link validateCompatibility} compares, nor the `deduplicate` an
  * accepted invitation binds (`assertPresentedDeduplicateMatchesInvitation`,
- * exchange/termsRefusals.ts).
+ * internal/exchange/termsRefusals.ts).
  */
 export function partnerBoundTerms(terms: LinkageTerms): PartnerBoundTerms {
   const {
@@ -479,6 +479,7 @@ function columnsChange(
  * `CompatibilityMessageFragment`, so a message composed any other way does
  * not compile. `test/config/compatibilityMessage.test.ts` drives adversarial value
  * shapes through each message and asserts the clause structure holds.
+ * @internal
  */
 export function validateCompatibility(
   local: LinkageTerms,

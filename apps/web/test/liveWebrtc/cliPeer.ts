@@ -10,10 +10,10 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 
 import {
-  decodeInvitation,
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { decodeInvitation } from "@alcove/core/config/invitation";
 
 import {
   cliEntry,

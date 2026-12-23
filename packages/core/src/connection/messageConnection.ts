@@ -1,4 +1,4 @@
-import type { Connection } from "./transportConnection.ts";
+import type { Connection } from "../internal/connection/transportConnection.ts";
 import { ConnectionError, asConnectionError } from "../errors.ts";
 import { MAX_WEBRTC_FRAME_BYTES } from "./binaryPackBounds.ts";
 import { binaryByteLength } from "./binaryValue.ts";
@@ -392,6 +392,7 @@ const DEFAULT_CAPACITY = 1024;
  * connection: `psiSetByteBound` at `MAX_PSI_DECODE_ELEMENTS`, sent in parts
  * sized to {@link MAX_WEBRTC_FRAME_BYTES} under the encryption envelope.
  * messageConnection.test.ts holds it to the part count `psiSetParts` sends.
+ * @internal
  */
 export const MAX_PSI_SET_WEBRTC_FRAMES = 4;
 
@@ -409,6 +410,7 @@ export const BROWSER_PSI_SET_WEBRTC_FRAMES = 2;
  * r+1's setup in parts and its index table, one frame, each frame at most
  * `frameBytes`. `setupFrames` is the parts of the largest setup this party
  * admits.
+ * @internal
  */
 export function countOnlyRunAheadBytes(
   setupFrames: number,
@@ -1275,6 +1277,7 @@ export async function receiveParsed<T>(
  * tests and local protocol exercises. No inactivity budget applies unless
  * `inactivityTimeoutMs` is given, and the two ends exchange still-working
  * frames only where `stillWorkingFrames` is set.
+ * @internal
  */
 export function createMessagePipe(options?: {
   capacity?: number;

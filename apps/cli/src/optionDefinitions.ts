@@ -3,17 +3,22 @@ import logLibrary from "loglevel";
 
 import {
   CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS,
-  DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   HOST_KEY_FINGERPRINT_REGEX,
-  isSftpPort,
   LOW_POLLING_FREQUENCY_WARN_MS,
   MAX_RECONNECT_ATTEMPTS,
-  PARTNER_SILENCE_BOUND_MS,
-  provisionRequest,
   IGNORE_FILES_OLDER_THAN_INFINITE,
-  UsageError,
-} from "@alcove/core";
-import type { ConnectionConfig, ServerProvision } from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { provisionRequest } from "@alcove/core/config/serverProvision";
+import { isSftpPort } from "@alcove/core/config/sftpUrl";
+import {
+  DEFAULT_SFTP_POLLING_FREQUENCY_MS,
+  PARTNER_SILENCE_BOUND_MS,
+} from "@alcove/core/config/waitDefaults";
+import { UsageError } from "@alcove/core/errors";
+import type {
+  ConnectionConfig,
+  ServerProvision,
+} from "@alcove/core/config/connection";
 
 import { type ConnectionOverrides, DEFAULT_CONFIG_PATH } from "./config";
 import { expandTilde } from "./fileUtils";

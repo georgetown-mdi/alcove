@@ -19,7 +19,7 @@ import type {
   PartnerReinviteTakeEnd,
   PartnerReinviteView,
 } from "@recurring/partnerReinviteModel";
-import type { InvitationToken } from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { SavedExchangeForInvitation } from "@psi/managed/managedReinviteAcceptDriver";
 
 /** The offer's heading. */

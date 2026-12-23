@@ -4,7 +4,7 @@
  * page can name them without loading it.
  */
 
-import { UsageError, markStatesItsOwnNextStep } from "@alcove/core";
+import { UsageError, markStatesItsOwnNextStep } from "@alcove/core/errors";
 
 import {
   BrowserSshPasswordNotOfferedError,

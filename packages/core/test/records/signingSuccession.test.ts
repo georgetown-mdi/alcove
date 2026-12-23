@@ -14,7 +14,7 @@ import {
 import {
   SIGNING_SUCCESSION_DOMAIN,
   signSuccessionStatement,
-} from "../../src/records/signingSuccession.ts";
+} from "../../src/internal/records/signingSuccession.ts";
 import { importPrivateSigningKey } from "../../src/records/signingKeys.ts";
 import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema.ts";
 import { snakeizeKeys } from "../../src/utils/camelizeKeys.ts";

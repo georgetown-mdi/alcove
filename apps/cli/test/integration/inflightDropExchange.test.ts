@@ -2,16 +2,16 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { expect } from "vitest";
+import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import {
-  DISPLAY_TRUNCATION_MARKER,
-  FileSyncConnection,
   TransportWriteIndeterminateError,
   UsageError,
-  failureCauseOf,
-  sanitizeErrorForDisplay,
   statesItsOwnNextStep,
-} from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+} from "@alcove/core/errors";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { startInProcessSftpServer } from "../sftpServer";

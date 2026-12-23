@@ -21,7 +21,7 @@
  * its value.
  */
 
-import { snakeizeKey } from "@alcove/core";
+import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
 
 import {
   channelThisAppDoesNotRun,
@@ -40,7 +40,7 @@ import type {
   ManagedElsewhereChannel,
   ManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { ExchangeSpec } from "@alcove/core";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 /** How the operator is told which channel a configuration runs over: the plain
  * name, then the `channel` value as the file spells it. */

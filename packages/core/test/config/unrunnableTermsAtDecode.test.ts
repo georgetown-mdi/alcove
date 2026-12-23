@@ -13,7 +13,7 @@ import {
   MAX_EFFECTIVE_KEY_COUNT,
   MAX_KEY_CANDIDATE_WIDTH,
 } from "../../src/fanOutFunctions.ts";
-import { REGEX_STEP_PATTERN_PARAM } from "../../src/config/transformRegexDialect.ts";
+import { REGEX_STEP_PATTERN_PARAM } from "../../src/internal/config/transformRegexDialect.ts";
 import { encodeRawInvitation } from "../utils/support.ts";
 
 // The strings a partner authors in the document below. A refusal locates the

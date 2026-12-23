@@ -6,11 +6,11 @@
  * and protocol layers bound a partner frame without importing the pipeline.
  */
 
-import { MAX_LINKAGE_ENTRIES } from "./config/linkageTermsBounds.ts";
+import { MAX_LINKAGE_ENTRIES } from "./internal/config/linkageTermsBounds.ts";
 import type { LinkageKey, LinkageTerms } from "./config/linkageTermsSchema.ts";
 import { InternalConsistencyError, UsageError } from "./errors.ts";
-import { fuzzyCandidateCeiling } from "./fuzzyComparisons.ts";
-import { elementValueWidthBound } from "./keyElementWidth.ts";
+import { fuzzyCandidateCeiling } from "./internal/fuzzyComparisons.ts";
+import { elementValueWidthBound } from "./internal/keyElementWidth.ts";
 import { keyRoundCount } from "./linkageKeyCondition.ts";
 
 /**
@@ -66,6 +66,7 @@ export function withNoListedFanOutFunctions<T>(body: () => T): T {
  * {@link MAX_EFFECTIVE_KEY_COUNT} the tests pin. A record wider than its key's
  * width is dropped from that key, not refused
  * (docs/spec/FAN_OUT_MATCHING.md#the-width-bound-a-per-key-candidate-cap-the-terms-declare).
+ * @internal
  */
 export const FAN_OUT_CANDIDATES_PER_ELEMENT = 20;
 

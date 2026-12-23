@@ -20,9 +20,9 @@ import {
 import {
   abortMarkerBody,
   abortMarkerName,
-} from "../../src/connection/abortMarker.ts";
+} from "../../src/internal/connection/abortMarker.ts";
 import { helloEnvelope } from "../../src/connection/fileSyncRendezvous.ts";
-import { serializeEnvelope } from "../../src/connection/controlEnvelope.ts";
+import { serializeEnvelope } from "../../src/internal/connection/controlEnvelope.ts";
 
 const TYPES: SizedControlType[] = ["hello", "joining", "abort"];
 

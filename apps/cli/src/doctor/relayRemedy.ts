@@ -5,14 +5,15 @@
 // check.
 
 import type { CheckRemedy } from "@alcove/cli-contract";
-import { hasMintedTurnEntry, InternalConsistencyError } from "@alcove/core";
+import { hasMintedTurnEntry } from "@alcove/core/config/connection";
+import { InternalConsistencyError } from "@alcove/core/errors";
 import type {
   ConnectionConfig,
-  RelayCheckWebSocketRelay,
-  RunTurnServer,
   TurnProviderEntry,
-} from "@alcove/core";
-import { WebSocketRelayCloseCode } from "@alcove/core/websocket-relay";
+} from "@alcove/core/config/connection";
+import type { RelayCheckWebSocketRelay } from "@alcove/core/relayCheck";
+import type { RunTurnServer } from "@alcove/core/relayCredential";
+import { WebSocketRelayCloseCode } from "@alcove/core/websocketRelayCloseCodes";
 
 import {
   turnRelayOutboundAccess,

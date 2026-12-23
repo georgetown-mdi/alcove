@@ -5,7 +5,7 @@ import {
   JsonStructureBoundError,
   parseBoundedJson,
 } from "./utils/boundedJson.ts";
-import { mergeUntouchedLines } from "./utils/mergeUntouchedLines.ts";
+import { mergeUntouchedLines } from "./internal/utils/mergeUntouchedLines.ts";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

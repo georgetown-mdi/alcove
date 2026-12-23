@@ -1,17 +1,19 @@
 import { describe, expect, test, vi } from "vitest";
 
 import {
-  KeyFileSchema,
   assembleExchangeSpec,
   connectionFromLocator,
+} from "@alcove/core/config/exchangeFile";
+import {
   generateSharedSecret,
-  getDefaultLinkageTerms,
   hasMintedTurnEntry,
-  parseExchangeSpec,
-  parseSensitiveYaml,
-  selectRunRelay,
-  serializeExchangeDocument,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { KeyFileSchema } from "@alcove/core/config/keyFile";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseSensitiveYaml } from "@alcove/core/sensitiveFile";
+import { selectRunRelay } from "@alcove/core/relayCredential";
+import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
 import { ZodError } from "zod";
 
@@ -43,15 +45,15 @@ import { importManagedExchangeArtifact } from "@psi/managed/managedExchangeArtif
 
 import type {
   ExchangeLocator,
-  ExchangeSpec,
-  WebRTCConnectionConfig,
   WebRTCExchangeLocator,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
 import type {
   ManagedExchangeSide,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
  * here is built with a shared secret, and the export paths take the record type

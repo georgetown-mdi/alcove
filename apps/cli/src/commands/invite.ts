@@ -1,55 +1,66 @@
 import type { Argv, Arguments } from "yargs";
 
 import {
-  computeCertificateFingerprint,
-  getLogger,
-  encodeInvitation,
-  INVITATION_ACCEPT_ROUTE_PATH,
-  assertDisclosedNamesCarriable,
-  assertTermsRunnable,
-  termsStatingDeclaredPayloadSend,
-  CONNECTION_BLOCK_NOTICE,
-  DEFAULT_PEER_TIMEOUT_MS,
-  INVITATION_LIFETIME_SECONDS,
-  MAX_INVITATION_LIFETIME_SECONDS,
-  invitationExpires,
-  operatorSuppliedText,
-  redactAndRenderOperatorSuppliedText,
-  redactAndSanitizeForDisplay,
   MAX_RELAY_LOCATOR_URL_LENGTH,
-  hostForAuthority,
-  provisionEndpointLabel,
   safeParseConnectionConfig,
-  serverProvisionOf,
   statesServerHost,
-  withProvisionedServerAddress,
   MAX_RELAY_LOCATOR_URLS,
   readRelayUrlValue,
-  InternalConsistencyError,
-  UsageError,
-  isBareSignalingHost,
-  isWebAppAddress,
+  safeParseConnectionConfigAwaitingAddress,
+} from "@alcove/core/config/connection";
+import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
+import {
   MAX_FOLDER_NAME_LENGTH,
   isBareFolderName,
   lastPathSegment,
-  safeParseConnectionConfigAwaitingAddress,
-  sftpRelayUrlRefusal,
-} from "@alcove/core";
+} from "@alcove/core/config/folderName";
+import {
+  encodeInvitation,
+  INVITATION_ACCEPT_ROUTE_PATH,
+  INVITATION_LIFETIME_SECONDS,
+  MAX_INVITATION_LIFETIME_SECONDS,
+  invitationExpires,
+} from "@alcove/core/config/invitation";
+import { termsStatingDeclaredPayloadSend } from "@alcove/core/config/metadata";
+import {
+  hostForAuthority,
+  provisionEndpointLabel,
+  serverProvisionOf,
+  withProvisionedServerAddress,
+} from "@alcove/core/config/serverProvision";
+import { sftpRelayUrlRefusal } from "@alcove/core/config/sftpRelayUrl";
+import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { assertTermsRunnable } from "@alcove/core/exchange";
+import { assertDisclosedNamesCarriable } from "@alcove/core/payloadExchange";
+import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
+import { isBareSignalingHost } from "@alcove/core/rendezvous";
+import { getLogger } from "@alcove/core/utils/logger";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import {
+  redactAndRenderOperatorSuppliedText,
+  redactAndSanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { isWebAppAddress } from "@alcove/core/webAppSignaling";
 import type {
   ConnectionConfig,
+  FileDropConnectionConfig,
+  SFTPConnectionConfig,
+  WebRTCConnectionConfig,
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type {
   ConnectionEndpoint,
   InvitationToken,
-  ExchangeSpec,
-  FileDropConnectionConfig,
-  KeyStoreConfig,
+} from "@alcove/core/config/invitation";
+import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+import type {
   LinkageStrategy,
   LinkageTerms,
   Payload,
-  PreparedExchange,
-  ProvisionedServerAddress,
-  SFTPConnectionConfig,
-  WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { ProvisionedServerAddress } from "@alcove/core/config/serverProvision";
+import type { PreparedExchange } from "@alcove/core/exchange";
 
 import {
   assertRunConfigWritesUnanchored,
@@ -115,7 +126,7 @@ import {
 } from "../util/positionals";
 import { configureLogging } from "../util/logging";
 import { stdinAnswersPrompts } from "../util/prompt";
-import { redactUrlCredentials } from "@alcove/core";
+import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
 import {
   checkLinkageSatisfiability,
   COVER_REQUIRED_FIELD_TYPES,

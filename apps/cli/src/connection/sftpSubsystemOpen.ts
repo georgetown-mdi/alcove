@@ -2,7 +2,8 @@
 // `readyTimeout` does not cover:
 // docs/spec/TRANSPORT_LIVENESS.md#connect-probe-bound.
 
-import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS, TimeoutError } from "@alcove/core";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
+import { TimeoutError } from "@alcove/core/utils/promise";
 
 import { subsystemOpenTimeoutMessage } from "./sftpAdapterWarnings";
 

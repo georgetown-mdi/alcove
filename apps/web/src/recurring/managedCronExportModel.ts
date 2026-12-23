@@ -19,13 +19,13 @@
  */
 
 import {
-  providerTurnEntryToMint,
   runEnrollsAtInvitationRegistrar,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
   selectRunRelay,
-  turnUrlStunUrl,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { turnUrlStunUrl } from "@alcove/core/config/connection";
 
 import {
   ManagedRelayUrlHeldError,
@@ -63,7 +63,7 @@ import type {
   ShownRunLines,
   WithheldRunLines,
 } from "./scheduledRunCommand";
-import type { ConnectionConfig } from "@alcove/core";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 import type { RunSchedule } from "./scheduleTemplates";
 
 /**

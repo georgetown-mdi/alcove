@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
-} from "@alcove/core";
+} from "@alcove/core/errors";
 
 import {
   RelayedSelfExplainingError,

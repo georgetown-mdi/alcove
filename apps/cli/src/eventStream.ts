@@ -1,32 +1,40 @@
 import fs from "node:fs";
 
 import {
-  classifyFailure,
-  isTrustBoundaryFailure,
   OperatorConfigError,
   UsageError,
-  DEFAULT_MAX_DISPLAY_LENGTH,
+  statesItsOwnNextStep,
+} from "@alcove/core/errors";
+import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
-  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  divergentPartnerCertificate,
   failureCauseOf,
+} from "@alcove/core/failureCause";
+import {
+  classifyFailure,
+  isTrustBoundaryFailure,
   olderVersionOf,
-  getLogger,
+} from "@alcove/core/failureClass";
+import { getLogger } from "@alcove/core/utils/logger";
+import {
   redactAndSanitizeForDisplay,
   redactAndFitUnescaped,
-  statesItsOwnNextStep,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  DEFAULT_MAX_DISPLAY_LENGTH,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import type { HandshakeSecretKind } from "@alcove/core/auth";
+import type { ExchangeStageDefinition } from "@alcove/core/exchange";
+import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { ImplementedKexSuite } from "@alcove/core/kex";
 import type {
-  Displayable,
-  EntityClusterSummary,
-  ExchangeStageDefinition,
-  HandshakeSecretKind,
-  ImplementedKexSuite,
   PayloadColumnsChange,
-  PinnedCertificateSelfSignature,
-  ResolvedMatching,
   TermsDelta,
-} from "@alcove/core";
+} from "@alcove/core/linkageTermsNegotiation";
+import type { ResolvedMatching } from "@alcove/core/linkageTermsPolicy";
+import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   EVENT_RESULT_CLUSTER_SHAPES_MAX,

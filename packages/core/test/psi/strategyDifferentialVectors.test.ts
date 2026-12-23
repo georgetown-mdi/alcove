@@ -13,7 +13,7 @@ vi.mock("../../src/linkageTermsPolicy.ts", async (importOriginal) => {
 
 import type { LinkageCardinality } from "../../src/linkageTermsPolicy.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import { sortAssociationTable } from "../../src/testing.ts";
+import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { mirrorCardinality, type Column } from "../utils/candidateSetBounds.ts";
 import { entityClusters } from "../../src/psi/entityClosure.ts";
 import { runCascade, runSinglePass, tablesOf } from "../utils/support.ts";

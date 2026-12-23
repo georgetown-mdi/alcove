@@ -8,10 +8,12 @@ import { createElement, useState } from "react";
 
 import {
   AuthenticationError,
+  markStatesItsOwnNextStep,
+} from "@alcove/core/errors";
+import {
   failureCauseSentence,
   markFailureCause,
-  markStatesItsOwnNextStep,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 
 import "@mantine/core/styles.css";
 

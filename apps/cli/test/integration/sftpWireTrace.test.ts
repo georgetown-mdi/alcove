@@ -7,8 +7,8 @@ import path from "node:path";
 import logLibrary from "loglevel";
 import ssh2 from "ssh2";
 import { describe, expect, test, vi } from "vitest";
-import { setLogLevel } from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { setLogLevel } from "@alcove/core/utils/logger";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { probeHostKeyLines } from "../../src/commands/probeHostKey";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
@@ -194,7 +194,7 @@ function disconnectingPeer(description: string): {
  * a root log level of `rootLevel`, and hand back every diagnostic line the run
  * emitted. The root level is applied before the adapter is constructed because
  * a `getLoggerForVerbosity` logger is never more verbose than the root live when
- * it is built (`@alcove/core/testing`, `withCapturedLogs`).
+ * it is built (`withCapturedLogs`).
  */
 async function dialCapturingLogs(
   rootLevel: logLibrary.LogLevelNumbers,

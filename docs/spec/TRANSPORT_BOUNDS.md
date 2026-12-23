@@ -71,7 +71,7 @@ The derivation, its constants, and the deterministic operation order are specifi
 The security-relevant properties here:
 
 - **One shared computation, two enforcement points.**
-  A single exported integer function (`singlePassReplyByteCap`, `packages/core/src/psi/singlePassSizing.ts`) yields the value the receiver enforces at its transport read gate and the value the sender checks its built reply against before sending.
+  A single exported integer function (`singlePassReplyByteCap`, `packages/core/src/internal/psi/singlePassSizing.ts`) yields the value the receiver enforces at its transport read gate and the value the sender checks its built reply against before sending.
   `singlePassRequestByteCap` does the same for the request: the sender's read gate, and the bound on the reply's response term until the request is built.
   The receiver threads it into the file-sync poll loop's `get()` read gate (via `setInboundFrameCap`), where it **replaces** the static `MAX_FRAME_SIZE_BYTES` for that one read rather than layering a second check above a still-static cap.
   A threaded value above the static cap applies only to the message a waiting receive asks for, so a message read ahead is still held to the static cap, and a file over it waits unread until it is asked for ([Inbound frame-size bound](#inbound-frame-size-bound), "Read-ahead").
@@ -106,7 +106,7 @@ The security-relevant properties here:
   Each decoded record count additionally has an explicit [`MAX_RECORD_COUNT`](PROTOCOL.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute) upper bound at its wire schema (`recordCountField` on the terms-exchange envelope, `packages/core/src/connection/frameSize.ts`), so a count above it is a clean `protocol` abort at decode; its value and what that bound buys the cell-count gate are specified there.
 - **PSI element counts are bounded by the set's length before the engine reads it.**
   A partner-supplied PSI setup, request or response is packed 49-byte points with no framing ([PROTOCOL.md, PSI set framing](PROTOCOL.md#psi-set-framing)), so its element count is its byte length over 49, and no set is decoded into JavaScript objects.
-  The enforcement point is here: the participant reads the count from the length (`psiSetElementCount`, `packages/core/src/connection/psiElementScan.ts`) and refuses a length that is not a multiple of 49, or a count over the ceiling, at the call site in `participant.ts` **before any byte of the set reaches the engine**.
+  The enforcement point is here: the participant reads the count from the length (`psiSetElementCount`, `packages/core/src/internal/connection/psiElementScan.ts`) and refuses a length that is not a multiple of 49, or a count over the ceiling, at the call site in `participant.ts` **before any byte of the set reaches the engine**.
   The ceiling is the smallest of up to three bounds.
   The first, on a setup or a request, is the value slot count `effectiveKeyCount * recordCount` for the relevant party (the sender's set for a setup, the receiver's for a request -- `psiElementBounds`, `singlePassSizing.ts`), read from the agreed terms and the exchanged record counts alone so both parties compute it identically and it never rejects a legitimate frame; on a response, which re-encrypts this party's own request, it is that request's element count (below).
   The second is the absolute `MAX_PSI_DECODE_ELEMENTS`, the protocol's per-set maximum of 2^24 elements ([LINKAGE_MESSAGES.md, A PSI set is sent in parts](LINKAGE_MESSAGES.md#a-psi-set-is-sent-in-parts)), which is what binds a cascade frame whose partner over-declares its record count (the authenticated bound alone is inflatable there, up to `MAX_RECORD_COUNT`).
@@ -174,7 +174,7 @@ The bounds that hold over partner content across the whole list:
 - **A payload body is checked against its own length first.**
   Its row and column counts and every byte length are checked against the bytes the body holds, and every name and value checked as UTF-8, before any array or string is made from it; the values are then kept as one copy of their bytes ([What the receiver refuses, reading the parts](LINKAGE_MESSAGES.md#a-list-of-matched-records-is-sent-in-parts)).
 - **The receiver holds one unread part at a time.**
-  Each part's header is checked and its body read as the part arrives, before the next part is read (`receiveListParts`, `packages/core/src/psi/matchedListParts.ts`).
+  Each part's header is checked and its body read as the part arrives, before the next part is read (`receiveListParts`, `packages/core/src/internal/psi/matchedListParts.ts`).
   The unread bytes a list holds at any moment are therefore at most one per-frame bound, whatever its part count, and a part refused on its header or its body ends the receive at that part.
 - **The read list is held to the declared entry count.**
   The first part's declared entry count is held to the bound LINKAGE_MESSAGES.md derives from the agreed terms and this party's own result, and the part count to at most that entry count (1 for an empty list).
@@ -360,7 +360,7 @@ The web read handles what the reassembler returns as PeerJS's dispatch would: a 
 Every field of a chunk envelope is peer-chosen, and a reassembler that stored a slice as `new Uint8Array(data)`, as PeerJS does, would allocate a zero-filled buffer of that many bytes for a number or a numeric string.
 So before any bound below charges a chunk, the reassembler refuses an envelope whose message id is not an integer, whose chunk count is not a positive integer, whose index is outside that count, or whose `data` is not binary (a typed-array view or an `ArrayBuffer`) or is empty.
 The binary test is a brand check, not a prototype check: BinaryPack's `unpack` assigns a map's `__proto__` key as the decoded object's prototype, so a plain object can inherit from a real `ArrayBuffer`.
-A shared fixture set (`WEBRTC_CHUNK_ENVELOPE_FIXTURES`, `packages/core/src/connection/webrtcInboundFrameFixtures.ts`) drives both applications' receive paths, so they refuse the same envelopes in the same words.
+A shared fixture set (`WEBRTC_CHUNK_ENVELOPE_FIXTURES`, `packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`) drives both applications' receive paths, so they refuse the same envelopes in the same words.
 Any throw while the reassembler reads a datagram fails the connection rather than leaving it open to the next datagram.
 Within one frame the reassembler also refuses a chunk whose count differs from the frame's first chunk, or whose index was already received, each before it charges the chunk: PeerJS keeps the first count and completes a frame on the number of chunks received, so either would complete it with a hole or a missing tail.
 On the web data channel the first refusal also ends the read: no later datagram is read, and the reassembler, with every partial it holds, is dropped.
@@ -498,7 +498,7 @@ Both hold a datagram to the wire-byte cap before the scan, so one over it is ref
 That check is not redundant with the SCTP message-size ceiling: the ceiling is negotiated in the SDP, so a peer can raise its side of it, and the wire-byte cap is the check that does not move.
 Both refuse a chunk stream whose chunks reassemble into another chunk envelope rather than a frame; no sender produces one, since a sender chunks an already-packed frame.
 Both refuse a frame that decodes to an object inheriting from binary data without being binary, by the same brand check as a chunk's `data`.
-Each refusal is a `protocol` failure worded the same on both transports (beginning `the peer sent a malformed WebRTC frame:` for a datagram and `the peer sent an invalid WebRTC chunk stream:` for a chunk stream, an over-cap datagram taking the wire-byte cap's own wording); the shared parity fixtures (`WEBRTC_MALFORMED_DATAGRAM_FIXTURES`, `packages/core/src/connection/webrtcInboundFrameFixtures.ts`) hold both transports to each of these refusals, and `apps/web/test/browser/webrtcInboundDatagramShapes.test.ts` sends them over a real data channel.
+Each refusal is a `protocol` failure worded the same on both transports (beginning `the peer sent a malformed WebRTC frame:` for a datagram and `the peer sent an invalid WebRTC chunk stream:` for a chunk stream, an over-cap datagram taking the wire-byte cap's own wording); the shared parity fixtures (`WEBRTC_MALFORMED_DATAGRAM_FIXTURES`, `packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`) hold both transports to each of these refusals, and `apps/web/test/browser/webrtcInboundDatagramShapes.test.ts` sends them over a real data channel.
 
 **Binary frames after the key exchange.**
 Once the channel-encryption layer takes over the connection (`EncryptedMessageConnection.create` calls `requireBinaryFrames` before its first await), every frame it reads must be an AEAD envelope, which the packer writes as one binary value.

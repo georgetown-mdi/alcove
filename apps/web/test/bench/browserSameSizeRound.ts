@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { InProcessPsiEngine } from "@alcove/core";
+import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 import { chromium } from "playwright";
 
 import {
@@ -29,7 +29,7 @@ import { partyValues } from "./partyValues.ts";
 
 import type { StepWindow, WorkerHeapStep } from "./browserRoundMemory.ts";
 import type { Worker as PageWorker } from "playwright";
-import type { PsiEngineMode } from "@alcove/core";
+import type { PsiEngineMode } from "@alcove/core/psi/psiEngine";
 import type { RoundProbe } from "./browserSameSizeRound.page";
 
 // One same-size PSI round with the browser as one party: the web app's own

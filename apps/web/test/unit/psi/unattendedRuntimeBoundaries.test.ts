@@ -21,7 +21,8 @@ import {
   holdAppShellUpdateHere,
   resetAppShellUpdateHold,
 } from "@utils/appShellUpdateHold";
-import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   APP_UPDATE_TAKEOVER_WAIT_MS,

@@ -2,25 +2,28 @@ import fs from "node:fs";
 import path from "node:path";
 import { ZodError } from "zod";
 import { besideFile } from "@alcove/cli-contract/config-paths";
+import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
+import { SHARED_SECRET_REGEX } from "@alcove/core/config/connection";
 import {
-  deriveHistoryVerifier,
-  InternalConsistencyError,
-  isHistoryVerifierOf,
   keyFileRefusedAsNewer,
   KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
   KeyFileSchema,
+  rotatedKeyExpires,
+  serializeKeyFile,
+} from "@alcove/core/config/keyFile";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import {
+  deriveHistoryVerifier,
+  isHistoryVerifierOf,
+  pruneRotationHistory,
+} from "@alcove/core/rotationHistory";
+import { MS_PER_DAY } from "@alcove/core/utils/msPerDay";
+import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
-  MS_PER_DAY,
-  NEW_INVITATION_REMEDY,
   operatorSuppliedText,
-  pruneRotationHistory,
-  redactAndRenderOperatorSuppliedText,
-  rotatedKeyExpires,
-  SHARED_SECRET_REGEX,
-  serializeKeyFile,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { warnOfDefaultKeyFileConflict } from "./config/configFilePaths";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "./docLinks";
@@ -33,17 +36,15 @@ import {
 import { readInvitation, refuseExpiredInvitation } from "./invitationDecode";
 import { parseSensitiveJson } from "./sensitiveFile";
 
-import type {
-  HandshakeRole,
-  InvitationToken,
-  KeyFile,
-  RotationHistoryEntry,
-} from "@alcove/core";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
+import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
 
 import type { KeyStore } from "./keyStore";
 import { keyStoreWords, sentenceStart } from "./keyStoreWords";
 
-export type { KeyFile } from "@alcove/core";
+export type { KeyFile } from "@alcove/core/config/keyFile";
 
 /** A store's kind and location, all a message about it reads. */
 type StoreNamed = Pick<KeyStore, "kind" | "location">;

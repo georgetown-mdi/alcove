@@ -5,8 +5,9 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MockInstance } from "vitest";
-import { getDefaultLinkageTerms, inferMetadata } from "@alcove/core";
-import type { ExchangeSpec } from "@alcove/core";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { buildCli } from "../../../src/cliParser";
 import { saveConfig } from "../../../src/config";

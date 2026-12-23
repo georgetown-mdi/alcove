@@ -40,7 +40,7 @@ import {
   chainDetailCauses,
   errorMessage,
 } from "../errors.ts";
-import { cancellableDelay } from "./fileSyncConstants.ts";
+import { cancellableDelay } from "../internal/connection/fileSyncConstants.ts";
 import { ackMarkerName, type AgreedHelloNames } from "./fileSyncNames.ts";
 import {
   FileSyncMessageLoop,
@@ -48,19 +48,19 @@ import {
   type PartnerWait,
 } from "./fileSyncMessageLoop.ts";
 import { MAX_FRAME_SIZE_BYTES } from "./frameSize.ts";
-import { joinFileSyncPath } from "./fileSyncPath.ts";
-import { renameOwnTemp } from "./fileSyncWrite.ts";
+import { joinFileSyncPath } from "../internal/connection/fileSyncPath.ts";
+import { renameOwnTemp } from "../internal/connection/fileSyncWrite.ts";
 import type { InactivityLimitSource } from "./messageConnection.ts";
 import type { PresentedHostKey } from "../utils/sshHostKey.ts";
-import { AbortMarkerSubsystem } from "./abortMarker.ts";
-import { SftpSession } from "./sftpSession.ts";
+import { AbortMarkerSubsystem } from "../internal/connection/abortMarker.ts";
+import { SftpSession } from "../internal/connection/sftpSession.ts";
 import {
   composeDirsDisplay,
   FileSyncRendezvous,
   type RendezvousScope,
   type RendezvousSelectedVersions,
 } from "./fileSyncRendezvous.ts";
-import type { HelloVersions } from "./controlEnvelope.ts";
+import type { HelloVersions } from "../internal/connection/controlEnvelope.ts";
 import {
   OFFERED_ENVELOPE_VERSIONS,
   OFFERED_PROTOCOL_VERSIONS,

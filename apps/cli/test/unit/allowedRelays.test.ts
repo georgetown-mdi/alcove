@@ -1,4 +1,4 @@
-import { selectRunRelay } from "@alcove/core";
+import { selectRunRelay } from "@alcove/core/relayCredential";
 import { expect, test } from "vitest";
 
 import {

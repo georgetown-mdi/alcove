@@ -3,7 +3,7 @@ import { List, Stack, Text } from "@mantine/core";
 import styles from "@styles/app.module.css";
 import { termsChangeView } from "@psi/termsChangeView";
 
-import type { TermsDelta } from "@alcove/core";
+import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /**
  * A partner terms change as the console's run step and the recurring run

@@ -1,25 +1,34 @@
-import type { CompatibilityMessageFragment, LinkageTerms } from "@alcove/core";
+import type { CompatibilityMessageFragment } from "@alcove/core/config/compatibilityMessage";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import {
   bareTermsValue,
-  canonicalString,
-  CanonicalEncodingError,
-  clipToRenderedCost,
   compatibilityMessage,
-  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  DISPLAY_TRUNCATION_MARKER,
-  keepFirstPartyLineBreaks,
-  MAX_NESTING_DEPTH,
-  NestingDepthExceededError,
-  payloadWithoutColumnDescriptions,
   quoteTermsValue,
   quoteTermsValueList,
+} from "@alcove/core/config/compatibilityMessage";
+import { UsageError } from "@alcove/core/errors";
+import { payloadWithoutColumnDescriptions } from "@alcove/core/linkageTermsNegotiation";
+import {
+  MAX_NESTING_DEPTH,
+  NestingDepthExceededError,
+} from "@alcove/core/utils/camelizeKeys";
+import {
+  canonicalString,
+  CanonicalEncodingError,
+} from "@alcove/core/utils/canonical";
+import {
+  keepFirstPartyLineBreaks,
   redactPrivateKeyMaterial,
-  renderedDisplayCost,
   renderedDisplayCostKeepingLineBreaks,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  clipToRenderedCost,
+  COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+  renderedDisplayCost,
   replaceControlCharactersForDisplay,
   trimPartialControlCharacterMarker,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
 
 /**
  * One field that disagrees between a pre-existing configuration file and the

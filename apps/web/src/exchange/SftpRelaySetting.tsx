@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button, Group, Stack, Text, TextInput } from "@mantine/core";
-import { sanitizeForDisplay } from "@alcove/core";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   parseSftpRelayUrl,

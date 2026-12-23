@@ -4,12 +4,10 @@ import path from "node:path";
 
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 
-import {
-  encodeInvitation,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  UsageError,
-} from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
 
 import { decodeAndValidateInvitation } from "../../src/invitationDecode";
 import {

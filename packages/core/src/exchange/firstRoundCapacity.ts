@@ -14,7 +14,7 @@ import {
   candidatesWithinWidth,
   countOnlyWidthsOfRounds,
   type CountOnlyRoundWidths,
-} from "../psi/countOnlyRounds.ts";
+} from "../internal/psi/countOnlyRounds.ts";
 import { RoundSetCounter, requireSingleCandidate } from "../psi/link.ts";
 import {
   declaredKeyWidth,
@@ -23,7 +23,7 @@ import {
   termsDeclareCandidateSet,
 } from "../standardization.ts";
 import { linkageRounds } from "../linkageKeyCondition.ts";
-import { yieldToEventLoop } from "../utils/eventLoop.ts";
+import { yieldToEventLoop } from "../internal/utils/eventLoop.ts";
 
 import type { LinkageRound } from "../linkageKeyCondition.ts";
 import type { MessageConnection } from "../connection/messageConnection.ts";

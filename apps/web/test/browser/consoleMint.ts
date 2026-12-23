@@ -1,10 +1,12 @@
-import { encodeInvitation, generateSharedSecret } from "@alcove/core";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { filedropEndpointForRendezvous } from "@console/filedropRendezvousChoice";
 import { sftpEndpointForConnection } from "@console/sftpConnectionChoice";
 
-import type { ConnectionEndpoint, LinkageTerms } from "@alcove/core";
+import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 // The console's `POST /api/jobs/invitation` answer for the browser suites,

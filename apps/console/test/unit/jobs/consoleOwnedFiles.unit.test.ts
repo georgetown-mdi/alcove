@@ -9,9 +9,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
-  MAX_TEXT_LENGTH,
   generateSigningIdentity,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
 
 import {
   JOB_FILE_NAMES,

@@ -6,11 +6,13 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
+import {
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
-  sanitizeForDisplay,
-} from "@alcove/core";
-import { reconcileHostKeyFingerprints } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
 
 import {
   createFetchJobApiClient,
@@ -24,7 +26,7 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { STUB_CLI_PATH, awaitJobTerminalState } from "../utils/jobFixtures";
 
-import type { PresentedHostKey } from "@alcove/core";
+import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 // A CLI warning is one composition, escaped once on its way to a console

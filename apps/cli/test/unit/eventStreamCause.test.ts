@@ -1,15 +1,15 @@
 import { expect, test } from "vitest";
 
+import { ConnectionError } from "@alcove/core/errors";
 import {
-  ConnectionError,
   failureCauseFromUntrusted,
   failureCauseSentence,
   markFailureCause,
-  sanitizeErrorForDisplay,
-  sanitizeForDisplay,
-} from "@alcove/core";
-import { FAILURE_CAUSE_KINDS } from "@alcove/core/testing";
-import type { FailureCause } from "@alcove/core";
+  FAILURE_CAUSE_KINDS,
+} from "@alcove/core/failureCause";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import type { FailureCause } from "@alcove/core/failureCause";
 
 import { buildErrorEvent } from "../../src/eventStream";
 import {

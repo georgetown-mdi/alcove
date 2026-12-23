@@ -2,12 +2,13 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { parentPort, workerData } from "node:worker_threads";
 
-import {
-  InternalConsistencyError,
-  sanitizeErrorForDisplay,
-  servePsiWorker,
-} from "@alcove/core";
-import type { PsiWorkerRequest, PsiWorkerResponse } from "@alcove/core";
+import { InternalConsistencyError } from "@alcove/core/errors";
+import { servePsiWorker } from "@alcove/core/psi/psiWorkerEngine";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type {
+  PsiWorkerRequest,
+  PsiWorkerResponse,
+} from "@alcove/core/psi/psiWorkerEngine";
 
 import { loadNamedCliPsiBackend, type CliPsiWorkerInit } from "./psiBackend";
 

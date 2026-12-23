@@ -1,4 +1,8 @@
 import {
+  turnUrlIsAllowed,
+  webSocketRelayUrlIsAllowed,
+} from "@alcove/core/config/connection";
+import {
   builtInRuleChoiceStatement,
   CONSENT_BASIS_MARKERS,
   CONSENT_FACTS,
@@ -7,24 +11,28 @@ import {
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
   DEDUPLICATE_SOLE_RECEIVER_DISCLOSURE_STATEMENT,
-  displayText,
-  InternalConsistencyError,
-  LEGAL_AGREEMENT_FIELD_NOT_STATED,
   LESS_CERTAIN_KEY_COPY,
+  ONE_FIELD_KEY_COPY,
+  PROPOSED_NOT_APPLIED_NOTES,
+  UNRECOGNIZED_TRANSFORM_NOTE,
+} from "@alcove/core/consent/consentFacts";
+import {
+  MAX_DECLARED_NAMES_SHOWN,
+  unshownDeclaredNamesLine,
+} from "@alcove/core/consent/declaredNameBound";
+import {
+  LEGAL_AGREEMENT_FIELD_NOT_STATED,
   matchedFieldEntry,
   matchedFieldsWithColumns,
-  MAX_DECLARED_NAMES_SHOWN,
-  ONE_FIELD_KEY_COPY,
-  partnerTermsApplyCommands,
-  PROPOSED_NOT_APPLIED_NOTES,
-  redactAndSanitizeForDisplay,
-  sanitizeForDisplay,
   summarizeInvitation,
-  turnUrlIsAllowed,
-  webSocketRelayUrlIsAllowed,
-  UNRECOGNIZED_TRANSFORM_NOTE,
-  unshownDeclaredNamesLine,
-} from "@alcove/core";
+} from "@alcove/core/consent/invitationSummary";
+import { InternalConsistencyError } from "@alcove/core/errors";
+import { partnerTermsApplyCommands } from "@alcove/core/partnerCommands";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
+  displayText,
+  sanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   ALLOWED_RELAYS_SCOPE,
@@ -43,14 +51,14 @@ import type {
   KeptConfigurationTake,
   KeptSettingDifference,
 } from "./keptConfigurationTake";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { ConsentFactId } from "@alcove/core/consent/consentFacts";
 import type {
-  ConsentFactId,
-  Displayable,
   InvitationKeySummary,
   InvitationSummary,
-  LinkageTerms,
-  getLogger,
-} from "@alcove/core";
+} from "@alcove/core/consent/invitationSummary";
+import type { getLogger } from "@alcove/core/utils/logger";
+import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
 
 /**
  * Where one rendered line of the consent surface is written. The renderer takes

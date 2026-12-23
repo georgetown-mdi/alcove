@@ -19,7 +19,7 @@ import {
   HelloEnvelopeSchema,
   serializeEnvelope,
   type HelloVersions,
-} from "../../src/connection/controlEnvelope.ts";
+} from "../../src/internal/connection/controlEnvelope.ts";
 import {
   LOCK_SUFFIX,
   ackMarkerName,
@@ -52,7 +52,7 @@ import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "../../src/utils/sanitizeForDisplay.ts";
 import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
-import { cancellableDelay } from "../../src/connection/fileSyncConstants.ts";
+import { cancellableDelay } from "../../src/internal/connection/fileSyncConstants.ts";
 import {
   UsageError,
   isPeerWaitTimeout,

@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "vitest";
 
-import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core";
+import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core/config/termsUpdate";
 
 import {
   isWorkingFolderFileChoice,

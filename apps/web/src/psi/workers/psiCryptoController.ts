@@ -1,15 +1,14 @@
-import { WorkerPsiEngine } from "@alcove/core";
+import { WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
 
 import { attachWorkerFailure, errorFromWorkerEvent } from "./workerEventError";
 
+import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
 import type {
-  PsiEngine,
-  PsiEngineMode,
   PsiWorkerHandle,
   PsiWorkerInit,
   PsiWorkerRequest,
   PsiWorkerResponse,
-} from "@alcove/core";
+} from "@alcove/core/psi/psiWorkerEngine";
 import type { WorkerFailureEvents } from "./workerEventError";
 
 /**

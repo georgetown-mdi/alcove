@@ -2,23 +2,25 @@ import { describe, expect, test } from "vitest";
 
 import {
   DEFAULT_LINKAGE_RULE_SET,
-  MAX_INVITATION_LIFETIME_SECONDS,
-  MAX_NAME_LENGTH,
-  assertPayloadSendDisclosed,
-  assessLinkageSatisfiability,
   authoredLinkageFields,
-  canonicalString,
-  deriveAcceptedLinkageTerms,
   getDefaultLinkageTerms,
-  getDefaultStandardization,
-  inferMetadata,
-  prepareForExchange,
-  safeParseLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/defaults/builtInLinkageTerms";
 import {
-  validateCompatibility,
+  MAX_NAME_LENGTH,
+  safeParseLinkageTerms,
+} from "@alcove/core/config/linkageTermsSchema";
+import {
+  assessLinkageSatisfiability,
   validateStandardizationAgainstTerms,
-} from "@alcove/core/testing";
+} from "@alcove/core/linkageSatisfiability";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
+import { canonicalString } from "@alcove/core/utils/canonical";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import { inferMetadata } from "@alcove/core/config/metadata";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
 
 import {
   addKey,
@@ -51,7 +53,9 @@ import type {
   ProfiledDateInputFormats,
 } from "../../../src/psi/authoring/advancedInvite.js";
 
-import type { CSVRow, LinkageTerms, Metadata } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
 
 /** The import guard's verdict on `terms` loaded with no pasted cleaning. */
 function divergenceOnImport(

@@ -8,7 +8,7 @@
  * chosen alone.
  */
 
-import { sanitizeForDisplay } from "@alcove/core";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 

@@ -10,8 +10,8 @@
 import {
   ALLOWED_RELAY_FORM,
   normalizeAllowedRelay,
-  sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 /** A refusal of the entered text: why, and the 1-based line it is about. */
 export interface AllowedRelayProblem {

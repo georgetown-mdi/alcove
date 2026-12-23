@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { camelizeKey, camelizeKeys } from "../utils/camelizeKeys.ts";
-import { safeParseCamelized } from "./safeParseCamelized.ts";
+import { safeParseCamelized } from "../internal/config/safeParseCamelized.ts";
 
 // Signing configuration for exchange receipts: the optional `signing` block of
 // alcove.yaml (docs/EXCHANGE_REFERENCE.md, Signing). It contains only

@@ -12,20 +12,20 @@ import {
   vi,
 } from "vitest";
 
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { ConnectionError } from "@alcove/core/errors";
+import { prepareForExchange } from "@alcove/core/exchange";
 import {
-  ConnectionError,
   classifyFailure,
   firstLinkBehindTransportWraps,
-  generateSharedSecret,
-  prepareForExchange,
-} from "@alcove/core";
+} from "@alcove/core/failureClass";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
 import {
-  AEAD_ENVELOPE_VERSION,
   classifyInboundValue,
   concatChunks,
   unpackFrame,
-  withCapturedLogs,
-} from "@alcove/core/testing";
+} from "@alcove/core/connection/peerjsWire";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { saveKeyFile } from "../../../src/keyFile";
 import { runProtocol } from "../../../src/protocol";
@@ -34,7 +34,8 @@ import { firstNameTerms, waitFor } from "../../support";
 import { startInterposingBroker } from "./interposingBroker";
 import { startRefusingStunServer } from "./refusingStunServer";
 
-import type { Metadata, PreparedExchange } from "@alcove/core";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { PreparedExchange } from "@alcove/core/exchange";
 import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import type {
   DatagramRewrite,
@@ -63,8 +64,8 @@ const mockState = vi.hoisted(() => ({
   forceRequestEncryptionOff: false,
 }));
 
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
+vi.mock("@alcove/core/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/core/auth")>();
   return {
     ...actual,
     authenticateConnection: (

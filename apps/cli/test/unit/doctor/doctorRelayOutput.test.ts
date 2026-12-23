@@ -4,8 +4,11 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 
-import { RELAY_CHECK_ENROLLMENT_ID, relayCheckHeadline } from "@alcove/core";
-import type { RelayCheckFields } from "@alcove/core";
+import {
+  RELAY_CHECK_ENROLLMENT_ID,
+  relayCheckHeadline,
+} from "@alcove/core/relayCheck";
+import type { RelayCheckFields } from "@alcove/core/relayCheck";
 import type { RTCIceServer } from "werift";
 
 import { checkRelay } from "../../../src/commands/relayCheck";

@@ -3,13 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import {
-  getDefaultLinkageTerms,
-  parseExchangeSpec,
-  UsageError,
-} from "@alcove/core";
-import type { ExchangeSpec, PreparedExchange } from "@alcove/core";
-import { minimalPreparedExchange } from "@alcove/core/testing";
+import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { UsageError } from "@alcove/core/errors";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { PreparedExchange } from "@alcove/core/exchange";
+import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import {
   buildSaveSpec,

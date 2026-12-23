@@ -12,18 +12,20 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
-  COUNT_ONLY_DISCLOSURE_STATEMENT,
-  DEFAULT_PEER_TIMEOUT_MS,
   OperatorConfigError,
-  assertTransformsCompile,
-  decodeInvitation,
-  describeResolvedMatching,
-  failureCauseSentence,
-  getDefaultLinkageTerms,
-  markFailureCause,
   markStatesItsOwnNextStep,
-} from "@alcove/core";
-import { minimalPreparedExchange } from "@alcove/core/testing";
+} from "@alcove/core/errors";
+import {
+  failureCauseSentence,
+  markFailureCause,
+} from "@alcove/core/failureCause";
+import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/core/consent/consentFacts";
+import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/core/config/waitDefaults";
+import { assertTransformsCompile } from "@alcove/core/linkageSatisfiability";
+import { decodeInvitation } from "@alcove/core/config/invitation";
+import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import { STEP_STATE_KEY } from "@exchange/stepHistory";
 
@@ -68,9 +70,9 @@ import {
 
 import type {
   LinkageTerms,
-  PreparedExchange,
   TransformStep,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { PreparedExchange } from "@alcove/core/exchange";
 
 // The hosted build's instructions link, written out so a changed target fails.
 const INSTRUCTIONS_HOME_URL = "https://alcoveproject.org/instructions";

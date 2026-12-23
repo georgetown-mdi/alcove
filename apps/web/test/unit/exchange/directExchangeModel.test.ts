@@ -2,13 +2,15 @@ import { describe, expect, test } from "vitest";
 
 import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
-  MAX_NAME_LENGTH,
-  decideLinkageTermsVerdict,
   getDefaultLinkageTerms,
+  precisionFloorSelectionStatement,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import {
   inferMetadata,
   inferredRecordIdentifierStatement,
-  precisionFloorSelectionStatement,
-} from "@alcove/core";
+} from "@alcove/core/config/metadata";
+import { MAX_NAME_LENGTH } from "@alcove/core/config/linkageTermsSchema";
+import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 
 import { disclosedColumnNames } from "@psi/metadataEditing";
 import { sanitizedColumnsAlert } from "@psi/columnNames";
@@ -46,7 +48,10 @@ import {
 
 import { CONTROLS_ONLY_HEADER_PROFILE } from "../../utils/unnamedColumnProfiles";
 
-import type { LinkageStrategy, LinkageTerms } from "@alcove/core";
+import type {
+  LinkageStrategy,
+  LinkageTerms,
+} from "@alcove/core/config/linkageTermsSchema";
 
 import type {
   DirectFileState,

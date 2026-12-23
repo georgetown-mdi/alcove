@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { deriveAcceptedLinkageTerms, prepareForExchange } from "@alcove/core";
+import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
+import { prepareForExchange } from "@alcove/core/exchange";
 
 import {
   addKey,
@@ -15,7 +16,9 @@ import {
   setDraftMetadataKeepingKeys,
 } from "../../../src/psi/authoring/advancedInviteDraft.js";
 
-import type { CSVRow, Metadata, Standardization } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 const ALL_COLUMNS = ["ssn", "ssn4", "first_name", "last_name", "dob"];
 

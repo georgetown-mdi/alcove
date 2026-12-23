@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
+import { INBOUND_FRAME_MEMORY_MULTIPLES } from "@alcove/core/connection/inboundFrameMemory";
+import { type PsiEngineMode } from "@alcove/core/psi/psiEngine";
 import {
-  INBOUND_FRAME_MEMORY_MULTIPLES,
   WorkerPsiEngine,
-  type InboundFrameMemoryCheck,
-  type PsiEngineMode,
   type PsiWorkerRequest,
   type PsiWorkerResponse,
-} from "@alcove/core";
+} from "@alcove/core/psi/psiWorkerEngine";
 
 import {
   PSI_WORKER_EXIT_WAIT_NOTICE,

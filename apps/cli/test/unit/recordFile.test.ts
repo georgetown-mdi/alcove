@@ -14,8 +14,9 @@ const logCapture = vi.hoisted(() => ({
   warnings: [] as string[],
 }));
 
-vi.mock("@alcove/core", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core")>();
+vi.mock("@alcove/core/utils/logger", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/core/utils/logger")>();
   return {
     ...actual,
     getLogger: () => ({
@@ -32,16 +33,18 @@ vi.mock("@alcove/core", async (importActual) => {
   };
 });
 
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 import {
-  getDefaultLinkageTerms,
   parseAgreedTerms,
+  type AgreedTerms,
+  AGREED_TERMS_VERSION,
+} from "@alcove/core/records/agreedTerms";
+import {
   parseExchangeRecord,
   parseVerificationKeys,
-  type AgreedTerms,
   type ExchangeRecord,
   type VerificationKeys,
-} from "@alcove/core";
-import { AGREED_TERMS_VERSION } from "@alcove/core/testing";
+} from "@alcove/core/records/exchangeRecord";
 
 import {
   agreedTermsPathFor,

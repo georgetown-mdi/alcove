@@ -6,7 +6,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 import { PSIParticipant } from "../../src/psi/participant.ts";
 import { linkViaPSI, linkViaSinglePassPSI } from "../../src/psi/link.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import type {
   InProcessPsiEngineOptions,
@@ -28,8 +28,8 @@ import {
   type PsiWorkerHandle,
   type PsiWorkerResponse,
 } from "../../src/psi/psiWorkerEngine.ts";
-import type { Config } from "../../src/psi/psiConfig.ts";
-import { sortAssociationTable } from "../../src/testing.ts";
+import type { Config } from "../../src/internal/psi/psiConfig.ts";
+import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { classifyFailure } from "../../src/failureClass.ts";
 import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";

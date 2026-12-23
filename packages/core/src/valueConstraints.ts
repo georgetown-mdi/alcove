@@ -26,20 +26,23 @@
 //     flag. This would need revisiting only if affix membership became an
 //     exact, collision-free set.
 
-import { compileLinearRegex } from "./utils/linearRegex.ts";
-import type { CompiledLinearRegex } from "./utils/linearRegex.ts";
-import { MAX_LINKAGE_ENTRIES } from "./config/linkageTermsBounds.ts";
+import { compileLinearRegex } from "./internal/utils/linearRegex.ts";
+import type { CompiledLinearRegex } from "./internal/utils/linearRegex.ts";
+import { MAX_LINKAGE_ENTRIES } from "./internal/config/linkageTermsBounds.ts";
 import {
   allowedCharactersPattern,
   patternRefusal,
-} from "./config/transformRegexDialect.ts";
+} from "./internal/config/transformRegexDialect.ts";
 import { referencedLinkageFieldNames } from "./config/linkageTermsSchema.ts";
 import type {
   LinkageField,
   LinkageTerms,
 } from "./config/linkageTermsSchema.ts";
-import { isCalendarDateValid } from "./utils/calendarDate.ts";
-import { DistinctValues, SCAN_UP_TO_VALUES } from "./utils/distinctValues.ts";
+import { isCalendarDateValid } from "./internal/utils/calendarDate.ts";
+import {
+  DistinctValues,
+  SCAN_UP_TO_VALUES,
+} from "./internal/utils/distinctValues.ts";
 import type { StandardizedDataset } from "./standardization.ts";
 
 /**

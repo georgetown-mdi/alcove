@@ -1,11 +1,9 @@
 import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  redactAndFitUnescaped,
-  redactAndSanitizeForDisplay,
   renderedDisplayCost,
   sanitizeForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
 import {
   afterAll,
   afterEach,
@@ -15,7 +13,11 @@ import {
   test,
   vi,
 } from "vitest";
-import { reconcileHostKeyFingerprints } from "@alcove/core/testing";
+import {
+  redactAndFitUnescaped,
+  redactAndSanitizeForDisplay,
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
 
 import {
   UNESCAPED_MESSAGE_FIELD,

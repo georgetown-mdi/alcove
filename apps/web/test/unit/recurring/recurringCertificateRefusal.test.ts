@@ -4,14 +4,18 @@ import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
-  PeerAbortError,
-  ReceiptVerificationError,
+} from "@alcove/core/partnerAbortFrame";
+import {
+  assertPartnerCertificateTrusted,
   computeCertificateFingerprint,
-  failureCauseSentence,
   generateSigningIdentity,
+} from "@alcove/core/records/signingIdentity";
+import {
+  failureCauseSentence,
   markFailureCause,
-} from "@alcove/core";
-import { assertPartnerCertificateTrusted } from "@alcove/core/testing";
+} from "@alcove/core/failureCause";
+import { PeerAbortError } from "@alcove/core/errors";
+import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,

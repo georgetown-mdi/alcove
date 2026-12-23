@@ -2,15 +2,17 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expandHomePrefix } from "@alcove/cli-contract/config-paths";
+import { getLogger } from "@alcove/core/utils/logger";
 import {
-  getLogger,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   type MessageWithOperatorText,
   operatorSuppliedText,
+} from "@alcove/core/utils/operatorSuppliedText";
+import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { systemRealPath } from "./util/realPath";
 

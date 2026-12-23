@@ -1,6 +1,6 @@
 import { Anchor, NativeSelect, Radio } from "@mantine/core";
 
-import { AlgorithmSchema } from "@alcove/core";
+import { AlgorithmSchema } from "@alcove/core/config/algorithm";
 
 import { isConsoleBuild } from "@utils/clientConfig";
 
@@ -13,7 +13,7 @@ import {
 
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "./userGuide";
 
-import type { Algorithm } from "@alcove/core";
+import type { Algorithm } from "@alcove/core/config/algorithm";
 import type { OutputDirection } from "@psi/authoring/advancedInvite";
 
 const ALGORITHMS: ReadonlyArray<Algorithm> = ["psi", "psi-c"];

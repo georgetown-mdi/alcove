@@ -3,16 +3,15 @@ import PSI from "@openmined/psi.js";
 
 import {
   computeCertificateFingerprint,
-  generateSharedSecret,
   generateSigningIdentity,
-  prepareForExchange,
-  runExchange,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
-  snakeizeKeys,
-  verifyDualSignedRecord,
-} from "@alcove/core";
-import { createMessagePipe } from "@alcove/core/testing";
+} from "@alcove/core/records/signingIdentity";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { createMessagePipe } from "@alcove/core/connection/messageConnection";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
+import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
 
 import { stringify as stringifyYaml } from "yaml";
 
@@ -24,7 +23,8 @@ import { loadSigningIdentityFile } from "@psi/signingIdentityStore";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
-import type { CSVRow, LinkageTerms } from "@alcove/core";
+import type { CSVRow } from "@alcove/core/file";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 
 // A command-line exchange that signs its receipts, imported with its key file
 // and the command line's identity file, runs in this browser against a

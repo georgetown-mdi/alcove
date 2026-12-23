@@ -1,10 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import {
-  decideLinkageTermsVerdict,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+import { decideLinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { unlinkableFileAlert } from "@components/UnlinkableFileAlert";
@@ -14,8 +12,8 @@ import { linkageRefusalFor } from "@psi/linkageRefusal";
 import type {
   LinkageField,
   LinkageTerms,
-  LinkageTermsVerdict,
-} from "@alcove/core";
+} from "@alcove/core/config/linkageTermsSchema";
+import type { LinkageTermsVerdict } from "@alcove/core/linkageSatisfiability";
 
 // The one reading of core's linkage-terms verdict every console pre-launch seat
 // holds, and the copy the seats that render an alert share. The seats' own gates

@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import { UsageError } from "@alcove/core/errors";
+import { getLogger } from "@alcove/core/utils/logger";
 import {
-  getLogger,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
 
 import { ownerOnlyTempPath, warnIfHardLinked } from "./fileUtils";
 import { classifyKeyPath } from "./keyPathClassification";

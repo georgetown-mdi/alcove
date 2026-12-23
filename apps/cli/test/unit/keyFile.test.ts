@@ -2,17 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import {
-  deriveHistoryVerifier,
-  encodeInvitation,
-  getDefaultLinkageTerms,
-  InternalConsistencyError,
-  KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
-  NEW_INVITATION_REMEDY,
-  UsageError,
-} from "@alcove/core";
-import type { InvitationToken } from "@alcove/core";
-import { rotationHistoryPruneFixtures } from "@alcove/core/testing";
+import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
+import { encodeInvitation } from "@alcove/core/config/invitation";
+import { KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE } from "@alcove/core/config/keyFile";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import type { InvitationToken } from "@alcove/core/config/invitation";
+import { rotationHistoryPruneFixtures } from "@alcove/core/testing/rotationHistoryPruneFixtures";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "../../src/docLinks";
 import {
   buildRotatedKeyFile,

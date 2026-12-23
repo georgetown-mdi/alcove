@@ -12,7 +12,7 @@ import {
   expect,
   test,
 } from "vitest";
-import { SHARED_SECRET_REGEX } from "@alcove/core";
+import { SHARED_SECRET_REGEX } from "@alcove/core/config/connection";
 
 import { runProtocol, type ProtocolConnectionConfig } from "../../src/protocol";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";

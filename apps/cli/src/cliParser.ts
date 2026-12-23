@@ -5,7 +5,7 @@ import yargs from "yargs";
 import type { Argv } from "yargs";
 
 import { USAGE_EXIT_CODE } from "@alcove/cli-contract";
-import { sanitizeForDisplay } from "@alcove/core";
+import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
 
 import {
   builder as zeroSetupBuilder,

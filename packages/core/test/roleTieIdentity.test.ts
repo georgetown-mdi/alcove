@@ -24,7 +24,7 @@ import type {
   Output,
 } from "../src/config/linkageTermsSchema.ts";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
-import type { PsiRole } from "../src/exchange/psiRole.ts";
+import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 
 const psiLibrary = await PSI();
 

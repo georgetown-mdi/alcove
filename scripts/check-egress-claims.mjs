@@ -111,19 +111,19 @@ export const ALLOWLIST = [
     url: "https://relay.example.org:8443",
     match: "exact",
     reason:
-      "the registrar address in core's @internal command-line export fixtures, exported for tests through packages/core/src/testing.ts; a reserved documentation domain, never dialed",
+      "the registrar address in core's @internal command-line export fixtures, which only tests import (packages/core/src/testing/config/commandLineExportRelayDocuments.ts); a reserved documentation domain, never dialed",
   },
   {
     url: "turns:default-relay.example.org:443?transport=tcp",
     match: "exact",
     reason:
-      "the invitation relay's TURN url in core's @internal command-line export fixtures, exported for tests through packages/core/src/testing.ts; a reserved documentation domain, never dialed",
+      "the invitation relay's TURN url in core's @internal command-line export fixtures, which only tests import (packages/core/src/testing/config/commandLineExportRelayDocuments.ts); a reserved documentation domain, never dialed",
   },
   {
     url: "https://default-relay.example.org",
     match: "exact",
     reason:
-      "the invitation relay's registrar in core's @internal command-line export fixtures, exported for tests through packages/core/src/testing.ts; a reserved documentation domain, never dialed",
+      "the invitation relay's registrar in core's @internal command-line export fixtures, which only tests import (packages/core/src/testing/config/commandLineExportRelayDocuments.ts); a reserved documentation domain, never dialed",
   },
   {
     url: "https://vault.example.org:8200",

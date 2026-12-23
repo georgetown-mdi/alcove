@@ -11,12 +11,10 @@ import {
   test,
 } from "vitest";
 
-import {
-  deriveHistoryVerifier,
-  generateSharedSecret,
-  prepareForExchange,
-} from "@alcove/core";
-import { withCapturedLogs } from "@alcove/core/testing";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
 
 import { loadKeyFile, saveKeyFile } from "../../../src/keyFile";
 import { runProtocol } from "../../../src/protocol";
@@ -30,7 +28,8 @@ import type { EventStreamEmitter } from "../../../src/eventStream";
 import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { Metadata, PreparedExchange } from "@alcove/core";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { PreparedExchange } from "@alcove/core/exchange";
 import { fileKeyStore } from "../../../src/keyStore";
 
 /**

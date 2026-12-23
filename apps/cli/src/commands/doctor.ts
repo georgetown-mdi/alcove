@@ -1,7 +1,8 @@
 import type { Argv, Arguments } from "yargs";
 import logLibrary from "loglevel";
 
-import { redactAndSanitizeForDisplay, UsageError } from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import {
   KEY_STORE_CHECK_DOC_URL,

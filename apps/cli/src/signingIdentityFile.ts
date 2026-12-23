@@ -1,28 +1,30 @@
 import fs from "node:fs";
 
+import { FormatMigrationError } from "@alcove/core/config/formatMigration";
+import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
+import { UsageError } from "@alcove/core/errors";
 import {
   certificateFromIdentityDocument,
-  FormatMigrationError,
-  keepOperatorSuppliedText,
-  messageWithOperatorText,
   MlDsa87SigningUnavailableError,
-  operatorSuppliedText,
   ownCertificateFingerprints,
   parseSigningIdentity,
   READABLE_SIGNING_IDENTITY_VERSIONS,
-  reasonTermsCannotStateIdentity,
   serializeSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/core/utils/operatorSuppliedText";
+import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
-  MessageWithOperatorText,
-  MlDsa87Support,
   OwnCertificateFingerprints,
   SigningCertificate,
   SigningIdentity,
   SigningIdentityV2,
-} from "@alcove/core";
+} from "@alcove/core/records/signingIdentity";
+import type { MessageWithOperatorText } from "@alcove/core/utils/operatorSuppliedText";
 
 import {
   rewriteFileOwnerOnly,
@@ -432,7 +434,7 @@ export async function loadSigningIdentityFile(
  *
  * The console asks the same question of the same file before a run it launches,
  * through a reader of its own, so the two are driven over one set of documents
- * (`@alcove/core/testing`, this leg
+ * (`packages/core/src/testing/records/signingIdentityDocuments.ts`, this leg
  * `apps/cli/test/unit/boundIdentityParity.test.ts`): tightening what this
  * accepts fails that set until the console's reader follows.
  *

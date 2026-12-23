@@ -2,8 +2,8 @@
 // --inactivity-timeout flag for the next run, or the configuration key it
 // overrides.
 
-import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core";
-import type { InactivityLimitSource } from "@alcove/core";
+import { INACTIVITY_TIMEOUT_KEY } from "@alcove/core/config/connection";
+import type { InactivityLimitSource } from "@alcove/core/connection/messageConnection";
 
 /** The flag that sets {@link INACTIVITY_TIMEOUT_KEY} for one run. */
 export const INACTIVITY_TIMEOUT_FLAG = "--inactivity-timeout";

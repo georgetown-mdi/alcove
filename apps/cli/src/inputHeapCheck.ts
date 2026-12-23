@@ -5,13 +5,11 @@ import {
   MAIN_THREAD_HEAP_BYTES_PER_RECORD,
   suggestedHeapMiB,
 } from "@alcove/cli-contract";
-import {
-  formatCount,
-  getLogger,
-  memoryShortfallFinding,
-  streamCSVRows,
-  UsageError,
-} from "@alcove/core";
+import { UsageError } from "@alcove/core/errors";
+import { memoryShortfallFinding } from "@alcove/core/failureCause";
+import { streamCSVRows } from "@alcove/core/file";
+import { formatCount } from "@alcove/core/utils/formatCount";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   assessPsiMemory,

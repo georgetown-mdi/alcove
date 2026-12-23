@@ -2,18 +2,13 @@
 
 import { beforeAll, expect, inject, test } from "vitest";
 
-import {
-  generateSharedSecret,
-  prepareForExchange,
-  runExchange,
-} from "@alcove/core";
+import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
-import {
-  AEAD_ENVELOPE_VERSION,
-  sortAssociationTable,
-} from "@alcove/core/testing";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
+import { sortAssociationTable } from "@alcove/core/testing/associationTableOrder";
 
 import { authenticateExchange } from "../../src/psi/authenticateExchange.js";
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection.js";

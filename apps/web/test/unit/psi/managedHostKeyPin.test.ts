@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
-  UsageError,
   assembleExchangeSpec,
   connectionFromLocator,
-  getDefaultLinkageTerms,
-} from "@alcove/core";
+} from "@alcove/core/config/exchangeFile";
+import { UsageError } from "@alcove/core/errors";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   createManagedExchange,
@@ -17,7 +17,7 @@ import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
-import type { ConnectionConfig } from "@alcove/core";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 const CURRENT = `SHA256:${"C".repeat(42)}A`;

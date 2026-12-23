@@ -4,7 +4,7 @@ import {
   DEFAULT_LINKAGE_RULE_SET,
   DEFAULT_PRECISION_FLOOR_SELECTION,
   linkageTermsFromRuleSet,
-} from "@alcove/core";
+} from "@alcove/core/defaults/builtInLinkageTerms";
 
 import {
   addKey,
@@ -49,8 +49,9 @@ import {
 } from "@psi/inviterModel";
 
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
-import type { PrecisionFloorSelection, Standardization } from "@alcove/core";
 import type { AdvancedInviteDraft } from "@psi/authoring/advancedInvite";
+import type { PrecisionFloorSelection } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 
 function csvOf(row: Record<string, string>): AcquiredCsv {
   return {

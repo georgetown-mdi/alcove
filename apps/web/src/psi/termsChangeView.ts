@@ -1,10 +1,10 @@
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-  termsDeltaSections,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
 
-import type { TermsDelta } from "@alcove/core";
+import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /** One labelled part of a partner terms change, ready to render. */
 export interface TermsChangeViewSection {

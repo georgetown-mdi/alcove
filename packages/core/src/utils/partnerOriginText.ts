@@ -44,7 +44,10 @@ export type PartnerOriginTextList = symbol & {
 export const partnerOriginText = (value: string): PartnerOriginText =>
   value as unknown as PartnerOriginText;
 
-/** {@link partnerOriginText} for a wire field holding several values. */
+/**
+ * {@link partnerOriginText} for a wire field holding several values.
+ * @internal
+ */
 export const partnerOriginTextList = (
   values: readonly string[],
 ): PartnerOriginTextList => values as unknown as PartnerOriginTextList;

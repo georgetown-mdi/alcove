@@ -4,8 +4,8 @@ import {
   CONNECTION_CLOSE_TIMEOUT_MS,
   RENDEZVOUS_SETTLE_TIMEOUT_MS,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-} from "@alcove/core/testing";
-import type { ConnectionConfig } from "@alcove/core";
+} from "@alcove/core/connection/fileSyncConnection";
+import type { ConnectionConfig } from "@alcove/core/config/connection";
 
 import { DEFAULT_CLOSE_FLUSH_TIMEOUT_MS } from "../../src/connection/webrtc/webrtcMessageConnection";
 import {

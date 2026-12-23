@@ -9,13 +9,13 @@ import {
   aeadEnvelopeOverheadBytes,
   EncryptedMessageConnection,
 } from "../../src/connection/encryptedMessageConnection.ts";
-import { fileSyncMessageFileBytes } from "../../src/connection/fileSyncOutboundBound.ts";
+import { fileSyncMessageFileBytes } from "../../src/internal/connection/fileSyncOutboundBound.ts";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_PSI_DECODE_ELEMENTS,
 } from "../../src/connection/frameSize.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { PSI_ELEMENT_BYTES } from "../../src/connection/psiElementScan.ts";
+import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import {
   binaryPackByteStringLength,
   webrtcFrameExceedsBound,
@@ -56,7 +56,7 @@ import type {
   PackedMatch,
 } from "@openmined/psi.js/packed";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
-import type { PsiElementBounds } from "../../src/psi/singlePassSizing.ts";
+import type { PsiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 
 const psiLibrary = await PSI();
 

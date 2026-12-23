@@ -2,10 +2,12 @@ import { describe, expect, test } from "vitest";
 
 import {
   AuthenticationError,
+  markStatesItsOwnNextStep,
+} from "@alcove/core/errors";
+import {
   SFTP_HOST_KEY_NOT_TRUSTED_REMEDY,
   failureCauseSentence,
-  markStatesItsOwnNextStep,
-} from "@alcove/core";
+} from "@alcove/core/failureCause";
 
 import {
   BrowserSftpFileHandlingMismatchError,

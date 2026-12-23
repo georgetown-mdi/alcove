@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import { generateSigningIdentity } from "@alcove/core";
+import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
 
 import { configurationProblems } from "../../../src/commands/check";
 import { saveKeyFile } from "../../../src/keyFile";

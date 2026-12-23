@@ -12,7 +12,8 @@ import { columnSamplesFromRows } from "@psi/columnSamples";
 
 import { createAppMount } from "./renderApp";
 
-import type { LinkageField, StandardizationStep } from "@alcove/core";
+import type { LinkageField } from "@alcove/core/config/linkageTermsSchema";
+import type { StandardizationStep } from "@alcove/core/config/standardizationSchema";
 
 const app = createAppMount();
 

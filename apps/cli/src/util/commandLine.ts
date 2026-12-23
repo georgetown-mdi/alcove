@@ -1,7 +1,5 @@
-import {
-  operatorSuppliedText,
-  redactAndRenderOperatorSuppliedText,
-} from "@alcove/core";
+import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
 

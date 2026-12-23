@@ -273,7 +273,7 @@ A setup, a request and a response are each N points of 49 bytes, concatenated, a
   The length already travels in Alcove's part header and reply lengths.
 - The reveal flag is dropped: both of Alcove's modes set it, and the agreed terms fix the mode.
 - The framing is specified in [PROTOCOL.md](../spec/PROTOCOL.md) and implemented in `packages/core`; the engine defines no wire format.
-  The protobuf scanner Alcove wrote to bound the engine's format from outside (`packages/core/src/connection/psiElementScan.ts`) becomes a length check.
+  The protobuf scanner Alcove wrote to bound the engine's format from outside (`packages/core/src/internal/connection/psiElementScan.ts`) becomes a length check.
 - Constants that follow, each derived as today: the element and the encoded element are 49 bytes, the set framing 0, and the single-pass set ceiling is the count a 32-bit length allows at 49 bytes, 87,652,393.
 
 ### Migration

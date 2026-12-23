@@ -1,29 +1,37 @@
 import {
-  chainDetailCauses,
-  decideLinkageTermsVerdict,
+  linkageKeyFieldNames,
+  MAX_NAME_LENGTH,
+} from "@alcove/core/config/linkageTermsSchema";
+import {
   disclosedColumnNames,
-  getLogger,
   inferMetadata,
   inferMetadataForEveryColumn,
-  keepFirstPartyLineBreaks,
-  linkageKeyFieldNames,
+  SEMANTIC_TYPES_DECLARED_IN_METADATA,
+} from "@alcove/core/config/metadata";
+import { singleColumnDelimiterClause } from "@alcove/core/csvDelimiter";
+import {
+  chainDetailCauses,
   LinkageTermsUnsatisfiableError,
-  MAX_ERROR_CAUSE_DEPTH,
-  MAX_NAME_LENGTH,
+} from "@alcove/core/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+import {
+  decideLinkageTermsVerdict,
+  summarizeLinkageShortfall,
+} from "@alcove/core/linkageSatisfiability";
+import { getLogger } from "@alcove/core/utils/logger";
+import {
+  keepFirstPartyLineBreaks,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-  SEMANTIC_TYPES_DECLARED_IN_METADATA,
-  singleColumnDelimiterClause,
-  summarizeLinkageShortfall,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
+import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { SemanticType } from "@alcove/core/config/semanticType";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
 import type {
-  LinkageTerms,
   LinkageTermsStanding,
   LinkageTermsVerdict,
-  Metadata,
-  SemanticType,
-  Standardization,
-} from "@alcove/core";
+} from "@alcove/core/linkageSatisfiability";
 
 import { DECLARE_COLUMN_TYPE_DOC_URL } from "../docLinks";
 

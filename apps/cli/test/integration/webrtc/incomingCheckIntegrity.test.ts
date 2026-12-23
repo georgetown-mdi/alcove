@@ -9,7 +9,7 @@ import {
 } from "werift";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
-import { generateSharedSecret } from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
 
 import { openWebRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
@@ -19,7 +19,7 @@ import { startRefusingStunServer } from "./refusingStunServer";
 import type { WeriftPeerConfiguration } from "../../../src/connection/webrtc/weriftPeer";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
-import type { MessageConnection } from "@alcove/core";
+import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 
 /**
  * werift's check of an incoming ICE Binding request, which it makes only on a

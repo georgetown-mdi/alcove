@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { afterEach, describe, expect, test } from "vitest";
 import { WebSocketServer as WsServer } from "ws";
 
-import { JsonStructureBoundError } from "@alcove/core";
+import { JsonStructureBoundError } from "@alcove/core/utils/boundedJson";
 
 import {
   MAX_SIGNALING_PAYLOAD_BYTES,

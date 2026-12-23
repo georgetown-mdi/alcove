@@ -13,7 +13,7 @@ import {
   StunUrlSchema,
   TurnUrlSchema,
   webSocketRelayUrlSchema,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
 
 /** The default relay a build names, read from its build variables. */
 export interface DefaultRelaySetting {

@@ -2,57 +2,67 @@ import path from "node:path";
 
 import type { Arguments } from "yargs";
 
+import { safeParseConnectionConfig } from "@alcove/core/config/connection";
 import {
-  deriveHistoryVerifier,
-  endpointRequiresRetainedFiles,
-  failureCauseOf,
-  firstLinkBehindTransportWraps,
-  getLogger,
-  InternalConsistencyError,
-  loadCSVFile,
-  prepareForExchange,
+  PLACEHOLDER_SFTP_HOST,
+  PLACEHOLDER_SSH_USERNAME,
+} from "@alcove/core/config/endpointProducer";
+import { endpointRequiresRetainedFiles } from "@alcove/core/config/invitation";
+import { LinkageStrategySchema } from "@alcove/core/config/linkageTermsSchema";
+import {
   inferMetadata,
   inferMetadataForEveryColumn,
   linkageDateOfBirthColumn,
+} from "@alcove/core/config/metadata";
+import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageTermsFromRuleSet,
-  getDefaultStandardization,
-  columnValues,
-  inferDateFormat,
-  keepOperatorSuppliedText,
-  LinkageStrategySchema,
-  messageWithOperatorText,
-  normalizeFiledropPath,
+} from "@alcove/core/defaults/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/core/defaults/builtInStandardization";
+import {
+  InternalConsistencyError,
   OperatorConfigError,
-  operatorSuppliedText,
   PeerAbortError,
-  PLACEHOLDER_SFTP_HOST,
-  PLACEHOLDER_SSH_USERNAME,
-  redactAndRenderOperatorSuppliedText,
-  safeParseConnectionConfig,
   UsageError,
-  withTimeout,
-} from "@alcove/core";
+} from "@alcove/core/errors";
+import { prepareForExchange } from "@alcove/core/exchange";
+import { failureCauseOf } from "@alcove/core/failureCause";
+import { firstLinkBehindTransportWraps } from "@alcove/core/failureClass";
+import { loadCSVFile } from "@alcove/core/file";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { columnValues, inferDateFormat } from "@alcove/core/utils/date";
+import { getLogger } from "@alcove/core/utils/logger";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/core/utils/operatorSuppliedText";
+import { withTimeout } from "@alcove/core/utils/promise";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
 import type {
-  BuiltInLinkageRuleSet,
   ConnectionConfig,
-  ConnectionEndpoint,
-  CSVRow,
-  ExchangeSpec,
-  ExchangeDataSpec,
   FileDropConnectionConfig,
   FileSyncOptions,
-  FolderMissingCode,
-  InvitationToken,
-  LinkageStrategy,
-  LinkageTerms,
-  Metadata,
-  Standardization,
-  PreparedExchange,
   ServerProvision,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/config/connection";
+import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type {
+  ConnectionEndpoint,
+  InvitationToken,
+} from "@alcove/core/config/invitation";
+import type {
+  LinkageStrategy,
+  LinkageTerms,
+} from "@alcove/core/config/linkageTermsSchema";
+import type { Metadata } from "@alcove/core/config/metadata";
+import type { Standardization } from "@alcove/core/config/standardizationSchema";
+import type { BuiltInLinkageRuleSet } from "@alcove/core/defaults/builtInLinkageTerms";
+import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
+import type { FolderMissingCode } from "@alcove/core/failureCause";
+import type { CSVRow } from "@alcove/core/file";
 
 import {
   acceptedSigningBlock,
@@ -747,7 +757,7 @@ export async function endpointFoldersRefusal(
  * commands/invite.ts), so the invite-side callers pass an sftp or webrtc
  * connection unchanged.
  */
-export { endpointFromConnection } from "@alcove/core";
+export { endpointFromConnection } from "@alcove/core/config/endpointProducer";
 
 // --- shared secret --------------------------------------------------------------
 
@@ -757,7 +767,7 @@ export { endpointFromConnection } from "@alcove/core";
  * re-exported here so the CLI's invitation call sites keep importing it from this
  * module.
  */
-export { generateSharedSecret } from "@alcove/core";
+export { generateSharedSecret } from "@alcove/core/config/connection";
 
 // --- Input data --------------------------------------------------------------
 

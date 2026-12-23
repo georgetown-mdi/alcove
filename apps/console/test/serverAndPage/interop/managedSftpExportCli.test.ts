@@ -4,12 +4,10 @@ import { tmpdir } from "node:os";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import {
-  assembleExchangeSpec,
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  inferMetadata,
-} from "@alcove/core";
+import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   SFTP_PRIVATE_KEY_PLACEHOLDER,
@@ -23,7 +21,7 @@ import { cliEntry } from "@alcove/testkit/cliParty";
 
 import type { JobTerminalState } from "@jobs/cliDriver";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
-import type { SFTPConnectionConfig } from "@alcove/core";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 
 /**
  * The command-line export of an exchange that runs over SFTP from this

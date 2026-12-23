@@ -10,26 +10,26 @@ import { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay.ts"
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
-} from "./utils/frozenLookupTable.ts";
-import { compileLinearRegex } from "./utils/linearRegex.ts";
+} from "./internal/utils/frozenLookupTable.ts";
+import { compileLinearRegex } from "./internal/utils/linearRegex.ts";
 import {
   EMPTY_MATCHING_DELIMITER_FIELD_MESSAGE,
   emptyMatchingDelimiterMessage,
   patternRefusal,
   splitDelimiterMatchesEmptyString,
   transformPatternSizeMessage,
-} from "./config/transformRegexDialect.ts";
-import type { PatternRefusal } from "./config/transformRegexDialect.ts";
+} from "./internal/config/transformRegexDialect.ts";
+import type { PatternRefusal } from "./internal/config/transformRegexDialect.ts";
 import {
   declaredTransformParamType,
   transformParamEntryTypeMessage,
   transformParamRequiredMessage,
   transformParamTypeMessage,
-} from "./config/transformParamTypes.ts";
-import type { TransformParamType } from "./config/transformParamTypes.ts";
-import { usStateCode } from "./usStateCodes.ts";
-import { uspsStreetName } from "./uspsStreetName.ts";
-import type { ScanBudget } from "./utils/linearRegex.ts";
+} from "./internal/config/transformParamTypes.ts";
+import type { TransformParamType } from "./internal/config/transformParamTypes.ts";
+import { usStateCode } from "./internal/usStateCodes.ts";
+import { uspsStreetName } from "./internal/uspsStreetName.ts";
+import type { ScanBudget } from "./internal/utils/linearRegex.ts";
 import type {
   NullIfLastName,
   Standardization,
@@ -48,7 +48,7 @@ import {
   MAX_DATE_FORMAT_LENGTH,
   MAX_TRANSFORM_PATTERN_LENGTH,
 } from "./config/linkageTermsSchema.ts";
-import { isFillerDateOfBirth } from "./defaults/dateOfBirthFiller.ts";
+import { isFillerDateOfBirth } from "./internal/defaults/dateOfBirthFiller.ts";
 import { roundRequiresMissingField } from "./linkageKeyCondition.ts";
 import type { LinkageRound } from "./linkageKeyCondition.ts";
 import {
@@ -62,27 +62,30 @@ import {
   SSN4_FROM_SSN_STEPS,
   SSN_MAX_PEOPLE_PER_VALUE,
   SSN_STEPS,
-} from "./defaults/ssnSteps.ts";
+} from "./internal/defaults/ssnSteps.ts";
 import { readRowColumn } from "./file.ts";
-import { DistinctValues, SCAN_UP_TO_VALUES } from "./utils/distinctValues.ts";
+import {
+  DistinctValues,
+  SCAN_UP_TO_VALUES,
+} from "./internal/utils/distinctValues.ts";
 import {
   droppedSharedValues,
   type DroppedSharedValues,
   type PersonComponent,
-} from "./sharedValueScreen.ts";
+} from "./internal/sharedValueScreen.ts";
 import type { CSVRow } from "./file.ts";
-import { isCalendarDateValid } from "./utils/calendarDate.ts";
+import { isCalendarDateValid } from "./internal/utils/calendarDate.ts";
 import { replaceLoneSurrogates } from "./utils/wellFormedString.ts";
 import {
   assertFuzzyExpansionAccepts,
   checksInputWithoutExpanding,
   expandFuzzyComparisons,
   expandsOnReceiverOnly,
-} from "./fuzzyComparisons.ts";
+} from "./internal/fuzzyComparisons.ts";
 import {
   DEFAULT_DATE_OUTPUT_FORMAT,
   SOUNDEX_CODE_LENGTH,
-} from "./keyElementWidth.ts";
+} from "./internal/keyElementWidth.ts";
 import {
   declaredKeyWidth,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
@@ -102,7 +105,7 @@ export {
   localFanOutFactor,
   termsDeclareCandidateSet,
 } from "./fanOutFunctions.ts";
-export { DEFAULT_DATE_OUTPUT_FORMAT } from "./keyElementWidth.ts";
+export { DEFAULT_DATE_OUTPUT_FORMAT } from "./internal/keyElementWidth.ts";
 
 /**
  * The `parse_date` input format used when none is supplied or inferred: the
@@ -180,7 +183,7 @@ function assertTableDeclaresType(
  * declared value is what the operator and the partner read on the consent
  * surface and in the document, so a step that would run as something else stops
  * the pipeline at compile, before the first row. Every decode path types these
- * params already (`config/transformParamTypes.ts`), so this is what holds a
+ * params already (`internal/config/transformParamTypes.ts`), so this is what holds a
  * caller that builds steps without one -- against the same table, which each
  * accessor checks its own reading against ({@link assertTableDeclaresType}).
  */
@@ -729,7 +732,7 @@ function parseDateFactory(params: Params): SearchChargedStandardizingFn {
 // rendered layout without any data, so the two cannot drift.
 //
 // The bounds arrive typed: a non-integer is refused where the document is
-// decoded (`config/transformParamTypes.ts`) and again by the accessor the
+// decoded (`internal/config/transformParamTypes.ts`) and again by the accessor the
 // factory reads them through, which is what keeps an unguarded non-number
 // `length` from turning `startIndex + length` into string concatenation. What
 // remains here is the `start === 0` no-op and an absent bound, which read
@@ -1008,6 +1011,7 @@ export function canProduceMultipleValues(functionName: string): boolean {
  * function names core knows": {@link validateStandardizationAgainstTerms}
  * checks against it, and the web consent screen's plain-language glossary
  * asserts it covers every name here.
+ * @internal
  */
 export const STANDARDIZATION_FUNCTION_NAMES: readonly string[] = [
   ...Object.keys(STANDARDIZING_FUNCTIONS),
@@ -1023,7 +1027,7 @@ export const STANDARDIZATION_FUNCTION_NAMES: readonly string[] = [
  * - `regex` -- the raw-pattern family (`replace_regex`, `extract_regex`,
  *   `filter_regex`, `split_on`), whose param is an operator-authored regular
  *   expression. These patterns run under the linear-time engine (see
- *   utils/linearRegex.ts), so an unbounded pattern cannot hang on
+ *   internal/utils/linearRegex.ts), so an unbounded pattern cannot hang on
  *   adversarial input; the tier instead marks raw-pattern inputs an editor should
  *   validate against the dialect ({@link patternRefusal}, the same check
  *   {@link regexPatternSchema} applies) and present with extra care, since a
@@ -1063,7 +1067,7 @@ export interface StandardizationFunctionDescriptor {
    * the factory falls back to. These schemas describe well-formed editor output
    * (a value, or an omitted default); they are NOT the wire params, which the
    * wire schema types only as far as the declared param types
-   * (`config/transformParamTypes.ts`), count bounds, and string-length bounds in
+   * (`internal/config/transformParamTypes.ts`), count bounds, and string-length bounds in
    * `config/linkageTermsSchema.ts`. The drift test pins each schema against its
    * factory so a descriptor cannot disagree with the function it describes.
    *
@@ -2178,6 +2182,7 @@ export class StandardizedField {
  * A collection of {@link StandardizedField}s that bridge between a raw dataset
  * and the linkage fields required by linkage keys. Each field is lazily
  * evaluated per row index and cached.
+ * @internal
  */
 export class StandardizedDataset {
   /**
@@ -2582,6 +2587,7 @@ export interface PersonColumn {
  * ({@link StandardizedField.followSharedValueScreens}): the screen of each
  * declared field of that type reading the column, or, where none reads it and
  * `metadata` gives the column that type, the type's default steps and limit.
+ * @internal
  */
 export function buildStandardizedDataset(
   standardization: Standardization | undefined,
@@ -3795,6 +3801,7 @@ function planKeyRead(
  * through this entry point reports one line per such row, where
  * {@link StandardizedKeyIterable} -- the round the exchange runs -- reports the
  * first {@link MAX_ROW_LINES_PER_KEY_ROUND} of each and summarizes the rest.
+ * @internal
  */
 export function buildKeyStrings(
   key: LinkageKey,
@@ -4243,6 +4250,7 @@ export function roundKeyIterable(
  * - Multi-value `Set<string>` -> the whole set, every candidate the record
  *   realized. Narrowing it here would match on less than the terms declare;
  *   both linkage strategies match the whole set.
+ * @internal
  */
 export class StandardizedKeyIterable {
   [index: number]: KeyCandidates;

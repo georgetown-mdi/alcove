@@ -3,15 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
+import { UsageError } from "@alcove/core/errors";
+import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { getLogger } from "@alcove/core/utils/logger";
 import {
-  getLogger,
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-  recordFileStamp,
-  redactAndRenderOperatorSuppliedText,
-  UsageError,
-} from "@alcove/core";
+} from "@alcove/core/utils/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { pathForSystem } from "./util/realPath";
 

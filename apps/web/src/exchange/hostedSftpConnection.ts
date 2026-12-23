@@ -6,7 +6,7 @@
  * held apart from them (`HostedSftpConnectionFields`).
  */
 
-import { isBareSftpHost, isSftpPort } from "@alcove/core";
+import { isBareSftpHost, isSftpPort } from "@alcove/core/config/sftpUrl";
 
 import {
   BARE_HOST_REQUIREMENT,
@@ -14,7 +14,7 @@ import {
   hostKeyFingerprintEntries,
 } from "@console/sftpConnectionForm";
 
-import type { SFTPConnectionConfig } from "@alcove/core";
+import type { SFTPConnectionConfig } from "@alcove/core/config/connection";
 import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
 /** The form's field values, as typed. */

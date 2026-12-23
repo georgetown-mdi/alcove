@@ -1,15 +1,17 @@
 import { expect, test } from "vitest";
 import {
+  DirectoryListingBoundsError,
+  FrameSizeExceededError,
+  TransportOperationStalledError,
+} from "@alcove/core/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
-  DirectoryListingBoundsError,
   DISPLAY_TRUNCATION_MARKER,
-  FrameSizeExceededError,
-  MAX_ERROR_CAUSE_DEPTH,
-  sanitizeErrorForDisplay,
-  TransportOperationStalledError,
-} from "@alcove/core";
-import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/core/testing";
+} from "@alcove/core/utils/sanitizeForDisplay";
+import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/core/config/invitation";
 
 import { frameSizeExceededError } from "../../../src/connection/frameSizeGuard";
 import {

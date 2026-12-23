@@ -1,27 +1,37 @@
 import logLibrary from "loglevel";
 
 import {
-  authorityMovingSignalingField,
+  DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
+  turnUrlStunUrl,
+} from "@alcove/core/config/connection";
+import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
+import {
   chainDetailCauses,
   ConnectionError,
-  DEFAULT_WEBRTC_PEER_TIMEOUT_MS,
+  InternalConsistencyError,
+  markStatesItsOwnNextStep,
+  UsageError,
+} from "@alcove/core/errors";
+import {
   failureCauseOf,
   failureCauseSentence,
   formatWaitDuration,
-  InternalConsistencyError,
   markFailureCause,
-  markStatesItsOwnNextStep,
-  PEERJS_SERIALIZATION,
-  UsageError,
-  deriveRendezvousPeerId,
-  getLogger,
+} from "@alcove/core/failureCause";
+import {
   mintRunRelayCredential,
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
+  selectRunRelay,
+} from "@alcove/core/relayCredential";
+import {
+  authorityMovingSignalingField,
+  deriveRendezvousPeerId,
+} from "@alcove/core/rendezvous";
+import { getLogger } from "@alcove/core/utils/logger";
+import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
-  selectRunRelay,
-  turnUrlStunUrl,
-} from "@alcove/core";
+} from "@alcove/core/utils/sanitizeErrorForDisplay";
 
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "../libraryIncompatibility";
 import {
@@ -50,14 +60,14 @@ import type {
   BrokerMessage,
 } from "./brokerClient";
 import type { SignalingCertificateProbe } from "./signalingTls";
+import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
+import type { FailureCause } from "@alcove/core/failureCause";
 import type {
-  FailureCause,
   RelayCredential,
-  RendezvousRole,
   RunRelayConnection,
   RunTurnServer,
-  WebRTCConnectionConfig,
-} from "@alcove/core";
+} from "@alcove/core/relayCredential";
+import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
 import type {
   DtlsVersion,
   RTCDataChannel,

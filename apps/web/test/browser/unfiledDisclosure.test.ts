@@ -9,11 +9,9 @@ import {
   test,
   vi,
 } from "vitest";
-import {
-  generateSharedSecret,
-  getDefaultLinkageTerms,
-  getLogger,
-} from "@alcove/core";
+import { generateSharedSecret } from "@alcove/core/config/connection";
+import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { getLogger } from "@alcove/core/utils/logger";
 
 import {
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
@@ -45,7 +43,7 @@ import {
   neighbouringRecordVersion,
 } from "../utils/disclosureFixtures";
 
-import type { ExchangeRecord } from "@alcove/core";
+import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /**
