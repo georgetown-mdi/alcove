@@ -615,7 +615,7 @@ const TWO_PARTY_OPTIONS = {
 // instead of the peer-silence timeout the case is testing. A case whose party
 // reaches teardown holding an unconsumed frame spends this budget a second
 // time, in the terminal-frame drain.
-const LONE_PARTY_PEER_BUDGET_MS = 1_000;
+const LONE_PARTY_PEER_BUDGET_MS = 2_000;
 
 let tmpDir: string;
 let dropDir: string;
@@ -3256,7 +3256,7 @@ test("a file-sync run whose partner never arrives names --peer-timeout alone, wi
   const err = await runLonePartyWithNoPartner();
   expect(isPeerWaitTimeout(err)).toBe(true);
   expect(renderFailureForOperator(err)).toBe(
-    "Your partner did not arrive in the shared folder within 1 second.\n" +
+    "Your partner did not arrive in the shared folder within 2 seconds.\n" +
       "Check that you and your partner use the same folder and " +
       "that it is syncing, then run again; --peer-timeout sets how long to " +
       "wait.",

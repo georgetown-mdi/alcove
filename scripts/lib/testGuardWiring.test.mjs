@@ -68,6 +68,15 @@ const CONFIGS = [
   { path: WEB_CONFIG, distGuard: true },
 ];
 
+// The configs whose tests use the temporary folder.
+const TEMP_FOLDER_CONFIGS = [
+  "apps/cli/vitest.config.mts",
+  WEB_CONFIG,
+  "scripts/vitest.config.mjs",
+  ".claude/scripts/vitest.config.mjs",
+  ".claude/hooks/vitest.config.mjs",
+];
+
 // The budget for loading every config, vitest's 5s default being the wrong
 // scale for it: importing the web config pulls the app's server modules through
 // vite's loader and is essentially the whole cost of this file -- 1.3s of the
@@ -84,7 +93,8 @@ const loadedConfigs = new Map();
 // case pays it, and charging it to a hook with a bound of its own leaves each
 // case asserting wiring at no cost, under the default the assertions deserve.
 beforeAll(async () => {
-  for (const { path } of CONFIGS)
+  const paths = [...CONFIGS.map(({ path }) => path), ...TEMP_FOLDER_CONFIGS];
+  for (const path of new Set(paths))
     loadedConfigs.set(path, await loadTestConfig(path));
 }, CONFIG_LOAD_TIMEOUT_MS);
 
@@ -121,4 +131,25 @@ test("the web config declares the environment prerequisites its suites skip on",
   expect(globalSetup).toContain(
     resolve(REPO_ROOT, "apps/web/test/requireTestPrerequisites.ts"),
   );
+});
+
+test.each(TEMP_FOLDER_CONFIGS)(
+  "%s resolves the temporary folder to its real path",
+  (path) => {
+    const { globalSetup } = loadedConfig(path);
+    expect(globalSetup).toContain(
+      resolve(REPO_ROOT, "scripts/lib/realTmpdir.mjs"),
+    );
+  },
+);
+
+// The CLI's mutation config runs from the repository root, so its entries are
+// root-relative, which loadTestConfig does not resolve.
+test("the CLI mutation config resolves the temporary folder to its real path", async () => {
+  const module = await import(
+    resolve(REPO_ROOT, "apps/cli/vitest.stryker.config.mts")
+  );
+  expect(
+    module.default.test.globalSetup.map((entry) => resolve(REPO_ROOT, entry)),
+  ).toContain(resolve(REPO_ROOT, "scripts/lib/realTmpdir.mjs"));
 });

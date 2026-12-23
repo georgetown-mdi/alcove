@@ -433,6 +433,7 @@ export default defineConfig((configEnv) => {
       // skipped test at the end of the run, so a leg that quietly stopped
       // running is visible rather than folded into a count.
       globalSetup: [
+        "../../scripts/lib/realTmpdir.mjs",
         "../../scripts/lib/distFreshness.mjs",
         "./test/requireTestPrerequisites.ts",
       ],

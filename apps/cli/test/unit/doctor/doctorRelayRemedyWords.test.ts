@@ -390,7 +390,7 @@ afterAll(() => {
 });
 
 /** The `--json` check of `walkCase`, built by the relay check itself. */
-async function checkOf(walkCase: WalkCase) {
+async function buildCheck(walkCase: WalkCase) {
   const { side, turn, websocket } = walkCase;
   fs.writeFileSync(
     configFile,
@@ -422,6 +422,15 @@ async function checkOf(walkCase: WalkCase) {
     (entry) => entry.id === walkCase.checkId,
   );
   if (check === undefined) throw new Error(`no ${walkCase.checkId} check`);
+  return check;
+}
+
+const builtChecks = new Map<WalkCase, Awaited<ReturnType<typeof buildCheck>>>();
+
+/** `walkCase`'s check, built once for its own test and the walk over all. */
+async function checkOf(walkCase: WalkCase) {
+  const check = builtChecks.get(walkCase) ?? (await buildCheck(walkCase));
+  builtChecks.set(walkCase, check);
   return check;
 }
 
