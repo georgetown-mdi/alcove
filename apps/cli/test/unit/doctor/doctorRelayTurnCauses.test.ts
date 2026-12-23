@@ -299,10 +299,8 @@ describe("a refused credential, error code 401", () => {
           "alcove",
           "relay",
           "enroll",
-          "--config-file",
-          configFile,
-          "--key-file",
-          keyFile,
+          `--config-file=${configFile}`,
+          `--key-file=${keyFile}`,
         ],
       },
     });
@@ -561,9 +559,10 @@ describe("a relay not reached, error code 701", () => {
         "TLS certificate that does not verify on this host; the two are " +
         "reported alike, so the check cannot tell which.",
       action:
-        `${ownNotReachedAction(443)} If this network intercepts TLS, add ` +
-        "its certificate authority to this machine's trust store, or name a " +
-        "file holding it in NODE_EXTRA_CA_CERTS.",
+        `${ownNotReachedAction(443)} If this network intercepts TLS, ` +
+        "set the NODE_EXTRA_CA_CERTS environment variable to the path of " +
+        "its certificate authority's file (in a container, mount the file " +
+        "read-only and use its path there).",
       remedy: {
         kind: "openOutboundAccess",
         host: "own-relay.example.org",
@@ -625,9 +624,10 @@ describe("a relay not reached, error code 701", () => {
         "Give this host outbound access to relay.example.org on TCP port " +
         "443: have that port opened in this network's firewall or proxy, or " +
         "run from a network that allows it, then run this check again. If " +
-        "this network intercepts TLS, add its certificate authority to this " +
-        "machine's trust store, or name a file holding it in " +
-        "NODE_EXTRA_CA_CERTS.",
+        "this network intercepts TLS, set the NODE_EXTRA_CA_CERTS " +
+        "environment variable to the path of its certificate authority's " +
+        "file (in a container, mount the file read-only and use its path " +
+        "there).",
     });
   });
 

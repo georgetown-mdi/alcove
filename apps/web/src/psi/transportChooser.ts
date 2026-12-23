@@ -394,7 +394,7 @@ export function transportChooserCopy(
               // message would otherwise tell an operator who already mounted two
               // to add a third.
               (rendezvousShape.problem ??
-              `Unavailable: mount a shared folder at ${CONSOLE_MOUNT_POINTS.sharedFolder} and restart the console to run a shared-folder exchange here.`)
+              `Unavailable: mount a shared folder at ${CONSOLE_MOUNT_POINTS.sharedFolder} and start the console again to run a shared-folder exchange here.`)
             : "Saves an exchange file the command-line tool runs against a folder both parties can reach.")),
     sftpLabel: sftpRunsHere
       ? "Over SFTP, run here"

@@ -961,21 +961,23 @@ test("an unverified coordination server certificate names NODE_EXTRA_CA_CERTS, a
   expect(rendered(failed!)).toBe(
     "The coordination server's TLS certificate did not verify on this " +
       "computer.\n" +
-      "If this network intercepts TLS, add its certificate authority to this " +
-      "computer's trust store, or name a file holding it in " +
-      "NODE_EXTRA_CA_CERTS; otherwise ask whoever runs the coordination " +
-      "server to check that its certificate is current and issued for " +
-      "connection.server.host, then run again.",
+      "If this network intercepts TLS, set the NODE_EXTRA_CA_CERTS environment " +
+      "variable to the path of its certificate authority's file (in a " +
+      "container, mount the file read-only and use its path there); otherwise " +
+      "ask whoever runs the coordination server to check that its " +
+      "certificate is current and issued for connection.server.host, then " +
+      "run again.",
   );
   expect(rendered(skipped!)).toBe(
     "The connection to the coordination server failed, and this run's " +
       "connections may go through a proxy, so this run did not check " +
       "whether the server's TLS certificate was the cause.\n" +
-      "If the proxy intercepts TLS, add its certificate authority to this " +
-      "computer's trust store, or name a file holding it in " +
-      "NODE_EXTRA_CA_CERTS; otherwise check that this computer can reach " +
-      "connection.server.host on connection.server.port. To check whether " +
-      "the certificate is the cause, run without NODE_USE_ENV_PROXY or " +
+      "If the proxy intercepts TLS, set the NODE_EXTRA_CA_CERTS environment " +
+      "variable to the path of its certificate authority's file (in a " +
+      "container, mount the file read-only and use its path there); otherwise " +
+      "check that this computer can reach connection.server.host on " +
+      "connection.server.port. To check whether the certificate is the " +
+      "cause, run without NODE_USE_ENV_PROXY or " +
       "--use-env-proxy.",
   );
 });

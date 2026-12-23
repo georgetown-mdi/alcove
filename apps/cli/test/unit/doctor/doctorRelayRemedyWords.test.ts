@@ -87,7 +87,9 @@ const KIND_WORDS: Readonly<
   ],
   runCommand: (remedy) => {
     if (remedy.kind !== "runCommand") return [];
-    const end = remedy.command.indexOf("--config-file");
+    const end = remedy.command.findIndex((word) =>
+      word.startsWith("--config-file="),
+    );
     return [remedy.command.slice(0, end).join(" ")];
   },
   askPartner: () => ["your partner"],
@@ -102,7 +104,7 @@ const KIND_WORDS: Readonly<
   runAgainLater: () => ["Run this check again"],
   checkNetworkPath: () => ["network path"],
   askRelayOperator: () => ["the relay's operator"],
-  trustCertificateAuthority: () => ["trust store"],
+  trustCertificateAuthority: () => ["NODE_EXTRA_CA_CERTS"],
   mountFolder: null,
   grantAccess: null,
   updateAlcove: null,

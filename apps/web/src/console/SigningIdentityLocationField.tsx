@@ -108,8 +108,8 @@ export function SigningIdentityLocationField({
                   signing identity stays in your folder. To keep it somewhere
                   else, mount a separate folder as JOB_SECRETS_DIR, create your
                   identity file there with the command below for your system,
-                  with NAME your name and FILE the file&apos;s name, and restart
-                  the console.
+                  with NAME your name and FILE the file&apos;s name, and start
+                  the console again.
                   <WorkingFolderCommandLines
                     command={PICKED_IDENTITY_CREATE_COMMAND}
                     ariaLabel="command creating your signing identity"

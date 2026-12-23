@@ -251,7 +251,7 @@ function renderListing(
             file reference below to a credential file (a password file or an SSH
             private key) in your folder. For better isolation, mount a separate
             read-only folder as JOB_SECRETS_DIR and reference the file there
-            instead, then restart the console.
+            instead, then start the console again.
           </>
         )}
       </MountStateNotice>

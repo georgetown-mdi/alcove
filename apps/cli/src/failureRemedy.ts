@@ -62,6 +62,7 @@ import {
   newSetupRemedy,
   type KeyStoreKind,
 } from "./keyStoreWords";
+import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
 
 /**
  * Which flag bounds this run's wait for the partner: `--accept-timeout` for an
@@ -297,8 +298,7 @@ const FILE_HANDLING_SETTING_KEYS = {
 } as const;
 
 const interceptedTlsStep = (interceptor: string): string =>
-  `If ${interceptor} intercepts TLS, add its certificate authority to this ` +
-  "computer's trust store, or name a file holding it in NODE_EXTRA_CA_CERTS";
+  `If ${interceptor} intercepts TLS, ${TRUST_THE_NETWORK_CA}`;
 
 const partnerNeverArrived = (
   {

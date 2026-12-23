@@ -84,11 +84,9 @@ test("a dual identity this runtime cannot sign with is reported, with the comman
     "alcove",
     "identity",
     "fingerprint",
-    "--config-file",
-    configFile,
+    `--config-file=${configFile}`,
     "--force",
-    "--identity",
-    "Test Party",
+    "--identity=Test Party",
   ];
   expect((await configurationProblems(configFile)).problems).toEqual([
     {

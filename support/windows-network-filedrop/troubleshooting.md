@@ -162,6 +162,20 @@ in the menu bar.
 security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db proxy-ca.pem
 ```
 
+**This fixes the download only.** The engine's trust does not reach Alcove
+inside the container. An exchange through your file drop does not need it. If
+an exchange over the internet (WebRTC) stops because a server's certificate did
+not verify, mount the certificate file read-only and name it in
+`NODE_EXTRA_CA_CERTS`, by adding these to your `docker run` command, just before
+the image name:
+
+```text
+--volume "C:\path\to\proxy-ca.pem:/etc/alcove/ca.pem:ro" --env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem
+```
+
+The launcher has no option for this. Start the console with `docker run`
+instead, as [the console page](../../docs/CONSOLE.md) shows.
+
 ## The image download is refused
 
 The certificate is trusted, or was never the problem, and the download still

@@ -139,7 +139,7 @@ export function FailureRecovery({
 function ClearFailureAlert() {
   return (
     <Alert role="alert" color="error" title="Could not clear this" mt="sm">
-      Nothing changed here, so this still stands. Try again.
+      The warning on this exchange was not cleared. Try again.
     </Alert>
   );
 }

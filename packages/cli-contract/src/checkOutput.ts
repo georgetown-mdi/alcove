@@ -17,7 +17,7 @@ export const CHECK_OUTPUT_VERSION = 1;
  * clock (`fixClock`), run the check again later (`runAgainLater`), check the
  * network path to a relay (`checkNetworkPath`), ask a relay's operator
  * (`askRelayOperator`), or add the certificate authority of a network that
- * intercepts TLS to this machine's trust store
+ * intercepts TLS to those Node.js trusts
  * (`trustCertificateAuthority`).
  */
 export const CHECK_REMEDY_KINDS = [

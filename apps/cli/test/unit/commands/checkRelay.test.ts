@@ -149,7 +149,7 @@ const INVITATION_RELAYS = {
   },
 };
 
-async function check(...args: string[]): Promise<{
+async function run(words: string[]): Promise<{
   exit: string;
   exitCode: number | string | null | undefined;
   stdout: string;
@@ -160,12 +160,7 @@ async function check(...args: string[]): Promise<{
   let exit = "";
   let exitCode: number | string | null | undefined;
   try {
-    await buildCli([
-      "check",
-      "--config-file",
-      configFile,
-      ...args,
-    ]).parseAsync();
+    await buildCli(words).parseAsync();
   } catch (err) {
     exit = err instanceof Error ? err.message : String(err);
   } finally {
@@ -181,6 +176,9 @@ async function check(...args: string[]): Promise<{
     stderr: stdio.stderrWrites.join(""),
   };
 }
+
+const check = (...args: string[]) =>
+  run(["check", `--config-file=${configFile}`, ...args]);
 
 async function relayProblems(): Promise<CheckProblem[]> {
   const { problems } = await configurationProblems(configFile, {
@@ -462,10 +460,8 @@ describe("alcove check --relay", () => {
               "relay",
               "enroll",
               ...replace,
-              "--config-file",
-              configFile,
-              "--key-file",
-              keyFile,
+              `--config-file=${configFile}`,
+              `--key-file=${keyFile}`,
             ],
           },
         },
@@ -671,9 +667,10 @@ describe("alcove check --relay", () => {
           "this network's firewall or proxy, or run from a network that " +
           "allows it." +
           (url.startsWith("turns:")
-            ? " If this network intercepts TLS, add its certificate " +
-              "authority to this machine's trust store, or name a file " +
-              "holding it in NODE_EXTRA_CA_CERTS."
+            ? " If this network intercepts TLS, set the " +
+              "NODE_EXTRA_CA_CERTS environment variable to the path of its " +
+              "certificate authority's file (in a container, mount the file " +
+              "read-only and use its path there)."
             : ""),
       );
     },
@@ -748,9 +745,10 @@ describe("alcove check --relay", () => {
         },
       ]);
       expect((await check("--relay")).stdout.split("\n")).toContain(
-        "    To fix, if this network intercepts TLS, add its certificate " +
-          "authority to this machine's trust store, or name a file holding " +
-          "it in NODE_EXTRA_CA_CERTS, then run the check again. Otherwise " +
+        "    To fix, if this network intercepts TLS, set the " +
+          "NODE_EXTRA_CA_CERTS environment variable to the path of its " +
+          "certificate authority's file (in a container, mount the file " +
+          "read-only and use its path there), then run the check again. Otherwise " +
           `ask ${asked} whether its certificate is current and ` +
           "issued for its host.",
       );
@@ -958,15 +956,61 @@ describe("alcove check --relay", () => {
             "alcove",
             "relay",
             "enroll",
-            "--config-file",
-            configFile,
-            "--key-file",
-            keyFile,
+            `--config-file=${configFile}`,
+            `--key-file=${keyFile}`,
           ],
         },
       },
     ]);
   });
+
+  test.each<[number, string[]]>([
+    [4003, []],
+    [4004, ["--replace-relay-key"]],
+  ])(
+    "gives a relay closing with %i an enrollment whose paths beginning with '-' are read as given",
+    async (closeCode, replace) => {
+      gathered.websocket.set(OWN_WEBSOCKET, {
+        outcome: "not_admitted",
+        closeCode,
+      });
+      const cwd = process.cwd();
+      try {
+        process.chdir(dir);
+        configFile = "-alcove.yaml";
+        keyFile = "-alcove.key";
+        writeWebrtc({ ...OWN_RELAYS, ...OWN_REGISTRAR });
+        saveKeyFile(keyFile, { sharedSecret: SECRET });
+        const { stdout } = await check(
+          `--key-file=${keyFile}`,
+          "--relay",
+          "--json",
+        );
+        const [problem] = (JSON.parse(stdout) as CheckOutput).problems;
+        const words = [
+          "relay",
+          "enroll",
+          ...replace,
+          "--config-file=-alcove.yaml",
+          "--key-file=-alcove.key",
+        ];
+        expect(problem?.remedy).toEqual({
+          kind: "runCommand",
+          command: ["alcove", ...words],
+        });
+        // With no key at the path given, the command stops on reading it,
+        // before it asks for a token or contacts the registrar.
+        fs.rmSync(keyFile);
+        const { exit, stderr } = await run(words);
+        expect(exit).toMatch(/^exit:/);
+        expect(stderr).toContain("-alcove.key");
+        expect(stderr).not.toContain("Not enough arguments");
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        process.chdir(cwd);
+      }
+    },
+  );
 
   test("remedies an own relay refusing its static credential by changing the entry", async () => {
     writeWebrtc({

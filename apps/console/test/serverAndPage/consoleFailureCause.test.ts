@@ -509,7 +509,7 @@ describe("a console run that failed on a catalog cause", () => {
         `${moreMemory}, or split the input into smaller files and run one exchange for each.`,
         `${moreMemory}, or ask your partner to split their input into smaller files and run one exchange for each.`,
         `${moreMemory}, or split your input, or ask your partner to split theirs, into smaller files and run one exchange for each.`,
-        "Restart the console with a larger heap limit, by adding --env " +
+        "Start the console again with a larger heap limit, by adding --env " +
           "NODE_OPTIONS=--max-old-space-size=28611 to your docker run " +
           "command, then try again.",
         `${moreMemory}.`,
@@ -534,7 +534,7 @@ describe("a console run that failed on a catalog cause", () => {
       limitedBy: "heap",
     } as const satisfies FailureCause;
     expect(consoleFailureForCause(short)?.message).toBe(
-      `${failureCauseSentence(short)} Restart the console with a larger heap ` +
+      `${failureCauseSentence(short)} Start the console again with a larger heap ` +
         "limit, by adding --env NODE_OPTIONS=--max-old-space-size=50736 to " +
         "your docker run command, then try again, or split the input into " +
         "smaller files and run one exchange for each.",
@@ -1197,7 +1197,7 @@ describe("a console run that failed on a catalog cause", () => {
       0,
       "security",
       77,
-      "If this network intercepts TLS, restart the console with its " +
+      "If this network intercepts TLS, start the console again with its " +
         "certificate authority's file mounted read-only and named in " +
         `NODE_EXTRA_CA_CERTS, by adding ${CERTIFICATE_AUTHORITY_FLAGS} to ` +
         "your docker run command; otherwise ask whoever runs the " +
@@ -1208,7 +1208,7 @@ describe("a console run that failed on a catalog cause", () => {
       1,
       "exchange",
       69,
-      "If a proxy on this network intercepts TLS, restart the console with " +
+      "If a proxy on this network intercepts TLS, start the console again with " +
         "its certificate authority's file mounted read-only and named in " +
         `NODE_EXTRA_CA_CERTS, by adding ${CERTIFICATE_AUTHORITY_FLAGS} to ` +
         "your docker run command; otherwise check that this computer can " +

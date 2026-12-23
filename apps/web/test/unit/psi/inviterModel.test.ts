@@ -1743,7 +1743,7 @@ describe("transport chooser copy by deployment", () => {
     const copy = transportChooserCopy(true, false, false);
     expect(copy.filedropLabel).toContain("command-line tool");
     expect(copy.filedropDescription).toContain(
-      "mount a shared folder at /rendezvous and restart the console",
+      "mount a shared folder at /rendezvous and start the console again to run",
     );
   });
 

@@ -715,7 +715,11 @@ describe("console SFTP connection authoring", () => {
     );
     await page.getByRole("button", { name: "Save connection" }).click();
     await expect
-      .element(page.getByText("signing fingerprint", { exact: false }))
+      .element(
+        page.getByText("This looks like a signing fingerprint", {
+          exact: false,
+        }),
+      )
       .toBeInTheDocument();
     expect(
       api.captured.some(

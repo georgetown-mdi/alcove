@@ -408,6 +408,25 @@ describe("console SFTP accept: a split-directory invitation", () => {
 });
 
 describe("console SFTP accept: author-then-launch", () => {
+  test("says a field is blank over a character in the invitation's value", async () => {
+    stubSftpAccept();
+    window.location.hash = await encodeToken({
+      ...SFTP_ENDPOINT,
+      path: "/data\u3164",
+    });
+    app.render(createElement(AcceptorScreen));
+    await reachColumnsStep();
+    await page.getByRole("button", { name: "Set up connection" }).click();
+    await expect
+      .element(page.getByLabelText("Remote directory"))
+      .toHaveValue("");
+    expect(app.container.textContent).toContain(
+      "A field is blank because the invitation's value for it has a " +
+        "character this form cannot fill in. Type that value from the " +
+        "invitation your partner sent.",
+    );
+  });
+
   test("blocks launch until the operator authors a connection with a fingerprint", async () => {
     stubSftpAccept();
     window.location.hash = await encodeToken(SFTP_ENDPOINT);

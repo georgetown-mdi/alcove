@@ -157,7 +157,7 @@ const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
 // The console's CLI processes take NODE_EXTRA_CA_CERTS from the container's
 // environment, so the step is a docker run flag and a mount.
 const consoleInterceptedTlsStep = (interceptor: string): string =>
-  `If ${interceptor} intercepts TLS, restart the console with its ` +
+  `If ${interceptor} intercepts TLS, start the console again with its ` +
   "certificate authority's file mounted read-only and named in " +
   "NODE_EXTRA_CA_CERTS, by adding -v /path/to/ca.pem:/etc/alcove/ca.pem:ro " +
   "--env NODE_EXTRA_CA_CERTS=/etc/alcove/ca.pem to your docker run command";
@@ -174,7 +174,7 @@ const consoleMemoryShortfall = (
     "Run the console on a host with more memory, or with a larger docker " +
     "run --memory";
   const largerHeap = (heapMiB: number): string =>
-    "Restart the console with a larger heap limit, by adding --env " +
+    "Start the console again with a larger heap limit, by adding --env " +
     `NODE_OPTIONS=--max-old-space-size=${heapMiB} ` +
     "to your docker run command, then try again";
   switch (cause.check) {

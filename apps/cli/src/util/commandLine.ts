@@ -42,6 +42,15 @@ export function shownCommandArgument(raw: string): string {
 }
 
 /**
+ * {@link shownCommandArgument} of one word of a command, where the value of a
+ * `--flag=value` word is rendered on its own, so only the value is quoted.
+ */
+export function shownCommandWord(raw: string): string {
+  const [, flag = "", value = raw] = /^(--[a-z-]+=)(.*)$/s.exec(raw) ?? [];
+  return `${flag}${shownCommandArgument(value)}`;
+}
+
+/**
  * {@link shownCommandArgument} with no length cut, so a long path pastes back
  * whole. On Windows it is not quoted: neither cmd.exe nor a drive path's
  * backslashes take POSIX quoting.
