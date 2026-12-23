@@ -19,7 +19,7 @@ import {
   deleteSignalingServer,
   putSignalingServer,
 } from "@psi/jobClient/signalingServerClient";
-import { OWN_RELAY_REFUSED_PREFIX } from "@jobContract/signalingServer";
+import { OWN_RELAY_REFUSED_PREFIX } from "@alcove/console-job-api/signalingServer";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";
 
@@ -43,7 +43,7 @@ import type { ReactNode } from "react";
 import type {
   JobOwnRelay,
   SignalingServerProjection,
-} from "@jobContract/signalingServer";
+} from "@alcove/console-job-api/signalingServer";
 import type {
   OwnRelayDraft,
   OwnRelayDraftResult,

@@ -59,7 +59,7 @@ import {
   WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
   isJobCreateRefusalReason,
-} from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/jobCreateRefusal";
 import {
   DIVERGENT_CERTIFICATE_TITLE,
   consolePartnerCertificateRefusal,
@@ -98,9 +98,9 @@ import {
   moveOutOfWorkingFolderStep,
 } from "@console/consoleInvitationModel";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
-import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { RunRelayWatch } from "@psi/transport/runRelayWatch";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
 import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
@@ -219,12 +219,12 @@ import type {
 import type {
   JobExchangeOptions,
   JobInvitationRequest,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
 import type {
   JobCreateRefusalReason,
   RefusedSftpServer,
-} from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/jobCreateRefusal";
 import type { LoadedEnforcementRecords } from "@console/loadedConfig";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";

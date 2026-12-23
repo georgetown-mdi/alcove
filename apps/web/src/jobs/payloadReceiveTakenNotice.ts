@@ -3,8 +3,8 @@ import {
   sanitizeForDisplay,
 } from "@alcove/core";
 
-import type { JobHandoff } from "@jobContract/jobHandoff";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 /** The CLI warning source an unattended fill rides (docs/spec/CLI_EVENTS.md). */
 export const PAYLOAD_RECEIVE_TAKEN_SOURCE = "payloadReceiveTaken";

@@ -12,7 +12,7 @@ import { RecurringHandoff } from "@console/RecurringHandoff";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
-import type { JobHandoff } from "@jobContract/jobHandoff";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 
 // The registry is the console's to report, so this suite runs a console build.
 vi.mock("@utils/clientConfig", async (importOriginal) =>

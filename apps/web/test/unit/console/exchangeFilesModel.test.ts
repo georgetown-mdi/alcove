@@ -17,7 +17,7 @@ import {
   PEER_ID_SHAPE_MESSAGE,
   PEER_ID_TEMPLATE_SHAPE_MESSAGE,
   jobCreateIntentSchema,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
 import { validIntent, validZeroSetupSftpIntent } from "../../utils/jobFixtures";
 

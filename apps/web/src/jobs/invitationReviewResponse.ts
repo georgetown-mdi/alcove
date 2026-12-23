@@ -12,7 +12,7 @@ import { jobEmptyResponse, jobJsonResponse } from "./gate";
 import type {
   InvitationReviewSource,
   JobInvitationFileResponse,
-} from "@jobContract/invitationFile";
+} from "@alcove/console-job-api/invitationFile";
 import type { JobManager } from "./jobManager";
 
 /** The cause link's head for the CLI's reason. */

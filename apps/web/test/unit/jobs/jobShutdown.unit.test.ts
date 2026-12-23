@@ -27,7 +27,7 @@ import {
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 
-import type { JobFiledropExchangeIntent } from "@jobContract/intentSchemas";
+import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
 // A server shutting down while a CLI child runs must wait for the child to

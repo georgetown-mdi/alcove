@@ -18,7 +18,7 @@ import {
 import {
   MAX_STANDARDIZATION_STEPS,
   jobCreateIntentSchema,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   consoleJobColumnRefusalAlert,
   overlongCoverageColumns,

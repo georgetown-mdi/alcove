@@ -10,7 +10,7 @@ import {
   buildJobHandoff,
 } from "@jobs/handoff";
 import { composeSftpConfigDocument } from "@jobs/intentConfig";
-import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
+import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
 import {
   TEST_HOST_KEY_FINGERPRINT,
@@ -23,7 +23,7 @@ import type {
   JobExchangeOptions,
   JobSftpExchangeIntent,
   JobZeroSetupSftpIntent,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type { Metadata, Standardization } from "@alcove/core";
 
 /**

@@ -9,7 +9,7 @@ import {
   isWorkingFolderFileChoice,
   resolveWorkingFolderFileChoice,
 } from "@jobs/workingFolderFileChoice";
-import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { readTermsUpdateFile } from "@jobs/termsUpdateFile";
 
 import { trackScratchDirs } from "../../utils/jobFixtures";

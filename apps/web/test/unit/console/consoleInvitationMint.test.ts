@@ -31,7 +31,7 @@ import {
 } from "@psi/invitation";
 import { SIGNALING_SERVER_CHANGED_ALERT } from "@console/signalingServerModel";
 import { consoleInvitationRequest } from "@exchange/useInviterExchange";
-import { jobInvitationRequestSchema } from "@jobContract/intentSchemas";
+import { jobInvitationRequestSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { VALID_SHARED_SECRET } from "../../utils/jobFixtures";
 

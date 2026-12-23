@@ -10,24 +10,27 @@ import {
   IDENTITY_NAME_PLACEHOLDER,
   SECRETS_FOLDER_PLACEHOLDER,
   WINDOWS_SECRETS_FOLDER_PLACEHOLDER,
+  buildImageReference,
   workingFolderCommand,
-} from "@psi/dockerRunCommand";
+} from "@alcove/printed-run-commands/dockerRunCommand";
 import {
   NOTE_CONTROL_CHAR_PATTERN,
   SIGNING_CERTIFICATE_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
-import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
+
+import { alcoveVersion } from "@utils/clientConfig";
 
 import { OPT_IN_TOKEN_MAX_AGE_DAYS, maxAgeDaysError } from "./tokenMaxAge";
 
 import type {
   JobSigningChoice,
   JobSigningIdentityLocation,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type { JobRendezvousConfig } from "./jobClient/workInputClient";
-import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
+import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /**
  * The pure model behind the console's "Receipts and record keeping" card:
@@ -38,8 +41,8 @@ import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
  *
  * The fingerprint shape and note length ceiling are core's own constants; the
  * note's control-character refusal is the console's own job-intent rule
- * ({@link NOTE_CONTROL_CHAR_PATTERN}, `@jobContract/intentSchemas`), read from the
- * same module as the server schema that enforces it.
+ * ({@link NOTE_CONTROL_CHAR_PATTERN}, `@alcove/console-job-api/intentSchemas`),
+ * read from the same module as the server schema that enforces it.
  *
  * Regenerating the signing identity is a command-line action, not offered
  * here ({@link identityRegenerationNotice}); the identity's location
@@ -340,6 +343,7 @@ export function fingerprintCommand(
   args: ReadonlyArray<string> = [],
   pickedSubPath?: ReadonlyArray<string>,
 ): WorkingFolderCommandLines {
+  const image = buildImageReference(alcoveVersion());
   return picked
     ? workingFolderCommand(
         [
@@ -359,15 +363,19 @@ export function fingerprintCommand(
               readOnly: !args.some((arg) => IDENTITY_WRITING_ARGS.has(arg)),
             },
           ],
+          image,
         },
       )
-    : workingFolderCommand([
-        "identity",
-        "fingerprint",
-        "--identity-file",
-        SIGNING_IDENTITY_FILE_NAME,
-        ...args,
-      ]);
+    : workingFolderCommand(
+        [
+          "identity",
+          "fingerprint",
+          "--identity-file",
+          SIGNING_IDENTITY_FILE_NAME,
+          ...args,
+        ],
+        { image },
+      );
 }
 
 /** A sentence about the signing identity, and the command it points to. */

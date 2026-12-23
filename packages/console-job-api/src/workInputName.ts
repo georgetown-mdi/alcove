@@ -1,7 +1,8 @@
 /**
  * Name-shape rules for mounted work inputs ({@link isAdmissibleInputName}, used by
- * {@link @jobs/workInputs} and the job intent's `inputFile`) and mount browsing
- * ({@link browseSegment}, used by {@link @jobs/mountBrowse}). Both are core's
+ * {@link apps/web/src/jobs/workInputs.ts} and the job intent's `inputFile`) and
+ * mount browsing ({@link browseSegment}, used by
+ * {@link apps/web/src/jobs/mountBrowse.ts}). Both are core's
  * folder-name rule ({@link isBareFolderName}), the one an invitation's shared
  * folder name takes. These bound only a name's shape: every by-name file
  * operation re-resolves the name under the mount.

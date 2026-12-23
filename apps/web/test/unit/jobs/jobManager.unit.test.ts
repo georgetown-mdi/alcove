@@ -47,16 +47,16 @@ import {
   PREVIOUS_CONFIGURATION_FILE_NAME,
   SIGNING_IDENTITY_FILE_NAME,
   TERMS_PROPOSAL_FILE_NAME,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   SFTP_URL_DIRECTORY_REFUSAL,
   SIGNING_IDENTITY_IN_RENDEZVOUS_REFUSAL,
-} from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/jobCreateRefusal";
 import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { failureFor } from "@exchange/useInviterExchange";
-import { runArtifactNames } from "@jobContract/runArtifactNames";
+import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 
 import {
   STUB_CLI_PATH,
@@ -83,10 +83,10 @@ import type { CliDriverHandlers, CliRunDiagnostics } from "@jobs/cliDriver";
 import type {
   JobFiledropExchangeIntent,
   JobInputFileReference,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { JobApiClient } from "@psi/jobClient/serverJobExchangeDriver";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 vi.mock("@jobs/workdir", { spy: true });
 

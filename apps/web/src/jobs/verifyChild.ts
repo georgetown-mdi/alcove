@@ -17,7 +17,7 @@ import {
 import {
   VERIFY_FILE_FIELDS,
   VERIFY_FILE_FLAGS,
-} from "@jobContract/verifyReceipt";
+} from "@alcove/console-job-api/verifyReceipt";
 
 import { resolveMountFile } from "./mountBrowse";
 import { runCapturedCliChild } from "./capturedCliChild";
@@ -27,7 +27,7 @@ import type {
   VerifyFileField,
   VerifyFlagFileField,
   VerifyVerdict,
-} from "@jobContract/verifyReceipt";
+} from "@alcove/console-job-api/verifyReceipt";
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { PartnerOriginText } from "@alcove/core";
 

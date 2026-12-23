@@ -18,13 +18,13 @@ import {
   TERMS_UPDATE_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
 
-import { isEncodedTermsUpdate } from "@jobContract/termsUpdate";
+import { isEncodedTermsUpdate } from "@alcove/console-job-api/termsUpdate";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { PartnerOriginText } from "@alcove/core";
-import type { TermsUpdateFileAnswer } from "@jobContract/termsUpdate";
+import type { TermsUpdateFileAnswer } from "@alcove/console-job-api/termsUpdate";
 
 /** The child's budget: a local read of two files and an optional write of
  * one, as the terms apply's, and the write of the update's file. */

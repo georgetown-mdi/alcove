@@ -8,8 +8,8 @@ import {
 import {
   MAX_TERMS_UPDATE_TEXT_LENGTH,
   TERMS_PREVIEW_DIGEST_LENGTH,
-} from "@jobContract/termsUpdate";
-import { MAX_INPUT_CSV_LENGTH } from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/termsUpdate";
+import { MAX_INPUT_CSV_LENGTH } from "@alcove/console-job-api/intentSchemas";
 
 import {
   JOB_ALLOWED_HOSTS_ENV,

@@ -9,7 +9,7 @@ import {
 import {
   JOB_FILE_NAMES,
   jobCreateIntentSchema,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import {
   LOG_AVAILABILITY_UNANSWERED_LIMIT,
   watchJobDiagnosticLog,

@@ -5,6 +5,7 @@ import { Peer } from "peerjs";
 import {
   ConnectionError,
   InternalConsistencyError,
+  MAX_CSV_FILE_BYTES,
   MAX_WEBRTC_STRING_BYTES,
   PeerJsFrameEncoder,
   classifyFailure,
@@ -14,8 +15,6 @@ import {
   boundedInboundFramesWithBounds,
   chunkPacked,
 } from "@alcove/core/testing";
-
-import { MAX_CSV_FILE_BYTES } from "@components/csvIntake";
 
 import {
   boundChunkReassembly,

@@ -8,7 +8,7 @@ import { gateJobRoute } from "@jobs/routeSupport";
 
 import { defineJobRoute } from "../../jobRoute";
 
-import type { JobInputListing } from "@jobContract/workInputResponses";
+import type { JobInputListing } from "@alcove/console-job-api/workInputResponses";
 
 /**
  * `GET /api/jobs/inputs` -- list the operator-mounted input CSVs the console reads

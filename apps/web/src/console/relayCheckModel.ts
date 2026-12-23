@@ -4,7 +4,7 @@ import type {
   RelayCheckLine,
   RelayCheckStatus,
   RelayCheckUnavailableReason,
-} from "@jobContract/relayCheckResponses";
+} from "@alcove/console-job-api/relayCheckResponses";
 import type {
   RelayCheckOffer,
   RelayCheckOutcome,

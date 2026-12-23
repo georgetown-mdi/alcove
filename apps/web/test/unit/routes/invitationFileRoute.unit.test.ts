@@ -34,7 +34,7 @@ import {
   INVITATION_REFERENCE_PATTERN,
   MAX_INVITATION_FILE_BYTES,
   MAX_INVITATION_FILE_RESPONSE_BYTES,
-} from "@jobContract/invitationFile";
+} from "@alcove/console-job-api/invitationFile";
 import {
   MAX_INVITATION_FILE_BODY_BYTES,
   MAX_INVITATION_PASTE_BODY_BYTES,

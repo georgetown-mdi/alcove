@@ -2,7 +2,7 @@ import {
   INVITATION_BROWSE_PURPOSE,
   TERMS_UPDATE_BROWSE_PURPOSE,
   VERIFY_BROWSE_PURPOSE,
-} from "@jobContract/mountBrowsePurpose";
+} from "@alcove/console-job-api/mountBrowsePurpose";
 import { jobJsonResponse, readJobApiConfig } from "@jobs/gate";
 import { gateJobRoute } from "@jobs/routeSupport";
 import { isConsoleOwnedFolderName } from "@jobs/consoleOwnedFiles";

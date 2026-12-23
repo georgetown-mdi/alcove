@@ -11,7 +11,7 @@ import {
   MAX_IDENTITY_LENGTH,
   SIGNING_IDENTITY_FILE_NAME,
   jobSigningIdentityLocationSchema,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
 import {
   ConsoleShuttingDownError,
@@ -40,13 +40,13 @@ import type { SigningFingerprintResult } from "@jobs/signingIdentity";
  * `identityLocation` is a mount id plus path segments the SERVER resolves
  * against `JOB_SECRETS_DIR`, so the request still cannot name a path to read
  * or write. The label is held to the shared label contract
- * (`@jobContract/intentSchemas`): bounded by {@link MAX_IDENTITY_LENGTH}, refused a
- * leading `-`, and refused any control or text-direction character and any
- * private key material -- the last three are critical rather than defensive,
- * since the label binds into a long-lived certificate every partner pins and
- * displays, a NUL would otherwise be caught only incidentally where the child
- * is spawned, and a certificate bound to a key-bearing label is one no terms
- * document can name.
+ * (`@alcove/console-job-api/intentSchemas`): bounded by
+ * {@link MAX_IDENTITY_LENGTH}, refused a leading `-`, and refused any control or
+ * text-direction character and any private key material -- the last three are
+ * critical rather than defensive, since the label binds into a long-lived
+ * certificate every partner pins and displays, a NUL would otherwise be caught
+ * only incidentally where the child is spawned, and a certificate bound to a
+ * key-bearing label is one no terms document can name.
  */
 const fingerprintBodySchema = z.strictObject({
   identity: z

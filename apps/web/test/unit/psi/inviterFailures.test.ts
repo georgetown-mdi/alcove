@@ -29,7 +29,7 @@ import {
   WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
-} from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/jobCreateRefusal";
 import {
   JobApiRequestError,
   RelayedSelfExplainingError,

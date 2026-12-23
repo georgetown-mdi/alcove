@@ -1,7 +1,7 @@
 import {
   isRelayCheckStatus,
   isRelayCheckUnavailableReason,
-} from "@jobContract/relayCheckResponses";
+} from "@alcove/console-job-api/relayCheckResponses";
 
 import {
   MAX_JOB_LISTING_RESPONSE_BYTES,
@@ -15,7 +15,7 @@ import type {
   RelayCheckLine,
   RelayCheckStatement,
   RelayCheckUnavailableReason,
-} from "@jobContract/relayCheckResponses";
+} from "@alcove/console-job-api/relayCheckResponses";
 
 /**
  * The console's relay check (`GET` and `POST /api/jobs/relay-check`,

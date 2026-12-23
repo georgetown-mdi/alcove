@@ -34,7 +34,7 @@ import {
 import { browserSigningProblem } from "@psi/browserSigning";
 import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { runDiagnosticsProblems } from "@psi/runDiagnosticsModel";
-import { runsInPlace } from "@jobContract/intentSchemas";
+import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
 import {
   CONFIGURATION_TERMS_NOT_SAVED,
@@ -116,7 +116,7 @@ import type {
 import type {
   DisclosedSftpServer,
   OpenedChannel,
-} from "@jobContract/disclosedConfiguration";
+} from "@alcove/console-job-api/disclosedConfiguration";
 import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
@@ -126,9 +126,9 @@ import type { ExchangeFilesDraft } from "@console/exchangeFilesModel";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { RunDiagnosticsDraft } from "@psi/runDiagnosticsModel";
 import type { SftpConnectionFormValues } from "@console/sftpConnectionForm";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
-import type { SignalingServerProjection } from "@jobContract/signalingServer";
+import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 import type { TermsSaveAndMakeAction } from "@console/MountedConfigurationCard";
 
 import type { ReactNode } from "react";

@@ -2,7 +2,7 @@ import {
   DEFAULT_IMAGE_REGISTRY,
   imageDigest,
   imageRegistry,
-} from "@utils/alcoveImage";
+} from "@alcove/printed-run-commands/alcoveImage";
 
 import {
   MAX_JOB_STATUS_RESPONSE_BYTES,
@@ -10,7 +10,7 @@ import {
   readBoundedJson,
 } from "./jobApiBody";
 
-import type { ConsoleImage } from "@jobContract/consoleImage";
+import type { ConsoleImage } from "@alcove/console-job-api/consoleImage";
 
 /**
  * The browser-side reader for `GET /api/jobs/image`: the registry and digest

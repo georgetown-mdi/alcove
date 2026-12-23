@@ -10,7 +10,7 @@ import {
   editorWithIncludeMatchingKey,
   editorWithIncludeOwnColumns,
 } from "@psi/inviterEditor";
-import { jobConfigurationHandBackSchema } from "@jobContract/intentSchemas";
+import { jobConfigurationHandBackSchema } from "@alcove/console-job-api/intentSchemas";
 import { reviewValidation } from "@psi/inviterModel";
 
 import { RECEIPTS_DEFAULT } from "@psi/receiptsModel";

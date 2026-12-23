@@ -1,4 +1,4 @@
-import { releaseVersion } from "./alcoveImage";
+import { releaseVersion } from "@alcove/printed-run-commands/alcoveImage";
 
 /**
  * The line naming what a build is: its product version where it has one in

@@ -47,8 +47,8 @@ import {
 } from "@exchange/RecordDownload";
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { CONSOLE_ACCEPT_CHECK_BODY } from "@exchange/AcceptorExchangeSection";
-import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@jobContract/jobCreateRefusal";
-import { INVITATION_REFERENCE_PATTERN } from "@jobContract/invitationFile";
+import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
+import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 
 import {
@@ -65,7 +65,7 @@ import type {
   InvitationToken,
   LinkageTerms,
 } from "@alcove/core";
-import type { JobHandoff } from "@jobContract/jobHandoff";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 
 // This suite exercises the CONSOLE acceptor seat: the accurate unsupported-shape
 // gate, the shared-folder confirmation, and the server-job run surface (the

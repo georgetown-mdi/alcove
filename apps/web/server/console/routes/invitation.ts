@@ -8,8 +8,8 @@ import {
   readJobRequestBody,
 } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
-import { INVITATION_REFUSED_REASON } from "@jobContract/consoleInvitation";
-import { jobInvitationRequestSchema } from "@jobContract/intentSchemas";
+import { INVITATION_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
+import { jobInvitationRequestSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { defineJobRoute } from "../jobRoute";
 
@@ -19,7 +19,7 @@ import type {
   InvitationFailedBody,
   InvitationRefusedBody,
   MintedConsoleInvitation,
-} from "@jobContract/consoleInvitation";
+} from "@alcove/console-job-api/consoleInvitation";
 
 /**
  * `POST /api/jobs/invitation` -- mint an invitation through the CLI: the

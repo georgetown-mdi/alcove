@@ -7,7 +7,7 @@
 import { decodeInvitation, isInvitationExpired } from "@alcove/core";
 
 import type { InvitationToken, LinkageTerms } from "@alcove/core";
-import type { JobHeldInvitationResponse } from "@jobContract/invitationFile";
+import type { JobHeldInvitationResponse } from "@alcove/console-job-api/invitationFile";
 import type { ReviewedInvitation } from "@alcove/cli-contract";
 
 import type { AcceptedInvitationTerms } from "@psi/acceptInvitation";

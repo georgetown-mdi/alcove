@@ -40,6 +40,7 @@ import {
   readRelayUrlValue,
   sftpRelayUrlRefusal,
   splitRelayUrlValue,
+  tokenMaxAgeDaysSchema,
 } from "@alcove/core";
 
 import { z } from "zod";
@@ -51,7 +52,6 @@ import {
   ownRelayUrlProblem,
 } from "../transport/ownRelaySetting";
 import { DEFAULT_RELAY_REFUSAL_CAUSES } from "../transport/defaultRelayRefusal";
-import { tokenMaxAgeDaysSchema } from "../tokenMaxAge";
 
 import type {
   ConnectionConfig,
@@ -1000,10 +1000,6 @@ const defaultRelayRefusalFieldSchema: ZodType<ManagedDefaultRelayRefusalField> =
       .strict(),
     z.object({ kind: z.literal("none") }).strict(),
   ]);
-
-/** The canonical `tokenMaxAgeDays` validator, re-exported for the
- * export/import artifact ({@link ../tokenMaxAge}). */
-export { tokenMaxAgeDaysSchema };
 
 /**
  * The persisted exchange-file document, validated when a record is read back: a

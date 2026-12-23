@@ -4,7 +4,7 @@ import { JobApiRequestError } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/useInviterExchange";
 
 import type { ExchangeSeat } from "@exchange/exchangeRun";
-import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
+import type { JobCreateRefusalReason } from "@alcove/console-job-api/jobCreateRefusal";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { Transport } from "@psi/transportChooser";
 

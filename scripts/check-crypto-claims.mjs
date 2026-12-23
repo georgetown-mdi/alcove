@@ -51,6 +51,11 @@ export const LIBRARY_ROOTS = librarySourceDirs();
 /** The packages a library package may load, each with why it is not a cryptographic library the claim would have to name. */
 export const LIBRARY_MODULES = [
   {
+    module: "@alcove/cli-contract",
+    reason:
+      "the CLI's machine interface: event types, warning sources, exit codes and file names; it calls no cryptographic operation",
+  },
+  {
     module: "@openmined/psi.js",
     reason:
       "the PSI engine, whose masking runs in BoringSSL outside crypto.subtle; COMPLIANCE.md states that and keeps the PSI out of the claim",

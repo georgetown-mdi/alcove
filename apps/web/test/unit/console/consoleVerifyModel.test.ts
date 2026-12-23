@@ -9,7 +9,7 @@ import {
   verifyCsvDelimiter,
   verifySlotLabel,
 } from "@console/consoleVerifyModel";
-import { VERIFY_FILE_FIELDS } from "@jobContract/verifyReceipt";
+import { VERIFY_FILE_FIELDS } from "@alcove/console-job-api/verifyReceipt";
 import { verifyReceiptArgv } from "@jobs/verifyChild";
 
 // What the console verify page shows for each answer of its server's

@@ -30,7 +30,7 @@ import {
   validWebrtcInvitationRequest,
 } from "../../utils/jobFixtures";
 
-import type { JobFiledropExchangeIntent } from "@jobContract/intentSchemas";
+import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
 const { scratchDir, cleanup: removeScratchDirs } = trackScratchDirs();

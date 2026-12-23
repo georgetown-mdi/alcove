@@ -471,6 +471,7 @@ export {
   MAX_RELAY_LOCATOR_URLS,
   MAX_TIMEOUT_SECONDS,
   MAX_TOKEN_MAX_AGE_DAYS,
+  tokenMaxAgeDaysSchema,
   WRITE_WITHOUT_RENAMING_KEY,
   RelayRegistrarSchema,
   SHARED_SECRET_REGEX,
@@ -987,6 +988,7 @@ export {
 } from "./consent/declaredNameBound.ts";
 export {
   CSV_LINE_BYTE_CEILING,
+  MAX_CSV_FILE_BYTES,
   loadCSVFile,
   streamCSVRows,
   readRowColumn,

@@ -31,7 +31,7 @@ import {
   isJobCreateRefusalReason,
   isZeroSetupSftpRefusalReason,
   refusedSftpServerOf,
-} from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/jobCreateRefusal";
 import {
   acceptanceFilesLeftOf,
   acceptanceRefusalOf,
@@ -40,10 +40,10 @@ import {
 import {
   runArtifactNames,
   stampOfResultPath,
-} from "@jobContract/runArtifactNames";
+} from "@alcove/console-job-api/runArtifactNames";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
-import { isRelayedInformationSource } from "@jobContract/relayedNoticeSources";
-import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
+import { isRelayedInformationSource } from "@alcove/console-job-api/relayedNoticeSources";
+import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 import { jobRecordDownloads } from "@psi/jobClient/jobExchangeRecord";
 import { refusedColumnNames } from "@psi/columnNames";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -80,18 +80,18 @@ import type {
   JobSignalingServerEndpoint,
   JobZeroSetupIntent,
   JobZeroSetupLinkageStrategy,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type {
   JobCreateRefusalReason,
   RefusedSftpServer,
-} from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/jobCreateRefusal";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RunDiagnosticsIntentFields } from "../runDiagnosticsModel";
 import type { RunOutputs } from "@psi/runOutputs";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
-import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
+import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 const log = getLogger("serverJobExchangeDriver");
 

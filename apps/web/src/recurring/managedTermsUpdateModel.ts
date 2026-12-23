@@ -6,7 +6,7 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/core";
 
-import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { ManagedTermsUpdateNotAppliedError } from "@psi/managed/managedTermsUpdate";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 

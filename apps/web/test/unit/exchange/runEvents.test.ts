@@ -21,7 +21,7 @@ import type {
   JobStatusProbe,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { BuiltExchangeRecord } from "@alcove/core";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RunOutputs } from "@psi/runOutputs";
 
 /** What the post-terminal status read answers for a run these tests do not

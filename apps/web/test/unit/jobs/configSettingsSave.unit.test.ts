@@ -18,7 +18,7 @@ import {
   TermsApplyBusyError,
 } from "@jobs/jobManager";
 import { configSetArgv, runConfigSetChild } from "@jobs/settingsChild";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
 import {
   STUB_CLI_PATH,
@@ -37,7 +37,7 @@ import {
 import type {
   JobFiledropExchangeIntent,
   JobFiledropInvitationRequest,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type { ConfigSetSettings } from "@jobs/settingsChild";
 import type { JobRecord } from "@jobs/jobManager";
 import type { Metadata } from "@alcove/core";

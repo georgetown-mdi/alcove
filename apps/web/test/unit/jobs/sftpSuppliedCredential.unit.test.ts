@@ -7,7 +7,7 @@ import { stringify as stringifyYaml } from "yaml";
 import { getDefaultLinkageTerms, snakeizeKeys } from "@alcove/core";
 
 import { HeldCredentialServerChangedError, JobManager } from "@jobs/jobManager";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobApiConfigError } from "@jobs/gate";
 
 import {
@@ -19,7 +19,7 @@ import {
   validSftpIntent,
 } from "../../utils/jobFixtures";
 
-import type { JobCreateIntent } from "@jobContract/intentSchemas";
+import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 
 // A run of an opened sftp alcove.yaml whose credential file the run cannot
 // read asks for that credential only, and passes it to `alcove exchange` as

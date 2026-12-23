@@ -21,7 +21,7 @@ import { RecurringHandoff } from "@console/RecurringHandoff";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
-import type { JobHandoff } from "@jobContract/jobHandoff";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 
 const JOB_ID = "job-9";
 

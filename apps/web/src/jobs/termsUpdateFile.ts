@@ -5,11 +5,11 @@
  * a pasted terms update".
  */
 
-import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 
 import { readWorkingFolderFileChoice } from "./workingFolderFileChoice";
 
-import type { TermsUpdateFileStatus } from "@jobContract/termsUpdate";
+import type { TermsUpdateFileStatus } from "@alcove/console-job-api/termsUpdate";
 
 /**
  * The text of the file `name` the operator chose in `dataRoot`

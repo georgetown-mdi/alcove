@@ -21,13 +21,13 @@ import { parseBoundedJson } from "@alcove/core";
 import {
   MAX_TERMS_PREVIEW_STDOUT_LENGTH,
   termsUpdatePreviewOf,
-} from "@jobContract/termsUpdate";
+} from "@alcove/console-job-api/termsUpdate";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { PartnerOriginText } from "@alcove/core";
-import type { TermsUpdatePreview } from "@jobContract/termsUpdate";
+import type { TermsUpdatePreview } from "@alcove/console-job-api/termsUpdate";
 
 /** The child's budget: a local decode and one file write, as the run's
  * proposal apply's. */

@@ -21,7 +21,7 @@ import { quickExchangeSftpRefusal } from "./quickExchangeSftpRefusal";
 
 import type { ProbeCeremony } from "./SftpAuthoringForm";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { StatusColour } from "@theme";
 
 /** Where a saved connection stands for the run this card serves: a quick

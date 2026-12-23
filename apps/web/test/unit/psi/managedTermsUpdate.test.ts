@@ -55,7 +55,7 @@ import {
   termsUpdateNotAppliedText,
   termsUpdateReadingText,
 } from "@recurring/managedTermsUpdateModel";
-import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
 
 import {

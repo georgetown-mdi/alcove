@@ -3,11 +3,11 @@ import {
   powerShellJoinCommand,
   shellJoinCommand,
   windowsJoinCommand,
-} from "@psi/managed/recurringHandoff";
-import { CONTROL_OR_DIRECTION_CHARACTER } from "@psi/dockerRunCommand";
+} from "@alcove/printed-run-commands/commandLineQuoting";
+import { CONTROL_OR_DIRECTION_CHARACTER } from "@alcove/printed-run-commands/dockerRunCommand";
 import { cmdTaskSchedulerLine } from "@recurring/scheduleTemplates";
 
-import type { HandoffLauncher } from "@jobContract/jobHandoff";
+import type { HandoffLauncher } from "@alcove/console-job-api/jobHandoff";
 
 /**
  * The launcher's run mode, as one line run by hand and one scheduler entry.

@@ -1,9 +1,9 @@
 import fs from "node:fs";
 
-import { CREDENTIAL_FILE_FIELDS } from "@jobContract/connectionPathFields";
+import { CREDENTIAL_FILE_FIELDS } from "@alcove/printed-run-commands/connectionPathFields";
 import { credentialReferencePath } from "./consoleOwnedFiles";
 
-import type { CredentialFileField } from "@jobContract/connectionPathFields";
+import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 
 /**
  * Whether the file at `filePath` is one the CLI child can read a credential

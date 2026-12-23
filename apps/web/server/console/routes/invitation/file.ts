@@ -3,7 +3,7 @@ import {
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
-import { invitationFileRequestOf } from "@jobContract/invitationFile";
+import { invitationFileRequestOf } from "@alcove/console-job-api/invitationFile";
 import { invitationReviewResponse } from "@jobs/invitationReviewResponse";
 import { jobEmptyResponse } from "@jobs/gate";
 

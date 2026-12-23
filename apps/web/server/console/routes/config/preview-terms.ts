@@ -8,12 +8,12 @@ import {
   TERMS_UPDATE_EXCHANGE_RUNNING_REASON,
   termsListedPreview,
   termsUpdateSourceOf,
-} from "@jobContract/termsUpdate";
+} from "@alcove/console-job-api/termsUpdate";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 
 import { defineJobRoute } from "../../jobRoute";
 
-import type { JobTermsPreviewResponse } from "@jobContract/termsUpdate";
+import type { JobTermsPreviewResponse } from "@alcove/console-job-api/termsUpdate";
 
 /** The cause link's head for the CLI's reason. */
 const TERMS_PREVIEW_CAUSE_HEAD = "alcove terms apply";

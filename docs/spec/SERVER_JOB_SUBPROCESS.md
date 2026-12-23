@@ -227,7 +227,7 @@ Every `warning` event the server writes on this stream holds a `source` naming w
 - Any other states that the change is not saved to the operator's `alcove.yaml`, both fingerprints, and the two settings that save it, with the server's current UTC date as `replaced_on`. A run composed into its own folder recorded the move in that file, which no later run reads.
 - A field the relay dropped leaves the notice stating the change without a fingerprint.
 
-A recorded move shows as information and an unrecorded one as a warning (`apps/web/src/jobContract/relayedNoticeSources.ts`).
+A recorded move shows as information and an unrecorded one as a warning (`packages/console-job-api/src/relayedNoticeSources.ts`).
 
 A rebuilt pin or move notice whose event holds `mlDsa87SelfSignature` ([CLI_EVENTS.md](CLI_EVENTS.md#a-pin-whose-ml-dsa-87-self-signature-was-not-checked)) ends on three sentences: one saying the run checked the certificate's ECDSA signature only, one naming the checks of this run's receipt that send no data, on the web app's Verify an exchange record page in Chromium or with `alcove receipt verify` from the standard image, and one saying to check the first receipt from this partner where the run writes none. The relay keeps the field only at the value the CLI emits, and drops any other.
 

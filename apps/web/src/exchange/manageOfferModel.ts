@@ -21,7 +21,7 @@ import {
   RETENTION_NOTE_PROBLEM,
   inactivityCadenceNote,
 } from "@psi/receiptsModel";
-import { NOTE_CONTROL_CHAR_PATTERN } from "@jobContract/intentSchemas";
+import { NOTE_CONTROL_CHAR_PATTERN } from "@alcove/console-job-api/intentSchemas";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 
 import {

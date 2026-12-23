@@ -1,0 +1,23 @@
+{
+  "name": "@alcove/printed-run-commands",
+  "version": "0.1.0",
+  "description": "The docker run and shell command lines Alcove shows an operator to copy",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@alcove/core": "file:../../packages/core"
+  }
+}

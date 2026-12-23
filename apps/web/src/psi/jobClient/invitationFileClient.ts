@@ -3,7 +3,7 @@ import { INVITATION_REFUSAL_REASONS } from "@alcove/cli-contract";
 import {
   INVITATION_REFERENCE_PATTERN,
   MAX_INVITATION_FILE_RESPONSE_BYTES,
-} from "@jobContract/invitationFile";
+} from "@alcove/console-job-api/invitationFile";
 
 import {
   reviewedInvitationTerms,
@@ -17,7 +17,7 @@ import type {
   JobHeldInvitationRequest,
   JobInvitationFileRequest,
   JobInvitationPasteRequest,
-} from "@jobContract/invitationFile";
+} from "@alcove/console-job-api/invitationFile";
 import type {
   InvitationRefusalReason,
   ReviewedKeptConfiguration,

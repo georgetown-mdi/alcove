@@ -25,8 +25,8 @@ import {
   JOB_FILE_NAMES,
   SIGNING_IDENTITY_FILE_NAME,
   jobCreateIntentSchema,
-} from "@jobContract/intentSchemas";
-import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
+} from "@alcove/console-job-api/intentSchemas";
+import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { partnerCertificatePinnedNotice } from "@jobs/partnerPinNotice";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
@@ -51,7 +51,7 @@ import {
   validWebrtcIntent,
 } from "../../utils/jobFixtures";
 
-import type { ComposedJobSigningChoice } from "@jobContract/intentSchemas";
+import type { ComposedJobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 import type { HeldInvitations } from "@jobs/heldInvitations";
 import type { JobRecord } from "@jobs/jobManager";
 

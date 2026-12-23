@@ -5,14 +5,14 @@ import {
   latestRunStamp,
   parseRunArtifactName,
   runArtifactNames,
-} from "@jobContract/runArtifactNames";
+} from "@alcove/console-job-api/runArtifactNames";
 
 import { jobFileExists, resolveWorkdirFile } from "./workdir";
 
 import type {
   RunArtifactKind,
   RunArtifactNames,
-} from "@jobContract/runArtifactNames";
+} from "@alcove/console-job-api/runArtifactNames";
 
 /** One run's artifact paths inside a job workdir, all under one stamp. Each
  * names where the CLI writes that artifact; whether it did is checked where the
@@ -81,7 +81,8 @@ export function servableAgreedTermsPath(view: {
 /**
  * The paths of the run with `stamp` inside `workdir`, each resolved through the
  * workdir's containment check. A stamp is digits, hyphens, `T` and `Z` only
- * ({@link @jobContract/runArtifactNames}), so a refusal here is a caller bug and throws.
+ * ({@link @alcove/console-job-api/runArtifactNames}), so a refusal here is a
+ * caller bug and throws.
  */
 export function runArtifactPaths(
   workdir: string,

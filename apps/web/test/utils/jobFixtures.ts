@@ -35,9 +35,9 @@ import type {
   JobWebrtcInvitationRequest,
   JobZeroSetupFiledropIntent,
   JobZeroSetupSftpIntent,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type { JobManager } from "@jobs/jobManager";
-import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
+import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 
 /** The stub CLI the driver tests point JOB_CLI_BINARY at. */
 export const STUB_CLI_PATH = fileURLToPath(

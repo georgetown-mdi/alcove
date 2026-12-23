@@ -56,6 +56,7 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
   serializeExchangeDocument,
+  tokenMaxAgeDaysSchema,
 } from "@alcove/core";
 
 import { z } from "zod";
@@ -69,7 +70,6 @@ import {
   parseManagedExchangeRecord,
   scheduleSchema,
   standingConditionSchema,
-  tokenMaxAgeDaysSchema,
 } from "./managedExchangeRecord";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 import { raisedStandingCondition } from "./managedRecordLastRun";

@@ -8,9 +8,9 @@ import {
   PEER_ID_TEMPLATE_SHAPE_MESSAGE,
   isAdmissiblePeerId,
   isAdmissiblePeerIdTemplate,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
-import type { JobExchangeOptions } from "@jobContract/intentSchemas";
+import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 
 /**
  * The pure model behind the console's "Exchange files" authoring card: how the

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { resolveLauncher, withLauncher } from "@jobs/launcherHandoff";
 
-import type { JobHandoff } from "@jobContract/jobHandoff";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 
 const POSIX = {
   JOB_LAUNCHER_PATH: "/opt/alcove/start-alcove.sh",

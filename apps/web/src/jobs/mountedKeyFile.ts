@@ -17,7 +17,7 @@ import {
   parseSensitiveJson,
 } from "@alcove/core";
 
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { readBoundedMountedFile } from "./boundedMountedFile";
 import { resolveWorkdirFile } from "./workdir";
 

@@ -12,12 +12,12 @@ import {
 import {
   OWN_RELAY_REFUSED_PREFIX,
   jobOwnRelaySchema,
-} from "@jobContract/signalingServer";
-import { jobInvitationRelaySchema } from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/signalingServer";
+import { jobInvitationRelaySchema } from "@alcove/console-job-api/intentSchemas";
 
 import { JobApiConfigError } from "./gate";
 
-import type { JobOwnRelay } from "@jobContract/signalingServer";
+import type { JobOwnRelay } from "@alcove/console-job-api/signalingServer";
 import type { RelayLocator } from "@alcove/core";
 
 /**

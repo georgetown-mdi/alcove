@@ -21,7 +21,7 @@ import {
 } from "@alcove/cli-contract";
 import { parseBoundedJson } from "@alcove/core";
 
-import { MAX_INVITATION_REVIEW_LINE_BYTES } from "@jobContract/invitationFile";
+import { MAX_INVITATION_REVIEW_LINE_BYTES } from "@alcove/console-job-api/invitationFile";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
@@ -33,7 +33,7 @@ import type {
 import type {
   InvitationTextStatus,
   JobInvitationReviewResponse,
-} from "@jobContract/invitationFile";
+} from "@alcove/console-job-api/invitationFile";
 import type { PartnerOriginText } from "@alcove/core";
 
 import type { CapturedChildStop } from "./capturedCliChild";

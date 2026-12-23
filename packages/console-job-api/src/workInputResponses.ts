@@ -37,9 +37,10 @@ export interface JobInputListing {
 }
 
 /** One column's preview samples on the wire: the column name paired with its first
- * `PREVIEW_SAMPLE_SIZE` (`@psi/columnSamples`) non-empty values. Held as an
- * array element -- never an object key -- so a column named an `Object.prototype` member (`__proto__`,
- * `constructor`, `prototype`) is ordinary data rather than a prototype-setter hazard. */
+ * `PREVIEW_SAMPLE_SIZE` (`apps/web/src/psi/columnSamples.ts`) non-empty values.
+ * Held as an array element -- never an object key -- so a column named an
+ * `Object.prototype` member (`__proto__`, `constructor`, `prototype`) is
+ * ordinary data rather than a prototype-setter hazard. */
 export interface ColumnSample {
   column: string;
   values: Array<string>;

@@ -1,5 +1,5 @@
 import type { AlertContent } from "@components/csvIntake";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 /**
  * The copy for a quick exchange refused over its saved SFTP connection, in the

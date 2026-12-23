@@ -1,8 +1,12 @@
-import { TERMS_PROPOSAL_FILE_NAME } from "@jobContract/intentSchemas";
-import { workingFolderCommand } from "@psi/dockerRunCommand";
+import {
+  buildImageReference,
+  workingFolderCommand,
+} from "@alcove/printed-run-commands/dockerRunCommand";
+import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
+import { alcoveVersion } from "@utils/clientConfig";
 
 import type { TermsProposalApplyOutcome } from "@psi/jobClient/termsProposalClient";
-import type { WorkingFolderCommandLines } from "@psi/dockerRunCommand";
+import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /** The label of the control that applies the partner's changed terms. */
 export const APPLY_TERMS_LABEL = "Apply to alcove.yaml";
@@ -35,7 +39,7 @@ function termsApplyCommand(
         ? `@${proposal.jobId}/${TERMS_PROPOSAL_FILE_NAME}`
         : TERMS_PROPOSAL_FILE_NAME,
     ],
-    { interactive: true },
+    { interactive: true, image: buildImageReference(alcoveVersion()) },
   );
 }
 

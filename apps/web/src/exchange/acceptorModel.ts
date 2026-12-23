@@ -28,7 +28,7 @@ import {
 } from "@psi/transportChooser";
 import { acceptedSignalingServer } from "@console/signalingServerModel";
 
-import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 
 import { partnerResultOf } from "./trustFooter";
 

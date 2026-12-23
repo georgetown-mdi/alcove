@@ -376,7 +376,7 @@ Neither is row E5a:
 
 ### The split, as applied
 
-- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the eight sources whose rows became information (`termsExchange`, `partnerCertificatePinned`, `partnerCertificateMoved`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming` and `invitationRelayEnrollment`, rows L1, L3, L118, L5, L6, L8, L10 and L14) show in an `info` notice of their own beside it (`RunWarningsAlert`, `jobContract/relayedNoticeSources.ts`).
+- The frame is split by `source`: the relayed sources whose rows stay warnings keep the `warn` frame, and the eight sources whose rows became information (`termsExchange`, `partnerCertificatePinned`, `partnerCertificateMoved`, `resolvedCardinality`, `pairTableAdvisory`, `undeclaredColumns`, `writeWithoutRenaming` and `invitationRelayEnrollment`, rows L1, L3, L118, L5, L6, L8, L10 and L14) show in an `info` notice of their own beside it (`RunWarningsAlert`, `packages/console-job-api/src/relayedNoticeSources.ts`).
   The `source` set is closed and none of it is partner-derived, so the split needs no parsing of `message`.
 - No copy is added: the information notice has no title, so it is shorter than the warning frame's, which keeps its title, and its lines do not count toward the warnings the polite region announces.
 - The relay's degradations and the console's own notices are web rows (E5b and E5c) and keep the dispositions ruled there.

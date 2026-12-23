@@ -24,7 +24,7 @@ import {
   relayCheckVerdictSummary,
 } from "./relayCheckModel";
 
-import type { RelayCheckHost } from "@jobContract/relayCheckResponses";
+import type { RelayCheckHost } from "@alcove/console-job-api/relayCheckResponses";
 import type { RelayCheckOffer } from "@psi/jobClient/relayCheckClient";
 
 import type { RelayCheckPanelState } from "./relayCheckModel";

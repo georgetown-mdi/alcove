@@ -35,6 +35,10 @@ jobs:
         run: npm test -w packages/cli-contract
       - name: Unit tests (websocket-service)
         run: npm test -w packages/websocket-service
+      - name: Unit tests (console-job-api)
+        run: npm test -w packages/console-job-api
+      - name: Unit tests (printed-run-commands)
+        run: npm test -w packages/printed-run-commands
       # After the core tests, whose pretest rebuilds core's dist: a CLI built
       # before that rebuild fails the suites' freshness check.
       - name: Build CLI

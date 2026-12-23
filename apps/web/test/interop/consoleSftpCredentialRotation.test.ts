@@ -17,7 +17,7 @@ import {
 
 import { cliEntry } from "./cliParty";
 
-import type { JobCreateIntent } from "@jobContract/intentSchemas";
+import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
 /**

@@ -17,7 +17,7 @@ import { failureFor } from "./useInviterExchange";
 import type {
   JobExchangeOptions,
   JobZeroSetupLinkageStrategy,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type {
   JobInputSource,
   JobRunStatus,

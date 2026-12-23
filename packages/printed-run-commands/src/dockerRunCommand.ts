@@ -2,21 +2,16 @@ import {
   DEFAULT_IMAGE_REGISTRY,
   imageReference,
   releaseVersion,
-} from "@utils/alcoveImage";
-import { alcoveVersion } from "@utils/clientConfig";
-
+} from "./alcoveImage";
 import {
   OPERATOR_ACCOUNT_VALUE,
   operatorAccountOption,
 } from "./containerAccount";
-import {
-  powerShellJoinCommand,
-  shellJoinCommand,
-} from "./managed/recurringHandoff";
+import { powerShellJoinCommand, shellJoinCommand } from "./commandLineQuoting";
 
 import type { ContainerEngine } from "./containerAccount";
-import type { HandoffBindPath } from "@jobContract/handoffBindPaths";
-import type { ImageRegistry } from "@utils/alcoveImage";
+import type { HandoffBindPath } from "./handoffBindPaths";
+import type { ImageRegistry } from "./alcoveImage";
 
 /**
  * The `docker run` command running Alcove's published image over a folder,
@@ -36,13 +31,14 @@ export const WORKING_FOLDER_PLACEHOLDER = "/path/to/your/working-folder";
  * names. */
 export const SECRETS_FOLDER_PLACEHOLDER = "/path/to/your/secrets-folder";
 
-/** The image this build's commands name: its own release, else the floating
- * tag, on `registry` -- the one the console's launcher reached, where it
- * passed one. */
+/** The image a build's commands name: `version`, the release the build
+ * belongs to, else the floating tag, on `registry` -- the one the console's
+ * launcher reached, where it passed one. */
 export function buildImageReference(
+  version: string | undefined,
   registry: ImageRegistry = DEFAULT_IMAGE_REGISTRY,
 ): string {
-  return imageReference(releaseVersion(alcoveVersion()), registry);
+  return imageReference(releaseVersion(version), registry);
 }
 
 /** What the lines are composed from: the hand-off's argv and bind paths, and
@@ -255,12 +251,12 @@ export function workingFolderCommand(
   {
     interactive = false,
     bindPaths = [],
-    image = buildImageReference(),
+    image,
   }: {
     interactive?: boolean;
     bindPaths?: ReadonlyArray<WorkingFolderBindPath>;
-    image?: string;
-  } = {},
+    image: string;
+  },
 ): WorkingFolderCommandLines {
   const source: ScheduledRunSource = {
     argv: ["alcove", ...args],

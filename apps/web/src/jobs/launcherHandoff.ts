@@ -1,6 +1,9 @@
-import { CONTROL_OR_DIRECTION_CHARACTER } from "@psi/dockerRunCommand";
+import { CONTROL_OR_DIRECTION_CHARACTER } from "@alcove/printed-run-commands/dockerRunCommand";
 
-import type { HandoffLauncher, JobHandoff } from "@jobContract/jobHandoff";
+import type {
+  HandoffLauncher,
+  JobHandoff,
+} from "@alcove/console-job-api/jobHandoff";
 
 /**
  * The launcher's own path on the host, which a launcher passes each time it

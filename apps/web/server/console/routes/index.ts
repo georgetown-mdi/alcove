@@ -37,20 +37,20 @@ import {
   WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
   WORKING_FOLDER_INVITATION_ABSENT_REFUSAL,
   WORKING_FOLDER_UNWRITABLE_REFUSAL,
-} from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/jobCreateRefusal";
 import {
   MAX_JOB_BODY_BYTES,
   gateJobRoute,
   readJobRequestBody,
 } from "@jobs/routeSupport";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
-import { ACCEPTANCE_REFUSED_REASON } from "@jobContract/consoleInvitation";
+import { ACCEPTANCE_REFUSED_REASON } from "@alcove/console-job-api/consoleInvitation";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { MountedKeyFileRefusedError } from "@jobs/mountedKeyFile";
 import { SigningIdentityLocationError } from "@jobs/signingIdentity";
 import { WorkingFolderFilesRefusedError } from "@jobs/workingFolderExchangeFiles";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
-import { jobCreateIntentSchema } from "@jobContract/intentSchemas";
+import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
 import { defineJobRoute } from "../jobRoute";
 
@@ -58,8 +58,8 @@ import type {
   AcceptanceFailedBody,
   AcceptanceRefusedBody,
   CreatedJob,
-} from "@jobContract/consoleInvitation";
-import type { JobCreateRefusalReason } from "@jobContract/jobCreateRefusal";
+} from "@alcove/console-job-api/consoleInvitation";
+import type { JobCreateRefusalReason } from "@alcove/console-job-api/jobCreateRefusal";
 import type { MountedKeyFileFault } from "@jobs/mountedKeyFile";
 
 const MOUNTED_KEY_FILE_REFUSALS: Record<

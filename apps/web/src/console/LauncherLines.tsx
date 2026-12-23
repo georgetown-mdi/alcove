@@ -9,7 +9,7 @@ import {
   launcherNetworkShareNote,
 } from "./launcherLinesModel";
 
-import type { HandoffLauncher } from "@jobContract/jobHandoff";
+import type { HandoffLauncher } from "@alcove/console-job-api/jobHandoff";
 
 /**
  * The launcher that started the console, run once by hand and from a

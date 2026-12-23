@@ -7,7 +7,7 @@ import {
 import {
   VERIFY_FILE_NOT_IN_FOLDER_REASON,
   jobVerifyRequestSchema,
-} from "@jobContract/verifyReceipt";
+} from "@alcove/console-job-api/verifyReceipt";
 import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
 
 import { defineJobRoute } from "../jobRoute";
@@ -15,7 +15,7 @@ import { defineJobRoute } from "../jobRoute";
 import type {
   JobVerifyResponse,
   VerifyFileNotInFolderBody,
-} from "@jobContract/verifyReceipt";
+} from "@alcove/console-job-api/verifyReceipt";
 
 const VERIFY_CAUSE_HEAD = "alcove receipt verify";
 

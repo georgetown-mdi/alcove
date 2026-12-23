@@ -32,8 +32,8 @@ import {
 import {
   parseRunArtifactName,
   runArtifactNames,
-} from "@jobContract/runArtifactNames";
-import { TERMS_PROPOSAL_FILE_NAME } from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/runArtifactNames";
+import { TERMS_PROPOSAL_FILE_NAME } from "@alcove/console-job-api/intentSchemas";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";
@@ -57,9 +57,9 @@ import {
 } from "./cliParty";
 
 import type { CliRun } from "./cliParty";
-import type { JobFiledropExchangeIntent } from "@jobContract/intentSchemas";
+import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
-import type { JobTermsApplyRequest } from "@jobContract/termsUpdate";
+import type { JobTermsApplyRequest } from "@alcove/console-job-api/termsUpdate";
 
 /**
  * The whole of "use the GUI for the settings and the CLI for the work", driven

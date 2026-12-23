@@ -21,6 +21,7 @@ import { alertRoleFor } from "@theme";
 
 import {
   MAX_AGREED_TERMS_FILE_BYTES,
+  MAX_CSV_FILE_BYTES,
   deriveOurIdColumn,
   getLogger,
   reconstructCommittedData,
@@ -36,15 +37,12 @@ import {
   resolveCsvDelimiter,
 } from "@components/csvDelimiterChoice";
 import {
-  MAX_CSV_FILE_BYTES,
-  fileRejectionMessage,
-} from "@components/csvIntake";
-import {
   getManagedExchange,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { DisclosureSection } from "@components/DisclosureSection";
+import { fileRejectionMessage } from "@components/csvIntake";
 import { importLinkageTermsDocument } from "@psi/linkageTermsIO";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";

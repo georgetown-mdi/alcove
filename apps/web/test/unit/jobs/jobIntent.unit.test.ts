@@ -32,7 +32,7 @@ import {
   composeWebrtcConfigDocument,
 } from "@jobs/intentConfig";
 import { acceptanceConfigSet } from "@jobs/acceptChild";
-import { runArtifactNames } from "@jobContract/runArtifactNames";
+import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 
 import {
   MAX_CSV_DELIMITER_LENGTH,
@@ -46,7 +46,7 @@ import {
   jobExchangeIntentSchema,
   jobZeroSetupIntentSchema,
   stepPatternsWithinCap,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
 import {
   SAMPLE_INPUT_FILE_REF,
@@ -74,7 +74,7 @@ import type {
   StandardizationStep,
 } from "@alcove/core";
 import type { AcceptedConnection } from "@jobs/intentConfig";
-import type { JobWebrtcExchangeIntent } from "@jobContract/intentSchemas";
+import type { JobWebrtcExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 
 // The intent schema is the ONLY channel from the client into a CLI invocation.
 // These pin its injection-closure: unknown/injection-shaped values are rejected,

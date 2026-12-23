@@ -16,7 +16,7 @@ import {
   SIGNALING_ADDRESS_SCHEME_REFUSED,
   SIGNALING_UNENCRYPTED_WARNING,
 } from "@jobs/signalingServer";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
 

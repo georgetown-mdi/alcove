@@ -29,7 +29,7 @@ import {
 import type {
   INVITATION_BROWSE_PURPOSE,
   TERMS_UPDATE_BROWSE_PURPOSE,
-} from "@jobContract/mountBrowsePurpose";
+} from "@alcove/console-job-api/mountBrowsePurpose";
 import type { ReactNode } from "react";
 import type { SecretsEntriesResult } from "@psi/jobClient/sftpAuthoringClient";
 import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserModel";

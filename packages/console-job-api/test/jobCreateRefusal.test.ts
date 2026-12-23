@@ -1,21 +1,9 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  JobApiRequestError,
-  createFetchJobApiClient,
-} from "@psi/jobClient/serverJobExchangeDriver";
-import {
   isJobCreateRefusalReason,
   isZeroSetupSftpRefusalReason,
-} from "@jobContract/jobCreateRefusal";
-import { failureFor } from "@exchange/useInviterExchange";
-
-import {
-  VALID_SHARED_SECRET,
-  validLinkageTerms,
-} from "../../utils/jobFixtures";
-
-import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
+} from "@alcove/console-job-api/jobCreateRefusal";
 
 // The tokens a console sends today, written out rather than read from the
 // module, so a token dropped from or renamed in the list fails here.
@@ -58,8 +46,6 @@ const UNLISTED_VALUES: ReadonlyArray<unknown> = [
   new String("sftp-url-directory"),
 ];
 
-const WORK_FILE: JobInputSource = { kind: "workFile", name: "clients.csv" };
-
 describe("the job-create refusal allowlist", () => {
   test.each(SENT_TOKENS)("admits the sent token %s", (token) => {
     expect(isJobCreateRefusalReason(token)).toBe(true);
@@ -77,44 +63,5 @@ describe("the job-create refusal allowlist", () => {
       );
     for (const value of UNLISTED_VALUES)
       expect(isZeroSetupSftpRefusalReason(value)).toBe(false);
-  });
-
-  test("an unknown token from a newer console gets the generic refusal copy", async () => {
-    const refusedCreate = async (
-      body: string | null,
-    ): Promise<JobApiRequestError> => {
-      const thrown: unknown = await createFetchJobApiClient(() =>
-        Promise.resolve(new Response(body, { status: 400 })),
-      )
-        .createJob(
-          {
-            channel: "filedrop",
-            linkageTerms: validLinkageTerms(),
-            sharedSecret: VALID_SHARED_SECRET,
-            inputCsv: "x\n",
-            eventStream: true,
-          },
-          new AbortController().signal,
-        )
-        .catch((error: unknown) => error);
-      if (!(thrown instanceof JobApiRequestError))
-        throw new Error("the create was not refused");
-      return thrown;
-    };
-
-    const unknown = await refusedCreate(
-      JSON.stringify({ reason: "a-token-from-a-newer-console" }),
-    );
-    expect(unknown.refusalReason).toBeUndefined();
-    const empty = await refusedCreate(null);
-    const unknownFailure = failureFor("config", unknown, {
-      inputSource: WORK_FILE,
-    });
-    expect(unknownFailure.title).toBe(
-      "The console could not start this exchange",
-    );
-    expect(unknownFailure).toEqual(
-      failureFor("config", empty, { inputSource: WORK_FILE }),
-    );
   });
 });

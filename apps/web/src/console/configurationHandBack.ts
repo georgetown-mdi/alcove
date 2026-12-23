@@ -1,6 +1,6 @@
 import { MAX_TEXT_LENGTH } from "@alcove/core";
 
-import { NOTE_CONTROL_CHAR_PATTERN } from "@jobContract/intentSchemas";
+import { NOTE_CONTROL_CHAR_PATTERN } from "@alcove/console-job-api/intentSchemas";
 import { matchingKeyField } from "@psi/matchingKeyModel";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import { ownColumnsField } from "@psi/ownColumnsModel";
@@ -23,7 +23,7 @@ import type {
   JobConfigurationHandBack,
   JobConfigurationSettings,
   JobConfigurationSettingsSave,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type {
   LinkageTerms,
   Metadata,

@@ -8,13 +8,13 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { isAdmissibleInputName } from "@jobContract/workInputName";
+import { isAdmissibleInputName } from "@alcove/console-job-api/workInputName";
 
 import { isConsoleOwnedFolderName } from "./consoleOwnedFiles";
 import { readBoundedMountedBytes } from "./boundedMountedFile";
 import { resolveMountFile } from "./mountBrowse";
 
-import type { WorkingFolderFileStatus } from "@jobContract/mountBrowsePurpose";
+import type { WorkingFolderFileStatus } from "@alcove/console-job-api/mountBrowsePurpose";
 
 /** Whether `name`, a top-level entry of the working folder, is one the
  * operator may choose: no dot-prefixed name and none of the console's own. */

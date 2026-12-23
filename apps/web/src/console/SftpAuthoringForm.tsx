@@ -48,7 +48,7 @@ import type {
   SftpDirectoriesMismatch,
   SftpFormField,
 } from "./sftpConnectionForm";
-import type { SftpConnectionProjection } from "@jobContract/sftpConnection";
+import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 /**
  * Which host-key confirmation ceremony the probe presents. Both paths pin the

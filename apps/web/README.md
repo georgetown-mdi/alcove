@@ -36,7 +36,6 @@ resolves them through its `@*` catch-all.
 | `src/console/`     | `@console`     | What only the console build renders: the mount file pickers, SFTP authoring, the server-job settings cards                                 |
 | `src/psi/`         | `@psi`         | The protocol and run models, React-free, with a subdirectory per feature below                                                             |
 | `src/components/`  | `@components`  | React pieces more than one product renders                                                                                                 |
-| `src/jobContract/` | `@jobContract` | The job API's contract the console server and its client share: the intent schemas, artifact names and refusal tokens, with no Node import |
 | `src/jobs/`        | `@jobs`        | The console server's job machinery, behind the API routes                                                                                  |
 | `src/utils/`       | `@utils`       | Configuration and generic helpers                                                                                                          |
 | `src/styles/`      | `@styles`      | The design tokens and the stylesheet the screens share                                                                                     |
@@ -49,9 +48,13 @@ job API), `transport/` (WebRTC rendezvous, the peer connection and its waits),
 `authoring/` (invitation authoring) and `workers/` (the CSV, coverage and PSI
 workers with their controllers).
 
-The direction runs one way: `src/components`, `src/jobContract`, `src/jobs`,
-`src/psi` and `src/utils` sit below the three product directories and must not
-import from them, which is what keeps the headless scheduled runner -- it enters
+The contract the console server and its browser client share is a package of its
+own, [`@alcove/console-job-api`](../../packages/console-job-api/README.md), as
+are the command lines the app shows an operator,
+[`@alcove/printed-run-commands`](../../packages/printed-run-commands/README.md).
+
+The direction runs one way: `src/components`, `src/jobs`, `src/psi` and
+`src/utils` sit below the three product directories and must not import from them, which is what keeps the headless scheduled runner -- it enters
 through `src/psi` -- out of the screens' graph, and a route handler's server-side
 graph out of it too. Three rules in `eslint.config.js` enforce it:
 `no-restricted-imports` groups for static specifiers, a `no-restricted-syntax`

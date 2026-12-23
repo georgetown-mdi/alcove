@@ -6,7 +6,7 @@ import {
   HANDOFF_PASSPHRASE_PATH_PLACEHOLDER,
   composedCredentialFields,
   credentialFileReference,
-} from "@jobContract/connectionPathFields";
+} from "@alcove/printed-run-commands/connectionPathFields";
 import {
   HANDOFF_INBOUND_DIRECTORY_PLACEHOLDER,
   HANDOFF_LOG_FILE_NAME,
@@ -16,9 +16,9 @@ import {
   bindPathsIn,
   credentialBindPaths,
   uniqueAbsoluteBindPaths,
-} from "@jobContract/handoffBindPaths";
+} from "@alcove/printed-run-commands/handoffBindPaths";
 
-import { isAcceptanceIntent } from "@jobContract/intentSchemas";
+import { isAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 
 import { zeroSetupOptionsArgv, zeroSetupSftpArgv } from "./intentArgv";
 
@@ -33,17 +33,17 @@ import type {
   JobExchangeIntent,
   JobWebrtcExchangeIntent,
   JobZeroSetupIntent,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type { ExchangeSpec } from "@alcove/core";
 
 import type {
   HandoffSigningSetting,
   JobHandoff,
   JobHandoffTemplate,
-} from "@jobContract/jobHandoff";
-import type { CredentialFileField } from "@jobContract/connectionPathFields";
-import type { HandoffBindPath } from "@jobContract/handoffBindPaths";
-import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
+} from "@alcove/console-job-api/jobHandoff";
+import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
+import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPaths";
+import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 
 export {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,

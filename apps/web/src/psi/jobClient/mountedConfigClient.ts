@@ -1,4 +1,4 @@
-import { CONFIGURATION_CHANGED_SAVE_REFUSAL } from "@jobContract/intentSchemas";
+import { CONFIGURATION_CHANGED_SAVE_REFUSAL } from "@alcove/console-job-api/intentSchemas";
 
 import {
   MAX_JOB_LISTING_RESPONSE_BYTES,
@@ -11,11 +11,11 @@ import {
 import type {
   DisclosedExchangeDocument,
   InPlaceSigningIdentity,
-} from "@jobContract/disclosedConfiguration";
+} from "@alcove/console-job-api/disclosedConfiguration";
 import type {
   JobConfigurationHandBack,
   JobConfigurationSettingsSave,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 
 /**
  * The browser's read of `GET /api/jobs/config`: the command-line configuration

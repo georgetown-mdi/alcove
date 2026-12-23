@@ -9,6 +9,8 @@
     { "path": "packages/websocket-service" },
     { "path": "packages/testkit" },
     { "path": "packages/cli-contract" },
+    { "path": "packages/console-job-api" },
+    { "path": "packages/printed-run-commands" },
   ],
   "settings": {
     "js/ts.tsdk.path": "node_modules/typescript/lib",

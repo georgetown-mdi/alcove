@@ -5,18 +5,18 @@ import { IGNORE_FILES_OLDER_THAN_INFINITE, formatSftpUrl } from "@alcove/core";
 import {
   CREDENTIAL_FILE_FIELD_SPELLINGS,
   composedCredentialFields,
-} from "@jobContract/connectionPathFields";
+} from "@alcove/printed-run-commands/connectionPathFields";
 import {
   SFTP_URL_DIRECTORY_REFUSAL,
   zeroSetupSftpCheck,
-} from "@jobContract/jobCreateRefusal";
-import { isAdmissiblePeerId } from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/jobCreateRefusal";
+import { isAdmissiblePeerId } from "@alcove/console-job-api/intentSchemas";
 
 import { composeSftpConfigDocument } from "./intentConfig";
 
-import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
+import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 
-import type { JobExchangeOptions } from "@jobContract/intentSchemas";
+import type { JobExchangeOptions } from "@alcove/console-job-api/intentSchemas";
 
 /**
  * Thrown by {@link zeroSetupSftpArgv} when the authored connection's remote
@@ -121,7 +121,7 @@ export function zeroSetupFiledropArgv(
  * run composes no config document, so these flags are the only route the
  * operator's authored choices have into the child; every field the
  * zero-setup arms admit has one here (see
- * the zero-setup options schema in `@jobContract/intentSchemas`).
+ * the zero-setup options schema in `@alcove/console-job-api/intentSchemas`).
  *
  * Only an enabled toggle is emitted: each boolean is `false` by default in
  * core, and a zero-setup run loads no configuration file for

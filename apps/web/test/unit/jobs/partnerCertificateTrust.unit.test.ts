@@ -21,7 +21,7 @@ import {
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 
-import type { JobFiledropExchangeIntent } from "@jobContract/intentSchemas";
+import type { JobFiledropExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
 
 // A console run that refused a partner certificate other than the pin, and

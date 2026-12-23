@@ -10,7 +10,7 @@ import type {
   JobInputListing,
   JobInputProfile,
   JobInputProfileErrorCode,
-} from "@jobContract/workInputResponses";
+} from "@alcove/console-job-api/workInputResponses";
 import type { FieldValueCoverage } from "@psi/workers/nonEmptyAggregate";
 import type { Standardization } from "@alcove/core";
 

@@ -12,8 +12,9 @@ import { DisclosureSection } from "@components/DisclosureSection";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
 import styles from "@styles/app.module.css";
 
-import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@jobContract/handoffBindPaths";
-import { buildImageReference } from "@psi/dockerRunCommand";
+import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
+import { alcoveVersion } from "@utils/clientConfig";
+import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 import { useConsoleImage } from "@utils/useConsoleImage";
 
 import {
@@ -31,9 +32,9 @@ import { RunCommandLines } from "@recurring/RunCommandLines";
 
 import { LauncherLines } from "./LauncherLines";
 
-import type { ImageRegistry } from "@utils/alcoveImage";
-import type { JobHandoff } from "@jobContract/jobHandoff";
-import type { ScheduledRunSource } from "@psi/dockerRunCommand";
+import type { ImageRegistry } from "@alcove/printed-run-commands/alcoveImage";
+import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
+import type { ScheduledRunSource } from "@alcove/printed-run-commands/dockerRunCommand";
 import type { ShownRunLines } from "@recurring/scheduledRunCommand";
 
 /** The full CLI reference the panel points at for the recurring-run details. */
@@ -131,7 +132,7 @@ function HandoffBody({
   const source: ScheduledRunSource = {
     argv: handoff.template.argv,
     bindPaths: handoff.bindPaths,
-    image: buildImageReference(registry),
+    image: buildImageReference(alcoveVersion(), registry),
   };
   const lines = runLines(source);
   const shown = lines.kind === "shown" ? lines : undefined;

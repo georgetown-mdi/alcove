@@ -24,7 +24,7 @@ import { byteSizeLabel, dateTimeLabel } from "@psi/formatting";
 
 import styles from "@styles/app.module.css";
 
-import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 
 import {
   MountLoading,
@@ -41,7 +41,7 @@ import type {
   WorkInputReference,
 } from "@psi/jobClient/workInputClient";
 import type { CsvDelimiterResolution } from "@components/csvDelimiterChoice";
-import type { JobInputListing } from "@jobContract/workInputResponses";
+import type { JobInputListing } from "@alcove/console-job-api/workInputResponses";
 
 /** The picker's per-reason copy for a profile that could not be read: a title and a
  * body, so each distinct failure names what to fix instead of one generic "removed or

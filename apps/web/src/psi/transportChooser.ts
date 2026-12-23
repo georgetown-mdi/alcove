@@ -4,12 +4,12 @@
  * label, description and capability note beside each choice. No React.
  */
 
-import { CONSOLE_MOUNT_POINTS } from "@jobContract/consoleMountPoints";
+import { CONSOLE_MOUNT_POINTS } from "@alcove/console-job-api/consoleMountPoints";
 
 import { selectExchangeDriver } from "./exchangeDriverSelection";
 
 import type { DeploymentProfile } from "@utils/clientConfig";
-import type { OpenedChannel } from "@jobContract/disclosedConfiguration";
+import type { OpenedChannel } from "@alcove/console-job-api/disclosedConfiguration";
 
 import type { ExchangeDriverSelection } from "./exchangeDriverSelection";
 

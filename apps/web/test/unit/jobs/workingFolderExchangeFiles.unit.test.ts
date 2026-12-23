@@ -12,7 +12,7 @@ import {
   workingFolderExchangeFilesMatch,
   workingFolderExchangeFilesPresent,
 } from "@jobs/workingFolderExchangeFiles";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
 import { tempDataRoot } from "../../utils/jobFixtures";
 

@@ -8,7 +8,7 @@ import {
   snakeizeKeys,
 } from "@alcove/core";
 
-import { composedSigning } from "@jobContract/intentSchemas";
+import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 
 import type {
   ExchangeFileInput,
@@ -16,7 +16,7 @@ import type {
   FileSyncOptions,
 } from "@alcove/core";
 
-import type { JobSftpServerEntry } from "@jobContract/sftpConnection";
+import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 
 import type {
   JobAcceptanceIntent,
@@ -25,7 +25,7 @@ import type {
   JobFiledropExchangeIntent,
   JobSftpExchangeIntent,
   JobWebrtcExchangeIntent,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import type { AuthoredSignalingServer } from "./signalingServer";
 
 /**

@@ -4,7 +4,7 @@ import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
   SAVE_AND_MAKE_TERMS_UPDATE_STEP,
 } from "@psi/termsUpdateLabels";
-import { runsInPlace } from "@jobContract/intentSchemas";
+import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
 
 import {
   HELD_TERMS_SETTINGS,
@@ -20,13 +20,13 @@ import type {
   DisclosedSftpServer,
   InPlaceSigningIdentity,
   OpenedChannel,
-} from "@jobContract/disclosedConfiguration";
+} from "@alcove/console-job-api/disclosedConfiguration";
 import type {
   ReceiptsDraft,
   ReceiptsPartnerFingerprint,
 } from "@psi/receiptsModel";
 import type { LoadedAuthoringState } from "./loadedConfig";
-import type { RefusedSftpServer } from "@jobContract/jobCreateRefusal";
+import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { WebRTCEndpoint } from "@alcove/core";
 
 /**

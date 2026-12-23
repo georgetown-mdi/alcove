@@ -68,7 +68,7 @@ import type {
   DisclosedExchangeDocument,
   DisclosedFileSyncOptions,
   DisclosedSftpServer,
-} from "@jobContract/disclosedConfiguration";
+} from "@alcove/console-job-api/disclosedConfiguration";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";

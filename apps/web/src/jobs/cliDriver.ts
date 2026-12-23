@@ -40,7 +40,7 @@ import { PAYLOAD_RECEIVE_TAKEN_SOURCE } from "./payloadReceiveTakenNotice";
 import type { FailureCause, PartnerOriginText } from "@alcove/core";
 import type { ChildProcess } from "node:child_process";
 import type { Readable } from "node:stream";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 /**
  * The closed vocabulary of `source` values on the `warning` events the console
@@ -403,7 +403,8 @@ export function spawnZeroSetupJob(args: {
  * trailing separator so the CLI takes it as a folder without a stat of its
  * own. The CLI writes the record, keys, terms file and receipt in that folder
  * beside the result, under the same stamp
- * ({@link @jobContract/runArtifactNames}), whatever directory it runs in.
+ * ({@link @alcove/console-job-api/runArtifactNames}), whatever directory it
+ * runs in.
  */
 export function outputFolderArgument(workdir: string): string {
   return workdir.endsWith(path.sep) ? workdir : `${workdir}${path.sep}`;

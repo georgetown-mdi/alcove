@@ -12,8 +12,8 @@ import {
   parseRunArtifactName,
   runArtifactNames,
   stampOfResultPath,
-} from "@jobContract/runArtifactNames";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/runArtifactNames";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { latestRunStampIn } from "@jobs/runArtifacts";
 import { outputFolderArgument } from "@jobs/cliDriver";
@@ -28,7 +28,7 @@ import {
   validZeroSetupIntent,
 } from "../../utils/jobFixtures";
 
-import type { JobCreateIntent } from "@jobContract/intentSchemas";
+import type { JobCreateIntent } from "@alcove/console-job-api/intentSchemas";
 
 // The console runs the CLI on the output-folder form: the job's workdir is the
 // OUTPUT positional and the folder the child runs in, no `--record-file` and no

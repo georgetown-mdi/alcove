@@ -7,7 +7,7 @@ import {
   makeConsoleTermsUpdate,
   previewConsoleTermsUpdate,
 } from "@psi/jobClient/termsUpdateClient";
-import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@jobContract/termsUpdate";
+import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 
 // The console's terms-update answer is re-validated on the way in, and
 // anything malformed is the client's `error`, never a throw or an update the

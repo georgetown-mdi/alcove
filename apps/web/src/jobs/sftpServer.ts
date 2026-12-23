@@ -15,7 +15,7 @@ import {
   CREDENTIAL_FILE_FIELDS,
   CREDENTIAL_FILE_FIELD_SPELLINGS,
   credentialFileReference,
-} from "@jobContract/connectionPathFields";
+} from "@alcove/printed-run-commands/connectionPathFields";
 import {
   consoleOwnedCredentialField,
   consoleOwnedCredentialMessage,
@@ -36,8 +36,8 @@ import type {
   AuthoredMountRefCredential,
   AuthoredSftpServerRequest,
   JobSftpServerEntry,
-} from "@jobContract/sftpConnection";
-import type { CredentialFileField } from "@jobContract/connectionPathFields";
+} from "@alcove/console-job-api/sftpConnection";
+import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 
 /**
  * The strict allowlist of fields the server block may hold -- stricter than

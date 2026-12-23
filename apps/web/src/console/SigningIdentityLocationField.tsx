@@ -9,7 +9,7 @@ import {
   SIGNING_IDENTITY_LOCATION_HEADING,
   identityLocationLabel,
 } from "@psi/receiptsModel";
-import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import { SIGNING_IDENTITY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 
 import styles from "@styles/app.module.css";
 
@@ -17,7 +17,7 @@ import { IN_PLACE_IDENTITY_FILE_NOTICE } from "./mountedConfiguration";
 import { SecretsFilePicker } from "./SecretsFilePicker";
 import { WorkingFolderCommandLines } from "./WorkingFolderCommandLines";
 
-import type { JobSigningIdentityLocation } from "@jobContract/intentSchemas";
+import type { JobSigningIdentityLocation } from "@alcove/console-job-api/intentSchemas";
 
 /**
  * Where this party's signing identity is kept, as an authoring control: the

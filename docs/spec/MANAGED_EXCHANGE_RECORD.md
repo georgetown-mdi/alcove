@@ -2788,7 +2788,7 @@ signed receipt, where it signed one.
 
 - **The bound.** A parked results file is bounded at **`MAX_PARKED_RESULT_BYTES`,
   which IS the web app's CSV intake cap `MAX_CSV_FILE_BYTES`**
-  (`apps/web/src/psi/resultSizeProjection.ts`, `apps/web/src/components/csvIntake.ts`),
+  (`apps/web/src/psi/resultSizeProjection.ts`, `packages/core/src/file.ts`),
   not a second figure: a result too large for this app to read back as an input
   is not one it holds at rest for the operator, so raising the intake cap raises
   this bound in the same edit. A unit test pins the derivation. The bound is

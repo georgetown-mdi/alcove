@@ -30,7 +30,9 @@
   ],
   "dependencies": {
     "@alcove/cli-contract": "file:../../packages/cli-contract",
+    "@alcove/console-job-api": "file:../../packages/console-job-api",
     "@alcove/core": "file:../../packages/core",
+    "@alcove/printed-run-commands": "file:../../packages/printed-run-commands",
     "@mantine/core": "^9.9.1",
     "@mantine/dropzone": "^9.9.1",
     "@mantine/hooks": "^9.5.0",

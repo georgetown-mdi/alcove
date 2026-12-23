@@ -8,7 +8,7 @@ import {
 } from "@console/launcherLinesModel";
 import { CRONTAB_ACCOUNT_NOTE } from "@recurring/scheduledRunCommand";
 
-import type { HandoffLauncher } from "@jobContract/jobHandoff";
+import type { HandoffLauncher } from "@alcove/console-job-api/jobHandoff";
 
 const POSIX: HandoffLauncher = {
   platform: "posix",

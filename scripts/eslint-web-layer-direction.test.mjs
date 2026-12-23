@@ -12,14 +12,16 @@ import {
 
 // Coverage of the web app's layer-direction ban (productDirectorySpecifierBan and
 // productDirectoryBans in apps/web/eslint.config.js): src/components,
-// src/jobContract, src/jobs, src/psi and src/utils sit below the three product
-// directories and may not import from them, plus the dynamic-import shape the ban depends on being able
-// to read (dynamicImportLiteralBan, below the products only). A
-// specifier pattern that stops matching fails silently -- it keeps reporting zero
-// problems, which is indistinguishable from clean source -- and the ban is folded
-// into eslint blocks that also re-carry the cross-workspace groups and the two
-// path bans, because flat config replaces rather than merges a rule's options: a
-// block that grows its own options can drop the direction groups or the direction
+// src/jobs, src/psi and src/utils sit below the three product
+// directories and may not import from them, nor may the packages that take the
+// same rules (WEB_RULE_PACKAGES in scripts/lib/libraryPackages.mjs), plus the
+// dynamic-import shape the ban depends on being able to read
+// (dynamicImportLiteralBan, below the products only). A specifier pattern that
+// stops matching fails silently -- it keeps reporting zero problems, which is
+// indistinguishable from clean source -- and the ban is folded into eslint
+// blocks that also re-carry the cross-workspace groups and the two path bans,
+// because flat config replaces rather than merges a rule's options: a block
+// that grows its own options can drop the direction groups or the direction
 // selector with no other tell.
 //
 // The reach has more spellings than an import in the app is written with, so most
@@ -59,14 +61,15 @@ async function directionHits(filePath, source) {
   );
 }
 
-// The five directories below the products, plus the chokepoint module that takes
-// the ban from a block of its own (it is spared the ban on calling core's
-// comparison predicates, so it cannot share the block that carries that one).
+// The four directories and the package below the products, plus the chokepoint
+// module that takes the ban from a block of its own (it is spared the ban on
+// calling core's comparison predicates, so it cannot share the block that
+// carries that one).
 const PSI = resolve(repoRoot, "apps/web/src/psi/exchangeLifecycle.ts");
 const COMPONENTS = resolve(repoRoot, "apps/web/src/components/ColumnName.tsx");
-const JOB_CONTRACT = resolve(
+const CONSOLE_JOB_API = resolve(
   repoRoot,
-  "apps/web/src/jobContract/intentSchemas.ts",
+  "packages/console-job-api/src/intentSchemas.ts",
 );
 const JOBS = resolve(repoRoot, "apps/web/src/jobs/jobFolder.ts");
 const UTILS = resolve(repoRoot, "apps/web/src/utils/clientConfig.ts");
@@ -106,7 +109,7 @@ const CSV_PARSE_CONTROLLER = resolve(
 const BELOW = [
   ["src/psi", PSI],
   ["src/components", COMPONENTS],
-  ["src/jobContract", JOB_CONTRACT],
+  ["packages/console-job-api", CONSOLE_JOB_API],
   ["src/jobs", JOBS],
   ["src/utils", UTILS],
   ["src/psi (the chokepoint)", CHOKEPOINT],
@@ -209,11 +212,11 @@ const ACCEPTED = [
   ["src/jobs", JOBS, "@alcove/core"],
   ["src/jobs", JOBS, "@utils/clientConfig"],
   ["src/jobs", JOBS, "./workdir"],
-  ["src/jobs", JOBS, "@jobContract/intentSchemas"],
-  ["src/jobContract", JOB_CONTRACT, "@alcove/core"],
-  ["src/jobContract", JOB_CONTRACT, "./workInputName"],
+  ["src/jobs", JOBS, "@alcove/console-job-api/intentSchemas"],
+  ["packages/console-job-api", CONSOLE_JOB_API, "@alcove/core"],
+  ["packages/console-job-api", CONSOLE_JOB_API, "./workInputName"],
   ["src/utils", UTILS, "@alcove/core"],
-  ["src/utils", UTILS, "@jobContract/intentSchemas"],
+  ["src/utils", UTILS, "@alcove/console-job-api/intentSchemas"],
   ["src/exchange", PRODUCT, "@console/mountListing"],
   ["src/exchange", PRODUCT, "@recurring/SavedExchanges"],
   // Specifiers whose segment merely BEGINS with a product directory's name: what
@@ -236,7 +239,7 @@ describe("the web app's layer-direction ban", { timeout: 60_000 }, () => {
     for (const path of [
       PSI,
       COMPONENTS,
-      JOB_CONTRACT,
+      CONSOLE_JOB_API,
       JOBS,
       UTILS,
       CHOKEPOINT,

@@ -7,7 +7,7 @@ import { sanitizeForDisplay } from "@alcove/core";
 import { alertRoleFor } from "@theme";
 
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
-import { VERIFY_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import { VERIFY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { WorkShell } from "@exchange/WorkShell";
 import { fetchJobInputs } from "@psi/jobClient/workInputClient";
 import { postConsoleVerify } from "@psi/jobClient/verifyReceiptClient";
@@ -29,7 +29,7 @@ import { SecretsFilePicker } from "./SecretsFilePicker";
 
 import type { ConsoleVerifyView } from "./consoleVerifyModel";
 import type { JobInputsResult } from "@psi/jobClient/workInputClient";
-import type { VerifyFileField } from "@jobContract/verifyReceipt";
+import type { VerifyFileField } from "@alcove/console-job-api/verifyReceipt";
 
 /** The `choosing` value while the input is picked from the input folder. */
 const INPUT_FOLDER_SLOT = "inputFolder";

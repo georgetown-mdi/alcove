@@ -889,9 +889,11 @@ npm run build -w packages/cli-contract
 
 `packages/cli-contract`'s own suite imports its `src` but reaches
 `@alcove/core` through core's dist, and has no `pretest` to rebuild it, so it
-runs the same guard over core's dist alone. `packages/core`'s suite needs none:
+runs the same guard over core's dist alone, as `packages/printed-run-commands`
+does. `packages/console-job-api` imports both, so its suite runs the app guard.
+`packages/core`'s suite needs none:
 `pretest` rebuilds, and its tests import `src`. A run that selects no app
-project and not the cli-contract one pays nothing -- `npm run test:scripts`
+project and none of those three pays nothing -- `npm run test:scripts`
 needs no build and never asks for one.
 
 `apps/cli/dist` holds a copy of both packages, so a suite that runs the built CLI

@@ -25,7 +25,7 @@ import {
   readConsoleInvitationFile,
   reviewConsoleInvitationPaste,
 } from "@psi/jobClient/invitationFileClient";
-import { INVITATION_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import { INVITATION_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { addSampleInputs } from "@psi/jobClient/workInputClient";
 
 import { AppPage } from "@components/AppPage";

@@ -2,7 +2,7 @@ import { useId } from "react";
 
 import { Button, Textarea } from "@mantine/core";
 
-import { TERMS_UPDATE_BROWSE_PURPOSE } from "@jobContract/mountBrowsePurpose";
+import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import styles from "@styles/app.module.css";
 

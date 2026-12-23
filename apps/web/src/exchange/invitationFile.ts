@@ -8,7 +8,7 @@
 import { isDemoSiteLinkOrigin, readInvitationText } from "@alcove/core";
 
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
-import { MAX_INVITATION_FILE_BYTES } from "@jobContract/invitationFile";
+import { MAX_INVITATION_FILE_BYTES } from "@alcove/console-job-api/invitationFile";
 
 import { cliMessageSentence } from "@console/consoleInvitationModel";
 import { triggerBlobDownload } from "@components/blobDownload";

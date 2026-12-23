@@ -4,7 +4,7 @@ import { keptFilesAcceptanceNotice } from "../../../src/console/consoleInvitatio
 import { useAcceptorExchange } from "../../../src/exchange/useAcceptorExchange.js";
 
 import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.js";
-import type { WorkingFolderExchangeFileName } from "../../../src/jobContract/consoleInvitation.js";
+import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 /**
  * The notice that an acceptance went into files already in the working folder

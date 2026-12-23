@@ -25,7 +25,7 @@ import type {
   PartnerOriginText,
   Standardization,
 } from "@alcove/core";
-import type { JobConfigurationSettings } from "@jobContract/intentSchemas";
+import type { JobConfigurationSettings } from "@alcove/console-job-api/intentSchemas";
 
 import type { CapturedChildStop } from "./capturedCliChild";
 

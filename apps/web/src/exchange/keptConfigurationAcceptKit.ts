@@ -8,12 +8,12 @@
  * mint (docs/spec/SERVER_JOB_API.md, The partner accept kit).
  */
 
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 
 import type { AcceptKitEndpoint, AcceptKitExchange } from "./acceptKit";
 import type { InvitationToken } from "@alcove/core";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
-import type { WorkingFolderExchangeFileName } from "@jobContract/consoleInvitation";
+import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
 
 /**
  * The sheet's locator for the endpoint `token` names. A filedrop folder name

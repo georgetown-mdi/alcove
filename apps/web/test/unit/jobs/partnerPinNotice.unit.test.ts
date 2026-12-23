@@ -11,7 +11,7 @@ import {
   recordedPartnerFingerprint,
 } from "@jobs/partnerPinNotice";
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@psi/relayErrorChain";
-import { JOB_FILE_NAMES } from "@jobContract/intentSchemas";
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { composeConfigDocument } from "@jobs/intentConfig";
 
@@ -24,9 +24,9 @@ import {
   validLinkageTerms,
 } from "../../utils/jobFixtures";
 
-import type { JobExchangeIntent } from "@jobContract/intentSchemas";
+import type { JobExchangeIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobRecord } from "@jobs/jobManager";
-import type { RelayEvent } from "@jobContract/relayEvent";
+import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 // What the console tells an operator about a first authenticated contact: the
 // notice a run that pinned the partner's certificate raises, and the failure a

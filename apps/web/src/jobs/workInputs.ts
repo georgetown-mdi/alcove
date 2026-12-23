@@ -20,13 +20,13 @@ import { createFieldCoverageAccumulator } from "@psi/workers/nonEmptyAggregate";
 import {
   MAX_INPUT_NAME_LENGTH,
   isAdmissibleInputName,
-} from "@jobContract/workInputName";
+} from "@alcove/console-job-api/workInputName";
 import {
   MAX_STANDARDIZATION_STEPS,
   MAX_STANDARDIZATION_TRANSFORMATIONS,
   jobCsvDelimiterSchema,
   stepPatternsWithinCap,
-} from "@jobContract/intentSchemas";
+} from "@alcove/console-job-api/intentSchemas";
 import { CONSOLE_WRITTEN_NAMES } from "./consoleOwnedFiles";
 
 import { JOB_DATA_ROOT_ENV, JOB_INPUT_DIR_ENV, jobDirectory } from "./jobEnv";
@@ -38,14 +38,14 @@ import type {
   JobInputListing,
   JobInputProfile,
   JobInputProfileErrorCode,
-} from "@jobContract/workInputResponses";
+} from "@alcove/console-job-api/workInputResponses";
 import type { DateFormatInferrer, Standardization } from "@alcove/core";
 import type { FieldValueCoverage } from "@psi/workers/nonEmptyAggregate";
 
 export {
   MAX_INPUT_NAME_LENGTH,
   isAdmissibleInputName,
-} from "@jobContract/workInputName";
+} from "@alcove/console-job-api/workInputName";
 
 /**
  * The byte cap on a coverage request body: a generous bound on the streamed read

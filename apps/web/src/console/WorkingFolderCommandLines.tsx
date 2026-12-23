@@ -2,10 +2,10 @@ import { CopyableCode } from "@components/CopyableCode";
 import styles from "@styles/app.module.css";
 
 import { PASTED_TEXT_ESCAPING_NOTE } from "@recurring/scheduledRunCommand";
-import { PODMAN_USER_NAMESPACE_FLAG } from "@psi/containerAccount";
+import { PODMAN_USER_NAMESPACE_FLAG } from "@alcove/printed-run-commands/containerAccount";
 import { RunCommandLines } from "@recurring/RunCommandLines";
 
-import type { WorkingFolderCommandLines as Lines } from "@psi/dockerRunCommand";
+import type { WorkingFolderCommandLines as Lines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /**
  * A one-off command over the working folder, for each shell: the Docker

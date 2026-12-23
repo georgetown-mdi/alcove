@@ -17,12 +17,12 @@ import { formatSftpUrl } from "@alcove/core";
 import {
   CREDENTIAL_FILE_FIELD_SPELLINGS,
   composedCredentialFields,
-} from "@jobContract/connectionPathFields";
-import { composedSigning } from "@jobContract/intentSchemas";
+} from "@alcove/printed-run-commands/connectionPathFields";
+import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
-import type { JobAcceptanceIntent } from "@jobContract/intentSchemas";
+import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 import type { PartnerOriginText } from "@alcove/core";
 
 import type { ConfigSetSettings, ConfigSetTerms } from "./settingsChild";
