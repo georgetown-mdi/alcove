@@ -1336,12 +1336,13 @@ describe("ephemeral session mode (connection-per-poll)", () => {
   // `npm run typecheck` instead of silently leaving that operation uncovered.
   type RecoveredDataPlaneOp = Exclude<
     keyof FileTransportClient,
-    // Lifecycle, not data plane: these establish and release the session the
-    // table's ops ride on.
+    // Lifecycle, not data plane: these establish, release, or report on the
+    // session the table's ops use.
     | "connect"
     | "end"
     | "releaseForIdle"
     | "ensureConnected"
+    | "lastReconnectFailure"
     | "beginTeardown"
     // The never-reject cleanup delete. It swallows every outcome instead of being
     // recovery-wrapped, so it never reaches this table's chokepoint: it neither
