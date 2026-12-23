@@ -236,30 +236,46 @@ describe.skipIf(process.platform === "win32")(
       );
     });
 
-    test.each([
-      { link: "out of", inside: false },
-      { link: "within", inside: true },
-    ])(
-      "takes a split pair through a link leading $link the URL's folder only " +
-        "where the system finds it inside",
-      ({ inside }) => {
-        const share = path.join(dir, "share");
-        fs.mkdirSync(path.join(share, "sub", "deeper"), { recursive: true });
-        fs.symlinkSync(
-          inside ? path.join(share, "sub", "deeper") : path.join(linked, "b"),
-          path.join(share, "link"),
-        );
+    describe("a split pair from an invitation", () => {
+      let share: string;
+
+      beforeEach(() => {
+        share = path.join(dir, "share");
+        fs.mkdirSync(path.join(share, "sub"), { recursive: true });
+        fs.symlinkSync(path.join(linked, "b"), path.join(share, "link"));
+      });
+
+      const merge = (inboundPath: string) => {
+        const connection = connectionFromURL(pathToFileURL(share), {});
         const pair: ConnectionEndpoint = {
           channel: "filedrop",
-          inboundPath: `${share}/link/..`,
+          inboundPath,
           outboundPath: share,
         };
-        const merged = applyEndpointSplitDirectories(
-          connectionFromURL(pathToFileURL(share), {}),
-          pair,
-        );
-        expect(merged.endpointPairNotAdopted === undefined).toBe(inside);
-      },
-    );
+        const resolutions = [
+          vi.spyOn(fs, "realpathSync"),
+          vi.spyOn(fs.realpathSync, "native"),
+          vi.spyOn(fs, "lstatSync"),
+          vi.spyOn(fs, "statSync"),
+          vi.spyOn(fs, "readlinkSync"),
+        ];
+        const merged = applyEndpointSplitDirectories(connection, pair);
+        for (const resolution of resolutions)
+          expect(resolution).not.toHaveBeenCalled();
+        return merged;
+      };
+
+      test.each([
+        ["the text stays inside the URL's folder", "/sub/.."],
+        ["a link comes before the ..", "/link/.."],
+        ["backslashes separate the ..", "\\sub\\.."],
+      ])("is not taken where a path holds a .. and %s", (_, below) => {
+        expect(merge(`${share}${below}`).endpointPairNotAdopted).toBeDefined();
+      });
+
+      test("is taken where neither path holds a ..", () => {
+        expect(merge(`${share}/sub`).endpointPairNotAdopted).toBeUndefined();
+      });
+    });
   },
 );

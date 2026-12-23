@@ -165,14 +165,17 @@ export function keyFileIsMountPoint(keyFilePath: string): boolean {
  *
  * Side effect: creates the parent directory (recursively) when it does not yet
  * exist, mirroring {@link saveKeyFile}; the creation is logged and left in place
- * even if a subsequent handshake or exchange fails.
+ * even if a subsequent handshake or exchange fails. The checks then run once
+ * more, since a path such as `new/../key` names nothing until `new` exists.
  *
  * `log` receives the parent-directory-created notice; pass the same logger
  * `runProtocol` uses so the message holds the run's context.
+ * `afterCreatingParent` marks that second run; callers leave it unset.
  */
 export function preflightKeyFilePath(
   keyFilePath: string,
   log: ReturnType<typeof getLogger>,
+  afterCreatingParent = false,
 ): string {
   // A missing or whitespace-only keyFilePath would otherwise create a file
   // named " " in the current directory instead of failing clearly; trimming
@@ -263,6 +266,7 @@ export function preflightKeyFilePath(
         messageWithOperatorText`key file parent directory ${parentText} cannot be created${hint}: ${operatorSuppliedText(createErr instanceof Error ? createErr.message : String(createErr))}. Create the directory, or choose a key file path in an existing writable directory, before running the exchange; ${FAILS_AFTER_KEY_EXCHANGE}.`,
       );
     }
+    if (!afterCreatingParent) return preflightKeyFilePath(kfp, log, true);
   }
   if (!parentStat.isDirectory())
     throw refusal(

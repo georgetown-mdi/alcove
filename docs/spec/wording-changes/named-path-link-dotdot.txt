@@ -3,4 +3,5 @@
 - - -> in it to the text (`pathInFolder`), so the file written, checked and reported is the one in the folder the system finds.
 - - -> Windows applies the `..`
 - - -> to the text first.
-- - -> Off Windows, where the URL's folder or either path of the pair holds a parent-directory segment, the two are instead compared where the system finds them, links followed, since the system follows a link before it applies that segment.
+- - -> Off Windows, a pair is not taken where either of its paths holds a parent-directory segment: the system follows a link before it applies that segment, so the text does not say where such a path leads.
+- - -> After creating it, the pre-flight runs again from step 1, once: a path such as `new/../key` names nothing until `new` exists.

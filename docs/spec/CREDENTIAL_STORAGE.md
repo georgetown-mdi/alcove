@@ -524,7 +524,8 @@ writes with. In order:
 4. **The parent directory is created when it is absent**, recursively, mirroring
    what the write itself would do. This is a side effect the pre-flight does not
    unwind: the creation is logged and stays even where the handshake or the
-   exchange then fails.
+   exchange then fails. After creating it, the pre-flight runs again from step 1,
+   once: a path such as `new/../key` names nothing until `new` exists.
 5. **A parent that exists and is not a directory** is rejected.
 6. **The key's name and the temp name the write creates first,
    `<name>.tmp.<pid>`, are examined for `ENAMETOOLONG`**, once the parent
