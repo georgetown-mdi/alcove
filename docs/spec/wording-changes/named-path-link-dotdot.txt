@@ -1,0 +1,6 @@
+- - -> **A file in a folder the operator named.**
+- - -> Off Windows, the CLI and `@alcove/cli-contract` add a file's name to such a folder without applying a `..`
+- - -> in it to the text (`pathInFolder`), so the file written, checked and reported is the one in the folder the system finds.
+- - -> Windows applies the `..`
+- - -> to the text first.
+- - -> Off Windows, where the URL's folder or either path of the pair holds a parent-directory segment, the two are instead compared where the system finds them, links followed, since the system follows a link before it applies that segment.

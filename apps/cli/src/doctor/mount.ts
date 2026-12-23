@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import path from "node:path";
+
+import { pathInFolder } from "@alcove/cli-contract/config-paths";
 
 import { windowsTroubleshootingSection } from "../docLinks";
 import type { SmbMountInput } from "./smbEnvironment";
@@ -99,7 +100,7 @@ function markerCheck(
           "supplied.",
       },
     );
-  const markerPath = path.join(directory, input.marker);
+  const markerPath = pathInFolder(directory, input.marker);
   let contents: string;
   try {
     contents = mountFs.readFileUtf8(markerPath);
@@ -156,7 +157,7 @@ export function runMountChecks(
   mountFs: MountFs = nodeMountFs,
 ): DoctorReport {
   const checks: DoctorCheckRecord[] = [];
-  const at = (name: string): string => path.join(directory, name);
+  const at = (name: string): string => pathInFolder(directory, name);
 
   // A working name the checks cannot clear -- usually a directory someone left
   // in the shared drop folder, which best-effort remove() cannot take -- blocks

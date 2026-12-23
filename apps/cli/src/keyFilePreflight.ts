@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import {
   getLogger,
   keepOperatorSuppliedText,
@@ -299,7 +300,7 @@ export function preflightKeyFilePath(
     for (const entry of fs.readdirSync(parent)) {
       if (PROBE_NAME_RE.test(entry)) {
         try {
-          fs.unlinkSync(path.join(parent, entry));
+          fs.unlinkSync(pathInFolder(parent, entry));
         } catch {
           /* best-effort cleanup; ignore failures (e.g. ENOENT from a
            * concurrent run that just unlinked its own probe). */
@@ -313,7 +314,7 @@ export function preflightKeyFilePath(
   }
   const probeName =
     `.alcove-write-probe-${process.pid}-` + crypto.randomUUID().slice(0, 8);
-  const probePath = path.join(parent, probeName);
+  const probePath = pathInFolder(parent, probeName);
   let probeFd: number | undefined;
   try {
     probeFd = fs.openSync(

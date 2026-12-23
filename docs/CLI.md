@@ -1356,6 +1356,8 @@ Where the file lies outside the configuration's folder, the path is saved as an 
 
 Alcove joins a relative path to its folder as text and leaves each `..` for the system to resolve as it opens the file, so `../shared/pw` in `/home/op/configs/alcove.yaml` is the path `/home/op/configs/../shared/pw`. Where a link comes before the `..`, the system follows the link first, as it does for any path you type. An error about such a file names the setting, the path as written, and the joined path tried.
 
+A folder you name is read the same way when Alcove uses a file inside it, such as a result or exchange record in `OUTPUT_FOLDER`, a message in a shared folder, or the signing identity beside a configuration. With `out` a link, `out/..` is the folder above the one `out` leads to, and the shared-folder warnings and the paths Alcove prints refer to that folder. Windows applies the `..` to the text first.
+
 A command that saves a path you gave with a `..` keeps the `..`:
 
 - A file inside the configuration's folder is saved relative to it: as typed when the command runs in that folder, and otherwise as the part of your path below the folder (`../cfg/a/b/../c` for a configuration in `../cfg` is saved as `a/b/../c`). Either way, a path whose first name would read as a Windows drive is saved with `./` in front, such as `./C:id.json` for a file named `C:id.json`, typed as `C:id.json` or from outside the folder.

@@ -105,6 +105,7 @@ import {
 } from "./connectionFromUrl";
 import type { EventStreamEmitter } from "./eventStream";
 import { startModeProvisionAsRead, wakeServerThrough } from "./serverProvision";
+import { resolveNamedPath } from "./signingIdentityLocation";
 import {
   payloadReceiveFillConfirmation,
   reportPayloadReceiveFill,
@@ -463,17 +464,23 @@ function urlNamesEndpointServer(
 }
 
 /**
- * Whether `candidate` is `folder` or lies under it, compared by path text in
- * the form a run opens (backslashes folded), so a `\\host\share` text is the
- * network path the run reaches and not a name under the working directory.
+ * Whether `candidate` is `folder` or lies under it, in the form a run opens
+ * (backslashes folded), so a `\\host\share` text is the network path the run
+ * reaches and not a name under the working directory. Compared by path text,
+ * except off Windows where either holds a `..`: the system follows a link
+ * before it applies one, so both are then compared where it finds them.
  */
 function isWithinFolder(folder: string, candidate: string): boolean {
   const onDisk = normalizeFiledropPath(candidate);
   if (!path.isAbsolute(onDisk)) return false;
-  const relative = path.relative(
-    path.resolve(normalizeFiledropPath(folder)),
-    path.resolve(onDisk),
+  const opened = [normalizeFiledropPath(folder), onDisk];
+  const bySystem =
+    process.platform !== "win32" &&
+    opened.some((each) => each.split("/").includes(".."));
+  const [outer, inner] = opened.map((each) =>
+    bySystem ? resolveNamedPath(each) : path.resolve(each),
   );
+  const relative = path.relative(outer, inner);
   return (
     relative === "" ||
     (relative !== ".." &&

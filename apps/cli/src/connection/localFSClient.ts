@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import {
   failureCauseOf,
   failureCauseSentence,
@@ -25,6 +26,7 @@ import type {
 } from "@alcove/core";
 
 import { InputNotFoundError } from "../util/exit";
+import { pathForSystem } from "../util/realPath";
 import { markFolderSource } from "./folderSources";
 import type { FolderSources } from "./folderSources";
 import { frameSizeExceededError } from "./frameSizeGuard";
@@ -93,7 +95,7 @@ function folderMissingError(dirPath: string, code: FolderMissingCode): Error {
 // folder. Windows reports a path beneath a file as ENOENT where POSIX reports
 // ENOTDIR; this tells the two refusals apart on every platform.
 async function liesBeneathNonFolder(target: string): Promise<boolean> {
-  let current = path.dirname(path.resolve(target));
+  let current = path.dirname(pathForSystem(target));
   for (;;) {
     try {
       return !(await fs.stat(current)).isDirectory();
@@ -511,7 +513,7 @@ export class LocalFSClient implements FileTransportClient {
         );
       if (entry.isFile()) fileNames.push(entry.name);
     }
-    const dirPrefix = Buffer.from(path.join(dir, path.sep));
+    const dirPrefix = Buffer.from(pathInFolder(dir, path.sep));
     // opendir provides the file type but not mtimeMs; a stat per file is
     // unavoidable. lstat (not stat) keeps this metadata read from following a
     // symlink swapped in after the isFile() walk committed the name -- it would
