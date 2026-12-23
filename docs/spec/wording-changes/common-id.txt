@@ -2,10 +2,10 @@
 - Review and consent show an `other_id` field as Other ID, without its name, and list the fields of one type once. -> Review and consent show a `common_id` field as Common ID, without its name, and list the fields of one type once.
 - Two `other_id` fields in a partner's terms therefore show as one, and each binds to the accepting party's first `other_id` column unless that party's own standardization binds it to another. -> Two `common_id` fields in a partner's terms therefore show as one, and each binds to the accepting party's first `common_id` column unless that party's own standardization binds it to another.
 - No column name infers this type ([Type inference from column names](#type-inference-from-column-names)). -> Only the column names the `common_id` row lists infer this type ([Type inference from column names](#type-inference-from-column-names)).
-- The table has no `other_id` row, and no name infers that type. -> The `common_id` row lists no spelling of the type's own name.
+- The table has no `other_id` row, and no name infers that type. -> -
 - A party types a column `other_id` in its own `metadata`. -> -
-- A name such as `other_id` or `program_id` infers `identifier` by the `_id` rule below. -> A name such as `common_id` or `program_id` infers `identifier` by the `_id` rule below, and a party types such a column `common_id` in its own `metadata`.
-- The table is looked up first, so a name it lists, such as `ssn_number` or `StreetNo`, keeps its table type and is not a record number. -> The table is looked up first, so a name it lists, such as `Medicaid ID`, `ssn_number`, or `StreetNo`, keeps its table type and is neither an `_id` name nor a record number.
+- A name such as `other_id` or `program_id` infers `identifier` by the `_id` rule below. -> A name such as `common_id` or `program_id` infers `identifier` by the `_id` rule below.
+- The table is looked up first, so a name it lists, such as `ssn_number` or `StreetNo`, keeps its table type and is not a record number. -> The table is looked up first, so a name it lists, such as `Medicaid ID` or `StreetNo`, keeps its table type and is neither an `_id` name nor a record number.
 - `linkage_terms.linkage_fields[].type` holding `other_id` | 4 | yes -> `linkage_terms.linkage_fields[].type` holding `common_id` | 4 | yes
 - `metadata[].type` holding `other_id` | 4 | yes -> `metadata[].type` holding `common_id` | 4 | yes
 - Version 4 is the version a file whose linkage terms or metadata hold the `other_id` type is written at ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#other_id)). -> Version 4 is the version a file whose linkage terms or metadata hold the `common_id` type is written at ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#common_id)).
@@ -18,9 +18,4 @@
 - A decoder that reads up to version 3 refuses a token whose terms hold `other_id` by its version, telling its operator to update Alcove. -> A decoder that reads up to version 3 refuses a token whose terms hold `common_id` by its version, telling its operator to update Alcove.
 - v10 takes a literal of its own because it admits the `partner-channel-not-reliable` value of `lastRun.failureKind`, which a v9 reader refuses, and the `other_id` type in its document's linkage terms or metadata, which a v9 reader refuses too. -> v10 takes a literal of its own because it admits the `partner-channel-not-reliable` value of `lastRun.failureKind`, which a v9 reader refuses, and the `common_id` type in its document's linkage terms or metadata, which a v9 reader refuses too.
 - - -> `common_id` | `cin`, `medicaid_id`, `medicaidid` | `linkage` | `false`
-- Production served v4 from that release and then v7, v8 and v9, and staging moved to v10, as The table above states. -> Production served v4 from that release, then v7, v8 and v9, as The table above states, and then v10.
-- - -> Limit: production served the `common_id` type as `other_id` from the 2026-12-23 deploy until the next promotion of `staging` to `main`; a record holding `other_id` is not readable, by the maintainer's decision, and `schemaVersion` did not move for the rename.
-- - -> Production served the `common_id` type as `other_id` from the 2026-12-23 deploy until the next promotion of `staging` to `main`; an exchange file, invitation, or terms update holding `other_id` is not readable, by the maintainer's decision, and no format version moved for the rename.
-- - -> `alcove accept` given an input file names the bound column beside Common ID on its `matched on` line.
-- - -> A page or build from before the rename likewise refuses `common_id`.
-- - -> A page from before the rename likewise refuses a record holding `common_id`.
+- Production served v4 from that release and then v7, v8 and v9, and staging moved to v10, as The table above states. -> Production served v4 from that release, then v7, v8, v9 and v10.

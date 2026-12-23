@@ -964,8 +964,6 @@ list the fields of one type once.
 Two `common_id` fields in a partner's terms therefore show as one, and each
 binds to the accepting party's first `common_id` column unless that party's own
 standardization binds it to another.
-`alcove accept` given an input file names the bound column beside Common ID on
-its `matched on` line.
 
 Only the column names the `common_id` row lists infer this type
 ([Type inference from column names](#type-inference-from-column-names)).
@@ -2181,10 +2179,8 @@ The `ssn` and `phone_number` rows list each spelling with every `_` between
 its words either kept or dropped, so `SocialSecurity Number` and
 `HomePhone No` infer as well.
 
-The `common_id` row lists no spelling of the type's own name.
 A name such as `common_id` or `program_id` infers `identifier` by the `_id`
-rule below, and a party types such a column `common_id` in its own
-`metadata`.
+rule below.
 
 Two rules sit outside the table, and only the second depends on the inference mode.
 Direct mode is a run on an input file with no invitation and no
@@ -2207,9 +2203,8 @@ block, and an invitation composed from an input file.
   A header ending in a lowercase `no`, such as `Casino`, is not a record number.
   Nor is a name whose lookup key ends in `yes_no` or `yesno`, such as
   `Consent Yes No`.
-  The table is looked up first, so a name it lists, such as `Medicaid ID`,
-  `ssn_number`, or `StreetNo`, keeps its table type and is neither an `_id`
-  name nor a record number.
+  The table is looked up first, so a name it lists, such as `Medicaid ID` or
+  `StreetNo`, keeps its table type and is neither an `_id` name nor a record number.
 - Any other name absent from the table infers nothing when declared-only, and
   `type: other`, `role: payload`, `is_payload: true` in direct mode.
 
