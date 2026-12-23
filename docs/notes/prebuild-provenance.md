@@ -147,7 +147,7 @@ spelling it out, so neither workflow names this repository's identity itself.
 ## Enforcement points
 
 Verification runs where the network and a token are always available: the shared
-setup action, ahead of `npm ci`, and the release publish job, ahead of the
+setup action, ahead of `npm ci`, and the release's `prepare` job, ahead of every
 shipped image build -- the two places these bytes are respectively installed and
 baked into a published artifact. The `native_alpine` and `image_smoke` legs keep
 the sidecar alone; they consume a tarball a CI run already verified rather than

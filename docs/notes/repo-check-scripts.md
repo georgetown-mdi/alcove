@@ -472,8 +472,9 @@ The decision to sign keylessly, and the probe runs behind the issuer and identit
 - The identity's tag pattern is expanded into the alternatives its groups name, and that set must equal the set of tag filters, one filter for a release and one for each prerelease form.
   A filter with no alternative is a release the published command refuses; an alternative with no filter accepts a signature from a ref no release runs from.
   A `|` outside a group fails, since it splits the pattern into halves each anchored at one end only.
-- Every image push is followed by its own sign, verify and attest steps before the next image build, because a second image's push between the first one's push and its signing leaves the first published under `latest` and unsigned for as long as that build runs,
-  and permanently if the build fails.
+- Images are pushed by digest alone, and each published digest is signed, verified and attested before the job's first tagging step, because a tag that comes first leaves `latest` naming an unsigned image until the signature is made,
+  and permanently if the signing fails.
+  A tagging step whose image is not named by a step digest fails, since nothing in the file shows that image was signed.
 - Each verify step carries both certificate arguments in its own run text, because the one-identity comparison reads the whole workflow file at once and the step-order rule credits a step by the digest it names,
   so one step's copy of the certificate arguments would satisfy the comparison for every other step.
   A verify step stripped of the pair, or pointed at another identity, would pass both while running a command no partner runs.
