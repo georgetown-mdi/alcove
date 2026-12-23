@@ -836,6 +836,15 @@ describe("the boundary table", () => {
       boundaryOf("engine/private_set_intersection/cpp/psi_client.cpp")?.id,
     ).toBe("L2-engine");
   });
+
+  it("puts a nested Dockerfile on the delivery boundary", () => {
+    for (const path of [
+      "packages/sftp-relay/Dockerfile",
+      ".github/builder-images/Dockerfile",
+      "infra/relay/Dockerfile",
+    ])
+      expect(boundaryOf(path)?.id, path).toBe("L2-delivery");
+  });
 });
 
 describe("the PSI engine's native code", () => {

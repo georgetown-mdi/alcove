@@ -233,7 +233,7 @@ const BOUNDARIES = [
       "apps/web/hosted/",
       "apps/web/vite.config.ts",
       ".github/workflows/",
-      "Dockerfile*",
+      "**/Dockerfile*",
       "docker-entrypoint*.sh",
       "allowed_signers",
     ],
