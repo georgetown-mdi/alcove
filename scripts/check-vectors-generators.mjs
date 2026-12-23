@@ -28,6 +28,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { builtPackageInputs, filesIn } from "./lib/checkInputs.mjs";
 import { CORE_PACKAGE, describeDistStaleness } from "./lib/distFreshness.mjs";
 import {
   firstDifference,
@@ -176,6 +177,20 @@ export const UNGENERATED_VECTORS = [
       "the hand-maintained expected side of packages/core/test/psiPrebuildManifest.test.ts, which re-derives the same facts from the committed lib/*.tgz. Deriving it from that tarball here would pin the tarball against itself.",
   },
 ];
+
+/**
+ * What this check reads, for `npm run check:changed`. Each generator is named
+ * beside the directory so that the modules it imports count too.
+ */
+export const vectorsInputs = () => ({
+  inputs: [
+    ...filesIn([VECTORS_DIRECTORY]),
+    ...GENERATED_VECTORS.map(
+      ({ generator }) => `${VECTORS_DIRECTORY}/${generator}`,
+    ),
+    ...builtPackageInputs(CORE_PACKAGE),
+  ],
+});
 
 /** The masking token an excused value is replaced with before comparison. */
 export const EXCUSED_PLACEHOLDER = "<excused-value>";

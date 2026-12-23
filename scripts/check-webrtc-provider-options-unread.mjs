@@ -25,6 +25,7 @@ import ts from "typescript";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { filesIn, tsconfigChain } from "./lib/checkInputs.mjs";
 import {
   descendants,
   parseFile,
@@ -99,12 +100,24 @@ export const WEB_FILES = [
   "apps/web/src/utils/clientConfig.ts",
 ];
 
+const MANAGED_DIR = "apps/web/src/psi/managed";
+
 /** Every managedRecord*.ts file, the writes of the saved exchange record, that WEB_FILES does not hold. */
-export const MANAGED_RECORD_FILES = sourceModules(
-  "apps/web/src/psi/managed",
-).filter(
+export const MANAGED_RECORD_FILES = sourceModules(MANAGED_DIR).filter(
   (file) => /\/managedRecord[^/]*\.ts$/.test(file) && !WEB_FILES.includes(file),
 );
+
+/** What this check reads, for `npm run check:changed`. */
+export const webrtcProviderOptionsInputs = (repoRoot = root) => ({
+  inputs: [
+    ...filesIn([CLI_WEBRTC_DIR]),
+    ...CORE_FILES,
+    ...WEB_FILES,
+    ...MANAGED_RECORD_FILES,
+    ...tsconfigChain(repoRoot, WEB_TSCONFIG),
+  ],
+  addedOrDeletedInputs: filesIn([MANAGED_DIR]),
+});
 
 /** The property/key names a read is watched for, in both spellings. */
 const TARGET_NAMES = new Set(["providerOptions", "provider_options"]);
@@ -178,8 +191,9 @@ function resolvedCompilerOptions(tsconfigFile) {
     throw new Error(
       `${tsconfigFile}: ${ts.flattenDiagnosticMessageText(error.messageText, "\n")}`,
     );
-  return ts.parseJsonConfigFileContent(config, ts.sys, dirname(absolute))
-    .options;
+  // Only the options are read, so no `include` glob is expanded.
+  const host = { ...ts.sys, readDirectory: () => [] };
+  return ts.parseJsonConfigFileContent(config, host, dirname(absolute)).options;
 }
 
 /**

@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { builtPackageInputs } from "./lib/checkInputs.mjs";
 import {
   CHILD_FLAG,
   LOAD_STATUSES,
@@ -26,9 +27,19 @@ import {
   loadThroughVite,
   runChildLoad,
 } from "./lib/configLoadHarness.mjs";
+import { CORE_PACKAGE } from "./lib/distFreshness.mjs";
 
 /** The config this check guards, relative to the repository root. */
 export const WEB_CONFIG = "apps/web/vite.config.ts";
+
+/** What this check reads, for `npm run check:changed`. */
+export const webConfigNativeLoadInputs = () => ({
+  inputs: [
+    WEB_CONFIG,
+    "apps/web/package.json",
+    ...builtPackageInputs(CORE_PACKAGE),
+  ],
+});
 
 /** Node's refusal of a construct strip-only type stripping cannot erase. */
 export const REJECTION_CODE = "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX";

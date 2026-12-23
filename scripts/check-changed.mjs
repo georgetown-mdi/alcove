@@ -26,8 +26,6 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
-import { bundleNoticesInputs } from "./check-bundle-notices.mjs";
-import { configIntegrityInputs } from "./check-config-integrity.mjs";
 import {
   TYPECHECK_PROJECTS,
   cachePaths,
@@ -83,13 +81,56 @@ export function matchesProject(path, dir, { include, exclude }) {
 }
 
 /**
- * The checks that say what they read, by script, each to the function in its
- * own script returning `inputs` (paths and globs; a path's relative imports
- * count too), `addedOrDeletedInputs` and `newPackageImports`.
+ * The checks that say what they read, by script, each to a call of the function
+ * in its own script returning `inputs` (paths and globs; a path's relative
+ * imports count too), `addedOrDeletedInputs` and `newPackageImports`. Each
+ * imports its script when called: a check script may read the tree as it loads,
+ * so a static import of one that throws would stop the whole run. Held to what
+ * each check reads by scripts/check-inputs.test.mjs.
  */
 export const CHECK_INPUTS = {
-  "check:config-integrity": configIntegrityInputs,
-  "check:bundle-notices": bundleNoticesInputs,
+  "check:config-integrity": async (root) =>
+    (await import("./check-config-integrity.mjs")).configIntegrityInputs(root),
+  "check:bundle-notices": async (root) =>
+    (await import("./check-bundle-notices.mjs")).bundleNoticesInputs(root),
+  "check:routetree": async (root) =>
+    (await import("./check-routetree-fresh.mjs")).routeTreeInputs(root),
+  "check:deploy-trigger-graph": async (root) =>
+    (await import("./check-deploy-trigger-graph.mjs")).deployTriggerInputs(
+      root,
+    ),
+  "check:crypto-claims": async (root) =>
+    (await import("./check-crypto-claims.mjs")).cryptoClaimsInputs(root),
+  "check:vectors": async (root) =>
+    (await import("./check-vectors-generators.mjs")).vectorsInputs(root),
+  "check:guide-labels": async (root) =>
+    (await import("./check-guide-labels.mjs")).guideLabelsInputs(root),
+  "check:egress-claims": async (root) =>
+    (await import("./check-egress-claims.mjs")).egressClaimsInputs(root),
+  "check:run-failure-sink": async (root) =>
+    (await import("./check-run-failure-sink.mjs")).runFailureSinkInputs(root),
+  "check:internal-fault-throws": async (root) =>
+    (
+      await import("./check-internal-fault-throws.mjs")
+    ).internalFaultThrowsInputs(root),
+  "check:web-config-native-load": async (root) =>
+    (
+      await import("./check-web-config-native-load.mjs")
+    ).webConfigNativeLoadInputs(root),
+  "check:web-config-image-load": async (root) =>
+    (
+      await import("./check-web-config-image-load.mjs")
+    ).webConfigImageLoadInputs(root),
+  "check:alert-roles": async (root) =>
+    (await import("./check-alert-roles.mjs")).alertRolesInputs(root),
+  "check:webrtc-provider-options-unread": async (root) =>
+    (
+      await import("./check-webrtc-provider-options-unread.mjs")
+    ).webrtcProviderOptionsInputs(root),
+  "check:init-template-coverage": async (root) =>
+    (await import("./check-init-template-coverage.mjs")).initTemplateInputs(
+      root,
+    ),
 };
 
 /** The check:all entries the test selection below replaces, with why. */
@@ -102,6 +143,9 @@ export const REPLACED_CHECKS = {
 export const ALWAYS = "declares no inputs, so always runs";
 
 const LOCKFILE = "package-lock.json";
+// Inputs of every check: the manifest naming its command, npm's settings for
+// running it, and the lockfile pinning the packages it loads.
+const SHARED_INPUTS = ["package.json", ".npmrc", LOCKFILE];
 const MODULE_EXTENSIONS = [
   ".ts",
   ".tsx",
@@ -259,13 +303,26 @@ export function directImports(from, text, { exists, resolveModule }) {
   return [...files];
 }
 
-/** `start` and every file it reaches through relative imports. */
+/**
+ * `start` and every file it reaches through relative imports, those naming no
+ * extension or a directory included.
+ */
 export function importClosure(start, read, exists) {
   const seen = new Set();
   const visit = (path) => {
     if (seen.has(path) || !exists(path)) return;
     seen.add(path);
-    for (const next of relativeImports(path, read(path))) visit(next);
+    // Matching imports over a large file of another kind, the lockfile above
+    // all, takes seconds.
+    if (!hasExtension(path, MODULE_EXTENSIONS)) return;
+    for (const next of relativeImports(path, read(path)))
+      visit(
+        [
+          next,
+          ...MODULE_EXTENSIONS.map((ext) => `${next}${ext}`),
+          ...MODULE_EXTENSIONS.map((ext) => `${next}/index${ext}`),
+        ].find(exists) ?? next,
+      );
   };
   visit(start);
   return [...seen].sort();
@@ -293,6 +350,45 @@ export function builtPackageFacts(root, pkg) {
     buildCommand: pkg.buildCommand.split(" "),
     fresh: describeDistStaleness(pkg) === null,
   };
+}
+
+/**
+ * The entries of CHECKS, each with the scripts it runs (`scriptFiles`) and what
+ * it declares in CHECK_INPUTS. `read` and `exists` answer for a path relative to
+ * `root`.
+ */
+export async function checksWithInputs(root, { read, exists }) {
+  const scripts = rootScripts(root);
+  const scriptFileOf = (script) =>
+    /\bnode\b.*?\s(scripts\/\S+\.mjs)/.exec(scripts[script] ?? "")?.[1];
+  const checks = [];
+  for (const check of CHECKS) {
+    const script = scriptFileOf(check.script);
+    let declared = {};
+    try {
+      declared = (await CHECK_INPUTS[check.script]?.(root)) ?? {};
+    } catch {
+      // A check whose script does not load or whose inputs cannot be computed,
+      // as when a folder it lists or a config it loads is gone or broken,
+      // declares none and so runs.
+    }
+    checks.push({
+      ...check,
+      ...declared,
+      ...(declared.inputs && {
+        inputs: [
+          ...new Set(
+            [...SHARED_INPUTS, ...declared.inputs].flatMap((input) => [
+              input,
+              ...importClosure(input, read, exists),
+            ]),
+          ),
+        ],
+      }),
+      scriptFiles: script ? importClosure(script, read, exists) : [],
+    });
+  }
+  return checks;
 }
 
 /**
@@ -386,35 +482,6 @@ export async function repositoryFacts(root = repositoryRoot()) {
     builtPackageFacts(root, pkg),
   );
 
-  const scriptFileOf = (script) =>
-    /\bnode\b.*?\s(scripts\/\S+\.mjs)/.exec(scripts[script] ?? "")?.[1];
-  const checks = [];
-  for (const check of CHECKS) {
-    const script = scriptFileOf(check.script);
-    let declared = {};
-    try {
-      declared = (await CHECK_INPUTS[check.script]?.(root)) ?? {};
-    } catch {
-      // A check whose inputs cannot be read, as when a config it loads is
-      // broken, declares none and so runs.
-    }
-    checks.push({
-      ...check,
-      ...declared,
-      ...(declared.inputs && {
-        inputs: [
-          ...new Set(
-            declared.inputs.flatMap((input) => [
-              input,
-              ...importClosure(input, read, exists),
-            ]),
-          ),
-        ],
-      }),
-      scriptFiles: script ? importClosure(script, read, exists) : [],
-    });
-  }
-
   const realRoot = realpathSync(root);
   const resolvers = new Map();
   const host = lookUpOnce();
@@ -446,7 +513,7 @@ export async function repositoryFacts(root = repositoryRoot()) {
     eslintConfigs: files
       .filter((path) => ESLINT_CONFIG.test(path))
       .flatMap((path) => importClosure(path, read, exists)),
-    checks,
+    checks: await checksWithInputs(root, { read, exists }),
   };
 }
 

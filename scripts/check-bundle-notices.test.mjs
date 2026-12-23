@@ -356,7 +356,7 @@ describe("unattributedPackages", () => {
 });
 
 describe("bundleNoticesInputs", () => {
-  it("names each bundle's config, the lockfile, the root and workspace manifests and NOTICE", () => {
+  it("names each bundle's config, the lockfile, the root and workspace manifests and tsconfigs, and NOTICE", () => {
     const { inputs, newPackageImports } = bundleNoticesInputs(repoRoot);
     expect(inputs).toEqual([
       ...Object.values(BUNDLES).map(
@@ -367,6 +367,10 @@ describe("bundleNoticesInputs", () => {
       "packages/core/package.json",
       "packages/*/package.json",
       "apps/*/package.json",
+      "tsconfig*.json",
+      "packages/core/tsconfig*.json",
+      "packages/*/tsconfig*.json",
+      "apps/*/tsconfig*.json",
       "NOTICE",
     ]);
     expect(newPackageImports).toBe(true);

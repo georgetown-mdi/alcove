@@ -22,7 +22,12 @@ import {
   libraryPackageDirs,
   libraryPackageNames,
 } from "./lib/libraryPackages.mjs";
-import { loadVitestConfig, vitestConfigFile } from "./lib/vitestConfigs.mjs";
+import { filesIn, tsconfigChain, workspaceFiles } from "./lib/checkInputs.mjs";
+import {
+  loadVitestConfig,
+  reporterFiles,
+  vitestConfigFile,
+} from "./lib/vitestConfigs.mjs";
 
 const SHARED_PACKAGE_STRICTNESS = {
   strict: true,
@@ -131,34 +136,28 @@ export function repositoryRoot() {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..");
 }
 
-const RELATIVE_EXTENDS = /"extends"\s*:\s*"(\.{1,2}\/[^"]+)"/;
-
 /**
  * What this check reads, relative to `root`, for `npm run check:changed`:
  * `inputs`, each guarded tsconfig with the tsconfigs it extends and each
- * vitest config a guarded run loads, the root run's project configs included;
+ * vitest config a guarded run loads, the root run's project configs included,
+ * with the reporters it names, and the manifests that say how each one loads;
  * and `addedOrDeletedInputs`, the source trees it lists, where only an added or
  * deleted file changes what it reports.
  */
 export async function configIntegrityInputs(root = repositoryRoot()) {
-  const tsconfigs = [];
-  for (const guard of GUARDED_TSCONFIGS) {
-    let path = guard.tsconfig;
-    while (path !== undefined && !tsconfigs.includes(path)) {
-      tsconfigs.push(path);
-      const extended = RELATIVE_EXTENDS.exec(
-        readFileSync(resolve(root, path), "utf8"),
-      )?.[1];
-      path = extended && posix.join(posix.dirname(path), extended);
-    }
-  }
+  const tsconfigs = new Set(
+    GUARDED_TSCONFIGS.flatMap((guard) => tsconfigChain(root, guard.tsconfig)),
+  );
   const vitestConfigs = new Set();
+  const reporters = new Set();
   for (const guard of GUARDED_VITEST_CONFIGS) {
     const config = vitestConfigFile(root, guard.directory);
     if (config === undefined) continue;
     vitestConfigs.add(config);
-    const { test } = await loadVitestConfig(root, config);
-    for (const entry of test?.projects ?? []) {
+    const loaded = await loadVitestConfig(root, config);
+    for (const file of reporterFiles(loaded, guard.directory))
+      reporters.add(file);
+    for (const entry of loaded.test?.projects ?? []) {
       if (typeof entry !== "string") continue;
       for (const match of globSync(entry, {
         cwd: resolve(root, guard.directory),
@@ -172,9 +171,14 @@ export async function configIntegrityInputs(root = repositoryRoot()) {
     }
   }
   return {
-    inputs: [...tsconfigs, ...vitestConfigs],
-    addedOrDeletedInputs: GUARDED_TSCONFIGS.map(
-      (guard) => `${guard.sourceDirectory}/**`,
+    inputs: [
+      ...tsconfigs,
+      ...vitestConfigs,
+      ...reporters,
+      ...workspaceFiles(root, "package.json"),
+    ],
+    addedOrDeletedInputs: filesIn(
+      GUARDED_TSCONFIGS.map((guard) => guard.sourceDirectory),
     ),
   };
 }

@@ -18,6 +18,9 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { builtPackageInputs } from "./lib/checkInputs.mjs";
+import { CORE_PACKAGE } from "./lib/distFreshness.mjs";
+
 const SPLIT_DIRECTORY =
   "A split-directory deployment, which also needs retain_files; alcove accept adopts the pair from the invitation.";
 
@@ -431,6 +434,17 @@ export function compareKeyPaths({
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+const CONFIG_TEMPLATE = "apps/cli/src/configTemplate.ts";
+
+/** What this check reads, for `npm run check:changed`. */
+export const initTemplateInputs = () => ({
+  inputs: [
+    CONFIG_TEMPLATE,
+    "apps/cli/package.json",
+    ...builtPackageInputs(CORE_PACKAGE),
+  ],
+});
+
 /**
  * The templates the check compares, rendered by the CLI's own renderer over
  * the built-in linkage terms: the sftp default and a filedrop block. Returns
@@ -439,7 +453,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export async function renderTemplates() {
   const core = await import("@alcove/core");
   const { renderConfigTemplate } = await import(
-    pathToFileURL(resolve(root, "apps/cli/src/configTemplate.ts")).href
+    pathToFileURL(resolve(root, CONFIG_TEMPLATE)).href
   );
   const data = { linkageTerms: core.getDefaultLinkageTerms("Org") };
   return {
@@ -469,11 +483,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const failures = [
     ...omitted.map(
       (path) =>
-        `${path}: no init template documents this schema option. Document it in apps/cli/src/configTemplate.ts, or list it in ALLOWED_OMISSIONS with the reason it stays out.`,
+        `${path}: no init template documents this schema option. Document it in ${CONFIG_TEMPLATE}, or list it in ALLOWED_OMISSIONS with the reason it stays out.`,
     ),
     ...unknown.map(
       (path) =>
-        `${path}: an init template documents a key the configuration schema does not define. Correct the key in apps/cli/src/configTemplate.ts.`,
+        `${path}: an init template documents a key the configuration schema does not define. Correct the key in ${CONFIG_TEMPLATE}.`,
     ),
     ...staleAllowances.map(
       (path) =>

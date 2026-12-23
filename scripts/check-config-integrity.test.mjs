@@ -1,5 +1,5 @@
 import {
-  existsSync,
+  globSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -422,8 +422,8 @@ describe("configIntegrityInputs", () => {
       ]),
     );
     expect(inputs).not.toContain("apps/cli/vitest.stryker.config.mts");
-    for (const path of inputs)
-      expect(existsSync(resolve(repoRoot, path)), path).toBe(true);
+    for (const glob of inputs)
+      expect(globSync(glob, { cwd: repoRoot }), glob).not.toEqual([]);
     expect(addedOrDeletedInputs).toEqual(
       GUARDED_TSCONFIGS.map((guard) => `${guard.sourceDirectory}/**`),
     );

@@ -19,6 +19,7 @@ import { basename, dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+import { LIBRARY_LISTING, filesIn } from "./lib/checkInputs.mjs";
 import {
   SCANNED_FILES,
   SCANNED_ROOTS,
@@ -570,6 +571,16 @@ export function scanRepo(root) {
   );
   return { files, violations };
 }
+
+/** What this check reads, for `npm run check:changed`. */
+export const egressClaimsInputs = () => ({
+  ...LIBRARY_LISTING,
+  inputs: [
+    ...LIBRARY_LISTING.inputs,
+    ...filesIn(SCANNED_ROOTS),
+    ...SCANNED_FILES,
+  ],
+});
 
 // CLI entry: only runs when invoked directly, so the test can import the pure
 // functions without the process.exit.

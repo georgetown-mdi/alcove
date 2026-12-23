@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   ALWAYS,
@@ -1080,6 +1080,31 @@ describe("the facts read from this repository", () => {
   });
 });
 
+describe("a check script that throws as it loads", () => {
+  it("leaves the plan made, that check running and the others selected", async () => {
+    const script = "check:webrtc-provider-options-unread";
+    vi.doMock("./check-webrtc-provider-options-unread.mjs", () => {
+      throw new Error("ENOENT: apps/web/src/psi/managed");
+    });
+    try {
+      const real = await repositoryFacts(ROOT);
+      const { checks } = planChecks({ paths: ["docs/CLI.md"] }, real);
+      expect(
+        checks.run.find((entry) => entry.check.script === script)?.reason,
+      ).toBe(ALWAYS);
+      expect(
+        checks.run.find((entry) => entry.check.script === "check:guide-labels")
+          ?.reason,
+      ).toBe("docs/CLI.md is one of its inputs");
+      expect(checks.skipped.map((entry) => entry.script)).toContain(
+        "check:alert-roles",
+      );
+    } finally {
+      vi.doUnmock("./check-webrtc-provider-options-unread.mjs");
+    }
+  });
+});
+
 describe("the inputs the skippable checks derive", () => {
   let real;
   beforeAll(async () => {
@@ -1110,19 +1135,24 @@ describe("the inputs the skippable checks derive", () => {
     })
       .split("\0")
       .filter((path) => path !== "");
-    for (const entry of real.checks.filter(
-      (check) => CHECK_INPUTS[check.script],
-    )) {
-      for (const glob of [
-        ...entry.inputs,
-        ...(entry.addedOrDeletedInputs ?? []),
-      ]) {
-        expect(
-          matchPaths(ROOT, tracked, [globPathspec(glob)]),
-          `${entry.script}: ${glob} matches no tracked file`,
-        ).not.toEqual([]);
-      }
-    }
+    // Each glob is asked of git once: most are shared between checks, and a
+    // literal tracked path needs no asking.
+    const literal = new Set(tracked);
+    const globs = new Map(
+      real.checks
+        .filter((check) => CHECK_INPUTS[check.script])
+        .flatMap((entry) =>
+          [...entry.inputs, ...(entry.addedOrDeletedInputs ?? [])].map(
+            (glob) => [glob, entry.script],
+          ),
+        )
+        .filter(([glob]) => !literal.has(glob)),
+    );
+    for (const [glob, script] of globs)
+      expect(
+        matchPaths(ROOT, tracked, [globPathspec(glob)]),
+        `${script}: ${glob} matches no tracked file`,
+      ).not.toEqual([]);
   });
 
   it("reach config-integrity through the configs its tools load and the source trees it lists", () => {
@@ -1144,6 +1174,72 @@ describe("the inputs the skippable checks derive", () => {
     expect(added("packages/testkit/src/new.ts")).not.toContain(
       "check:config-integrity",
     );
+  });
+
+  const declaring = (checks) =>
+    checks.filter((script) => CHECK_INPUTS[script]).sort();
+  const skipped = (path) =>
+    declaring(
+      planChecks({ paths: [path] }, real).checks.skipped.map(
+        (entry) => entry.script,
+      ),
+    );
+
+  it("leave a docs-only change to the check that reads the guides", () => {
+    expect(declaring(ran(["docs/CLI.md"]))).toEqual(["check:guide-labels"]);
+  });
+
+  it("skip for a CLI source change what reads no CLI source", () => {
+    expect(skipped("apps/cli/src/index.ts")).toEqual(
+      declaring([
+        "check:alert-roles",
+        "check:bundle-notices",
+        "check:config-integrity",
+        "check:deploy-trigger-graph",
+        "check:init-template-coverage",
+        "check:routetree",
+        "check:run-failure-sink",
+        "check:vectors",
+        "check:web-config-native-load",
+        "check:webrtc-provider-options-unread",
+      ]),
+    );
+  });
+
+  it("skip for a core source change what neither scans core nor loads its dist", () => {
+    expect(skipped("packages/core/src/main.ts")).toEqual(
+      declaring([
+        "check:alert-roles",
+        "check:bundle-notices",
+        "check:config-integrity",
+        "check:run-failure-sink",
+        "check:webrtc-provider-options-unread",
+      ]),
+    );
+  });
+
+  it.each([
+    ["check:alert-roles", "apps/web/src/theme.ts"],
+    ["check:bundle-notices", "apps/web/src/utils/seo.ts"],
+    ["check:bundle-notices", "tsconfig.base.json"],
+    ["check:crypto-claims", "apps/cli/src/index.ts"],
+    ["check:deploy-trigger-graph", ".github/workflows/pages_deploy.yaml"],
+    ["check:egress-claims", "apps/cli/src/index.ts"],
+    ["check:guide-labels", "docs/CLI.md"],
+    ["check:init-template-coverage", "apps/cli/src/configTemplate.ts"],
+    ["check:internal-fault-throws", "packages/core/src/errors.ts"],
+    ["check:routetree", "apps/web/src/routes/index.tsx"],
+    ["check:run-failure-sink", "apps/web/src/theme.ts"],
+    ["check:vectors", "packages/core/src/main.ts"],
+    ["check:web-config-image-load", "Dockerfile"],
+    ["check:web-config-native-load", "apps/web/vite.config.ts"],
+    [
+      "check:webrtc-provider-options-unread",
+      "packages/core/src/connection/peerjsWire.ts",
+    ],
+  ])("run %s for a change to %s", (script, path) => {
+    expect(real.files, `${path} is gone: name another input`).toContain(path);
+    expect(ran([path])).toContain(script);
   });
 
   it("reach bundle-notices through the bundles' configs and what they import, the manifests, the lockfile and NOTICE", () => {

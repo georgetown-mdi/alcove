@@ -30,12 +30,18 @@ import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  builtPackageInputs,
+  filesIn,
+  workspaceFiles,
+} from "./lib/checkInputs.mjs";
+import {
   CHILD_FLAG,
   LOAD_STATUSES,
   loadConfigInChild,
   loadThroughVite,
   runChildLoad,
 } from "./lib/configLoadHarness.mjs";
+import { CORE_PACKAGE } from "./lib/distFreshness.mjs";
 
 /** The Dockerfile whose builder stage decides what the image build can read. */
 export const DOCKERFILE = "Dockerfile";
@@ -125,6 +131,22 @@ export function builderStageCopies(dockerfileSource) {
   }
   return copies;
 }
+
+/**
+ * What this check reads, for `npm run check:changed`: the Dockerfile, every file
+ * the builder stage copies, and the names in the web test tree.
+ */
+export const webConfigImageLoadInputs = (root) => ({
+  inputs: [
+    DOCKERFILE,
+    ...builderStageCopies(
+      readFileSync(resolve(root, DOCKERFILE), "utf8"),
+    ).flatMap((copy) => copy.sources),
+    ...workspaceFiles(root, "package.json"),
+    ...builtPackageInputs(CORE_PACKAGE),
+  ],
+  addedOrDeletedInputs: filesIn([WEB_TEST_TREE]),
+});
 
 /**
  * The paths under `root` one COPY source names: the path itself, or every entry

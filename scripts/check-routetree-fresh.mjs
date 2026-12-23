@@ -25,12 +25,40 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  builtPackageInputs,
+  filesIn,
+  workspaceFiles,
+} from "./lib/checkInputs.mjs";
+import { CORE_PACKAGE } from "./lib/distFreshness.mjs";
+import {
   firstDifferingLine,
   withRestoreOnSignal,
 } from "./lib/regenerationChecks.mjs";
+import { loadVitestConfig, reporterFiles } from "./lib/vitestConfigs.mjs";
 
 /** The generated file this check guards, relative to the repository root. */
 export const ROUTE_TREE = "apps/web/src/routeTree.gen.ts";
+
+const WEB_CONFIG = "apps/web/vite.config.ts";
+
+/**
+ * What this check reads, for `npm run check:changed`: the route files, what the
+ * web app's vitest config loads, the workspace packages' sources among it, and
+ * the test files `vitest list` parses.
+ */
+export const routeTreeInputs = async (root) => ({
+  inputs: [
+    ROUTE_TREE,
+    WEB_CONFIG,
+    ...reporterFiles(await loadVitestConfig(root, WEB_CONFIG), "apps/web"),
+    "apps/web/postcss.config.cjs",
+    ...filesIn(["apps/web/src/routes", "apps/web/test", "packages/*/src"]),
+    ...builtPackageInputs(CORE_PACKAGE),
+    ...workspaceFiles(root, "package.json"),
+    ...workspaceFiles(root, "tsconfig*.json"),
+  ],
+  addedOrDeletedInputs: filesIn(["apps/web/public"]),
+});
 
 // The invocation that regenerates it: the cheapest one that loads
 // apps/web/vite.config.ts and so runs the TanStack Router plugin's codegen. Held
