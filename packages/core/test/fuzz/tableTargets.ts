@@ -77,7 +77,7 @@ const strictlyAscending = (values: ReadonlyArray<number>): boolean =>
 
 const psiSetInParts: FuzzTarget = {
   name: "psi-set-in-parts",
-  sources: ["psi/psiSetParts.ts", "psi/psiBinaryFrame.ts"],
+  sources: ["psi/psiSetParts.ts", "internal/psi/psiBinaryFrame.ts"],
   pullRequestCases: 40_000,
   async run(random) {
     const set = random.bytes(random.pick([0, 1, 48, 49, random.below(500)]));
@@ -313,10 +313,10 @@ const drawnWord = (random: Random): number =>
 const matchedListInParts: FuzzTarget = {
   name: "matched-list-in-parts",
   sources: [
-    "psi/matchedListParts.ts",
-    "psi/uint32ListParts.ts",
-    "psi/roundTableParts.ts",
-    "psi/psiBinaryFrame.ts",
+    "internal/psi/matchedListParts.ts",
+    "internal/psi/uint32ListParts.ts",
+    "internal/psi/roundTableParts.ts",
+    "internal/psi/psiBinaryFrame.ts",
     "psi/link.ts",
   ],
   pullRequestCases: 60_000,
@@ -446,7 +446,7 @@ function mutatedWords(random: Random, words: ArrayLike<number>): Uint32Array {
 
 const roundGrouping: FuzzTarget = {
   name: "round-grouping",
-  sources: ["psi/roundGrouping.ts"],
+  sources: ["internal/psi/roundGrouping.ts"],
   pullRequestCases: 100_000,
   async run(random) {
     const positionCount = random.below(9);
@@ -549,7 +549,7 @@ const nonDecreasing = (values: ReadonlyArray<number>): boolean =>
 
 const partnerIndexTables: FuzzTarget = {
   name: "partner-index-tables",
-  sources: ["utils/partnerIndices.ts"],
+  sources: ["internal/utils/partnerIndices.ts"],
   pullRequestCases: 150_000,
   async run(random) {
     const length = random.below(8);
@@ -673,7 +673,7 @@ const partnerIndexTables: FuzzTarget = {
 
 const returnedRuns: FuzzTarget = {
   name: "returned-runs",
-  sources: ["utils/partnerIndices.ts"],
+  sources: ["internal/utils/partnerIndices.ts"],
   pullRequestCases: 80_000,
   async run(random) {
     // This party's records, in entry order, each with a round and the ranks it
@@ -778,7 +778,7 @@ const returnedRuns: FuzzTarget = {
 
 const countOnlyIndexTable: FuzzTarget = {
   name: "count-only-index-table",
-  sources: ["psi/countOnlyPermutation.ts"],
+  sources: ["internal/psi/countOnlyPermutation.ts"],
   pullRequestCases: 80_000,
   async run(random) {
     const records = random.below(7);
@@ -825,7 +825,7 @@ const ELEMENT_BYTES = 49;
 
 const repeatedResponseElements: FuzzTarget = {
   name: "repeated-response-elements",
-  sources: ["psi/countOnlyPermutation.ts"],
+  sources: ["internal/psi/countOnlyPermutation.ts"],
   pullRequestCases: 40_000,
   async run(random) {
     // Few distinct bytes at few places, so elements agree in long prefixes.
@@ -1032,7 +1032,7 @@ const LARGEST_RECORD_COUNT = 1_000_000_000_000;
 
 const countReport: FuzzTarget = {
   name: "count-report",
-  sources: ["psi/countReport.ts"],
+  sources: ["internal/psi/countReport.ts"],
   pullRequestCases: 40_000,
   async run(random) {
     const maxCount = random.pick([0, 1, 5, 2 ** 31, 2 ** 40]);

@@ -299,7 +299,11 @@ function exchangeTarget(
   let recordedRuns: ReadonlyArray<Recorded> = [];
   return {
     name,
-    sources: ["psi/link.ts", "psi/participant.ts", "psi/roundTableParts.ts"],
+    sources: [
+      "psi/link.ts",
+      "psi/participant.ts",
+      "internal/psi/roundTableParts.ts",
+    ],
     pullRequestCases,
     async prepare(seed) {
       const [, native] = await engineBackends();

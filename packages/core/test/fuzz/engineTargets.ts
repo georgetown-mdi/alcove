@@ -265,8 +265,8 @@ const engineRequest: FuzzTarget = {
   sources: [
     "psi/psiEngine.ts",
     "psi/shardedPsiEngine.ts",
-    "psi/psiBinaryFrame.ts",
-    "connection/psiElementScan.ts",
+    "internal/psi/psiBinaryFrame.ts",
+    "internal/connection/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,
   prepare: prepareKnownPoints,
@@ -348,8 +348,8 @@ const engineMatch: FuzzTarget = {
   name: "engine-match",
   sources: [
     "psi/psiEngine.ts",
-    "psi/psiBinaryFrame.ts",
-    "connection/psiElementScan.ts",
+    "internal/psi/psiBinaryFrame.ts",
+    "internal/connection/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,
   prepare: prepareKnownPoints,
@@ -623,7 +623,7 @@ const countOnlyRounds: FuzzTarget = {
   sources: [
     "psi/participant.ts",
     "psi/psiEngine.ts",
-    "psi/countOnlyPermutation.ts",
+    "internal/psi/countOnlyPermutation.ts",
     "psi/psiSetParts.ts",
   ],
   pullRequestCases: 1_500,
