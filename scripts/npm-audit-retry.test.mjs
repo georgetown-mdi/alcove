@@ -20,9 +20,23 @@ import {
   auditWithRetry,
   isEndpointFailure,
 } from "./npm-audit-retry.mjs";
+import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative) => readFileSync(join(REPO_ROOT, relative), "utf8");
+
+/** Each Dockerfile the release publishes, with the workspaces it builds. */
+const publishedImages = workflowDocument(
+  REPO_ROOT,
+  `${WORKFLOW_DIR}/release.yaml`,
+)
+  .jobs.build.strategy.matrix.include.filter(({ file }) => file !== undefined)
+  .map(({ file }) => ({
+    file,
+    workspaces: [
+      ...read(file).matchAll(/npm run build[\w:-]* -w ([\w./-]+)/g),
+    ].map((match) => match[1]),
+  }));
 
 /** The fixture's one dependency, and the version the stub advisory covers. */
 const FIXTURE_PACKAGE = "left-pad";
@@ -271,6 +285,16 @@ describe("npm audit retry", () => {
     expect(RETRY_DELAYS_MS.length).toBeLessThanOrEqual(4);
     for (let i = 1; i < RETRY_DELAYS_MS.length; i++) {
       expect(RETRY_DELAYS_MS[i]).toBeGreaterThan(RETRY_DELAYS_MS[i - 1]);
+    }
+  });
+
+  it("audits every workspace a published image builds", () => {
+    const audited = AUDIT_ARGS.filter((_, i) => AUDIT_ARGS[i - 1] === "-w");
+
+    expect(publishedImages).not.toEqual([]);
+    for (const { file, workspaces } of publishedImages) {
+      expect(workspaces, file).not.toEqual([]);
+      expect(audited, file).toEqual(expect.arrayContaining(workspaces));
     }
   });
 

@@ -5,7 +5,7 @@ name: Dependency Audit
 # a pull request. It gates nothing and blocks no merge.
 #
 # The blocking half is the production-scope audit step in static_checks.yaml,
-# covering the tree the shipped image runs and failing a pull request on any
+# covering the tree the published images run and failing a pull request on any
 # finding. That scoping leaves the development tree ungated, and a build
 # dependency still carries attack surface not shipping does not remove -- an
 # install script reaching CI secrets, or poisoning build output -- so this keeps
