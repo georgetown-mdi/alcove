@@ -1237,5 +1237,67 @@ CI runs every check and every suite on the draft pull request, so each of these 
 
 ### What is kept by hand
 
-The file kinds `check-changed.mjs` treats as tool configs, and which checks export their inputs.
-Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the tsc projects, the built packages and whether each dist is fresh, the scripts each check runs, and what the two skippable checks read.
+The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, and the tsc projects (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
+Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the built packages and whether each dist is fresh, the scripts each check runs, and what the two skippable checks read.
+
+## Check caches
+
+[`scripts/lib/checkCaches.mjs`](../../scripts/lib/checkCaches.mjs)
+
+`npm run lint`, `formatcheck` and `typecheck` run through [`scripts/cached-checks.mjs`](../../scripts/cached-checks.mjs) and use the caches `check:changed` keeps under `node_modules/.cache/check-changed`.
+`scripts/lib/checkCaches.test.mjs` drives the three tools to show each cache still reports, and holds the lists below against this repository.
+
+### What names a cache
+
+Each tool's own cache key is not enough, so each cache file is also named by a digest, and a change starts an empty one.
+
+- Every cache: the Node version, `package-lock.json` and `node_modules/.package-lock.json`, for a tool or plugin version no key records.
+- The eslint caches: also the eslint configs and the local rules they import.
+- `apps/web` alone: its TanStack config turns on rules that read types (`no-unnecessary-condition` among them), so a file's result there changes with other files that eslint's cache does not watch.
+  It is linted in a run of its own, whose cache is named by every source of its TypeScript program, the built declarations included.
+  A change to any of them lints the whole app again.
+
+The test fails if a file outside `apps/web` takes such a rule or an `import/` one, or if the app's program gains a source the digest does not read.
+tsc's incremental build checks dependency types and compiler options itself.
+Where a file that a cache's name digests changes while the tool runs, the cache written is removed and not shared.
+A file changed and changed back within one run goes unnoticed.
+CI starts with no cache: its dependency cache is saved before any check runs.
+
+### What a new worktree takes
+
+The shared copy is `node_modules/.cache/alcove-seed` in the primary checkout.
+Nothing is linked from it: a worktree copies what it can use, and each shared file is replaced whole by a rename.
+
+| Kind | Copied | Why |
+|---|---|---|
+| core and cli-contract dist | where one was built from byte-identical inputs | the digest names the sources, configs and installed dependencies; `describeDistStaleness` confirms the copy |
+| eslint | yes, paths rewritten | entries are keyed by absolute path, with content hashes under `--cache-strategy content` |
+| tsc build info | yes, paths rewritten | files are named relative to the build info, and `node_modules` links into the primary |
+| prettier | no | the file's absolute path is inside each entry's options hash, so no copied entry hits |
+| vitest module cache | no, and no longer linked | its keys hold the tree's root, so no entry hits in another tree |
+
+The primary's own `packages/*/dist` is not a source: nothing records what it was built from.
+
+The copy is filled by whoever runs these, in any checkout of the clone: `worktree-init.sh` for each dist it has to build, `npm run lint` and `typecheck` for their caches, and `check:changed` for each tsc project it checks, and for eslint when it lints the whole tree.
+A clone where none of them has run since the last `npm ci` has nothing to give, and the new tree's first runs are cold.
+
+### Measured
+
+2026-12-22, 10-CPU dev container with other sessions running, eslint 10.17.0, prettier 3.10.3, tsc 6.0.3, vitest 5.1.2.
+CPU-seconds, so each figure still moved by up to half with the load.
+
+| Whole tree | No cache | Cold, writing one | Warm |
+|---|---|---|---|
+| `lint` | 123 to 195 | 101 to 148 | 6 to 10 |
+| `formatcheck` | 87 to 93 | 89 to 105 | 5 to 13 |
+| `typecheck` | 95 | 107 to 135 | 32 to 38 |
+
+In a second worktree, a copied eslint cache took 3 to 4 against 47 (the rest) and 104 (`apps/web`) cold, and a copied tsc build info 6 against 36 (core) and 12 against 79 (web).
+Copied as written, the tsc build info saved nothing.
+
+| New worktree | Before | After, nothing shared | After, shared copy present |
+|---|---|---|---|
+| `worktree-init.sh` | 30 | 31 | 4 |
+| then `check:changed`, one edit each in `apps/cli` and `apps/web` | 196 | not measured | 163 |
+
+The second run's wall time fell from 175 s to 103 s, its two typechecks from 96 s to 35 s.
