@@ -20,7 +20,7 @@ const CLI_WORKFLOW = ".github/workflows/cli_build_and_test.yaml";
 const WEB_WORKFLOW = ".github/workflows/web_build_and_test.yaml";
 
 const BACKEND_AGNOSTIC =
-  "npm run test:integration:backend-agnostic -w apps/cli";
+  "ALCOVE_REQUIRE_WORKER_BUILD=1 npm run test:integration:backend-agnostic -w apps/cli";
 const INTEROP = "npm run test:interop -w apps/web -w apps/console";
 const WEB_BROWSER = "npm run test:integration:browser -w apps/web";
 const BUILD_CLI = "npm run build -w apps/cli";

@@ -13,63 +13,54 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
-    name: Test
-    runs-on: ubuntu-26.04
+  # The ship gate is the two workflows the cli and web jobs call, each a pull
+  # request's own gate called whole: their legs run in parallel, on a tag and on
+  # a dry run alike, and no path filter applies to either.
+  cli:
+    name: Test the CLI
     permissions:
       contents: read
+    uses: ./.github/workflows/cli_build_and_test.yaml
+    with:
+      release: true
+    # The read-only pull token, for the one job there that pulls from Docker
+    # Hub.
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # A failed or cancelled leg fails its call, which skips this job and every job
+  # that needs it. A skipped leg does not fail its call, so this reads each
+  # job's result and fails on any that is not a success.
+  test:
+    name: Check that every test leg passed
+    needs: [cli, web]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Pins Node and installs from the lockfile.
-      # Uncached: this job is the gate the publish job below depends on, so what
-      # it tests is an install of the lockfile rather than a cache entry any run
-      # in the repository could have written.
-      - uses: ./.github/actions/setup
-        with:
-          cache: "false"
-      - name: Unit tests (core)
-        run: npm test -w packages/core
-      - name: Corpus tests (core)
-        run: npm run test:corpus -w packages/core
-      - name: Unit tests (CLI contract)
-        run: npm test -w packages/cli-contract
-      - name: Unit tests (websocket-service)
-        run: npm test -w packages/websocket-service
-      - name: Unit tests (console-job-api)
-        run: npm test -w packages/console-job-api
-      - name: Unit tests (printed-run-commands)
-        run: npm test -w packages/printed-run-commands
-      - name: Unit tests (page-serving)
-        run: npm test -w packages/page-serving
-      - name: Unit tests (sample-data)
-        run: npm test -w packages/sample-data
-      - name: Build CLI
-        run: npm run build -w apps/cli
-      - name: Unit tests (CLI)
-        run: npm run test:unit -w apps/cli
-
-      # Integration tests exercise the real ssh2 SFTPWrapper contract the SFTP
-      # adapter couples to (unit tests run against mocks). The dedicated CLI
-      # workflow (cli_build_and_test.yaml) runs this suite on pull requests as
-      # the merge gate; here it is the ship gate's safety check, since publish
-      # needs this job. The suite is self-managing: a vitest globalSetup starts
-      # the SFTP test server before the suite and stops it after, so no extra
-      # setup step is needed. The ship gate runs the in-process backend; the
-      # native sshd leg runs in the pull-request workflow.
-      - name: Integration tests (CLI)
-        run: npm run test:integration -w apps/cli
-
-      # The WebRTC transport is a vitest project of its own, so the SFTP-backed
-      # `integration` project above does not carry it; the ship gate runs it too,
-      # or a publish would go out with the WebRTC channel untested.
-      - name: WebRTC integration tests (CLI)
-        run: npm run test:integration:webrtc -w apps/cli
-
-      # The backend-agnostic integration files are a project of their own too, so
-      # the `integration` project above does not carry them either; the ship gate
-      # runs them for the same reason it runs the WebRTC ones.
-      - name: Backend-agnostic integration tests (CLI)
-        run: npm run test:integration:backend-agnostic -w apps/cli
+      - name: Require a success from every job of both test workflows
+        env:
+          CLI_RESULTS: ${{ needs.cli.outputs.results }}
+          WEB_RESULTS: ${{ needs.web.outputs.results }}
+        run: |
+          set -euo pipefail
+          blocked=0
+          for call in "cli ${CLI_RESULTS}" "web ${WEB_RESULTS}"; do
+            read -r workflow results <<<"${call}"
+            if [ -z "${results}" ]; then
+              echo "::error::The ${workflow} job reported no test results, so nothing is published." >&2
+              blocked=1
+            fi
+            for result in ${results}; do
+              echo "${workflow}: ${result}"
+              if [ "${result#*=}" != success ]; then
+                echo "::error::The ${workflow} job's tests are incomplete (${result}), so nothing is published." >&2
+                blocked=1
+              fi
+            done
+          done
+          exit "${blocked}"
 
   # Whether the pushed tag is on the newest release line, decided from the
   # repository's release tags by scripts/release-line.mjs. Two things read
@@ -179,7 +170,7 @@ jobs:
 
       # Each job that builds an image does so from its own checkout, so each
       # verifies the vendored tarball there; see .github/actions/setup for the
-      # same check ahead of the test job's build.
+      # same check ahead of each test leg's build.
       - name: Verify vendored native tarball integrity
         run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
 
@@ -192,7 +183,7 @@ jobs:
 
       # The provenance half of the same pairing: the build job bakes these bytes
       # into the published images, so the engine build they came from is
-      # verified here and not only in the test job's setup prologue.
+      # verified here and not only in each test leg's setup prologue.
       # The marker committed beside the tarball arms it: armed, a non-zero
       # verifier exit fails the release ahead of every image build and registry
       # write; disarmed, it warns and the sidecar baseline stands.
@@ -282,7 +273,7 @@ jobs:
   # the checkout and the pinned bases alone.
   build:
     name: Build the ${{ matrix.image }} image (${{ matrix.arch }})
-    needs: [test, verify-tag, prepare]
+    needs: [cli, web, test, verify-tag, prepare]
     if: ${{ github.event_name == 'push' }}
     runs-on: ${{ matrix.runner }}
     permissions:
@@ -514,7 +505,7 @@ jobs:
   # nothing and builds nothing: it takes the digests the build job pushed.
   publish:
     name: Publish the images
-    needs: [test, verify-tag, prepare, build, scan]
+    needs: [cli, web, test, verify-tag, prepare, build, scan]
     if: ${{ github.event_name == 'push' }}
     # Runs on Ubuntu 24.04; the dry-run job proves 26.04 before this moves.
     runs-on: ubuntu-24.04
@@ -1286,8 +1277,9 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "ghcr.io/georgetown-mdi/alcove-chart@${CHART_DIGEST}"
 
-  # The hosted app's build and its suites, the same gate a push to staging
-  # deploys through (pages_deploy.yaml). Built from the tag, the site names the
+  # The hosted app's build and its suites, core's among them, the same gate a
+  # push to staging deploys through (pages_deploy.yaml). No image is built
+  # until it passes. Built from the tag, the site names the
   # tag's version (apps/web/hosted/buildIdentity.ts). This is the release's one
   # build of each site: the manifest below hashes these artifacts and the pages
   # job uploads them. A dry run runs it too, so it proves the build and the
@@ -1297,6 +1289,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/web_build_and_test.yaml
+    with:
+      release: true
 
   # Writes the manifest of both sites from the artifacts the pages job deploys,
   # never from a build of its own, and checks each downloaded tree against it.

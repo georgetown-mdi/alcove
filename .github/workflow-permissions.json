@@ -129,6 +129,7 @@
     "build": "contents: read, packages: write",
     "chart": "contents: read, id-token: write, packages: write",
     "check-security-txt": "contents: read",
+    "cli": "contents: read",
     "dockerhub": "attestations: write, id-token: write, packages: read",
     "dry-run": "contents: read",
     "hosted-manifest": "contents: read",
@@ -140,7 +141,7 @@
     "publish": "attestations: write, id-token: write, packages: write",
     "release-line": "contents: read",
     "scan": "contents: read",
-    "test": "contents: read",
+    "test": "none",
     "verify-tag": "contents: read",
     "web": "contents: read"
   },

@@ -23,7 +23,22 @@ on:
   # against its digest, so it deploys and signs the bytes this run's package
   # job uploaded.
   workflow_call:
+    inputs:
+      release:
+        description: "Run the suites on a clean install of the lockfile and browser"
+        type: boolean
+        default: false
     outputs:
+      # A called run with a skipped job still succeeds, so the release reads
+      # each job's result. scripts/release-test-legs.test.mjs holds that every
+      # job is here.
+      results:
+        description: "Every job's result, as job=result pairs"
+        value: >-
+          scope=${{ jobs.scope.result }}
+          package=${{ jobs.package.result }}
+          suite=${{ jobs.suite.result }}
+          build-and-test=${{ jobs.build-and-test.result }}
       artifactId:
         description: "Id of the uploaded hosted static site artifact"
         value: ${{jobs.package.outputs.artifactId}}
@@ -42,12 +57,13 @@ on:
 # is the caller's, so github.workflow resolves to the deploy workflow's name and
 # this block would share its concurrency group, self-cancelling the deploy on a
 # single push (a GitHub Actions reusable-workflow hazard). A literal
-# prefix keeps this group independent of any caller. The || github.run_id
-# fallback gives the deploy leg's reused build a unique group (head_ref is empty
-# off pull_request), so cancel-in-progress is inert there and never cancels a
-# deploy; on a PR, head_ref groups the PR's runs so a newer commit supersedes.
+# prefix keeps this group independent of any caller. head_ref is empty off
+# pull_request, so a release and the deploy leg's reused build fall back to
+# run-<run id>: a release's tests get a group no other run can share, and
+# cancel-in-progress never cancels a deploy. On a PR, ref-<head_ref> groups the
+# PR's runs so a newer commit supersedes.
 concurrency:
-  group: web-build-and-test-${{ github.head_ref || github.run_id }}
+  group: web-build-and-test-${{ github.head_ref && format('ref-{0}', github.head_ref) || format('run-{0}', github.run_id) }}
   cancel-in-progress: true
 
 # Least privilege: this build/test gate only needs to read the repo.
@@ -272,10 +288,12 @@ jobs:
             command: npm run test:corpus -w packages/core
           # Web unit tests run in the node environment -- no dev server, browser,
           # or Docker (the integration and browser projects are the ones that
-          # stand up a server), so the shared setup is all this leg needs.
+          # stand up a server). Some read the hosted build's output and skip
+          # without it, so the leg builds the web app.
           - suite: web unit
             command: npm run test:unit -w apps/web
             web-suite: "true"
+            build-web: "true"
           # The console server's unit tests, in the node environment too.
           - suite: console unit
             command: npm run test:unit -w apps/console
@@ -320,7 +338,7 @@ jobs:
           # (scripts/required-suites.mjs drops the --shard argument).
           #
           # The integration project gates the web deploy on the app's own
-          # behavior (independent of the CLI, whose tests live in release.yaml);
+          # behavior (the CLI's own tests are in cli_build_and_test.yaml);
           # the browser project covers the security-relevant accept-screen
           # controls (the consent gate over the PII exchange and the decode-error
           # escaping) plus the live PSI exchange and cross-implementation vectors
@@ -351,7 +369,10 @@ jobs:
       # would otherwise repeat; the action restores it from a content-keyed
       # cache, so it is paid once per lockfile across the whole repository rather
       # than once per leg.
+      # Uncached for a release, as in cli_build_and_test.yaml.
       - uses: ./.github/actions/setup
+        with:
+          cache: ${{ !inputs.release }}
       # The web suites skip the legs whose environment prerequisites are absent
       # (a loopback TLS certificate, which needs `openssl`), and
       # apps/web/test/requireTestPrerequisites.ts turns such a skip into a
@@ -372,14 +393,15 @@ jobs:
       # (apps/web/test/integration/requireProdBuild.ts) fails the run when the
       # hosted static site under apps/web/dist/hosted or the console builds
       # under apps/console/dist are absent rather than letting the suites that
-      # drive them skip, so this leg builds all of them for itself. Taking the
-      # `package` job's build through the deploy artifact instead would
-      # serialize the slowest leg behind that job for a build of about half a
+      # drive them skip, so each leg running it builds all of them for itself,
+      # as does the web unit leg, whose built-output tests would skip. Taking
+      # the `package` job's build through the deploy artifact instead would
+      # serialize the slowest legs behind that job for a build of about half a
       # minute. The static-host harness (apps/web/test/staticHost) serves the
       # hosted build over http, where the app refuses a wss: broker address,
       # and the browser's signaling is routed to the standalone broker; so the
       # build names a loopback ws: address.
-      - name: Build the web app for the integration suites
+      - name: Build the web app for the suites that read it
         if: matrix.build-web == 'true'
         run: |
           VITE_SIGNALING_SERVER_URL=ws://127.0.0.1/api/ npm run build -w apps/web
@@ -427,8 +449,11 @@ jobs:
       # directory left partial by a provisioning run that failed every attempt is
       # then never archived under this key, whose entry no later run of the same
       # playwright version could replace.
+      #
+      # A release restores and saves no browser: the install step below
+      # downloads it fresh.
       - name: Restore the Playwright browser build
-        if: matrix.playwright == 'true'
+        if: matrix.playwright == 'true' && !inputs.release
         id: browser-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -513,7 +538,7 @@ jobs:
           echo "::error::Playwright provisioning failed on all $attempts attempts; the last one $outcome"
           exit "$status"
       - name: Save the Playwright browser build
-        if: matrix.playwright == 'true' && steps.browser-cache.outputs.cache-hit != 'true'
+        if: matrix.playwright == 'true' && !inputs.release && steps.browser-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright

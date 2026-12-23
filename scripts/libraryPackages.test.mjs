@@ -225,8 +225,9 @@ describe("the workflow path filters", () => {
   });
 });
 
-// A suite leg and a release step each name their workspace, so a new library's
-// tests run nowhere until someone writes them.
+// A suite leg names its workspace, so a new library's tests run nowhere until
+// someone writes one. A release calls both workflows whole
+// (release-test-legs.test.mjs).
 describe("CI's test runs", () => {
   const suiteCommands = [
     "web_build_and_test.yaml",
@@ -237,10 +238,6 @@ describe("CI's test runs", () => {
       `${WORKFLOW_DIR}/${name}`,
     ).jobs.suite.strategy.matrix.include.map((leg) => leg.command),
   );
-  const releaseCommands = workflowDocument(
-    ROOT,
-    `${WORKFLOW_DIR}/release.yaml`,
-  ).jobs.test.steps.map((step) => step.run);
   const hasSuiteLeg = (script, dir) =>
     suiteCommands.some(
       (command) =>
@@ -250,10 +247,8 @@ describe("CI's test runs", () => {
 
   it.each(libraryPackageDirs())("run the tests of %s", (dir) => {
     expect(hasSuiteLeg("test:unit", dir), "a suite leg").toBe(true);
-    expect(releaseCommands).toContain(`npm test -w ${dir}`);
     if (packageManifest(dir).scripts?.["test:corpus"]) {
       expect(hasSuiteLeg("test:corpus", dir), "a corpus leg").toBe(true);
-      expect(releaseCommands).toContain(`npm run test:corpus -w ${dir}`);
     }
   });
 

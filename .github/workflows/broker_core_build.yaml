@@ -67,7 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Uncached, as release.yaml's test job is: what is signed is built from
+      # Uncached, as a release's test legs are: what is signed is built from
       # an install of the lockfile, not a cache entry any run could have written.
       - uses: ./.github/actions/setup
         with:

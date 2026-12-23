@@ -23,10 +23,10 @@ const workerEntry = fileURLToPath(
 );
 const workerBuilt = existsSync(workerEntry);
 // A skipIf on a missing build artifact is silent: it could pass green with the
-// worker path unexercised if the build step ever regressed. CI's primary CLI leg
-// sets ALCOVE_REQUIRE_WORKER_BUILD=1 so a missing bundle fails here instead of
-// skipping; it is unset in legs that do not build the CLI and in local src-only
-// runs, where the suite still skips cleanly.
+// worker path unexercised if the build step ever regressed. The CI legs that
+// build the CLI for this suite set ALCOVE_REQUIRE_WORKER_BUILD=1 so a missing
+// bundle fails here instead of skipping; it is unset in legs that do not build
+// the CLI and in local src-only runs, where the suite still skips cleanly.
 if (process.env.ALCOVE_REQUIRE_WORKER_BUILD === "1" && !workerBuilt) {
   throw new Error(
     `ALCOVE_REQUIRE_WORKER_BUILD=1 but the CLI worker bundle is absent at ` +
