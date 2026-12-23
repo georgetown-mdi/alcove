@@ -86,10 +86,14 @@ const OTHER_ALCOVE_STRINGS: readonly string[] = [
   "alcove-ml-dsa-87-probe/v1",
 ];
 
-// Names of the files a console run writes, which no key derivation, hash or
-// signature takes as a domain. A name built around the run's time is listed by
-// its fixed text before that time.
-const FILE_NAMES: readonly string[] = ["alcove-certificate.json"];
+// Names of the files a console run writes and of the sample data files, which
+// no key derivation, hash or signature takes as a domain. A name built around
+// the run's time is listed by its fixed text before that time.
+const FILE_NAMES: readonly string[] = [
+  "alcove-certificate.json",
+  "alcove-sample-inviter.csv",
+  "alcove-sample-partner.csv",
+];
 const TIMED_FILE_NAME_STEMS: readonly string[] = [
   "alcove-results-",
   "alcove-record-",
