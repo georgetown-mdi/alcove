@@ -96,6 +96,12 @@ such as log forwarding or backups, is the operator's to state.
   for the setting and the counts file, and
   [`packages/websocket-relay/test/relay.test.ts`](../../packages/websocket-relay/test/relay.test.ts)
   for what it logs.
+- **The traffic budget**, where `relay.env` sets
+  `ALCOVE_RELAY_DAILY_BUDGET_GB`, keeps how many bytes the host sent in each
+  five minutes of the last 24 hours, in `/var/lib/alcove-relay-budget/count`,
+  with no address and no exchange id. It logs the 24-hour total each time the
+  relays pause or start again. Setting: `ALCOVE_RELAY_DAILY_BUDGET_GB`.
+  Check: [`scripts/relay-budget.test.mjs`](../../scripts/relay-budget.test.mjs).
 - **The 443 front** writes no access log; its error log keeps warnings and
   above, which can name a client's address. Setting: `access_log off` and
   `error_log /dev/stderr warn` in [`front.conf.tmpl`](front.conf.tmpl). Check:
@@ -169,6 +175,10 @@ your own environment:
   responses](PLAYBOOK.md#responses) have not yet run there, and
   `alcove-relay-busy-refusals` is not yet created there. The tests drive the
   publisher against a stubbed `aws` and hold its timer out of the busy hours.
+- [The traffic budget](#the-traffic-budget) has not yet run on the project's
+  relay host. Its tests drive the script with the clock, the counters and
+  `systemctl` replaced. coturn's `stun-only` was measured on 2026-12-23
+  against 4.19.2 built from its release tag, not the pinned image.
 
 The measurement this reference implements, and the shapes it rules out, are in
 [`docs/notes/webrtc-relay-deployment.md`](../../docs/notes/webrtc-relay-deployment.md);
@@ -213,7 +223,8 @@ other repository-level coupling is the docker Dependabot entry for
    renders the configuration, installs the unit and the three timers, on
    Amazon Linux 2023 the [OS update](#os-updates) timer, where `relay.env`
    names a metrics region the [counts publisher](#monitoring)'s timer,
-   starts the relay, starts the registrar where the host holds its token,
+   starts the [traffic budget](#the-traffic-budget) where `relay.env` sets
+   one, starts the relay, starts the registrar where the host holds its token,
    starts the WebSocket relay where `relay.env` names it, and runs
    `verify.sh`.
 5. Read `verify.sh`'s output. A relay that starts and cannot allocate looks
@@ -251,7 +262,7 @@ change.
 | `front.conf.tmpl`, `render-front.sh` | [The 443 front](#the-443-front)'s nginx configuration and the script that writes this host's routes into it. `install.sh` checks the result with `nginx -t` before it writes `/etc/alcove-relay/front.conf` |
 | `front/Dockerfile`, `alcove-relay-front.container`, `alcove-relay-front-docker.service` | The front's nginx image pin, and its unit on a podman host and on a docker host, paired as the relay's two units are. Both run `alcove-relay-front.service` from the tag `install.sh` builds, with the relay's certificate mounted |
 | `stun-binding.py` | One STUN Binding over TLS, printing the client address the server answers with; `verify.sh` runs it through the front and fails on a loopback answer |
-| `render-config.sh` | Substitutes the template at mode 600. Run at install and again on every start, because a stopped and started instance comes back on a different address and a stale `external-ip` advertises a candidate nobody can reach. The cloud seam is one variable: an executable printing `<public>/<private>` |
+| `render-config.sh` | Substitutes the template at mode 600. Run at install and again on every start, because a stopped and started instance comes back on a different address and a stale `external-ip` advertises a candidate nobody can reach. The cloud seam is one variable: an executable printing `<public>/<private>`. While the relays are paused it adds `stun-only` ([The traffic budget](#the-traffic-budget)) |
 | `alcove-relay.container` | The Quadlet unit for a podman host, installed at `/etc/containers/systemd/`. systemd is the only supervisor; there is no container daemon under it |
 | `alcove-relay-docker.service` | The same container on a docker host: a plain systemd unit running `docker run` in the foreground, installed as `/etc/systemd/system/alcove-relay.service`. Same image, mounts, and flags as the Quadlet unit -- the two are edited together |
 | `alcove-relay-verify.service`, `.timer` | The daily verification. A standing relay is idle between exchanges, so nothing else notices it stopped carrying allocations until a partner is waiting on one |
@@ -265,7 +276,8 @@ change.
 | `alcove-relay-websocket.service` | The optional [WebSocket relay](#the-websocket-relay) on `127.0.0.1`, from the signed archive's tree, as the relay image's account; `install.sh` fills in that account and the relay's port and starts it only where `relay.env` names the relay |
 | `websocket-pair.py` | Two sockets at the WebSocket relay over TLS, paired under one exchange's key and passing one message and the close; `verify.sh` runs it through the front |
 | `websocket-address-limit.py` | Eight sockets at the WebSocket relay over TLS from one address and one from another, all upgraded, and a ninth from the first, closed unanswered; `verify.sh` runs it through the front to check its bound for each client address |
-| `verify.sh` | Drives a real TURNS handshake, a TLS 1.0 and a TLS 1.1 handshake on 443 that the front must refuse, a Binding through the front that coturn must answer with the client's own address rather than a loopback one, a real allocation, a probe that an allocation toward an internal address is refused, and the secrets table: two keys registered for the run both allocate, an unregistered key and a credential keyed with a key's decoded bytes are refused, and a revoked key's new allocation is refused. Each name in `ALCOVE_RELAY_FRONT_ROUTES` must answer on 443 with a certificate that verifies for it. Where the host holds a registrar token it also asks the registrar, at its own name on 443 where it has one: a registration with the token reaches the mapping and the table, calls with no token or a wrong one are then answered 401 and change nothing, and a revocation with the token removes the key from both; with no token it says it skipped the registrar. Where `relay.env` names the WebSocket relay it runs `websocket-pair.py` through the front at that name: two sockets pair under a key registered for the run, and one message and the close cross; it then runs `websocket-address-limit.py` through the front from the address it connects from and from `127.0.0.1`. With no name it says it skipped the WebSocket relay. Its exchanges are under the ids `alcove-verify-a`, `-b`, `-registrar`, and `-websocket`, a prefix every other caller is refused. On exit it revokes them, each in one transaction, and warns naming the exchange id, never the key, for any it could not revoke. Passes only on an observed refusal: a question that could not be asked reports UNCLEAR and fails. Connects to the realm's name by default; `ALCOVE_RELAY_VERIFY_CONNECT` overrides the TCP connect target while the realm still names the SNI and TURN realm -- `install.sh` sets it to the instance's private address for the end-of-install run, because EC2 does not hairpin an instance's traffic back to its own Elastic IP, while the daily timer stays on the public name so it fails if that path breaks. `ALCOVE_RELAY_VERIFY_WAIT` sets how many seconds it retries a TLS handshake for the realm through the 443 front, and then a Binding through it to coturn, waiting for a just-(re)started front and coturn behind it to come up; 30 by default |
+| `relay_budget.py`, `alcove-relay-budget.service` | [The traffic budget](#the-traffic-budget): counts what the host sends and pauses the relays. `relay_budget.py status` prints the count; it exits 0 when the relays may run, 3 when they are paused, and 1 when the count is not being kept or the relays have not taken the last change |
+| `verify.sh` | Ten probes, listed in its header. Checks that [the traffic budget](#the-traffic-budget) is in force where `relay.env` sets one; while the relays are paused it prints a `PAUSED` line, skips the probes that need them, and passes if the rest do. Drives a real TURNS handshake, a TLS 1.0 and a TLS 1.1 handshake on 443 that the front must refuse, a Binding through the front that coturn must answer with the client's own address rather than a loopback one, a real allocation, a probe that an allocation toward an internal address is refused, and the secrets table: two keys registered for the run both allocate, an unregistered key and a credential keyed with a key's decoded bytes are refused, and a revoked key's new allocation is refused. Each name in `ALCOVE_RELAY_FRONT_ROUTES` must answer on 443 with a certificate that verifies for it. Where the host holds a registrar token it also asks the registrar, at its own name on 443 where it has one: a registration with the token reaches the mapping and the table, calls with no token or a wrong one are then answered 401 and change nothing, and a revocation with the token removes the key from both; with no token it says it skipped the registrar. Where `relay.env` names the WebSocket relay it runs `websocket-pair.py` through the front at that name: two sockets pair under a key registered for the run, and one message and the close cross; it then runs `websocket-address-limit.py` through the front from the address it connects from and from `127.0.0.1`. With no name it says it skipped the WebSocket relay. Its exchanges are under the ids `alcove-verify-a`, `-b`, `-registrar`, and `-websocket`, a prefix every other caller is refused. On exit it revokes them, each in one transaction, and warns naming the exchange id, never the key, for any it could not revoke. Passes only on an observed refusal: a question that could not be asked reports UNCLEAR and fails. Connects to the realm's name by default; `ALCOVE_RELAY_VERIFY_CONNECT` overrides the TCP connect target while the realm still names the SNI and TURN realm -- `install.sh` sets it to the instance's private address for the end-of-install run, because EC2 does not hairpin an instance's traffic back to its own Elastic IP, while the daily timer stays on the public name so it fails if that path breaks. `ALCOVE_RELAY_VERIFY_WAIT` sets how many seconds it retries a TLS handshake for the realm through the 443 front, and then a Binding through it to coturn, waiting for a just-(re)started front and coturn behind it to come up; 30 by default |
 | `mint-credential.sh` | One time-limited credential under the static secret, on a host that holds one: `<expiry>:<name>` as the username, the base64 HMAC-SHA1 of it as the password |
 | `relay.env.example` | The host's one configuration file, copied to `/etc/alcove-relay/relay.env` |
 | `certs/` | ACME renewal by TLS-ALPN-01 or DNS-01: the timer and its unit, `renew.sh`, the deploy hook, and the example of `acme.env` |
@@ -331,6 +343,8 @@ A web application build can name it as its default relay's STUN url
   came from, which is the party's public address, and that a session is
   starting. A Binding request takes no credential, so the relay cannot tell
   which exchange asked.
+- **In a pause** at [the traffic budget](#the-traffic-budget) coturn still
+  answers it, because this host can be the only STUN server a client asks.
 - **The settings.** A second `listening-ip`, the private address, and
   `listening-port=3478`, with `no-udp` not set. UDP cannot pass through the
   443 front, which names a TCP client's address in a PROXY header and has no
@@ -935,7 +949,9 @@ stops and disables it where that is unset.
   ([web-websocket-transport.md, S3](../../docs/notes/web-websocket-transport.md#the-spikes)).
 - **Restarts.** Every `install.sh` run on a host that names the relay
   restarts it, the host pull's among them, and a certificate change restarts
-  the front; either drops the pairings in progress.
+  the front; either drops the pairings in progress. A pause at
+  [the traffic budget](#the-traffic-budget) stops it, and nothing starts it
+  until the pause ends.
 - **`verify.sh`.** Registers `alcove-verify-websocket` under a key of its
   own and runs `websocket-pair.py` through the front at the relay's name:
   the two sockets must pair and one message and the close must cross. Once
@@ -947,6 +963,58 @@ stops and disables it where that is unset.
   line naming a client address, written since the probe started, in one of
   ten reads a second apart, each bounded at 10 s. The run's key is revoked
   on exit.
+
+## The traffic budget
+
+`ALCOVE_RELAY_DAILY_BUDGET_GB` in `relay.env` is how many GB the host may send
+in 24 hours before its relays pause. The broker, STUN, the registrar and the
+front keep running, so exchanges that connect directly keep working. The
+[shutoff alarms](#the-alarms), at 11 GB, stop the whole server. The project's
+host uses 10 GB, $0.90. Unset, there is no budget.
+
+- **What counts.** Everything the host sends on the interfaces that hold its
+  default route, not the relays' traffic alone: coturn gives no byte count
+  without `verbose`. `alcove-relay-budget.service` reads the kernel's counters
+  every 2 seconds. It saves the count every 10 seconds, and a reboot forgets
+  only what was sent since the last save.
+- **The pause.** At the budget it stops the WebSocket relay and restarts coturn
+  under `stun-only`, which answers STUN and ignores every TURN request.
+  Relayed exchanges in progress are cut, and new ones that need a relay fail.
+  The pause is the file `/var/lib/alcove-relay-budget/paused`, which
+  `render-config.sh` and the WebSocket relay's unit both read, so a reboot,
+  `install.sh` or the host pull leaves the relays paused.
+- **The end.** The relays start again once the 24-hour count falls to half the
+  budget. Traffic leaves the count 24 hours after it was sent, so a flood's
+  pause lasts about a day. At 10 GB, half leaves room for one exchange of the
+  largest size measured, 4.5 GB. A relay an operator disabled stays off.
+- **If the WebSocket relay does not start again,** the service writes that to
+  its journal and does not retry. `relay_budget.py status` still exits 0; the
+  daily `verify.sh` fails. Start it by hand:
+  `systemctl start alcove-relay-websocket.service`.
+- **After changing the setting,** run `install.sh`. Raising the budget during a
+  pause ends the pause only once the count is at half the new figure. Clearing
+  the setting ends it at that run.
+- **How far past it.** At the relays' own limits, 128 MB a second, 2 seconds is
+  0.26 GB. With the restart, a 10 GB budget ends at about 10.5 GB, $0.94
+  (arithmetic, not measured). A budget of 11 GB or more does not act before the
+  shutoff alarms do.
+- **What it does not stop.** A flood of STUN requests, or of the front, the
+  broker or the registrar, goes on through a pause and still reaches the
+  shutoff alarms.
+- **What an outsider gains.** Where enrollment without a token is on, anyone can
+  fill the budget in under two minutes and keep relayed exchanges off for about
+  a day, as often as they like. Each time costs the project under a dollar.
+  Exchanges that connect directly keep working.
+- **A lost count.** Where the count file is missing or damaged, the count starts
+  at 0 and a pause ends. The shutoff alarms do not depend on it.
+- **The unit** runs as root, because it stops and starts the relays through
+  systemd, which is as much as root can do. It holds no capability and reads
+  nothing a client sent. Its first run restarts coturn, so `install.sh` fails
+  where the unit cannot. If the service stops, the relays stay as they are and
+  the daily `verify.sh` fails.
+
+[The playbook](PLAYBOOK.md#the-relays-paused-themselves) has what to do in a
+pause, and how to end one early.
 
 ## Supervision and the container runtime
 
@@ -1256,7 +1324,9 @@ a disk swapfile before it installs anything:
 CloudWatch alarms email the owner when the relay's traffic, the account's
 spend, the registrar's enrollments without a token, its refusals, or the
 WebSocket relay's refusals at its caps rise past a threshold
-derived below, and when the publisher of those counts stops publishing. The
+derived below, when the relays pause at [the traffic
+budget](#the-traffic-budget) and when they start again, and when the publisher
+of those counts stops publishing. The
 relay's alarms and their topic are declared in
 [`infra/relay-cloud`](../relay-cloud/README.md)'s `alarms.tf` and created by
 its apply. The billing alarm and its topic are made by hand in the management
@@ -1297,6 +1367,12 @@ under the instance role, in one call a run.
   nothing, so it does not take [the maintenance
   lock](#the-daily-schedule); the timer keeps it out of the jobs' hours, and
   a run held behind a job would fail after two hours.
+- **The pause.** `relays_paused` is 1 while the relays are paused at [the
+  traffic budget](#the-traffic-budget) and 0 once they are not, published once
+  at each change, in a call of its own. The budget's service starts the
+  publisher at each change, in the jobs' hours too. Where that publish fails,
+  the timer's next run repeats it; one that fails between 08:00 and 11:00 UTC
+  waits until 11:00.
 - **The heartbeat.** The first run of each UTC day that reads the
   registrar's counters file also publishes `publisher_heartbeat`, value 1, in
   the same call as any rise, so [an alarm](#the-alarms) can tell a publisher
@@ -1312,7 +1388,8 @@ under the instance role, in one call a run.
   its peak memory on the project's host is not yet measured.
 - **What it keeps.** The registrar's counts it last published and the UTC
   day of the last heartbeat, in `/var/lib/alcove-relay-metrics/published`,
-  and the WebSocket relay's in `published-websocket` beside it. The first
+  the WebSocket relay's in `published-websocket` beside it, and the last
+  `relays_paused` in `published-relays-paused`. The first
   run that reads a counters file records its counts and publishes none of
   them; a changed `started` in a counters file counts that file's counts
   from 0; a failed publish keeps both old records, so the next run publishes
@@ -1330,9 +1407,9 @@ declares every alarm below but the billing alarm, with its topic, and takes
 the thresholds that depend on the account and the host from its variables
 ([infra/relay-cloud/README.md, Variables](../relay-cloud/README.md#variables)).
 The billing alarm and `alcove-billing-alarms` are made by hand in the
-management account. For the
-alarms in the table, missing data is not breaching: the publisher sends
-nothing on a quiet run.
+management account. For every
+alarm in the table but `alcove-relay-relays-paused`, missing data is not
+breaching: the publisher sends nothing on a quiet run.
 
 | alarm | metric, statistic and period | fires when it exceeds |
 | --- | --- | --- |
@@ -1368,6 +1445,11 @@ How each threshold is derived:
   from the AWS console while the one-day alarm is still in ALARM. It can also
   stop a server `turn-on.sh` started, sooner than the one-day alarm would,
   because it counts what the server sent in the hour before.
+- **Relays paused.** The metric is 1 or 0, so above 0 is a pause. The
+  publisher sends one datapoint at each change, so missing data has to leave
+  the alarm as it was, and the 0 at the end returns it to OK, which sends the
+  second notice. A host replaced during a pause never sends that 0:
+  [the playbook](PLAYBOOK.md#by-alarm) has the command that does.
 - **Enrollments.** At `ALCOVE_RELAY_TOTAL_QUOTA` allocations, two to an
   exchange, each held about 600 s, the relay at full use starts
   `ALCOVE_RELAY_TOTAL_QUOTA` x 3 exchanges an hour, each enrolled once
@@ -1437,6 +1519,9 @@ what this start allows, and asks before it changes anything.
   hour and the one-hour alarm is not in ALARM, that alarm stops the server once
   the hour's total passes 11 GB. The script prints the smaller amount. Waiting
   until that traffic is over an hour old gives the full 11 GB.
+- **The relays can start paused.** A pause at [the traffic
+  budget](#the-traffic-budget) outlasts the stop, and ends once the last 24
+  hours' count falls to half the budget. The rest of the server works.
 - **Traffic past the threshold.** CloudWatch gets the instance's traffic every
   five minutes and evaluates the one-day alarm about every minute, so the
   server sends for some minutes more before it stops. That traffic is on top
@@ -1484,6 +1569,8 @@ provider, or on-prem changes five things and nothing else:
 - **Monitoring.** [The counts publisher](#monitoring) calls CloudWatch, and
   runs only where `ALCOVE_RELAY_METRICS_REGION` is set; elsewhere leave it
   unset and read the counters file with that provider's own tooling.
+  [The traffic budget](#the-traffic-budget) needs no cloud service; without
+  the publisher, a pause shows only in the journal and in `verify.sh`.
 
 The image, the configuration, the units, the credential model, and the
 verification are the same everywhere. Neither `install.sh`'s `dnf` lines nor the
