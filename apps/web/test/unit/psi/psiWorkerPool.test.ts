@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   InProcessPsiEngine,
@@ -18,6 +18,7 @@ import {
 } from "../../../src/psi/workers/psiWorkerPool.js";
 import { runPsiCryptoWorker } from "../../../src/psi/workers/psiCryptoWorkerProgram.js";
 
+import type * as AlcoveCore from "@alcove/core";
 import type {
   PsiEngine,
   PsiEngineMode,
@@ -46,6 +47,29 @@ import type {
 // real Worker in real Chromium runs the same path in
 // test/browser/psiCryptoWorker.test.ts.
 
+// The shard floor the worker program's primary splits under here, so each case
+// masks a set it can afford; unset, it is the app's own.
+const SMALL_SHARD = 16;
+const shardFloor = vi.hoisted(() => ({
+  elements: undefined as number | undefined,
+}));
+vi.mock("@alcove/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof AlcoveCore>();
+  class FloorShardedPsiEngine extends actual.ShardedPsiEngine {
+    constructor(
+      ...[id, mode, primary, helpers, options]: ConstructorParameters<
+        typeof actual.ShardedPsiEngine
+      >
+    ) {
+      super(id, mode, primary, helpers, {
+        minShardElements: shardFloor.elements,
+        ...options,
+      });
+    }
+  }
+  return { ...actual, ShardedPsiEngine: FloorShardedPsiEngine };
+});
+
 const wasm = await PSI();
 
 const KEY = new Uint8Array(48).fill(0x37);
@@ -53,6 +77,12 @@ KEY[0] = 0x00;
 const TIMEOUT_MS = 60_000;
 const EMPTY_REQUEST = new Uint8Array(0);
 const POINT_BYTES = 49;
+// A set three workers split into a part each.
+const SPLIT_SIZE = 3 * SMALL_SHARD;
+
+beforeEach(() => {
+  shardFloor.elements = SMALL_SHARD;
+});
 
 const values = (count: number): Array<string> =>
   Array.from({ length: count }, (_, index) => `value-${index}`);
@@ -201,8 +231,8 @@ describe("the PSI worker pool's key path", () => {
     const pool = joinerPool(spawn, "identifier-revealing", 3);
     const single = engineUnderKey("identifier-revealing");
     try {
-      expect(await pool.createClientRequest(values(3072))).toEqual(
-        await single.createClientRequest(values(3072)),
+      expect(await pool.createClientRequest(values(SPLIT_SIZE))).toEqual(
+        await single.createClientRequest(values(SPLIT_SIZE)),
       );
     } finally {
       pool.dispose();
@@ -237,6 +267,7 @@ describe("the PSI worker pool's key path", () => {
     );
     const pool = joinerPool(spawn, "identifier-revealing", 3);
     const single = engineUnderKey("identifier-revealing");
+    shardFloor.elements = undefined;
     try {
       const merged = await pool.createClientRequest(values(3072));
       expect(merged).toEqual(await single.createClientRequest(values(3072)));
@@ -314,8 +345,8 @@ describe("the PSI worker pool's key path", () => {
     const pool = joinerPool(spawn, "identifier-revealing", 3);
     const single = engineUnderKey("identifier-revealing");
     try {
-      expect(await pool.createClientRequest(values(3072))).toEqual(
-        await single.createClientRequest(values(3072)),
+      expect(await pool.createClientRequest(values(SPLIT_SIZE))).toEqual(
+        await single.createClientRequest(values(SPLIT_SIZE)),
       );
       expect(workers.map((worker) => worker.terminated)).toEqual([
         false,
@@ -339,8 +370,8 @@ describe("the PSI worker pool's key path", () => {
       await vi.waitFor(() =>
         expect(toPage).toContainEqual({ kind: "helper-setup", ready: false }),
       );
-      expect(await pool.createClientRequest(values(2048))).toEqual(
-        await single.createClientRequest(values(2048)),
+      expect(await pool.createClientRequest(values(2 * SMALL_SHARD))).toEqual(
+        await single.createClientRequest(values(2 * SMALL_SHARD)),
       );
       expect(workers.map((worker) => worker.terminated)).toEqual([false, true]);
     } finally {
@@ -359,9 +390,9 @@ describe("the PSI worker pool's key path", () => {
     );
     const pool = joinerPool(spawn, "identifier-revealing", 3);
     try {
-      await expect(pool.createClientRequest(values(3072))).rejects.toEqual(
-        new Error("the engine failed to load"),
-      );
+      await expect(
+        pool.createClientRequest(values(SPLIT_SIZE)),
+      ).rejects.toEqual(new Error("the engine failed to load"));
       expect(workers.map((worker) => worker.terminated)).toEqual([
         false,
         true,
@@ -392,9 +423,9 @@ describe("the PSI worker pool's key path", () => {
         ) as PsiKeyPortsMessage
       ).ports;
       helperPort.dispatchEvent(new MessageEvent("messageerror"));
-      await expect(pool.createClientRequest(values(3072))).rejects.toEqual(
-        new Error("PSI crypto worker failed"),
-      );
+      await expect(
+        pool.createClientRequest(values(SPLIT_SIZE)),
+      ).rejects.toEqual(new Error("PSI crypto worker failed"));
     } finally {
       pool.dispose();
     }
@@ -684,8 +715,8 @@ describe("the PSI worker pool in the count-only-permuted mode", () => {
     const pool = joinerPool(spawn, mode, 3);
     const single = engineUnderKey(mode);
     try {
-      expect(await pool.createClientRequest(values(3072))).toEqual(
-        await single.createClientRequest(values(3072)),
+      expect(await pool.createClientRequest(values(SPLIT_SIZE))).toEqual(
+        await single.createClientRequest(values(SPLIT_SIZE)),
       );
     } finally {
       pool.dispose();
@@ -746,22 +777,24 @@ describe("the PSI worker pool in the count-only-permuted mode", () => {
       const pis: Array<Array<number>> = [];
       for (const round of [0, 1]) {
         const request = await partner.createClientRequest(
-          values(3072).map((value) => `${String(round)}:${value}`),
+          values(SPLIT_SIZE).map((value) => `${String(round)}:${value}`),
         );
         const expected = elementsOf(
           await inOrder.processClientRequest(request),
         );
-        const sent = elementsOf(await pool.processClientRequest(request, 3072));
+        const sent = elementsOf(
+          await pool.processClientRequest(request, SPLIT_SIZE),
+        );
         pis.push(sent.map((element) => expected.indexOf(element)));
       }
-      const identity = values(3072).map((_, index) => index);
+      const identity = values(SPLIT_SIZE).map((_, index) => index);
       expect([...pis[0]].sort((a, b) => a - b)).toEqual(identity);
       expect(pis[0]).not.toEqual(identity);
       expect(pis[1]).toEqual(pis[0]);
       expect(answersSent(toHelpers)).toBe(0);
 
       await control.pool.processClientRequest(
-        await revealingPartner.createClientRequest(values(3072)),
+        await revealingPartner.createClientRequest(values(SPLIT_SIZE)),
       );
       expect(answersSent(control.toHelpers)).toBe(2);
     } finally {
@@ -812,8 +845,8 @@ describe("the PSI worker pool in the count-only-permuted mode", () => {
       await pool.receiveIndexTable(indexTable);
       const response = Uint8Array.from(
         await sender.processClientRequest(
-          await pool.createClientRequest(values(3072)),
-          3072,
+          await pool.createClientRequest(values(SPLIT_SIZE)),
+          SPLIT_SIZE,
         ),
       );
       response.copyWithin(POINT_BYTES, 0, POINT_BYTES);

@@ -156,6 +156,20 @@ const inWorker: EngineFor = (role, id, mode) => {
   return new WorkerPsiEngine(handle);
 };
 
+// The count-only run of PSI_TERMS with the first party receiving, on wasm with
+// the in-process engine, run once for the tests that read it.
+let firstReceiving: ReturnType<typeof runPsiPhasePair> | undefined;
+function firstReceivingCount(): ReturnType<typeof runPsiPhasePair> {
+  const terms = countOnly(PSI_TERMS);
+  firstReceiving ??= runPsiPhasePair(
+    wasm,
+    terms,
+    preparedParty("Receiver Co", FIRST, terms),
+    preparedParty("Sender Co", SECOND, terms),
+  );
+  return firstReceiving;
+}
+
 // The count both parties hold, and the size of the `psi` table over the same
 // terms and data in the same role assignment.
 async function countAndTable(
@@ -167,13 +181,15 @@ async function countAndTable(
 ): Promise<{ count: number | undefined; table: number | undefined }> {
   const receiver = preparedParty("Receiver Co", receiverRows, terms);
   const sender = preparedParty("Sender Co", senderRows, terms);
-  const counted = await runPsiPhasePair(
-    library,
-    countOnly(terms),
-    receiver,
-    sender,
-    engineFor,
-  );
+  const shared =
+    library === wasm &&
+    terms === PSI_TERMS &&
+    receiverRows === FIRST &&
+    senderRows === SECOND &&
+    engineFor === undefined;
+  const counted = await (shared
+    ? firstReceivingCount()
+    : runPsiPhasePair(library, countOnly(terms), receiver, sender, engineFor));
   const matched = await runPsiPhasePair(library, terms, receiver, sender);
   const count = phaseResult(counted.receiver).intersectionCount;
   expect(phaseResult(counted.sender).intersectionCount).toBe(count);
@@ -216,14 +232,8 @@ test("the count over candidate sets is the same through the worker-backed engine
 }, 60_000);
 
 test("each round's sets are blocks of the party's width, real candidates unique and the rest dummies", async () => {
-  const terms = countOnly(PSI_TERMS);
-  const outcome = await runPsiPhasePair(
-    wasm,
-    terms,
-    preparedParty("Receiver Co", FIRST, terms),
-    preparedParty("Sender Co", SECOND, terms),
-  );
-  const widths = countOnlyWidthsOfRounds(terms);
+  const outcome = await firstReceivingCount();
+  const widths = countOnlyWidthsOfRounds(countOnly(PSI_TERMS));
   expect(widths.map((width) => width.receiverWidth)).toEqual([1, 1, 20, 129]);
   expect(widths.map((width) => width.senderWidth)).toEqual([1, 1, 20, 129]);
   for (const [party, records] of [

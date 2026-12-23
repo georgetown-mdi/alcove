@@ -615,7 +615,7 @@ const TWO_PARTY_OPTIONS = {
 // instead of the peer-silence timeout the case is testing. A case whose party
 // reaches teardown holding an unconsumed frame spends this budget a second
 // time, in the terminal-frame drain.
-const LONE_PARTY_PEER_BUDGET_MS = 2_000;
+const LONE_PARTY_PEER_BUDGET_MS = 1_000;
 
 let tmpDir: string;
 let dropDir: string;
@@ -2825,9 +2825,9 @@ test("runProtocol rejects an already-expired token before opening any connection
 
 test("runProtocol writes no key when the partner never arrives (accept-timeout)", async () => {
   // A lone inviter waits at the rendezvous and the accept-timeout (modeled by
-  // the lone-party peerTimeoutMs) elapses with no peer. The failure is shown
-  // with the remedy naming --accept-timeout alone, and the run must persist
-  // nothing: the key file is never created.
+  // peerTimeoutMs) elapses with no peer. The failure is shown with the remedy
+  // naming --accept-timeout alone, and the run must persist nothing: the key
+  // file is never created.
   const keyFile = path.join(tmpDir, "a.key");
   const err: unknown = await runProtocol({
     connection: {
@@ -2835,8 +2835,8 @@ test("runProtocol writes no key when the partner never arrives (accept-timeout)"
       path: dropDir,
       options: {
         pollIntervalMs: 1,
-        peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
-        inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+        peerTimeoutMs: 2_000,
+        inactivityTimeoutMs: 2_000,
       },
     },
     auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) },
@@ -3256,7 +3256,7 @@ test("a file-sync run whose partner never arrives names --peer-timeout alone, wi
   const err = await runLonePartyWithNoPartner();
   expect(isPeerWaitTimeout(err)).toBe(true);
   expect(renderFailureForOperator(err)).toBe(
-    "Your partner did not arrive in the shared folder within 2 seconds.\n" +
+    "Your partner did not arrive in the shared folder within 1 second.\n" +
       "Check that you and your partner use the same folder and " +
       "that it is syncing, then run again; --peer-timeout sets how long to " +
       "wait.",
@@ -4757,7 +4757,13 @@ test("an exclusive rotated save refuses a key file already at the path and leave
         connection: {
           channel: "filedrop",
           path: dropDir,
-          options: TWO_PARTY_OPTIONS,
+          // The refused side sends nothing more, so the other waits its budget
+          // out whenever the roles leave it waiting.
+          options: {
+            ...TWO_PARTY_OPTIONS,
+            peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+            inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+          },
         },
         auth: {
           sharedSecret: TOKEN_A,
