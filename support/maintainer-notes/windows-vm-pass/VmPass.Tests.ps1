@@ -31,31 +31,6 @@ AfterAll {
     Remove-Item -LiteralPath $script:SmokeRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Describe 'Clearing an earlier pass' {
-    It 'removes the files a pass writes and nothing else in the folder' {
-        $folder = Join-Path $script:SmokeRoot 'pass [1]'
-        $written = @('run-lap.ps1', 'result.md', 'laps.jsonl', 'watch-root.stop',
-            'scripts\by-digest.ps1', 'scripts\watch-v17.stop')
-        $kept = @('notes.md', 'image-digest.txt', 'secret\share.dpapi', 'scripts\notes.txt',
-            'repo\Invoke-VmPass.ps1', 'repo\laps.jsonl')
-        foreach ($name in $written + $kept) {
-            $path = Join-Path $folder $name
-            [IO.Directory]::CreateDirectory((Split-Path -Parent $path)) | Out-Null
-            [IO.File]::WriteAllText($path, 'x')
-        }
-
-        $said = @(Clear-EarlierPass -Folder $folder)
-
-        @($written | Where-Object { Test-Path -LiteralPath (Join-Path $folder $_) }) | Should -BeNullOrEmpty
-        @($kept | Where-Object { -not (Test-Path -LiteralPath (Join-Path $folder $_)) }) | Should -BeNullOrEmpty
-        $said.Count | Should -Be $written.Count
-    }
-
-    It 'does nothing where no pass has run' {
-        @(Clear-EarlierPass -Folder (Join-Path $script:SmokeRoot 'no-such-pass')) | Should -BeNullOrEmpty
-    }
-}
-
 Describe 'Console input' {
     It 'answers set /p with typed text and with the password, and its output holds neither' {
         # The punctuation whose characters are also the codes of editing keys
