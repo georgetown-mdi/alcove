@@ -96,7 +96,7 @@ const spec = (name) => (name.includes("/") ? name : `docs/spec/${name}.md`);
  * The lens-2 trust boundaries, first match wins. A path ending in "/" matches
  * every file under it; a `*` matches within one path segment.
  */
-export const BOUNDARIES = [
+const BOUNDARIES = [
   {
     id: "L2-protocol",
     paths: [
@@ -299,7 +299,7 @@ export const BOUNDARIES = [
 ];
 
 /** The reviewer-facing governance documents, all read when any is touched. */
-export const GOVERNANCE_DOCS = [
+const GOVERNANCE_DOCS = [
   "docs/COMPLIANCE.md",
   "docs/INCIDENT_RESPONSE.md",
   "docs/SERVICE_FACT_SHEET.md",
@@ -316,7 +316,7 @@ export const GOVERNANCE_DOCS = [
 ];
 
 /** Paths whose window changes are census changes whatever the diff adds. */
-export const DELIVERY_PATHS = [
+const DELIVERY_PATHS = [
   ".github/workflows/",
   "**/Dockerfile*",
   "apps/web/public/serviceWorker.js",
@@ -342,7 +342,7 @@ export function isEngineNativePath(path) {
  * Best effort: a listener or parser written another way is missed, and a
  * native source is not matched against these at all (isEngineNativePath).
  */
-export const CENSUS_PATTERNS = [
+const CENSUS_PATTERNS = [
   {
     kind: "listener or route",
     pattern:
@@ -404,7 +404,7 @@ const FETCH_ISSUES = fileURLToPath(
 export class SliceOverSizeError extends Error {}
 
 /** Whether `path` matches a boundary-table pattern (see BOUNDARIES). */
-export function pathMatches(pattern, path) {
+function pathMatches(pattern, path) {
   if (pattern.endsWith("/")) return path.startsWith(pattern);
   if (!pattern.includes("*")) return path === pattern;
   const source = pattern
@@ -444,7 +444,7 @@ export function isSourcePath(path) {
 }
 
 /** Git over the worktree at `cwd`, reading only at the commits it is given. */
-export function gitIn(cwd) {
+function gitIn(cwd) {
   const text = (args) =>
     execFileSync("git", args, {
       cwd,
@@ -511,7 +511,7 @@ function resolveCommit(git, ref) {
  * The window's first-parent commits and, per path, how many of them touched
  * it.
  */
-export function windowCounts(git, prevSha, sha) {
+function windowCounts(git, prevSha, sha) {
   const out = git.text([
     "log",
     "--first-parent",
@@ -534,12 +534,13 @@ export function windowCounts(git, prevSha, sha) {
 }
 
 /**
- * The lines the window's net diff adds, per file, each as its line number at
- * `sha` and its text.
+ * The window's net diff over `paths`, per file: `added`, each added line as its
+ * line number at `sha` and its text, and `hunks`, one `[start, end]` at `sha`
+ * per changed range (a deletion marks the line it follows).
  */
-function addedLines(git, prevSha, sha, paths) {
-  const added = new Map();
-  if (paths.length === 0) return added;
+function diffByFile(git, prevSha, sha, paths) {
+  const files = new Map();
+  if (paths.length === 0) return files;
   const out = git.text([
     "-c",
     "core.quotePath=false",
@@ -567,62 +568,21 @@ function addedLines(git, prevSha, sha, paths) {
       current = line.startsWith("+++ b/")
         ? line.slice(6).replace(/\t$/, "")
         : null;
-    } else if (line.startsWith("@@")) {
+    } else if (line.startsWith("@@") && current !== null) {
       inHeader = false;
-      nextLine = Number(/^@@ -\S+ \+(\d+)/.exec(line)?.[1] ?? 0);
+      if (!files.has(current)) files.set(current, { added: [], hunks: [] });
+      const found = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
+      nextLine = Number(found?.[1] ?? 0);
+      if (found === null) continue;
+      const start = Math.max(1, nextLine);
+      const count = found[2] === undefined ? 1 : Number(found[2]);
+      files.get(current).hunks.push([start, start + Math.max(count, 1) - 1]);
     } else if (!inHeader && current !== null && line.startsWith("+")) {
-      if (!added.has(current)) added.set(current, []);
-      added.get(current).push({ line: nextLine, text: line.slice(1) });
+      files.get(current).added.push({ line: nextLine, text: line.slice(1) });
       nextLine += 1;
     }
   }
-  return added;
-}
-
-/**
- * The line ranges the window's net diff changes, per file, as `[start, end]`
- * at `sha` (a deletion marks the line it follows), one per hunk.
- */
-function changedHunks(git, prevSha, sha, paths) {
-  const hunks = new Map();
-  if (paths.length === 0) return hunks;
-  const out = git.text([
-    "-c",
-    "core.quotePath=false",
-    "--literal-pathspecs",
-    "diff",
-    "--no-color",
-    "--no-ext-diff",
-    "--no-renames",
-    "-U0",
-    "--src-prefix=a/",
-    "--dst-prefix=b/",
-    prevSha,
-    sha,
-    "--",
-    ...paths,
-  ]);
-  let current = null;
-  let inHeader = false;
-  for (const line of out.split("\n")) {
-    if (line.startsWith("diff --git ")) {
-      inHeader = true;
-      current = null;
-    } else if (inHeader && line.startsWith("+++ ")) {
-      current = line.startsWith("+++ b/")
-        ? line.slice(6).replace(/\t$/, "")
-        : null;
-    } else if (line.startsWith("@@") && current !== null) {
-      inHeader = false;
-      const found = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
-      if (found === null) continue;
-      const start = Math.max(1, Number(found[1]));
-      const count = found[2] === undefined ? 1 : Number(found[2]);
-      if (!hunks.has(current)) hunks.set(current, []);
-      hunks.get(current).push([start, start + Math.max(count, 1) - 1]);
-    }
-  }
-  return hunks;
+  return files;
 }
 
 /**
@@ -694,7 +654,7 @@ export function cutByDirectory(
 }
 
 /** `ranges` sorted, with overlapping or touching ones merged. */
-export function mergeRanges(ranges) {
+function mergeRanges(ranges) {
   const merged = [];
   for (const [from, to] of [...ranges].sort((a, b) => a[0] - b[0])) {
     const last = merged.at(-1);
@@ -723,7 +683,7 @@ export function selectedRanges(lines, fileLines, context) {
  * `ranges` each widened by `context` lines either side, within the file's
  * `fileLines` (a range ending past it keeps its own end), then merged.
  */
-export function widenRanges(ranges, fileLines, context) {
+function widenRanges(ranges, fileLines, context) {
   return mergeRanges(
     ranges
       .map(([from, to]) => [
@@ -818,7 +778,7 @@ export function owedFiles(target, tracked) {
  * (lib/implementsLine.mjs), searched through `gh pr list`; `run` is the
  * process runner, execFileSync's signature.
  */
-export function implementedByMergedPr(refs, run = execFileSync) {
+function implementedByMergedPr(refs, run = execFileSync) {
   const implemented = new Set();
   for (const ref of refs) {
     const id = ref.split("/")[1];
@@ -909,7 +869,7 @@ function readJsonIfPresent(path) {
 }
 
 /** The day directories beside `dayDir` whose names sort before its own. */
-export function earlierDays(dayDir) {
+function earlierDays(dayDir) {
   const root = dirname(resolve(dayDir));
   const name = basename(resolve(dayDir));
   if (!existsSync(root)) return [];
@@ -941,7 +901,7 @@ function dayRecord(day) {
  * exported name as a whole word, each with `code`: the files whose names it
  * uses, each mapped to the sorted names it uses from that file.
  */
-export function specStatements(git, sha, files, tracked) {
+function specStatements(git, sha, files, tracked) {
   const names = new Map();
   const nameFile = (name, path) => {
     if (!names.has(name)) names.set(name, new Set());
@@ -992,41 +952,12 @@ export function specStatements(git, sha, files, tracked) {
 }
 
 /**
- * The day's plan: every slice from the selectors in this file's header, the
- * owed passes carried over, and the cost estimate. Throws SliceOverSizeError
- * when a slice exceeds the bound.
+ * What every selector reads: the repository at the pinned sha, the window's
+ * files, and `slices`, which `addSlices` fills in call order.
  */
-export function planDay({
-  cwd = process.cwd(),
-  sha: shaRef,
-  dayDir,
-  prevSha: prevRef = null,
-  deliveredBy = deliveredByOnBoard,
-  workingValues = WORKING_VALUES,
-}) {
-  const git = gitIn(cwd);
-  const {
-    maxSliceLines,
-    hotLineTarget,
-    matchContextLines,
-    unitCosts,
-    meanUnitCost,
-  } = workingValues;
-  const sha = resolveCommit(git, shaRef);
-  const days = earlierDays(dayDir);
-  const previousDay =
-    days.findLast((day) => existsSync(join(day, "FINAL"))) ?? null;
-  const skippedDays = days.slice(days.indexOf(previousDay) + 1);
-  const previousRecord = previousDay === null ? null : dayRecord(previousDay);
-  const windowRef = prevRef ?? previousRecord?.sha ?? null;
-  if (windowRef === null)
-    throw new Error(
-      `no previous day's FINAL/record.json names a sha; name the window's start with --prev <sha>`,
-    );
-  const prevSha = resolveCommit(git, windowRef);
-  if (!git.succeeds(["merge-base", "--is-ancestor", prevSha, sha]))
-    throw new Error(`${prevSha} is not an ancestor of ${sha}`);
-
+function dayContext({ git, sha, prevSha, workingValues }) {
+  const { maxSliceLines, matchContextLines, unitCosts, meanUnitCost } =
+    workingValues;
   const tracked = git
     .text(["ls-tree", "-r", "--name-only", "-z", sha])
     .split("\0")
@@ -1116,7 +1047,27 @@ export function planDay({
     );
   };
 
-  // 1. Owed passes.
+  return {
+    git,
+    sha,
+    prevSha,
+    workingValues,
+    tracked,
+    trackedSet,
+    commits,
+    prCounts,
+    windowFiles,
+    slices,
+    ensureLines,
+    lineOf,
+    addSlices,
+    matchedSize,
+    boundaryExtra,
+    byBoundary,
+  };
+}
+
+function selectOwed({ tracked, addSlices }, { previousDay, deliveredBy }) {
   const owedPath =
     previousDay === null ? null : join(previousDay, "FINAL", "owed.md");
   const hasOwedFile = owedPath !== null && existsSync(owedPath);
@@ -1155,26 +1106,17 @@ export function planDay({
       owedLine: pass.line,
     });
   }
+  return { owedNote, carried };
+}
 
-  // 2. Census changes.
-  const censusCandidates = windowFiles.filter(
-    (path) =>
-      isSourcePath(path) &&
-      !NATIVE_EXTENSION.test(path) &&
-      CENSUS_ROOTS.some((root) => path.startsWith(root)),
-  );
-  const userStringCandidates = windowFiles.filter(
-    (path) =>
-      isSourcePath(path) &&
-      USER_STRING_ROOTS.some((root) => path.startsWith(root)),
-  );
-  const added = addedLines(git, prevSha, sha, [
-    ...new Set([...censusCandidates, ...userStringCandidates]),
-  ]);
+function selectCensus(
+  { windowFiles, addSlices, boundaryExtra, byBoundary },
+  { censusCandidates, diff },
+) {
   const censusKinds = new Map();
   for (const path of censusCandidates) {
     const kinds = CENSUS_PATTERNS.filter(({ pattern }) =>
-      (added.get(path) ?? []).some(({ text }) => pattern.test(text)),
+      (diff.get(path)?.added ?? []).some(({ text }) => pattern.test(text)),
     ).map(({ kind }) => kind);
     if (kinds.length > 0) censusKinds.set(path, kinds);
   }
@@ -1198,8 +1140,13 @@ export function planDay({
         sliceFiles.map((path) => [path, censusKinds.get(path)]),
       ),
     }));
+  return censusFiles;
+}
 
-  // 3. Hot files.
+function selectHot(context, { previousRecord, censusFiles }) {
+  const { git, sha, trackedSet, prCounts, windowFiles } = context;
+  const { ensureLines, lineOf, addSlices, boundaryExtra, byBoundary } = context;
+  const { hotLineTarget } = context.workingValues;
   const readSha =
     previousRecord?.sha == null ? null : resolveCommit(git, previousRecord.sha);
   const previouslyRead = [...(previousRecord?.filesReadWhole ?? [])].filter(
@@ -1243,8 +1190,13 @@ export function planDay({
   );
   for (const { boundary, files } of byBoundary(hotOnBoundary))
     addSlices("hot", 2, files, boundaryExtra(boundary));
+  return { hot, skippedHotFiles };
+}
 
-  // 4. Outward text.
+function selectOutward(
+  { tracked, windowFiles, addSlices, matchedSize },
+  { userStringCandidates, diff },
+) {
   const governance = tracked.filter((path) =>
     matchesAny(GOVERNANCE_DOCS, path),
   );
@@ -1267,7 +1219,7 @@ export function planDay({
   if (outwardDocs.length > 0)
     addSlices("outward", 3, outwardDocs, { kind: "docs" });
   const userStrings = userStringCandidates.flatMap((path) =>
-    (added.get(path) ?? [])
+    (diff.get(path)?.added ?? [])
       .filter(({ text }) => USER_STRING_PATTERN.test(text))
       .map(({ line, text }) => ({ path, line, text: text.trim() })),
   );
@@ -1282,8 +1234,12 @@ export function planDay({
       }),
       matchedSize(userStrings),
     );
+}
 
-  // 5. Stale spec statements.
+function selectStaleSpec(context, { hot, censusFiles }) {
+  const { git, sha, prevSha, tracked } = context;
+  const { ensureLines, lineOf, addSlices, matchedSize } = context;
+  const { maxSliceLines, matchContextLines } = context.workingValues;
   const statements = specStatements(
     git,
     sha,
@@ -1323,10 +1279,10 @@ export function planDay({
           .map(([path]) => path),
       ),
     );
-    const hunks = changedHunks(git, prevSha, sha, [...stemOnlyPaths]);
+    const diff = diffByFile(git, prevSha, sha, [...stemOnlyPaths]);
     const changedRanges = (path) => {
       const fileLines = lineOf(path);
-      const own = hunks.get(path) ?? [];
+      const own = diff.get(path)?.hunks ?? [];
       if (own.length === 0) return fileLines > 0 ? [[1, fileLines]] : [];
       return widenRanges(own, fileLines, matchContextLines);
     };
@@ -1408,8 +1364,12 @@ export function planDay({
         }),
     );
   }
+}
 
-  // 6. Rotation.
+function selectRotation(context, { days }) {
+  const { tracked, slices, ensureLines, lineOf } = context;
+  const { addSlices, boundaryExtra } = context;
+  const { maxSliceLines } = context.workingValues;
   const lastRead = new Map();
   for (const day of days) {
     const record = dayRecord(day);
@@ -1459,8 +1419,66 @@ export function planDay({
       lastWholeRead: directoryRead(rotationDirectory) || null,
     });
   }
+}
 
-  assertSliceBound(slices, maxSliceLines);
+/**
+ * The day's plan: every slice from the selectors in this file's header, the
+ * owed passes carried over, and the cost estimate. Throws SliceOverSizeError
+ * when a slice exceeds the bound.
+ */
+export function planDay({
+  cwd = process.cwd(),
+  sha: shaRef,
+  dayDir,
+  prevSha: prevRef = null,
+  deliveredBy = deliveredByOnBoard,
+  workingValues = WORKING_VALUES,
+}) {
+  const git = gitIn(cwd);
+  const sha = resolveCommit(git, shaRef);
+  const days = earlierDays(dayDir);
+  const previousDay =
+    days.findLast((day) => existsSync(join(day, "FINAL"))) ?? null;
+  const skippedDays = days.slice(days.indexOf(previousDay) + 1);
+  const previousRecord = previousDay === null ? null : dayRecord(previousDay);
+  const windowRef = prevRef ?? previousRecord?.sha ?? null;
+  if (windowRef === null)
+    throw new Error(
+      `no previous day's FINAL/record.json names a sha; name the window's start with --prev <sha>`,
+    );
+  const prevSha = resolveCommit(git, windowRef);
+  if (!git.succeeds(["merge-base", "--is-ancestor", prevSha, sha]))
+    throw new Error(`${prevSha} is not an ancestor of ${sha}`);
+
+  const context = dayContext({ git, sha, prevSha, workingValues });
+  const { windowFiles, slices } = context;
+  const { owedNote, carried } = selectOwed(context, {
+    previousDay,
+    deliveredBy,
+  });
+  const censusCandidates = windowFiles.filter(
+    (path) =>
+      isSourcePath(path) &&
+      !NATIVE_EXTENSION.test(path) &&
+      CENSUS_ROOTS.some((root) => path.startsWith(root)),
+  );
+  const userStringCandidates = windowFiles.filter(
+    (path) =>
+      isSourcePath(path) &&
+      USER_STRING_ROOTS.some((root) => path.startsWith(root)),
+  );
+  const diff = diffByFile(git, prevSha, sha, [
+    ...new Set([...censusCandidates, ...userStringCandidates]),
+  ]);
+  const censusFiles = selectCensus(context, { censusCandidates, diff });
+  const { hot, skippedHotFiles } = selectHot(context, {
+    previousRecord,
+    censusFiles,
+  });
+  selectOutward(context, { userStringCandidates, diff });
+  selectStaleSpec(context, { hot, censusFiles });
+  selectRotation(context, { days });
+  assertSliceBound(slices, workingValues.maxSliceLines);
 
   const prior = days
     .map((day) => join(day, "FINAL", "ledger.jsonl"))
@@ -1476,7 +1494,7 @@ export function planDay({
     previousDay,
     skippedDays,
     owedNote,
-    window: { from: prevSha, to: sha, commits },
+    window: { from: prevSha, to: sha, commits: context.commits },
     hotThreshold: hot.threshold,
     hotLines: hot.lines,
     workingValues,
@@ -1576,7 +1594,7 @@ export function renderSlices(plan) {
 }
 
 /** Write the plan's SLICES.md and plan.json into `dayDir`. */
-export function writeDay(plan, dayDir) {
+function writeDay(plan, dayDir) {
   mkdirSync(dayDir, { recursive: true });
   writeFileSync(join(dayDir, "SLICES.md"), renderSlices(plan));
   writeFileSync(
