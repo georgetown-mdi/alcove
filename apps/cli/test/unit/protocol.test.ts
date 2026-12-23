@@ -4750,6 +4750,13 @@ test("an exclusive rotated save refuses a key file already at the path and leave
   const keyFileB = path.join(tmpDir, "b.key");
   const unrelated = { sharedSecret: TOKEN_B };
   saveKeyFile(keyFileA, unrelated);
+  // The default implementation waits for the folder to empty, and the refused
+  // side's abort marker can stay in it, unread.
+  vi.mocked(runExchange).mockImplementation((async () => ({
+    associationTable: [[], []],
+    partnerPayload: {},
+    matching: STUB_MATCHING,
+  })) as never);
 
   const [resultA] = await Promise.allSettled(
     [keyFileA, keyFileB].map((keyFilePath, index) =>
@@ -4757,13 +4764,7 @@ test("an exclusive rotated save refuses a key file already at the path and leave
         connection: {
           channel: "filedrop",
           path: dropDir,
-          // The refused side sends nothing more, so the other waits its budget
-          // out whenever the roles leave it waiting.
-          options: {
-            ...TWO_PARTY_OPTIONS,
-            peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
-            inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
-          },
+          options: TWO_PARTY_OPTIONS,
         },
         auth: {
           sharedSecret: TOKEN_A,
