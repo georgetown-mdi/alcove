@@ -598,7 +598,7 @@ Of 43 calls that named one of the three words, the 31 that only mentioned it, in
 
 ### Stated limits
 
-- Quoted text is not read, so `bash -c 'nohup x'` and `sh -c 'x &'` pass, as do a launch in a script file, an `eval` string or a `$(...)`.
+- Quoted text is not read, so `bash -c 'nohup x'` and `sh -c 'x &'` pass, as do a launch in a script file or an `eval` string and some in a `$(...)`.
 - In a list, a group or a function, one bounded statement is enough: `npm run build && timeout 60 npm test &` passes though nothing bounds the build.
 - A program that puts itself in the background is not seen.
 

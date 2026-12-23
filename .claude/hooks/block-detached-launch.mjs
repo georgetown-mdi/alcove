@@ -18,9 +18,9 @@
 //
 // Not a shell parser (see lib/shell.mjs): quoted text, a heredoc body and a
 // comment are not read, so a launch inside a `sh -c` script, an `eval` string,
-// a script file or a `$(...)` is not seen. Exit 0 allows the call; exit 2
-// blocks it and feeds stderr back to Claude. An unexpected failure allows (fail
-// open). Rationale: docs/notes/agent-hooks-and-scripts.md.
+// or a script file is not seen, nor always one in a `$(...)`. Exit 0 allows the
+// call; exit 2 blocks it and feeds stderr back to Claude. An unexpected failure
+// allows (fail open). Rationale: docs/notes/agent-hooks-and-scripts.md.
 //
 // Expiry: the fortnightly retro reviews this hook for removal, at the latest
 // the one before EXPIRES_ON.
