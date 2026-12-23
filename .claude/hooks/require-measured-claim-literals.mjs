@@ -103,7 +103,7 @@ const collapse = (text) => text.replace(/\s+/g, " ").trim();
 
 /** What is wrong with a claim's citation at `ref`, or null. */
 function citationProblem(root, ref, tracked, citation) {
-  if (citation === null) return "does not end with a citation";
+  if (citation === null) return "does not end with a citation in the exact form below";
   const { path, phrase } = citation;
   if (!/[A-Za-z0-9]/.test(phrase)) return "cites no phrase";
   if (!path.endsWith(".md")) return `cites '${path}', which is not a .md file`;
@@ -148,7 +148,8 @@ function literalRefusal(absences, ref) {
     "Quote only text you measured at that ref, and quote a contiguous " +
     "fragment of a message the source assembles from pieces. A string the " +
     "round feeds the surface, a paraphrase, or a term of art goes in single " +
-    "quotes, which this gate does not read. A claim needing neither states " +
+    "quotes ahead of the citation, which this gate does not read. A claim " +
+    "needing neither states " +
     "the property instead: refuses, does not throw, renders without " +
     "crashing.\n"
   );

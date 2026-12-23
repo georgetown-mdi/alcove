@@ -81,8 +81,8 @@ text occurs verbatim in the tree at the target ref -- which covers a message the
 adds as well as one it keeps from `origin/staging` -- and
 `require-measured-claim-literals.mjs` refuses the Step 2 Workflow call for a claim whose
 double-quoted text is nowhere in that tree, naming the claim and the missing text.
-Everything else a claim quotes goes in SINGLE quotes or backticks, which the gate does
-not read: a string the round FEEDS the surface (`refuses the input '0000-00-00'`), a
+Everything else a claim quotes ahead of its citation goes in SINGLE quotes or backticks,
+which the gate does not read: a string the round FEEDS the surface (`refuses the input '0000-00-00'`), a
 paraphrase, or a term of art. A message the source assembles from fragments has no
 contiguous occurrence to find, so quote a fragment that does occur, or state the
 property instead.

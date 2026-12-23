@@ -770,7 +770,7 @@ A citation puts the author in the governing section before the round, and gives 
 
 ### Why double quotes and nothing else
 
-The convention is one rule with no marker to forget, and it fails loudly rather than silently:
+The quoting convention is one rule with no marker to forget, and it fails loudly rather than silently:
 an input written in double quotes is refused with the single-quote form named, so the author is told the way through when they need it.
 
 ### Why fail open

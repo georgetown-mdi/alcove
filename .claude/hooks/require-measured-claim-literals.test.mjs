@@ -23,7 +23,7 @@ function runHook(payload) {
 // A throwaway repo with one message in a source file on `primary` and a second
 // one added by `branch`, so a claim can be checked against a ref whose tree
 // holds a literal the base does not. The document both refs hold is the one a
-// claim cites.
+// claim cites, and `branch` adds a sentence to it.
 const BASE_MESSAGE = "could not reach the partner within the window";
 const BRANCH_MESSAGE = "refuses a run whose secret file is world readable";
 
@@ -38,6 +38,8 @@ const DOC_TEXT = [
   '   value" to it.',
   "",
 ].join("\n");
+
+const BRANCH_PHRASE = "A run refuses a secret file its group can write.";
 
 const cited = (claim, phrase = DOC_PHRASE, path = DOC) =>
   `${claim} [${path}: '${phrase}']`;
@@ -65,7 +67,8 @@ function makeRepo() {
     join(dir, "guard.ts"),
     `const refusal = "${BRANCH_MESSAGE}";\n`,
   );
-  git("add", "guard.ts");
+  writeFileSync(join(dir, DOC), `${DOC_TEXT}${BRANCH_PHRASE}\n`);
+  git("add", "guard.ts", DOC);
   git("commit", "-q", "-m", "Branch commit");
   return dir;
 }
@@ -324,6 +327,21 @@ describe("require-measured-claim-literals hook, claim citations", () => {
       cited("the secret file is refused", "A run accepts any secret file."),
       `cites a phrase that '${DOC}' does not contain`,
     );
+  });
+
+  it("reads the cited file at the target ref, not the checked-out one", () => {
+    const dir = makeRepo();
+    const claim = cited("a group-writable secret is refused", BRANCH_PHRASE);
+    const onBase = round(dir, [claim], {
+      args: {
+        targetRef: "primary",
+        role: "security-reviewer",
+        claims: [claim],
+      },
+    });
+    expect(onBase.stderr).toContain("does not contain");
+    expect(onBase.status).toBe(2);
+    expect(round(dir, [claim]).status).toBe(0);
   });
 
   it("finds a phrase the file wraps across lines", () => {
