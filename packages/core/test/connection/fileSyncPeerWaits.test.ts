@@ -3,13 +3,15 @@
 // inactivity_timeout_ms bounds each wait on a partner (or its server) once it
 // is present. Each case sets the other budget to the seven-day ceiling, so a
 // wait that read the wrong setting would outlast the test's clock. The last
-// block covers the send waits through a partner's PSI step.
+// two blocks cover the send waits through a partner's PSI step, and a server
+// that stays unreachable during either wait.
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import { fromEventConnection } from "../../src/connection/messageConnection.ts";
-import { failureCauseOf } from "../../src/failureCause.ts";
+import { ConnectionError } from "../../src/errors.ts";
+import { failureCauseOf, markFailureCause } from "../../src/failureCause.ts";
 import {
   LOCAL_FAULT_ABORT_REASON,
   sendAbort,
@@ -396,4 +398,129 @@ describe("a send's wait on a partner that may be in a PSI step", () => {
       `${HOUR_MS} ms (the limit inactivity_timeout_ms sets)`,
     );
   });
+});
+
+describe("a server that stays unreachable between poll cycles", () => {
+  const MINUTE_MS = 60_000;
+  const HOUR_MS = 60 * MINUTE_MS;
+  const STEP_WAIT_MS = 8 * HOUR_MS;
+  const DIAL_FAILURE = markFailureCause(new Error("connect ECONNREFUSED"), {
+    kind: "sftp-server-not-ssh",
+    answer: "closed-unanswered",
+  });
+
+  // A started connection-per-poll connection, told of a long PSI step, whose
+  // cycle-start reconnections resolve as `reachable` answers.
+  async function startPolling(
+    reachable: () => boolean,
+    options: { inactivityTimeoutMs?: number; pollIntervalMs?: number } = {},
+  ): Promise<{
+    conn: FileSyncConnection;
+    messages: ReturnType<typeof fromEventConnection>;
+    files: Map<string, Buffer>;
+  }> {
+    vi.useFakeTimers();
+    const { client, files } = makeMockClient();
+    client.ensureConnected = async () => reachable();
+    client.releaseForIdle = async () => {};
+    client.lastReconnectFailure = () => DIAL_FAILURE;
+    const conn = await openConnection(client, {
+      channel: "sftp",
+      server: { host: "sftp.example.org", path: DIRECTORY },
+      options: {
+        pollIntervalMs: options.pollIntervalMs ?? MINUTE_MS,
+        inactivityTimeoutMs: options.inactivityTimeoutMs,
+      },
+    });
+    conn.peerId = "stub-peer";
+    const messages = fromEventConnection(conn, {
+      inactivityTimeoutMs: options.inactivityTimeoutMs ?? HOUR_MS,
+      inactivityTimeoutIsDefault: options.inactivityTimeoutMs === undefined,
+    });
+    messages.setPartnerStepWait?.(STEP_WAIT_MS);
+    return { conn, messages, files };
+  }
+
+  function expectUnreachable(failure: unknown, waited: string): void {
+    expect(failure).toBeInstanceOf(ConnectionError);
+    expect((failure as ConnectionError).kind).toBe("transport");
+    expect((failure as ConnectionError).message).toContain(
+      `The server could not be reached for ${waited} (the limit ` +
+        "inactivity_timeout_ms sets): every attempt to reconnect",
+    );
+    expect((failure as ConnectionError).cause).toBe(DIAL_FAILURE);
+    expect(failureCauseOf(failure)).toEqual({
+      kind: "sftp-server-not-ssh",
+      answer: "closed-unanswered",
+    });
+  }
+
+  test("ends a parked receive at the unlengthened budget", async () => {
+    const { conn, messages } = await startPolling(() => false);
+    const failure = track(messages.receive());
+    conn.start();
+    await vi.advanceTimersByTimeAsync(HOUR_MS - MINUTE_MS);
+    expect(failure()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+    expectUnreachable(failure(), "1 hour");
+  });
+
+  test("ends a parked send at the unlengthened budget", async () => {
+    const { conn, messages, files } = await startPolling(() => false);
+    const sentName = `${conn.id}-99.json`;
+    files.set(`${DIRECTORY}/${sentName}`, Buffer.from("{}"));
+    messageLoopInternals(conn).lastSentFile = sentName;
+    const failure = track(messages.send({ next: true }));
+    conn.start();
+    await vi.advanceTimersByTimeAsync(HOUR_MS - MINUTE_MS);
+    expect(failure()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+    expectUnreachable(failure(), "1 hour");
+  });
+
+  test("a reconnection that succeeds restarts the count", async () => {
+    let up = false;
+    const { conn, messages } = await startPolling(() => up);
+    const failure = track(messages.receive());
+    conn.start();
+    await vi.advanceTimersByTimeAsync(50 * MINUTE_MS);
+    up = true;
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    up = false;
+    await vi.advanceTimersByTimeAsync(HOUR_MS);
+    expect(failure()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+    expectUnreachable(failure(), "1 hour");
+  });
+
+  test("one failed reconnection does not end the run at a poll interval over the budget", async () => {
+    const answers = [false];
+    const { conn, messages } = await startPolling(
+      () => answers.shift() ?? true,
+      { pollIntervalMs: 2 * HOUR_MS },
+    );
+    const failure = track(messages.receive());
+    conn.start();
+    await vi.advanceTimersByTimeAsync(5 * HOUR_MS);
+    expect(answers).toEqual([]);
+    expect(failure()).toBeUndefined();
+  });
+
+  test.each([
+    [10 * MINUTE_MS, "10 minutes"],
+    [12 * HOUR_MS, "12 hours"],
+  ])(
+    "an inactivity_timeout_ms of %i is the limit where set",
+    async (inactivityTimeoutMs, waited) => {
+      const { conn } = await startPolling(() => false, { inactivityTimeoutMs });
+      const errors: unknown[] = [];
+      conn.on("error", (err) => errors.push(err));
+      conn.start();
+      await vi.advanceTimersByTimeAsync(inactivityTimeoutMs - MINUTE_MS);
+      expect(errors).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+      expect(errors).toHaveLength(1);
+      expectUnreachable(errors[0], waited);
+    },
+  );
 });

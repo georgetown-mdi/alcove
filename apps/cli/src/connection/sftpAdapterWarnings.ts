@@ -173,10 +173,11 @@ export function sessionRecoveredEphemeralNotice(sessionsLost: number): string {
     "session throughout, so the partner's session-lifetime, idle, or " +
     "operation cap cut it. The rendezvous case needs nothing from you: the " +
     "re-dial is this mode working and the exchange survives the cap. These " +
-    "re-dials are not charged against max_reconnect_attempts; each " +
-    "operation remains bounded by the peer-inactivity timeout " +
-    "(inactivity_timeout_ms), which ends the exchange if they stop it from " +
-    "making progress."
+    "re-dials are not charged against max_reconnect_attempts. If every " +
+    "attempt to reconnect fails for as long as the inactivity limit " +
+    "(inactivity_timeout_ms, one hour unless you set it), the exchange ends. " +
+    "The wait for a partner that is still computing can be longer than that " +
+    "limit."
   );
 }
 

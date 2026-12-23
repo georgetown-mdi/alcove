@@ -537,6 +537,9 @@ describe("session transitions", () => {
 
       await expect(released).resolves.toBeUndefined();
       await expect(ready).resolves.toBe(false);
+      expect(adapter.lastReconnectFailure()).toMatchObject({
+        message: expect.stringContaining("'s reconnect waited"),
+      });
       expect(holderSettled).toBe(false);
       // Neither drove its own close or dial: the dial ahead of them still holds
       // the client.

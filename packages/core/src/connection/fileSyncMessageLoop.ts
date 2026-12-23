@@ -36,6 +36,7 @@ import {
 } from "../errors.ts";
 import {
   failureCauseSentence,
+  formatWaitDuration,
   markFailureCause,
   partnerStoppedRespondingError,
 } from "../failureCause.ts";
@@ -390,6 +391,23 @@ function partnerWaitExpiredError(
   );
 }
 
+// The cause is the transport's own last dial failure, so a failure cause marked
+// on it is still read off this error.
+function serverUnreachableError(
+  budgetMs: number,
+  lastDialFailure: unknown,
+): ConnectionError {
+  return new ConnectionError(
+    `The server could not be reached for ${formatWaitDuration(budgetMs)}` +
+      inactivityLimitClause("setting", budgetMs, INACTIVITY_TIMEOUT_KEY) +
+      ": every attempt to reconnect in that time failed. Check that the " +
+      "server is running, that this computer can reach it, and that the " +
+      "account can still sign in.",
+    "transport",
+    lastDialFailure === undefined ? undefined : { cause: lastDialFailure },
+  );
+}
+
 // The connection-owned state the coordinator reads across the boundary.
 // Three kinds:
 //   - SHARED SET REFERENCES (never copies): responsibleFiles and
@@ -417,6 +435,8 @@ export interface MessageLoopDeps {
   log: () => ReturnType<typeof getLoggerForVerbosity>;
   options: () => MessageLoopOptions;
   partnerWait: () => PartnerWait;
+  // The inactivity budget, which a partner's PSI step does not lengthen.
+  inactivityBudgetMs: () => number;
   path: () => string | undefined;
   outbound: () => string | undefined;
   peerId: () => string | undefined;
@@ -503,6 +523,9 @@ export class FileSyncMessageLoop {
   // because close() reads it through the connection's delegating getter.
   lastSentFile: string | undefined;
   private consecutiveEnoentCount = 0;
+  // The Date.now() of the first failure in an unbroken run of failed
+  // cycle-start reconnections; undefined while the last one succeeded.
+  private reconnectFailingSinceMs: number | undefined;
   // The message write whose outcome the transport could not settle, if one has
   // happened this session: the seq it spent, and the transport's own error, which
   // the refusal holds as its `cause` so the destination and status that error
@@ -1336,6 +1359,22 @@ export class FileSyncMessageLoop {
     }
   }
 
+  // Called at each failed cycle-start reconnection. Checked only there, so one
+  // failure never ends the run, however long the poll interval is.
+  private endRunIfServerStaysUnreachable(): void {
+    if (!this.pollerActive) return;
+    const { deps } = this;
+    const nowMs = Date.now();
+    this.reconnectFailingSinceMs ??= nowMs;
+    const budgetMs = deps.inactivityBudgetMs();
+    if (nowMs - this.reconnectFailingSinceMs < budgetMs) return;
+    this.pollerActive = false;
+    deps.emit(
+      "error",
+      serverUnreachableError(budgetMs, deps.client().lastReconnectFailure?.()),
+    );
+  }
+
   private async poll() {
     const { deps } = this;
     if (!this.pollerActive) return;
@@ -1364,9 +1403,10 @@ export class FileSyncMessageLoop {
       // finally below), so re-establish one before this cycle's ops run. A
       // no-op for the default whole-exchange session and for a connectionless
       // transport (the method is absent). A transient re-dial failure returns
-      // false, skipping this cycle for a retry on the next tick; a re-dial
-      // that REJECTS is terminal. Which failures reject is the transport
-      // adapter's own classification.
+      // false, skipping this cycle for a retry on the next tick, until a run
+      // of them outlasts the inactivity budget; a re-dial that REJECTS is
+      // terminal. Which failures reject is the transport adapter's own
+      // classification.
       let sessionReady: boolean | undefined;
       try {
         sessionReady = await deps.client().ensureConnected?.();
@@ -1380,7 +1420,11 @@ export class FileSyncMessageLoop {
         );
         return;
       }
-      if (sessionReady === false) return;
+      if (sessionReady === false) {
+        this.endRunIfServerStaysUnreachable();
+        return;
+      }
+      this.reconnectFailingSinceMs = undefined;
       deps
         .log()
         .trace(
@@ -1586,6 +1630,7 @@ export class FileSyncMessageLoop {
     this.lastAckedNNN = -1;
     this.lastSentFile = undefined;
     this.indeterminateWrite = undefined;
+    this.reconnectFailingSinceMs = undefined;
     this.warnedUnexpectedFiles.clear();
     // Clear any per-exchange inbound cap so a stale tight cap from a prior
     // exchange on a reused connection cannot reject a later one. The protocol

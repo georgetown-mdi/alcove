@@ -353,6 +353,9 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     state.live = false;
 
     await expect(adapter.ensureConnected()).resolves.toBe(false);
+    expect(adapter.lastReconnectFailure()).toMatchObject({
+      message: expect.stringContaining("ECONNREFUSED"),
+    });
     expect(connect).toHaveBeenCalledTimes(2);
     // The transient failure is reported for observability, not thrown.
     expect(adapterLog(adapter).info).toHaveBeenCalledWith(

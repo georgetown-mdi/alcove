@@ -366,6 +366,7 @@ function makeLoop(
       limit: "setting",
       throughStep: false,
     }),
+    inactivityBudgetMs: () => budget.ms,
     path: () => DIR,
     outbound: () => undefined,
     peerId: () => state.peerId,

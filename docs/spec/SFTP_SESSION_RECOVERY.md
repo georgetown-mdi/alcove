@@ -94,7 +94,7 @@ A new bound appends a row.
 | `MAX_DEFERRED_CLEANUP_DELETES` | 64 | the deferred-cleanup record | unbounded record growth (refuse, never evict) |
 | `MAX_DEFERRED_CLEANUP_REISSUES` | 3 | one recording in that record | a permanently undeletable temp retried for the whole run |
 | `SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS` | derived from the concurrency the adapter can reach | the one shared ssh2 `Client` | a spurious Node listener-leak warning under a wide fan |
-| `inactivityTimeoutMs` (core) | operator | one operation including its recovery round | a pathological instant-drop server; the terminal ceiling in `connection_per_poll` mode |
+| `inactivityTimeoutMs` (core) | operator | one operation including its recovery round; in `connection_per_poll` mode, also one unbroken run of failed cycle-start re-dials | a pathological instant-drop server; a server that stays unreachable |
 | `SFTP_REDIAL_WARN_INTERVAL` | 10 | every repeating operator line this adapter emits | log flooding. A cadence, not a bound |
 
 ### What the accounting counts
@@ -122,7 +122,15 @@ The recovered-session line is paced by `SFTP_REDIAL_WARN_INTERVAL` above -- the 
 The default budget is below that interval, so pacing alone would never state the last re-dial; the line is therefore forced out whenever the charge that just landed leaves no allowance, whatever the cadence would have done.
 What differs on that line is one clause, the one reporting the allowance: a re-dial that leaves some states how many further mid-exchange re-dials `max_reconnect_attempts` permits before the exchange fails, and one that leaves none states that it was the last permitted and that the next mid-exchange drop ends the exchange.
 Nothing else about it changes -- same level, same sentences around the clause -- and no line reports the terminal state itself, which reaches the operator as the `UsageError` above rather than as a warning.
-`connection_per_poll`, exempt from the cap, quotes no budget in its own recovered-session line and never escalates it; what bounds that mode is the per-operation peer-inactivity timeout, which the line names instead.
+`connection_per_poll`, exempt from the cap, quotes no budget in its own recovered-session line and never escalates it; the line names the inactivity limit instead, which ends a run of failed reconnections as the next paragraph states.
+
+**A run of failed reconnections in `connection_per_poll` mode ends at the inactivity limit.**
+A cycle-start re-dial that fails without being fatal skips its poll cycle.
+Core times an unbroken run of those from its first failure, and ends the exchange at the first failure that comes `inactivityTimeoutMs` or more after it: one hour by default, or the `inactivity_timeout_ms` the operator set.
+A re-dial that succeeds starts the count over, and one failure alone never ends the exchange.
+The error is a `transport` `ConnectionError` that says the server could not be reached, with the last dial failure as its cause, so a failure cause marked on that dial is still reported.
+The wait for a partner that is still computing can be longer than the limit ([FILE_SYNC.md](FILE_SYNC.md#the-wait-through-a-partners-psi-step)), and the limit on failed reconnections does not lengthen with it.
+A wait on the partner that is no longer than the limit and began before the first failure runs out first, and ends the exchange with its own error.
 
 **A sibling arm that reaches the check on the unit its own loss spent is refused, not given the dial.**
 The state is reachable only at the cap boundary, and only once the arm that charged their shared loss has failed to re-establish the session: a sibling arriving over a session that charge's re-dial restored never reaches the check at all, finding the session live and re-issuing on it.

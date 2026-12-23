@@ -345,9 +345,15 @@ export interface FileTransportClient {
    * Companion to {@link FileTransportClient.releaseForIdle}, called at the start
    * of a cycle and before close()'s drain: resolves `true` once a session is
    * live, `false` on a transient re-dial failure (the cycle is skipped), and
-   * rejects only on a fatal host-key or credential refusal.
+   * rejects only on a fatal host-key or credential refusal. An unbroken run of
+   * `false` ends the exchange at the inactivity budget.
    */
   ensureConnected?: () => Promise<boolean>;
+  /**
+   * What the latest `false` from {@link FileTransportClient.ensureConnected}
+   * failed on: the `cause` of the error that ends a run of them.
+   */
+  lastReconnectFailure?: () => unknown;
   /**
    * Called once at the top of {@link FileSyncConnection.close} so the re-dials
    * teardown still makes (the abort-marker write, the terminal-frame drain) are
@@ -612,6 +618,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       log: () => this.log,
       options: () => this.options,
       partnerWait: () => this.partnerWait(),
+      inactivityBudgetMs: () => this.inactivityBudgetMs(),
       path: () => this.path,
       outbound: () => this.outbound,
       peerId: () => this.peerId,
@@ -765,6 +772,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       // ensureConnected's re-dial has its own connect bounds.
       releaseForIdle: raw.releaseForIdle?.bind(raw),
       ensureConnected: raw.ensureConnected?.bind(raw),
+      lastReconnectFailure: raw.lastReconnectFailure?.bind(raw),
       beginTeardown: raw.beginTeardown?.bind(raw),
     };
   }
