@@ -475,6 +475,7 @@ The decision to sign keylessly, and the probe runs behind the issuer and identit
 - Images are pushed by digest alone, and each published digest is signed, verified and attested before the job's first tagging step, because a tag that comes first leaves `latest` naming an unsigned image until the signature is made,
   and permanently if the signing fails.
   A tagging step passes only when it names every image by a digest its own job signed, verified and attested, since nothing else in the file shows that image was signed.
+  Each `imagetools create` there, and in the step that pushes an index, starts its command, since a command such as `xargs` in front of it can add an image or a tag the check does not see.
   The exception is a job that pushes no image and signs one, which tags a copy.
 - Each verify step carries both certificate arguments in its own run text, because the one-identity comparison reads the whole workflow file at once and the step-order rule credits a step by the digest it names,
   so one step's copy of the certificate arguments would satisfy the comparison for every other step.

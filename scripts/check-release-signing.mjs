@@ -17,17 +17,19 @@
 //      and `_ - / . + [ ]`, with `.` escaped; any other filter character, `*`
 //      and `?` above all, fails, as does a `|` outside a group or a
 //      quantifier other than `?` on a group.
-//   4. No image is under a tag before it is signed. A build that pushes does
-//      so by digest and under no tag, and so does the `imagetools create` step
-//      with an `id` that merges builds into an index. A tagging step (an
-//      `imagetools create` step with no `id`) names every image as
-//      `<repository>@${{ steps.<id>.outputs.<name>digest }}`, directly or as the
-//      first argument of the shell function that tags it, and any other source
-//      fails. Each of those digests, and each the job hands on as an output, is
-//      pushed in that job and has its own cosign sign, cosign verify and attest
-//      steps there, in that order for the first two, ahead of the job's first
-//      tagging step. A job that pushes no image and signs one tags a copy, held
-//      by rule 5 instead.
+//   4. No image is under a tag before it is signed. A build that pushes does so
+//      by digest and under no tag, and so does the `imagetools create` step
+//      with an `id` that merges builds into an index, whose every tag flag is
+//      `--tag <repository>@<digest>`. A tagging step (an `imagetools create`
+//      step with no `id`) names every image as
+//      `<repository>@${{ steps.<id>.outputs.<name>digest }}`, directly or as
+//      the first argument of the shell function that tags it, and any other
+//      source fails. In both steps `docker buildx imagetools create` starts its
+//      command. Each of those digests, and each the job hands on as an output,
+//      is pushed in that job and has its own cosign sign, cosign verify and
+//      attest steps there, in that order for the first two, ahead of the job's
+//      first tagging step. A job that pushes no image and signs one tags a
+//      copy, held by rule 5 instead.
 //   5. Each of those verify steps passes both `--certificate-` arguments, with
 //      the published values, in its own run text, and so does every verify
 //      step in a job that pushes no image (the Docker Hub copy's). A cosign
@@ -98,8 +100,17 @@ const COSIGN_VERIFY_ATTESTATION = /\bcosign\s+verify-attestation(?![-\w])/;
 
 const IMAGETOOLS_CREATE = /\bimagetools\s+create\b/;
 
-// Every `--tag` value an `imagetools create` step's text holds.
-const TAG_FLAG = /(?:^|[\s("'])(?:--tag|-t)(?:\s+|=)("[^"]*"|'[^']*'|[^\s)]+)/g;
+// What may precede `imagetools create` on its line: the rest of the command,
+// at the start of the line or of a `$(...)`.
+const CREATE_START = /(?:^|\$\()\s*docker\s+buildx\s+$/;
+
+// Every tag flag an `imagetools create` step's text holds, with its value.
+const TAG_FLAG =
+  /(?<=^|[\s("'])(?:--tag(?:\s+|=)|-t(?:\s+|=)?)(?:"[^"]*"|'[^']*'|[^\s)])+/g;
+
+// The one tag flag that pushes an index by digest and under no tag.
+const DIGEST_TAG_FLAG =
+  /^--tag(?:\s+|=)("?)[\w./${}-]+@(?:\$\{\w+\}|sha256:[0-9a-f]{64})\1$/;
 
 // `digest`, or a name ending in `_digest`, as a step producing several
 // images' digests names them.
@@ -414,10 +425,15 @@ const producerOf = (reference) => reference.split(".")[0];
 const wordsAfter = (script, index) =>
   script.slice(index).split("\n", 1)[0].match(SHELL_WORD) ?? [];
 
-/** Whether a word expands an array the script only ever adds `--tag` pairs to. */
-function expandsTagsAlone(script, word) {
+/**
+ * Whether a word of the command at `index` expands an array the script starts
+ * empty on an earlier line and only ever adds `--tag` pairs to.
+ */
+function expandsTagsAlone(script, index, word) {
   const array = /^"\$\{(\w+)\[@\]\}"$/.exec(word)?.[1];
   if (array === undefined) return false;
+  const emptied = new RegExp(`^[ \\t]*${array}=\\(\\)$`, "m");
+  if (!emptied.test(script.slice(0, index))) return false;
   const others = script
     .replaceAll(word, "")
     .replace(
@@ -461,7 +477,7 @@ function taggedImages(script) {
         at += 1;
       } else if (/^"\$(?:1|\{1\})"$/.test(word)) {
         sources.push(...(firstArguments(script, create.index) ?? [word]));
-      } else if (!expandsTagsAlone(script, word)) {
+      } else if (!expandsTagsAlone(script, create.index, word)) {
         sources.push(word);
       }
     }
@@ -472,6 +488,12 @@ function taggedImages(script) {
     unread: sources.filter((source) => digestOf(source) === undefined),
   };
 }
+
+/** Whether every `imagetools create` in a script starts its command. */
+const createsStartCommands = (script) =>
+  [...script.matchAll(new RegExp(IMAGETOOLS_CREATE, "g"))].every((create) =>
+    CREATE_START.test(script.slice(0, create.index).split("\n").at(-1)),
+  );
 
 /**
  * A step's part in the publish sequence, the step digests it names, each as
@@ -495,13 +517,15 @@ export function classifyStep(step) {
   }
   const script = run.replace(/\\\n/g, " ");
   if (IMAGETOOLS_CREATE.test(script)) {
+    const startsCommands = createsStartCommands(script);
     return id === undefined
-      ? { role: "tag", ...taggedImages(script) }
+      ? { role: "tag", startsCommands, ...taggedImages(script) }
       : {
           role: "index",
+          startsCommands,
           ids: [],
           id,
-          tagValues: [...run.matchAll(TAG_FLAG)].map((match) => match[1]),
+          tagFlags: script.match(TAG_FLAG) ?? [],
         };
   }
   if (uses.startsWith(ATTEST_ACTION)) {
@@ -632,15 +656,15 @@ function verifyArgumentViolations({ step, where, file, published }) {
 function pushViolations(step, where, file) {
   const violations = [];
   if (step.role === "index") {
-    const named = step.tagValues.filter((value) => !value.includes("@"));
-    if (step.tagValues.length === 0) {
+    const named = step.tagFlags.filter((flag) => !DIGEST_TAG_FLAG.test(flag));
+    if (step.tagFlags.length === 0) {
       violations.push(
         `${file}: ${where} creates an index with no \`--tag\` this check can read, so what it names cannot be told. Pass \`--tag <repository>@<digest>\`, which pushes the index by digest.`,
       );
     }
     if (named.length > 0) {
       violations.push(
-        `${file}: ${where} creates an index under ${list(named)}, a tag, before anything can have signed it. A step with an \`id:\` pushes by digest alone, as \`--tag <repository>@<digest>\`; name the image in a later step with no \`id:\`, once it is signed, verified and attested.`,
+        `${file}: ${where} creates an index with ${list(named)}, which can put it under a tag before anything has signed it. In a step with an \`id:\`, write every tag flag as \`--tag <repository>@<digest>\`, with no tag in the repository; name the image in a later step with no \`id:\`, once it is signed, verified and attested.`,
       );
     }
     return violations;
@@ -718,6 +742,12 @@ export function publishSequenceViolations(source, file, published = {}) {
       if (step.ids.length > 0 && step.unread.length === 0) continue;
       violations.push(
         `${file}: ${where(step)} tags ${step.unread.length === 0 ? "no image this check can read" : `${list(step.unread)}, which names no digest a step of this job reports`}, so whether that image is signed cannot be read from this file. Name each image as \`<repository>@\${{ steps.<id>.outputs.<name>digest }}\`, by a digest this job has signed, verified and attested.`,
+      );
+    }
+    for (const step of [...pushes, ...tagSteps]) {
+      if (step.startsCommands !== false) continue;
+      violations.push(
+        `${file}: ${where(step)} runs \`imagetools create\` through another command, which can add an image or a tag this check cannot see, as \`xargs\` does. Start the command, or the \`$(...)\` around it, with \`docker buildx imagetools create\`.`,
       );
     }
     const handedOn = jobPushes

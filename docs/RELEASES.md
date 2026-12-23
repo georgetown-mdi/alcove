@@ -385,7 +385,7 @@ The release's builds read and write no GitHub Actions layer cache, which other r
 
 - After a failed `prepare` or `publish` job, it runs that job and the ones after it. A re-run `publish` job takes the digests already pushed, so it signs and tags the same images.
 - After a failed `scan` leg, it scans the same pushed image again, then runs `publish`. That clears a scan that failed to run, such as on a registry error. A vulnerability finding or a failed probe is in the image itself, so it takes a fix and a new version's tag.
-- After a failed `build` leg, it rebuilds that leg. Whether GitHub keeps the passed legs' digests for the `publish` job has not been tried. If it does not, `scan` stops, names the missing build, and nothing is tagged: use "Re-run all jobs", which builds every image again from the same commit.
+- After a failed `build` leg, it rebuilds that leg alone, then runs `scan` and `publish` with its digest and the ones the passed legs already pushed. If a digest is still missing after that, `scan` or `publish` stops, names the missing build, and nothing is tagged: use "Re-run all jobs", which builds every image again from the same commit.
 
 A run leaves untagged versions in the ghcr.io packages, a failed one included. Do not delete them by hand: the platform images a published index names are untagged too.
 

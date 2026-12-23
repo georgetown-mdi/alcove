@@ -994,11 +994,12 @@ describe("the publish sequence", () => {
       for (const flag of [
         "--tag ghcr.io/georgetown-mdi/alcove:latest",
         '--tag "${repository}@${digest}" -t "${repository}"',
+        '--tag "${repository}@${digest}":latest',
         "--tag=ghcr.io/georgetown-mdi/alcove",
       ]) {
         const violations = sequence([indexStep(flag), ...rest]);
-        expect(violations).toHaveLength(1);
-        expect(violations[0]).toContain("a tag, before anything");
+        expect(violations, flag).toHaveLength(1);
+        expect(violations[0]).toContain("under a tag before anything");
       }
       const unread = sequence([indexStep('"${tag_args[@]}"'), ...rest]);
       expect(unread).toHaveLength(1);
@@ -1058,6 +1059,65 @@ describe("the publish sequence", () => {
       }
     });
 
+    const SIGNED =
+      "ghcr.io/georgetown-mdi/alcove@${{ steps.index.outputs.default_digest }}";
+    const CREATE = "docker buildx imagetools create";
+
+    it("fails an array of images the script does not start empty", () => {
+      const [tag] = TAG_STEP.exec(releaseWorkflowSource);
+      const expansion = `${CREATE} --tag alcove:1.2.3 ${SIGNED} "\${IMAGE[@]}"`;
+      for (const lines of [[expansion], [expansion, "IMAGE=()"]]) {
+        const step = [
+          "      - name: Tag one build",
+          "        env:",
+          `          IMAGE: ${UNSIGNED}`,
+          "        run: |",
+          ...lines.map((line) => `          ${line}`),
+          "",
+        ].join("\n");
+        const violations = violationsOf(
+          releaseWorkflowSource.replace(
+            tag,
+            () => `${tag.trimEnd()}\n\n${step}`,
+          ),
+        );
+        expect(violations).toHaveLength(1);
+        expect(violations[0]).toContain('"Tag one build" in job `publish`');
+        expect(violations[0]).toContain("${IMAGE[@]}");
+      }
+    });
+
+    it("fails a create another command adds arguments to", () => {
+      const [tag] = TAG_STEP.exec(releaseWorkflowSource);
+      const step = [
+        "      - name: Tag one build",
+        "        run: |",
+        `          echo ${UNSIGNED} | xargs ${CREATE} --tag alcove:1.2.3 ${SIGNED}`,
+        "",
+      ].join("\n");
+      for (const [name, source] of [
+        [
+          "Tag one build",
+          releaseWorkflowSource.replace(
+            tag,
+            () => `${tag.trimEnd()}\n\n${step}`,
+          ),
+        ],
+        [
+          "Merge each image's two builds into one index",
+          releaseWorkflowSource.replace(
+            `${CREATE} --metadata-file`,
+            () => `echo "\${FLAGS}" | xargs ${CREATE} --metadata-file`,
+          ),
+        ],
+      ]) {
+        const violations = violationsOf(source);
+        expect(violations).toHaveLength(1);
+        expect(violations[0]).toContain(`"${name}" in job \`publish\``);
+        expect(violations[0]).toContain("through another command");
+      }
+    });
+
     it("fails an unsigned build tagged in the scan job", () => {
       const violations = violationsOf(
         releaseWorkflowSource.replace(
@@ -1079,14 +1139,22 @@ describe("the publish sequence", () => {
     });
 
     it("fails an index pushed under a tag", () => {
-      const violations = violationsOf(
-        releaseWorkflowSource.replace(
-          '--tag "${repository}@${digest}"',
-          '--tag "${repository}:latest"',
-        ),
-      );
-      expect(violations).toHaveLength(1);
-      expect(violations[0]).toContain("in job `publish`");
+      const byDigest = '--tag "${repository}@${digest}"';
+      for (const flags of [
+        '--tag "${repository}:latest"',
+        '--tag "${repository}:1.2.3@${digest}"',
+        "--tag ghcr.io/georgetown-mdi/alcove:1.2.3@${digest}",
+        `${byDigest} -tghcr.io/georgetown-mdi/alcove:1.2.3`,
+        `${byDigest} -t"\${repository}:1.2.3"`,
+        '-t "${repository}@${digest}"',
+      ]) {
+        const violations = violationsOf(
+          releaseWorkflowSource.replace(byDigest, () => flags),
+        );
+        expect(violations, flags).toHaveLength(1);
+        expect(violations[0]).toContain("in job `publish`");
+        expect(violations[0]).toContain("under a tag before anything");
+      }
     });
 
     it("fails one image's signature dropped", () => {
