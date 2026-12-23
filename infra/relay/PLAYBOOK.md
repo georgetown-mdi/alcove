@@ -60,10 +60,10 @@ last 24 hours' traffic falls to 5 GB, about a day after a flood.
   third of the largest exchanges in a day passes 10 GB.
 - **If the cost line is still high,** the traffic is not the relays'. Find its row
   in the table before the server reaches 11 GB and stops itself.
-- **Anyone can do this on purpose,** and again when it ends, for under a dollar
-  of ours each time. [Turning enrollment without a token
-  off](#4-turn-enrollment-without-a-token-off) stops that, but takes the relays
-  from new browser runs for as long as it is off.
+- **If it keeps happening,**
+  [turning enrollment without a token
+  off](#4-turn-enrollment-without-a-token-off) stops traffic from runs with no
+  token, but takes the relays from new browser runs for as long as it is off.
 
 ### Resume the relays early
 
