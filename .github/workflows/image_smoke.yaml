@@ -198,6 +198,10 @@ jobs:
       # against a fixed release snapshot, so on that leg the week costs one
       # cold build a week and changes nothing it installs, and one rule serves
       # both legs.
+      #
+      # A pull request reads the cache and does not write one: only that pull
+      # request could read what it wrote, writing takes longer than its later
+      # pushes get back, and the copies evict the caches other jobs read.
       - name: Compute the layer cache week
         id: cache_week
         run: echo "week=$(date -u +%G-W%V)" >>"$GITHUB_OUTPUT"
@@ -215,7 +219,7 @@ jobs:
           push: false
           tags: ${{ matrix.tag }}
           cache-from: type=gha,scope=${{ matrix.variant }}-${{ steps.cache_week.outputs.week }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.variant }}-${{ steps.cache_week.outputs.week }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope={0}-{1}', matrix.variant, steps.cache_week.outputs.week) || '' }}
 
       # The restricted-egress job below runs this image rather than building
       # the Dockerfile a second time. Handed over straight after the build, so
@@ -1464,7 +1468,7 @@ jobs:
           push: false
           tags: ${{ env.IMAGE }}
           cache-from: type=gha,scope=sftp-relay-${{ steps.cache_week.outputs.week }}
-          cache-to: type=gha,mode=max,scope=sftp-relay-${{ steps.cache_week.outputs.week }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=gha,mode=max,scope=sftp-relay-{0}', steps.cache_week.outputs.week) || '' }}
 
       - name: Smoke the container's identity
         run: |

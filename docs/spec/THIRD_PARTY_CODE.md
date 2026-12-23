@@ -198,7 +198,7 @@ The credential check is byte equality with a literal held in the freeze test: an
 
 Two properties of that literal are checked beside the equality, covering the one path equality does not: an editor who changes the file and the literal together. It must contain no CR, which is what makes the check that it states the four policy lines and nothing else an enumeration of the same lines npm reads. And it must contain no URL userinfo (`https://user:secret@host/`, including under an `@scope:registry` key), which npm turns into an `Authorization: Basic` header for that registry -- no policy key takes a URL, so that is what stands over the value of a URL-valued key later joining them. A credential reaching the builder any other way -- a base image's `~/.npmrc`, a build secret, an `npm config set` in a `RUN` -- is outside all of it, as is an uncommitted one: the check and `docker build` read the same working tree, so it speaks for the committed file only on a clean checkout.
 
-The file is worth binding at all because the smoke builds and the release dry run export every builder layer to a shared cache (`cache-to: type=gha,mode=max`), so a credential copied into the builder is cached rather than discarded with the stage.
+The file is worth binding at all because the smoke builds outside a pull request and the release dry run export every builder layer to a shared cache (`cache-to: type=gha,mode=max`), so a credential copied into the builder is cached rather than discarded with the stage.
 
 **The npm floor.** The install-side policy arrives in npm 11.16.0, the release that follows 11.15.0 in the registry's version list. Measured 2026-10-01:
 

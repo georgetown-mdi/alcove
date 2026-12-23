@@ -19,6 +19,24 @@ name: PSI Engine
 # It also runs every job on each push to staging, so a conflict between two
 # pull requests that were each green on their own shows on the merged tip, and
 # weekly, so a toolchain or runner-image regression shows without a change.
+#
+# Only a run on staging saves a cache, and staging and the pull requests into it
+# restore what it saved. The weekly run on main cannot restore those and saves
+# none: its copies would take the space of caches that are read, and a build
+# from nothing is the one that shows a toolchain regression. The compiled
+# outputs have a cache of their own rather than setup-bazel's disk cache, for
+# three reasons:
+#
+#   - setup-bazel's key leaves the C++ sources out, so an entry saved once is
+#     never replaced after a source change;
+#   - setup-bazel hashes its key again after the job, over the tree `npm ci`
+#     wrote, and an npm package that ships a Bazel BUILD file changes it;
+#   - setup-bazel saves when the job ends, which a newer push to staging often
+#     cancels. Here the save follows the last Bazel build, before the tests.
+#
+# The builds take --incompatible_strict_action_env. Without it Bazel puts the
+# runner's PATH into every compile's cache key, and PATH names the exact Node
+# release, so a new Node on the runner image recompiles everything.
 
 on:
   pull_request:
@@ -75,22 +93,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # bazelisk runs the Bazel release .bazelversion names. Caches are
-      # restored on every run and saved only off a pull request.
+      # bazelisk runs the Bazel release .bazelversion names.
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
         with:
           bazelisk-version: "1.28.1"
           bazelisk-cache: true
-          disk-cache: engine-core
           repository-cache: true
           module-root: engine
-          cache-save: ${{ github.event_name != 'pull_request' }}
+          cache-save: ${{ github.ref == 'refs/heads/staging' }}
+          bazelrc: |
+            build --incompatible_strict_action_env
+            build --disk_cache=${{ runner.temp }}/bazel-disk
+      - name: Restore the compiled Bazel outputs
+        id: disk-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bazel-disk
+          key: engine-core-${{ matrix.os }}-${{ hashFiles('engine/.bazelrc', 'engine/.bazelversion', 'engine/MODULE.bazel', 'engine/MODULE.bazel.lock', 'engine/patches/**', 'engine/tools/**', 'engine/private_set_intersection/cpp/**', 'engine/private_set_intersection/napi/**', 'engine/private_set_intersection/javascript/cpp/**') }}
+          restore-keys: engine-core-${{ matrix.os }}-
       - name: Run the C++ tests
         working-directory: engine
         run: >
           bazel test --test_output=errors
           //private_set_intersection/cpp/...
           //private_set_intersection/napi:packed_binding_test
+      - name: Save the compiled Bazel outputs
+        if: github.ref == 'refs/heads/staging' && steps.disk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bazel-disk
+          key: ${{ steps.disk-cache.outputs.cache-primary-key }}
       - name: Check the Bazel lockfile is unchanged
         run: git diff --exit-code -- engine/MODULE.bazel.lock
       # clang-format 20 is the newest release on the runner image that leaves
@@ -127,10 +159,19 @@ jobs:
         with:
           bazelisk-version: "1.28.1"
           bazelisk-cache: true
-          disk-cache: engine-js
           repository-cache: true
           module-root: engine
-          cache-save: ${{ github.event_name != 'pull_request' }}
+          cache-save: ${{ github.ref == 'refs/heads/staging' }}
+          bazelrc: |
+            build --incompatible_strict_action_env
+            build --disk_cache=${{ runner.temp }}/bazel-disk
+      - name: Restore the compiled Bazel outputs
+        id: disk-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bazel-disk
+          key: engine-js-${{ matrix.os }}-${{ hashFiles('engine/.bazelrc', 'engine/.bazelversion', 'engine/MODULE.bazel', 'engine/MODULE.bazel.lock', 'engine/patches/**', 'engine/tools/**', 'engine/private_set_intersection/cpp/**', 'engine/private_set_intersection/napi/**', 'engine/private_set_intersection/javascript/cpp/**') }}
+          restore-keys: engine-js-${{ matrix.os }}-
       - name: Install the engine's JavaScript toolchain
         working-directory: engine
         run: npm ci
@@ -138,18 +179,28 @@ jobs:
         working-directory: engine
         run: npm run build
       # The packed core's batched-encode and vectors tests, built with the same
-      # emscripten toolchain as the engine and run under Node.
-      - name: Run the packed core's C++ tests in WebAssembly
+      # emscripten toolchain as the engine and run under Node. Copied out of
+      # bazel-bin, which the native build below points at its own output.
+      - name: Build the packed core's C++ tests in WebAssembly
         working-directory: engine
         run: |
           bazel build --config=wasm -c opt //private_set_intersection/javascript/cpp:packed_tests_wasm
-          node bazel-bin/private_set_intersection/javascript/cpp/packed_tests_wasm/packed_tests.js
-      - name: Compile the TypeScript
-        working-directory: engine
-        run: npm run compile
+          cp -RL bazel-bin/private_set_intersection/javascript/cpp/packed_tests_wasm "$RUNNER_TEMP/packed_tests_wasm"
       - name: Build the native addon
         working-directory: engine
         run: bazel build -c opt --config=napi //private_set_intersection/napi:addon
+      - name: Save the compiled Bazel outputs
+        if: github.ref == 'refs/heads/staging' && steps.disk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bazel-disk
+          key: ${{ steps.disk-cache.outputs.cache-primary-key }}
+      - name: Run the packed core's C++ tests in WebAssembly
+        working-directory: engine
+        run: node "$RUNNER_TEMP/packed_tests_wasm/packed_tests.js"
+      - name: Compile the TypeScript
+        working-directory: engine
+        run: npm run compile
       - name: Run the tests on both backends
         working-directory: engine
         env:
