@@ -31,6 +31,7 @@ import {
   applyManagedExchangeSentColumns,
   applyManagedExchangeTermsChange,
   managedMetadataLabelingRows,
+  managedOfferedSentColumns,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
 import {
@@ -182,10 +183,27 @@ function inviterRecord(
   });
 }
 
+function offeredNames(record: ManagedExchangeRecord): Array<string> {
+  return managedOfferedSentColumns(record.exchangeFile).map(
+    (column) => column.name,
+  );
+}
+
+/** Saves `sent` from a page that shows `record` as it is stored. */
+function chooseSentColumns(
+  record: ManagedExchangeRecord,
+  sent: ReadonlyArray<string>,
+): ManagedExchangeRecord {
+  return applyManagedExchangeSentColumns(record, {
+    offered: offeredNames(record),
+    sent,
+  });
+}
+
 describe("choosing the columns a saved exchange sends", () => {
   test("sends the chosen columns and states them in the terms", async () => {
     const record = inviterRecord(await agencyATerms());
-    const edited = applyManagedExchangeSentColumns(record, ["county"]);
+    const edited = chooseSentColumns(record, ["county"]);
 
     const metadata = edited.exchangeFile.metadata ?? [];
     expect(disclosedColumnNames(metadata)).toEqual(["county"]);
@@ -219,7 +237,7 @@ describe("choosing the columns a saved exchange sends", () => {
       "record_id",
     ]);
 
-    const unsent = applyManagedExchangeSentColumns(record, ["notes"]);
+    const unsent = chooseSentColumns(record, ["notes"]);
     const unsentMetadata = unsent.exchangeFile.metadata ?? [];
     expect(
       unsentMetadata.find((column) => column.name === "record_id"),
@@ -229,7 +247,7 @@ describe("choosing the columns a saved exchange sends", () => {
       { name: "notes" },
     ]);
 
-    const resent = applyManagedExchangeSentColumns(unsent, ["record_id"]);
+    const resent = chooseSentColumns(unsent, ["record_id"]);
     expect(
       (resent.exchangeFile.metadata ?? []).find(
         (column) => column.name === "record_id",
@@ -265,7 +283,7 @@ describe("choosing the columns a saved exchange sends", () => {
     expect(sentColumnChoiceOffered(shown)).toBe(true);
     expect(sentColumnNote(shown)).toBe(IDENTIFIER_COLUMN_NOTE);
 
-    const unsent = applyManagedExchangeSentColumns(record, ["notes"]);
+    const unsent = chooseSentColumns(record, ["notes"]);
     expect(unsent.exchangeFile.metadata).toEqual([
       ...OWN_METADATA,
       { ...memberId, isPayload: false },
@@ -275,10 +293,7 @@ describe("choosing the columns a saved exchange sends", () => {
     ]);
     expect(sentColumnChoiceOffered(memberIdOnPage(unsent)!)).toBe(true);
 
-    const resent = applyManagedExchangeSentColumns(unsent, [
-      "notes",
-      memberId.name,
-    ]);
+    const resent = chooseSentColumns(unsent, ["notes", memberId.name]);
     expect(resent.exchangeFile.metadata).toEqual(record.exchangeFile.metadata);
     expect(resent.exchangeFile.linkageTerms.payload?.send).toEqual([
       { name: "notes" },
@@ -286,47 +301,78 @@ describe("choosing the columns a saved exchange sends", () => {
     ]);
   });
 
-  test("offers no choice for a common ID a linkage key matches on", async () => {
+  /** Agency A's terms with a linkage key on the common ID. */
+  async function termsMatchingMemberId(): Promise<LinkageTerms> {
     const terms = await agencyATerms();
-    const record = inviterRecord(
-      {
-        ...terms,
-        linkageFields: [
-          ...terms.linkageFields,
-          { name: "member_number", type: "common_id" },
-        ],
-        linkageKeys: [
-          ...terms.linkageKeys,
-          { name: "member number", elements: [{ field: "member_number" }] },
-        ],
-      },
-      [...OWN_METADATA, memberId],
-    );
+    return {
+      ...terms,
+      linkageFields: [
+        ...terms.linkageFields,
+        { name: "member_number", type: "common_id" },
+      ],
+      linkageKeys: [
+        ...terms.linkageKeys,
+        { name: "member number", elements: [{ field: "member_number" }] },
+      ],
+    };
+  }
+
+  test("offers no choice for a common ID a linkage key matches on", async () => {
+    const record = inviterRecord(await termsMatchingMemberId(), [
+      ...OWN_METADATA,
+      memberId,
+    ]);
     const shown = memberIdOnPage(record)!;
     expect(sentColumnChoiceOffered(shown)).toBe(false);
     expect(sentColumnNote(shown)).toBeUndefined();
+    expect(() => chooseSentColumns(record, [memberId.name])).toThrow(
+      UsageError,
+    );
+    expect(chooseSentColumns(record, []).exchangeFile.metadata).toContainEqual(
+      memberId,
+    );
+  });
+
+  test("refuses an unticked common ID the stored terms match on since the page was read, where it is still sent", async () => {
+    const page = inviterRecord(await agencyATerms(), [
+      ...OWN_METADATA,
+      memberId,
+    ]);
+    const offered = offeredNames(page);
+    expect(offered).toContain(memberId.name);
+
+    const stored = inviterRecord(await termsMatchingMemberId(), [
+      ...OWN_METADATA,
+      memberId,
+    ]);
     expect(() =>
-      applyManagedExchangeSentColumns(record, [memberId.name]),
+      applyManagedExchangeSentColumns(stored, { offered, sent: ["notes"] }),
     ).toThrow(UsageError);
+
+    const storedUnsent = inviterRecord(await termsMatchingMemberId(), [
+      ...OWN_METADATA,
+      { ...memberId, isPayload: false },
+    ]);
     expect(
-      applyManagedExchangeSentColumns(record, []).exchangeFile.metadata,
-    ).toContainEqual(memberId);
+      disclosedColumnNames(
+        applyManagedExchangeSentColumns(storedUnsent, {
+          offered,
+          sent: ["county"],
+        }).exchangeFile.metadata ?? [],
+      ),
+    ).toEqual(["county"]);
   });
 
   test("refuses a column used to match, and one the exchange does not declare", async () => {
     const record = inviterRecord(await agencyATerms());
-    expect(() => applyManagedExchangeSentColumns(record, ["ssn"])).toThrow(
-      UsageError,
-    );
-    expect(() => applyManagedExchangeSentColumns(record, ["zip"])).toThrow(
-      UsageError,
-    );
+    expect(() => chooseSentColumns(record, ["ssn"])).toThrow(UsageError);
+    expect(() => chooseSentColumns(record, ["zip"])).toThrow(UsageError);
   });
 
   test("offers no choice where the partner gets no result, or no columns are declared", async () => {
     const terms = await agencyATerms();
     expect(() =>
-      applyManagedExchangeSentColumns(
+      chooseSentColumns(
         inviterRecord({
           ...terms,
           output: { expectsOutput: true, shareWithPartner: false },
@@ -334,9 +380,9 @@ describe("choosing the columns a saved exchange sends", () => {
         [],
       ),
     ).toThrow(UsageError);
-    expect(() =>
-      applyManagedExchangeSentColumns(inviterRecord(terms, null), []),
-    ).toThrow(UsageError);
+    expect(() => chooseSentColumns(inviterRecord(terms, null), [])).toThrow(
+      UsageError,
+    );
   });
 });
 
@@ -350,7 +396,7 @@ describe("making a terms update from a saved exchange", () => {
 
   test("makes the update alcove terms update printed for the same terms and columns", async () => {
     const record = runnableManagedExchangeOrRefuse(
-      applyManagedExchangeSentColumns(inviterRecord(await agencyATerms()), [
+      chooseSentColumns(inviterRecord(await agencyATerms()), [
         "notes",
         "county",
       ]),
@@ -984,10 +1030,7 @@ describe("applying a partner's terms update", () => {
 
   test("refuses an update made from this exchange's own terms", async () => {
     const own = runnableManagedExchangeOrRefuse(
-      applyManagedExchangeSentColumns(inviterRecord(OWN_TERMS), [
-        "notes",
-        "county",
-      ]),
+      chooseSentColumns(inviterRecord(OWN_TERMS), ["notes", "county"]),
     );
     storedBytes.set(own.id, JSON.stringify(own));
     const before = storedBytes.get(own.id);

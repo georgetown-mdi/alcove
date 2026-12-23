@@ -320,14 +320,27 @@ export function hasMultipleIdentifiers(metadata: Metadata): boolean {
   return metadata.filter((column) => column.role === "identifier").length > 1;
 }
 
-/** `metadata` with every record identifier column set not sent, its role
- * kept. An operator's choice or an opened configuration can set the record
- * identifier sent, and a count-only exchange sends no column, so choosing
- * count-only applies this. */
-export function withIdentifiersNotSent(metadata: Metadata): Metadata {
+/** `metadata` with every record identifier column set not sent, its stored
+ * role kept. `labelingRows` is the same columns as the run labels the result's
+ * rows, where a common ID stored as `role: linkage` can be the record
+ * identifier. An operator's choice or an opened configuration can set the
+ * record identifier sent, and a count-only exchange sends no column, so
+ * choosing count-only applies this. */
+export function withIdentifiersNotSent(
+  metadata: Metadata,
+  labelingRows: Metadata,
+): Metadata {
+  const identifiers = new Set(
+    labelingRows
+      .filter((column) => column.role === "identifier")
+      .map((column) => column.name),
+  );
   return metadata.map((column) =>
-    column.role === "identifier"
-      ? applyDisclosure(column, "identifier")
+    identifiers.has(column.name)
+      ? applyDisclosure(
+          column,
+          column.role === "linkage" ? "match" : "identifier",
+        )
       : column,
   );
 }

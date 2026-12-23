@@ -10,6 +10,7 @@ import {
   Textarea,
 } from "@mantine/core";
 
+import { UsageError } from "@alcove/errors/errors";
 import { isDisclosedToPartner } from "@alcove/core/config/metadata";
 import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
 
@@ -27,6 +28,7 @@ import {
 } from "@psi/managed/managedTermsUpdate";
 import {
   managedMetadataLabelingRows,
+  managedOfferedSentColumns,
   managedSentColumnsEditable,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
@@ -93,18 +95,25 @@ export function ManagedTermsUpdate({
   const refusal = managedTermsUpdateRefusal(record, Date.now());
   const storedKey = sentColumnsKey(storedSentColumns(record));
   const [savedKey, setSavedKey] = useState<string>();
+  const [saveFailed, setSaveFailed] = useState(false);
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>{CHANGE_TERMS_TITLE}</h2>
       {managedSentColumnsEditable(record.exchangeFile) && (
         <SentColumnsEditor
-          key={storedKey}
+          key={sentColumnChoicesKey(record)}
           record={record}
           saved={savedKey === storedKey}
+          saveFailed={saveFailed}
           onSaved={(key) => {
             setSavedKey(key);
             onChanged();
           }}
+          onSaveFailed={(error) => {
+            setSaveFailed(true);
+            if (error instanceof UsageError) onChanged();
+          }}
+          onSaveFailureCleared={() => setSaveFailed(false)}
         />
       )}
       {refusal !== null ? (
@@ -126,57 +135,79 @@ function sentColumnsKey(names: ReadonlyArray<string>): string {
 function storedSentColumns(
   record: RunnableManagedExchangeRecord,
 ): Array<string> {
-  return managedMetadataLabelingRows(record.exchangeFile)
-    .filter(sentColumnChoiceOffered)
+  return managedOfferedSentColumns(record.exchangeFile)
     .filter(isDisclosedToPartner)
     .map((column) => column.name);
 }
 
+/** Each column's stored send choice, and whether it is offered. */
+function sentColumnChoicesKey(record: RunnableManagedExchangeRecord): string {
+  return JSON.stringify(
+    managedMetadataLabelingRows(record.exchangeFile).map((column) => [
+      column.name,
+      sentColumnChoiceOffered(column),
+      isDisclosedToPartner(column),
+    ]),
+  );
+}
+
 /**
- * The column choice, seeded from the stored set: the caller keys it on that
- * set, so a re-read that changes it starts the choice again. `saved` states
- * the stored set is the one this page last saved.
+ * The column choice, seeded from the stored set: the caller keys it on
+ * {@link sentColumnChoicesKey}, so a re-read that changes the choices starts
+ * them again. `saved` states the stored set is the one this page last saved.
+ * The caller holds `saveFailed`, so the message stays beside the choices a
+ * refused save reads again.
  */
 function SentColumnsEditor({
   record,
   saved,
+  saveFailed,
   onSaved,
+  onSaveFailed,
+  onSaveFailureCleared,
 }: {
   record: RunnableManagedExchangeRecord;
   saved: boolean;
+  saveFailed: boolean;
   onSaved: (key: string) => void;
+  onSaveFailed: (error: unknown) => void;
+  onSaveFailureCleared: () => void;
 }) {
   const columns = managedMetadataLabelingRows(record.exchangeFile);
   const stored = storedSentColumns(record);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(stored));
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string>();
   const unchanged =
     chosen.size === stored.length && stored.every((name) => chosen.has(name));
   useAppShellUpdateHold(!unchanged, "edits");
-  const shownStatus =
-    status ?? (saved && unchanged ? SENT_COLUMNS_SAVED_TEXT : undefined);
+  const savedStatus = saved && unchanged ? SENT_COLUMNS_SAVED_TEXT : undefined;
+  const shownStatus = saveFailed ? SENT_COLUMNS_FAILURE_TEXT : savedStatus;
 
   function toggle(name: string, sent: boolean): void {
     const next = new Set(chosen);
     if (sent) next.add(name);
     else next.delete(name);
     setChosen(next);
-    setStatus(undefined);
+    onSaveFailureCleared();
   }
 
   async function save(): Promise<void> {
     setBusy(true);
-    setStatus(undefined);
+    onSaveFailureCleared();
     const sent = columns
       .filter((column) => chosen.has(column.name))
       .map((column) => column.name);
     try {
-      await saveManagedSentColumns(record.id, sent);
+      await saveManagedSentColumns(record.id, {
+        offered: columns
+          .filter(sentColumnChoiceOffered)
+          .map((column) => column.name),
+        sent,
+      });
       onSaved(sentColumnsKey(sent));
     } catch (error) {
       whenDiagnostic(() => console.error(error));
-      setStatus(SENT_COLUMNS_FAILURE_TEXT);
+      onSaveFailed(error);
     } finally {
       setBusy(false);
     }

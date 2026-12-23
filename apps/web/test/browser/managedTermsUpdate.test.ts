@@ -22,6 +22,7 @@ import {
   clearManagedExchanges,
   createManagedExchange,
   getManagedExchange,
+  putManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
 import { applyManagedExchangeSentColumns } from "@psi/managed/managedRecordTerms";
@@ -34,6 +35,7 @@ import {
   OPEN_TERMS_UPDATE_FILE_LABEL,
   READ_TERMS_UPDATE_LABEL,
   SAVE_SENT_COLUMNS_LABEL,
+  SENT_COLUMNS_FAILURE_TEXT,
   SENT_COLUMNS_SAVED_TEXT,
   TERMS_UPDATE_APPLIED_TEXT,
   TERMS_UPDATE_FILE_NOTE,
@@ -221,7 +223,10 @@ describe("changing a saved exchange's terms", () => {
 
     renderSection(
       runnableManagedExchangeOrRefuse(
-        applyManagedExchangeSentColumns(record, ["notes", "county"]),
+        applyManagedExchangeSentColumns(record, {
+          offered: ["notes", "county"],
+          sent: ["notes", "county"],
+        }),
       ),
     );
     await expect.element(notes).toBeChecked();
@@ -302,6 +307,72 @@ describe("the record identifier's send choice", () => {
       ]);
     },
   );
+});
+
+describe("a save from a page older than the stored terms", () => {
+  beforeEach(clearManagedExchanges);
+  afterEach(clearManagedExchanges);
+
+  test("unticking a common ID the stored terms match on says the save failed and shows the stored choices", async () => {
+    const shown = runnableManagedExchangeOrRefuse(
+      await createManagedExchange({
+        ...savedExchange(),
+        exchangeFile: {
+          ...savedExchange().exchangeFile,
+          metadata: [
+            ...METADATA,
+            {
+              name: "Medicaid ID",
+              type: "common_id",
+              role: "linkage",
+              isPayload: true,
+            },
+          ],
+        },
+      }),
+    );
+    const terms = shown.exchangeFile.linkageTerms;
+    const stored: RunnableManagedExchangeRecord = {
+      ...shown,
+      exchangeFile: {
+        ...shown.exchangeFile,
+        linkageTerms: {
+          ...terms,
+          linkageFields: [
+            ...terms.linkageFields,
+            { name: "member_number", type: "common_id" },
+          ],
+          linkageKeys: [
+            ...terms.linkageKeys,
+            { name: "member number", elements: [{ field: "member_number" }] },
+          ],
+        },
+      },
+    };
+    const onChanged = vi.fn(() => renderSection(stored, onChanged));
+    renderSection(shown, onChanged);
+    await putManagedExchange(stored);
+
+    const memberId = page.getByRole("checkbox", { name: "Medicaid ID" });
+    await userEvent.click(memberId);
+    await expect.element(memberId).not.toBeChecked();
+    await userEvent.click(
+      page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL }),
+    );
+
+    await expect
+      .element(page.getByText(SENT_COLUMNS_FAILURE_TEXT))
+      .toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    await expect.element(memberId).toBeChecked();
+    await expect.element(memberId).toBeDisabled();
+    await expect
+      .element(page.getByText(SENT_COLUMNS_SAVED_TEXT))
+      .not.toBeInTheDocument();
+    expect((await getManagedExchange(shown.id))?.exchangeFile).toEqual(
+      stored.exchangeFile,
+    );
+  });
 });
 
 describe("applying a partner's terms update", () => {

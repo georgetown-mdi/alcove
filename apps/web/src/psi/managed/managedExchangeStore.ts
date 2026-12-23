@@ -124,11 +124,14 @@ import type {
   ManagedPairTarget,
   ManagedStoredCopy,
 } from "./managedPairRecognition";
+import type {
+  ManagedSentColumnsChoice,
+  ManagedTermsChangeWrite,
+} from "./managedRecordTerms";
 import type { ManagedExchangeLocalEdits } from "./managedRecordLocalEdits";
 import type { ManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import type { ManagedImportSource } from "./managedRecordImport";
 import type { ManagedLocalState } from "./managedLocalStateShape";
-import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
 import type { NewManagedExchange } from "./managedRecordBuild";
 
 /** The IndexedDB database name, under the app's origin. */
@@ -1560,15 +1563,16 @@ export async function persistManagedRunTermsChange(
  * Takes no lock, as that write does not.
  *
  * @throws {Error} if no record with `id` exists.
- * @throws {UsageError} where the exchange offers no such choice.
+ * @throws {UsageError} where the stored exchange does not offer the choice;
+ *   nothing is written.
  * @throws {ZodError} if the stored value or the resulting record is invalid.
  */
 export async function persistManagedExchangeSentColumns(
   id: string,
-  sent: ReadonlyArray<string>,
+  choice: ManagedSentColumnsChoice,
 ): Promise<ManagedExchangeRecord> {
   return modifyStoredRecord(id, (existing) =>
-    applyManagedExchangeSentColumns(existing, sent),
+    applyManagedExchangeSentColumns(existing, choice),
   );
 }
 

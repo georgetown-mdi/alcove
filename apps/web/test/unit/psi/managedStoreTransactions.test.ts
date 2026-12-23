@@ -4,9 +4,11 @@ import {
   decodeInvitation,
   encodeInvitation,
 } from "@alcove/core/config/invitation";
+import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
+import { inferMetadata } from "@alcove/core/config/metadata";
 
 import {
   MANAGED_EXCHANGE_DB_NAME,
@@ -91,6 +93,7 @@ import {
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelayRegistration";
 import { dateTimeLabel } from "@psi/formatting";
+import { managedOfferedSentColumns } from "@psi/managed/managedRecordTerms";
 
 import {
   PARTNER_REINVITE_TERMS_CHANGED,
@@ -108,6 +111,7 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { Metadata } from "@alcove/core/config/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RelayRegistrar } from "@alcove/core/config/connection";
 
@@ -338,7 +342,11 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
   {
     name: "persistManagedExchangeSentColumns",
     refused: on(RECORDS, "get"),
-    act: (record) => persistManagedExchangeSentColumns(record.id, []),
+    act: (record) =>
+      persistManagedExchangeSentColumns(record.id, {
+        offered: [],
+        sent: [],
+      }),
   },
   {
     name: "recordManagedExchangeLastRun",
@@ -611,6 +619,68 @@ describe("a throw inside a transaction aborts it", () => {
 
     expect(fake.transactions.at(-1)?.outcome).toBe("abort");
     expect(storedRecord(record.id)).toEqual(before);
+    expect(fake.openConnections()).toBe(0);
+  });
+
+  test("a sent-column save aborts where a column left unticked is matched on since the page was read and still sent", async () => {
+    const memberId = {
+      name: "Medicaid ID",
+      type: "common_id",
+      role: "linkage",
+      isPayload: true,
+    } as const;
+    const metadata: Metadata = [
+      ...inferMetadata(["first_name", "last_name", "dob", "ssn"], []),
+      { name: "notes", type: "other", role: "payload", isPayload: true },
+      memberId,
+    ];
+    const shown = await createManagedExchange(
+      newExchange({
+        exchangeFile: composeManagedExchangeFile({
+          connection: {
+            channel: "webrtc",
+            host: "signaling.example.org",
+            port: 3000,
+            path: "/api/",
+          },
+          linkageTerms,
+          metadata,
+        }),
+      }),
+    );
+    const offered = managedOfferedSentColumns(shown.exchangeFile).map(
+      (column) => column.name,
+    );
+    expect(offered).toEqual(["notes", memberId.name]);
+    const terms = shown.exchangeFile.linkageTerms;
+    await putManagedExchange({
+      ...shown,
+      exchangeFile: {
+        ...shown.exchangeFile,
+        linkageTerms: {
+          ...terms,
+          linkageFields: [
+            ...terms.linkageFields,
+            { name: "member_number", type: "common_id" },
+          ],
+          linkageKeys: [
+            ...terms.linkageKeys,
+            { name: "member number", elements: [{ field: "member_number" }] },
+          ],
+        },
+      },
+    });
+    const before = storedRecord(shown.id);
+
+    await expect(
+      persistManagedExchangeSentColumns(shown.id, {
+        offered,
+        sent: ["notes"],
+      }),
+    ).rejects.toThrow(UsageError);
+
+    expect(fake.transactions.at(-1)?.outcome).toBe("abort");
+    expect(storedRecord(shown.id)).toEqual(before);
     expect(fake.openConnections()).toBe(0);
   });
 

@@ -8,3 +8,5 @@
 - - -> The rule applies in both modes and to a `metadata` block alike, since a configuration Alcove writes holds inferred metadata as a block.
 - - -> That written block keeps the column's `role: linkage`, so terms that later match on the column can.
 - The operator chooses which of the columns whose `role` is `payload`, `ignored`, or `identifier` are sent; a `role: linkage` column is left as it is. -> The operator chooses which of the columns whose `role` is `payload`, `ignored`, or `identifier` are sent; a `role: linkage` column is left as it is, unless a run takes it as the record identifier ([DEFAULT_STANDARDIZATION.md](DEFAULT_STANDARDIZATION.md#type-inference-from-column-names)): that column's `isPayload` is then the operator's choice too, and its stored `role` stays `linkage`.
+- - -> The write is given the columns the page offered and those the operator chose.
+- - -> It is refused, with nothing written, where the stored document does not offer a chosen column, or where it still sends a column the page offered and the operator left unchosen but does not offer that choice; the page then says the save failed and shows the stored choices.
