@@ -983,7 +983,8 @@ or the workflow rather than a property of somebody's laptop. Set
 A suite that needs a new prerequisite adds it to `webTestPrerequisites()` beside
 the certificate. The CLI states four of its own the same way but per leg, since
 the legs that must have them are named individually:
-`ALCOVE_REQUIRE_WORKER_BUILD=1` on the leg that builds the CLI worker bundle,
+`ALCOVE_REQUIRE_WORKER_BUILD=1` on the legs whose suites run the built CLI
+worker,
 `ALCOVE_SFTP_CHROOT_REQUIRED=1` on the chroot profile,
 `ALCOVE_REQUIRE_OPENBAO=1` on the OpenBao job
 ([The Vault key store](#the-vault-key-store)), and the one-command

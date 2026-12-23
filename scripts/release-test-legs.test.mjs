@@ -326,12 +326,62 @@ describe("the release's test gate", () => {
     });
     expect(release.jobs.web.secrets).toBeUndefined();
   });
+});
 
-  it("gives a called CLI run a concurrency group nothing else shares", () => {
-    const { cli } = load();
-    expect(cli.concurrency.group).toBe(
-      "cli-build-and-test-${{ inputs.release && github.run_id || github.head_ref || github.ref }}",
+/** A workflow's concurrency group in one run. */
+function concurrencyGroup(document, github, inputs = {}) {
+  const context = {
+    github,
+    inputs,
+    format: (text, value) => text.replace("{0}", value),
+  };
+  return document.concurrency.group.replace(/\$\{\{(.*?)\}\}/g, (_, code) =>
+    runInNewContext(code, context),
+  );
+}
+
+describe.each(Object.keys(CALLS))("the %s workflow's concurrency group", (id) => {
+  const document = load()[id];
+  const RUN_ID = 51300000000;
+  const releaseRun = (github, runId = RUN_ID) =>
+    concurrencyGroup(
+      document,
+      { ...github, head_ref: "", run_id: runId },
+      { release: true },
     );
+  const pullRequestRun = (branch, runId) =>
+    concurrencyGroup(document, {
+      event_name: "pull_request",
+      ref: "refs/pull/7/merge",
+      head_ref: branch,
+      run_id: runId,
+    });
+
+  it.each([`${RUN_ID}`, `run-${RUN_ID}`])(
+    "keeps a release apart from a pull request whose branch is named %s",
+    (branch) => {
+      for (const github of [TAG_PUSH, DISPATCH]) {
+        expect(pullRequestRun(branch, RUN_ID + 1)).not.toBe(releaseRun(github));
+      }
+    },
+  );
+
+  it("keeps one release apart from another", () => {
+    expect(releaseRun(TAG_PUSH)).not.toBe(releaseRun(TAG_PUSH, RUN_ID + 1));
+  });
+
+  it("is shared by two pushes to one pull request, and by no other", () => {
+    expect(pullRequestRun("topic", 1)).toBe(pullRequestRun("topic", 2));
+    expect(pullRequestRun("topic", 1)).not.toBe(pullRequestRun("other", 1));
+  });
+
+  // A push to staging reaches the CLI workflow itself; the web workflow runs
+  // there as the deploy's call, whose runs must not cancel one another.
+  it("treats two pushes to staging as before", () => {
+    const [first, second] = [1, 2].map((run_id) =>
+      concurrencyGroup(document, { ...STAGING_PUSH, head_ref: "", run_id }),
+    );
+    expect(first === second).toBe(id === "cli");
   });
 });
 

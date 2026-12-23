@@ -54,10 +54,10 @@ on:
           smb-doctor=${{ jobs.smb-doctor.result }}
 
 # Cancel a superseded run when a newer commit lands on the same PR/branch. Not
-# keyed on github.workflow, which in a called run is the caller's name; a
-# release's group is its own run, so nothing cancels it.
+# keyed on github.workflow, which in a called run is the caller's name. A
+# release's tests get a group no other run can share.
 concurrency:
-  group: cli-build-and-test-${{ inputs.release && github.run_id || github.head_ref || github.ref }}
+  group: cli-build-and-test-${{ inputs.release && format('run-{0}', github.run_id) || format('ref-{0}', github.head_ref || github.ref) }}
   cancel-in-progress: true
 
 # Least privilege: this build/test gate only needs to read the repo.
@@ -136,12 +136,13 @@ jobs:
           # self-managing: a vitest globalSetup starts the SFTP test server
           # before it and stops it after, so no extra setup step is needed.
           #
-          # ALCOVE_REQUIRE_WORKER_BUILD=1 makes the real-worker offload suite
-          # FAIL (not skip) if the CLI bundle is missing, so a regressed build
-          # step cannot let that suite silently no-op green here -- mirroring
-          # ALCOVE_SFTP_CHROOT_REQUIRED in the chroot leg. It is set on the two
-          # legs that build the CLI, this one and the native sshd leg; the
-          # hardened legs do not build it and skip.
+          # ALCOVE_REQUIRE_WORKER_BUILD=1 makes the suites that run the built
+          # PSI worker FAIL (not skip) if the CLI bundle is missing, so a
+          # regressed build step cannot let them silently no-op green --
+          # mirroring ALCOVE_SFTP_CHROOT_REQUIRED in the chroot leg. It is set
+          # on the three legs that run such a suite, this one, the
+          # backend-agnostic leg and the native sshd leg; the hardened legs do
+          # not build the CLI and skip.
           - suite: in-process sftp
             # 4 workers is a measured working value, not a derived one.
             command: npm run test:integration -w apps/cli -- --maxWorkers=4
@@ -160,9 +161,12 @@ jobs:
           # The integration files no SFTP backend differentiates are a project
           # of their own for the same reason (apps/cli/vitest.config.mts): each
           # drives a filedrop directory or a listener of its own, so repeating
-          # them on the native and hardened-sshd legs would buy nothing.
+          # them on the native and hardened-sshd legs would buy nothing. The
+          # memory probe's test among them runs the built PSI worker.
           - suite: backend-agnostic
             command: npm run test:integration:backend-agnostic -w apps/cli
+            build-cli: "true"
+            require-worker-build: "1"
           # The cross-runtime suite: the built CLI meeting a party assembled
           # from the web app's own exchange modules over one file-drop
           # directory, and the console server's jobs running that CLI. They are
@@ -225,7 +229,7 @@ jobs:
       - name: Create the sshd privilege-separation directory
         if: matrix.native-sshd == 'true'
         run: sudo mkdir -p /run/sshd
-      # The three legs that read apps/cli/dist build it themselves rather than
+      # The four legs that read apps/cli/dist build it themselves rather than
       # taking it from a producer job. The build is 6.5 s over a 1.6 MB tree
       # (measured locally), so a job of its own -- runner start, checkout,
       # setup, and an artifact round trip -- would cost more runner time than
