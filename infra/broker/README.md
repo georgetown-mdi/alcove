@@ -1,6 +1,6 @@
 # The standalone peer-coordination broker: host units
 
-The units, the TLS front's configuration and the certificate renewal that run the broker workspace's standalone entry point (`packages/peerjs-broker`, `npm start`) on a host of its own.
+The units, the TLS front's configuration and the certificate renewal that run the signaling broker (`packages/peerjs-broker`, built into the one file `services/broker.mjs`) on a host of its own.
 The project runs it on the standing relay's instance, beside coturn ([`../relay/README.md`](../relay/README.md)).
 What the deployment measured is recorded in [the deployment record](../../docs/notes/webrtc-relay-deployment.md#does-the-coordination-server-leave-the-web-apps-deployment).
 
@@ -33,7 +33,7 @@ One client address holds at most 32 connections at once on each path to it, a wo
 
 | path | what it is |
 | --- | --- |
-| `alcove-broker.service` | The broker: `npm start -w packages/peerjs-broker -- --path /api` from `/opt/alcove-broker/src`, as the system user `alcove-broker` under the sandbox in [Exposure](#exposure), on `127.0.0.1:9411` only |
+| `alcove-broker.service` | The broker: `node services/broker.mjs --path /api` from `/opt/alcove-broker/src`, as the system user `alcove-broker` under the sandbox in [Exposure](#exposure), on `127.0.0.1:9411` only |
 | `nginx.conf.tmpl` | The front's nginx configuration, with the host's name as `__ALCOVE_BROKER_NAME__`: TLS on 8443 (TLS 1.2 limited to the ECDHE AEAD suites the relay front lists), `/api/` proxied to the broker with WebSocket upgrade, everything else `404` |
 | `render-config.sh` | Prints the template with the name from `broker.env` substituted; refuses a value that is not a DNS name |
 | `Dockerfile` | The front's nginx image, registry-qualified and pinned by digest: the one place it is named. Nothing builds it; `install.sh` reads its `FROM` line, refuses a reference without a digest, and writes the reference to `/etc/alcove-broker/front-image.env` for the front's unit, restarting the front when it changes |
@@ -47,21 +47,16 @@ One client address holds at most 32 connections at once on each path to it, a wo
 ## Install
 
 These steps bring up a new host.
-Later commits reach the project's host through [the host pull](../host-pull/README.md), which stages each commit of `main` as its own tree under `/opt/alcove-broker/trees` with core's signed build, runs this directory's `install.sh` and the relay's from it, and rolls back to the previous tree when either fails; its own Install section moves the clone from step 2 into that layout.
-A host without the pull takes a later commit by fetching and checking out that commit in the clone at `/opt/alcove-broker/src`, then repeating steps 3, 5 and 6 and `install.sh`.
+Everything the broker runs comes from one signed archive per commit of `main`: the broker and the WebSocket relay as one file each, and the `infra/` directories the host installs from ([docs/RELEASES.md, The broker core build](../../docs/RELEASES.md#the-broker-core-build)).
+The host needs no git checkout and no npm packages for them.
 
-The broker's workspace is a precondition `install.sh` checks for and does not create.
-On a host the size of the relay's, a full-workspace `npm ci` OOM-killed coturn, so the install is scoped to the broker workspace and core is built elsewhere:
+`install.sh` sets up none of what these steps do, and refuses to run without Node, docker, lego or the unpacked tree:
 
-1. Install Node under `/usr/local/lib/nodejs`, from the official tarball checked against its published `SHASUMS256.txt`, with `node` and `npm` linked into `/usr/local/bin`; the unit runs `/usr/local/bin/npm`.
-   On Amazon Linux 2023 the tarball needs `tar`, `xz` and `libatomic`, and the clone needs `git`.
-2. Clone the repository at the commit to deploy into `/opt/alcove-broker/src`.
-3. In that clone, install the broker workspace alone, at low priority beside coturn:
-
-   ```sh
-   nice -n 10 ionice -c 3 npm ci --no-audit --no-fund --workspace packages/peerjs-broker
-   ```
-
+1. Install Node under `/usr/local/lib/nodejs`, from the official tarball checked against its published `SHASUMS256.txt`, with `node` linked into `/usr/local/bin`; the unit runs `/usr/local/bin/node`.
+   On Amazon Linux 2023 the tarball needs `tar`, `xz` and `libatomic`.
+2. Install docker, which runs the TLS front.
+   On Amazon Linux 2023, `dnf -y install docker` and `systemctl enable --now docker.service`.
+3. Install lego v5 as `/usr/local/bin/lego`, from its release binary for the host's architecture, checked against the checksums file the same release publishes ([`infra/relay/README.md`, Certificates](../relay/README.md#certificates)).
 4. Install Cosign v3.0.6, the version the repository's workflows run through `sigstore/cosign-installer@v4.1.2`, from its release binary for the host's architecture: `cosign-linux-arm64` on an arm64 host, `cosign-linux-amd64` on an x86-64 host (`uname -m` prints `aarch64` or `x86_64`).
    The repository states no checksum for that binary, so check it against the `cosign_checksums.txt` the same Cosign release publishes:
 
@@ -75,40 +70,55 @@ On a host the size of the relay's, a full-workspace `npm ci` OOM-killed coturn, 
    ```
 
    The checksums file comes from the same release as the binary, so it catches a damaged download, not a replaced release.
-5. Take core's build for that commit from the `broker-core-build` prerelease ([docs/RELEASES.md, The broker core build](../../docs/RELEASES.md#the-broker-core-build)): `alcove-broker-core-<commit>.tar.gz` and its bundle `alcove-broker-core-<commit>.tar.gz.sigstore.json`, `<commit>` being the full commit the clone is at.
-   The archive holds `untrusted-text.esm.js`, the WebSocket relay's `websocket-relay.esm.js` ([`infra/relay/README.md`, The WebSocket relay](../relay/README.md#the-websocket-relay)), the chunks either imports and a `SHA256SUMS` manifest of all of them; the first entry point is the whole of the broker's reach into core.
-   Verify its signature with Cosign, which needs no credential on the host, then unpack it into the clone and check the manifest:
+5. Download the archive and its signature bundle, verify the signature, which needs no credential on the host, and unpack the archive into a directory of its own.
+   The [`broker-core-build` prerelease](https://github.com/georgetown-mdi/alcove/releases/tag/broker-core-build) holds the latest commit of `main` only, and the archive's name states that commit.
 
    ```sh
-   commit=<the full commit the clone is at>
+   commit=<the full commit in the archive's name>
+   archive="alcove-broker-core-${commit}.tar.gz"
+   tree="/opt/alcove-broker/trees/${commit}"
+   curl -fsSLO "https://github.com/georgetown-mdi/alcove/releases/download/broker-core-build/${archive}"
+   curl -fsSLO "https://github.com/georgetown-mdi/alcove/releases/download/broker-core-build/${archive}.sigstore.json"
    cosign verify-blob \
-     --bundle "alcove-broker-core-${commit}.tar.gz.sigstore.json" \
+     --bundle "${archive}.sigstore.json" \
      --certificate-identity https://github.com/georgetown-mdi/alcove/.github/workflows/broker_core_build.yaml@refs/heads/main \
      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
      --certificate-github-workflow-sha "${commit}" \
-     "alcove-broker-core-${commit}.tar.gz"
-   mkdir -p packages/core/dist
-   tar -xzf "alcove-broker-core-${commit}.tar.gz" -C packages/core/dist
-   (cd packages/core/dist && sha256sum -c SHA256SUMS)
-   diff <(sed -E 's/^[0-9a-f]{64} [ *]//' packages/core/dist/SHA256SUMS | sort) \
-     <(tar -tzf "alcove-broker-core-${commit}.tar.gz" | grep -v '/$' | grep -vx SHA256SUMS | sort)
+     "${archive}"
    ```
 
-   `sha256sum -c` passes a file the manifest does not list, so `diff` then compares the archive's file names with the manifest's.
-   Refuse the build if it prints anything: a `>` line names a file the manifest does not list, a `<` line a listed file the archive does not hold.
+   Go on only if it prints `Verified OK`.
+   The identity names the publishing workflow on `main`, and `--certificate-github-workflow-sha` refuses a correctly signed archive of any other commit.
+   Then unpack it and check its files against the `SHA256SUMS` manifest at its top:
 
-   The identity names the publishing workflow on `main`, and `--certificate-github-workflow-sha` refuses a correctly signed build of any other commit.
+   ```sh
+   install -d -m 755 /opt/alcove-broker/trees
+   install -d -m 700 "${tree}"
+   tar -xzf "${archive}" --no-same-owner -C "${tree}"
+   (cd "${tree}" && sha256sum -c --quiet SHA256SUMS)
+   diff <(sed -E 's/^[0-9a-f]{64} [ *]//' "${tree}/SHA256SUMS" | sort) \
+     <(tar -tzf "${archive}" | grep -v '/$' | grep -vx SHA256SUMS | sort)
+   ```
+
+   Go on only if neither check prints anything.
+   `sha256sum -c` passes a file the manifest does not list, so `diff` then compares the archive's file names with the manifest's: a `>` line names a file the manifest does not list, a `<` line a listed file the archive does not hold.
+
    Measured on the relay host (Amazon Linux 2023, arm64) on 2026-10-12, Cosign v3.0.6 verified a signed archive with no token or cloud credential in its environment, refused a bundle for another identity, another commit and an altered archive, and peaked at about 66 MB of memory.
-   The prerelease holds the latest commit on `main` only.
-   For any other commit, build core on another machine at that commit (`npm run build -w packages/core`), pack it with `node scripts/pack-broker-core.mjs packages/core/dist <out-dir>`, and copy the files `<out-dir>` holds into the clone's `packages/core/dist/`, checking the manifest on arrival.
-6. Leave the tree owned by root and readable by all, so the broker's account cannot rewrite the code it runs: `chown -R root:root /opt/alcove-broker && chmod -R u=rwX,go=rX /opt/alcove-broker`.
-7. Install docker and lego, which `install.sh` refuses to run without.
-   On Amazon Linux 2023, `dnf -y install docker` and `systemctl enable --now docker.service`.
-   Take lego v5 from its release binary for the host's architecture, checked against the checksums file the same release publishes, and install it as `/usr/local/bin/lego` ([`infra/relay/README.md`, Certificates](../relay/README.md#certificates)).
+6. Leave the tree owned by root and readable by all, so the broker's account cannot rewrite the code it runs, and link `/opt/alcove-broker/src`, the path the units run from, to it:
+
+   ```sh
+   chown -R root:root /opt/alcove-broker
+   chmod -R u=rwX,go=rX /opt/alcove-broker
+   ln -sfnT "trees/${commit}" /opt/alcove-broker/src
+   ```
+
+   `ln` refuses where `src` is a directory, such as a git clone the broker ran from.
+   Stop the broker (`systemctl stop alcove-broker.service`, which stops its TLS front too), move that directory aside (`mv /opt/alcove-broker/src /opt/alcove-broker/src.old`) and run `ln` again; `install.sh` below starts both units again.
 
 Then the host's configuration, and the install:
 
 ```sh
+cd /opt/alcove-broker/src/infra/broker
 install -d -m 700 /etc/alcove-broker
 install -m 600 broker.env.example /etc/alcove-broker/broker.env  # set ALCOVE_BROKER_NAME
 ./install.sh
@@ -125,6 +135,19 @@ The account needs no files of its own: the broker reads the root-owned tree unde
 
 The name's DNS record points at the host and is DNS-only, and the host's firewall admits TCP 443 for the relay's front, and TCP 8443 while any client still names that port; both are the operator's, outside this directory.
 The ACME contact and challenge, and for DNS-01 the provider credential, come from the relay's `/etc/alcove-relay/acme.env` by default ([`../relay/certs/env.example`](../relay/certs/env.example)); `ALCOVE_BROKER_ACME_ENV` in `broker.env` names another file.
+
+### Taking a later commit
+
+[The host pull](../host-pull/README.md) does this daily where it is installed, as on the project's host, and rolls back to the previous tree when an install fails.
+A host without it takes a later commit by hand:
+
+1. Repeat steps 5 and 6 for that commit.
+2. `systemctl try-restart alcove-broker.service`: `install.sh` restarts a running broker only for a changed unit file, and a new tree is not one.
+   Where the unit file changed as well, the broker can fail to start here until `install.sh` installs the new one.
+3. Run `/opt/alcove-broker/src/infra/broker/install.sh`, then, on a host that runs the relay, `/opt/alcove-broker/src/infra/relay/install.sh`, which restarts the WebSocket relay from the new tree.
+
+The previous commit's tree stays under `/opt/alcove-broker/trees` until it is removed by hand.
+Linking `src` back to it and repeating items 2 and 3 returns the host to that commit.
 
 ## Logging
 
@@ -203,7 +226,7 @@ The measurements, the earlier `nobody` result and the rejected `DynamicUser=yes`
 `MemoryDenyWriteExecute=yes` is left out because the broker did not start under it: node aborts at start with a core dump on SIGTRAP; V8 cannot change a mapping's permissions.
 The journal line: `# Check failed: 12 == (*__errno_location ()).`, from `v8::base::OS::SetPermissions`.
 
-A stop leaves the broker `inactive`, not `failed`: npm exits 143 on the stop's SIGTERM, and `SuccessExitStatus=143` counts that as a clean exit (measured on the host).
+A stop leaves the broker `inactive`, not `failed`: it closes its listener on the stop's SIGTERM and exits 0.
 
 ## The deployment check
 
@@ -237,7 +260,7 @@ The run's log and its summary print the published values and one `red (<kind>)` 
   A host without the pull has neither file, so this check is red for it by design.
 - **`failed-pull`**: read the status record, `cat /var/lib/alcove-host-pull/status`, whose `reason` names the step that failed, and `journalctl -u alcove-host-pull.service` for the run.
   After `rolled-back`, the host runs the deployed commit again and the failing commit is tried again at the next run ([`../host-pull/README.md`, What a run does](../host-pull/README.md#what-a-run-does), step 6); after `rollback-failed`, the units are as far as the second attempt got, and the host needs the operator.
-- **`lag`**: check that the timer is enabled and has fired, `systemctl list-timers alcove-host-pull.timer`, and read the status record: a run of `skipped` outcomes names what the pull is waiting for, such as CI on the tip or the tip's core build.
+- **`lag`**: check that the timer is enabled and has fired, `systemctl list-timers alcove-host-pull.timer`, and read the status record: a run of `skipped` outcomes names what the pull is waiting for, such as CI on the tip or the tip's signed archive.
 - **`not-on-main`**: the marker names a commit `main` does not contain; read the marker and correct it as the pull's Install step 1 says.
 - **`unread`**: the check could not reach `/api/health`, read `main`'s history or read GitHub's record of `main`'s updates; the line names which.
   Check that `VITE_SIGNALING_SERVER_URL` is set to a `wss:` URL and that `/api/health` answers `200` at its host and port.

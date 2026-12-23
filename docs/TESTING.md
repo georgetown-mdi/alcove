@@ -275,8 +275,9 @@ A relay host runs the signaling broker and the WebSocket relay as one built file
 
 ```sh
 npm run build -w packages/core
-node scripts/pack-relay-host.mjs /tmp/relay-host /tmp/relay-host.tar.gz
-export ALCOVE_TEST_SERVICES_DIR=/tmp/relay-host/services
+packed="$(mktemp -d)"
+node scripts/pack-relay-host.mjs "${packed}/tree" "${packed}/tree.tar.gz"
+export ALCOVE_TEST_SERVICES_DIR="${packed}/tree/services"
 npm run test:integration:webrtc -w apps/cli
 npx vitest run packages/websocket-relay/test/standalone.test.ts
 ```

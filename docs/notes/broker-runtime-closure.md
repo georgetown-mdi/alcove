@@ -19,21 +19,17 @@ not restate them.
 
 `packages/peerjs-broker` is the one process here that listens on the internet
 with no application around it: the standalone runner is a broker and nothing
-else. Apart from the TypeScript loader it runs under (below), its runtime
+else. Its runtime
 closure was `ws` alone until it took a `@alcove/core` dependency for the display
 and redaction helpers its diagnostics write through.
 
-The package ships TypeScript source with no build step, and production runs
-that source: the host unit (`infra/broker/alcove-broker.service`) runs
-`npm start -w packages/peerjs-broker`, whose script is `tsx src/standalone.ts`.
-So tsx is in the production closure too. Started with that command, the broker
-is a Node process run with tsx's preflight (`--require tsx/dist/preflight.cjs`)
-and its ESM loader (`--import tsx/dist/loader.mjs`), with an esbuild service
-process (`esbuild --service`) beside it in the same process group: the loader
-compiles the TypeScript source through esbuild, a dependency of tsx, as it is
-loaded. The manifest declares tsx under `devDependencies`, so it is a
-package the broker reaches at run time that its manifest does not list as a
-runtime dependency.
+The host unit (`infra/broker/alcove-broker.service`) runs the broker as one
+built file, `services/broker.mjs`, which holds the standalone runner, the
+workspace sources it reaches and `ws`, and imports Node's own modules alone. So
+the packages in that file are the whole production closure. The TypeScript
+loader is not among them: `tsx` and the esbuild service it starts run only where
+the broker runs from source, by `npm start -w packages/peerjs-broker`, in
+development and in tests.
 
 The package root reaches everything core declares, so the broker's closure
 became core's: the schema validator, the regex engine, the CSV and YAML parsers,
@@ -58,10 +54,10 @@ Two properties make it worth having rather than a cosmetic rename.
 
 - The entry is only as narrow as its module graph. Re-exporting from a barrel
   that imports the schema validator would buy nothing, so what is held is the
-  BUILT graph rather than the import list: `scripts/broker-core-reach.test.mjs`
-  walks the emitted chunks of both published conditions and fails when either
-  reaches a package at all. Its canary walks the package root the same way and
-  fails if that one comes back empty.
+  BUILT graph rather than the import list. `scripts/service-bundles.test.mjs`
+  builds a file that re-exports everything the entry has, as the broker's own
+  file is built, and fails when that file holds a package at all. Its canary
+  does the same with the package root and fails unless the build is refused.
 - The entry points build together, with code splitting, so a module more than
   one of them reaches exists once at run time. Built separately, a consumer
   taking both entries would hold two copies of `JsonStructureBoundError` and an
@@ -69,8 +65,10 @@ Two properties make it worth having rather than a cosmetic rename.
 
 The broker's request refusal, standalone runner and pre-upgrade bounds are in
 `packages/websocket-service`, which the relays and, for the bounds, the console
-server read too. Its reach into core is the same subpath, and
-`scripts/broker-core-reach.test.mjs` scans its source with the broker's.
+server read too. Its reach into core is the same subpath, and its modules are
+part of each built file. The build refuses a file that holds any package but
+`ws` (`scripts/lib/serviceBundle.mjs`), and `scripts/service-bundles.test.mjs`
+reads the files it writes for what they import and hold.
 
 ## Why the logger stayed behind
 
@@ -108,6 +106,3 @@ caller's:
   surface of its own.
 - The vendored server subset still reaches `ws`, which is a runtime dependency
   rather than a helper, and no narrowing here touches it.
-- tsx, its loader, and the esbuild service it starts stay in the production
-  closure while the broker runs from source; no narrowing here touches them
-  either.

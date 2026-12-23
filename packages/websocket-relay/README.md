@@ -8,7 +8,8 @@ It opens no connection of its own.
 The wire -- the hello, the start, the close codes and the bounds -- is specified in [docs/spec/WEBSOCKET_RELAY.md](../../docs/spec/WEBSOCKET_RELAY.md),
 and the design and the rulings behind it are in [docs/notes/web-websocket-transport.md](../../docs/notes/web-websocket-transport.md).
 
-The package ships TypeScript source with no build step of its own.
+The package is TypeScript source with no `build` script.
+A relay host runs it as one built file that holds the relay, the workspace sources it reaches and `ws` (`rollup.config.mjs`, built by [`scripts/pack-relay-host.mjs`](../../scripts/pack-relay-host.mjs)); the build refuses any other package.
 It reads `@alcove/core/websocket-relay`, the whole of its reach into core, from that workspace's `dist/`, so build core (`npm run build -w packages/core`) before running or testing it,
 and it takes its pre-upgrade bounds, forwarding, fault reports and control-frame limit from [`@alcove/websocket-service`](../websocket-service/README.md).
 
@@ -43,3 +44,4 @@ npm test -w packages/websocket-relay
 ```
 
 The suite runs relays on loopback ephemeral ports with real `ws` clients, and spawns the standalone runner against a key table in coturn's SQLite shape.
+`ALCOVE_TEST_SERVICES_DIR` makes it spawn the built file instead ([docs/TESTING.md](../../docs/TESTING.md#the-relay-hosts-services-as-built)).

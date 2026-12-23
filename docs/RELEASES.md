@@ -139,9 +139,9 @@ No package is published to the npm registry: `@alcove/core` and the other worksp
 
 The `broker-core-build` prerelease on the repository's Releases page is not a release of Alcove, and nothing above or in the [Release Checklist](#release-checklist) touches it.
 
-- **What it holds.** The part of `@alcove/core` the broker's host runs -- the standalone signaling broker's entry, `untrusted-text.esm.js`, and the WebSocket relay's, `websocket-relay.esm.js`, with the chunks either imports and a `SHA256SUMS` manifest listing every one of those files -- built from the latest commit on `main`, as `alcove-broker-core-<commit>.tar.gz` beside its Sigstore bundle, `alcove-broker-core-<commit>.tar.gz.sigstore.json`.
+- **What it holds.** The tree the relay host runs, built from the latest commit on `main`: the signaling broker and the WebSocket relay as one file each (`services/broker.mjs` and `services/websocket-relay.mjs`), which import nothing but Node's own modules; `infra/broker`, `infra/relay`, `infra/host-pull` and `infra/tmpfiles.d`; the license texts; and a `SHA256SUMS` manifest listing every other file. It is published as `alcove-broker-core-<commit>.tar.gz` beside its Sigstore bundle, `alcove-broker-core-<commit>.tar.gz.sigstore.json`.
 - **Who writes it.** `.github/workflows/broker_core_build.yaml`, on every push to `main`: it signs the archive keylessly under its own identity at `refs/heads/main`, uploads the new commit's assets and then deletes the earlier commit's. Its tag marks the commit of the first publish and is not moved; the asset names state the commit built.
-- **How it differs from a release.** It is never marked latest, and its tag does not have the `vX.Y.Z` form that starts the release workflow. The broker's host cannot build core and installs this build instead; how that host verifies and unpacks it is in [infra/broker/README.md, Install](../infra/broker/README.md#install).
+- **How it differs from a release.** It is never marked latest, and its tag does not have the `vX.Y.Z` form that starts the release workflow. A relay host builds nothing and needs no npm packages for the two services; how it verifies and unpacks this archive is in [infra/broker/README.md, Install](../infra/broker/README.md#install).
 
 ## The engine releases
 
