@@ -196,24 +196,34 @@ require_green() {
 
 # archive, manifest. sha256sum -c passes a file its manifest does not name, so
 # this compares the archive's member names, directories and the manifest
-# itself aside, with the manifest's. Prints the first member not listed, else
-# the first listed name no member has, else nothing.
+# itself aside, with the manifest's. Only a line of 64 hex digits, two more
+# characters and a name lists a file: sha256sum -c skips a comment line, and
+# may read a line of another form as naming another file. Prints what rules the
+# archive out: an absolute member, else a member named -, which sha256sum -c
+# reads from standard input, else the first member not listed, else the first
+# listed name no member has, else nothing.
 manifest_gap() {
   tar -tzf "$1" | awk -v manifest="$2" '
     BEGIN {
       while ((getline line < manifest) > 0) {
-        sub(/^[0-9a-f]+ [ *]/, "", line)
+        if (line !~ /^[0-9a-f]+ [ *]/ || index(line, " ") != 65) continue
+        line = substr(line, 67)
+        sub(/^(\.\/+)+/, "", line)
         listed[line] = 1
         order[++count] = line
       }
     }
     {
-      sub(/^\.\//, "")
+      sub(/^(\.\/+)+/, "")
       if ($0 == "" || $0 ~ /\/$/ || $0 == "SHA256SUMS") next
       member[$0] = 1
+      if ($0 ~ /^\// && absolute == "") absolute = $0
+      if ($0 == "-") dash = 1
       if (!($0 in listed) && unlisted == "") unlisted = $0
     }
     END {
+      if (absolute != "") { print "holds " absolute ", a path outside its tree"; exit }
+      if (dash) { print "holds a file named -, which sha256sum cannot check"; exit }
       if (unlisted != "") { print "holds " unlisted ", which its SHA256SUMS does not list"; exit }
       for (i = 1; i <= count; i++) {
         if (!(order[i] in member)) { print "has no " order[i] ", which its SHA256SUMS lists"; exit }
@@ -225,7 +235,7 @@ manifest_gap() {
 # what rules both out.
 archive_form() {
   local names name missing="" present=""
-  names="$(tar -tzf "$1" | sed 's|^\./||')" || return 1
+  names="$(tar -tzf "$1" | sed -E 's|^(\./+)+||')" || return 1
   for name in "${HOST_TREE_MEMBERS[@]}"; do
     if grep -qxF -- "$name" <<< "$names"; then
       present="${present:-$name}"
@@ -260,8 +270,11 @@ member_outside() {
 # files match its SHA256SUMS and their names are the ones it lists.
 unpack() {
   local gap
-  tar -xzf "$WORK/$1" --no-same-owner -C "$2" || finish refused 1 "$1 does not unpack"
-  (cd "$2" && sha256sum --quiet -c SHA256SUMS) >&2 \
+  # As root, tar would otherwise give each file the archive's own mode, which
+  # could let the broker's account write it until the final chmod.
+  (umask 022 && tar -xzf "$WORK/$1" --no-same-owner --no-same-permissions -C "$2") \
+    || finish refused 1 "$1 does not unpack"
+  (cd "$2" && sha256sum --quiet --strict -c SHA256SUMS) >&2 \
     || finish refused 1 "the files in $1 do not match its SHA256SUMS"
   gap="$(manifest_gap "$WORK/$1" "$2/SHA256SUMS")" \
     || finish refused 1 "the member names of $1 could not be read"
@@ -282,7 +295,7 @@ stage_core() {
   dist="$PARTIAL/packages/core/dist"
   install -d "$dist"
   unpack "$1" "$dist"
-  [ -s "$dist/$CORE_ENTRY" ] || finish refused 1 "$1 has no $CORE_ENTRY"
+  [ -s "$dist/$CORE_ENTRY" ] || finish refused 1 "the $CORE_ENTRY in $1 is empty"
 
   # No package's install script runs as root (README.md, What a run does).
   (cd "$PARTIAL" && nice -n 10 ionice -c 3 timeout 600 npm ci --no-audit --no-fund --ignore-scripts \

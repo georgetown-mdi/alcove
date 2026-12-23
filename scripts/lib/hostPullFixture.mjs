@@ -209,34 +209,46 @@ export const BUILD_FILES = {
 /**
  * A core build archive: the entry point, one chunk and the manifest. `unlisted`
  * adds a member the manifest does not name; `unarchived` leaves a listed file
- * out of the archive.
+ * out of the archive. `emptyEntry` empties the entry point, and `outside` adds
+ * a member named by that path from the archive's directory; the manifest has
+ * the digest of each as packed.
  */
 const buildArchive = (
   root,
   path,
-  { corrupt = false, unlisted = undefined, unarchived = undefined } = {},
+  {
+    corrupt = false,
+    unlisted = undefined,
+    unarchived = undefined,
+    emptyEntry = false,
+    outside = undefined,
+  } = {},
 ) => {
   const dir = join(root, "build");
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir);
-  for (const [name, text] of Object.entries(BUILD_FILES)) {
-    writeFileSync(join(dir, name), text);
+  const files = {
+    ...BUILD_FILES,
+    ...(emptyEntry && { "untrusted-text.esm.js": "" }),
+    ...(outside !== undefined && { [outside]: "outside\n" }),
+  };
+  for (const [name, text] of Object.entries(files)) {
+    writeFileSync(resolve(dir, name), text);
   }
   writeFileSync(
     join(dir, "SHA256SUMS"),
-    Object.entries(BUILD_FILES)
+    Object.entries(files)
       .map(([name, text]) => `${sha256(text)}  ${name}\n`)
       .join(""),
   );
   if (corrupt) writeFileSync(join(dir, "shared2.esm.js"), "tampered\n");
-  const members = Object.keys(BUILD_FILES).filter(
-    (name) => name !== unarchived,
-  );
+  const members = Object.keys(files).filter((name) => name !== unarchived);
   if (unlisted) {
     writeFileSync(join(dir, unlisted), "export const extra = 1;\n");
     members.push(unlisted);
   }
   const tar = spawnSync("tar", [
+    "-P",
     "-czf",
     path,
     "-C",
@@ -270,7 +282,9 @@ export const HOST_TREE_FILES = [
  * name to both, `corrupt` changes a file after the manifest is made, `unlisted`
  * and `unarchived` are as buildArchive's. `outside` adds a member named by that
  * path from the archive's directory, and `link` one linking to a file outside
- * it; the manifest names either with its content's digest.
+ * it; the manifest names either with its content's digest. `manifest` rewrites
+ * the manifest's text, and `worldWritable` names what is recorded writable by
+ * all.
  */
 const hostTreeArchive = (
   root,
@@ -283,6 +297,8 @@ const hostTreeArchive = (
     unarchived = undefined,
     outside = undefined,
     link = undefined,
+    manifest = (text) => text,
+    worldWritable = [],
   } = {},
 ) => {
   const dir = join(root, "host-tree");
@@ -310,11 +326,16 @@ const hostTreeArchive = (
   }
   writeFileSync(
     join(dir, "SHA256SUMS"),
-    names
-      .map((name) => `${sha256(readFileSync(resolve(dir, name)))}  ${name}\n`)
-      .join(""),
+    manifest(
+      names
+        .map((name) => `${sha256(readFileSync(resolve(dir, name)))}  ${name}\n`)
+        .join(""),
+    ),
   );
   if (corrupt) writeFileSync(join(dir, "services/broker.mjs"), "tampered\n");
+  for (const name of worldWritable) {
+    chmodSync(join(dir, name), 0o666);
+  }
   const members = names.filter((name) => name !== unarchived);
   if (unlisted) {
     writeFileSync(join(dir, unlisted), "extra\n");

@@ -42,6 +42,7 @@ import {
   workflowRuns,
   writeStub,
 } from "./lib/hostPullFixture.mjs";
+import { packBrokerCore } from "./pack-broker-core.mjs";
 
 // The relay host's pull from main (infra/host-pull): pull.sh through its checks,
 // downloads and staging against a fixture host (lib/hostPullFixture.mjs), its
@@ -442,6 +443,135 @@ describeOnScriptHost("pull.sh", () => {
         `${ARCHIVE} holds infra/link, which is not a file or a directory`,
       );
     });
+
+    const mismatch = `the files in ${ARCHIVE} do not match its SHA256SUMS`;
+
+    it("refuses a changed file whose manifest line has a short digest", () => {
+      expect(
+        refusal({
+          corrupt: true,
+          manifest: (text) =>
+            text.replace(/^.(?=.*services\/broker\.mjs$)/m, ""),
+        }),
+      ).toBe(mismatch);
+    });
+
+    it("refuses a file listed by a bare name", () => {
+      expect(
+        refusal({
+          unlisted: "infra/relay/extra.sh",
+          manifest: (text) => `${text}infra/relay/extra.sh\n`,
+        }),
+      ).toBe(mismatch);
+    });
+
+    // sha256sum -c skips the line, so the file is never hashed.
+    it("refuses a file listed only by a comment line", () => {
+      expect(
+        refusal({
+          unlisted: "# extra",
+          manifest: (text) => `${text}# extra\n`,
+        }),
+      ).toBe(`${ARCHIVE} holds # extra, which its SHA256SUMS does not list`);
+    });
+
+    // The line has the digest of the empty input sha256sum -c reads for -.
+    it("refuses a member named -", () => {
+      expect(
+        refusal({
+          extra: ["-"],
+          manifest: (text) =>
+            text.replace(/^[0-9a-f]+ {2}-$/m, `${sha256("")}  -`),
+        }),
+      ).toBe(
+        `${ARCHIVE} holds a file named -, which sha256sum cannot check`,
+      );
+    });
+
+    it("takes a manifest that names its files with ./", () => {
+      const h = host();
+      h.hostTree({
+        manifest: (text) => text.replace(/ {2}/g, "  ././"),
+      });
+      outcome(h, "updated", 0);
+    });
+
+    // As root, tar keeps the archive's modes; TAR_OPTIONS gives this run the
+    // same default, and the umask leaves every permission in place.
+    it("never leaves an unpacked file writable by others", () => {
+      const h = host();
+      h.hostTree({ worldWritable: ["services/broker.mjs"] });
+      const modes = join(h.root, "modes-at-check");
+      writeStub(
+        join(h.root, "bin/sha256sum"),
+        `find . -type f -printf '%m %p\\n' > '${modes}'\nexec /usr/bin/sha256sum "$@"`,
+      );
+      const wrapper = join(h.root, "as-root-would.sh");
+      writeStub(
+        wrapper,
+        [
+          "umask 000",
+          "export TAR_OPTIONS=--preserve-permissions",
+          `exec '${BASH}' '${join(PULL_DIR, "pull.sh")}'`,
+        ].join("\n"),
+      );
+      const r = h.run(wrapper);
+      expect(r.record?.outcome, r.stderr).toBe("updated");
+      expect(readFileSync(modes, "utf8").split("\n")).toContain(
+        "644 ./services/broker.mjs",
+      );
+    });
+  });
+
+  it("takes an archive packed as broker_core_build.yaml packs it", () => {
+    const h = host();
+    const dist = join(h.root, "dist");
+    const packed = join(h.root, "broker-core");
+    mkdirSync(dist);
+    for (const [name, text] of Object.entries({
+      ...BUILD_FILES,
+      "websocket-relay.esm.js": 'import "./shared2.esm.js";\n',
+    })) {
+      writeFileSync(join(dist, name), text);
+    }
+    const members = packBrokerCore(dist, packed);
+    const tar = spawnSync("tar", [
+      "--sort=name",
+      "--owner=0",
+      "--group=0",
+      "--numeric-owner",
+      "--mtime=@0",
+      "--mode=u=rw,go=r",
+      "-C",
+      packed,
+      "-czf",
+      join(h.root, "served", ARCHIVE),
+      "--",
+      ...members,
+    ]);
+    expect(tar.status).toBe(0);
+    outcome(h, "updated", 0);
+  });
+
+  it.each([
+    [
+      "an empty core entry",
+      () => ({ emptyEntry: true }),
+      () => `the untrusted-text.esm.js in ${ARCHIVE} is empty`,
+    ],
+    [
+      "a member recorded by an absolute path",
+      (h) => ({ outside: join(h.root, "escaped") }),
+      (h) =>
+        `${ARCHIVE} holds ${join(h.root, "escaped")}, a path outside its tree`,
+    ],
+  ])("refuses a build with %s", (_, options, reason) => {
+    const h = host();
+    h.archive(options(h));
+    const r = outcome(h, "refused", 1);
+    expect(r.record.reason).toBe(reason(h));
+    expect(named(r.calls, "npm")).toEqual([]);
+    untouched(h);
   });
 
   describe("given an archive that is neither core's build nor a host tree", () => {
@@ -471,6 +601,15 @@ describeOnScriptHost("pull.sh", () => {
       expect(refusal({ extra: ["untrusted-text.esm.js"] })).toBe(
         `${NEITHER} both untrusted-text.esm.js and services/broker.mjs`,
       );
+    });
+
+    it("refuses one with members of both, core's under a longer spelling", () => {
+      expect(
+        refusal({
+          extra: ["././untrusted-text.esm.js"],
+          manifest: (text) => text.replace("././", "./"),
+        }),
+      ).toBe(`${NEITHER} both untrusted-text.esm.js and services/broker.mjs`);
     });
 
     it("refuses one that is not an archive", () => {

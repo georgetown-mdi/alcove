@@ -53,6 +53,8 @@ It does so on every run, and the deployment check reports the refusal, until ste
    The identity is the publishing workflow on `refs/heads/main`, and `--certificate-github-workflow-sha` is the tip from step 1, so a correctly signed archive of any other commit is refused, whichever its form, before it is unpacked or anything in it runs.
 4. Makes a new tree, `/opt/alcove-broker/trees/<commit>`, as [the archive's form](#the-two-archive-forms) says.
    For either form it checks the unpacked files against the archive's `SHA256SUMS`, refuses a member the manifest does not list or a name it lists that no member has, and makes the tree owned by root and readable by all.
+   A manifest line lists a file only as `sha256sum` writes it: 64 lowercase hex digits, two spaces or a space and `*`, and the name; a line `sha256sum -c` finds malformed refuses the archive.
+   It also refuses an absolute path, and a file named `-`, which `sha256sum -c` would read from standard input instead.
 
    For core's build, it fetches `main` into the tree and goes no further unless the fetched commit is the tip from step 1, unpacks the build into the tree's `packages/core/dist`, and installs the broker workspace with `npm ci --ignore-scripts` at low priority.
    No package's install script runs: in the broker workspace's dependencies only `esbuild`, through `tsx`, and `tsx`'s optional, darwin-only `fsevents` (which Linux skips) declare one, and the broker started without it when that was measured, at `esbuild` 0.28.1.
