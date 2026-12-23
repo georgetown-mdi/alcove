@@ -213,8 +213,10 @@ other repository-level coupling is the docker Dependabot entry for
    tree, which [The WebSocket relay](#the-websocket-relay) names.
 2. Put `/etc/alcove-relay/relay.env` on the host from
    [`relay.env.example`](relay.env.example) and set the realm, and the names
-   [the 443 front](#the-443-front) routes. Every script refuses to run without
-   it; nothing defaults to a hostname.
+   [the 443 front](#the-443-front) routes. To hold down the traffic bill, set
+   `ALCOVE_RELAY_DAILY_BUDGET_GB` too, 10 on the project's host
+   ([The traffic budget](#the-traffic-budget)). Every script refuses to run
+   without `relay.env`; nothing defaults to a hostname.
 3. Put `/etc/alcove-relay/acme.env` from [`certs/env.example`](certs/env.example)
    at mode 600, with the ACME contact and challenge ([Certificates](#certificates)).
 4. Run `install.sh` as root. It adds [`/swapfile`](#os-updates) where it is not
@@ -1006,7 +1008,9 @@ host uses 10 GB, $0.90. Unset, there is no budget.
   a day, as often as they like. Each time costs the project under a dollar.
   Exchanges that connect directly keep working.
 - **A lost count.** Where the count file is missing or damaged, the count starts
-  at 0 and a pause ends. The shutoff alarms do not depend on it.
+  at 0 and a pause ends. The shutoff alarms do not depend on it. A disk too full
+  to create the pause file leaves the relays running, and the unit tries again
+  until it can; the shutoff alarms still stop the server.
 - **The unit** runs as root, because it stops and starts the relays through
   systemd, which is as much as root can do. It holds no capability and reads
   nothing a client sent. Its first run restarts coturn, so `install.sh` fails

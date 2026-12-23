@@ -101,7 +101,9 @@ instance metadata service. `/etc/alcove-relay/relay.env` and
 session after launch, copied from the previous host
 ([Bringing up a host](../../relay-cloud/README.md#bringing-up-a-host)) or, on
 a relay with no previous host, from their templates
-([Order of operations](../README.md#order-of-operations)).
+([Order of operations](../README.md#order-of-operations)). To hold down the
+traffic bill, set `ALCOVE_RELAY_DAILY_BUDGET_GB` in `relay.env` too, 10 on the
+project's host ([The traffic budget](../README.md#the-traffic-budget)).
 
 Neither `lego` nor `acme.sh` is installed by `install.sh`; install whichever
 `acme.env` names over the same session, before running `install.sh`.

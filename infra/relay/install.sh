@@ -575,11 +575,17 @@ elif [ -n "$WEBSOCKET_NAME" ]; then
   websocket_deadline=$((SECONDS + 120))
   while [ "$SECONDS" -lt "$websocket_deadline" ]; do
     [ "$(websocket_answer)" = 404 ] && { websocket_answered=1; break; }
+    # A pause can begin during the install, and the relay then does not start.
+    [ ! -e /var/lib/alcove-relay-budget/paused ] || break
     sleep 1
   done
-  [ "$websocket_answered" = 1 ] \
-    || die "the WebSocket relay did not answer on 127.0.0.1 port $WEBSOCKET_PORT within 120 s; journalctl -u alcove-relay-websocket.service"
-  log "alcove-relay-websocket.service started on 127.0.0.1 port $WEBSOCKET_PORT, and on 443 as wss://$WEBSOCKET_NAME/relay through the front"
+  if [ "$websocket_answered" = 1 ]; then
+    log "alcove-relay-websocket.service started on 127.0.0.1 port $WEBSOCKET_PORT, and on 443 as wss://$WEBSOCKET_NAME/relay through the front"
+  elif [ -e /var/lib/alcove-relay-budget/paused ]; then
+    log "the WebSocket relay is paused at the daily traffic budget, so it was not started"
+  else
+    die "the WebSocket relay did not answer on 127.0.0.1 port $WEBSOCKET_PORT within 120 s; journalctl -u alcove-relay-websocket.service"
+  fi
 fi
 
 if [ "$SKIP_VERIFY" = 1 ]; then

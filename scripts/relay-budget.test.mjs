@@ -813,4 +813,77 @@ describe("install.sh and the budget", () => {
     expect(otherwise).toBeGreaterThan(paused);
     expect(install.indexOf("websocket_deadline=")).toBeGreaterThan(otherwise);
   });
+
+  // The wait for that answer, against a stub curl that never gets one and runs
+  // `probe` at each request.
+  const runWait = (host, { probe = ":", seconds = 120 } = {}) => {
+    const bin = join(host.root, "bin");
+    mkdirSync(bin);
+    const probes = join(host.root, "curl.log");
+    writeFileSync(probes, "");
+    writeFileSync(
+      join(bin, "curl"),
+      [
+        "#!/bin/bash",
+        `echo probed >> '${probes}'`,
+        probe,
+        "printf 000",
+        "",
+      ].join("\n"),
+    );
+    chmodSync(join(bin, "curl"), 0o755);
+    const step = slice(
+      'if [ -n "$WEBSOCKET_NAME" ] && [ "$RELAYS_PAUSED" = 1 ]; then',
+      'if [ "$SKIP_VERIFY" = 1 ]; then',
+    )
+      .replaceAll("/var/lib/", `${host.root}/var/lib/`)
+      .replace("SECONDS + 120", `SECONDS + ${seconds}`);
+    const result = spawnSync(
+      BASH,
+      [
+        "-c",
+        [
+          ...PRELUDE,
+          "WEBSOCKET_NAME=wsrelay.example",
+          "WEBSOCKET_PORT=8446",
+          "RELAYS_PAUSED=0",
+          step,
+          "echo went on",
+        ].join("\n"),
+      ],
+      {
+        encoding: "utf8",
+        env: { PATH: `${bin}:${process.env.PATH}` },
+        timeout: 20000,
+      },
+    );
+    return {
+      ...result,
+      probed: readFileSync(probes, "utf8").trim().split("\n").length,
+    };
+  };
+
+  it(
+    "ends the wait for the WebSocket relay where a pause begins during it",
+    { timeout: 30000 },
+    () => {
+      const host = fixtureHost();
+      const pausesAtSecondProbe = `[ "$(grep -c . '${join(host.root, "curl.log")}')" -lt 2 ] || : > '${host.paused}'`;
+      const result = runWait(host, { probe: pausesAtSecondProbe });
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.probed).toBe(2);
+      expect(result.stdout).toBe(
+        "the WebSocket relay is paused at the daily traffic budget, so it was not started\nwent on\n",
+      );
+    },
+  );
+
+  it("stops where the WebSocket relay does not answer and there is no pause", () => {
+    const result = runWait(fixtureHost(), { seconds: 1 });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain(
+      "the WebSocket relay did not answer on 127.0.0.1 port 8446 within 120 s",
+    );
+  });
 });
