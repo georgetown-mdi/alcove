@@ -671,9 +671,10 @@ describe("alcove check --relay", () => {
           "this network's firewall or proxy, or run from a network that " +
           "allows it." +
           (url.startsWith("turns:")
-            ? " If this network intercepts TLS, add its certificate " +
-              "authority to this machine's trust store, or name a file " +
-              "holding it in NODE_EXTRA_CA_CERTS."
+            ? " If this network intercepts TLS, set the " +
+              "NODE_EXTRA_CA_CERTS environment variable to the path of its " +
+              "certificate authority's file (in a container, mount the file " +
+              "read-only and use its path there)."
             : ""),
       );
     },
@@ -748,9 +749,10 @@ describe("alcove check --relay", () => {
         },
       ]);
       expect((await check("--relay")).stdout.split("\n")).toContain(
-        "    To fix, if this network intercepts TLS, add its certificate " +
-          "authority to this machine's trust store, or name a file holding " +
-          "it in NODE_EXTRA_CA_CERTS, then run the check again. Otherwise " +
+        "    To fix, if this network intercepts TLS, set the " +
+          "NODE_EXTRA_CA_CERTS environment variable to the path of its " +
+          "certificate authority's file (in a container, mount the file " +
+          "read-only and use its path there), then run the check again. Otherwise " +
           `ask ${asked} whether its certificate is current and ` +
           "issued for its host.",
       );

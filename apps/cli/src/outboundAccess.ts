@@ -18,8 +18,9 @@ export type UnreachableFailure = RelayRegistrarUnreachableFailure["failure"];
 
 /** What to do on a network that intercepts TLS, as a clause for a sentence. */
 export const TRUST_THE_NETWORK_CA =
-  "add its certificate authority to this machine's trust store, or name a " +
-  "file holding it in NODE_EXTRA_CA_CERTS";
+  "set the NODE_EXTRA_CA_CERTS environment variable to the path of its " +
+  "certificate authority's file (in a container, mount the file read-only " +
+  "and use its path there)";
 
 /**
  * What to do about a relay's certificate that does not verify on a network

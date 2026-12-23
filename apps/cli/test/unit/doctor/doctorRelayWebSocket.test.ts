@@ -1310,9 +1310,10 @@ test("a relay whose certificate does not verify under this host's trust names tr
       "certificate did not verify on this host.",
   );
   expect(record.action).toContain(
-    "If this network intercepts TLS, add its certificate authority to this " +
-      "machine's trust store, or name a file holding it in " +
-      "NODE_EXTRA_CA_CERTS",
+    "If this network intercepts TLS, set the NODE_EXTRA_CA_CERTS " +
+      "environment variable to the path of its certificate authority's file " +
+      "(in a container, mount the file read-only and use its path there), " +
+      "then run this check again.",
   );
 });
 
@@ -1355,9 +1356,10 @@ test.each([false, true])(
       "run from a network that allows it, then run this check again.";
     expect(only(report, "websocket_1").action).toBe(
       certificateNotChecked
-        ? `${access} If a proxy intercepts TLS, add its certificate ` +
-            "authority to this machine's trust store, or name a file " +
-            "holding it in NODE_EXTRA_CA_CERTS."
+        ? `${access} If a proxy intercepts TLS, set the ` +
+            "NODE_EXTRA_CA_CERTS environment variable to the path of its " +
+            "certificate authority's file (in a container, mount the file " +
+            "read-only and use its path there)."
         : access,
     );
   },

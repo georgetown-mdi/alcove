@@ -324,14 +324,15 @@
       "FAIL: wss://own-relay.example.org/relay, a WebSocket relay a run dials: not reached; its TLS certificate did not verify on this host.",
       "MEANING: the relay presented a TLS certificate that does not verify on this",
       "         host, as one does where the network intercepts TLS.",
-      "ACTION:  If this network intercepts TLS, add its certificate authority to",
-      "         this machine's trust store, or name a file holding it in",
-      "         NODE_EXTRA_CA_CERTS, then run this check again. Otherwise ask the",
-      "         relay's operator whether its certificate is current and issued for",
-      "         its host.",
+      "ACTION:  If this network intercepts TLS, set the NODE_EXTRA_CA_CERTS",
+      "         environment variable to the path of its certificate authority's",
+      "         file (in a container, mount the file read-only and use its path",
+      "         there), then run this check again. Otherwise ask the relay's",
+      "         operator whether its certificate is current and issued for its",
+      "         host.",
       "",
       "NOT READY YET - follow the ACTION lines above and run this again."
     ],
-    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"turn_1\",\"status\":\"fail\",\"meaning\":\"this relay gave no relay address, and the reason is not reported, so the check cannot tell why. A relay that takes enrolled keys refuses the credential derived from the exchange's shared secret until the exchange's relay key is enrolled there with alcove relay enroll.\",\"action\":\"Ask the relay's operator to fix the relay, or arrange a direct path; waiting longer changes nothing. Each WebSocket relay line below shows whether the exchange can still go that way.\",\"url\":\"turn:own-relay.example.org:3478?transport=tcp\",\"transport\":\"tcp\",\"remedy\":{\"kind\":\"askRelayOperator\"}},{\"id\":\"websocket_1\",\"status\":\"fail\",\"meaning\":\"the relay presented a TLS certificate that does not verify on this host, as one does where the network intercepts TLS.\",\"action\":\"If this network intercepts TLS, add its certificate authority to this machine's trust store, or name a file holding it in NODE_EXTRA_CA_CERTS, then run this check again. Otherwise ask the relay's operator whether its certificate is current and issued for its host.\",\"url\":\"wss://own-relay.example.org/relay\",\"outcome\":\"certificate_not_verified\",\"remedy\":{\"kind\":\"trustCertificateAuthority\"}}]}"
+    "json": "{\"version\":1,\"mode\":\"relay\",\"overall\":\"fix_and_retry\",\"checks\":[{\"id\":\"turn_1\",\"status\":\"fail\",\"meaning\":\"this relay gave no relay address, and the reason is not reported, so the check cannot tell why. A relay that takes enrolled keys refuses the credential derived from the exchange's shared secret until the exchange's relay key is enrolled there with alcove relay enroll.\",\"action\":\"Ask the relay's operator to fix the relay, or arrange a direct path; waiting longer changes nothing. Each WebSocket relay line below shows whether the exchange can still go that way.\",\"url\":\"turn:own-relay.example.org:3478?transport=tcp\",\"transport\":\"tcp\",\"remedy\":{\"kind\":\"askRelayOperator\"}},{\"id\":\"websocket_1\",\"status\":\"fail\",\"meaning\":\"the relay presented a TLS certificate that does not verify on this host, as one does where the network intercepts TLS.\",\"action\":\"If this network intercepts TLS, set the NODE_EXTRA_CA_CERTS environment variable to the path of its certificate authority's file (in a container, mount the file read-only and use its path there), then run this check again. Otherwise ask the relay's operator whether its certificate is current and issued for its host.\",\"url\":\"wss://own-relay.example.org/relay\",\"outcome\":\"certificate_not_verified\",\"remedy\":{\"kind\":\"trustCertificateAuthority\"}}]}"
   }
 }

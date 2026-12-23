@@ -102,7 +102,7 @@ const KIND_WORDS: Readonly<
   runAgainLater: () => ["Run this check again"],
   checkNetworkPath: () => ["network path"],
   askRelayOperator: () => ["the relay's operator"],
-  trustCertificateAuthority: () => ["trust store"],
+  trustCertificateAuthority: () => ["NODE_EXTRA_CA_CERTS"],
   mountFolder: null,
   grantAccess: null,
   updateAlcove: null,
