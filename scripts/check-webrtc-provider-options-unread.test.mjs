@@ -43,6 +43,18 @@ describe("WebRTC provider_options unread check", () => {
     for (const file of CORE_FILES) expect(() => readSource(file)).not.toThrow();
   });
 
+  it("MANAGED_RECORD_FILES holds the record's writes that WEB_FILES does not", () => {
+    expect(MANAGED_RECORD_FILES).toContain(
+      "apps/web/src/psi/managed/managedRecordTerms.ts",
+    );
+    expect(WEB_FILES).toContain(
+      "apps/web/src/psi/managed/managedRecordRotation.ts",
+    );
+    expect(MANAGED_RECORD_FILES).not.toContain(
+      "apps/web/src/psi/managed/managedRecordRotation.ts",
+    );
+  });
+
   it("CLI_FILES is exactly the CLI WebRTC directory's real listing", () => {
     expect(directoryDrift(CLI_WEBRTC_DIR, CLI_FILES)).toEqual({
       added: [],

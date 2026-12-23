@@ -561,8 +561,8 @@ A WebRTC source the lists do not name is unexamined, as with [`scripts/lib/sftpA
 Each list is checked against the tree, so an added or removed file fails rather than changing what the list means.
 The web neighbours are resolved with the TypeScript compiler's own resolver under `apps/web/tsconfig.json`'s merged options rather than a re-parse of its `paths` map.
 A dynamic `import()` and a second hop are outside the set.
-The writes of the saved exchange record that those imports do not reach are listed by name, in `MANAGED_RECORD_FILES`,
-and each is checked to exist.
+The writes of the saved exchange record that those imports do not reach are read from the directory, as `MANAGED_RECORD_FILES`:
+every `managedRecord*.ts` file.
 
 `WEB_FILES` stays a list rather than a directory scan of `apps/web/src`, the shape `CLI_FILES` uses,
 because `apps/web` also hosts the console's job API, whose SFTP-authoring code may legitimately read `provider_options`.
