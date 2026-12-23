@@ -15,8 +15,7 @@ WORKDIR /build
 # here as in CI.
 COPY .npmrc package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
-COPY packages/peerjs-broker/package.json packages/peerjs-broker/
-COPY packages/websocket-relay/package.json packages/websocket-relay/
+COPY packages/websocket-service/package.json packages/websocket-service/
 COPY packages/sftp-relay/package.json packages/sftp-relay/
 COPY lib lib
 RUN --mount=type=cache,target=/root/.npm \
@@ -28,8 +27,7 @@ COPY tsconfig.base.json tsconfig.json ./
 COPY scripts/lib/bundleNotices.mjs scripts/lib/
 COPY packages/core/*.ts packages/core/tsconfig.json packages/core/tsconfig.rollup.json packages/core/
 COPY packages/core/src packages/core/src/
-COPY packages/peerjs-broker/src packages/peerjs-broker/src/
-COPY packages/websocket-relay/src packages/websocket-relay/src/
+COPY packages/websocket-service/src packages/websocket-service/src/
 COPY packages/sftp-relay/rollup.config.mjs packages/sftp-relay/
 COPY packages/sftp-relay/src packages/sftp-relay/src/
 RUN npm run build -w packages/core \

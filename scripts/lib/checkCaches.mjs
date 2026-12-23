@@ -62,6 +62,7 @@ export const WEB_TYPE_INPUTS = [
 export const TYPECHECK_PROJECTS = [
   ...libraryPackageDirs().map((dir) => [`${dir}/tsconfig.json`, "--noEmit"]),
   ["packages/peerjs-broker/tsconfig.json"],
+  ["packages/websocket-service/tsconfig.json"],
   ["packages/websocket-relay/tsconfig.json"],
   ["packages/sftp-relay/tsconfig.json"],
   ["packages/cli-contract/tsconfig.json"],

@@ -5,13 +5,13 @@ import { WebSocket, WebSocketServer } from "ws";
 import {
   refuseUpgrade,
   requestPath,
-} from "@alcove/peerjs-broker/requestRefusal";
-import { createControlFrameLimit } from "@alcove/websocket-relay/controlFrames";
-import { createFaultLatch } from "@alcove/websocket-relay/faultLatch";
+} from "@alcove/websocket-service/requestRefusal";
+import { createControlFrameLimit } from "@alcove/websocket-service/controlFrames";
+import { createFaultLatch } from "@alcove/websocket-service/faultLatch";
 import {
   pongWithinWindow,
   sendWithinWindow,
-} from "@alcove/websocket-relay/forwarding";
+} from "@alcove/websocket-service/forwarding";
 
 import {
   SFTP_RELAY_CLOSE_WAIT_MS,
@@ -33,7 +33,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
-import type { ControlFrameLimit } from "@alcove/websocket-relay/controlFrames";
+import type { ControlFrameLimit } from "@alcove/websocket-service/controlFrames";
 
 /** The one TCP endpoint the relay connects every accepted WebSocket to. */
 export interface SftpRelayTarget {

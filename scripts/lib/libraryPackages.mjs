@@ -22,6 +22,7 @@ export const NON_LIBRARY_PACKAGES = [
   "sftp-relay",
   "testkit",
   "websocket-relay",
+  "websocket-service",
 ];
 
 /**

@@ -1,14 +1,14 @@
 import { createServer } from "node:http";
 
-import { refusePlainRequest } from "@alcove/peerjs-broker/requestRefusal";
+import { refusePlainRequest } from "@alcove/websocket-service/requestRefusal";
 import {
   exitOnSignal,
   refuseToStart,
   UNAVAILABLE_EXIT_CODE,
   USAGE_EXIT_CODE,
   writeLine,
-} from "@alcove/peerjs-broker/standaloneRunner";
-import { applyStandaloneUpgradeBounds } from "@alcove/peerjs-broker/standaloneUpgradeBounds";
+} from "@alcove/websocket-service/standaloneRunner";
+import { applyStandaloneUpgradeBounds } from "@alcove/websocket-service/standaloneUpgradeBounds";
 
 import { attachSftpRelay } from "./relay.ts";
 import {

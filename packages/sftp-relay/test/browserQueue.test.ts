@@ -9,7 +9,7 @@ import { WebSocket } from "ws";
 import {
   QUEUED_MESSAGE_OVERHEAD_BYTES,
   queuedBytes,
-} from "@alcove/websocket-relay/forwarding";
+} from "@alcove/websocket-service/forwarding";
 
 import {
   SFTP_RELAY_BROWSER_QUEUE_CEILING_BYTES,

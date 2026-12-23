@@ -13,10 +13,10 @@ import { describe, expect, it } from "vitest";
 
 const sourceDirectory = join(dirname(fileURLToPath(import.meta.url)), "../src");
 
-const BROKER_MODULE = "@alcove/peerjs-broker/";
-const brokerSourceDirectory = join(
+const SERVICE_MODULE = "@alcove/websocket-service/";
+const serviceSourceDirectory = join(
   dirname(fileURLToPath(import.meta.url)),
-  "../../peerjs-broker/src",
+  "../../websocket-service/src",
 );
 
 /** Each module the source may import, and the value names it may take from
@@ -40,19 +40,28 @@ const ADMITTED_VALUE_IMPORTS: Record<string, ReadonlyArray<string>> = {
     "WebSocketRelayProofRefusedError",
   ],
   "@alcove/core/untrusted-text": ["redactAndSanitizeForDisplay"],
-  "@alcove/peerjs-broker/requestRefusal": [
+  "@alcove/websocket-service/controlFrames": ["createControlFrameLimit"],
+  "@alcove/websocket-service/faultLatch": ["createFaultLatch"],
+  "@alcove/websocket-service/forwarding": [
+    "pausedReadAheadBytes",
+    "pongWithinWindow",
+    "QUEUED_MESSAGE_OVERHEAD_BYTES",
+    "READ_BYTES",
+    "sendWithinWindow",
+  ],
+  "@alcove/websocket-service/requestRefusal": [
     "refusePlainRequest",
     "refuseUpgrade",
     "requestPath",
   ],
-  "@alcove/peerjs-broker/standaloneRunner": [
+  "@alcove/websocket-service/standaloneRunner": [
     "exitOnSignal",
     "refuseToStart",
     "UNAVAILABLE_EXIT_CODE",
     "USAGE_EXIT_CODE",
     "writeLine",
   ],
-  "@alcove/peerjs-broker/standaloneUpgradeBounds": [
+  "@alcove/websocket-service/standaloneUpgradeBounds": [
     "applyStandaloneUpgradeBounds",
   ],
 };
@@ -128,13 +137,13 @@ describe("the relay's source", () => {
     }
   });
 
-  it("holds each broker module it imports to the same rule", () => {
+  it("holds each websocket-service module it imports to the same rule", () => {
     const modules = Object.keys(ADMITTED_VALUE_IMPORTS)
-      .filter((module) => module.startsWith(BROKER_MODULE))
-      .map((module) => `${module.slice(BROKER_MODULE.length)}.ts`);
+      .filter((module) => module.startsWith(SERVICE_MODULE))
+      .map((module) => `${module.slice(SERVICE_MODULE.length)}.ts`);
     expect(modules.length).toBeGreaterThan(0);
     for (const name of modules) {
-      const file = join(brokerSourceDirectory, name);
+      const file = join(serviceSourceDirectory, name);
       const refused = refusedIn(file, readFileSync(file, "utf8"), false);
       expect(refused, name).toEqual([]);
     }

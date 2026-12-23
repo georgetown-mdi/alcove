@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { QUEUED_MESSAGE_OVERHEAD_BYTES } from "../src/forwarding.ts";
+import { QUEUED_MESSAGE_OVERHEAD_BYTES } from "@alcove/websocket-service/forwarding";
 
 import { connect, connectInMemory, helloFrame, startRelay } from "./harness.ts";
 

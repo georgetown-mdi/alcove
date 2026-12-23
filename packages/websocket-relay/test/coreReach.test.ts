@@ -77,12 +77,15 @@ function builtClosure(entry: string): string[] {
 }
 
 describe("the relay's source", () => {
-  const files = readdirSync(sourceDirectory, {
-    recursive: true,
-    encoding: "utf8",
-  })
-    .filter((name) => name.endsWith(".ts"))
-    .map((name) => join(sourceDirectory, name));
+  const files = [
+    ...readdirSync(sourceDirectory, { recursive: true, encoding: "utf8" })
+      .filter((name) => name.endsWith(".ts"))
+      .map((name) => join(sourceDirectory, name)),
+    // The websocket-service modules that forward a party's frames.
+    ...["controlFrames", "faultLatch", "forwarding"].map((name) =>
+      resolve(here, `../../websocket-service/src/${name}.ts`),
+    ),
+  ];
 
   it("names @alcove/core only by the websocket-relay subpath", () => {
     const named = files.flatMap((file) =>

@@ -8,9 +8,6 @@
   "type": "module",
   "exports": {
     ".": "./src/relay.ts",
-    "./controlFrames": "./src/controlFrames.ts",
-    "./faultLatch": "./src/faultLatch.ts",
-    "./forwarding": "./src/forwarding.ts",
     "./keyTable": "./src/keyTable.ts",
     "./protocol": "./src/protocol.ts"
   },
@@ -24,10 +21,11 @@
   ],
   "dependencies": {
     "@alcove/core": "file:../../packages/core",
-    "@alcove/peerjs-broker": "file:../../packages/peerjs-broker",
+    "@alcove/websocket-service": "file:../../packages/websocket-service",
     "ws": "^8.23.3"
   },
   "devDependencies": {
+    "@alcove/peerjs-broker": "file:../../packages/peerjs-broker",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.16"
   }

@@ -94,7 +94,7 @@ if [ -n "$WEBSOCKET_NAME" ]; then
   [ -x /usr/local/bin/node ] \
     || die "ALCOVE_RELAY_WEBSOCKET_NAME is set and alcove-relay-websocket.service runs /usr/local/bin/node, which this host does not have; see infra/broker/README.md, Install. Nothing was installed or restarted"
   for needed in node_modules/tsx/package.json node_modules/ws/package.json \
-    node_modules/@alcove/peerjs-broker/package.json \
+    node_modules/@alcove/websocket-service/package.json \
     packages/websocket-relay/src/standalone.ts; do
     [ -e "$NODE_TREE/$needed" ] \
       || die "ALCOVE_RELAY_WEBSOCKET_NAME is set and $NODE_TREE has no $needed, which the WebSocket relay runs from; see The WebSocket relay in infra/relay/README.md. Nothing was installed or restarted"

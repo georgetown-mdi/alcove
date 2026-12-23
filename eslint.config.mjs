@@ -632,7 +632,14 @@ export default tseslint.config(
     // The raw-error ban applies because the diagnostics sink writes a peer's own
     // error text to the operator's log, and the YAML ban because a config reader
     // added here would leak source bytes exactly as one in core would.
-    files: ["packages/peerjs-broker/src/**/*.ts"],
+    //
+    // packages/websocket-service takes this block too, since the broker runs
+    // it; the relay block below restates the rules for the files the relays
+    // alone read.
+    files: [
+      "packages/peerjs-broker/src/**/*.ts",
+      "packages/websocket-service/src/**/*.ts",
+    ],
     // Fail CI on a stray or rule-silencing disable so the ban cannot be quietly
     // turned off on an untrusted parse (a bare `eslint .` only warns).
     linterOptions: { reportUnusedDisableDirectives: "error" },
@@ -708,6 +715,7 @@ export default tseslint.config(
     files: [
       "packages/websocket-relay/src/**/*.ts",
       "packages/sftp-relay/src/**/*.ts",
+      "packages/websocket-service/src/{controlFrames,faultLatch,forwarding}.ts",
     ],
     linterOptions: { reportUnusedDisableDirectives: "error" },
     rules: {

@@ -67,6 +67,11 @@ Two properties make it worth having rather than a cosmetic rename.
   taking both entries would hold two copies of `JsonStructureBoundError` and an
   `instanceof` across them would be false.
 
+The broker's request refusal, standalone runner and pre-upgrade bounds are in
+`packages/websocket-service`, which the relays and, for the bounds, the console
+server read too. Its reach into core is the same subpath, and
+`scripts/broker-core-reach.test.mjs` scans its source with the broker's.
+
 ## Why the logger stayed behind
 
 The obvious third passenger was the logger the diagnostics are written through,

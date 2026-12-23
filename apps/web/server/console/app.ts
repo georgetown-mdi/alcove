@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 
 import { getLogger, sanitizeErrorForDisplay } from "@alcove/core";
-import { hardenUpgradeSurface } from "@alcove/peerjs-broker/standaloneUpgradeBounds";
+import { hardenUpgradeSurface } from "@alcove/websocket-service/standaloneUpgradeBounds";
 
 import {
   developmentSecurityResponseHeaders,

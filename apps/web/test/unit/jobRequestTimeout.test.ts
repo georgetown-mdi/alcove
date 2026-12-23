@@ -13,7 +13,7 @@ import {
 import {
   SIGNALING_REQUEST_TIMEOUT_MS,
   hardenUpgradeSurface,
-} from "@alcove/peerjs-broker/standaloneUpgradeBounds";
+} from "@alcove/websocket-service/standaloneUpgradeBounds";
 
 import type { AddressInfo } from "node:net";
 

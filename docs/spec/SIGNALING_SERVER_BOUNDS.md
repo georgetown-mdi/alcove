@@ -58,7 +58,7 @@ All values are fixed constants, not configurable, for the same reason as the fil
 The browser peer on the other side of that socket bounds what it accepts from this relay by its own two measures, stated in [WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#budgets).
 
 **Upgrade-handshake timeout.**
-The console server bounds a pre-101 upgrade handshake with a **10-second** header timeout (`SIGNALING_HEADERS_TIMEOUT_MS`) and a **15-second** request timeout (`SIGNALING_REQUEST_TIMEOUT_MS`), applied by the broker package's `hardenUpgradeSurface` (`packages/peerjs-broker/src/standaloneUpgradeBounds.ts`).
+The console server bounds a pre-101 upgrade handshake with a **10-second** header timeout (`SIGNALING_HEADERS_TIMEOUT_MS`) and a **15-second** request timeout (`SIGNALING_REQUEST_TIMEOUT_MS`), applied by `hardenUpgradeSurface` (`packages/websocket-service/src/standaloneUpgradeBounds.ts`).
 A client that opens a connection and dribbles -- or never finishes -- its request headers is closed server-side rather than held open.
 The entry attaches its own `clientError` handler to perform the close rather than relying on Node's built-in default close-on-`clientError`, because that default is silently disabled the moment any other `clientError` listener is attached (an embedding framework, or under test a loaded `ws`, may attach one).
 Node checks the header and request timeouts on a periodic sweep (default 30 seconds, unverified against the pinned Node as of 2026-09-29), so the effective close is the bound plus up to one sweep interval -- coarse, which is sufficient for a resource-exhaustion guard.

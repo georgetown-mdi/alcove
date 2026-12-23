@@ -4,7 +4,7 @@ import { connect } from "node:net";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { READ_CHUNK_OVERHEAD_BYTES } from "../src/forwarding.ts";
+import { READ_CHUNK_OVERHEAD_BYTES } from "@alcove/websocket-service/forwarding";
 import {
   RELAY_PAUSED_READ_AHEAD_BYTES,
   RELAY_READ_HIGH_WATER_MARK_BYTES,

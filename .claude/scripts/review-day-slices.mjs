@@ -214,6 +214,7 @@ export const BOUNDARIES = [
     id: "L2-signaling",
     paths: [
       "packages/peerjs-broker/",
+      "packages/websocket-service/",
       "infra/broker/",
       "apps/cli/src/webAppSignaling.ts",
       "apps/cli/src/onlineBootstrap.ts",

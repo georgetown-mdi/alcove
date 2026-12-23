@@ -13,7 +13,7 @@ import {
 } from "../src/contrib/services/webSocketServer/index.ts";
 import { Errors } from "../src/contrib/enums.ts";
 import { Realm } from "../src/contrib/models/realm.ts";
-import { hardenUpgradeSurface } from "../src/standaloneUpgradeBounds.ts";
+import { hardenUpgradeSurface } from "@alcove/websocket-service/standaloneUpgradeBounds";
 
 import {
   loopbackTlsCert,
@@ -36,7 +36,8 @@ import type { ServerResponse } from "node:http";
 // object the HTTP layer hands out, an https.Server -- plus `ws` on a loopback
 // port, the pattern test/devServer/signalingProbe.ts uses. The per-message size
 // cap is covered in signalingPayloadBound.test.ts; the pre-101 handshake timeout
-// in signalingUpgradeTimeout.test.ts, which imports no `ws` (see the note there).
+// in packages/websocket-service/test/signalingUpgradeTimeout.test.ts, which
+// imports no `ws` (see the note there).
 
 /** How many `error` and `close` listeners a socket has. The release
  * window installs one of each, so these counts are where a test sees whether it

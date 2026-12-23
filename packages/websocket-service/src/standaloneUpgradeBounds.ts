@@ -4,8 +4,8 @@ import type { Duplex } from "node:stream";
 
 /**
  * The pre-101 bounds the standalone runners and the console server put on
- * their HTTP servers, kept apart from `standalone.ts` (which listens at import
- * time) so a test can apply them. See
+ * their HTTP servers, kept apart from `packages/peerjs-broker/src/standalone.ts`
+ * (which listens at import time) so a test can apply them. See
  * docs/spec/SIGNALING_SERVER_BOUNDS.md#web-signaling-surface-bounds.
  */
 

@@ -16,6 +16,7 @@ export const SCANNED_ROOTS = [
   "packages/cli-contract/src",
   "packages/peerjs-broker/src",
   "packages/websocket-relay/src",
+  "packages/websocket-service/src",
   "packages/sftp-relay/src",
   "apps/web/public",
   "apps/web/server",
