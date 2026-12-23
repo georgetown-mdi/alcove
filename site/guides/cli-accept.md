@@ -76,12 +76,12 @@ You should see: `wrote config to ./alcove.yaml` and `wrote key file to ./.alcove
 > alcove accept --no-run --identity "Riverside County CoC" @invitation.txt input.csv
 > ```
 >
-> Accepting then writes `alcove.yaml` and `.alcove.key` and stops, as on SFTP, so you can set your columns in step 3. An invitation that requests a column `alcove.yaml` does not send stops the same way without the flag, and names it. Otherwise, without `--no-run`, the terms open with `This acceptance runs the exchange itself`, the question reads `Accept this invitation and run the exchange now, through <server>?`, and answering `y` runs the exchange at once, with no chance to change the columns you send. Accept that way only at the agreed time, while your partner runs.
+> Accepting then writes `alcove.yaml` and `.alcove.key` and stops, as on SFTP, so you can set your columns in step 3. It stops the same way without the flag, and says why, when `alcove.yaml` does not send a column the invitation requests, or when you must set the type of a common ID column. Otherwise, without `--no-run`, the terms open with `This acceptance runs the exchange itself`, the question reads `Accept this invitation and run the exchange now, through <server>?`, and answering `y` runs the exchange at once, with no chance to change the columns you send. Accept that way only at the agreed time, while your partner runs.
 
 ### 3. Set your ID column, and the columns your partner asked for
 
 <!--@include: ./_id-column.md#cli-->
-Accepting writes no entry for a column Alcove does not recognize: add your ID column's entry at the end of the `metadata` block, as below, with your column's name.
+If your ID column has an entry in the `metadata` block, edit it to match the one below. If it has none, because Alcove did not recognize it, add this at the end of the block, with your column's name.
 
 ```yaml
   - name: Client_Number
@@ -100,6 +100,8 @@ Accepting writes no entry for a column Alcove does not recognize: add your ID co
 ```
 
 If your file has no column of that name, accepting stops instead and names it: add the column to your file, or ask your partner for a new invitation. A column not listed in `metadata`, or listed with `is_payload: false`, is not sent.
+
+**A common ID.** If the invitation matches on a `common_id` and accepting finds no column of that type in your file, it writes the files, says so, and stops without running the exchange. In the `metadata` block, set `type: common_id` and `role: linkage` on the column with the ID number you and your partner both have. Then go on to step 4, and run the exchange in step 5.
 
 A column you do not use, such as `Program`, prints a warning at every run. To stop the warning, give it an entry with `type: other`, `role: ignored` and `is_payload: false`.
 

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { parseSensitiveYaml } from "@alcove/core";
+import { getDefaultStandardization, parseSensitiveYaml } from "@alcove/core";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
@@ -31,8 +31,11 @@ import {
   TEST_HOST_KEY_FINGERPRINT,
   awaitJobSucceeded,
   validFiledropAcceptanceIntent,
+  validLinkageTerms,
   validSftpAcceptanceIntent,
 } from "../utils/jobFixtures";
+
+import type { LinkageTerms, Metadata } from "@alcove/core";
 
 /**
  * A console acceptance runs the online form of the real `alcove accept` on
@@ -108,11 +111,12 @@ afterEach(async () => {
 });
 
 /** The partner's offline invitation from a configuration `alcove init`
- * wrote for `url`, its connection block replaced by `connection` where
- * given. */
+ * wrote for `url`, its connection block replaced by `connection` and its
+ * text edited by `edit` where given. */
 async function partnerInvitation(
   url: string,
   connection?: string,
+  edit?: (config: string) => string,
 ): Promise<string> {
   expectCliSucceeded(
     await startCli({
@@ -127,6 +131,10 @@ async function partnerInvitation(
       path.join(workspace.partnerDir, JOB_FILE_NAMES.config),
       connection,
     );
+  if (edit !== undefined) {
+    const configPath = path.join(workspace.partnerDir, JOB_FILE_NAMES.config);
+    writeFileSync(configPath, edit(readFileSync(configPath, "utf8")));
+  }
   const invite = await startCli({
     args: ["invite", "input.csv"],
     cwd: workspace.partnerDir,
@@ -206,6 +214,99 @@ describe("a console acceptance on its own connection, through the real alcove", 
     expect(
       pairsFromResultCsv(resultFileIn(path.join(workspace.partnerDir, "out"))),
     ).toEqual(PARTNER_PAIRS);
+  });
+
+  test("an invitation matching on a common ID is accepted with the type set on screen, and links", async () => {
+    writeFileSync(
+      path.join(workspace.partnerDir, "input.csv"),
+      "CIN,last_name\nab-12,jones\n0099x,lee\nzz1,kim\n",
+    );
+    // No column name here gives the type.
+    writeFileSync(
+      path.join(workspace.inputs, "input.csv"),
+      "member_no,last_name\nQQ7,park\nAB12,jones\n0099 X,lee\n",
+    );
+    const linkageFields: LinkageTerms["linkageFields"] = [
+      { name: "plan code", type: "common_id" },
+      { name: "last_name", type: "last_name" },
+    ];
+    const invitation = await partnerInvitation(
+      "sftp://partner.sftp.test/drop",
+      undefined,
+      (config) =>
+        config
+          .replace(
+            /^ {2}linkage_fields: \[\]$/m,
+            "  linkage_fields:\n" +
+              linkageFields
+                .map(
+                  ({ name, type }) =>
+                    `    - { name: ${name}, type: ${type} }\n`,
+                )
+                .join(""),
+          )
+          .replace(
+            /^ {2}linkage_keys: \[\]$/m,
+            "  linkage_keys:\n" +
+              "    - name: plan code and last name\n" +
+              "      elements: [{ field: plan code }, { field: last_name }]",
+          )
+          .replace(/^standardization: \[\]$/m, ""),
+    );
+    fillInFileDropConnection({
+      configPath: path.join(workspace.partnerDir, JOB_FILE_NAMES.config),
+      dropDir: workspace.dropDir,
+      pollIntervalMs: POLL_INTERVAL_MS,
+      peerTimeoutMs: PEER_TIMEOUT_MS,
+    });
+    const manager = new JobManager({
+      dataRoot: workspace.dataRoot,
+      binaryPath: cliEntry,
+      jobInputDir: workspace.inputs,
+      jobRendezvousDir: workspace.dropDir,
+    });
+    managers.push(manager);
+
+    const metadata: Metadata = [
+      {
+        name: "member_no",
+        type: "common_id",
+        role: "linkage",
+        isPayload: false,
+      },
+      {
+        name: "last_name",
+        type: "last_name",
+        role: "linkage",
+        isPayload: false,
+      },
+    ];
+    const id = await manager.createJob(
+      validFiledropAcceptanceIntent({
+        invitationReference: await reviewedReference(manager, invitation),
+        inputFile: { name: "input.csv" },
+        metadata,
+        standardization: getDefaultStandardization(metadata, {
+          ...validLinkageTerms(),
+          linkageFields,
+        }),
+        options: {
+          pollIntervalMs: POLL_INTERVAL_MS,
+          peerTimeoutMs: PEER_TIMEOUT_MS,
+        },
+      }),
+    );
+    const partner = startCli({
+      args: ["exchange", "input.csv", "out/"],
+      cwd: workspace.partnerDir,
+      timeoutMs: CLI_DEADLINE_MS,
+    });
+
+    await awaitJobSucceeded(manager, id, JOB_DEADLINE_MS);
+    expectCliSucceeded(await partner, "exchange");
+    expect(pairsFromResultCsv(manager.getJobView(id)!.outputPath!)).toEqual(
+      CONSOLE_PAIRS,
+    );
   });
 
   test("an invitation naming a shared folder, accepted onto the console's SFTP connection, writes that connection and its host-key pin", async () => {

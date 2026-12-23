@@ -4,10 +4,12 @@ import {
   disclosedColumnNames,
   getLogger,
   inferMetadata,
+  inferMetadataForEveryColumn,
   keepFirstPartyLineBreaks,
   linkageKeyFieldNames,
   LinkageTermsUnsatisfiableError,
   MAX_ERROR_CAUSE_DEPTH,
+  MAX_NAME_LENGTH,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
   SEMANTIC_TYPES_DECLARED_IN_METADATA,
@@ -17,6 +19,7 @@ import {
 import type {
   LinkageTerms,
   LinkageTermsStanding,
+  LinkageTermsVerdict,
   Metadata,
   SemanticType,
   Standardization,
@@ -59,12 +62,17 @@ export interface LinkagePreflightMessaging {
    * refusal already gives that same operator. Omitted on the seats whose terms
    * are a document someone authored. */
   keylessRemedyLead?: string;
+  /** Clause closing the "To fix:" line, in place of {@link blockRemedy}, where
+   * a key lacks a column whose type the operator declares and there is no
+   * configuration to declare it in: a first acceptance, whose refusal writes
+   * none. Omitted on the seats whose configuration exists. */
+  noConfigurationRemedy?: string;
 }
 
 /**
  * The remedy for a key over a field whose column the operator declares
- * ({@link SEMANTIC_TYPES_DECLARED_IN_METADATA}): the same on every seat, since
- * the type is declared in the exchange's configuration wherever the terms came
+ * ({@link SEMANTIC_TYPES_DECLARED_IN_METADATA}): the same on every seat that has
+ * a configuration, since the type is declared there wherever the terms came
  * from. The field names stand on the detail lines.
  */
 const DECLARE_COLUMN_TYPE_REMEDY =
@@ -127,6 +135,84 @@ function fitDetailLinks(details: string[], overflowNoun: string): string[] {
   ];
 }
 
+/** The unsatisfied fields of `verdict` that cost it a key. */
+function blockingFieldColumns(
+  verdict: LinkageTermsVerdict,
+): LinkageTermsVerdict["unsatisfiedFieldColumns"] {
+  const names = new Set(
+    verdict.unsatisfiableKeys.flatMap((key) => linkageKeyFieldNames(key)),
+  );
+  return verdict.unsatisfiedFieldColumns.filter(({ field }) =>
+    names.has(field.name),
+  );
+}
+
+/** Whether a missing column is supplied by typing one in a metadata block. */
+function needsDeclaredType({
+  field,
+  column,
+}: LinkageTermsVerdict["unsatisfiedFieldColumns"][number]): boolean {
+  return (
+    column === undefined && SEMANTIC_TYPES_DECLARED_IN_METADATA.has(field.type)
+  );
+}
+
+/**
+ * The verdict once the operator declares on one of this CSV's columns the one
+ * `type` its keys lack, for a column that leaves every key its columns;
+ * `undefined` where name inference lacks no such type or no column does that,
+ * a header read as one column with a separator in it included.
+ */
+function gradeWithTypeDeclared(
+  columns: string[],
+  terms: LinkageTerms,
+): { type: SemanticType; verdict: LinkageTermsVerdict } | undefined {
+  if (columns.length === 1 && /[,;|\t]/.test(columns[0])) return undefined;
+  const blocking = blockingFieldColumns(
+    decideLinkageTermsVerdict(columns, terms),
+  );
+  if (!blocking.every(needsDeclaredType)) return undefined;
+  const [type, ...otherTypes] = new Set(
+    blocking.map(({ field }) => field.type),
+  );
+  if (type === undefined || otherTypes.length > 0) return undefined;
+
+  const metadata = inferMetadataForEveryColumn(columns, []);
+  // Fields bind by type and role, so one column of each pair answers for the
+  // rest. A configuration naming a column past the length limit does not load.
+  const candidates = new Map(
+    metadata
+      .filter(({ name }) => name.length <= MAX_NAME_LENGTH)
+      .map((column) => [`${column.type}/${column.role}`, column]),
+  );
+  for (const candidate of candidates.values()) {
+    const verdict = decideLinkageTermsVerdict(
+      columns,
+      terms,
+      undefined,
+      metadata.map((column) =>
+        column === candidate ? { ...column, type, role: "linkage" } : column,
+      ),
+    );
+    if (verdict.unsatisfiableKeys.length === 0) return { type, verdict };
+  }
+  return undefined;
+}
+
+/**
+ * The type to declare on one of this CSV's columns, where the terms are then
+ * fully satisfied; empty where they are already or no column so typed satisfies
+ * them. Graded on name inference, as an acceptance writing its first
+ * configuration is.
+ */
+export function columnTypesLeftToDeclare(
+  columns: string[],
+  terms: LinkageTerms,
+): ReadonlyArray<SemanticType> {
+  const typed = gradeWithTypeDeclared(columns, terms);
+  return typed?.verdict.fullySatisfied ? [typed.type] : [];
+}
+
 /**
  * Pre-flight a CSV's `columns` against the linkage `terms` it will be exchanged
  * under: refuse (throw {@link LinkageTermsUnsatisfiableError}, exit 64) unless the
@@ -159,13 +245,21 @@ export function checkLinkageSatisfiability(
   standardization?: Standardization,
   metadata?: Metadata,
 ): void {
-  const verdict = decideLinkageTermsVerdict(
+  let verdict = decideLinkageTermsVerdict(
     columns,
     terms,
     standardization,
     metadata,
   );
   if (verdict.fullySatisfied) return;
+
+  // A key lacking its column is not graded dead, so where declaring the type
+  // leaves only dead keys, the refusal names those: no CSV fixes them.
+  if (messaging.noConfigurationRemedy !== undefined) {
+    const typed = gradeWithTypeDeclared(columns, terms);
+    if (typed !== undefined && typed.verdict.deadKeys.length > 0)
+      verdict = typed.verdict;
+  }
 
   if (verdict.keys.length === 0) {
     const lines = [
@@ -196,18 +290,14 @@ export function checkLinkageSatisfiability(
   // what to add; dead keys and unsatisfiable keys follow. Each name is
   // redacted where it is interpolated, so a private-key marker in one costs
   // that name and not the first-party text composed after it.
-  const blockingFieldNames = new Set(
-    verdict.unsatisfiableKeys.flatMap((key) => linkageKeyFieldNames(key)),
-  );
+  const blockingUnsatisfied = blockingFieldColumns(verdict);
   const details = [
-    ...verdict.unsatisfiedFieldColumns
-      .filter(({ field }) => blockingFieldNames.has(field.name))
-      .map(({ field, column }) => {
-        const fieldName = redactPrivateKeyMaterial(field.name);
-        return column === undefined
-          ? `this CSV has no column of type ${field.type} for linkage field ${fieldName}`
-          : `this CSV has no column ${redactPrivateKeyMaterial(column)}, which linkage field ${fieldName} (${field.type}) reads`;
-      }),
+    ...blockingUnsatisfied.map(({ field, column }) => {
+      const fieldName = redactPrivateKeyMaterial(field.name);
+      return column === undefined
+        ? `this CSV has no column of type ${field.type} for linkage field ${fieldName}`
+        : `this CSV has no column ${redactPrivateKeyMaterial(column)}, which linkage field ${fieldName} (${field.type}) reads`;
+    }),
     ...verdict.deadKeys.map(
       (key) =>
         `linkage key that drops every record: ${redactPrivateKeyMaterial(key.name)}`,
@@ -220,26 +310,32 @@ export function checkLinkageSatisfiability(
 
   // A missing column is fixed in the CSV, unless its type is one a metadata
   // block declares, and a dead key only in the terms.
-  const needsDeclaredType = (field: { type: SemanticType }, column?: string) =>
-    column === undefined && SEMANTIC_TYPES_DECLARED_IN_METADATA.has(field.type);
-  const blockingUnsatisfied = verdict.unsatisfiedFieldColumns.filter(
-    ({ field }) => blockingFieldNames.has(field.name),
+  const typesToDeclare = new Set(
+    blockingUnsatisfied
+      .filter(needsDeclaredType)
+      .map(({ field }) => field.type),
   );
-  const declareType = blockingUnsatisfied.some(({ field, column }) =>
-    needsDeclaredType(field, column),
-  );
-  const csvStillCovers = blockingUnsatisfied.some(
-    ({ field, column }) => !needsDeclaredType(field, column),
-  );
+  const lacksDeclaredType = typesToDeclare.size > 0;
+  const declareType =
+    lacksDeclaredType && messaging.noConfigurationRemedy === undefined;
+  const csvStillCovers = !blockingUnsatisfied.every(needsDeclaredType);
   const deadKeyRemedy = "correct the cleaning steps those keys declare";
   const remedies: string[] = [];
-  if (verdict.unsatisfiableKeys.length > 0 && (!declareType || csvStillCovers))
-    remedies.push(
-      declareType
-        ? "provide a CSV that covers the other required field types"
-        : COVER_REQUIRED_FIELD_TYPES,
-    );
+  if (verdict.unsatisfiableKeys.length > 0) {
+    if (!lacksDeclaredType) remedies.push(COVER_REQUIRED_FIELD_TYPES);
+    else if (csvStillCovers)
+      remedies.push(
+        declareType
+          ? "provide a CSV that covers the other required field types"
+          : `${COVER_REQUIRED_FIELD_TYPES} other than ` +
+              [...typesToDeclare].join(" or "),
+      );
+    else if (!declareType) remedies.push(COVER_REQUIRED_FIELD_TYPES);
+  }
   if (verdict.deadKeys.length > 0) remedies.push(deadKeyRemedy);
+  const closing =
+    (lacksDeclaredType ? messaging.noConfigurationRemedy : undefined) ??
+    messaging.blockRemedy;
   const remedyLine = declareType
     ? "To fix: " +
       asClause(
@@ -252,7 +348,7 @@ export function checkLinkageSatisfiability(
           ),
         ].join(" "),
       )
-    : `To fix: ${remedies.join(" and ")}, ${messaging.blockRemedy}`;
+    : `To fix: ${remedies.join(" and ")}, ${closing}`;
 
   const lines = [
     `this CSV cannot satisfy every linkage key the ${messaging.source} ` +

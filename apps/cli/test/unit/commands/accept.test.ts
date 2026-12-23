@@ -21,6 +21,7 @@ import {
   CONNECTION_BLOCK_NOTICE,
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   deriveHistoryVerifier,
+  disclosedColumnNames,
   DISPLAY_TRUNCATION_MARKER,
   encodeInvitation,
   generateSigningIdentity,
@@ -1036,60 +1037,243 @@ describe("linkage pre-flight (block vs warn)", () => {
     }
   });
 
-  test("validateAccept: a key over a common_id field says how to declare the column's type", async () => {
-    // No column of this CSV is one a common_id is inferred from, so an
-    // acceptance given its input cannot satisfy this key, and the CSV advice
-    // is replaced by the metadata sentence.
-    const options = testOptions();
-    const input = writeInputCSV(["last_name", "member_number"]);
-    const base = sampleToken(FUTURE());
-    const token: InvitationToken = {
-      ...base,
-      linkageTerms: {
-        ...base.linkageTerms,
-        linkageFields: [
-          { name: "last_name", type: "last_name" },
-          { name: "member_number", type: "common_id" },
-        ],
-        linkageKeys: [
-          {
-            name: "member number + last name",
-            elements: [{ field: "member_number" }, { field: "last_name" }],
+  describe("a key over a common_id field no column name gives", () => {
+    const COMMON_ID_TOKEN: InvitationToken = (() => {
+      const base = sampleToken(FUTURE());
+      return {
+        ...base,
+        linkageTerms: {
+          ...base.linkageTerms,
+          linkageFields: [
+            { name: "last_name", type: "last_name" },
+            { name: "member_number", type: "common_id" },
+          ],
+          linkageKeys: [
+            {
+              name: "member number + last name",
+              elements: [{ field: "member_number" }, { field: "last_name" }],
+            },
+          ],
+        },
+      };
+    })();
+
+    /** Accept `token` over a CSV with `columns`, over `kept` where given. */
+    async function acceptCommonId(params: {
+      columns: string[];
+      token?: InvitationToken;
+      run?: boolean;
+      kept?: (configFile: string) => void;
+    }): Promise<
+      { ready: Awaited<ReturnType<typeof validateAccept>> } | { error: unknown }
+    > {
+      const options = testOptions();
+      const input = writeInputCSV(params.columns);
+      try {
+        params.kept?.(options.configFile);
+        return {
+          ready: await validateAccept({
+            resolved: {
+              mode: "offline",
+              invitation: await encodeInvitation(
+                params.token ?? COMMON_ID_TOKEN,
+              ),
+              input,
+            },
+            options,
+            log: silentLog,
+            ...(params.run !== undefined && { run: params.run }),
+          }),
+        };
+      } catch (error) {
+        if (params.kept === undefined)
+          expect(fs.existsSync(options.configFile)).toBe(false);
+        return { error };
+      } finally {
+        fs.rmSync(input, { force: true });
+        fs.rmSync(options.configFile, { force: true });
+      }
+    }
+
+    async function offlineReady(
+      params: Parameters<typeof acceptCommonId>[0],
+    ): Promise<
+      Extract<Awaited<ReturnType<typeof validateAccept>>, { mode: "offline" }>
+    > {
+      const outcome = await acceptCommonId(params);
+      if ("error" in outcome) throw outcome.error;
+      if (outcome.ready.mode !== "offline")
+        throw new Error(`expected no run, got ${outcome.ready.mode}`);
+      return outcome.ready;
+    }
+
+    async function refusal(
+      params: Parameters<typeof acceptCommonId>[0],
+    ): Promise<string> {
+      const outcome = await acceptCommonId(params);
+      if (!("error" in outcome))
+        throw new Error("the acceptance should have been refused");
+      expect(outcome.error).toBeInstanceOf(UsageError);
+      return sanitizeErrorForDisplay(outcome.error);
+    }
+
+    test("a first acceptance lists every column to type and states no standardization", async () => {
+      const ready = await offlineReady({
+        columns: ["last_name", "member_number", "notes"],
+      });
+      expect(ready.columnTypesToSet).toEqual(["common_id"]);
+      expect(ready.dataSpec.metadata?.map(({ name }) => name)).toEqual([
+        "last_name",
+        "member_number",
+        "notes",
+      ]);
+      expect(disclosedColumnNames(ready.dataSpec.metadata ?? [])).toEqual([]);
+      expect(ready.dataSpec.standardization).toBeUndefined();
+    });
+
+    test("a detected column needs no type set", async () => {
+      const ready = await offlineReady({ columns: ["last_name", "CIN"] });
+      expect(ready.columnTypesToSet).toEqual([]);
+      expect(ready.dataSpec.standardization).toBeDefined();
+    });
+
+    test("a column whose name is too long for a configuration is left out of the list", async () => {
+      const ready = await offlineReady({
+        columns: ["last_name", "member_number", "x".repeat(257)],
+      });
+      expect(ready.dataSpec.metadata?.map(({ name }) => name)).toEqual([
+        "last_name",
+        "member_number",
+      ]);
+    });
+
+    test.each([
+      ["runs the exchange otherwise", undefined, "columnTypes"],
+      ["is given --no-run", false, "noRun"],
+    ] as const)(
+      "a webrtc acceptance that %s stops",
+      async (_label, run, stop) => {
+        const ready = await offlineReady({
+          columns: ["last_name", "member_number"],
+          token: {
+            ...COMMON_ID_TOKEN,
+            connectionEndpoint: {
+              channel: "webrtc",
+              host: "signaling.example.org",
+              port: 443,
+              path: "/",
+            },
           },
-        ],
+          ...(run !== undefined && { run }),
+        });
+        expect(ready.stop).toBe(stop);
+        expect(ready.columnTypesToSet).toEqual(["common_id"]);
       },
-    };
-    try {
-      const raised = await validateAccept({
-        resolved: {
-          mode: "offline",
-          invitation: await encodeInvitation(token),
-          input,
-        },
-        options,
-        log: silentLog,
-      }).then(
-        () => {
-          throw new Error("the acceptance should have been refused");
-        },
-        (reason: unknown) => reason,
-      );
-      expect(raised).toBeInstanceOf(UsageError);
-      const rendered = sanitizeErrorForDisplay(raised);
+    );
+
+    test("an input lacking another field too is refused, naming no configuration to edit", async () => {
+      const rendered = await refusal({ columns: ["member_number", "notes"] });
       expect(rendered).toContain(
-        "this CSV has no column of type common_id for linkage field member_number",
+        "this CSV has no column of type last_name for linkage field last_name",
       );
       expect(rendered.split("\n")).toContain(
-        "To fix: in a metadata block of the exchange's configuration, give " +
-          "the column the type common_id and the role linkage. That block " +
-          "then lists every column the exchange uses. " +
-          "See https://alcoveproject.org/docs/CLI#declaring-a-columns-type. " +
-          "Or ask your partner for an invitation with different linkage terms.",
+        "To fix: provide a CSV that covers the required field types other " +
+          "than common_id, then accept again, or ask your partner for an " +
+          "invitation with different linkage terms.",
       );
-      expect(fs.existsSync(options.configFile)).toBe(false);
-    } finally {
-      fs.rmSync(input, { force: true });
-    }
+      expect(rendered).not.toContain("configuration");
+    });
+
+    test("a key whose date of birth drops every record is refused and writes nothing", async () => {
+      const token: InvitationToken = {
+        ...COMMON_ID_TOKEN,
+        linkageTerms: {
+          ...COMMON_ID_TOKEN.linkageTerms,
+          linkageFields: [
+            { name: "dob", type: "date_of_birth" },
+            { name: "member_number", type: "common_id" },
+          ],
+          linkageKeys: [
+            {
+              name: "member number + dob",
+              elements: [
+                { field: "member_number" },
+                {
+                  field: "dob",
+                  transform: [
+                    { function: "parse_date", params: { inputFormat: "YYYY" } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      };
+      const rendered = await refusal({
+        columns: ["dob", "member_no"],
+        token,
+      });
+      expect(rendered).toContain(
+        "linkage key that drops every record: member number + dob",
+      );
+      expect(rendered.split("\n")).toContain(
+        "To fix: correct the cleaning steps those keys declare, or ask your " +
+          "partner for an invitation with different linkage terms.",
+      );
+    });
+
+    test("an input lacking a requested column too is refused", async () => {
+      expect(
+        await refusal({
+          columns: ["last_name", "member_number"],
+          token: {
+            ...COMMON_ID_TOKEN,
+            linkageTerms: {
+              ...COMMON_ID_TOKEN.linkageTerms,
+              payload: { receive: [{ name: "case_manager" }] },
+            },
+          },
+        }),
+      ).toContain("requests a column your input file does not have");
+    });
+
+    test.each([
+      ["with no such column", ["last_name", "member_number"], ""],
+      [
+        "whose input lacks another field too",
+        ["member_number", "notes"],
+        "Provide a CSV that covers the other required field types, or ask ",
+      ],
+    ])(
+      "a kept configuration %s is refused, naming the edit",
+      async (_label, columns, csvStep) => {
+        expect(
+          (
+            await refusal({
+              columns,
+              kept: (configFile) =>
+                saveConfig(configFile, {
+                  connection: {
+                    channel: "filedrop",
+                    path: platformAbsolutePath("/mnt/share"),
+                  },
+                  linkageTerms: {
+                    ...COMMON_ID_TOKEN.linkageTerms,
+                    identity: "Acceptor Org",
+                  },
+                }),
+            })
+          ).split("\n"),
+        ).toContain(
+          "To fix: in a metadata block of the exchange's configuration, give " +
+            "the column the type common_id and the role linkage. That block " +
+            "then lists every column the exchange uses. " +
+            "See https://alcoveproject.org/docs/CLI#declaring-a-columns-type. " +
+            (csvStep || "Or ask ") +
+            "your partner for an invitation with different linkage terms.",
+        );
+      },
+    );
   });
 });
 
