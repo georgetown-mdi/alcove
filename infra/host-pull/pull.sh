@@ -278,8 +278,11 @@ stage_core() {
   git -C "$PARTIAL" checkout -q --detach FETCH_HEAD
 
   dist="$PARTIAL/packages/core/dist"
-  # Only what the archive unpacks may answer for its manifest.
-  rm -rf "$dist"
+  # Only what the archive unpacks may answer for its manifest. Refused rather
+  # than removed: a link at packages/core would lead the removal out of the tree.
+  if [ -e "$dist" ] || [ -L "$dist" ]; then
+    finish refused 1 "main at $TIP already has a packages/core/dist, where $1 unpacks"
+  fi
   install -d "$dist"
   unpack "$1" "$dist"
   [ -s "$dist/$CORE_ENTRY" ] || finish refused 1 "the $CORE_ENTRY in $1 is empty"

@@ -87,7 +87,7 @@ A host that is down at 09:30 skips the day rather than pulling at boot.
 | --- | --- | --- |
 | `unchanged` | 0 | the tip of `main` is the deployed commit |
 | `skipped` | 0 | a push-triggered workflow run has not completed, none has started yet, the prerelease does not yet have the tip's build, or `main` moved during the run |
-| `refused` | 1 | a push-triggered workflow run completed with another conclusion, other than a cancelled run that step 2 counts, the signature does not verify, the archive is of neither form or holds a member step 4 refuses, or the unpacked files do not match `SHA256SUMS` |
+| `refused` | 1 | a push-triggered workflow run completed with another conclusion, other than a cancelled run that step 2 counts, the signature does not verify, the archive is of neither form or holds a member step 4 refuses, the checkout of `main` already has a `packages/core/dist`, or the unpacked files do not match `SHA256SUMS` |
 | `failed` | 1 | a step could not run: a download, the fetch, `npm ci`, a precondition below, the installs at the tip when there was no deployed commit to roll back to, or the run was stopped by a signal, such as `timeout`'s at the run's one-hour maximum |
 | `rolled-back` | 1 | the installs at the tip failed, and both install scripts and `verify.sh` passed again on the deployed commit |
 | `rollback-failed` | 1 | the installs at the tip failed, and so did those on the deployed commit; the units are as far as the second attempt got |

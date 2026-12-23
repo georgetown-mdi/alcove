@@ -9,7 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -323,22 +323,38 @@ describeOnScriptHost("pull.sh", () => {
     untouched(h);
   });
 
-  // The checkout already has the listed file, which must not stand in for the
-  // one the archive lacks.
   it("refuses a build missing a file its SHA256SUMS lists", () => {
     const h = host();
-    const checkedOut = join(h.root, "remote/packages/core/dist");
-    mkdirSync(checkedOut, { recursive: true });
-    writeFileSync(
-      join(checkedOut, "shared2.esm.js"),
-      BUILD_FILES["shared2.esm.js"],
-    );
     h.archive({ unarchived: "shared2.esm.js" });
     const r = outcome(h, "refused", 1);
     expect(r.record.reason).toBe(differsAt("shared2.esm.js"));
     expect(named(r.calls, "npm")).toEqual([]);
     untouched(h);
   });
+
+  it.each(["packages/core/dist", "packages/core"])(
+    "refuses a checkout with a link at %s to a build, and leaves that build",
+    (linked) => {
+      const h = host();
+      const outside = join(h.root, "outside");
+      const kept = join(outside, "dist/shared2.esm.js");
+      mkdirSync(join(outside, "dist"), { recursive: true });
+      writeFileSync(kept, BUILD_FILES["shared2.esm.js"]);
+      const link = join(h.root, "remote", linked);
+      rmSync(link, { recursive: true, force: true });
+      mkdirSync(dirname(link), { recursive: true });
+      symlinkSync(
+        linked.endsWith("dist") ? join(outside, "dist") : outside,
+        link,
+      );
+      h.archive({ unarchived: "shared2.esm.js" });
+      const r = outcome(h, "refused", 1);
+      expect(r.record.reason).toContain("already has a packages/core/dist");
+      expect(readFileSync(kept, "utf8")).toBe(BUILD_FILES["shared2.esm.js"]);
+      expect(named(r.calls, "npm")).toEqual([]);
+      untouched(h);
+    },
+  );
 
   describe("given a host tree", () => {
     const refusal = (options, h = host()) => {
