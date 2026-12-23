@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  # The ship gate is two workflows, this one and the web job's, each a pull
+  # The ship gate is the two workflows the cli and web jobs call, each a pull
   # request's own gate called whole: their legs run in parallel, on a tag and on
   # a dry run alike, and no path filter applies to either.
   cli:
