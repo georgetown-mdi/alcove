@@ -53,6 +53,7 @@ export default defineConfig({
     // Carry every setup file the unit project runs: a reporter one test leaves
     // behind fails the next file's fd 3 assertion.
     setupFiles: [
+      "apps/cli/test/stderrAsConsole.setup.ts",
       "apps/cli/test/terminalFailureReporter.setup.ts",
       "apps/cli/test/signingFolder.setup.ts",
     ],
