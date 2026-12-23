@@ -694,24 +694,51 @@ export function refusalCliMessage(
       )[1] ?? null);
 }
 
-/** `error`, a failed mint's, naming the exchange files left after it. */
+/** The errors naming the exchange files a failed mint or acceptance left:
+ * the CLI's refusal, and any other failure. */
+type FilesLeftErrors =
+  | {
+      Refused: typeof InvitationRefusedError;
+      FilesLeft: typeof InvitationFilesLeftError;
+    }
+  | {
+      Refused: typeof AcceptanceRefusedError;
+      FilesLeft: typeof AcceptanceFilesLeftError;
+    };
+
+const INVITATION_ERRORS: FilesLeftErrors = {
+  Refused: InvitationRefusedError,
+  FilesLeft: InvitationFilesLeftError,
+};
+
+const ACCEPTANCE_ERRORS: FilesLeftErrors = {
+  Refused: AcceptanceRefusedError,
+  FilesLeft: AcceptanceFilesLeftError,
+};
+
+/** `error`, a failed mint's or acceptance's, as the one of `errors` naming the
+ * exchange files left after it. */
 function withFilesLeft(
   error: unknown,
   filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
+  { Refused, FilesLeft }: FilesLeftErrors,
 ): Error {
-  return error instanceof InvitationRefusedError
-    ? new InvitationRefusedError(error.cliMessage, filesLeft, error.filesKept)
-    : new InvitationFilesLeftError(filesLeft, error);
+  return error instanceof Refused
+    ? new Refused(error.cliMessage, filesLeft, error.filesKept)
+    : new FilesLeft(filesLeft, error);
 }
 
-/** `error`, a failed acceptance's, naming the exchange files left after it. */
-function withAcceptanceFilesLeft(
-  error: unknown,
-  filesLeft: ReadonlyArray<WorkingFolderExchangeFileName>,
-): Error {
-  return error instanceof AcceptanceRefusedError
-    ? new AcceptanceRefusedError(error.cliMessage, filesLeft, error.filesKept)
-    : new AcceptanceFilesLeftError(filesLeft, error);
+/** `stop`, aborted by `requestSignal` as well where the request has one. */
+function withRequestSignal(
+  stop: CapturedChildStop,
+  requestSignal: AbortSignal | undefined,
+): CapturedChildStop {
+  return requestSignal === undefined
+    ? stop
+    : {
+        signal: AbortSignal.any([stop.signal, requestSignal]),
+        sigkillGraceMs: stop.sigkillGraceMs,
+      };
 }
 
 /** Thrown when a spawn is requested after {@link JobManager.shutdown}; a 503. */
@@ -1418,9 +1445,7 @@ export class JobManager {
   /** The invitations the review routes held for an acceptance to take. */
   private readonly heldInvitations: HeldInvitations;
   /**
-   * The captured CLI children running ({@link runStoppableChild}): the host-key
-   * probe, the signing fingerprint, the terms apply, the relay check, and the
-   * invitation mint.
+   * The captured CLI children running ({@link runStoppableChild}).
    * {@link shutdown} aborts each one's `stop` and waits on its `settled`, which
    * resolves once the driver has observed the child's exit.
    */
@@ -2015,12 +2040,9 @@ export class JobManager {
       throw new WorkingFolderFilesRefusedError("present");
     const result = await this.runStoppableChild((stop) =>
       runConfigSetChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
         settings: { allowedRelays: allowedRelays ?? null },
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       }),
     );
     if (result.kind === "refused")
@@ -2116,7 +2138,7 @@ export class JobManager {
         const paths = workingFolderExchangeFilePaths(this.dataRoot);
         const kept = workingFolderExchangeFilesLeft(this.dataRoot);
         const result = await runAcceptChild({
-          binaryPath: this.binaryPath,
+          ...this.workingFolderChild(stop),
           configPath: paths.configPath,
           keyPath: paths.keyPath,
           invitationPath,
@@ -2131,9 +2153,6 @@ export class JobManager {
             ? { deduplicate: intent.deduplicate }
             : {}),
           connectionArgv,
-          cwd: this.dataRoot,
-          ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-          stop,
         });
         if (kept.length > 0) {
           try {
@@ -2228,12 +2247,9 @@ export class JobManager {
       changesAnySetting(configSet.settings)
     ) {
       const set = await runConfigSetChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath: workingFolderExchangeFilePaths(this.dataRoot).configPath,
         ...configSet,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
       if (set.kind === "refused")
         throw new AcceptanceRefusedError(
@@ -2284,12 +2300,15 @@ export class JobManager {
     };
   }
 
-  /** `error`, an acceptance's that left no pair, once the files its child
-   * wrote are removed, or naming those the removal left. A file `kept` names
-   * was there before the child ran and is never removed. */
-  private withAcceptedFilesRemoved(
+  /** `error`, a failed mint's or acceptance's, once the files it wrote are
+   * removed, or, as `errors` states it, naming those the removal left, which
+   * the log reports under `warning`. A file `kept` names was there before the
+   * child ran and is never removed. */
+  private withWrittenFilesRemoved(
     error: unknown,
-    kept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
+    kept: ReadonlyArray<WorkingFolderExchangeFileName>,
+    warning: string,
+    errors: FilesLeftErrors,
   ): unknown {
     try {
       removeWorkingFolderExchangeFiles(
@@ -2300,17 +2319,29 @@ export class JobManager {
       );
       return error;
     } catch (cleanupError) {
-      log.warn(
-        "Could not remove alcove.yaml and .alcove.key from the working folder after an acceptance:",
-        sanitizeErrorForDisplay(cleanupError),
-      );
-      return withAcceptanceFilesLeft(
+      log.warn(warning, sanitizeErrorForDisplay(cleanupError));
+      return withFilesLeft(
         error,
         workingFolderExchangeFilesLeft(this.dataRoot).filter(
           (name) => !kept.includes(name),
         ),
+        errors,
       );
     }
+  }
+
+  /** `error`, an acceptance's that left no pair
+   * ({@link withWrittenFilesRemoved}). */
+  private withAcceptedFilesRemoved(
+    error: unknown,
+    kept: ReadonlyArray<WorkingFolderExchangeFileName> = [],
+  ): unknown {
+    return this.withWrittenFilesRemoved(
+      error,
+      kept,
+      "Could not remove alcove.yaml and .alcove.key from the working folder after an acceptance:",
+      ACCEPTANCE_ERRORS,
+    );
   }
 
   /** `error`, a create's that failed to start after its acceptance wrote
@@ -2342,9 +2373,10 @@ export class JobManager {
         "Could not remove alcove.yaml and .alcove.key from the working folder after an exchange failed to start:",
         sanitizeErrorForDisplay(cleanupError),
       );
-      return withAcceptanceFilesLeft(
+      return withFilesLeft(
         error,
         workingFolderExchangeFilesLeft(this.dataRoot),
+        ACCEPTANCE_ERRORS,
       );
     }
   }
@@ -2462,24 +2494,12 @@ export class JobManager {
           error instanceof InvitationRefusedError
             ? new InvitationRefusedError(error.cliMessage, [], kept)
             : error;
-        const written = [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].filter(
-          (name) => !kept.includes(name),
+        throw this.withWrittenFilesRemoved(
+          keptError,
+          kept,
+          "Could not remove alcove.yaml and .alcove.key from the working folder after alcove invite created no invitation:",
+          INVITATION_ERRORS,
         );
-        try {
-          removeWorkingFolderExchangeFiles(this.dataRoot, written);
-        } catch (cleanupError) {
-          log.warn(
-            "Could not remove alcove.yaml and .alcove.key from the working folder after alcove invite created no invitation:",
-            sanitizeErrorForDisplay(cleanupError),
-          );
-          throw withFilesLeft(
-            keptError,
-            workingFolderExchangeFilesLeft(this.dataRoot).filter(
-              (name) => !kept.includes(name),
-            ),
-          );
-        }
-        throw keptError;
       }
     });
   }
@@ -2630,15 +2650,12 @@ export class JobManager {
   ): Promise<{ token: string }> {
     const paths = workingFolderExchangeFilePaths(this.dataRoot);
     const result = await runInviteChild({
-      binaryPath: this.binaryPath,
+      ...this.workingFolderChild(stop),
       configPath: paths.configPath,
       keyPath: paths.keyPath,
       lifetimeSeconds,
       inputPath,
       ...(folderNames !== undefined ? { folderNames } : {}),
-      cwd: this.dataRoot,
-      ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-      stop,
     });
     if (result.kind === "refused")
       throw new InvitationRefusedError(
@@ -3160,6 +3177,21 @@ export class JobManager {
     }
   }
 
+  /** What a stoppable CLI child run in the working folder is launched with. */
+  private workingFolderChild(stop: CapturedChildStop): {
+    binaryPath: string;
+    cwd: string;
+    childEnv?: NodeJS.ProcessEnv;
+    stop: CapturedChildStop;
+  } {
+    return {
+      binaryPath: this.binaryPath,
+      cwd: this.dataRoot,
+      ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
+      stop,
+    };
+  }
+
   /**
    * What a relay check of the working folder's `alcove.yaml` and `.alcove.key`
    * would contact, or why there is nothing to check ({@link relayCheckOffer}).
@@ -3236,23 +3268,14 @@ export class JobManager {
       files.input = inputPath;
     }
     return this.runSingleFlight("verifyReceipt", (shutdownStop) => {
-      const stop =
-        requestSignal === undefined
-          ? shutdownStop
-          : {
-              signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
-              sigkillGraceMs: shutdownStop.sigkillGraceMs,
-            };
+      const stop = withRequestSignal(shutdownStop, requestSignal);
       return runVerifyChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         files,
         partnerFingerprints: request.partnerFingerprints ?? [],
         ...(request.csvDelimiter !== undefined
           ? { csvDelimiter: request.csvDelimiter }
           : {}),
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
     });
   }
@@ -3893,12 +3916,9 @@ export class JobManager {
     if (configPath === null) return { kind: "failed" };
     return this.runSingleFlight("configSave", async (stop) => {
       const result = await runConfigSetChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath,
         ...request,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
       if (result.kind === "failed") return { kind: "failed" };
       if (result.kind === "refused")
@@ -3973,12 +3993,9 @@ export class JobManager {
     const { opened, configPath, keyPath } = gate;
     return this.runSingleFlight("termsUpdate", async (stop) => {
       const result = await runTermsUpdateChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath,
         keyPath,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
       if (result.kind === "made") this.reopenWhereWritten(opened.source);
       return result;
@@ -4010,13 +4027,10 @@ export class JobManager {
     const { opened, configPath, keyPath } = gate;
     return this.runSingleFlight("termsApply", async (stop) => {
       const childArgs = {
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath,
         keyPath,
         update,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       };
       const checked = await runPastedTermsPreview(childArgs);
       if (!mountedConfigurationUnchanged(this.dataRoot, opened.source))
@@ -4066,19 +4080,12 @@ export class JobManager {
     const { update } = text;
     const result = await this.runStoppableChild((shutdownStop) =>
       runPastedTermsPreview({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(
+          withRequestSignal(shutdownStop, requestSignal),
+        ),
         configPath,
         keyPath,
         update,
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop:
-          requestSignal === undefined
-            ? shutdownStop
-            : {
-                signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
-                sigkillGraceMs: shutdownStop.sigkillGraceMs,
-              },
       }),
     );
     if (
@@ -4128,13 +4135,7 @@ export class JobManager {
         invitationText: text,
         ...(keptFiles !== undefined ? { keptFiles } : {}),
         ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop:
-          requestSignal === undefined
-            ? shutdownStop
-            : {
-                signal: AbortSignal.any([shutdownStop.signal, requestSignal]),
-                sigkillGraceMs: shutdownStop.sigkillGraceMs,
-              },
+        stop: withRequestSignal(shutdownStop, requestSignal),
       }),
     );
     return invitationReviewAnswer(result, (reviewed) =>
@@ -4418,12 +4419,9 @@ export class JobManager {
     if (alreadyPinsPresented) return recordTrusted();
     return this.runSingleFlight("configSave", async (stop) => {
       const result = await runConfigSetChild({
-        binaryPath: this.binaryPath,
+        ...this.workingFolderChild(stop),
         configPath,
         settings: { partnerFingerprint: refusal.presented },
-        cwd: this.dataRoot,
-        ...(this.childEnv !== undefined ? { childEnv: this.childEnv } : {}),
-        stop,
       });
       return result.kind === "set" ? recordTrusted() : { kind: result.kind };
     });
@@ -4753,13 +4751,12 @@ export class JobManager {
 
   /**
    * Shutdown hook: SIGTERM the running exchange child and every running
-   * captured child -- the host-key probe, the signing fingerprint, the terms
-   * apply, and the relay check -- SIGKILL each still running after the
-   * SIGKILL grace, and resolve once their exits have been observed, so the
-   * server exits only after the CLI's own cleanup and no orphaned CLI
-   * outlives it. Resolves at once when none is running. A repeated call while
-   * a child is stopping signals nothing further. From the first call on,
-   * every spawn is refused with {@link ConsoleShuttingDownError}.
+   * captured child, SIGKILL each still running after the SIGKILL grace, and
+   * resolve once their exits have been observed, so the server exits only
+   * after the CLI's own cleanup and no orphaned CLI outlives it. Resolves at
+   * once when none is running. A repeated call while a child is stopping
+   * signals nothing further. From the first call on, every spawn is refused
+   * with {@link ConsoleShuttingDownError}.
    */
   shutdown(): Promise<void> {
     this.shuttingDown = true;
