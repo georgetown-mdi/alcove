@@ -45,6 +45,7 @@ async function messagesFor(file, source) {
 const UNDECLARED = /is not declared in apps\/console\/package\.json/;
 const OTHER_APP = /must not import from apps\/(web|cli)/;
 const BY_PATH = /not by a path into (packages|node_modules)\//;
+const ALIAS_CLIMB = /climbs out of its alias with "\.\."/;
 
 const REFUSED = [
   [SRC, "react", UNDECLARED],
@@ -118,6 +119,32 @@ describe("the console's import rule", { timeout: 60_000 }, () => {
       ).toHaveLength(1);
     });
   }
+
+  for (const app of ["web", "cli"])
+    it(`refuses a dynamic import that climbs out of an alias into apps/${app}`, async () => {
+      const messages = await messagesFor(
+        SRC,
+        FORMS["dynamic import"](`@jobs/../../../${app}/src/utils/a`),
+      );
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatch(ALIAS_CLIMB);
+    });
+
+  it("accepts a dynamic import of an alias with no '..'", async () => {
+    expect(
+      await messagesFor(SRC, FORMS["dynamic import"]("@jobs/jobManager")),
+    ).toEqual([]);
+  });
+
+  for (const extension of ["tsx", "js", "jsx", "mjs"])
+    it(`refuses an undeclared package from a .${extension} file`, async () => {
+      const messages = await messagesFor(
+        SRC.replace(/ts$/, extension),
+        FORMS.import("react"),
+      );
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatch(UNDECLARED);
+    });
 
   for (const [file, specifier] of ACCEPTED)
     it(`accepts '${specifier}' from ${file}`, async () => {

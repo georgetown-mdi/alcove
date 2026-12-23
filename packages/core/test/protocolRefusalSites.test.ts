@@ -26,7 +26,12 @@ import { TermsChangeRefusedError } from "../src/protocolSetup.ts";
 // declared elsewhere, or constructed through an alias, is not seen.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const SOURCE_TREES = [...librarySourceDirs(), "apps/cli/src", "apps/web/src"];
+const SOURCE_TREES = [
+  ...librarySourceDirs(),
+  "apps/cli/src",
+  "apps/web/src",
+  "apps/console/src",
+];
 
 const PARTNER = "PartnerProtocolRefusalError";
 const PLAIN = "ProtocolRefusalError";

@@ -40,6 +40,10 @@ const DEPLOY_WORKFLOW = `${WORKFLOW_DIR}/pages_deploy.yaml`;
 // explicitly excluded below.
 const GUARDED_ROOTS = ["apps/web", ...libraryPackageDirs()];
 
+// Roots the PR gate must glob that the deploy filter takes nothing from: the
+// console server is not part of the hosted site.
+const PR_ONLY_ROOTS = ["apps/console"];
+
 // Subtrees the deploy filter omits ON PURPOSE: a change to test or dev-tooling
 // sources runs the PR suite but must not trigger a rebuild+redeploy. Allowlisting
 // a directory SUPPRESSES its deploy-coverage check, so an entry here must be a real
@@ -200,7 +204,7 @@ describe("ci path-filter drift guard (live workflows)", () => {
       PR_WORKFLOW,
     );
     const gate = compileFilter(prEntries);
-    for (const root of GUARDED_ROOTS) {
+    for (const root of [...GUARDED_ROOTS, ...PR_ONLY_ROOTS]) {
       const tracked = execFileSync(
         "git",
         ["-C", repoRoot, "ls-files", "-z", "--", root],

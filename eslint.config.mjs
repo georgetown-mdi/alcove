@@ -844,7 +844,7 @@ export default tseslint.config(
   // a browser, and the rule that it imports only what its package.json declares.
   ...scopeToDir("apps/console", webConfig, "ts,tsx,js,jsx,mjs"),
   {
-    files: ["apps/console/**/*.{ts,mjs}"],
+    files: ["apps/console/**/*.{ts,tsx,js,jsx,mjs}"],
     plugins: { "declared-imports": declaredImports },
     rules: {
       "no-restricted-imports": [
@@ -855,7 +855,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/console/src/**/*.ts"],
+    files: ["apps/console/src/**/*.{ts,tsx,js,jsx,mjs}"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -878,7 +878,7 @@ export default tseslint.config(
   {
     // The one place the console's import rule admits the web app: the tests
     // that check the server and the page's source together.
-    files: ["apps/console/test/serverAndPage/**/*.ts"],
+    files: ["apps/console/test/serverAndPage/**/*.{ts,tsx,js,jsx,mjs}"],
     rules: {
       "no-restricted-imports": [
         "error",

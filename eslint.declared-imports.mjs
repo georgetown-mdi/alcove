@@ -71,6 +71,8 @@ const rule = {
         "{{workspace}} must not import from {{app}}: the apps share code only through packages/. Move the shared code into a package both declare.",
       byPath:
         "Import a package by its name, declared in {{workspace}}/package.json, not by a path into {{path}}.",
+      aliasClimb:
+        '"{{name}}" climbs out of its alias with "..". Import the file by its own path or alias.',
     },
   },
   create(context) {
@@ -106,7 +108,15 @@ const rule = {
       if (specifier.startsWith(".") || specifier.startsWith("/"))
         return checkPath(node, specifier);
       if (isBuiltin(specifier)) return;
-      if (aliases.some((alias) => specifier.startsWith(alias))) return;
+      if (aliases.some((alias) => specifier.startsWith(alias))) {
+        if (specifier.split("/").includes(".."))
+          context.report({
+            node,
+            messageId: "aliasClimb",
+            data: { name: specifier },
+          });
+        return;
+      }
       const name = packageName(specifier);
       if (!declared.has(name))
         context.report({

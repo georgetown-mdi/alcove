@@ -67,10 +67,16 @@ const ROOT = resolve(
 
 // Every tree that can reach the two front ends' config classification: the
 // library packages raise the shared members, the CLI adds its own prepare-time
-// ones, and the web keys its actionable `config` alert on the same base type.
+// ones, and the web and the console server key their actionable `config` alert
+// on the same base type.
 // Scanning all of them keeps the fence with the TYPE rather than with one
 // consumer of it.
-const SOURCE_TREES = [...librarySourceDirs(), "apps/cli/src", "apps/web/src"];
+const SOURCE_TREES = [
+  ...librarySourceDirs(),
+  "apps/cli/src",
+  "apps/web/src",
+  "apps/console/src",
+];
 
 /** A class declaration, the unit of class identity across the scanned trees. */
 interface DeclarationRef {
@@ -90,6 +96,8 @@ const ROOT_MEMBER: DeclarationRef = {
 const CORE_ENTRY = "packages/core/src/main.ts";
 
 const WEB_TREE = "apps/web/src";
+
+const CONSOLE_TREE = "apps/console/src";
 
 /**
  * A construction site, keyed by file and by the enclosing function rather than
@@ -673,6 +681,9 @@ function resolveSpecifier(
   // node_modules when nothing is there, which is what an unfound path is here.
   if (specifier.startsWith("@") && fromFile.startsWith(`${WEB_TREE}/`))
     return sourceAt(posix.join(WEB_TREE, specifier.slice(1)), sources);
+  // The console's tsconfig maps `@jobs/*` onto `./src/jobs/*`.
+  if (specifier.startsWith("@jobs/") && fromFile.startsWith(`${CONSOLE_TREE}/`))
+    return sourceAt(posix.join(CONSOLE_TREE, specifier.slice(1)), sources);
   return undefined;
 }
 

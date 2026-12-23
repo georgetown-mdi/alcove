@@ -374,7 +374,9 @@ const USER_STRING_ROOTS = [
   "apps/web/src/",
   "apps/console/src/",
   "packages/console-job-api/src/",
+  "packages/page-serving/src/",
   "packages/printed-run-commands/src/",
+  "packages/sample-data/src/",
 ];
 
 const USER_STRING_PATTERN =
