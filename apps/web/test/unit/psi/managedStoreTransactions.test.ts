@@ -50,13 +50,6 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
-  ManagedRelayRegistrarStaleError,
-  buildManagedExchangeRecord,
-  composeManagedExchangeFile,
-  managedRelayUrlHold,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
-import {
   appendDisclosureRecordToStore,
   readDisclosureAccounting,
   resetDisclosureAccounting,
@@ -65,6 +58,10 @@ import {
   buildManagedDeposit,
   invitationHistoryEntry,
 } from "@exchange/manageOfferModel";
+import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
 import {
   clearManagedExchangeTermsProposal,
   getManagedLocalState,
@@ -85,9 +82,14 @@ import {
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
 import {
+  managedRelayUrlHold,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
+import {
   savedExchangesForInvitation,
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
+import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelayRegistration";
 import { dateTimeLabel } from "@psi/formatting";
 
 import {
@@ -104,9 +106,9 @@ import type {
 } from "../../utils/fakeIndexedDb";
 import type {
   ManagedExchangeRecord,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RelayRegistrar } from "@alcove/core";
 
 /**

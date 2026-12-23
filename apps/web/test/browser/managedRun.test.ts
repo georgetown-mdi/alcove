@@ -31,15 +31,13 @@ import {
 } from "@psi/managed/managedFailureTiers";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { runManagedRerun } from "@psi/managed/managedRun";
 
 import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
-import type {
-  ManagedExchangeRecord,
-  NewManagedExchange,
-} from "@psi/managed/managedExchangeRecord";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WebRTCExchangeLocator } from "@alcove/core";
 
 // The re-run orchestration launched from a STORED record, against real Chromium

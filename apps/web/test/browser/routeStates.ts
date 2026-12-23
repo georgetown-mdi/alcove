@@ -20,7 +20,7 @@ import { Lobby } from "@exchange/Lobby";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { NotFound } from "@components/NotFound";
 import { VerifyReceiptScreen } from "@exchange/VerifyReceiptScreen";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import type { InvitationToken } from "@alcove/core";
 import type { ReactNode } from "react";

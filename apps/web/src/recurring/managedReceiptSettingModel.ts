@@ -13,11 +13,9 @@ import { browserSigningProblem } from "@psi/browserSigning";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { runnableManagedExchange } from "@psi/managed/managedExchangeRecord";
 
-import type {
-  ManagedExchangeLocalEdits,
-  ManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** Whether the exchange's page shows the receipt setting: a record this app
  * runs over webrtc, on a build other than the console. */

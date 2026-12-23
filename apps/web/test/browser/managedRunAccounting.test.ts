@@ -21,7 +21,7 @@ import {
 import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { PARTIAL_DISCLOSURE_LABEL } from "@recurring/disclosureAccountingModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { disclosureRecord } from "../utils/disclosureFixtures";
 
@@ -29,7 +29,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type * as DisclosureAccountingStore from "@psi/disclosureAccountingStore";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // How the run surface drives the accounting read it owns: what the section shows
 // while a read is in flight, and what it shows when one never lands. The read's

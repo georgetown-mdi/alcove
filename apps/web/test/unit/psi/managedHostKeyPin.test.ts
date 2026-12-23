@@ -8,14 +8,12 @@ import {
 } from "@alcove/core";
 
 import {
-  applyManagedExchangeHostKeyPin,
-  buildManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
-import {
   createManagedExchange,
   getManagedExchange,
   persistManagedExchangeHostKeyPin,
 } from "@psi/managed/managedExchangeStore";
+import { applyManagedExchangeHostKeyPin } from "@psi/managed/managedRecordConnection";
+import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 

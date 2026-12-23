@@ -23,10 +23,11 @@ import {
   readManagedCommandLinePair,
 } from "@psi/managed/managedCommandLineImport";
 import {
-  applyManagedExchangeLocalEdits,
   buildManagedExchangeRecord,
-  channelThisAppDoesNotRun,
   composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
+import {
+  channelThisAppDoesNotRun,
   documentPartsThisAppDoesNotRun,
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
@@ -35,6 +36,7 @@ import {
   composeManagedCronExport,
   composeManagedCronExportConfig,
 } from "@psi/managed/managedCronExport";
+import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import { managedImportFileKind } from "@psi/managed/managedExchangeImport";
 
 import {
@@ -51,7 +53,7 @@ import type {
   WebRTCConnectionConfig,
   WebRTCExchangeLocator,
 } from "@alcove/core";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // Reading a command-line alcove.yaml back as a configuration-only record: what
 // the app accepts, what it refuses and in whose words, that an unedited import

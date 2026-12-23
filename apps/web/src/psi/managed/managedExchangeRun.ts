@@ -80,10 +80,10 @@ import {
 import {
   managedRelayUrlHold,
   managedSftpRunTarget,
-  runRotationPrevious,
   runnableManagedExchangeOrRefuse,
 } from "./managedExchangeRecord";
 import { enterManagedWindowRun } from "./managedWindowRuns";
+import { runRotationPrevious } from "./managedRecordRotation";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
 import type { AuthResult, HandshakeRole } from "@alcove/core";

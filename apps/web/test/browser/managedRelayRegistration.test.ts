@@ -22,8 +22,7 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   clearManagedExchanges,
   createManagedExchange,
@@ -31,6 +30,7 @@ import {
   persistManagedExchangeRelayRegistrar,
 } from "@psi/managed/managedExchangeStore";
 import { runManagedRerun } from "@psi/managed/managedRun";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
   RELAY_REGISTRATION_HELD_BY_RUN_TEXT,
@@ -41,12 +41,10 @@ import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
-import type {
-  NewManagedExchange,
-  RunnableManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
 import type { ManagedRunHolder } from "@recurring/managedRunHolder";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RelayRegistrar } from "@alcove/core";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 // The Relay registration section of a saved exchange's page: the
 // enrollment offered whatever relay the invitation named, the enrollment

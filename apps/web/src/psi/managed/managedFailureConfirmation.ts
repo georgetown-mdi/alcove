@@ -32,7 +32,7 @@ import { dateTimeLabel } from "../formatting";
 import {
   raisedStandingCondition,
   standingConditionFrom,
-} from "./managedExchangeRecord";
+} from "./managedRecordLastRun";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 

@@ -19,21 +19,19 @@ import {
   composeManagedCronExport,
 } from "@psi/managed/managedCronExport";
 import {
-  buildManagedExchangeRecord,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
-import {
   encodeManagedExchangeArtifact,
   parseManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
+import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { buildManagedDeposit } from "../../../src/exchange/manageOfferModel";
 import { managedReinviteRecoveryCopy } from "../../../src/recurring/managedRunLaunchModel";
 import { savedExchangeRow } from "../../../src/recurring/savedExchangesModel";
 import { sftpPlaceholderExportNote } from "../../../src/recurring/managedCronExportModel";
 
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { SFTPConnectionConfig } from "@alcove/core";
 
 /**

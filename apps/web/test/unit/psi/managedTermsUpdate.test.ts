@@ -28,11 +28,15 @@ import {
 import {
   applyManagedExchangeSentColumns,
   applyManagedExchangeTermsChange,
+  sentColumnChoiceOffered,
+} from "@psi/managed/managedRecordTerms";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
+import {
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
-  sentColumnChoiceOffered,
 } from "@psi/managed/managedExchangeRecord";
 import { clearManagedExchangeTermsProposal } from "@psi/managed/managedLocalState";
 
@@ -60,8 +64,8 @@ import {
   CLI_TERMS_UPDATE_SECRET,
 } from "../../utils/cliTermsUpdateFixture";
 
-import type * as ManagedExchangeRecordModule from "@psi/managed/managedExchangeRecord";
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
+import type * as ManagedRecordTermsModule from "@psi/managed/managedRecordTerms";
 import type {
   ColumnMetadata,
   ExchangeSpec,
@@ -71,9 +75,9 @@ import type {
 } from "@alcove/core";
 import type {
   ManagedExchangeRecord,
-  ManagedTermsChangeWrite,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { ManagedTermsChangeWrite } from "@psi/managed/managedRecordTerms";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
 
 /** The stored exchanges, by id, as the bytes the store would hold. */
@@ -86,6 +90,7 @@ const afterNextRead = vi.hoisted(() => ({
 
 vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
   const records = await import("@psi/managed/managedExchangeRecord");
+  const recordTerms = await import("@psi/managed/managedRecordTerms");
   const read = (id: string) => {
     const bytes = storedBytes.get(id);
     return bytes === undefined
@@ -117,15 +122,15 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
           return Promise.reject(
             new actual.ManagedExchangeSecretChangedError(id),
           );
-        const next = records.applyManagedExchangeTermsChange(stored, write);
+        const next = recordTerms.applyManagedExchangeTermsChange(stored, write);
         storedBytes.set(id, JSON.stringify(next));
         return Promise.resolve(next);
       },
     ),
   };
 });
-vi.mock("@psi/managed/managedExchangeRecord", async (importOriginal) => {
-  const actual = await importOriginal<typeof ManagedExchangeRecordModule>();
+vi.mock("@psi/managed/managedRecordTerms", async (importOriginal) => {
+  const actual = await importOriginal<typeof ManagedRecordTermsModule>();
   return {
     ...actual,
     applyManagedExchangeTermsChange: vi.fn(

@@ -17,11 +17,6 @@ import {
   COMPROMISE_RESPONSE_UNSAVED_TITLE,
 } from "@psi/managed/managedFailureConfirmation";
 import {
-  NO_STANDING_CONDITION,
-  composeManagedExchangeFile,
-  standingCompromiseResponse,
-} from "@psi/managed/managedExchangeRecord";
-import {
   REINVITE_HELD_BY_RUN_TEXT,
   STOP_RUN_AND_REINVITE_LABEL,
 } from "@recurring/managedRunHolder";
@@ -35,8 +30,11 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { failedRun, missedRun } from "@psi/managed/managedRunRotate";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
 import { STANDING_CONDITION_CLEAR_LABEL } from "@recurring/managedStandingConditionModel";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { enterManagedWindowRun } from "@psi/managed/managedWindowRuns";
+import { standingCompromiseResponse } from "@psi/managed/managedRecordLastRun";
 import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -48,7 +46,7 @@ import {
 import { expectConsole } from "./expectedConsole";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // A no-show must still show a standing persist failure and its re-invite recovery,
 // not the benign no-show reading: a one-sided persist failure

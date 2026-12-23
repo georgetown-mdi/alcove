@@ -17,7 +17,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { RELAY_URL_HOLD_TITLE } from "@recurring/managedConnectionSettingsModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 

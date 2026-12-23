@@ -25,12 +25,12 @@ import {
   webrtcLocatorFromEndpoint,
 } from "@exchange/manageOfferModel";
 import {
-  buildManagedExchangeRecord,
-  rotationHistoryAfterRetiring,
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import { RETENTION_NOTE_PROBLEM } from "@psi/receiptsModel";
+import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
+import { rotationHistoryAfterRetiring } from "@psi/managed/managedRecordRotation";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 

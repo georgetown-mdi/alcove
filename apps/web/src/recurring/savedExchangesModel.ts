@@ -14,11 +14,7 @@ import {
 import {
   channelThisAppDoesNotRun,
   managedSigningFingerprint,
-  raisedStandingCondition,
-  recordedPartnerCertificateTrust,
-  replacedPartnerCertificateOn,
   runnableManagedExchange,
-  trustablePartnerCertificate,
 } from "@psi/managed/managedExchangeRecord";
 import {
   managedStandingConditionTier,
@@ -26,7 +22,13 @@ import {
   readManagedFailure,
   storageReach,
 } from "@psi/managed/managedFailureTiers";
+import {
+  recordedPartnerCertificateTrust,
+  replacedPartnerCertificateOn,
+  trustablePartnerCertificate,
+} from "@psi/managed/managedRecordPartnerCertificate";
 import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
+import { raisedStandingCondition } from "@psi/managed/managedRecordLastRun";
 import { tooLargeFailureClause } from "@psi/managed/managedFailureCopy";
 
 import { dateLabel, dateTimeLabel } from "@psi/formatting";

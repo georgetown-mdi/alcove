@@ -24,20 +24,22 @@ import {
 } from "@psi/managed/managedRelayRegistration";
 import {
   ManagedRelayRegistrarStaleError,
-  applyManagedExchangeReinviteRotation,
   applyManagedExchangeRelayRegistrar,
   applyManagedExchangeRelayRegistrationConfirmed,
-  applyManagedExchangeRotation,
-  composeManagedExchangeFile,
-  parseManagedExchangeRecord,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordRelayRegistration";
 import {
   benignRerunOutcome,
   rerunFailureLastRun,
   runManagedRerun,
 } from "@psi/managed/managedRun";
+import {
+  parseManagedExchangeRecord,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
+import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
+import { applyManagedExchangeRotation } from "@psi/managed/managedRecordRotation";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { persistManagedExchangeRotation } from "@psi/managed/managedExchangeStore";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";

@@ -33,8 +33,7 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   classifyManagedRunFailure,
   managedRunFailureFromRecord,
@@ -55,19 +54,18 @@ import { managedReinviteOwnRelay } from "@psi/managed/managedReinviteDriver";
 import { readManagedCommandLinePair } from "@psi/managed/managedCommandLineImport";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { runHistoryEntries } from "@recurring/managedDetailModel";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { savedExchangeRow } from "@recurring/savedExchangesModel";
 import { webFailureMessage } from "@exchange/webFailureRemedy";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
-import type {
-  ManagedExchangeRecord,
-  NewManagedExchange,
-} from "@psi/managed/managedExchangeRecord";
 import type { DataConnection } from "peerjs";
 import type { FakeIndexedDb } from "../../utils/fakeIndexedDb";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedRendezvousFlows } from "@psi/managed/managedRendezvous";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { OwnRelayProvider } from "@psi/transport/ownRelaySetting";
 import type Peer from "peerjs";
 

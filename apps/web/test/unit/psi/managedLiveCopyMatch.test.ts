@@ -5,7 +5,7 @@ import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   findRecordsByTermsAndSide,
   sameAgreedTermsAndSide,

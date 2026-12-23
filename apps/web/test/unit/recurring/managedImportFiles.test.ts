@@ -32,7 +32,7 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import { ManagedImportBackupNotConfigurationError } from "@psi/managed/managedExchangeImport";
 
 // Sorting a control's chosen files into one file or a configuration with its key

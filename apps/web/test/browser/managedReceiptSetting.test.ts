@@ -10,24 +10,22 @@ import "@mantine/core/styles.css";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
-  applyManagedExchangeLocalEdits,
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   createSigningIdentity,
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { ManagedExchangeDetail } from "@recurring/ManagedExchangeDetail";
+import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
-import type {
-  ManagedExchangeLocalEdits,
-  ManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
 import type { ComponentProps } from "react";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /**
  * A saved exchange's receipt setting on its page, over Chromium's IndexedDB

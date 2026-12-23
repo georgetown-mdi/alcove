@@ -20,7 +20,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { RUN_OUTCOME_UNSAVED_NOTE } from "@recurring/managedRunLaunchModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { succeededRun } from "@psi/managed/managedRunRotate";
 
 import { rotatingDataExchange } from "../utils/rotatingDataExchange";

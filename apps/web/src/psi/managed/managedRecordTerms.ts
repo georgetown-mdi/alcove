@@ -1,0 +1,275 @@
+/**
+ * The changes to a saved exchange record's linkage terms: a partner's changed
+ * terms, and the columns this party sends.
+ */
+
+import {
+  UsageError,
+  deriveAcceptedLinkageTerms,
+  matchingKeyUnavailableReason,
+  termsStatingDeclaredPayloadSend,
+} from "@alcove/core";
+
+import { z } from "zod";
+
+import { applyDisclosure } from "../metadataEditing";
+
+import { parseManagedExchangeRecord } from "./managedExchangeRecord";
+
+import type {
+  ColumnMetadata,
+  ExchangeSpec,
+  LinkageTerms,
+  MatchingKeyUnavailableReason,
+  TermsUpdate,
+} from "@alcove/core";
+import type { DisclosureChoice } from "../metadataEditing";
+import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+
+/**
+ * Record the `payload.receive` a run filled from the partner's declared send
+ * set into the record's terms, where they left it unset, so the next run holds
+ * the partner to it. Everything else on the record is untouched, and the
+ * result is re-validated through the schema. The input record is not mutated.
+ *
+ * @throws {Error} if the record's terms already state the list.
+ * @throws {ZodError} if the resulting record is invalid.
+ */
+export function applyManagedExchangePayloadReceiveFill(
+  record: ManagedExchangeRecord,
+  columns: ReadonlyArray<string>,
+): ManagedExchangeRecord {
+  const terms = record.exchangeFile.linkageTerms;
+  if (terms.payload?.receive !== undefined)
+    throw new Error("the stored terms already state payload.receive");
+  return parseManagedExchangeRecord({
+    ...record,
+    exchangeFile: {
+      ...record.exchangeFile,
+      linkageTerms: {
+        ...terms,
+        payload: {
+          ...terms.payload,
+          receive: columns.map((name) => ({ name })),
+        },
+      },
+    },
+  });
+}
+
+/**
+ * How a record takes on a partner's changed linkage terms, mirroring the
+ * writes the command line makes (docs/CLI.md, "When your partner's terms
+ * change", and `alcove terms apply`):
+ *
+ * - `run`: an attended run took the change on at the terms exchange and
+ *   continues under `adoptedTerms` (core's `TermsChange.adoptedTerms`), whose
+ *   `payload.receive` follows the partner's send set; the `deduplicate` this
+ *   party holds the partner to is left as it was, since the change is not to
+ *   it.
+ * - `apply`: the operator applied a change a run did not take on -- a stored
+ *   proposal, or one the run could not continue under. The terms are derived
+ *   from `partnerTerms` as an acceptance derives them, keeping this party's
+ *   identity and `deduplicate` and mirroring the partner's `payload.send` into
+ *   this party's `payload.receive`, and the partner is held to its stated
+ *   `deduplicate`. A `lastRun` recording a refused
+ *   terms change is dropped: the change it refused is the one applied, so a
+ *   later visit has nothing left to answer.
+ * - `update`: the operator applied a partner's terms update, as `alcove
+ *   apply` writes one: as `apply` with the update's `linkageTerms`.
+ *
+ * In every scope, a stored `includeMatchingKey` the new terms do not admit
+ * (`matchingKeyUnavailableReason`) is dropped with the terms change
+ * ({@link matchingKeyTurnedOffBy}), since the config parse refuses the key
+ * beside those terms and the operator cannot clear it first.
+ */
+export type ManagedTermsChangeWrite =
+  | { scope: "run"; adoptedTerms: LinkageTerms; partnerTerms: LinkageTerms }
+  | { scope: "apply"; partnerTerms: LinkageTerms }
+  | { scope: "update"; update: TermsUpdate };
+
+/**
+ * Record a partner's changed linkage terms into the record's exchange file
+ * ({@link ManagedTermsChangeWrite}); the connection, secret, and bookkeeping
+ * are untouched. The result is
+ * re-validated through the schema, and the input record is not mutated.
+ *
+ * @throws {UsageError} for an `apply` or `update` on a record whose terms
+ *   name no identity for this party, or name one the terms cannot hold, or
+ *   whose partner terms core's `deriveAcceptedLinkageTerms` refuses.
+ * @throws {ZodError} if the resulting record is invalid.
+ */
+export function applyManagedExchangeTermsChange(
+  record: ManagedExchangeRecord,
+  write: ManagedTermsChangeWrite,
+): ManagedExchangeRecord {
+  const current = record.exchangeFile;
+  const partnerTerms =
+    write.scope === "update" ? write.update.linkageTerms : write.partnerTerms;
+  let exchangeFile: ExchangeSpec;
+  if (write.scope === "run") {
+    exchangeFile = { ...current, linkageTerms: write.adoptedTerms };
+  } else {
+    const identity = current.linkageTerms.identity;
+    if (identity === undefined)
+      throw new UsageError(
+        "this exchange's terms name no identity for this party, so your " +
+          "partner's terms cannot be applied to it. Re-invite your partner.",
+      );
+    const linkageTerms = deriveAcceptedLinkageTerms(
+      partnerTerms,
+      identity,
+      current.linkageTerms.deduplicate,
+    );
+    exchangeFile = {
+      ...current,
+      linkageTerms,
+      expectedPartnerDeduplicate: partnerTerms.deduplicate,
+    };
+  }
+  if (
+    exchangeFile.includeMatchingKey === true &&
+    matchingKeyUnavailableReason(exchangeFile.linkageTerms) !== undefined
+  )
+    delete exchangeFile.includeMatchingKey;
+  const next: ManagedExchangeRecord = { ...record, exchangeFile };
+  if (write.scope !== "run" && record.lastRun?.failureKind === "terms-change")
+    delete next.lastRun;
+  return parseManagedExchangeRecord(next);
+}
+
+/**
+ * Why a terms change turned off the matched-key column, or `undefined` where
+ * it did not: `before` asked for the column and `after`, the document
+ * {@link applyManagedExchangeTermsChange} wrote, does not, because its terms
+ * leave this party no key to name.
+ */
+export function matchingKeyTurnedOffBy(
+  before: ExchangeSpec,
+  after: ExchangeSpec,
+): MatchingKeyUnavailableReason | undefined {
+  if (before.includeMatchingKey !== true || after.includeMatchingKey === true)
+    return undefined;
+  return matchingKeyUnavailableReason(after.linkageTerms);
+}
+
+/**
+ * Why `write` would turn off `record`'s matched-key column
+ * ({@link matchingKeyTurnedOffBy}), or `undefined` where it would not. A
+ * write {@link applyManagedExchangeTermsChange} refuses turns nothing off:
+ * its refusal is reported where the write is made.
+ */
+export function matchingKeyTurnedOffByWrite(
+  record: ManagedExchangeRecord,
+  write: ManagedTermsChangeWrite,
+): MatchingKeyUnavailableReason | undefined {
+  if (record.exchangeFile.includeMatchingKey !== true) return undefined;
+  let applied: ManagedExchangeRecord;
+  try {
+    applied = applyManagedExchangeTermsChange(record, write);
+  } catch (error) {
+    if (error instanceof UsageError || error instanceof z.ZodError)
+      return undefined;
+    throw error;
+  }
+  return matchingKeyTurnedOffBy(record.exchangeFile, applied.exchangeFile);
+}
+
+/**
+ * Whether the operator can choose which of this party's own columns an
+ * exchange sends: the document declares its columns (`metadata`), and its
+ * terms send the partner payload columns at all -- not a count-only exchange,
+ * and not one whose `output` gives the partner no result.
+ */
+export function managedSentColumnsEditable(
+  exchangeFile: ExchangeSpec,
+): boolean {
+  const { algorithm, output } = exchangeFile.linkageTerms;
+  return (
+    exchangeFile.metadata !== undefined &&
+    algorithm !== "psi-c" &&
+    output.shareWithPartner
+  );
+}
+
+/**
+ * Whether a declared column's send choice is the operator's to change here: a
+ * payload, ignored, or record identifier column. A column used to match
+ * changes with the linkage terms, not here.
+ */
+export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
+  return (
+    column.role === "payload" ||
+    column.role === "ignored" ||
+    column.role === "identifier"
+  );
+}
+
+/**
+ * The disclosure an offered column ({@link sentColumnChoiceOffered}) takes when
+ * it is or is not chosen to send: the record identifier stays the identifier
+ * either way, and any other column is sent as payload or ignored.
+ */
+function sentColumnDisclosure(
+  column: ColumnMetadata,
+  sent: boolean,
+): DisclosureChoice {
+  if (column.role === "identifier")
+    return sent ? "identifier-sent" : "identifier";
+  return sent ? "payload" : "ignored";
+}
+
+/**
+ * Set which of the record's offered columns ({@link sentColumnChoiceOffered})
+ * are sent to the partner: each named in `sent` is sent, each other one is
+ * not, and every other column is left as it is. The terms' `payload.send` is
+ * restated from the edited metadata (`termsStatingDeclaredPayloadSend`), so
+ * the next run and a terms update state the new set. The connection, secret,
+ * and bookkeeping are untouched; the input record is not mutated.
+ *
+ * @throws {UsageError} where the exchange offers no column choice
+ *   ({@link managedSentColumnsEditable}) or `sent` names a column it does not
+ *   offer.
+ * @throws {ZodError} if the resulting record is invalid.
+ */
+export function applyManagedExchangeSentColumns(
+  record: ManagedExchangeRecord,
+  sent: ReadonlyArray<string>,
+): ManagedExchangeRecord {
+  const current = record.exchangeFile;
+  if (!managedSentColumnsEditable(current) || current.metadata === undefined)
+    throw new UsageError(
+      "this exchange's terms send your partner no columns, so there is no " +
+        "column choice to change",
+    );
+  const offered = new Set(
+    current.metadata
+      .filter(sentColumnChoiceOffered)
+      .map((column) => column.name),
+  );
+  if (sent.some((name) => !offered.has(name)))
+    throw new UsageError(
+      "a column chosen to send is one used to match, or one this exchange " +
+        "does not declare; reload the page and choose again",
+    );
+  const chosen = new Set(sent);
+  const metadata = current.metadata.map((column) =>
+    sentColumnChoiceOffered(column)
+      ? applyDisclosure(
+          column,
+          sentColumnDisclosure(column, chosen.has(column.name)),
+        )
+      : column,
+  );
+  return parseManagedExchangeRecord({
+    ...record,
+    exchangeFile: {
+      ...current,
+      metadata,
+      linkageTerms: termsStatingDeclaredPayloadSend(
+        current.linkageTerms,
+        metadata,
+      ),
+    },
+  });
+}

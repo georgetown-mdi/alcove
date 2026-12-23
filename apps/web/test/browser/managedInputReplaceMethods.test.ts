@@ -13,7 +13,7 @@ import {
   getManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedInputError } from "@psi/managed/managedInputGuard";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import {
   MANAGED_INPUT_FILE_NAME,
@@ -22,7 +22,7 @@ import {
 } from "@psi/managed/managedInputHandle";
 
 import type { CSVParseRows } from "@psi/workers/csvParseController";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WebRTCExchangeLocator } from "@alcove/core";
 
 // What a run reads from a persisted working folder after the input file in it

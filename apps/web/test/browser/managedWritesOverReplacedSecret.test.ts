@@ -36,18 +36,16 @@ import {
   browserFolderBackupDeps,
 } from "@psi/managed/managedScheduleRuntime";
 import {
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
-import {
   getManagedLocalState,
   listReadableManagedLocalState,
   markManagedExchangeImported,
   recordManagedExchangeTermsProposal,
 } from "@psi/managed/managedLocalState";
 import { awaitManagedExchangeLockTurn } from "@psi/managed/managedExchangeLock";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { reinviteManagedExchange } from "@psi/managed/managedReinviteDriver";
 import { runManagedRerun } from "@psi/managed/managedRun";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { tickManagedSchedules } from "@psi/managed/managedScheduleRunner";
 
 import {
@@ -63,10 +61,10 @@ import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type * as ManagedLocalStateModule from "@psi/managed/managedLocalState";
 import type {
   ManagedExchangeRecord,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { ManagedScheduleTickSeams } from "@psi/managed/managedScheduleRunner";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // The writes that compare the stored secret with one they read earlier, on
 // the real store: a terms write whose read a run's rotation overtakes, and a

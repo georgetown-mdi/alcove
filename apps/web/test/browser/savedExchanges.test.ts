@@ -31,9 +31,7 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchange,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   createSigningIdentity,
   deleteSigningIdentity,
@@ -44,6 +42,10 @@ import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
+import {
+  runnableManagedExchange,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
 import { markManagedExchangeBackedUp } from "@psi/managed/managedLocalState";
 
 import {
@@ -77,9 +79,9 @@ import { createAppMount } from "./renderApp";
 
 import type {
   ManagedExchangeSchedule,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
  * record here is created with a shared secret, and the export, hand-off, and run

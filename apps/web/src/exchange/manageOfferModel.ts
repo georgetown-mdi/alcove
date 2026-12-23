@@ -26,9 +26,9 @@ import { maxAgeDaysError } from "@psi/tokenMaxAge";
 
 import {
   MAX_LABEL_LENGTH,
-  composeManagedExchangeFile,
   parseStoredInstant,
 } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { rotationWriteBack } from "@psi/managed/managedRunRotate";
 
 import type {
@@ -41,11 +41,9 @@ import type {
   WebRTCEndpoint,
   WebRTCExchangeLocator,
 } from "@alcove/core";
-import type {
-  ManagedExchangeSide,
-  NewManagedExchange,
-} from "@psi/managed/managedExchangeRecord";
 import type { AlertContent } from "@components/csvIntake";
+import type { ManagedExchangeSide } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 
 /** The deposit's progress, driven by the host that owns the store write. */

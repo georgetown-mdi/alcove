@@ -16,7 +16,7 @@ import { createMessagePipe } from "@alcove/core/testing";
 
 import { stringify as stringifyYaml } from "yaml";
 
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { getManagedExchange } from "@psi/managed/managedExchangeStore";
 import { importManagedCommandLinePair } from "@psi/managed/managedExchangeImport";
 import { loadManagedSigner } from "@psi/managed/managedSigningIdentity";

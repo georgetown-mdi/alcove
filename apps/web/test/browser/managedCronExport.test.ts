@@ -35,7 +35,7 @@ import {
   markManagedExchangeBackedUp,
 } from "@psi/managed/managedLocalState";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { exportManagedCronFiles } from "@psi/managed/managedExchangeExport";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -44,7 +44,7 @@ import { captureDownloads } from "./captureDownloads";
 import { holdRunLockElsewhere } from "./runLockReadings";
 
 import type { DownloadCapture } from "./captureDownloads";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { managedCronExportPanelState } from "@recurring/managedCronExportModel";
 
 // The command-line export panel on the run surface, against real Chromium: real

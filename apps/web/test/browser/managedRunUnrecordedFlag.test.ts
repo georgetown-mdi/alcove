@@ -21,19 +21,17 @@ import {
   flagUnfiledExchange,
   unfiledExchangeFlagged,
 } from "@psi/unfiledDisclosureFlag";
-import {
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type {
   ManagedExchangeRecord,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
  * record here is created with a shared secret, and the export, hand-off, and run

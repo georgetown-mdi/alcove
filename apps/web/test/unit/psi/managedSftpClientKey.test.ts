@@ -25,8 +25,7 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   createManagedSftpExchange,
   getManagedSftpClientKey,
@@ -44,11 +43,12 @@ import {
 } from "@psi/managed/managedExchangeImport";
 import { JsonWebKeyFormatter } from "@microsoft/dev-tunnels-ssh/algorithms/web/jsonWebKeyFormatter";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
 import type { FakeIndexedDb } from "../../utils/fakeIndexedDb";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 const PERSONAL_LABEL = "Jane Doe, County Health";
 

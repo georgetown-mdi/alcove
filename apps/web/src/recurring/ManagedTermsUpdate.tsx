@@ -27,7 +27,7 @@ import {
 import {
   managedSentColumnsEditable,
   sentColumnChoiceOffered,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordTerms";
 import { ColumnName } from "@components/ColumnName";
 import { CopyRow } from "@exchange/RunSurface";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";

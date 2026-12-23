@@ -23,9 +23,7 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchange,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
@@ -34,6 +32,10 @@ import {
   getManagedLocalState,
   markManagedExchangeBackedUp,
 } from "@psi/managed/managedLocalState";
+import {
+  runnableManagedExchange,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
 import { ManagedKeyFileRefusedError } from "@psi/managed/managedCommandLineImport";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
@@ -41,9 +43,9 @@ import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // The command-line pair import against the real store (real IndexedDB): a pair
 // installs a runnable record, a matching stored exchange is reconciled on the

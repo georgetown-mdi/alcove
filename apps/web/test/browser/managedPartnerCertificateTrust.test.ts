@@ -22,15 +22,13 @@ import {
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { REFUSED_PARTNER_CERTIFICATE_CHANGED_TITLE } from "@psi/managed/managedFailureCopy";
 import { SigningChangeAlert } from "@recurring/PartnerReinvite";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
-import type {
-  ManagedExchangeLastRun,
-  NewManagedExchange,
-} from "@psi/managed/managedExchangeRecord";
+import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // A saved exchange whose run refused a partner certificate other than the pin
 // shows both fingerprints and one control bound to the presented one; using

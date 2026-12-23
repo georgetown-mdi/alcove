@@ -16,7 +16,7 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import { ManagedConnectionSettings } from "@recurring/ManagedConnectionSettings";
 import { useBeforeUnloadPrompt } from "@exchange/useUnloadGuard";
 

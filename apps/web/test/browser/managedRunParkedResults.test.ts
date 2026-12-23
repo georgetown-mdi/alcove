@@ -14,20 +14,16 @@ import {
   clearManagedExchanges,
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
-import {
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { readParkedResults } from "@psi/parkedResultsStore";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
-import type {
-  NewManagedExchange,
-  RunnableManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { ParkedResultsRead } from "@psi/parkedResultsStore";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
  * record here is created with a shared secret, and the export, hand-off, and run

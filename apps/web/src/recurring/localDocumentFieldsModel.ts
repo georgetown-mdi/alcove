@@ -35,7 +35,7 @@ import { retentionNoteValue } from "@exchange/manageOfferModel";
 
 import type { ExchangeSpec, MatchingKeyUnavailableReason } from "@alcove/core";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
-import type { ManagedExchangeLocalEdits } from "@psi/managed/managedExchangeRecord";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
 /** The five controls' values as the operator has them. */

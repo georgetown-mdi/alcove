@@ -13,7 +13,7 @@ import "@mantine/core/styles.css";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   captureInstallPrompt,
   resetInstallPromptForTest,

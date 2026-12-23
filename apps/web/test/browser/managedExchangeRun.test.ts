@@ -31,21 +31,19 @@ import {
   RotationPersistError,
   succeededRun,
 } from "@psi/managed/managedRunRotate";
-import {
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
 import { ManagedInputError } from "@psi/managed/managedInputGuard";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { getManagedLocalState } from "@psi/managed/managedLocalState";
 import { runManagedExchange } from "@psi/managed/managedExchangeRun";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
 import type {
   ManagedExchangeRecord,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WebRTCExchangeLocator } from "@alcove/core";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every

@@ -70,7 +70,6 @@ import {
   managedRelayUrlHold,
   parseStoredInstant,
   runnableManagedExchange,
-  standingCompromiseResponse,
 } from "./managedExchangeRecord";
 import {
   advanceManagedScheduleAfterWindow,
@@ -90,13 +89,13 @@ import { ManagedRunStoppedError } from "./managedWindowRuns";
 import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { RotationPersistError } from "./managedRunRotate";
+import { standingCompromiseResponse } from "./managedRecordLastRun";
 
 import type {
   ManagedDefaultRelayRefusalField,
   ManagedExchangeReadableRecords,
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
-  ManagedExchangeScheduleAdvance,
   ManagedHeldAppUpdateField,
   ManagedStandingCondition,
   ManagedStandingConditionKind,
@@ -107,6 +106,7 @@ import type {
   ManagedScheduleWindowDisposition,
 } from "./managedSchedule";
 import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
+import type { ManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedReadableLocalState } from "./managedLocalStateShape";
 import type { WaitingAppUpdateOutcome } from "./managedAppUpdate";
@@ -948,7 +948,7 @@ function windowBlocker(record: ManagedExchangeRecord): WindowReadiness {
 
 /** Whether a catch-up walk moved the stored plan at all. The planned instant is
  * compared as a parsed moment rather than a string, for the varying-ISO-precision
- * reason {@link ./managedExchangeRecord.ts}'s `applyManagedExchangeLastRun`
+ * reason {@link ./managedRecordLastRun.ts}'s `applyManagedExchangeLastRun`
  * gives. */
 function scheduleMoved(
   stored: ManagedExchangeSchedule,

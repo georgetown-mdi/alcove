@@ -99,7 +99,6 @@ import {
 } from "../transport/ownRelaySetting";
 import {
   NO_SIGNING_IDENTITY,
-  buildManagedExchangeRecord,
   channelThisAppDoesNotRun,
   documentPartsThisAppDoesNotRun,
   runnableManagedExchangeOrRefuse,
@@ -110,6 +109,7 @@ import {
   literalCredentialFields,
   serverFieldsNotHeld,
 } from "./managedCommandLineDocument";
+import { buildManagedExchangeRecord } from "./managedRecordBuild";
 
 import type {
   ConnectionConfig,
@@ -125,9 +125,9 @@ import type {
   ManagedExchangeRecord,
   ManagedExchangeSide,
   ManagedSigningIdentityField,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { z } from "zod";
 

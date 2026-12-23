@@ -11,11 +11,9 @@ import {
 
 import {
   applyManagedExchangeAcceptedReinvite,
-  composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
   takesPartnerInvitationInPlace,
   takesPartnerReinvite,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordReinvite";
 import {
   partnerReinviteMatchesRecord,
   readPartnerReinvite,
@@ -25,7 +23,9 @@ import {
   savedExchangesForInvitation,
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { composeManagedReinvite } from "@psi/managed/managedReinvite";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 import { partnerReinviteTakenMessage } from "../../../src/recurring/partnerReinviteModel";

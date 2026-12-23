@@ -26,7 +26,7 @@ import {
   persistManagedExchangeWorkingDirectory,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedInputError } from "@psi/managed/managedInputGuard";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { runManagedExchange } from "@psi/managed/managedExchangeRun";
 import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
 
@@ -37,7 +37,7 @@ import type {
   HandlePermissionQuery,
   HandlePermissionState,
 } from "@psi/managed/managedInputHandle";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // The platform half of the working folder's input read, exercised against real
 // Chromium: reading the one conventioned name from a FileSystemDirectoryHandle

@@ -17,12 +17,10 @@ import {
   persistManagedRunTermsChange,
 } from "./managedExchangeStore";
 
-import type {
-  ManagedExchangeRecord,
-  ManagedTermsChangeWrite,
-} from "./managedExchangeRecord";
 import type { TermsChange, TermsDelta } from "@alcove/core";
+import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
+import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
 import type { ManagedTermsProposal } from "./managedLocalStateShape";
 
 /**

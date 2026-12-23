@@ -27,10 +27,10 @@ import {
 import {
   applyManagedExchangeTermsChange,
   matchingKeyTurnedOffBy,
-  runnableManagedExchange,
-} from "./managedExchangeRecord";
+} from "./managedRecordTerms";
 import { clearManagedExchangeTermsProposal } from "./managedLocalState";
 import { managedExchangeLapsed } from "./managedExpiry";
+import { runnableManagedExchange } from "./managedExchangeRecord";
 
 import type {
   LinkageTerms,

@@ -20,13 +20,13 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
 import type { WebRTCEndpoint, WebRTCExchangeLocator } from "@alcove/core";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // An accepting party's attended re-run, from the Run button through the real
 // driver to the dial: the dial goes to the signaling server the record saved

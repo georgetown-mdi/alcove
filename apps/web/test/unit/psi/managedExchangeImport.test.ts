@@ -20,13 +20,13 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import type {
   ManagedBackupReconcileOutcome,
@@ -34,11 +34,11 @@ import type {
 } from "@psi/managed/managedExchangeStore";
 import type {
   ManagedExchangeRecord,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { ManagedImportDeps } from "@psi/managed/managedExchangeImport";
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
  * here is built with a shared secret, and the export paths take the record type

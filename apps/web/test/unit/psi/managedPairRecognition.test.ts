@@ -5,9 +5,9 @@ import { generateSharedSecret, getDefaultLinkageTerms } from "@alcove/core";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import { decideCommandLinePairTarget } from "@psi/managed/managedPairRecognition";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import type {
   ManagedExchangeRecord,

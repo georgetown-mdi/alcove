@@ -10,7 +10,7 @@ import {
 } from "@alcove/core/testing";
 
 import { classifyManagedRunFailure } from "@recurring/managedRunLaunchModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";

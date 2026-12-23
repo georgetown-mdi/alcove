@@ -34,17 +34,15 @@ import {
   managedWindowRunStage,
   stopWaitingManagedWindowRun,
 } from "@psi/managed/managedWindowRuns";
-import {
-  applyManagedExchangeLocalEdits,
-  applyManagedExchangeReinviteRotation,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { ManagedExchangeNotRunnableError } from "@psi/managed/managedExchangeRun";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
 import { RotationPersistError } from "@psi/managed/managedRunRotate";
+import { applyManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import { applyManagedExchangeReinviteRotation } from "@psi/managed/managedRecordReinvite";
 import { composeManagedReinvite } from "@psi/managed/managedReinvite";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 

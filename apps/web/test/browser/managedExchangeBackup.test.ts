@@ -32,11 +32,6 @@ import {
   readDisclosureAccounting,
 } from "@psi/disclosureAccountingStore";
 import {
-  composeManagedExchangeFile,
-  runnableManagedExchange,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
-import {
   encodeManagedExchangeArtifact,
   importManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
@@ -48,6 +43,11 @@ import {
   markManagedExchangeImported,
   markManagedExchangeKeyImported,
 } from "@psi/managed/managedLocalState";
+import {
+  runnableManagedExchange,
+  runnableManagedExchangeOrRefuse,
+} from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import { exportManagedBackup } from "@psi/managed/managedExchangeExport";
 import { failedRun } from "@psi/managed/managedRunRotate";
@@ -57,11 +57,9 @@ import { withManagedExchangeLock } from "@psi/managed/managedExchangeLock";
 
 import { disclosureRecord } from "../utils/disclosureFixtures";
 
-import type {
-  NewManagedExchange,
-  RunnableManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
 import type { ManagedExportDeps } from "@psi/managed/managedExchangeExport";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { WebRTCExchangeLocator } from "@alcove/core";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every

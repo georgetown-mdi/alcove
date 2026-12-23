@@ -14,8 +14,6 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
   NO_STANDING_CONDITION,
-  buildManagedExchangeRecord,
-  composeManagedExchangeFile,
   parseManagedExchangeRecord,
   refusedRelayUrlOf,
   runnableManagedExchangeOrRefuse,
@@ -30,6 +28,10 @@ import {
   readManagedCommandLineConfiguration,
 } from "@psi/managed/managedCommandLineImport";
 import {
+  buildManagedExchangeRecord,
+  composeManagedExchangeFile,
+} from "@psi/managed/managedRecordBuild";
+import {
   encodeManagedExchangeArtifact,
   importManagedExchangeArtifact,
   keyFileFieldsFromRecord,
@@ -42,10 +44,10 @@ import { managedInstallFields } from "@psi/managed/managedExchangeImport";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
-  NewManagedExchange,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { RelayRegistrar, WebRTCExchangeLocator } from "@alcove/core";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
  * here is built with a shared secret, and the export paths take the record type

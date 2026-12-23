@@ -35,23 +35,21 @@ import {
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-  runnableManagedExchangeOrRefuse,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   encodeManagedExchangeArtifact,
   importManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
+import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
-import type {
-  NewManagedExchange,
-  RunnableManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
 import type {
   WebRTCConnectionConfig,
   WebRTCExchangeLocator,
 } from "@alcove/core";
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
  * here is built with a shared secret, and the export paths take the record type

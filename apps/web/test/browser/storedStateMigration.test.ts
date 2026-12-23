@@ -38,7 +38,6 @@ import {
 import {
   MANAGED_EXCHANGE_MIGRATIONS,
   MANAGED_EXCHANGE_SCHEMA_VERSION,
-  composeManagedExchangeFile,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -64,6 +63,7 @@ import {
 } from "@psi/unfiledDisclosureStore";
 import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
 import { clearUnfiledExchangeFlag } from "@psi/unfiledDisclosureFlag";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { importManagedExchange } from "@psi/managed/managedExchangeImport";
 
 import {
@@ -78,7 +78,7 @@ import type * as AlcoveCore from "@alcove/core";
 import type * as DisclosureAccountingModule from "@psi/disclosureAccounting";
 import type * as ManagedExchangeRecordModule from "@psi/managed/managedExchangeRecord";
 import type * as UnfiledDisclosureModule from "@psi/unfiledDisclosure";
-import type { NewManagedExchange } from "@psi/managed/managedExchangeRecord";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /**
  * Migration on read through the browser stores, against real IndexedDB: a

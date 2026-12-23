@@ -20,16 +20,14 @@ import {
   jobCreateIntentSchema,
 } from "@jobContract/intentSchemas";
 import {
-  composeManagedExchangeFile,
-  safeParseManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
-import {
   consoleJobColumnRefusalAlert,
   overlongCoverageColumns,
   refusedColumnNames,
   savedExchangeColumnRefusalAlert,
 } from "@psi/columnNames";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { failureFor } from "@exchange/useInviterExchange";
+import { safeParseManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 

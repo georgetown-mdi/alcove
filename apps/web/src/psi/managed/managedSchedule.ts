@@ -21,10 +21,10 @@ import { MS_PER_DAY } from "@alcove/core";
 import {
   MAX_SCHEDULE_INTERVAL_DAYS,
   MAX_SCHEDULE_WINDOW_SECONDS,
-  applyManagedExchangeScheduleAdvance,
   parseStoredInstant,
-  standingCompromiseResponse,
 } from "./managedExchangeRecord";
+import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
+import { standingCompromiseResponse } from "./managedRecordLastRun";
 
 import type {
   ManagedExchangeLastRun,
@@ -90,7 +90,7 @@ interface ManagedScheduleCatchUp {
   /** The `nextWindow` this walk read, echoed verbatim: the bookkeeping write
    * applies the result only while the record still plans that window, so a walk
    * whose write lands behind a newer one's is dropped rather than rewinding it
-   * (see {@link ./managedExchangeRecord.ts}'s
+   * (see {@link ./managedRecordSchedule.ts}'s
    * `applyManagedExchangeScheduleAdvance`). */
   fromNextWindow: string;
   /** The `consecutiveMisses` this walk read, echoed verbatim and conditioned on

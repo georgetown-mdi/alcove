@@ -30,7 +30,7 @@ import {
   tooLargeReadingOf,
 } from "@psi/managed/managedRun";
 import { StandardizedKeyIterable } from "@alcove/core/testing";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";

@@ -12,7 +12,7 @@ import {
 } from "@recurring/readinessCheck";
 import { isOnlineByRequests, recordNetworkReached } from "@utils/networkStatus";
 import { readinessLines, readinessReady } from "@recurring/keepRunningModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import type { ReadinessRecord } from "@recurring/readinessCheck";
 

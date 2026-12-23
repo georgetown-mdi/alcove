@@ -2,16 +2,14 @@ import { describe, expect, test } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/core";
 
 import {
-  NO_STANDING_CONDITION,
-  applyManagedExchangeLastRun,
-  composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
-import {
   relayRegistrationPendingLine,
   removedBackupNote,
   savedExchangeRow,
   savedExchangeRows,
 } from "@recurring/savedExchangesModel";
+import { NO_STANDING_CONDITION } from "@psi/managed/managedExchangeRecord";
+import { applyManagedExchangeLastRun } from "@psi/managed/managedRecordLastRun";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 

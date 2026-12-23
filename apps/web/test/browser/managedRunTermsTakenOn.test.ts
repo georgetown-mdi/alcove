@@ -18,7 +18,7 @@ import {
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { ManagedTermsChangeTakenOnError } from "@psi/managed/managedTermsProposal";
 import { TERMS_CHANGE_TAKEN_ON_FAILURE } from "@recurring/managedRunLaunchModel";
-import { composeManagedExchangeFile } from "@psi/managed/managedExchangeRecord";
+import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";

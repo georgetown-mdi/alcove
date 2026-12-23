@@ -9,6 +9,7 @@ import {
   CLI_FILES,
   CLI_WEBRTC_DIR,
   CORE_FILES,
+  MANAGED_RECORD_FILES,
   WEB_ENTRY_POINTS,
   WEB_FILES,
   directoryDrift,
@@ -24,7 +25,12 @@ const webEntries = () =>
 
 describe("WebRTC provider_options unread check", () => {
   it("the tree as it stands passes: no scanned file reads either spelling", () => {
-    for (const file of [...CLI_FILES, ...CORE_FILES, ...WEB_FILES])
+    for (const file of [
+      ...CLI_FILES,
+      ...CORE_FILES,
+      ...WEB_FILES,
+      ...MANAGED_RECORD_FILES,
+    ])
       expect(readsIn(readSource(file), file)).toEqual([]);
   });
 
@@ -35,6 +41,18 @@ describe("WebRTC provider_options unread check", () => {
       "packages/core/src/connection/webrtcInboundBounds.ts",
     ]);
     for (const file of CORE_FILES) expect(() => readSource(file)).not.toThrow();
+  });
+
+  it("MANAGED_RECORD_FILES holds the record's writes that WEB_FILES does not", () => {
+    expect(MANAGED_RECORD_FILES).toContain(
+      "apps/web/src/psi/managed/managedRecordTerms.ts",
+    );
+    expect(WEB_FILES).toContain(
+      "apps/web/src/psi/managed/managedRecordRotation.ts",
+    );
+    expect(MANAGED_RECORD_FILES).not.toContain(
+      "apps/web/src/psi/managed/managedRecordRotation.ts",
+    );
   });
 
   it("CLI_FILES is exactly the CLI WebRTC directory's real listing", () => {

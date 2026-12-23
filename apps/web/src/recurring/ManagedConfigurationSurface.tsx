@@ -42,10 +42,8 @@ import { ScheduledRunLinesView } from "./ScheduledRunLinesView";
 import { commandLineRunListsRelay } from "./localDocumentFieldsModel";
 import { useLocalFieldsDraft } from "./useLocalFieldsDraft";
 
-import type {
-  ManagedExchangeLocalEdits,
-  ManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** The heading the surface leads with for an unnamed exchange. */
 const UNNAMED_CONFIGURATION_TITLE = "Imported configuration";

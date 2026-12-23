@@ -24,7 +24,6 @@ import { TurnProviderKeyIdSchema } from "@alcove/core";
 import { turnProviderTokenProblem } from "@psi/transport/providerTurn";
 
 import type {
-  ManagedExchangeLocalEdits,
   ManagedExchangeRecord,
   ManagedRelayUrlHold,
   StoredRelayUrlPosition,
@@ -34,6 +33,7 @@ import type {
   OwnRelayProvider,
   RelayUrlLines,
 } from "@psi/transport/ownRelaySetting";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { SignalingAddress } from "@psi/transport/signalingAddress";
 
 /** What the operator typed in the Connection settings fields. */

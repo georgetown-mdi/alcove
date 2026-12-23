@@ -8,17 +8,15 @@ import { describe, expect, test } from "vitest";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
-} from "@psi/managed/managedExchangeRecord";
+} from "@psi/managed/managedRecordBuild";
 import {
   managedCopyOrder,
   orderManagedStoredCopies,
 } from "@psi/managed/managedCopyOrder";
 
-import type {
-  ManagedExchangeRecord,
-  NewManagedExchange,
-} from "@psi/managed/managedExchangeRecord";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 function record(
   fields: Partial<NewManagedExchange> = {},

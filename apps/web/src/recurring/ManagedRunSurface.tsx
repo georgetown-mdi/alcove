@@ -14,10 +14,10 @@ import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import {
   managedRelayUrlHold,
   managedSftpRunTarget,
-  matchingKeyTurnedOffByWrite,
   sftpDocumentNamesCredential,
 } from "@psi/managed/managedExchangeRecord";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
+import { matchingKeyTurnedOffByWrite } from "@psi/managed/managedRecordTerms";
 import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
 
 import {

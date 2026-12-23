@@ -17,11 +17,9 @@ import {
   signingIdentityNotHeldNote,
 } from "./managedReceiptSettingModel";
 
-import type {
-  ManagedExchangeLocalEdits,
-  ManagedExchangeRecord,
-} from "@psi/managed/managedExchangeRecord";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** The setting as the stored record states it, once the identity it names is
  * read: `held` is false where this browser does not hold that identity. */
