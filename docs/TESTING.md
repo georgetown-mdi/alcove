@@ -833,6 +833,28 @@ Dispatch the `weekly` or `all` tier only to confirm a change to the PSI engine p
 
 `npm run test:stress -w apps/cli` runs `apps/cli/test/stress/`, exchanges between processes of the built CLI (`npm run build -w apps/cli` first) at sizes only a large host holds. Nothing schedules it: a host with the memory runs it by hand. Its files skip the same way, and also without a built CLI; the interrupt run, which sends Ctrl-C during masking through a terminal of its own, also skips without util-linux `script`. Its file-sync and WebRTC completion runs can also drive one party on each of two hosts, when no one host holds the pair: `ALCOVE_STRESS_COMPLETION_PARTY` names the party this host runs, and each test file's header lists the other variables its mode needs (file sync: [docs/spec/FILE_SYNC_MEMORY.md, Measured runs at 2^24](spec/FILE_SYNC_MEMORY.md#measured-runs-at-224); WebRTC: the header of [`webrtcCompletion.stress.test.ts`](../apps/cli/test/stress/webrtcCompletion.stress.test.ts)). The relay round ([`websocketRelayRound.stress.test.ts`](../apps/cli/test/stress/websocketRelayRound.stress.test.ts)) needs no built CLI: it sends one round of the largest measured exchange's size between two of the CLI's relay connections through the WebSocket relay's standalone process, and logs the time and the relay's resident set.
 
+## Fuzzing the PSI readers
+
+`npm run fuzz:psi -w packages/core` feeds seeded, malformed messages to every reader of a partner's bytes and numbers during a match: the PSI engine as vendored in `lib/`, on WebAssembly and on the native addon, and core's readers of sets, index lists, groupings, index tables, mapped-element lists, the single-pass reply and the reported count. It runs from source under Node and needs no build. The harness is in `packages/core/test/fuzz/`. A target builds a conforming message, changes it as bytes or as a whole message a sender could have composed, and calls the reader the way core does.
+
+A case fails when a reader ends in any way but these: it returns the value a reference reader written from the spec returns, it raises its typed refusal where the reference refuses, it states this party's own limit, or it asks for a frame the script does not hold. The two engine builds must end alike. A reader that asks for memory out of proportion to the frames it received, a crash, a hang and a process that grows without bound fail too.
+
+The whole-run targets (`cascade-exchange`, `single-pass-exchange`) have no reference to compare with. They replay an honest partner's frames with one change, and hold an accepted table to the rules the spec fixes for any partner.
+
+`.github/workflows/psi_reader_fuzz.yaml` runs every target over one fixed seed, in about a minute, on a pull request that changes `engine/`, the vendored engine archive, or one of the core files the targets drive, and on no other. It is on no schedule and is not a merge gate. `scripts/psi-reader-fuzz-paths.test.mjs` holds the workflow's paths to the files the targets name in `sources`, so a target for a new reader adds its file to both. The workflow fuzzes the vendored engine, so a change under `engine/` is fuzzed when a build of it is vendored.
+
+For a longer run, name other seeds and a time for each target:
+
+```sh
+npm run fuzz:psi -w packages/core -- --seed 7 --seed 8 --seconds 300 --jobs 3
+```
+
+The run prints a finding as its target, seed and case and nothing more, because the logs are public. To see what went wrong, run that case on your own machine with `--detail`, and report it as [SECURITY.md](../SECURITY.md) says rather than in a pull request:
+
+```sh
+npm run fuzz:psi -w packages/core -- --target engine-match --seed 7 --from 1234 --cases 1 --detail
+```
+
 ## Scheduled runs
 
 The `nightly_*` workflows (`nightly_core_stress.yaml`,
