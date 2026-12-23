@@ -41,8 +41,10 @@ import type { PartyRun } from "./completionRun";
 // shared half, row for row, less the rows whose SSN the built-in
 // standardization nulls. Logs the wall time and, by PSI role, each party's
 // peak resident set, PSI worker included, and its main thread's peak and live
-// heap, over the run and in each linkage key (memorySamples.ts). Two modes,
-// chosen by environment variable:
+// heap, over the run and in each linkage key (memorySamples.ts). What follows
+// matching takes a row of its own when the parties log at debug level with
+// --verbose (--log-level debug --verbose in the CLI arguments); otherwise the
+// last key's row covers it. Two modes, chosen by environment variable:
 //
 // - Both parties on this host over a local directory (the default). For small
 //   sizes: at 2^24 the pair needs about 64 GB.

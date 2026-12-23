@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { memoryReport, summarizeMemorySamples } from "../stress/memorySamples";
 
-import type { MemorySample } from "../stress/memorySamples";
+import type { MemorySample, WorkerHeapSample } from "../stress/memorySamples";
 
 function sample(values: Partial<MemorySample>): MemorySample {
   return {
@@ -19,12 +19,19 @@ function sample(values: Partial<MemorySample>): MemorySample {
     mainHeapUsed: 0,
     mainHeapBeforeCollections: 0,
     fullCollections: [],
-    workers: [],
     ...values,
   };
 }
 
-function lines(samples: MemorySample[]): string {
+function workerHeap(
+  at: number,
+  linkageKey: number,
+  heapUsed: number,
+): WorkerHeapSample {
+  return { at, linkageKey, worker: { heapUsed } };
+}
+
+function lines(samples: Array<MemorySample | WorkerHeapSample>): string {
   return samples.map((each) => JSON.stringify(each) + "\n").join("");
 }
 
@@ -38,9 +45,9 @@ const RUN = [
     mainHeapUsed: 90,
     mainHeapBeforeCollections: 120,
     fullCollections: [{ before: 120, after: 80 }],
-    workers: [{ heapUsed: 30 }],
     swapped: 0,
   }),
+  workerHeap(2, 1, 30),
   sample({
     at: 3,
     linkageKey: 1,
@@ -58,7 +65,7 @@ describe("a party's memory by linkage key", () => {
     const memory = summarizeMemorySamples(lines(RUN));
     expect(memory).toMatchObject({
       peakRssBytes: 320,
-      peakLinkageKey: 1,
+      peakRowName: "key 1",
       mainHeapPeakBytes: 120,
       mainHeapLiveBytes: 80,
       fullCollections: 2,
@@ -77,16 +84,65 @@ describe("a party's memory by linkage key", () => {
   it("marks a key the process had already peaked before as a sampled floor", () => {
     const memory = summarizeMemorySamples(lines(RUN));
     expect(
-      memory?.linkageKeys.map(({ linkageKey, peakRssBytes, peakRssExact }) => [
-        linkageKey,
+      memory?.linkageKeys.map(({ name, peakRssBytes, peakRssExact }) => [
+        name,
         peakRssBytes,
         peakRssExact,
       ]),
     ).toEqual([
-      [0, 110, true],
-      [1, 320, true],
-      [2, 260, false],
+      ["before key 1", 110, true],
+      ["key 1", 320, true],
+      ["key 2 and after", 260, false],
     ]);
+  });
+
+  it("gives what followed matching a row of its own", () => {
+    const after = sample({
+      at: 5,
+      linkageKey: 2,
+      afterMatching: true,
+      rss: 400,
+      maxRss: 410,
+    });
+    const memory = summarizeMemorySamples(lines([...RUN, after]));
+    expect(memory?.linkageKeys.map(({ name }) => name)).toEqual([
+      "before key 1",
+      "key 1",
+      "key 2",
+      "after key 2",
+    ]);
+    expect(memory?.peakRowName).toBe("after key 2");
+  });
+
+  it("gives the main thread's figures whether a worker's answer is missing or late", () => {
+    const answered = summarizeMemorySamples(lines(RUN));
+    const main = RUN.filter((line) => !("worker" in line));
+    expect(summarizeMemorySamples(lines(main))).toEqual({
+      ...answered,
+      workerHeapPeakBytes: 0,
+      linkageKeys: answered?.linkageKeys.map((key) => ({
+        ...key,
+        workerHeapPeakBytes: 0,
+      })),
+    });
+    const late = summarizeMemorySamples(lines([...main, workerHeap(9, 2, 45)]));
+    expect(late).toMatchObject({
+      peakRssBytes: 320,
+      mainHeapPeakBytes: 120,
+      samples: 4,
+      workerHeapPeakBytes: 45,
+    });
+    expect(late?.linkageKeys.map((key) => key.workerHeapPeakBytes)).toEqual([
+      0, 0, 45,
+    ]);
+  });
+
+  it("says swap was not measured where no sample read it", () => {
+    const memory = summarizeMemorySamples(lines([sample({ rss: 1 })]));
+    if (memory === undefined) throw new Error("no summary");
+    expect(memoryReport("sender (party a)", 1, memory)).toContain(
+      "most swapped out not measured; 1 samples",
+    );
   });
 
   it("states no live heap where no full collection ran", () => {
@@ -102,7 +158,53 @@ describe("a party's memory by linkage key", () => {
 });
 
 describe("the memory sampler", () => {
-  it("puts each full collection in the linkage key it ran in while the thread is held", () => {
+  const preload = pathToFileURL(
+    fileURLToPath(new URL("../stress/peakMemoryReport.mjs", import.meta.url)),
+  ).href;
+
+  it("keeps the main thread's samples while a worker has not answered", () => {
+    const dir = mkdtempSync(join(tmpdir(), "alcove-memory-samples-"));
+    try {
+      const program = join(dir, "program.mjs");
+      const sampleFile = join(dir, "samples");
+      // Reads the samples while the worker is still blocked, as a party killed
+      // then would leave them.
+      writeFileSync(
+        program,
+        `import { readFileSync } from "node:fs";
+         import { setTimeout as delay } from "node:timers/promises";
+         import { Worker } from "node:worker_threads";
+         new Worker(
+           "require('node:child_process').spawnSync(process.execPath, " +
+             "['-e', 'setTimeout(() => {}, 4000)'])",
+           { eval: true },
+         );
+         await delay(2000);
+         process.stdout.write(
+           readFileSync(process.env.ALCOVE_STRESS_MEMORY_SAMPLE_FILE, "utf8"),
+         );
+         process.exit(0);`,
+      );
+      const run = spawnSync(
+        process.execPath,
+        [`--import=${preload}`, program],
+        {
+          env: { ...process.env, ALCOVE_STRESS_MEMORY_SAMPLE_FILE: sampleFile },
+          encoding: "utf8",
+        },
+      );
+      expect(run.status).toBe(0);
+      // The first request can be answered before the worker blocks, so only
+      // the main thread's lines are counted.
+      expect(
+        summarizeMemorySamples(run.stdout)?.samples,
+      ).toBeGreaterThanOrEqual(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("puts each full collection in the part of the run it ran in while the thread is held", () => {
     const dir = mkdtempSync(join(tmpdir(), "alcove-memory-samples-"));
     try {
       const program = join(dir, "program.mjs");
@@ -117,31 +219,29 @@ describe("the memory sampler", () => {
          if (kept.length === 0) throw new Error();
          kept = undefined;
          process.stderr.write("linking key 2 / 2\\n");
+         gc();
+         process.stderr.write("link: 3/4 record(s) matched\\n");
          gc();`,
       );
       const run = spawnSync(
         process.execPath,
-        [
-          "--expose-gc",
-          `--import=${
-            pathToFileURL(
-              fileURLToPath(
-                new URL("../stress/peakMemoryReport.mjs", import.meta.url),
-              ),
-            ).href
-          }`,
-          program,
-        ],
+        ["--expose-gc", `--import=${preload}`, program],
         {
           env: { ...process.env, ALCOVE_STRESS_MEMORY_SAMPLE_FILE: sampleFile },
           encoding: "utf8",
         },
       );
       expect(run.status).toBe(0);
-      expect(run.stderr).toBe("linking key 1 / 2\nlinking key 2 / 2\n");
+      expect(run.stderr).toBe(
+        "linking key 1 / 2\nlinking key 2 / 2\nlink: 3/4 record(s) matched\n",
+      );
       const memory = summarizeMemorySamples(readFileSync(sampleFile, "utf8"));
-      const [, first, second] = memory?.linkageKeys ?? [];
-      expect([first.linkageKey, second.linkageKey]).toEqual([1, 2]);
+      const [, first, second, after] = memory?.linkageKeys ?? [];
+      expect([first.name, second.name, after.name]).toEqual([
+        "key 1",
+        "key 2",
+        "after key 2",
+      ]);
       expect(first.mainHeapLiveBytes).toBeGreaterThan(80_000_000);
       expect(second.mainHeapLiveBytes).toBeLessThan(40_000_000);
       expect(first.mainHeapPeakBytes).toBeGreaterThanOrEqual(
@@ -157,7 +257,7 @@ describe("the report a completion run logs", () => {
   it("states the peak beyond the matching and the heap a record", () => {
     const report = memoryReport("sender (party a)", 1_000_000, {
       peakRssBytes: 1_665_000_000,
-      peakLinkageKey: 2,
+      peakRowName: "key 2",
       mainHeapPeakBytes: 900_000_000,
       mainHeapLiveBytes: 700_000_000,
       fullCollections: 3,
