@@ -83,8 +83,9 @@ Before Step 1, for the question's premise and each option it names:
    unless the owner asked for the panel: then the measurement goes to the
    owner with the question, and the owner decides whether the panel still runs.
    Otherwise the measurements go to the panel as a file in `<base>` named in
-   DOCS (after Step 1), each stating the command, the number and its limits,
-   and no reading of what it means for the options.
+   DOCS (after Step 1), each stating commands, results and limits only: it
+   names no item body, review or option, and gives no reading of what a
+   result means.
 
 ## Step 1 -- Clean base
 
