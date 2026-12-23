@@ -233,7 +233,7 @@ Work through these steps for every release. Steps marked with `[CI]` are automat
 
 **Before the cut.** When the release adds a publish target, the maintainer creates the target's Docker Hub repository by hand in the `gumdi` organization ([The Docker Hub copy](#the-docker-hub-copy)). Where the target's ghcr.io package already exists, the maintainer also checks that its settings grant this repository the Write role under "Manage Actions access"; a package the release creates is checked in [step 8](#8-build-and-publish-the-container-image-ci). Only a release that changes an image's user or networking takes a host check: before the tag, the maintainer runs that image on a host, outside CI, and checks the change there. The release workflow's own image checks, the vulnerability scan and the FIPS probe, do not run an image as an operator does.
 
-**What runs side by side.** Steps 1, 2 and 5 on the release branch run beside step 3's changelog edit and step 4's dependency checks. Step 10's release body is drafted while step 8's release run builds. The rest follow in order.
+**What runs side by side.** Steps 1 and 2 on the release branch run beside step 3's changelog edit and step 4's dependency checks. Step 5 starts once any change step 4 calls for is on the branch, and can also run beside step 3. Step 10's release body is drafted while step 8's release run builds. The rest follow in order.
 
 ### 1. Prepare the release branch
 
@@ -320,7 +320,7 @@ Then re-check what no Dependabot pull request moves: the pins whose route is sch
 
 ### 5. Add the release's stored files
 
-Build the CLI from the release branch's head, which is the code step 7 tags, and add the `alcove.yaml` and key files it writes, with their expected values, under `packages/core/test/config/fixtures/shipped/vX.Y.Z/`, as that directory's README states. Do it once the branch's code is final, and again if a later commit or rebase changes the CLI or a package it uses. Do not leave it until after the tag: the release heading step 3 writes makes `shippedStoredFormats.test.ts` fail, naming the version, until the directory exists.
+Build the CLI from the release branch's head, which is the code step 7 tags, and add the `alcove.yaml` and key files it writes, with their expected values, under `packages/core/test/config/fixtures/shipped/vX.Y.Z/`, as that directory's README states. Do it once the branch's code is final, and again if a later commit or rebase changes the CLI or a package it uses. If such a change merges into `staging` before the release pull request does, rebase the branch onto it first: step 7 tags the commit on `staging`, which holds that change too. Do not leave it until after the tag: the release heading step 3 writes makes `shippedStoredFormats.test.ts` fail, naming the version, until the directory exists.
 
 ### 6. Open and merge the release PR
 
@@ -617,7 +617,7 @@ An older-line hotfix never reaches `main`: its tag holds it, and step 12 brings 
 
 1. Branch from the older line's release tag: `git checkout -b release/vX.Y.Z+1 vX.Y.Z`.
 2. Apply the fix with a minimal, focused commit.
-3. Take steps 2 through 5 on that branch, incrementing only the PATCH component. No pull request's CI runs on it, so run what step 6's would from the repository root: `npm run typecheck`, `npm run lint`, `npm run formatcheck`, `npm run check:all`, `npm run audit:production`, and each suite, by the `command` of its leg in the `suite` matrix of `cli_build_and_test.yaml` and `web_build_and_test.yaml` or, once the branch is pushed, by step 8's dry run. Everything must pass before the tag.
+3. Take steps 2 through 5 on that branch, incrementing only the PATCH component. No pull request's CI runs on it, so run what step 6's would from the repository root: `npm run typecheck`, `npm run lint`, `npm run formatcheck`, `npm run check:all`, `npm run audit:production`, and, once the branch is pushed, step 8's dry run, which runs every suite. A leg's `command` run by hand leaves out the builds and settings its workflow gives it. Everything must pass before the tag.
 4. In place of steps 6 and 7, tag the branch's tip, signed as step 7 signs, and push the tag: `git tag -s vX.Y.Z+1 -m "Alcove vX.Y.Z+1"` and `git push origin vX.Y.Z+1`.
 5. Take steps 8 through 10, leaving "Set as the latest release" unticked in step 10.
 6. Take step 12. Skip step 11: the site publishes from `main`, which the hotfix does not reach.
