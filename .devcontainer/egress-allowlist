@@ -6,8 +6,8 @@
 
 # --- GitHub ----------------------------------------------------------------
 #
-# ssh reaches every host through this lane (.devcontainer/ssh_config), so a
-# push to `git@github.com` needs `github.com` here though the IP allowlist
+# ssh reaches every host through this lane (.devcontainer/ssh_config), so
+# `ssh git@github.com` needs `github.com` here though the IP allowlist
 # (init-firewall.sh) admits its address. The other three state GitHub's reach.
 # init-egress-proxy.sh checks at start that GitHub's sshd answers through it.
 github.com
