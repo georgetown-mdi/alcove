@@ -192,7 +192,7 @@ The same command naming `ghcr.io/georgetown-mdi/alcove@sha256:...` verifies the 
 
 ## Image vulnerability scan
 
-Every release image is scanned for vulnerable packages before it is published. The release workflow's `scan` job builds each image for amd64 and scans it, and nothing is pushed until every scan has passed, so a finding against any image stops the whole release. The published images are built again from the same commit once the scans pass. The hand-built push in [step 8](#8-build-and-publish-the-container-image-ci) is the one path around that.
+Every release image is scanned for vulnerable packages before it is published. The release workflow's `build` job pushes each image, for amd64 and for arm64, under no tag, and its `scan` job then scans each one by the digest it was pushed under. Nothing is merged, signed or tagged until every scan has passed, so a finding against any image stops the whole release. The published images are the ones scanned: the `publish` job merges the same digests. The hand-built push in [step 8](#8-build-and-publish-the-container-image-ci) is the one path around that.
 
 **What the gate is.** Trivy, over the image's OS packages and the language packages inside it, failing the release on a vulnerability that is HIGH or CRITICAL _and_ has a fix available. An unfixable finding does not block a release. Those language packages are the production npm tree the build installs and nothing else: both runtime images take the base image's npm CLI and corepack shim out, and the default image's bundled Yarn classic install with them, so a shipped Alcove image holds no package manager (see [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#the-shipped-images-hold-no-package-manager)). Dependabot, the [dependency review workflow](../.github/workflows/dependency_review.yaml), and [step 4](#4-review-and-audit-dependencies) below read the dependencies this repository declares; this gate reads the image as built. The Node binary itself is not a component Trivy catalogs, so a CVE in the Node runtime is outside this gate and moves only when the pinned base image's Node version does.
 
@@ -200,7 +200,7 @@ Every release image is scanned for vulnerable packages before it is published. T
 
 **What a finding means.** The report names the package and where it sits. A system package calls for a bump of the base pin, which is a digest (see [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md)) and so is not something a dependency update resolves: edit the digest in `Dockerfile` or `Dockerfile.fips` -- on the variant, its Amazon Linux release snapshot moves with the digest -- let the pre-merge scan confirm the new base on that pull request, then tag. A package under `/app` is in this repository's own production tree, and the lockfile is what moves it.
 
-**When it runs.** On every pull request that can change either image, on a weekly schedule against a refreshed vulnerability database, and again in the release workflow ahead of the push. The pull-request run reads both images, each leg failing the run on a finding of its own ([DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#bumping-the-fips-base-image) records what would take the variant's leg off that path). Pull-request and branch-build findings appear as code-scanning alerts in the repository Security tab, one category per image; the published-tag scans and the release gate report on the run's summary page.
+**When it runs.** On every pull request that can change either image, on a weekly schedule against a refreshed vulnerability database, and again in the release workflow, after the images are pushed by digest and before any is signed or tagged. The pull-request run reads both images, each leg failing the run on a finding of its own ([DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md#bumping-the-fips-base-image) records what would take the variant's leg off that path). Pull-request and branch-build findings appear as code-scanning alerts in the repository Security tab, one category per image; the published-tag scans and the release gate report on the run's summary page.
 
 **The weekly scan.** The schedule reads five subjects:
 
@@ -210,7 +210,7 @@ Every release image is scanned for vulnerable packages before it is published. T
 
 The relay's published tag is read once a release tag's release workflow names the relay's package. Before that, no release has published it, and the run says so on its summary page and skips that scan. From then on, a run that cannot pull the tag fails. A weekly finding the default branch has already fixed but no release has shipped is remedied by cutting a release.
 
-**What it does not cover.** It reads the amd64 build, while a release publishes amd64 and arm64 for every image. Each comes from the same digest-pinned base and the same committed lockfile, but a vulnerability in an architecture-specific binary alone is outside the scan. The release also builds the published images after the scanned ones, on other runners: the default image installs `samba-client` from the Alpine package index as each build finds it, so a version Alpine replaces between the two builds is published without having been scanned.
+**What it does not cover.** The release gate reads every image on both architectures. The pull-request and weekly scans read amd64 alone, so a vulnerability in an arm64 binary alone is first reported by a release, and one published after the release is not reported until the next one.
 
 ## A security update opened against main
 
@@ -347,14 +347,14 @@ The `vX.Y.Z` tag push in step 7 triggers `.github/workflows/release.yaml`, which
 **The jobs that make the images.** Each waits on the ones before it:
 
 1. `prepare` runs the version check and the vendored engine's provenance check, and derives the images' tags and labels. It can only read the repository.
-2. `scan` builds each image for amd64, scans it, and runs the FIPS probe. It can only read the repository.
-3. `build` builds each of the three images once for amd64 and once for arm64, each on a runner of that architecture, and pushes each build by its digest, under no tag. It starts once `scan`, `prepare`, the test job and the tag's signature check have passed.
+2. `build` builds each of the three images once for amd64 and once for arm64, each on a runner of that architecture, and pushes each build by its digest, under no tag. It starts once `prepare`, the test job and the tag's signature check have passed.
+3. `scan` scans each of those six builds by the digest `build` reports, and runs the FIPS probe in the FIPS variant's two, each on a runner of the build's architecture. It builds nothing and can only read the repository.
 4. `publish` merges each image's two builds into one index holding both platforms and the build provenance BuildKit attached to each. It then signs, verifies and attests every index by digest, and only then gives any image a tag. It builds nothing and checks out nothing, and of these four jobs it alone holds the signing identity.
 
 **The SFTP relay image.** The same jobs build the SFTP relay's image (`packages/sftp-relay/Dockerfile`) for both platforms beside the two Alcove images:
 
-- It is scanned with them, before anything is pushed.
-- It is pushed to a package of its own, `ghcr.io/georgetown-mdi/alcove-sftp-relay`, under the default image's tags, and signed, verified and attested the same way.
+- It is pushed to a package of its own, `ghcr.io/georgetown-mdi/alcove-sftp-relay`, and scanned there with them.
+- It is signed, verified and attested the same way, and tagged under the default image's tags.
 - It is copied to Docker Hub with them, as `docker.io/gumdi/alcove-sftp-relay` ([The Docker Hub copy](#the-docker-hub-copy)).
 - Its package on ghcr.io needs the same Write role for this repository under "Manage Actions access" as the `alcove` package.
 
@@ -371,20 +371,21 @@ The `dockerhub` job then pushes the same package to `docker.io/gumdi/alcove-char
 
 The default image's base and the builder image come from Docker Hub, which limits anonymous pulls per source IP. The release jobs, like every CI job that pulls from the Hub, log in first with a read-only Docker Hub access token held in the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets (in both the Actions and the Dependabot secret stores). Without the secrets the jobs pull anonymously and can fail with `429 Too Many Requests`. The token has an expiry: once it lapses, the "Log in to Docker Hub" step fails in every job that has it, a release included, until a new token replaces the `DOCKERHUB_TOKEN` value in both stores.
 
-**What has to pass before anything is pushed.** Each gate below runs in a job that cannot write to the registry, and the `build` job waits for it, so a release that fails one publishes nothing at all:
+**What has to pass before anything is tagged.** Each gate below runs in a job that cannot write to the registry, and a release that fails one tags, signs and attests nothing. The version check comes before the `build` job, so a release that fails it pushes nothing either. The scans and the probe read what the `build` job pushed, so a release that fails one of them leaves its untagged builds in the ghcr.io packages. No tag, index or signature names them.
 
 - **The version check**, comparing the pushed tag against the version step 2 set in `apps/cli/package.json` and failing the release when the two disagree: the image build bakes that version into the console's partner accept kit.
-- **The vulnerability scans.** Each image is built single-arch, loaded, and scanned; none is pushed if any scan fails (see [Image vulnerability scan](#image-vulnerability-scan)).
-- **The FIPS engagement probe.** The loaded variant candidate runs the engagement probe it ships -- the same one its entrypoint runs at every container start, described under [Which image has which posture](#which-image-has-which-posture) -- against the candidate this release publishes. It reads the amd64 candidate; both published architectures resolve the same base pin, the same certified provider package, and the same committed lockfile.
+- **The vulnerability scans.** Each image is scanned on each architecture by the digest it was pushed under, and none is merged, signed or tagged if any scan fails (see [Image vulnerability scan](#image-vulnerability-scan)). An image the `build` job reported no digest for fails its scan. The other images are still scanned, and the run's summary page has a report for each image and architecture.
+- **The FIPS engagement probe.** The pushed FIPS variant runs the engagement probe it ships -- the same one its entrypoint runs at every container start, described under [Which image has which posture](#which-image-has-which-posture) -- on a runner of each architecture.
 
 **What the publish job does with the builds.** For each image it checks that the merged index holds exactly one linux/amd64 and one linux/arm64 image, each with its provenance attestation, before it signs any. It verifies each signature with the same command and the same two `--certificate-` arguments this document publishes under [Verifying a Release](#verifying-a-release), and pushes each attestation to ghcr.io beside the signature. Tagging is its last step, so a failure in any gate, build, signature or attestation leaves every tag where the previous release put it. A failure within the tagging step can leave some images' tags moved and others not; everything tagged is scanned, signed, and attested, but the floating tags diverge until the job is re-run. Every registry signature, attestation, and version tag is verified again once the release run completes, by a workflow of its own ([The release verification](#the-release-verification)), so a failed verification stops no push.
 
-The release's builds, the scan builds included, read and write no GitHub Actions layer cache, which other runs in the repository can write, so each image is built from the tag's checkout and its pinned bases alone. The arm64 builds run only at release time and in a dry run.
+The release's builds read and write no GitHub Actions layer cache, which other runs in the repository can write, so each image is built from the tag's checkout and its pinned bases alone. The arm64 builds run only at release time and in a dry run.
 
 **Recovering a failed run.** Once the cause is fixed, use "Re-run failed jobs" on the run's page:
 
-- After a failed `prepare`, `scan` or `publish` job, it runs that job and the ones after it. A re-run `publish` job takes the digests already pushed, so it signs and tags the same images.
-- After a failed `build` leg, it rebuilds that leg. Whether GitHub keeps the passed legs' digests for the `publish` job has not been tried. If it does not, `publish` stops, names the missing build, and tags nothing: use "Re-run all jobs", which builds every image again from the same commit.
+- After a failed `prepare` or `publish` job, it runs that job and the ones after it. A re-run `publish` job takes the digests already pushed, so it signs and tags the same images.
+- After a failed `scan` leg, it scans the same pushed image again, then runs `publish`. That clears a scan that failed to run, such as on a registry error. A vulnerability finding or a failed probe is in the image itself, so it takes a fix and a new version's tag.
+- After a failed `build` leg, it rebuilds that leg. Whether GitHub keeps the passed legs' digests for the `publish` job has not been tried. If it does not, `scan` stops, names the missing build, and nothing is tagged: use "Re-run all jobs", which builds every image again from the same commit.
 
 A run leaves untagged versions in the ghcr.io packages, a failed one included. Do not delete them by hand: the platform images a published index names are untagged too.
 
@@ -406,7 +407,7 @@ A dry run packages and pushes no Helm chart. Two tests stand in for it before a 
 - `scripts/helm-chart.test.mjs`, in the static checks, packages the chart with the pinned Helm and pushes it to a registry it runs on loopback, checking the file name, the `Digest:` line the `chart` job reads, that the same file pushed twice gives one digest, and that a byte-identical copy gives another digest under another modification time and the same one once both are set to one time.
 - `scripts/release-helm-chart.test.mjs` runs the chart steps of the `chart` and `dockerhub` jobs with `helm`, `cosign` and `git` stubbed: a chart version other than the tag's, a push that reports no digest, a modification time that is not a number of seconds, and a Docker Hub digest other than ghcr.io's each fail, both jobs set the package's modification time, and each signature is made and verified by digest with the published command.
 
-What only a release shows: that ghcr.io and Docker Hub accept the push and the signature, that ghcr.io accepts an image and an index pushed by digest alone, and that Docker Hub reports the same digest.
+What only a release shows: that ghcr.io and Docker Hub accept the push and the signature, that ghcr.io accepts an image and an index pushed by digest alone, that the scan and the FIPS probe can read an image from ghcr.io by that digest on a runner of each architecture, and that Docker Hub reports the same digest.
 
 `scripts/release-dry-run.test.mjs` also checks the SFTP relay image's part of the release:
 

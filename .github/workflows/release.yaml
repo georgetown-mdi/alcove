@@ -157,8 +157,8 @@ jobs:
           git -C "$repo" -c gpg.ssh.allowedSignersFile="$signers" verify-tag "$ALCOVE_TAG"
 
   # The checks and the tag names every image shares, decided once ahead of the
-  # scans and the builds. Apart from the scan job, so nothing the scanner runs
-  # beside can choose a published tag or label.
+  # builds. Apart from the scan job, so nothing the scanner runs beside can
+  # choose a published tag or label.
   prepare:
     name: Check the release and name its images
     needs: [release-line, verify-tag]
@@ -271,248 +271,16 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},enable=${{ needs.release-line.outputs.prerelease == 'false' }}
             type=raw,value=latest,enable=${{ needs.release-line.outputs.moves_latest == 'true' }}
 
-  # The scan gate, ahead of every registry write on purpose: a release whose
-  # image carries a fixable HIGH or CRITICAL vulnerability in an OS or language
-  # package never reaches the registry at all, rather than being pushed and
-  # then withheld from signing. It holds read access to the repository alone,
-  # and the build job waits on it.
-  scan:
-    name: Scan the release images
-    needs: [prepare]
-    if: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    env:
-      # A step's `if:` is not given the secrets context, so whether the Docker
-      # Hub token is set reaches the login step below through this.
-      DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Verify vendored native tarball integrity
-        run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
-
-      # The builder image and the default image's base come from
-      # Docker Hub, which limits anonymous pulls per source IP, and hosted
-      # runners share theirs; the FIPS variant's base comes from ECR Public,
-      # pulled anonymously. The token reads public images only and publishes
-      # nothing.
-      - name: Log in to Docker Hub
-        if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      # The BuildKit image, pinned by digest where the
-      # action's default floats on `buildx-stable-1`. Dependabot moves the pin
-      # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
-      # fails until every setup-buildx-action step, in this workflow and in
-      # image_smoke.yaml, passes it.
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver-opts: image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
-
-      # The scan needs an image to read, so this builds one single-arch and
-      # loads it -- the same shape image_smoke.yaml uses for its pre-merge scan.
-      # It is not the published artifact: the build job builds again from the
-      # same commit on runners of its own, and those builds are what is signed
-      # and attested. Both resolve the same digest-pinned bases and the same
-      # committed lockfile. The default image's samba-client comes from the
-      # Alpine package index as each build finds it, so a package Alpine
-      # replaces between the two builds is scanned at its older version.
-      #
-      # No image build in this job or the build job reads or writes the GitHub
-      # Actions layer cache (type=gha), which other runs in the repository can
-      # write, so every image is built from the checkout and the pinned bases
-      # alone.
-      #
-      # It reads amd64 while the release publishes amd64 and arm64. The base is
-      # one multi-arch index digest and the two architectures resolve the same
-      # system package versions under it, so what this measures on one is what
-      # ships on the other; a vulnerability in an architecture-specific binary
-      # alone is outside it.
-      - name: Build the release image for scanning (amd64, load into local Docker)
-        id: default_build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          load: true
-          push: false
-          tags: alcove:release-candidate
-
-      # The FIPS variant, built and loaded for the same reason, without the
-      # shared layer cache, and gated by the same scanner below.
-      #
-      # Keyed to the default build having run rather than to `!cancelled()`
-      # alone: a failure in an earlier step -- the tarball integrity check, the
-      # buildx setup this step needs a builder from -- leaves default_build
-      # skipped, and this build skips with it instead of reporting a second,
-      # spurious failure beside the real one. A default build that ran and
-      # failed is the case the sibling should survive, so both of its outcomes
-      # let this one through.
-      - name: Build the FIPS variant image for scanning (amd64, load into local Docker)
-        id: fips_build
-        if: ${{ !cancelled() && (steps.default_build.outcome == 'success' || steps.default_build.outcome == 'failure') }}
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: Dockerfile.fips
-          load: true
-          push: false
-          tags: alcove:fips-release-candidate
-
-      # The SFTP relay's image, built, loaded and keyed to the default build
-      # as the variant's is.
-      - name: Build the SFTP relay image for scanning (amd64, load into local Docker)
-        id: sftp_relay_build
-        if: ${{ !cancelled() && (steps.default_build.outcome == 'success' || steps.default_build.outcome == 'failure') }}
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: packages/sftp-relay/Dockerfile
-          load: true
-          push: false
-          tags: alcove-sftp-relay:release-candidate
-
-      # Same scanner, threshold and exception list as the pull-request gate in
-      # image_smoke.yaml, which carries why each input is set the way it is.
-      # This is the ship-gate half: a base image pinned months before the tag, or
-      # a lockfile resolved as long ago, can have acquired a vulnerability since
-      # the pull request that set it.
-      #
-      # One gate per published image, and all of them ahead of the build
-      # job, so a fixable HIGH or CRITICAL in any package closure stops the
-      # whole release rather than publishing the other artifacts and
-      # withholding this one. Each scan is keyed to its own build, and the
-      # variant's and the relay's builds run even after a default-build
-      # failure, so a failure in any build or gate still lets the surviving
-      # siblings build, scan, and report -- a blocked release reports what
-      # every image carries and the maintainer bumps every pin in one pass
-      # instead of one per attempt.
-      - name: Scan the release image for vulnerable packages
-        id: vulnerability_scan
-        if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: image
-          image-ref: alcove:release-candidate
-          scanners: vuln
-          vuln-type: os,library
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          trivyignores: .github/trivyignore.yaml
-          exit-code: "1"
-          format: table
-          output: trivy-release-image.txt
-
-      - name: Scan the release FIPS variant image for vulnerable packages
-        id: fips_vulnerability_scan
-        if: ${{ !cancelled() && steps.fips_build.outcome == 'success' }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: image
-          image-ref: alcove:fips-release-candidate
-          scanners: vuln
-          vuln-type: os,library
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          trivyignores: .github/trivyignore.yaml
-          exit-code: "1"
-          format: table
-          output: trivy-release-image-fips.txt
-
-      - name: Scan the release SFTP relay image for vulnerable packages
-        id: sftp_relay_vulnerability_scan
-        if: ${{ !cancelled() && steps.sftp_relay_build.outcome == 'success' }}
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: image
-          image-ref: alcove-sftp-relay:release-candidate
-          scanners: vuln
-          vuln-type: os,library
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          trivyignores: .github/trivyignore.yaml
-          exit-code: "1"
-          format: table
-          output: trivy-release-image-sftp-relay.txt
-
-      # What the gates concluded, on the run's summary page rather than only
-      # inside this job's log, so a blocked release says on its own front page
-      # what blocked it and which artifact it was. On a release that publishes,
-      # the same summary is the record that every image was scanned before it
-      # went out.
-      - name: Record the scans in the run summary
-        if: ${{ !cancelled() && (steps.vulnerability_scan.outcome != 'skipped' || steps.fips_vulnerability_scan.outcome != 'skipped' || steps.sftp_relay_vulnerability_scan.outcome != 'skipped') }}
-        env:
-          SCAN_OUTCOME: ${{ steps.vulnerability_scan.outcome }}
-          FIPS_SCAN_OUTCOME: ${{ steps.fips_vulnerability_scan.outcome }}
-          SFTP_RELAY_SCAN_OUTCOME: ${{ steps.sftp_relay_vulnerability_scan.outcome }}
-        run: |
-          set -euo pipefail
-          report() {
-            echo "### $1"
-            echo
-            echo "Gate outcome: **$2**."
-            echo
-            if [ -s "$3" ]; then
-              echo '```'
-              cat "$3"
-              echo '```'
-            else
-              echo "The scanner left no report."
-            fi
-            echo
-          }
-          {
-            echo "## Release image vulnerability scans"
-            echo
-            echo "Fixable HIGH and CRITICAL vulnerabilities in each image's OS and language packages, with the exceptions in \`.github/trivyignore.yaml\` applied."
-            echo
-            report "Default image" "$SCAN_OUTCOME" trivy-release-image.txt
-            report "FIPS variant image" "$FIPS_SCAN_OUTCOME" trivy-release-image-fips.txt
-            report "SFTP relay image" "$SFTP_RELAY_SCAN_OUTCOME" trivy-release-image-sftp-relay.txt
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # Does the candidate's OWN shipped configuration engage the validated
-      # module? This runs the copy INSIDE the image -- the same file the
-      # variant's entrypoint runs at every container start -- against the amd64
-      # candidate loaded above, and it fails unless fips.so is mapped into the
-      # process, the five Alcove call shapes (AES-256-GCM, HKDF-SHA-256,
-      # HMAC-SHA-256, SHA-256, P-256 ECDH) and the rotation's value draw and
-      # AES-KW wrap all succeed, and both an MD5 digest and a below-minimum RSA
-      # keygen -- which no FIPS provider serves -- are refused by OpenSSL beside
-      # them. docs/COMPLIANCE.md frames that engagement as measured
-      # rather than assumed, and image_smoke.yaml measures a pull request's
-      # build: without this step nothing measures the artifact a tag publishes.
-      #
-      # Ahead of the build job for the reason the scans are: a candidate whose
-      # crypto is not served by the module stops the release here rather than
-      # being published under `latest-fips` and then disowned.
-      #
-      # It reads amd64 while the release publishes amd64 and arm64. Both
-      # architectures resolve the same base index digest and the same committed
-      # lockfile, and the certified provider package and the module version the
-      # loader activates are pinned and asserted by the build itself, so the
-      # configuration this measures on one is the configuration that ships on
-      # the other; a failure to engage on the architecture it does not read is
-      # outside it.
-      - name: Assert the release FIPS variant image engages the FIPS provider
-        if: ${{ !cancelled() && steps.fips_build.outcome == 'success' }}
-        run: |
-          set -euo pipefail
-          docker run --rm --entrypoint node \
-            alcove:fips-release-candidate /app/fips-probe/image-engagement.mjs
-
   # Each image, built for each architecture on a runner of that architecture
-  # and pushed by digest, under no tag. Waits on every gate, so a release one
-  # of them refuses pushes nothing; the publish job merges, signs and tags.
+  # and pushed by digest, under no tag. The scan job reads what this pushes;
+  # the publish job merges, signs and tags it.
+  #
+  # No build here reads or writes the GitHub Actions layer cache (type=gha),
+  # which other runs in the repository can write, so every image is built from
+  # the checkout and the pinned bases alone.
   build:
     name: Build the ${{ matrix.image }} image (${{ matrix.arch }})
-    needs: [test, verify-tag, prepare, scan]
+    needs: [test, verify-tag, prepare]
     if: ${{ github.event_name == 'push' }}
     runs-on: ${{ matrix.runner }}
     permissions:
@@ -560,7 +328,11 @@ jobs:
       - name: Verify vendored native tarball integrity
         run: sha256sum -c lib/openmined-psi.js-*.tgz.sha256
 
-      # The scan job's pull login, for the same images.
+      # The builder image and the default image's base come from
+      # Docker Hub, which limits anonymous pulls per source IP, and hosted
+      # runners share theirs; the FIPS variant's base comes from ECR Public,
+      # pulled anonymously. The token reads public images only and publishes
+      # nothing.
       - name: Log in to Docker Hub
         if: ${{ env.DOCKERHUB_LOGIN == 'true' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -606,11 +378,140 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: echo "${LEG}=${DIGEST}" >>"$GITHUB_OUTPUT"
 
+  # The scan gate, between the build job's pushes and the publish job's merge:
+  # each leg reads one image the build job pushed, by the digest that job
+  # reports and the publish job merges, on a runner of the image's own
+  # architecture. A fixable HIGH or CRITICAL vulnerability in any of them
+  # stops the release before anything is merged, signed or tagged. It builds
+  # nothing, and it needs no package permission: the packages are public.
+  scan:
+    name: Scan the ${{ matrix.image }} image (${{ matrix.arch }})
+    needs: [build]
+    # A failed build leg does not skip this job: the images that were built are
+    # still scanned and reported, and the failed leg's scan fails on its
+    # missing digest.
+    if: ${{ !cancelled() && github.event_name == 'push' && (needs.build.result == 'success' || needs.build.result == 'failure') }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      # A blocked release reports what every image carries, so the maintainer
+      # bumps every pin in one pass instead of one per attempt.
+      fail-fast: false
+      matrix:
+        image: [default, fips, sftp_relay]
+        arch: [amd64, arm64]
+        include:
+          - image: default
+            title: Default image
+            repository: ghcr.io/georgetown-mdi/alcove
+          - image: fips
+            title: FIPS variant image
+            repository: ghcr.io/georgetown-mdi/alcove
+          - image: sftp_relay
+            title: SFTP relay image
+            repository: ghcr.io/georgetown-mdi/alcove-sftp-relay
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      # The exception list the scan reads.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Take the digest the build job reported
+        id: image
+        env:
+          LEG: ${{ matrix.image }} image on ${{ matrix.arch }}
+          REPOSITORY: ${{ matrix.repository }}
+          DIGEST: ${{ needs.build.outputs[format('{0}_{1}', matrix.image, matrix.arch)] }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The build job gave no digest for the ${LEG}, so there is nothing to scan and nothing will be tagged. See docs/RELEASES.md, step 8, for which jobs to re-run." >&2
+            exit 1
+          fi
+          echo "reference=${REPOSITORY}@${DIGEST}" >>"$GITHUB_OUTPUT"
+
+      # Same scanner, threshold and exception list as the pull-request gate in
+      # image_smoke.yaml, which carries why each input is set the way it is.
+      # This is the ship-gate half: a base image pinned months before the tag, or
+      # a lockfile resolved as long ago, can have acquired a vulnerability since
+      # the pull request that set it.
+      #
+      # Trivy looks for linux/amd64 in an index unless it is given a platform,
+      # on an arm64 runner too, and fails on an index that holds no image for
+      # the platform it looks for.
+      - name: Scan the image for vulnerable packages
+        id: vulnerability_scan
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/${{ matrix.arch }}
+        with:
+          scan-type: image
+          image-ref: ${{ steps.image.outputs.reference }}
+          scanners: vuln
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .github/trivyignore.yaml
+          exit-code: "1"
+          format: table
+          output: trivy-release-image.txt
+
+      # What this leg concluded, on the run's summary page rather than only
+      # inside its log, so a blocked release says on its own front page what
+      # blocked it and which image it was. On a release that publishes, the
+      # same summary is the record that every image was scanned.
+      - name: Record the scan in the run summary
+        if: ${{ !cancelled() }}
+        env:
+          TITLE: ${{ matrix.title }} (linux/${{ matrix.arch }})
+          REFERENCE: ${{ steps.image.outputs.reference }}
+          SCAN_OUTCOME: ${{ steps.vulnerability_scan.outcome }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Release image vulnerability scan: ${TITLE}"
+            echo
+            echo "Image: \`${REFERENCE:-no digest from the build job}\`. Gate outcome: **${SCAN_OUTCOME}**."
+            echo
+            echo "Fixable HIGH and CRITICAL vulnerabilities in the image's OS and language packages, with the exceptions in \`.github/trivyignore.yaml\` applied."
+            echo
+            if [ -s trivy-release-image.txt ]; then
+              echo '```'
+              cat trivy-release-image.txt
+              echo '```'
+            else
+              echo "The scanner left no report."
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Does the image's OWN shipped configuration engage the validated
+      # module? This runs the copy INSIDE the image -- the same file the
+      # variant's entrypoint runs at every container start -- and it fails
+      # unless fips.so is mapped into the process, the five Alcove call shapes
+      # (AES-256-GCM, HKDF-SHA-256, HMAC-SHA-256, SHA-256, P-256 ECDH) and the
+      # rotation's value draw and AES-KW wrap all succeed, and both an MD5
+      # digest and a below-minimum RSA keygen -- which no FIPS provider serves
+      # -- are refused by OpenSSL beside them. docs/COMPLIANCE.md frames that
+      # engagement as measured rather than assumed, and image_smoke.yaml
+      # measures a pull request's build: without this step nothing measures
+      # the image a tag publishes, on either architecture.
+      - name: Assert the FIPS variant image engages the FIPS provider
+        if: ${{ !cancelled() && matrix.image == 'fips' && steps.image.outcome == 'success' }}
+        env:
+          IMAGE: ${{ steps.image.outputs.reference }}
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint node "${IMAGE}" /app/fips-probe/image-engagement.mjs
+
   # The one job that signs the images and names them with a tag. It checks out
   # nothing and builds nothing: it takes the digests the build job pushed.
   publish:
     name: Publish the images
-    needs: [test, verify-tag, prepare, scan, build]
+    needs: [test, verify-tag, prepare, build, scan]
     if: ${{ github.event_name == 'push' }}
     # Runs on Ubuntu 24.04; the dry-run job proves 26.04 before this moves.
     runs-on: ubuntu-24.04

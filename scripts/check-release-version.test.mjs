@@ -206,7 +206,7 @@ describe("the release workflow's version check step", () => {
           (step.uses ?? "").startsWith("docker/build-push-action@"),
         ),
     );
-    expect(building).toEqual(["scan", "build"]);
+    expect(building).toEqual(["build"]);
     for (const name of building) {
       expect(upstream(name)).toContain(checkJobs[0]);
     }

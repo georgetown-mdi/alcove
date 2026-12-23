@@ -28,7 +28,7 @@ import {
 //
 //   - the deployed sites are built from a clean install, not a restored
 //     actions/cache entry, off a pull request;
-//   - the release's scan and push builds read no shared layer cache;
+//   - the release's image build reads no shared layer cache;
 //   - every remote action is pinned to a commit with its release tag beside it,
 //     and Dependabot holds back no within-major update of one;
 //   - each job taking a site from the web gate downloads it by the id its
@@ -110,13 +110,8 @@ describe("the release's image builds", () => {
     stepsOf(job).filter(usesPrefix("docker/build-push-action@")),
   );
 
-  it("finds the scan and push builds", () => {
-    expect(builds.map((step) => step.id).sort()).toEqual([
-      "default_build",
-      "fips_build",
-      "push",
-      "sftp_relay_build",
-    ]);
+  it("finds the push build alone", () => {
+    expect(builds.map((step) => step.id)).toEqual(["push"]);
   });
 
   it.each(builds.map((step) => [step.id, step]))(

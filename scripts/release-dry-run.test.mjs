@@ -41,8 +41,9 @@ const PUBLISHING_JOBS = [
   "hosted-manifest-publish",
   "chart",
 ];
-// The jobs ahead of the publishing ones, which write nothing.
-const GATING_JOBS = ["prepare", "scan"];
+// The job ahead of the publishing ones that writes nothing. The scan job,
+// which reads what the build job pushed, runs under a condition of its own.
+const GATING_JOBS = ["prepare"];
 const DRY_RUN_JOB = "dry-run";
 const HOSTED_APP_DEPLOY_JOB = "pages";
 const HOSTED_APP_JOBS = [HOSTED_APP_DEPLOY_JOB];
@@ -113,10 +114,10 @@ const IMAGE_FILES = [
 ];
 
 /**
- * A matrix job's legs as `[image, arch, file, runner]`, with each `include`
- * entry applied to the legs whose image or arch it names.
+ * A matrix job's legs as `[image, arch, <property>, runner]`, with each
+ * `include` entry applied to the legs whose image or arch it names.
  */
-function legsOf(job) {
+function legsOf(job, property = "file") {
   expect(document.jobs[job]?.["runs-on"]).toBe("${{ matrix.runner }}");
   const {
     image: images,
@@ -133,7 +134,7 @@ function legsOf(job) {
             : entry.image === image,
         ),
       );
-      return [leg.image, leg.arch, leg.file, leg.runner];
+      return [leg.image, leg.arch, leg[property], leg.runner];
     }),
   );
 }
@@ -274,13 +275,14 @@ describe("the release workflow's dry run", () => {
 });
 
 // Each image is built once per architecture and pushed by digest, then the
-// publish job merges the two builds, signs the index and only then tags it.
-// check-release-signing.mjs holds that no tag comes before a signature; this
-// holds what the tags wait on, what each leg builds, and what the merge and
-// tag steps do, run under a docker stub. What it cannot see is what buildx and
-// ghcr.io do with those commands, which only a real release shows.
+// scan job reads each pushed build, and the publish job merges the two builds,
+// signs the index and only then tags it. check-release-signing.mjs holds that
+// no tag comes before a signature; this holds what the tags wait on, what each
+// leg builds and scans, and what the merge and tag steps do, run under a docker
+// stub. What it cannot see is what buildx, Trivy and ghcr.io do with those
+// commands, which only a real release shows.
 describe("the images built per architecture", () => {
-  const { build, publish } = document.jobs;
+  const { build, scan, publish } = document.jobs;
   const stepIn = (job, name) => job.steps.find((step) => step.name === name);
   const merge = publish.steps.find((step) => step.id === "index");
   const tag = stepIn(publish, "Tag the signed images");
@@ -343,6 +345,7 @@ describe("the images built per architecture", () => {
       readFileSync(path, "utf8").split("\n").filter(Boolean);
     const outcome = {
       status: result.status,
+      stdout: result.stdout,
       stderr: result.stderr,
       calls: lines(log),
       outputs: Object.fromEntries(lines(output).map((line) => line.split("="))),
@@ -351,11 +354,14 @@ describe("the images built per architecture", () => {
     return outcome;
   }
 
-  it("pushes nothing before every gate passes, and tags nothing before every leg does", () => {
-    const gates = ["test", "verify-tag", "prepare", "scan"];
-    expect(build.needs).toEqual(expect.arrayContaining(gates));
-    expect(publish.needs).toEqual(expect.arrayContaining([...gates, "build"]));
-    for (const job of [...gates, "build"]) {
+  it("pushes nothing before every check passes, and merges nothing before every build and scan does", () => {
+    const checks = ["test", "verify-tag", "prepare"];
+    expect(build.needs).toEqual(expect.arrayContaining(checks));
+    expect(publish.needs).toEqual(
+      expect.arrayContaining([...checks, "build", "scan"]),
+    );
+    expect(publish.if).toBe(TAG_PUSH_ONLY);
+    for (const job of [...checks, "build", "scan"]) {
       expect(document.jobs[job]["continue-on-error"]).toBeUndefined();
       for (const step of document.jobs[job].steps) {
         expect(step["continue-on-error"]).toBeUndefined();
@@ -421,6 +427,146 @@ describe("the images built per architecture", () => {
         ]),
       ),
     );
+  });
+
+  describe("the scan of each pushed image", () => {
+    const image = scan.steps.find((step) => step.id === "image");
+    const trivy = scan.steps.filter((step) =>
+      (step.uses ?? "").startsWith("aquasecurity/trivy-action@"),
+    );
+    const probe = scan.steps.find((step) =>
+      (step.run ?? "").includes("image-engagement.mjs"),
+    );
+    const summary = stepIn(scan, "Record the scan in the run summary");
+    const DIGEST = digestOf("fips arm64");
+    const REFERENCE = `${ALCOVE_REPOSITORY}@${DIGEST}`;
+    const LEG = "fips image on arm64";
+
+    it("runs after the build job on a tag push, a failed build leg included, with read access alone", () => {
+      expect([scan.needs].flat()).toContain("build");
+      expect(scan.if).toBe(
+        "${{ !cancelled() && github.event_name == 'push' && (needs.build.result == 'success' || needs.build.result == 'failure') }}",
+      );
+      expect(scan.permissions).toEqual({ contents: "read" });
+      expect(scan.strategy["fail-fast"]).toBe(false);
+    });
+
+    it("has a leg for every image the build job pushes, on a runner of its architecture", () => {
+      expect(legsOf("scan", "repository")).toEqual(
+        legsOf("build", "repository"),
+      );
+      expect(Object.keys(scan.strategy.matrix).sort()).toEqual([
+        "arch",
+        "image",
+        "include",
+      ]);
+    });
+
+    it("builds and publishes nothing", () => {
+      expect(buildSteps(scan.steps)).toEqual([]);
+      for (const step of scan.steps) {
+        expect(publishes(step)).toBeUndefined();
+        expect(step.run ?? "").not.toMatch(/\bdocker\s+(buildx\s+)?build\b/);
+      }
+    });
+
+    it("takes each leg's digest from the build job output the merge step takes", () => {
+      expect(image.env).toEqual({
+        LEG: "${{ matrix.image }} image on ${{ matrix.arch }}",
+        REPOSITORY: "${{ matrix.repository }}",
+        DIGEST:
+          "${{ needs.build.outputs[format('{0}_{1}', matrix.image, matrix.arch)] }}",
+      });
+      expect(
+        legsOf("scan").map(
+          ([name, arch]) => `\${{ needs.build.outputs.${name}_${arch} }}`,
+        ),
+      ).toEqual(Object.values(merge.env));
+      const { status, stderr, outputs } = runStep(image.run, {
+        LEG,
+        REPOSITORY: ALCOVE_REPOSITORY,
+        DIGEST,
+      });
+      expect(stderr).toBe("");
+      expect(status).toBe(0);
+      expect(outputs).toEqual({ reference: REFERENCE });
+    });
+
+    it.each([
+      ["no digest", ""],
+      ["a tag", "latest"],
+      ["a short digest", "sha256:abc"],
+      ["a digest with more after it", `${DIGEST} ${DIGEST}`],
+    ])("fails when the build job reported %s", (_what, digest) => {
+      expect(image.if).toBeUndefined();
+      const { status, stderr, outputs } = runStep(image.run, {
+        LEG,
+        REPOSITORY: ALCOVE_REPOSITORY,
+        DIGEST: digest,
+      });
+      expect(status).toBe(1);
+      expect(stderr).toContain(`gave no digest for the ${LEG}`);
+      expect(outputs).toEqual({});
+    });
+
+    // Trivy 0.70.0, the release the pinned action installs, looked for
+    // linux/amd64 in an arm64 image's index on an arm64 host until it was
+    // given the platform.
+    it("scans that digest, for the leg's own platform, and fails on a finding", () => {
+      expect(trivy).toHaveLength(1);
+      const [step] = trivy;
+      expect(step.if).toBe(
+        "${{ !cancelled() && steps.image.outcome == 'success' }}",
+      );
+      expect(step.env).toEqual({
+        TRIVY_PLATFORM: "linux/${{ matrix.arch }}",
+      });
+      expect(step.with).toMatchObject({
+        "scan-type": "image",
+        "image-ref": "${{ steps.image.outputs.reference }}",
+        "exit-code": "1",
+      });
+      expect(step.with).not.toHaveProperty("input");
+    });
+
+    it("runs the FIPS probe inside the pushed FIPS image, on both architectures", () => {
+      expect(probe.if).toBe(
+        "${{ !cancelled() && matrix.image == 'fips' && steps.image.outcome == 'success' }}",
+      );
+      expect(probe.env).toEqual({
+        IMAGE: "${{ steps.image.outputs.reference }}",
+      });
+      expect(runStep(probe.run, { IMAGE: REFERENCE }).calls).toEqual([
+        `run --rm --entrypoint node ${REFERENCE} /app/fips-probe/image-engagement.mjs`,
+      ]);
+    });
+
+    it("names the image, its architecture and its digest in the run summary, scanned or not", () => {
+      expect(summary.if).toBe("${{ !cancelled() }}");
+      expect(summary.env).toEqual({
+        TITLE: "${{ matrix.title }} (linux/${{ matrix.arch }})",
+        REFERENCE: "${{ steps.image.outputs.reference }}",
+        SCAN_OUTCOME: "${{ steps.vulnerability_scan.outcome }}",
+      });
+      expect(
+        scan.strategy.matrix.include.flatMap(({ title }) => title ?? []),
+      ).toEqual(["Default image", "FIPS variant image", "SFTP relay image"]);
+      const summarize = (env) =>
+        runStep(`GITHUB_STEP_SUMMARY=/dev/null\n${summary.run}`, {
+          TITLE: "FIPS variant image (linux/arm64)",
+          ...env,
+        }).stdout;
+      const scanned = summarize({
+        REFERENCE,
+        SCAN_OUTCOME: "failure",
+      });
+      expect(scanned).toContain("FIPS variant image (linux/arm64)");
+      expect(scanned).toContain(REFERENCE);
+      expect(scanned).toContain("**failure**");
+      const unscanned = summarize({ REFERENCE: "", SCAN_OUTCOME: "skipped" });
+      expect(unscanned).toContain("no digest from the build job");
+      expect(unscanned).toContain("**skipped**");
+    });
   });
 
   it("merges each image's two legs into the index it checked, pushed by digest", () => {
@@ -694,7 +840,7 @@ describe("the Docker Hub copy's signature", () => {
 });
 
 // The SFTP relay's image is published to a ghcr.io package of its own:
-// scanned with the other images, built and pushed by digest, then signed and
+// built, pushed by digest and scanned with the other images, then signed and
 // verified by its index's digest under the published identity, attested and
 // tagged by the publish job, and copied to Docker Hub with the Alcove
 // images. check-release-signing.mjs holds the ordering rule for every pushed
@@ -779,21 +925,14 @@ describe("the SFTP relay image's release", () => {
     expect(flags.issuers).toEqual([published.issuer]);
   });
 
-  it("scans a build of the image in the scan job", () => {
-    const scanSteps = document.jobs.scan?.steps ?? [];
-    const [scanBuild, ...rest] = buildSteps(scanSteps).filter(
-      (step) => step.with?.file === SFTP_RELAY_DOCKERFILE,
-    );
-    expect(rest).toEqual([]);
-    expect(scanBuild?.with?.load).toBe(true);
-    expect(scanBuild?.with?.push).toBe(false);
-    const scan = scanSteps.findIndex(
-      (step) =>
-        (step.uses ?? "").startsWith("aquasecurity/trivy-action@") &&
-        step.with?.["image-ref"] === scanBuild.with.tags,
-    );
-    expect(scan).toBeGreaterThan(scanSteps.indexOf(scanBuild));
-    expect(scanSteps[scan].with?.["exit-code"]).toBe("1");
+  it("is scanned in its own package, on both architectures, before the publish job", () => {
+    expect(
+      legsOf("scan", "repository").filter(([image]) => image === "sftp_relay"),
+    ).toEqual([
+      ["sftp_relay", "amd64", SFTP_RELAY_REPOSITORY, "ubuntu-24.04"],
+      ["sftp_relay", "arm64", SFTP_RELAY_REPOSITORY, "ubuntu-24.04-arm"],
+    ]);
+    expect(document.jobs.publish?.needs).toContain("scan");
   });
 
   it("hands its digest to the dockerhub job, which copies it to Docker Hub", () => {

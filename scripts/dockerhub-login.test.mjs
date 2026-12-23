@@ -60,6 +60,10 @@ const NOT_HUB = new Map([
     "image_smoke.yaml published_sftp_relay_image Pull the published SFTP relay image",
     "ghcr.io",
   ],
+  [
+    "release.yaml scan Assert the FIPS variant image engages the FIPS provider",
+    "ghcr.io",
+  ],
 ]);
 
 // The builder image the setup steps pass, pinned by stage name in a Dockerfile

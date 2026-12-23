@@ -84,7 +84,7 @@ section each row links.
 | TURN relay image | `infra/relay/Dockerfile` | The `coturn/coturn:4.19.2` index digest | automatic | The `docker` block at `/infra/relay`. |
 | Broker TLS front image | `infra/broker/Dockerfile` | The `nginx:1.31-alpine` index digest | automatic | The `docker` block at `/infra/broker`. |
 | Relay 443 front image | `infra/relay/front/Dockerfile` | The `nginx:1.31-alpine` index digest | automatic | The `docker` block at `/infra/relay/front`. |
-| BuildKit daemon image | The five `docker/setup-buildx-action` steps in `release.yaml` and `image_smoke.yaml` | The `moby/buildkit:v0.34.2` index digest in `driver-opts`, and in `.github/builder-images/Dockerfile` | automatic | No Dependabot block reads an action input, so the `docker` block at `/.github/builder-images` moves the Dockerfile's pin, and `scripts/dockerhub-login.test.mjs` fails until the same pull request moves the five inputs by hand. |
+| BuildKit daemon image | The four `docker/setup-buildx-action` steps in `release.yaml` and `image_smoke.yaml` | The `moby/buildkit:v0.34.2` index digest in `driver-opts`, and in `.github/builder-images/Dockerfile` | automatic | No Dependabot block reads an action input, so the `docker` block at `/.github/builder-images` moves the Dockerfile's pin, and `scripts/dockerhub-login.test.mjs` fails until the same pull request moves the four inputs by hand. |
 | Commit-pinned actions | Every remote action in `.github/workflows` and `.github/actions` | A commit, with its release tag in a trailing comment | automatic | The `github-actions` block at `/` and each composite action's directory, which has no ignore entry and groups every minor and patch action update into one weekly pull request, each major bump opening its own ([GitHub Action pins and the composite mirror](#github-action-pins-and-the-composite-mirror)). The composite occurrences follow the workflow pins ([The composite mirror](#the-composite-mirror)). No step passes `trivy-action` a `version` input, so the Trivy release it installs is the one the pinned commit selects. |
 | Cosign release | The `cosign-release` input of two steps in `pages_deploy.yaml` and three in `release.yaml` | `v3.1.4`, and the `ghcr.io/sigstore/cosign/cosign` tag in `.github/tool-versions/Dockerfile` | automatic | No Dependabot block reads an action input, so the `docker` block at `/.github/tool-versions` moves the Dockerfile's tag, and `scripts/tool-versions.test.mjs` fails until the same pull request moves the five inputs by hand. `broker_core_build.yaml` passes no `cosign-release`, so its Cosign is the release the pinned installer selects. |
 | Python | The `actions/setup-python` step in `re2js_reference.yaml` | `python-version` `3.12.10`, and the `python` tag in `.github/tool-versions/Dockerfile` | automatic | The same block and test, for patch releases on the 3.12 line. The block's `ignore` entry holds out minor and major releases, which move by hand. The comparison runs only on a pull request moving re2js, so it does not exercise a bump here. |
@@ -646,8 +646,8 @@ main](../RELEASES.md#a-security-update-opened-against-main).
 
 **What else shows a base worth moving to**, between releases:
 
-- The Trivy scan the release workflow runs over the built variant,
-  which gates every publish, so a snapshot with fixable high or critical
+- The Trivy scan the release workflow runs over the pushed variant on each
+  architecture, which gates every publish, so a snapshot with fixable high or critical
   findings blocks a release rather than shipping. `image_smoke.yaml`'s Trivy
   scan of the variant asks the same question on every trigger, pull requests
   included, and gates on it the same way (below).
@@ -884,13 +884,13 @@ two containers of the built image, and
 `scripts/assert-image-capabilities.mjs`'s walk of what the shipped setup
 scripts ask of the image. The FIPS section's
 single-arch limit applies here: the smoke build is amd64-only with
-no QEMU across the whole job matrix, and the release path's Trivy scan reads
-an amd64-only build before the separate builds for each architecture. The release
+no QEMU across the whole job matrix. The release
 workflow's `workflow_dispatch` dry run builds both Dockerfiles for `amd64`
 and `arm64`, running the build-time assertions on the arm64 image a bumped
 digest also includes before a tag. It is started by hand and runs no scan, so
-no automatic run reaches that image before the tag's own build, and no scan
-reaches it at all.
+no automatic run reaches that image before the tag's own build. The tag's
+`scan` job is the first to scan it, by the digest that build pushed, and a
+finding there stops the release before anything is signed or tagged.
 
 **A package the mirror fixed, without a digest bump.** The runtime stage's
 `apk add --no-cache samba-client` floats against the Alpine mirror (why, and
@@ -908,9 +908,10 @@ build from the mirror.
 
 The release workflow differs by job:
 
-- The `scan` and `build` jobs use no GitHub Actions layer cache, so each takes
-  `samba-client` from the mirror at build time: a tag's scanned image, each of
-  its published ones, and a re-run of either job.
+- The `build` job uses no GitHub Actions layer cache, so each of a tag's
+  images, and each one a re-run of that job builds, takes `samba-client` from
+  the mirror at build time. The `scan` job builds nothing: it reads those
+  images by digest, so the version it scans is the version published.
 - The `workflow_dispatch` dry run reads and writes one, under a scope for each
   image and architecture, `dry-run-<image>-<arch>`, none of which names a week. A dry run can
   therefore replay a `samba-client` layer an earlier dry run cached, for as
