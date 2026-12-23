@@ -533,3 +533,123 @@ describe.skipIf(runningAsRoot)(
     });
   },
 );
+
+describe.skipIf(runningAsRoot)(
+  "verify.sh and the daily traffic budget",
+  { timeout: 60000 },
+  () => {
+    const SET = {
+      ALCOVE_RELAY_DAILY_BUDGET_GB: "10",
+      ALCOVE_RELAY_WEBSOCKET_NAME: "wsrelay.example",
+    };
+
+    // A relay whose front, certificate and Binding all answer as they should,
+    // so that only the probes a pause skips are left to fail.
+    const answering = (host, { loopback = false } = {}) => {
+      const stubDir = join(host.root, "answering-stub");
+      mkdirSync(stubDir);
+      const real = (tool) =>
+        process.env.PATH.split(":")
+          .map((dir) => join(dir, tool))
+          .find(existsSync);
+      const stubs = {
+        openssl: [
+          'case "$1" in',
+          "  s_client) cat >/dev/null; printf 'subject=CN=relay\\nissuer=CN=authority\\n'; exit 0 ;;",
+          "  x509) cat >/dev/null; exit 0 ;;",
+          "esac",
+          `exec ${real("openssl")} "$@"`,
+        ],
+        docker: [
+          'case " $* " in',
+          "  *' --entrypoint openssl '*) echo 'tlsv1 alert protocol version'; exit 1 ;;",
+          "esac",
+          `exec '${join(host.root, "docker")}' "$@"`,
+        ],
+        python3: [
+          'case "${2:-}" in',
+          `  */stun-binding.py) echo 'XOR-MAPPED-ADDRESS'; exit ${loopback ? 5 : 0} ;;`,
+          "esac",
+          `exec '${join(host.root, "python3")}' "$@"`,
+        ],
+      };
+      for (const [tool, lines] of Object.entries(stubs)) {
+        writeFileSync(
+          join(stubDir, tool),
+          ["#!/bin/bash", ...lines, ""].join("\n"),
+        );
+        chmodSync(join(stubDir, tool), 0o755);
+      }
+      return { ...SET, PATH: `${stubDir}:${host.env.PATH}` };
+    };
+
+    it("says a host has no budget where relay.env sets none", () => {
+      const { result } = plainRun();
+      expect(result.stdout).toContain(
+        "SKIP     the relays have no daily traffic budget (no ALCOVE_RELAY_DAILY_BUDGET_GB)",
+      );
+      expect(result.stdout).not.toContain("not probed: the relays are paused");
+    });
+
+    it("passes while the relays may run, and still probes them", () => {
+      const host = fixtureHost();
+      host.budget({ sent: 2, paused: false });
+      const { stdout } = host.verify(SET);
+      expect(stdout).toContain(
+        "PASS     the daily traffic budget is in force\n           2.00 GB sent in 24 hours, of a budget of 10.00 GB\n",
+      );
+      expect(stdout).toContain("no allocation success");
+      expect(stdout).toContain("a credential under registered key A");
+      expect(stdout).not.toContain("PAUSED");
+    });
+
+    it.each([
+      ["the count is not kept", null, "the traffic count cannot be read"],
+      [
+        "the relays did not take the last change",
+        { sent: 10, paused: true, applied: false },
+        "systemctl has not restarted the relays",
+      ],
+    ])("fails where %s", (_, state, detail) => {
+      const host = fixtureHost();
+      if (state !== null) host.budget(state);
+      const result = host.verify(SET);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain(
+        "FAIL     the daily traffic budget is not in force",
+      );
+      expect(result.stdout).toContain(detail);
+    });
+
+    it("succeeds in a pause where the rest answers, asking nothing of the relays", () => {
+      const host = fixtureHost();
+      host.budget({ sent: 10, paused: true });
+      const result = host.verify(answering(host));
+      expect(result.status, result.stdout).toBe(0);
+      expect(result.stdout).toContain(
+        "PAUSED   the relays are paused at the daily traffic budget, so exchanges that need them fail\n           10.00 GB sent",
+      );
+      expect(
+        result.stdout
+          .split("\n")
+          .filter((line) => line.endsWith("the relays are paused")),
+      ).toHaveLength(3);
+      expect(result.stdout).toContain(
+        "PASS     coturn answered a Binding through the front",
+      );
+      expect(result.stdout).toMatch(/\n\d+ pass, 0 fail, 0 unclear\n$/);
+      expect(host.runtimeRuns().join("\n")).not.toContain("turnutils_uclient");
+      expect(host.pythonArgv()).not.toContain("websocket-pair.py");
+      expect(result.stderr).toBe("");
+      expect(host.rows()).toEqual([listed(KEY_LISTED)]);
+    });
+
+    it("fails in a pause where a probe it still runs fails", () => {
+      const host = fixtureHost();
+      host.budget({ sent: 10, paused: true });
+      const result = host.verify(answering(host, { loopback: true }));
+      expect(result.status).toBe(1);
+      expect(result.stdout).toMatch(/ pass, 1 fail, 0 unclear\n$/);
+    });
+  },
+);

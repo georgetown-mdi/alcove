@@ -1342,6 +1342,7 @@ nothing on a quiet run.
 | `alcove-relay-rate-limit-refusals`, `alcove-relay-client-cap-refusals`, `alcove-relay-tokenless-ceiling-refusals` | `Alcove/Relay` `rate_limit_refusals`, `client_cap_refusals` and `tokenless_ceiling_refusals` in turn, sum over 1 hour | 0 |
 | `alcove-relay-busy-refusals` | `Alcove/Relay` `busy_refusals`, sum over 1 hour | 0 |
 | `alcove-relay-websocket-pairing-cap-refusals`, `alcove-relay-websocket-upgrade-cap-refusals` | `Alcove/Relay` `websocket_pairing_cap_refusals` and `websocket_upgrade_cap_refusals` in turn, sum over 1 hour | 0 |
+| `alcove-relay-relays-paused`, which also notifies when it ends | `Alcove/Relay` `relays_paused`, maximum over 1 minute; missing data leaves the alarm as it was | 0 |
 | `alcove-relay-shutoff-day`, which also stops the server | `AWS/EC2` `NetworkOut` of the relay instance, sum over 1 day | 11,000,000,000 bytes |
 | `alcove-relay-shutoff-hour`, which also stops the server | `AWS/EC2` `NetworkOut` of the relay instance, sum over 1 hour | 11,000,000,000 bytes |
 

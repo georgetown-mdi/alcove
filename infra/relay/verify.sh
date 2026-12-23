@@ -8,8 +8,15 @@
 # shapes assumed in advance. Fix what a later run gets wrong rather than
 # loosening a probe until it passes.
 #
-# Nine probes, in the order a failure matters:
+# Ten probes, in the order a failure matters:
 #
+#   traffic budget
+#                 where relay.env sets one: the service that keeps the count is
+#                 running and the relays have taken its last pause or resume. A
+#                 pause is not a failure. In one, the allocation, internal-peer,
+#                 secrets table and WebSocket relay probes are skipped, and said
+#                 so, since the relays refuse them; the rest still run, and
+#                 decide the exit status
 #   handshake     a real TLS handshake on 443/tcp, and the certificate the relay
 #                 serves for its own realm
 #   TLS floor     a TLS 1.0 and a TLS 1.1 handshake on 443/tcp, each of which
@@ -53,6 +60,9 @@
 # metadata endpoint is a proxy into the deployment. It passes only on an observed
 # refusal. A probe that could not be asked at all reports UNCLEAR and fails the
 # script, because an unanswered question is not a pass.
+#
+# ALCOVE_RELAY_BUDGET_ROOT, which relay_budget.py reads, is for
+# scripts/relay-verify.test.mjs.
 #
 # Meant to run at install and on alcove-relay-verify.timer.
 set -uo pipefail
@@ -134,6 +144,23 @@ report() {
 printf 'Alcove relay verification: %s\n' "$REALM"
 [ "$CONNECT" = "$REALM" ] || printf '(connecting via %s)\n' "$CONNECT"
 printf '\n'
+
+# --- the traffic budget -------------------------------------------------------
+PAUSED=0
+if [ -z "${ALCOVE_RELAY_DAILY_BUDGET_GB:-}" ]; then
+  printf '  SKIP     the relays have no daily traffic budget (no ALCOVE_RELAY_DAILY_BUDGET_GB)\n'
+else
+  BUDGET_STATUS=0
+  BUDGET="$(bounded 30 python3 -B "$HERE/relay_budget.py" status 2>&1)" || BUDGET_STATUS=$?
+  case "$BUDGET_STATUS" in
+    0) report pass "the daily traffic budget is in force" "$BUDGET" ;;
+    3) PAUSED=1
+       printf '  PAUSED   the relays are paused at the daily traffic budget, so exchanges that need them fail\n           %s\n' "$BUDGET" ;;
+    *) report fail "the daily traffic budget is not in force" \
+         "$(printf '%s' "$BUDGET" | tr '\n' ' ' | cut -c1-200); journalctl -u alcove-relay-budget.service" ;;
+  esac
+fi
+skip_paused() { printf '  SKIP     %s not probed: the relays are paused\n' "$1"; }
 
 # --- wait for the relay -------------------------------------------------------
 # install.sh restarts coturn, then the 443 front, and runs this script about a
@@ -294,8 +321,10 @@ register() {
     TABLE_READY=0
   fi
 }
-register "$VERIFY_A" "$KEY_A"
-register "$VERIFY_B" "$KEY_B"
+if [ "$PAUSED" = 0 ]; then
+  register "$VERIFY_A" "$KEY_A"
+  register "$VERIFY_B" "$KEY_B"
+fi
 
 # The recipe mint-credential.sh uses, over a key given here. The key reaches
 # python3 on stdin, never its command line, since a registered key does not
@@ -319,7 +348,9 @@ run_user() { printf '%s:%s' "$(( $(date -u +%s) + 600 ))" "$1"; }
 # from the first registered key where it does not.
 TURN_USER=""; TURN_CRED=""
 SECRET_FILE="${ALCOVE_RELAY_SECRET_FILE:-$ETC/static-auth-secret}"
-if [ -f "$SECRET_FILE" ]; then
+if [ "$PAUSED" = 1 ]; then
+  :
+elif [ -f "$SECRET_FILE" ]; then
   if CRED_OUT="$("$HERE/mint-credential.sh" verify 600 2>&1)"; then
     TURN_USER="$(printf '%s' "$CRED_OUT" | sed -n 's/^username:  *//p' | head -1)"
     TURN_CRED="$(printf '%s' "$CRED_OUT" | sed -n 's/^credential:  *//p' | head -1)"
@@ -358,7 +389,9 @@ allocated() {
   printf '%s' "$1" | grep -qi 'allocate.*success\|relay address\|allocated\|total transmit time'
 }
 
-if [ -n "$TURN_USER" ] && [ -n "$TURN_CRED" ]; then
+if [ "$PAUSED" = 1 ]; then
+  skip_paused "a TURN allocation and the refusals of internal peers and TCP relaying were"
+elif [ -n "$TURN_USER" ] && [ -n "$TURN_CRED" ]; then
   # A peer this box can actually reach. Without one the probe covers the
   # allocation and not the data leg, which it says rather than implies.
   PEER="${ALCOVE_RELAY_VERIFY_PEER:-}"
@@ -434,7 +467,9 @@ expect_refused() {
   fi
 }
 
-if [ "$TABLE_READY" = 1 ]; then
+if [ "$PAUSED" = 1 ]; then
+  skip_paused "coturn's use of the secrets table was"
+elif [ "$TABLE_READY" = 1 ]; then
   U="$(run_user verify-a)"
   expect_allocates "a credential under registered key A" "$U" "$(mint "$U" "$KEY_A")"
   U="$(run_user verify-unregistered)"
@@ -585,6 +620,8 @@ refusal_logged() {
 }
 if [ -z "$WEBSOCKET_NAME" ]; then
   printf '  SKIP     the WebSocket relay is not configured on this host (no ALCOVE_RELAY_WEBSOCKET_NAME)\n'
+elif [ "$PAUSED" = 1 ]; then
+  skip_paused "the WebSocket relay was"
 elif ! WS_REG_OUT="$(printf '%s\n' "$KEY_W" | ALCOVE_RELAY_VERIFY_RUN=1 "$HERE/register-exchange.sh" "$VERIFY_W" none 2>&1)"; then
   report unclear "could not register $VERIFY_W, so the WebSocket relay was not probed" \
     "$(printf '%s' "$WS_REG_OUT" | tr '\n' ' ' | cut -c1-160)"

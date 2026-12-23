@@ -28,9 +28,10 @@ usage() {
   cat <<'EOF'
 usage: AWS_PROFILE=<profile> AWS_REGION=<region> diagnose.sh
 
-Prints the relay's alarms, traffic, cost, services, connections, registrar
-answers, counts, keys and failed logins. Read-only: it changes nothing in AWS
-or on the host. Needs aws, jq and the Session Manager plugin.
+Prints the relay's alarms, traffic, cost, services, traffic budget,
+connections, registrar answers, counts, keys and failed logins. Read-only: it
+changes nothing in AWS or on the host. Needs aws, jq and the Session Manager
+plugin.
 What the answers mean: infra/relay/PLAYBOOK.md
 EOF
 }
@@ -206,7 +207,7 @@ echo alcove-diagnose-begin
 
 section "Services"
 for unit in alcove-relay alcove-relay-front alcove-relay-websocket alcove-relay-registrar \
-  alcove-broker alcove-broker-tls; do
+  alcove-relay-budget alcove-broker alcove-broker-tls; do
   printf '%s\t%s, %s at boot, since %s\n' "$unit" \
     "$(systemctl is-active "$unit.service" 2>/dev/null)" \
     "$(systemctl is-enabled "$unit.service" 2>/dev/null)" \
@@ -220,6 +221,21 @@ units_read=$?
 [ "$units_read" != 0 ] || printf 'failed units: %s\n' \
   "$(printf '%s\n' "${failed_units:-none}" | awk '{print $1}' | paste -sd ' ' -)"
 check_read "$units_read" "the list of failed units"
+
+section "Daily traffic budget"
+if grep -q '^ALCOVE_RELAY_DAILY_BUDGET_GB=.' "$ROOT/etc/alcove-relay/relay.env" 2>/dev/null; then
+  budget="$(ALCOVE_RELAY_BUDGET_ROOT="$ROOT" timeout 20 \
+    python3 -B "$ROOT/opt/alcove-relay/relay_budget.py" status 2>/dev/null)"
+  budget_read=$?
+  # An answer was read whatever it says: its exit status is the relays' state.
+  if [ -n "$budget" ]; then
+    printf '%s\n' "$budget"
+    budget_read=0
+  fi
+  check_read "$budget_read" "the traffic budget"
+else
+  echo "none is set"
+fi
 
 section "Client connections now, by address (the 20 sent the most)"
 registrar_port="$(sed -n 's/^ALCOVE_RELAY_REGISTRAR_PORT=\([0-9][0-9]*\)$/\1/p' \

@@ -188,7 +188,9 @@ export const fixtureHost = () => {
     ALCOVE_RELAY_SECRET_FILE: secretFile,
     ALCOVE_RELAY_CONF: conf,
     ALCOVE_RELAY_REGISTRAR_TOKEN_FILE: join(root, "registrar-token"),
+    ALCOVE_RELAY_BUDGET_ROOT: root,
   };
+  const budgetState = join(root, "var/lib/alcove-relay-budget");
   const runWith = (extraEnv, script, args, input = "") => {
     const result = spawnSync(BASH, [join(relay, script), ...args], {
       encoding: "utf8",
@@ -230,6 +232,25 @@ export const fixtureHost = () => {
         expect(stream).not.toMatch(HEX64);
       }
       return result;
+    },
+    // The files relay_budget.py leaves with the relays paused, or not: a count
+    // of `sent` GB now, of a budget of 10.
+    budget: ({ sent, paused, applied = true }) => {
+      const now = nowSeconds();
+      mkdirSync(budgetState, { recursive: true });
+      writeFileSync(
+        join(budgetState, "count"),
+        JSON.stringify({
+          boot_id: "boot-1",
+          counters: {},
+          buckets: { [now - (now % 300)]: sent * 1e9 },
+          applied,
+          limit: 10e9,
+        }),
+      );
+      const pauseFile = join(budgetState, "paused");
+      if (paused) writeFileSync(pauseFile, "");
+      else rmSync(pauseFile, { force: true });
     },
     render: () => runWith({}, "render-config.sh", []),
     // No listener answers on the connect target, so the network probes fail

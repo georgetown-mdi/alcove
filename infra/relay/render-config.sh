@@ -14,6 +14,11 @@
 # at mode 600 before any content reaches it and is never written anywhere else.
 # The static secret is optional: without the file, the rendered configuration
 # authenticates against the per-exchange secrets table alone.
+#
+# While relay_budget.py has the relays paused, the rendered configuration ends
+# in stun-only, so coturn answers STUN and ignores every TURN request (README.md,
+# The traffic budget). ALCOVE_RELAY_BUDGET_ROOT prefixes the pause file's path
+# for scripts/relay-exchange-keys.test.mjs.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -39,6 +44,7 @@ TOTAL_QUOTA="${ALCOVE_RELAY_TOTAL_QUOTA:-40}"
 MAX_BPS="${ALCOVE_RELAY_MAX_BPS:-2000000}"
 HELPER="${ALCOVE_RELAY_EXTERNAL_IP_HELPER:-$HERE/aws/external-ip.sh}"
 OUT="${ALCOVE_RELAY_CONF:-$ETC/turnserver.conf}"
+PAUSED_FILE="${ALCOVE_RELAY_BUDGET_ROOT:-}/var/lib/alcove-relay-budget/paused"
 
 [ -x "$HELPER" ] || die "external-ip helper $HELPER is not executable"
 ADDRS="$("$HELPER")" || die "external-ip helper $HELPER failed"
@@ -106,6 +112,12 @@ if [ -n "$LEFTOVER" ]; then
   die "unsubstituted placeholders remain in the rendered configuration"
 fi
 
+MODE_NOTE=""
+if [ -e "$PAUSED_FILE" ]; then
+  printf '\nstun-only\n' >> "$TMP"
+  MODE_NOTE=", STUN only: the relays are paused at the daily traffic budget"
+fi
+
 # The container reads this file as a bind mount, so it has to be readable by the
 # account inside the image. install.sh records that account's numeric uid.
 mv "$TMP" "$OUT"
@@ -115,5 +127,5 @@ if [ -n "${ALCOVE_RELAY_IMAGE_UID:-}" ]; then
   chown "$ALCOVE_RELAY_IMAGE_UID" "$OUT"
 fi
 
-printf 'rendered %s (realm %s, external %s/%s, relay ports %s-%s, %s)\n' \
-  "$OUT" "$REALM" "$PUBLIC_IP" "$PRIVATE_IP" "$MIN_PORT" "$MAX_PORT" "$STATIC_NOTE"
+printf 'rendered %s (realm %s, external %s/%s, relay ports %s-%s, %s%s)\n' \
+  "$OUT" "$REALM" "$PUBLIC_IP" "$PRIVATE_IP" "$MIN_PORT" "$MAX_PORT" "$STATIC_NOTE" "$MODE_NOTE"
