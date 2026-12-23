@@ -7,6 +7,7 @@ import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { matchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 import { termsStatingDeclaredPayloadSend } from "@alcove/core/config/metadata";
+import { withCommonIdAsRowLabel } from "@alcove/core/standardization";
 
 import { z } from "zod";
 
@@ -14,7 +15,7 @@ import { applyDisclosure } from "../metadataEditing";
 
 import { parseManagedExchangeRecord } from "./managedExchangeRecord";
 
-import type { ColumnMetadata } from "@alcove/core/config/metadata";
+import type { ColumnMetadata, Metadata } from "@alcove/core/config/metadata";
 import type { DisclosureChoice } from "../metadataEditing";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
@@ -189,9 +190,30 @@ export function managedSentColumnsEditable(
 }
 
 /**
- * Whether a declared column's send choice is the operator's to change here: a
- * payload, ignored, or record identifier column. A column used to match
- * changes with the linkage terms, not here.
+ * The document's columns as its run labels the result's rows: a common ID
+ * column that is the only declared ID and that no linkage key reads is the
+ * record identifier here, while the document keeps its `role: linkage`. An ID
+ * column the document does not declare is not seen. Empty where the document
+ * declares no columns.
+ */
+export function managedMetadataLabelingRows(
+  exchangeFile: ExchangeSpec,
+): Metadata {
+  const { metadata, linkageTerms, standardization } = exchangeFile;
+  if (metadata === undefined) return [];
+  return withCommonIdAsRowLabel(
+    metadata,
+    metadata.map((column) => column.name),
+    linkageTerms,
+    standardization,
+  );
+}
+
+/**
+ * Whether a column's send choice is the operator's to change here: a payload,
+ * ignored, or record identifier column, as {@link managedMetadataLabelingRows}
+ * gives its role. A column used to match changes with the linkage terms, not
+ * here.
  */
 export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
   return (
@@ -202,16 +224,18 @@ export function sentColumnChoiceOffered(column: ColumnMetadata): boolean {
 }
 
 /**
- * The disclosure an offered column ({@link sentColumnChoiceOffered}) takes when
- * it is or is not chosen to send: the record identifier stays the identifier
- * either way, and any other column is sent as payload or ignored.
+ * The disclosure a stored column whose choice is offered takes when it is or
+ * is not chosen to send: a record identifier keeps the role it is stored with,
+ * `identifier` or a common ID's `linkage`, and any other column is sent as
+ * payload or ignored.
  */
 function sentColumnDisclosure(
-  column: ColumnMetadata,
+  stored: ColumnMetadata,
   sent: boolean,
 ): DisclosureChoice {
-  if (column.role === "identifier")
+  if (stored.role === "identifier")
     return sent ? "identifier-sent" : "identifier";
+  if (stored.role === "linkage") return sent ? "match-sent" : "match";
   return sent ? "payload" : "ignored";
 }
 
@@ -239,7 +263,7 @@ export function applyManagedExchangeSentColumns(
         "column choice to change",
     );
   const offered = new Set(
-    current.metadata
+    managedMetadataLabelingRows(current)
       .filter(sentColumnChoiceOffered)
       .map((column) => column.name),
   );
@@ -250,7 +274,7 @@ export function applyManagedExchangeSentColumns(
     );
   const chosen = new Set(sent);
   const metadata = current.metadata.map((column) =>
-    sentColumnChoiceOffered(column)
+    offered.has(column.name)
       ? applyDisclosure(
           column,
           sentColumnDisclosure(column, chosen.has(column.name)),

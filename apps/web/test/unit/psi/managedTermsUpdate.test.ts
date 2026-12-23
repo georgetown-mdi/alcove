@@ -30,6 +30,7 @@ import {
 import {
   applyManagedExchangeSentColumns,
   applyManagedExchangeTermsChange,
+  managedMetadataLabelingRows,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
 import {
@@ -237,6 +238,79 @@ describe("choosing the columns a saved exchange sends", () => {
     expect(resent.exchangeFile.linkageTerms.payload?.send).toEqual([
       { name: "record_id" },
     ]);
+  });
+
+  /** A common ID stored as a run writes it, with the linkage role, and sent. */
+  const memberId: ColumnMetadata = {
+    name: "Medicaid ID",
+    type: "common_id",
+    role: "linkage",
+    isPayload: true,
+  };
+
+  function memberIdOnPage(
+    record: ManagedExchangeRecord,
+  ): ColumnMetadata | undefined {
+    return managedMetadataLabelingRows(record.exchangeFile).find(
+      (column) => column.name === memberId.name,
+    );
+  }
+
+  test("stops sending a common ID that labels the rows, keeps its stored role, and sends it again", async () => {
+    const record = inviterRecord(await agencyATerms(), [
+      ...OWN_METADATA,
+      memberId,
+    ]);
+    const shown = memberIdOnPage(record)!;
+    expect(sentColumnChoiceOffered(shown)).toBe(true);
+    expect(sentColumnNote(shown)).toBe(IDENTIFIER_COLUMN_NOTE);
+
+    const unsent = applyManagedExchangeSentColumns(record, ["notes"]);
+    expect(unsent.exchangeFile.metadata).toEqual([
+      ...OWN_METADATA,
+      { ...memberId, isPayload: false },
+    ]);
+    expect(unsent.exchangeFile.linkageTerms.payload?.send).toEqual([
+      { name: "notes" },
+    ]);
+    expect(sentColumnChoiceOffered(memberIdOnPage(unsent)!)).toBe(true);
+
+    const resent = applyManagedExchangeSentColumns(unsent, [
+      "notes",
+      memberId.name,
+    ]);
+    expect(resent.exchangeFile.metadata).toEqual(record.exchangeFile.metadata);
+    expect(resent.exchangeFile.linkageTerms.payload?.send).toEqual([
+      { name: "notes" },
+      { name: memberId.name },
+    ]);
+  });
+
+  test("offers no choice for a common ID a linkage key matches on", async () => {
+    const terms = await agencyATerms();
+    const record = inviterRecord(
+      {
+        ...terms,
+        linkageFields: [
+          ...terms.linkageFields,
+          { name: "member_number", type: "common_id" },
+        ],
+        linkageKeys: [
+          ...terms.linkageKeys,
+          { name: "member number", elements: [{ field: "member_number" }] },
+        ],
+      },
+      [...OWN_METADATA, memberId],
+    );
+    const shown = memberIdOnPage(record)!;
+    expect(sentColumnChoiceOffered(shown)).toBe(false);
+    expect(sentColumnNote(shown)).toBeUndefined();
+    expect(() =>
+      applyManagedExchangeSentColumns(record, [memberId.name]),
+    ).toThrow(UsageError);
+    expect(
+      applyManagedExchangeSentColumns(record, []).exchangeFile.metadata,
+    ).toContainEqual(memberId);
   });
 
   test("refuses a column used to match, and one the exchange does not declare", async () => {

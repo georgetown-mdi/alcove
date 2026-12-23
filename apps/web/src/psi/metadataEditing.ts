@@ -113,19 +113,25 @@ export function disclosureChoicesForType(
 }
 
 /**
- * The options the grid's use control offers for `column`. `labelsRows` marks a
- * column with `role: linkage` that no linkage key reads and that the run
- * labels the result's rows by: its two `match` choices are then worded as the
- * record identifier it is, and the choices themselves do not change.
+ * The options the grid's use control offers for `column`. `labelsRows` marks
+ * the column the run labels the result's rows by. Where that column has
+ * `role: linkage`, no linkage key reads it: its two `match` choices are then
+ * worded as the record identifier it is, and the choices themselves do not
+ * change. A common ID column a configuration gave `role: identifier` is
+ * offered the identifier choices beside its type's own.
  */
 export function disclosureOptions(
   column: ColumnMetadata,
   labelsRows: boolean,
 ): Array<{ value: DisclosureChoice; label: string }> {
-  const worded: Partial<Record<DisclosureChoice, DisclosureChoice>> = labelsRows
-    ? { match: "identifier", "match-sent": "identifier-sent" }
-    : {};
-  return disclosureChoicesForType(column.type).map((choice) => ({
+  const worded: Partial<Record<DisclosureChoice, DisclosureChoice>> =
+    labelsRows && column.role === "linkage"
+      ? { match: "identifier", "match-sent": "identifier-sent" }
+      : {};
+  const choices = disclosureChoicesForType(column.type);
+  if (column.type === "common_id" && column.role === "identifier")
+    choices.unshift("identifier", "identifier-sent");
+  return choices.map((choice) => ({
     value: choice,
     label: DISCLOSURE_LABELS[worded[choice] ?? choice],
   }));

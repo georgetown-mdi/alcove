@@ -103,6 +103,7 @@ import { intentFor } from "@psi/jobClient/serverJobExchangeDriver";
 import { inviterServerJobConfig } from "@exchange/useInviterExchange";
 import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 
+import { disclosureOf, disclosureOptions } from "@psi/metadataEditing";
 import { importLinkageTerms } from "@psi/linkageTermsIO";
 
 import {
@@ -1426,6 +1427,38 @@ describe("a column whose is_payload does not follow its role", () => {
     expect(merged.role("client_id")).toBe("identifier");
     expect(merged.notApplied).toBeUndefined();
   });
+
+  test.each([
+    [false, "identifier"],
+    [true, "identifier-sent"],
+  ] as const)(
+    "a common ID stated as the record identifier shows that choice (is_payload: %s)",
+    (isPayload, choice) => {
+      const stated: ColumnMetadata = {
+        name: "client_id",
+        type: "common_id",
+        role: "identifier",
+        isPayload,
+      };
+      const applied = withFileRead(
+        loadedInto(
+          INVITER_SCREEN_INITIAL,
+          sftpDocument({
+            metadata: statedColumns().map((own) =>
+              own.name === stated.name ? stated : own,
+            ),
+          }),
+        ),
+      );
+      const column = columnRole(applied, stated.name);
+      if (column === undefined) throw new Error("expected the column");
+      expect(column).toMatchObject(stated);
+      expect(disclosureOf(column)).toBe(choice);
+      expect(
+        disclosureOptions(column, true).map(({ value }) => value),
+      ).toContain(choice);
+    },
+  );
 
   test("a matching column stated as sent is matched on, sent, and written back as stated", () => {
     const stated: ColumnMetadata = {

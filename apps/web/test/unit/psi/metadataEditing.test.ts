@@ -703,6 +703,37 @@ describe("the common ID column type", () => {
     ]);
   });
 
+  test.each([
+    [false, "identifier", "Unique record identifier - not sent"],
+    [
+      true,
+      "identifier-sent",
+      "Unique record identifier - sent to your partner",
+    ],
+  ] as const)(
+    "is offered the identifier choices beside its own where it has role: identifier (is_payload: %s)",
+    (isPayload, current, label) => {
+      const column: ColumnMetadata = {
+        name: "Medicaid ID",
+        type: "common_id",
+        role: "identifier",
+        isPayload,
+      };
+      const options = disclosureOptions(column, true);
+      expect(options.map(({ value }) => value)).toEqual([
+        "identifier",
+        "identifier-sent",
+        "match",
+        "match-sent",
+        "payload",
+        "ignored",
+      ]);
+      expect(new Set(options.map((option) => option.label)).size).toBe(6);
+      expect(disclosureOf(column)).toBe(current);
+      expect(options).toContainEqual({ value: current, label });
+    },
+  );
+
   test("is not inferred from another ID name, and a column picked as one becomes a match column that can be sent", () => {
     const out = inferMetadataForEveryColumn(
       ["common_id_2", "program_id", "client_number"],

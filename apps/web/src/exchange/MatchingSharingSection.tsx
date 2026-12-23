@@ -3,10 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { Button, NativeSelect, VisuallyHidden } from "@mantine/core";
 
 import {
-  DISCLOSURE_LABELS,
   SEMANTIC_TYPE_LABELS,
-  disclosureChoicesForType,
   disclosureOf,
+  disclosureOptions,
   hasMultipleIdentifiers,
 } from "@psi/metadataEditing";
 
@@ -89,8 +88,8 @@ export function MatchingSharingSection({
    * partner alone. The control is then not rendered: there is nothing for the
    * choice to act on ({@link ownColumnsActionable}). */
   ownColumns: OwnColumnsChoice | undefined;
-  /** The metadata the own-columns control reads, where the run's differs from
-   * the grid's (`metadataLabelingRows`). */
+  /** The metadata the own-columns control and the table's use labels read,
+   * where the run's differs from the grid's (`metadataLabelingRows`). */
   ownColumnsMetadata?: Metadata;
   onOwnColumns: (choice: OwnColumnsChoice) => void;
   /** Whether this party's result file names the key each pair matched on, and
@@ -107,6 +106,9 @@ export function MatchingSharingSection({
   onContinue: () => void;
 }) {
   const sent = disclosedColumnNames(metadata);
+  const rowLabelColumn = ownColumnsMetadata.find(
+    (column) => column.role === "identifier",
+  )?.name;
 
   // The visible send set lives in the ledger and the extra-data block, which
   // cannot speak for the selects; this debounced region voices the new set as
@@ -188,11 +190,9 @@ export function MatchingSharingSection({
                   <NativeSelect
                     aria-label={`How ${isolatedColumnName(column.name)} is used`}
                     value={disclosureOf(column)}
-                    data={disclosureChoicesForType(column.type).map(
-                      (choice) => ({
-                        value: choice,
-                        label: DISCLOSURE_LABELS[choice],
-                      }),
+                    data={disclosureOptions(
+                      column,
+                      column.name === rowLabelColumn,
                     )}
                     onChange={(event) =>
                       onColumnDisclosure(

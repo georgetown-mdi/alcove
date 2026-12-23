@@ -26,6 +26,7 @@ import {
   saveManagedSentColumns,
 } from "@psi/managed/managedTermsUpdate";
 import {
+  managedMetadataLabelingRows,
   managedSentColumnsEditable,
   sentColumnChoiceOffered,
 } from "@psi/managed/managedRecordTerms";
@@ -125,7 +126,7 @@ function sentColumnsKey(names: ReadonlyArray<string>): string {
 function storedSentColumns(
   record: RunnableManagedExchangeRecord,
 ): Array<string> {
-  return (record.exchangeFile.metadata ?? [])
+  return managedMetadataLabelingRows(record.exchangeFile)
     .filter(sentColumnChoiceOffered)
     .filter(isDisclosedToPartner)
     .map((column) => column.name);
@@ -145,7 +146,7 @@ function SentColumnsEditor({
   saved: boolean;
   onSaved: (key: string) => void;
 }) {
-  const columns = record.exchangeFile.metadata ?? [];
+  const columns = managedMetadataLabelingRows(record.exchangeFile);
   const stored = storedSentColumns(record);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(stored));
   const [busy, setBusy] = useState(false);

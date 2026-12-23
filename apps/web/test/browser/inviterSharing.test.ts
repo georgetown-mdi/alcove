@@ -18,6 +18,7 @@ import {
   editorWithColumnDisclosure,
   editorWithColumnType,
   editorWithImportedTerms,
+  metadataLabelingRows,
 } from "@psi/inviterEditor";
 import { inviterLedgerRows } from "@psi/ledger";
 
@@ -76,7 +77,11 @@ function csvOf(columns: Array<string>): AcquiredCsv {
 
 const csv = csvOf(["client_id", "first_name", "last_name", "dob", bidiColumn]);
 
-function mountMetadata(metadata: Metadata, announcement: string) {
+function mountMetadata(
+  metadata: Metadata,
+  announcement: string,
+  ownColumnsMetadata?: Metadata,
+) {
   const noop = () => undefined;
   app.render(
     createElement(MatchingSharingSection, {
@@ -88,6 +93,7 @@ function mountMetadata(metadata: Metadata, announcement: string) {
       onColumnType: noop,
       onColumnDisclosure: noop,
       ownColumns: "none" as const,
+      ownColumnsMetadata,
       onOwnColumns: noop,
       matchingKey: { chosen: false, withheld: undefined },
       onMatchingKey: noop,
@@ -172,6 +178,50 @@ describe("inviter sharing summary: one column name in both voices", () => {
       sanitizeForDisplay(bidiColumn),
     );
     expect(app.container.textContent).toContain(RLO);
+  });
+});
+
+describe("a common ID in the column table", () => {
+  /** The use the table shows for the column. */
+  function shownUse(name: string): string | undefined {
+    return page
+      .getByLabelText(`How ${isolatedColumnName(name)} is used`)
+      .element()
+      .querySelector("option:checked")?.textContent;
+  }
+
+  test("is the record identifier where it labels the rows, not used to match", async () => {
+    const { draft } = editorFromCsv(
+      "Dana Okafor",
+      csvOf(["Medicaid ID", "first_name", "last_name", "dob"]),
+    );
+    mountMetadata(draft.metadata, "", metadataLabelingRows(draft));
+    await expect
+      .element(page.getByRole("heading", { name: "How each column is used" }))
+      .toBeInTheDocument();
+    expect(shownUse("Medicaid ID")).toBe("Unique record identifier - not sent");
+    expect(shownUse("dob")).toBe("Used to match - not sent");
+  });
+
+  test("is the record identifier, sent, where a configuration states it", async () => {
+    const { draft } = editorFromCsv(
+      "Dana Okafor",
+      csvOf(["Medicaid ID", "first_name", "last_name", "dob"]),
+    );
+    mountMetadata(
+      draft.metadata.map((column) =>
+        column.name === "Medicaid ID"
+          ? { ...column, role: "identifier" as const, isPayload: true }
+          : column,
+      ),
+      "",
+    );
+    await expect
+      .element(page.getByRole("heading", { name: "How each column is used" }))
+      .toBeInTheDocument();
+    expect(shownUse("Medicaid ID")).toBe(
+      "Unique record identifier - sent to your partner",
+    );
   });
 });
 
