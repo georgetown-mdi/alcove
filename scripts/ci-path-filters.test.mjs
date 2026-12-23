@@ -1,13 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { compileFilter } from "./check-deploy-trigger-graph.mjs";
+import { libraryPackageDirs } from "./lib/libraryPackages.mjs";
 import { WORKFLOW_DIR, pathScope, workflowDocument } from "./lib/workflows.mjs";
 
-// Drift guard for the two web/core path filters. The pull-request gate
-// (web_build_and_test.yaml) globs each guarded root -- apps/web/**,
-// packages/core/** -- while the deploy gate (pages_deploy.yaml) enumerates
+// Drift guard for the two web/library path filters. The pull-request gate
+// (web_build_and_test.yaml) globs apps/web/** and packages/**, which cover each
+// guarded root -- apps/web and every library package -- while the deploy gate (pages_deploy.yaml) enumerates
 // individual subtrees, because a deploy must not rebuild+redeploy unchanged
 // runtime behavior on a test-only push. That asymmetry is by design, but it is
 // also a trap: a NEW top-level directory under a guarded root (say
@@ -35,7 +38,7 @@ const DEPLOY_WORKFLOW = `${WORKFLOW_DIR}/pages_deploy.yaml`;
 
 // Roots whose tracked top-level subdirectories must each be deploy-covered or
 // explicitly excluded below.
-const GUARDED_ROOTS = ["apps/web", "packages/core"];
+const GUARDED_ROOTS = ["apps/web", ...libraryPackageDirs()];
 
 // Subtrees the deploy filter omits ON PURPOSE: a change to test or dev-tooling
 // sources runs the PR suite but must not trigger a rebuild+redeploy. Allowlisting
@@ -46,7 +49,9 @@ const GUARDED_ROOTS = ["apps/web", "packages/core"];
 // the artifact.
 const DEPLOY_EXCLUDED = new Set([
   "apps/web/test",
-  "packages/core/test",
+  ...libraryPackageDirs()
+    .map((dir) => `${dir}/test`)
+    .filter((dir) => existsSync(resolve(repoRoot, dir))),
   "apps/web/eslint-rules",
 ]);
 
@@ -108,17 +113,20 @@ function trackedTopLevelDirs(root) {
   return [...dirs].sort();
 }
 
-// A deploy paths entry covers dir D if, ignoring its glob, it points at D, at
-// something inside D (an enumerated subtree like apps/web/server/routes/**
-// covers apps/web/server at directory granularity), or at an ancestor of D (a
-// broad glob like apps/web/** would cover apps/web/src). A "!negation" entry
-// keeps its leading "!", so it never equals or prefixes a real dir -- negations
-// never falsely mark a directory covered.
+// A deploy paths entry covers dir D if, ignoring its trailing glob, it points
+// at D, at something inside D (an enumerated subtree like
+// apps/web/server/routes/** covers apps/web/server at directory granularity),
+// or at an ancestor of D (a broad glob like apps/web/** would cover
+// apps/web/src). The two are compared segment by segment, a `*` standing for
+// characters within one. A "!negation" entry keeps its leading "!", so it
+// matches no real dir's first segment -- negations never falsely mark a
+// directory covered.
 function deployCovers(entry, dir) {
-  const path = entry.replace(/\/\*\*$/, "");
-  return (
-    path === dir || path.startsWith(`${dir}/`) || dir.startsWith(`${path}/`)
-  );
+  const path = entry.replace(/\/\*\*$/, "").split("/");
+  const segments = dir.split("/");
+  return segments
+    .slice(0, path.length)
+    .every((segment, index) => posix.matchesGlob(segment, path[index]));
 }
 
 // Dirs that are neither deploy-covered nor explicitly excluded -- the drift.
@@ -188,8 +196,9 @@ describe("ci path-filter drift guard (live workflows)", () => {
       workflowDocument(repoRoot, PR_WORKFLOW),
       PR_WORKFLOW,
     );
+    const gate = compileFilter(prEntries);
     for (const root of GUARDED_ROOTS) {
-      expect(prEntries).toContain(`${root}/**`);
+      expect(gate.matches(`${root}/test/x.test.ts`), root).toBe(true);
     }
   });
 

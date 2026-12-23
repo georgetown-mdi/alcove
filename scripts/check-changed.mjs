@@ -58,6 +58,7 @@ import {
   runCheck,
   summarize,
 } from "./run-checks.mjs";
+import { rootCommands } from "./run-root-script.mjs";
 
 /**
  * Whether the `unit` project of the workspace at `dir`, whose vitest config
@@ -352,9 +353,8 @@ export async function repositoryFacts(root = repositoryRoot()) {
         }),
       };
     });
-  const unitDirs = [...scripts.test.matchAll(/-w (\S+)/g)].map(
-    ([, dir]) => dir,
-  );
+  const { test } = rootCommands(root);
+  const unitDirs = test.filter((_, index) => test[index - 1] === "-w");
   const configOf = (dir) =>
     ["vitest.config", "vite.config"]
       .flatMap((stem) =>

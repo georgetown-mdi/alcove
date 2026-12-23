@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, test } from "vitest";
 
+import { librarySourceDirs } from "../../../scripts/lib/libraryPackages.mjs";
+
 import { ABORT_TOKEN_ROLES, AEAD_CONTEXTS } from "../src/auth";
 import { TERMS_UPDATE_DERIVATIONS } from "../src/config/termsUpdate";
 import { RENDEZVOUS_ROLES } from "../src/rendezvous";
@@ -84,7 +86,7 @@ const OTHER_ALCOVE_STRINGS: readonly string[] = [
   "alcove-ml-dsa-87-probe/v1",
 ];
 
-const CORE_SRC = fileURLToPath(new URL("../src", import.meta.url));
+const REPOSITORY_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 interface SourceLiteral {
   /** The whole literal, or a template's fixed text before its first `${`. */
@@ -93,10 +95,10 @@ interface SourceLiteral {
   site: string;
 }
 
-function coreSourceFiles(dir: string): string[] {
+function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    if (entry.isDirectory()) return coreSourceFiles(path);
+    if (entry.isDirectory()) return sourceFiles(path);
     return entry.name.endsWith(".ts") ? [path] : [];
   });
 }
@@ -112,7 +114,7 @@ function alcoveLiterals(file: string): SourceLiteral[] {
   const record = (node: ts.Node, text: string, interpolated: boolean): void => {
     if (!text.startsWith("alcove-")) return;
     const { line } = source.getLineAndCharacterOfPosition(node.getStart());
-    const site = `${relative(CORE_SRC, file)}:${line + 1}`;
+    const site = `${relative(REPOSITORY_ROOT, file)}:${line + 1}`;
     found.push({ text, interpolated, site });
   };
   const visit = (node: ts.Node): void => {
@@ -155,10 +157,12 @@ function enumeratedUnit(literal: SourceLiteral): string | undefined {
   return undefined;
 }
 
-const SOURCE_LITERALS = coreSourceFiles(CORE_SRC).flatMap(alcoveLiterals);
+const SOURCE_LITERALS = librarySourceDirs()
+  .flatMap((tree) => sourceFiles(join(REPOSITORY_ROOT, tree)))
+  .flatMap(alcoveLiterals);
 
 describe("the domain-separation label space", () => {
-  test("every alcove- literal in core's source is enumerated", () => {
+  test("every alcove- literal in the libraries' source is enumerated", () => {
     const unlisted = SOURCE_LITERALS.filter(
       (literal) => enumeratedUnit(literal) === undefined,
     ).map(displayLiteral);
@@ -182,7 +186,7 @@ describe("the domain-separation label space", () => {
     expect(faults).toEqual([]);
   });
 
-  test("no member of the space or of core's source is a prefix of another", () => {
+  test("no member of the space or of the libraries' source is a prefix of another", () => {
     const members = new Set<string>([
       ...SINGLE_LABELS,
       ...LABEL_FAMILIES.keys(),

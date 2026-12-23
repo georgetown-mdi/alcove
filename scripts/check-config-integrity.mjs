@@ -18,6 +18,10 @@ import { existsSync, globSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  libraryPackageDirs,
+  libraryPackageNames,
+} from "./lib/libraryPackages.mjs";
 import { loadVitestConfig, vitestConfigFile } from "./lib/vitestConfigs.mjs";
 
 const SHARED_PACKAGE_STRICTNESS = {
@@ -30,19 +34,22 @@ const SHARED_PACKAGE_STRICTNESS = {
   forceConsistentCasingInFileNames: true,
 };
 
+/** The vitest projects a library package splits its suites into beside `unit`. */
+const EXTRA_LIBRARY_PROJECTS = { "packages/core": ["corpus", "stress"] };
+
 /**
  * The tsconfigs this check holds, each with the compiler options that must
  * resolve at the stated value and the source directory its file list must
- * cover. packages/core and packages/cli-contract list their whole strictness
- * set: they are the packages both apps compile against. The others list
- * `strict`, the option whose loss silences the most.
+ * cover. The library packages and packages/cli-contract list their whole
+ * strictness set: they are the packages both apps compile against. The others
+ * list `strict`, the option whose loss silences the most.
  */
 export const GUARDED_TSCONFIGS = [
-  {
-    tsconfig: "packages/core/tsconfig.json",
-    sourceDirectory: "packages/core/src",
+  ...libraryPackageDirs().map((directory) => ({
+    tsconfig: `${directory}/tsconfig.json`,
+    sourceDirectory: `${directory}/src`,
     options: { ...SHARED_PACKAGE_STRICTNESS },
-  },
+  })),
   {
     tsconfig: "packages/cli-contract/tsconfig.json",
     sourceDirectory: "packages/cli-contract/src",
@@ -88,7 +95,7 @@ export const GUARDED_VITEST_CONFIGS = [
   {
     directory: ".",
     projects: [
-      "@alcove/core (unit)",
+      ...libraryPackageNames().map((name) => `${name} (unit)`),
       "@alcove/cli-contract (unit)",
       "@alcove/peerjs-broker (unit)",
       "@alcove/websocket-relay (unit)",
@@ -101,7 +108,10 @@ export const GUARDED_VITEST_CONFIGS = [
       "scripts",
     ],
   },
-  { directory: "packages/core", projects: ["unit", "corpus", "stress"] },
+  ...libraryPackageDirs().map((directory) => ({
+    directory,
+    projects: ["unit", ...(EXTRA_LIBRARY_PROJECTS[directory] ?? [])],
+  })),
   { directory: "packages/cli-contract", projects: ["unit"] },
   { directory: "packages/peerjs-broker", projects: ["unit"] },
   { directory: "packages/websocket-relay", projects: ["unit"] },

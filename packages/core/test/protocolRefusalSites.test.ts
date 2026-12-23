@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, test } from "vitest";
 
+import { librarySourceDirs } from "../../../scripts/lib/libraryPackages.mjs";
+
 import {
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
@@ -24,7 +26,7 @@ import { TermsChangeRefusedError } from "../src/protocolSetup";
 // declared elsewhere, or constructed through an alias, is not seen.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const SOURCE_TREES = ["packages/core/src", "apps/cli/src", "apps/web/src"];
+const SOURCE_TREES = [...librarySourceDirs(), "apps/cli/src", "apps/web/src"];
 
 const PARTNER = "PartnerProtocolRefusalError";
 const PLAIN = "ProtocolRefusalError";

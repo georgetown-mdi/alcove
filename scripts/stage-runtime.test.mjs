@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { compileFilter } from "./check-deploy-trigger-graph.mjs";
 import {
   INSTALL_INPUTS,
   PRODUCTION_INSTALL,
@@ -143,9 +144,13 @@ describe("the native_package workflow's path filter", () => {
       ),
     );
     const paths = workflow.on.pull_request.paths;
+    const filter = compileFilter(paths);
     for (const input of INSTALL_INPUTS) {
-      const isDirectory = lstatSync(join(repoRoot, input)).isDirectory();
-      expect(paths, input).toContain(isDirectory ? `${input}/**` : input);
+      if (lstatSync(join(repoRoot, input)).isDirectory()) {
+        expect(paths, input).toContain(`${input}/**`);
+      } else {
+        expect(filter.matches(input), input).toBe(true);
+      }
     }
   });
 });

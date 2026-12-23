@@ -20,6 +20,8 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
+import { libraryPackageDirs } from "./libraryPackages.mjs";
+
 /** Where a checkout keeps its caches. */
 export const CACHE_DIR = "node_modules/.cache/check-changed";
 
@@ -38,6 +40,7 @@ export const LINT_CONFIG_INPUTS = [
   "eslint.boundaries.mjs",
   "apps/web/eslint.config.js",
   "apps/web/eslint-rules",
+  "scripts/lib/libraryPackages.mjs",
 ];
 
 /**
@@ -56,7 +59,7 @@ export const WEB_TYPE_INPUTS = [
 
 /** The tsc projects `npm run typecheck` runs, in build order. */
 export const TYPECHECK_PROJECTS = [
-  ["packages/core/tsconfig.json", "--noEmit"],
+  ...libraryPackageDirs().map((dir) => [`${dir}/tsconfig.json`, "--noEmit"]),
   ["packages/peerjs-broker/tsconfig.json"],
   ["packages/websocket-relay/tsconfig.json"],
   ["packages/sftp-relay/tsconfig.json"],

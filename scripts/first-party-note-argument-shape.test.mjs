@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { librarySourceDirs } from "./lib/libraryPackages.mjs";
 import {
   descendants,
   parseSource,
@@ -24,11 +25,11 @@ import {
 // where it goes in, which is what keeps the cap on the bytes somebody else
 // chose.
 //
-// Scope is the shipped sources. `packages/core/src` composes the notes and is
-// held to that shape; no other `src` tree may call the function at all, since
-// a consumer is handed a `Displayable` already composed. The test trees are
-// outside both halves: a test composes a note of whatever shape its case
-// needs, including the over-length one that drove the exemption.
+// Scope is the shipped sources. The library packages' `src` trees compose the
+// notes and are held to that shape; no other `src` tree may call the function
+// at all, since a consumer is handed a `Displayable` already composed. The
+// test trees are outside both halves: a test composes a note of whatever shape
+// its case needs, including the over-length one that drove the exemption.
 //
 // The reach is syntactic and single-file, as it is for every scan in this
 // directory: the call is read where it is written by name, so a call reached
@@ -39,7 +40,8 @@ import {
 
 const NOTE_FUNCTION = "firstPartyNote";
 const ESCAPE_FUNCTION = "sanitizeForDisplay";
-const COMPOSING_TREE = "packages/core/src";
+const COMPOSING_TREES = librarySourceDirs();
+const COMPOSED_IN = COMPOSING_TREES.join(" or ");
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -141,7 +143,7 @@ async function scanTree(tree) {
 
 // Each case is one statement on the second line of a fixture, so what a
 // refusal reports about where the call sits is asserted alongside the shape.
-const FIXTURE = `${COMPOSING_TREE}/noteShapeFixture.ts`;
+const FIXTURE = "packages/core/src/noteShapeFixture.ts";
 const FIXTURE_PREAMBLE = "// fixture";
 const FIXTURE_LINE = 2;
 
@@ -215,13 +217,17 @@ describe("the note shapes the check refuses", () => {
 describe("the notes the shipped sources compose", () => {
   let composed;
   beforeAll(async () => {
-    composed = await scanTree(COMPOSING_TREE);
+    const scans = await Promise.all(COMPOSING_TREES.map(scanTree));
+    composed = {
+      sites: scans.flatMap((scan) => scan.sites),
+      refusals: scans.flatMap((scan) => scan.refusals),
+    };
   });
 
   it("reads the calls it is pointed at", () => {
     expect(
       composed.sites.length,
-      `the scan read no ${NOTE_FUNCTION} call in ${COMPOSING_TREE} at all, so it holds nothing`,
+      `the scan read no ${NOTE_FUNCTION} call in ${COMPOSED_IN} at all, so it holds nothing`,
     ).toBeGreaterThan(0);
   });
 
@@ -232,12 +238,12 @@ describe("the notes the shipped sources compose", () => {
     ).toEqual([]);
   });
 
-  it.each(SOURCE_TREES.filter((tree) => tree !== COMPOSING_TREE))(
+  it.each(SOURCE_TREES.filter((tree) => !COMPOSING_TREES.includes(tree)))(
     "composes no note in %s",
     async (tree) => {
       expect(
         (await scanTree(tree)).sites,
-        `${NOTE_FUNCTION} is composed in ${COMPOSING_TREE}: a consumer is handed a Displayable and renders it`,
+        `${NOTE_FUNCTION} is composed in ${COMPOSED_IN}: a consumer is handed a Displayable and renders it`,
       ).toEqual([]);
     },
   );

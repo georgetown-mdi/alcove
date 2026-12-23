@@ -29,8 +29,8 @@
 //   - A plain `Error` built elsewhere and thrown later, or passed to `reject`
 //     or an emitter. Only a `new Error(...)` that is the thrown expression
 //     itself is read.
-//   - Any tree but packages/core/src and apps/cli/src, the two the CLI's exit
-//     code is decided over. The web app has no process exit code.
+//   - Any tree but apps/cli/src and each library package's src/, over which the
+//     CLI's exit code is decided. The web app has no process exit code.
 //
 // Exit condition: this check stands while the CLI maps an internal fault to
 // its own exit code by class. Delete it if `exitCodeForError` stops
@@ -40,6 +40,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+import { librarySourceDirs } from "./lib/libraryPackages.mjs";
 import {
   descendants,
   parseSource,
@@ -48,7 +49,7 @@ import {
 } from "./lib/typeScriptSources.mjs";
 
 /** The trees this check reads, relative to the repository root. */
-export const GUARDED_TREES = ["packages/core/src", "apps/cli/src"];
+export const GUARDED_TREES = [...librarySourceDirs(), "apps/cli/src"];
 
 const INTERNAL_ERROR_TEXT = /internal error/i;
 

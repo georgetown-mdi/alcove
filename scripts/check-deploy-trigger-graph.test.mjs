@@ -173,14 +173,36 @@ describe("compiling a path filter", () => {
     expect(filter.patterns.length).toBeGreaterThan(0);
   });
 
-  it.each(["apps/web/*.ts", "!apps/web/test/**", "apps/*/src/**", "**"])(
-    "throws on the unsupported pattern %s",
-    (pattern) => {
-      expect(() => compileFilter([pattern])).toThrow(
-        /glob shape .* does not read/,
-      );
-    },
-  );
+  it("keeps a * within its segment, in an include and in an exclusion", () => {
+    const filter = compileFilter([
+      "packages/*/src/**",
+      "packages/*/tsconfig*.json",
+      "!packages/peerjs-broker/src/**",
+      "packages/peerjs-broker/src/diagnostics.ts",
+    ]);
+    expect(filter.matches("packages/core/src/deep/a.ts")).toBe(true);
+    expect(filter.matches("packages/core/tsconfig.json")).toBe(true);
+    expect(filter.matches("packages/core/tsconfig.rollup.json")).toBe(true);
+    expect(filter.matches("packages/core/test/src/a.ts")).toBe(false);
+    expect(filter.matches("packages/core/nested/tsconfig.json")).toBe(false);
+    expect(filter.matches("packages/peerjs-broker/src/server.ts")).toBe(false);
+    expect(filter.matches("packages/peerjs-broker/src/diagnostics.ts")).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    "**",
+    "apps/**/src",
+    "apps/web/**.ts",
+    "apps/web/?.ts",
+    "apps/web/**/*.md",
+    "!!apps/web/test",
+  ])("throws on the unsupported pattern %s", (pattern) => {
+    expect(() => compileFilter([pattern])).toThrow(
+      /glob shape .* does not read/,
+    );
+  });
 });
 
 describe("holding the markdown negation against what the gate reads", () => {
@@ -194,6 +216,11 @@ describe("holding the markdown negation against what the gate reads", () => {
 
   const negatedMarkdownPrefixes = gateFilterPaths
     .map((pattern) => /^!(.+)\/\*\*\/\*\.md$/.exec(pattern)?.[1])
+    .filter((prefix) => prefix !== undefined);
+
+  // A whole-tree exclusion: the gate neither builds nor tests what is under it.
+  const excludedPrefixes = gateFilterPaths
+    .map((pattern) => /^!(.+)\/\*\*$/.exec(pattern)?.[1])
     .filter((prefix) => prefix !== undefined);
 
   // The cross-runtime and browser legs (matrix.build-cli in
@@ -214,7 +241,10 @@ describe("holding the markdown negation against what the gate reads", () => {
     const tracked = trackedFiles(repoRoot);
     const markdownPaths = negatedMarkdownPrefixes.flatMap((prefix) =>
       [...tracked].filter(
-        (file) => file.startsWith(`${prefix}/`) && file.endsWith(".md"),
+        (file) =>
+          file.startsWith(`${prefix}/`) &&
+          file.endsWith(".md") &&
+          !excludedPrefixes.some((excluded) => file.startsWith(`${excluded}/`)),
       ),
     );
     expect(markdownPaths.length).toBeGreaterThan(0);
@@ -224,6 +254,7 @@ describe("holding the markdown negation against what the gate reads", () => {
     // one process is what keeps this under a second.
     const pathspecs = [
       ...builtPrefixes.map((prefix) => `${prefix}/**`),
+      ...excludedPrefixes.map((prefix) => `:(exclude)${prefix}/**`),
       ":!*.md",
     ];
     let offenders = [];

@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  CORE_MODULES,
   ENCRYPTING_MODULES,
+  LIBRARY_MODULES,
   NODE_CRYPTO_USES,
   packageOf,
   readFile,
@@ -22,7 +22,11 @@ const CORE_FILE = "packages/core/src/keyStore.ts";
 const APP_FILE = "apps/cli/src/keyFile.ts";
 
 // Every list empty, so a fixture is judged only by what it holds.
-const NO_LISTS = { coreModules: [], nodeCryptoUses: [], encryptingModules: [] };
+const NO_LISTS = {
+  libraryModules: [],
+  nodeCryptoUses: [],
+  encryptingModules: [],
+};
 
 function violations(files, lists = NO_LISTS) {
   const readings = new Map(
@@ -52,7 +56,7 @@ describe("the real tree", () => {
 
   it("states a reason for every entry", () => {
     for (const entry of [
-      ...CORE_MODULES,
+      ...LIBRARY_MODULES,
       ...NODE_CRYPTO_USES,
       ...ENCRYPTING_MODULES,
     ]) {
@@ -116,7 +120,7 @@ describe("cryptography in core is crypto.subtle", () => {
   it("passes a relative import and a listed package, and reports an unused entry", () => {
     const lists = {
       ...NO_LISTS,
-      coreModules: [
+      libraryModules: [
         { module: "zod", reason: "schema validation" },
         { module: "yaml", reason: "YAML parsing" },
       ],
@@ -129,7 +133,7 @@ describe("cryptography in core is crypto.subtle", () => {
         },
         lists,
       ),
-    ).toEqual([expect.stringContaining("CORE_MODULES lists `yaml`")]);
+    ).toEqual([expect.stringContaining("LIBRARY_MODULES lists `yaml`")]);
   });
 
   it("names the package of a scoped and a subpath specifier", () => {

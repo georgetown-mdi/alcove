@@ -6,9 +6,9 @@
 //
 // Reads every JavaScript-family file under the egress check's shipped-source
 // roots and files, and fails (exit 1) on any of:
-//   - a module packages/core/src loads that is neither relative nor on
-//     CORE_MODULES; no `node:` builtin is on it, and the PSI engine is its one
-//     cryptographic entry;
+//   - a module a library package's src/ loads that is neither relative, another
+//     library package, nor on LIBRARY_MODULES; no `node:` builtin is on it, and
+//     the PSI engine is its one cryptographic entry;
 //   - a `node:crypto` member used anywhere else that NODE_CRYPTO_USES does not
 //     list for that file, or a use of the module the check cannot name a
 //     member of (a re-export, a dynamic load, the binding passed as a value);
@@ -29,6 +29,10 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 import {
+  libraryPackageNames,
+  librarySourceDirs,
+} from "./lib/libraryPackages.mjs";
+import {
   SCANNED_FILES,
   SCANNED_ROOTS,
   isJavaScriptFamily,
@@ -40,11 +44,11 @@ import {
   parseSource,
 } from "./lib/typeScriptSources.mjs";
 
-/** The tree holding the parties' protocol code, held to CORE_MODULES. */
-export const CORE_ROOT = "packages/core/src";
+/** The trees holding the parties' protocol code, held to LIBRARY_MODULES. */
+export const LIBRARY_ROOTS = librarySourceDirs();
 
-/** The packages packages/core/src may load, each with why it is not a cryptographic library the claim would have to name. */
-export const CORE_MODULES = [
+/** The packages a library package may load, each with why it is not a cryptographic library the claim would have to name. */
+export const LIBRARY_MODULES = [
   {
     module: "@openmined/psi.js",
     reason:
@@ -69,7 +73,7 @@ export const CORE_MODULES = [
 ];
 
 /**
- * The `node:crypto` members shipped source outside core uses, per file, each
+ * The `node:crypto` members shipped source outside the libraries uses, per file, each
  * with why it is not one of the operations the claims are about.
  */
 export const NODE_CRYPTO_USES = [
@@ -322,9 +326,9 @@ export function readFile(path, source) {
   return { loads, nodeCryptoMembers, unreadable, encrypting };
 }
 
-/** Whether `path` is under the core tree. */
-export function isCore(path) {
-  return path.startsWith(`${CORE_ROOT}/`);
+/** The library source tree `path` is under, or undefined. */
+export function libraryRootOf(path) {
+  return LIBRARY_ROOTS.find((root) => path.startsWith(`${root}/`));
 }
 
 /**
@@ -335,14 +339,16 @@ export function isCore(path) {
 export function violationsOf(
   readings,
   {
-    coreModules = CORE_MODULES,
+    libraryModules = LIBRARY_MODULES,
+    libraryNames = libraryPackageNames(),
     nodeCryptoUses = NODE_CRYPTO_USES,
     encryptingModules = ENCRYPTING_MODULES,
   } = {},
 ) {
   const violations = [];
-  const coreAllowed = new Set(coreModules.map((entry) => entry.module));
-  const coreUsed = new Set();
+  const allowedModules = new Set(libraryModules.map((entry) => entry.module));
+  const modulesUsed = new Set();
+  const libraries = new Set(libraryNames);
   const usesByFile = new Map(
     nodeCryptoUses.map((entry) => [entry.file, new Set(entry.members)]),
   );
@@ -352,6 +358,7 @@ export function violationsOf(
   );
 
   for (const [path, reading] of readings) {
+    const libraryRoot = libraryRootOf(path);
     for (const { specifier, line } of reading.loads) {
       if (specifier === undefined) {
         violations.push(
@@ -359,15 +366,15 @@ export function violationsOf(
         );
         continue;
       }
-      if (!isCore(path)) continue;
+      if (libraryRoot === undefined) continue;
       const name = packageOf(specifier);
-      if (name === undefined) continue;
-      if (coreAllowed.has(name)) {
-        coreUsed.add(name);
+      if (name === undefined || libraries.has(name)) continue;
+      if (allowedModules.has(name)) {
+        modulesUsed.add(name);
         continue;
       }
       violations.push(
-        `${path}:${line}: packages/core/src loads \`${specifier}\`, which is not on CORE_MODULES -- COMPLIANCE.md states every cryptographic operation of the protocol is a crypto.subtle call`,
+        `${path}:${line}: ${libraryRoot} loads \`${specifier}\`, which is not on LIBRARY_MODULES -- COMPLIANCE.md states every cryptographic operation of the protocol is a crypto.subtle call`,
       );
     }
 
@@ -379,7 +386,11 @@ export function violationsOf(
 
     for (const { member, line } of reading.nodeCryptoMembers) {
       const allowed = usesByFile.get(path);
-      if (isCore(path) || allowed === undefined || !allowed.has(member)) {
+      if (
+        libraryRoot !== undefined ||
+        allowed === undefined ||
+        !allowed.has(member)
+      ) {
         violations.push(
           `${path}:${line}: node:crypto \`${member}\` is not on NODE_CRYPTO_USES for this file -- COMPLIANCE.md states the protocol's cryptography is crypto.subtle and that Alcove encrypts nothing on disk`,
         );
@@ -400,10 +411,10 @@ export function violationsOf(
     }
   }
 
-  for (const entry of coreModules) {
-    if (!coreUsed.has(entry.module))
+  for (const entry of libraryModules) {
+    if (!modulesUsed.has(entry.module))
       violations.push(
-        `CORE_MODULES lists \`${entry.module}\`, which packages/core/src does not load; delete the entry`,
+        `LIBRARY_MODULES lists \`${entry.module}\`, which no library package loads; delete the entry`,
       );
   }
   for (const entry of nodeCryptoUses) {
@@ -461,6 +472,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `Cryptographic-call claim check passed: ${files.length} shipped-source files; core loads only the ${CORE_MODULES.length} listed packages, node:crypto is used only as the ${NODE_CRYPTO_USES.length} listed files state, and only the ${ENCRYPTING_MODULES.length} listed modules encrypt.`,
+    `Cryptographic-call claim check passed: ${files.length} shipped-source files; the library packages load only the ${LIBRARY_MODULES.length} listed packages, node:crypto is used only as the ${NODE_CRYPTO_USES.length} listed files state, and only the ${ENCRYPTING_MODULES.length} listed modules encrypt.`,
   );
 }

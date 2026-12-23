@@ -24,7 +24,7 @@ on:
       - "apps/cli/src/keyFile.ts"
       - "apps/cli/src/sensitiveFile.ts"
       - "apps/cli/src/util/atSignRefs.ts"
-      - "packages/core/src/utils/boundedJsonBody.ts"
+      - "packages/*/src/**/boundedJsonBody.ts"
       - "apps/cli/src/doctor/keyStore.ts"
       - "apps/cli/test/unit/vaultKeyStore.test.ts"
       - "apps/cli/test/unit/doctor/doctorKeyStore.test.ts"

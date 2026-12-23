@@ -36,8 +36,10 @@
 //     RECORDER_MODULE under RECORD_ENV. It must reach every REQUIRED_GRAPH_ROOTS
 //     tree, and an untracked entry must sit under a BUILD_PRODUCTS prefix whose
 //     tracked sources the filter matches.
-//   - Every filter pattern it reads is a literal path, `prefix/**` or
-//     `!prefix/**/*.ext`; any other shape throws.
+//   - Every filter pattern it reads is a literal path or `prefix/**`, either
+//     one negated or not and with `*` inside a segment, or `!prefix/**/*.ext`;
+//     any other shape throws. What `*` and `**` match is taken from GitHub's
+//     documentation; no run here drives GitHub's matcher.
 //
 // Exit 0 clean, 1 on a finding. Rationale and limits:
 // docs/notes/repo-check-scripts.md.
@@ -452,9 +454,20 @@ export function parsedWorkflows(repoRoot) {
 }
 
 const WILDCARD_SUFFIX = "/**";
-const GLOB_CHARACTERS = /[*?[\]{}!+@()|]/;
-/** `!prefix/**\/*.ext`: negated markdown-exclusion shape, prefix and extension bare. */
-const NEGATED_EXTENSION_SUFFIX = /^!(.+)\/\*\*\/\*\.([a-zA-Z0-9]+)$/;
+/** Glob syntax compileFilter does not read: anything but a single `*`. */
+const UNREAD_GLOB = /[?[\]{}!+@()|]|\*\*/;
+/** `prefix/**\/*.ext`: the markdown-exclusion shape, read only negated. */
+const EXTENSION_SUFFIX = /^(.+)\/\*\*\/\*\.([a-zA-Z0-9]+)$/;
+
+// The regular expression source matching `glob`, a path whose `*` stands for
+// any run of characters within one segment, or null for syntax not read.
+function segmentsSource(glob) {
+  if (glob === "" || UNREAD_GLOB.test(glob)) return null;
+  return glob
+    .split("*")
+    .map((part) => part.replace(/[.^$\\]/g, "\\$&"))
+    .join("[^/]*");
+}
 
 /**
  * The `paths` list of the parsed deploy workflow's push trigger, in file order.
@@ -476,38 +489,37 @@ export function readTriggerPaths(workflow) {
  * Compile a path filter (a deploy filter, or a pull-request path scope
  * carrying the same shapes) into `{ patterns, matches }`.
  *
- * Three shapes are read: a literal path matches itself, `prefix/**` matches any
- * path under `prefix/`, and `!prefix/**\/*.ext` negates every path under
- * `prefix/` ending in `.ext`. Every other pattern THROWS, naming itself -- see
- * the header on why this check does not implement the rest of the glob
- * language. `matches` models GitHub's `paths:` order, where the last matching
- * pattern decides; a path scope is gated by git pathspecs, where an exclusion
- * always wins. A test holds every `!` after the includes, where the two agree.
+ * Read: a literal path, which matches itself, and `prefix/**`, which matches
+ * any path under `prefix/`, each with `*` standing for characters within one
+ * segment and each negated by a leading `!`; and `!prefix/**\/*.ext`, which
+ * negates every path under `prefix/` ending in `.ext`. Every other pattern
+ * THROWS, naming itself -- see the header on why this check does not implement
+ * the rest of the glob language. `matches` models GitHub's `paths:` order,
+ * where the last matching pattern decides; a path scope is gated by git
+ * pathspecs, where an exclusion always wins. A test holds every `!` after the
+ * includes, where the two agree.
  */
 export function compileFilter(patterns) {
   const matchers = patterns.map((pattern) => {
-    const negatedExtension = NEGATED_EXTENSION_SUFFIX.exec(pattern);
-    if (negatedExtension) {
-      const [, prefix, extension] = negatedExtension;
-      if (prefix.length > 0 && !GLOB_CHARACTERS.test(prefix)) {
-        const suffix = `.${extension}`;
-        return {
-          negate: true,
-          test: (file) =>
-            file.startsWith(`${prefix}/`) && file.endsWith(suffix),
-        };
-      }
-    } else if (pattern.endsWith(WILDCARD_SUFFIX)) {
-      const prefix = pattern.slice(0, -WILDCARD_SUFFIX.length);
-      if (prefix.length > 0 && !GLOB_CHARACTERS.test(prefix)) {
-        return { negate: false, test: (file) => file.startsWith(`${prefix}/`) };
-      }
-    } else if (!GLOB_CHARACTERS.test(pattern)) {
-      return { negate: false, test: (file) => file === pattern };
-    }
-    throw new Error(
-      `A workflow carries the path filter "${pattern}", a glob shape scripts/check-deploy-trigger-graph.mjs does not read. It reads a literal path, a trailing "/**", and the negated "!prefix/**/*.ext" shape, and refuses to guess at the rest, because matching GitHub's filter any other way means predicting its parser rather than reading it. Teach compileFilter the shape, or write the entry as one it reads.`,
+    const negate = pattern.startsWith("!");
+    const body = negate ? pattern.slice(1) : pattern;
+    const extension = negate ? EXTENSION_SUFFIX.exec(body) : null;
+    const subtree = body.endsWith(WILDCARD_SUFFIX);
+    const path = segmentsSource(
+      extension
+        ? extension[1]
+        : subtree
+          ? body.slice(0, -WILDCARD_SUFFIX.length)
+          : body,
     );
+    if (path === null) {
+      throw new Error(
+        `A workflow carries the path filter "${pattern}", a glob shape scripts/check-deploy-trigger-graph.mjs does not read. It reads a literal path and a trailing "/**", either negated or not and with "*" inside a segment, and the negated "!prefix/**/*.ext" shape, and refuses to guess at the rest, because matching GitHub's filter any other way means predicting its parser rather than reading it. Teach compileFilter the shape, or write the entry as one it reads.`,
+      );
+    }
+    const rest = extension ? `/.*\\.${extension[2]}` : subtree ? "/.*" : "";
+    const expression = new RegExp(`^${path}${rest}$`);
+    return { negate, test: (file) => expression.test(file) };
   });
   return {
     patterns: [...patterns],
