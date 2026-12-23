@@ -502,10 +502,11 @@ jobs:
           docker run --rm --entrypoint node "${IMAGE}" /app/fips-probe/image-engagement.mjs
 
   # The one job that signs the images and names them with a tag. It checks out
-  # nothing and builds nothing: it takes the digests the build job pushed.
+  # nothing and builds nothing: it takes the digests the build job pushed. It
+  # waits on the sbom job too, so a release with no SBOM signs and tags nothing.
   publish:
     name: Publish the images
-    needs: [cli, web, test, verify-tag, prepare, build, scan]
+    needs: [cli, web, test, verify-tag, prepare, build, scan, sbom]
     if: ${{ github.event_name == 'push' }}
     # Runs on Ubuntu 24.04; the dry-run job proves 26.04 before this moves.
     runs-on: ubuntu-24.04
@@ -728,9 +729,9 @@ jobs:
           tag_image ghcr.io/georgetown-mdi/alcove-sftp-relay@${{ steps.index.outputs.sftp_relay_digest }} "${SFTP_RELAY_TAGS}"
 
   # The release's SBOM, written from a clean install of the committed lockfile
-  # by a job that can only read the repository. It waits on no job, so the
-  # images wait on nothing more for it. The launchers job attaches it to the
-  # draft release; a dry run writes it and attaches nothing.
+  # by a job that can only read the repository. It waits on no job, and the
+  # publish job waits on it. The launchers job attaches it to the draft release;
+  # a dry run writes it and attaches nothing.
   sbom:
     name: Write the release's SBOM
     runs-on: ubuntu-26.04
@@ -774,7 +775,7 @@ jobs:
           if ! jq -e --arg ref "${ref}" \
             '.bomFormat == "CycloneDX" and .metadata.component["bom-ref"] == $ref and (.components | length) > 0' \
             "${file}" >/dev/null; then
-            echo "::error::${file} is not a CycloneDX BOM of ${ref} that lists components, so no SBOM will be attached. See docs/RELEASES.md, step 8." >&2
+            echo "::error::${file} is not a CycloneDX BOM of ${ref} that lists components, so nothing is published. See docs/RELEASES.md, step 8." >&2
             exit 1
           fi
           digest="$(sha256sum "${file}")"

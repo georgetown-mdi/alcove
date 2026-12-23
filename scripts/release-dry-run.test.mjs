@@ -354,14 +354,14 @@ describe("the images built per architecture", () => {
     return outcome;
   }
 
-  it("pushes nothing before every check passes, and merges nothing before every build and scan does", () => {
+  it("pushes nothing before every check passes, and merges nothing before every build, every scan and the SBOM do", () => {
     const checks = ["cli", "web", "test", "verify-tag", "prepare"];
     expect(build.needs).toEqual(expect.arrayContaining(checks));
     expect(publish.needs).toEqual(
-      expect.arrayContaining([...checks, "build", "scan"]),
+      expect.arrayContaining([...checks, "build", "scan", "sbom"]),
     );
     expect(publish.if).toBe(TAG_PUSH_ONLY);
-    for (const job of [...checks, "build", "scan"]) {
+    for (const job of [...checks, "build", "scan", "sbom"]) {
       expect(document.jobs[job]["continue-on-error"]).toBeUndefined();
       for (const step of document.jobs[job].steps ?? []) {
         expect(step["continue-on-error"]).toBeUndefined();

@@ -399,12 +399,10 @@ function attachProblems(document) {
     problems.push("sbom waits on a job or a condition");
   }
   for (const [id, job] of Object.entries(document.jobs)) {
-    if (id !== "launchers" && [job.needs].flat().includes("sbom")) {
-      problems.push(`${id} waits on sbom`);
+    const waits = [job.needs].flat().includes("sbom");
+    if (waits !== ["publish", "launchers"].includes(id)) {
+      problems.push(`${id} ${waits ? "waits on" : "does not need"} sbom`);
     }
-  }
-  if (![launchers.needs].flat().includes("sbom")) {
-    problems.push("launchers does not need sbom");
   }
   const upload = sbom.steps.find((step) =>
     (step.uses ?? "").startsWith("actions/upload-artifact@"),
@@ -521,11 +519,20 @@ describe("attaching the SBOM to the draft release", () => {
       ["launchers does not need sbom"],
     ],
     [
-      "images that wait on the SBOM",
+      "a publish job that does not wait for the SBOM",
       (document) => {
-        document.jobs.publish.needs.push("sbom");
+        document.jobs.publish.needs = document.jobs.publish.needs.filter(
+          (id) => id !== "sbom",
+        );
       },
-      ["publish waits on sbom"],
+      ["publish does not need sbom"],
+    ],
+    [
+      "image builds that wait for the SBOM",
+      (document) => {
+        document.jobs.build.needs.push("sbom");
+      },
+      ["build waits on sbom"],
     ],
     [
       "a download of another artifact",
