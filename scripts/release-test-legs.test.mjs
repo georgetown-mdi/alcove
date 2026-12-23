@@ -30,7 +30,7 @@ const CALLS = {
   web: `${WORKFLOW_DIR}/web_build_and_test.yaml`,
 };
 
-const INTEROP = "npm run test:interop -w apps/web";
+const INTEROP = "npm run test:interop -w apps/web -w apps/console";
 // The suites that gate a release: the command of each matrix leg, with the
 // environment that selects what it runs against.
 const GATING_SUITES = [
@@ -42,9 +42,10 @@ const GATING_SUITES = [
   "npm run test:integration:browser -w apps/web -- --shard=2/2",
   "npm run test:integration:webrtc -w apps/cli",
   INTEROP,
+  "npm run test:unit -w apps/console",
   "npm run test:unit -w apps/web",
   "npm run test:unit -w packages/cli-contract -w apps/cli",
-  "npm run test:unit -w packages/console-job-api -w packages/printed-run-commands",
+  "npm run test:unit -w packages/console-job-api -w packages/printed-run-commands -w packages/page-serving -w packages/sample-data",
   "npm run test:unit -w packages/core",
   "npm run test:unit -w packages/peerjs-broker",
   "npm run test:unit -w packages/sftp-relay",

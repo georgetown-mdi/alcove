@@ -432,7 +432,7 @@ What follows from that:
 
 - **No path filter applies.** Each workflow skips its suites on a pull request that changes none of its inputs. A tag push and a dispatch are not pull requests, so there every suite runs.
 - **A failed, cancelled or skipped leg stops the release** before an image is built. A failure in a web suite alone stops the images too, along with the launchers, the chart and the hosted application's deployment.
-- **Each leg installs from the lockfile** and restores no installed packages or core build from a cache.
+- **Each leg installs from the lockfile** and restores no installed packages from a cache.
 
 #### The ghcr.io push credentials
 
