@@ -103,20 +103,18 @@ export function ManagedTermsUpdate({
   return (
     <div className={styles.callout}>
       <h2 className={styles.eyebrow}>{CHANGE_TERMS_TITLE}</h2>
-      {(save === "refused" || save === "failed") && (
+      {save === "refused" && (
         <p className={styles.small} role="status">
-          {save === "failed"
-            ? SENT_COLUMNS_FAILURE_TEXT
-            : columnsShown
-              ? `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`
-              : SENT_COLUMNS_REFUSED_TEXT}
+          {columnsShown
+            ? `${SENT_COLUMNS_REFUSED_TEXT} ${SENT_COLUMNS_CHECK_TEXT}`
+            : SENT_COLUMNS_REFUSED_TEXT}
         </p>
       )}
       {columnsShown && (
         <SentColumnsEditor
           key={JSON.stringify(managedMetadataLabelingRows(record.exchangeFile))}
           record={record}
-          saved={save === "saved"}
+          lastSave={save}
           onSave={setSave}
           onChanged={onChanged}
         />
@@ -142,17 +140,17 @@ export function ManagedTermsUpdate({
 /**
  * The column choice, held as the changes made to the stored one: the caller
  * keys it on the stored columns, so a re-read that changes them starts the
- * choice again. `saved` states the last save went through; `onSave` is told
+ * choice again. `lastSave` is how the last save ended; `onSave` is told
  * how one ended, or `undefined` once a new choice or save replaces it.
  */
 function SentColumnsEditor({
   record,
-  saved,
+  lastSave,
   onSave,
   onChanged,
 }: {
   record: RunnableManagedExchangeRecord;
-  saved: boolean;
+  lastSave: SentColumnsSave | undefined;
   onSave: (save: SentColumnsSave | undefined) => void;
   onChanged: () => void;
 }) {
@@ -224,9 +222,11 @@ function SentColumnsEditor({
       >
         {SAVE_SENT_COLUMNS_LABEL}
       </Button>
-      {saved && (
+      {(lastSave === "saved" || lastSave === "failed") && (
         <p className={styles.small} role="status">
-          {SENT_COLUMNS_SAVED_TEXT}
+          {lastSave === "saved"
+            ? SENT_COLUMNS_SAVED_TEXT
+            : SENT_COLUMNS_FAILURE_TEXT}
         </p>
       )}
     </fieldset>

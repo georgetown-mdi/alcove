@@ -417,6 +417,10 @@ describe("a save from a page older than the stored terms", () => {
     await saveColumns("county");
 
     expect(await statusLines()).toEqual([SENT_COLUMNS_FAILURE_TEXT]);
+    const button = page.getByRole("button", { name: SAVE_SENT_COLUMNS_LABEL });
+    expect(button.element().nextElementSibling?.textContent).toBe(
+      SENT_COLUMNS_FAILURE_TEXT,
+    );
     await expect
       .element(page.getByRole("checkbox", { name: "county" }))
       .toBeChecked();
