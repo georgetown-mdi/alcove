@@ -39,11 +39,20 @@ export async function loadVitestConfig(root, path) {
  * no import of the config reaches them.
  */
 export function reporterFiles(config, dir) {
-  return [config?.test?.reporters ?? []]
+  return namedFiles(config?.test?.reporters, dir);
+}
+
+/** The run-level `globalSetup` files `config` names, as {@link reporterFiles}
+ * gives its reporters. */
+export function globalSetupFiles(config, dir) {
+  return namedFiles(config?.test?.globalSetup, dir);
+}
+
+const namedFiles = (entries, dir) =>
+  [entries ?? []]
     .flat()
     .filter((entry) => typeof entry === "string" && entry.startsWith("."))
     .map((entry) => posix.join(dir, entry));
-}
 
 /**
  * The `include` and `exclude` globs of the inline project named `name` in
