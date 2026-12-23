@@ -1,6 +1,8 @@
 #!/bin/bash
-# Bring this host to the tip of main: a tree of that commit with core's signed
-# build unpacked into it, then the broker's and the relay's install scripts.
+# Bring this host to the tip of main: a tree of that commit made from its signed
+# archive, then the broker's and the relay's install scripts. The archive is
+# core's build, unpacked into a git checkout, or a host tree, which is all the
+# host runs (README.md, The two archive forms).
 # alcove-host-pull.timer runs the copy install.sh put under /opt/alcove-host-pull,
 # never a copy inside a tree this script switches.
 #
@@ -36,12 +38,23 @@ API_URL=https://api.github.com/repos/georgetown-mdi/alcove
 RELEASE_URL=https://github.com/georgetown-mdi/alcove/releases/download/broker-core-build
 # Pages of 100 push runs read for one commit before the run gives up.
 RUN_PAGES=10
+# The member that marks an archive as core's build, and those a host tree has.
+CORE_ENTRY=untrusted-text.esm.js
+HOST_TREE_MEMBERS=(
+  services/broker.mjs
+  services/websocket-relay.mjs
+  infra/broker/install.sh
+  infra/relay/install.sh
+  infra/host-pull/pull.sh
+  infra/tmpfiles.d/alcove-maintenance.conf
+)
 
 # INSTALL_SHARE and INSTALL_KILL_AFTER_DEFAULT are working values, sized so the
 # counted staging bounds (ls-remote 120 s, one run-page download 300 s, the two
-# build downloads 2 * 300 s, the fetch 600 s and npm ci 600 s) plus a forward
-# attempt and a rollback, two install scripts each, stay near the run's 1-hour
-# maximum (alcove-host-pull.service). They do not guarantee every run fits.
+# archive downloads 2 * 300 s and, for core's build alone, the fetch 600 s and
+# npm ci 600 s) plus a forward attempt and a rollback, two install scripts each,
+# stay near the run's 1-hour maximum (alcove-host-pull.service). They do not
+# guarantee every run fits.
 # The share holds the --kill-after wait, so the script gets INSTALL_SHARE -
 # INSTALL_KILL_AFTER seconds before TERM. The override may only lower either
 # wait.
@@ -208,11 +221,90 @@ manifest_gap() {
     }'
 }
 
-# Downloads and verifies the tip's build and stages its tree.
+# archive. Prints "core" for core's build, "host-tree" for a host tree, else
+# what rules both out.
+archive_form() {
+  local names name missing="" present=""
+  names="$(tar -tzf "$1" | sed 's|^\./||')" || return 1
+  for name in "${HOST_TREE_MEMBERS[@]}"; do
+    if grep -qxF -- "$name" <<< "$names"; then
+      present="${present:-$name}"
+    else
+      missing="${missing:-$name}"
+    fi
+  done
+  if grep -qxF -- "$CORE_ENTRY" <<< "$names"; then
+    if [ -z "$present" ]; then printf 'core'; else printf 'it has both %s and %s' "$CORE_ENTRY" "$present"; fi
+  elif [ -z "$missing" ]; then
+    printf 'host-tree'
+  else
+    printf 'it has no %s and no %s' "$CORE_ENTRY" "$missing"
+  fi
+}
+
+# archive. Prints the first member that could write outside the directory the
+# archive is unpacked in: an absolute name, one with a .. component, or a link
+# or special file. Prints nothing when there is none.
+member_outside() {
+  tar -tzf "$1" > "$WORK/member-names" || return 1
+  tar -tvzf "$1" | cut -c1 > "$WORK/member-types" || return 1
+  paste -d ' ' "$WORK/member-types" "$WORK/member-names" | awk '
+    outside != "" { next }
+    { type = substr($0, 1, 1); name = substr($0, 3) }
+    name ~ /^\// || name ~ /(^|\/)\.\.(\/|$)/ { outside = "holds " name ", a path outside its tree"; next }
+    type != "-" && type != "d" { outside = "holds " name ", which is not a file or a directory" }
+    END { if (outside != "") print outside }'
+}
+
+# archive name, directory. Unpacks the archive there, and refuses it unless the
+# files match its SHA256SUMS and their names are the ones it lists.
+unpack() {
+  local gap
+  tar -xzf "$WORK/$1" --no-same-owner -C "$2" || finish refused 1 "$1 does not unpack"
+  (cd "$2" && sha256sum --quiet -c SHA256SUMS) >&2 \
+    || finish refused 1 "the files in $1 do not match its SHA256SUMS"
+  gap="$(manifest_gap "$WORK/$1" "$2/SHA256SUMS")" \
+    || finish refused 1 "the member names of $1 could not be read"
+  [ -z "$gap" ] || finish refused 1 "$1 $gap"
+}
+
+# archive name. Makes $PARTIAL a checkout of main with core's build in it and
+# the broker workspace's packages installed.
+stage_core() {
+  local fetched dist
+  git init -q "$PARTIAL"
+  timeout 600 git -C "$PARTIAL" fetch -q --depth 1 "$REPOSITORY_URL" refs/heads/main \
+    || finish failed 1 "could not fetch main from $REPOSITORY_URL"
+  fetched="$(git -C "$PARTIAL" rev-parse FETCH_HEAD)"
+  [ "$fetched" = "$TIP" ] || finish skipped 0 "main moved from $TIP to $fetched during the run"
+  git -C "$PARTIAL" checkout -q --detach FETCH_HEAD
+
+  dist="$PARTIAL/packages/core/dist"
+  install -d "$dist"
+  unpack "$1" "$dist"
+  [ -s "$dist/$CORE_ENTRY" ] || finish refused 1 "$1 has no $CORE_ENTRY"
+
+  # No package's install script runs as root (README.md, What a run does).
+  (cd "$PARTIAL" && nice -n 10 ionice -c 3 timeout 600 npm ci --no-audit --no-fund --ignore-scripts \
+    --workspace packages/peerjs-broker) >&2 \
+    || finish failed 1 "npm ci of the broker workspace failed at $TIP"
+}
+
+# archive name. Makes $PARTIAL from the archive alone.
+stage_host_tree() {
+  local outside
+  outside="$(member_outside "$WORK/$1")" \
+    || finish refused 1 "the member names of $1 could not be read"
+  [ -z "$outside" ] || finish refused 1 "$1 $outside"
+  install -d "$PARTIAL"
+  unpack "$1" "$PARTIAL"
+}
+
+# Downloads and verifies the tip's archive and stages its tree.
 stage() {
   local archive="alcove-broker-core-$TIP.tar.gz"
   local bundle="$archive.sigstore.json"
-  local name fetched dist tree replaced gap
+  local name form tree replaced
   for name in "$archive" "$bundle"; do
     download "$RELEASE_URL/$name" "$WORK/$name" || finish failed 1 "could not download $name"
     case "$CODE" in
@@ -233,30 +325,16 @@ stage() {
     "$WORK/$archive" >&2 \
     || finish refused 1 "the signature on $archive does not verify as main's build of $TIP"
 
+  form="$(archive_form "$WORK/$archive")" \
+    || finish refused 1 "the member names of $archive could not be read"
   install -d -m 755 "$TREES"
   PARTIAL="$TREES/.$TIP.partial"
   rm -rf "$PARTIAL"
-  git init -q "$PARTIAL"
-  timeout 600 git -C "$PARTIAL" fetch -q --depth 1 "$REPOSITORY_URL" refs/heads/main \
-    || finish failed 1 "could not fetch main from $REPOSITORY_URL"
-  fetched="$(git -C "$PARTIAL" rev-parse FETCH_HEAD)"
-  [ "$fetched" = "$TIP" ] || finish skipped 0 "main moved from $TIP to $fetched during the run"
-  git -C "$PARTIAL" checkout -q --detach FETCH_HEAD
-
-  dist="$PARTIAL/packages/core/dist"
-  install -d "$dist"
-  tar -xzf "$WORK/$archive" --no-same-owner -C "$dist" || finish refused 1 "$archive does not unpack"
-  (cd "$dist" && sha256sum --quiet -c SHA256SUMS) >&2 \
-    || finish refused 1 "the files in $archive do not match its SHA256SUMS"
-  gap="$(manifest_gap "$WORK/$archive" "$dist/SHA256SUMS")" \
-    || finish refused 1 "the member names of $archive could not be read"
-  [ -z "$gap" ] || finish refused 1 "$archive $gap"
-  [ -s "$dist/untrusted-text.esm.js" ] || finish refused 1 "$archive has no untrusted-text.esm.js"
-
-  # No package's install script runs as root (README.md, What a run does).
-  (cd "$PARTIAL" && nice -n 10 ionice -c 3 timeout 600 npm ci --no-audit --no-fund --ignore-scripts \
-    --workspace packages/peerjs-broker) >&2 \
-    || finish failed 1 "npm ci of the broker workspace failed at $TIP"
+  case "$form" in
+    core) log "$archive is core's build"; stage_core "$archive" ;;
+    host-tree) log "$archive is a host tree"; stage_host_tree "$archive" ;;
+    *) finish refused 1 "$archive is neither core's build nor a host tree: $form" ;;
+  esac
 
   # Owned by root and readable by all, so the broker's account cannot rewrite the
   # code it runs (infra/broker/README.md, Install step 6).
@@ -328,8 +406,8 @@ remove_tree() {
 }
 
 # The installs at the tip failed: link $SRC back to the tree of the commit the
-# deployed marker names, which holds that commit's core build, and run both
-# installs from it. A tree the marker does not name is never a rollback target.
+# deployed marker names, whichever form it was made from, and run both installs
+# from it. A tree the marker does not name is never a rollback target.
 roll_back() {
   local failure="$FAILURE" previous
   previous="$(deployed)"

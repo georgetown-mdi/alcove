@@ -133,8 +133,9 @@ process.stdout.write(
 );`;
 
 // Passes only for the README's identity and issuer, and a workflow SHA equal
-// to the commit the fixture's build was signed for. It never reads the bundle
-// or the archive, so whether a signature covers the bytes is untested here.
+// to the commit the fixture's build was signed for, and never while
+// $F/bad-signature exists. It never reads the bundle or the archive, so whether
+// a signature covers the bytes is untested here.
 const COSIGN_STUB = String.raw`
 printf 'cosign %s\n' "$*" >> "$F/calls"
 [ "$1" = verify-blob ] || exit 99
@@ -151,6 +152,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ -s "$bundle" ] && [ -s "$blob" ] || exit 1
+[ ! -e "$F/bad-signature" ] || { echo "Error: invalid signature when validating ASN.1 encoded signature" >&2; exit 1; }
 [ "$identity" = "${IDENTITY}" ] && [ "$issuer" = "${ISSUER}" ] || exit 1
 [ "$sha" = "$(cat "$F/signed-for")" ] || { echo "Error: none of the expected identities matched" >&2; exit 1; }`;
 
@@ -235,6 +237,91 @@ const buildArchive = (
     members.push(unlisted);
   }
   const tar = spawnSync("tar", [
+    "-czf",
+    path,
+    "-C",
+    dir,
+    ...members,
+    "SHA256SUMS",
+  ]);
+  expect(tar.status).toBe(0);
+};
+
+/** The members pull.sh takes an archive to be a host tree by. */
+export const HOST_TREE_MEMBERS = [
+  "services/broker.mjs",
+  "services/websocket-relay.mjs",
+  "infra/broker/install.sh",
+  "infra/relay/install.sh",
+  "infra/host-pull/pull.sh",
+  "infra/tmpfiles.d/alcove-maintenance.conf",
+];
+
+/** Every file of the fixture's host tree but its manifest. */
+export const HOST_TREE_FILES = [
+  ...HOST_TREE_MEMBERS,
+  "infra/relay/verify.sh",
+  "LICENSE",
+];
+
+/**
+ * A host tree archive: HOST_TREE_FILES, with the stubbed scripts, and a
+ * manifest of them. `without` leaves files out of both, `extra` adds files by
+ * name to both, `corrupt` changes a file after the manifest is made, `unlisted`
+ * and `unarchived` are as buildArchive's. `outside` adds a member named by that
+ * path from the archive's directory, and `link` one linking to a file outside
+ * it; the manifest names either with its content's digest.
+ */
+const hostTreeArchive = (
+  root,
+  path,
+  {
+    without = [],
+    extra = [],
+    corrupt = false,
+    unlisted = undefined,
+    unarchived = undefined,
+    outside = undefined,
+    link = undefined,
+  } = {},
+) => {
+  const dir = join(root, "host-tree");
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir);
+  const names = [...HOST_TREE_FILES, ...extra].filter(
+    (name) => !without.includes(name),
+  );
+  for (const name of names) {
+    if (name in TREE_STUBS) {
+      writeStub(join(dir, name), `F='${root}'\n${TREE_STUBS[name]}`);
+    } else {
+      mkdirSync(dirname(join(dir, name)), { recursive: true });
+      writeFileSync(join(dir, name), `the fixture's ${name}\n`);
+    }
+  }
+  if (outside !== undefined) {
+    writeFileSync(resolve(dir, outside), "outside\n");
+    names.push(outside);
+  }
+  if (link !== undefined) {
+    writeFileSync(join(root, "linked-to"), "outside\n");
+    symlinkSync(join(root, "linked-to"), join(dir, link));
+    names.push(link);
+  }
+  writeFileSync(
+    join(dir, "SHA256SUMS"),
+    names
+      .map((name) => `${sha256(readFileSync(resolve(dir, name)))}  ${name}\n`)
+      .join(""),
+  );
+  if (corrupt) writeFileSync(join(dir, "services/broker.mjs"), "tampered\n");
+  const members = names.filter((name) => name !== unarchived);
+  if (unlisted) {
+    writeFileSync(join(dir, unlisted), "extra\n");
+    members.push(unlisted);
+  }
+  const tar = spawnSync("tar", [
+    "-P",
     "-czf",
     path,
     "-C",
@@ -406,14 +493,15 @@ export const host = () => {
     existsSync(createdPath)
       ? readFileSync(createdPath, "utf8").split("\n").filter(Boolean).sort()
       : [];
-  // main moves to the commit, with its push runs green and its build published
-  // and signed for it.
-  const publish = (commit) => {
+  // main moves to the commit, with its push runs green and its build, or its
+  // host tree, published and signed for it.
+  const publish = (commit, form = "core") => {
     writeFileSync(join(root, "tip"), commit);
     writeFileSync(join(root, "signed-for"), commit);
     runs(GREEN.map((run) => ({ ...run, head_sha: commit })));
     const archive = `alcove-broker-core-${commit}.tar.gz`;
-    publishedArchive(root, join(served, archive));
+    if (form === "host-tree") hostTreeArchive(root, join(served, archive));
+    else publishedArchive(root, join(served, archive));
     writeFileSync(join(served, `${archive}.sigstore.json`), "{}\n");
   };
   const run = (script = join(PULL_DIR, "pull.sh")) => {
@@ -439,6 +527,8 @@ export const host = () => {
     serve: (name, text) => writeFileSync(join(served, name), text),
     unserve: (name) => rmSync(join(served, name)),
     archive: (options) => buildArchive(root, join(served, ARCHIVE), options),
+    hostTree: (options) =>
+      hostTreeArchive(root, join(served, ARCHIVE), options),
     peakTrees: () =>
       existsSync(join(root, "tree-counts"))
         ? Math.max(
@@ -479,8 +569,20 @@ export const untouched = (h) => {
   expect(named(h.lastCalls, "systemctl")).toEqual([]);
 };
 
-/** Every step of a run that stages and installs TIP, in order. */
-export const fullRun = (h) => {
+// The steps that stage core's build and not a host tree.
+const CORE_STAGING = [
+  "git init -q",
+  `git fetch -q --depth 1 ${REPOSITORY_URL} refs/heads/main`,
+  "git rev-parse FETCH_HEAD",
+  "git checkout -q --detach FETCH_HEAD",
+  "npm ci --no-audit --no-fund --ignore-scripts --workspace packages/peerjs-broker in ",
+];
+
+/**
+ * Every step of a run that stages and installs TIP, in order, from an archive
+ * of `form`: "core" or "host-tree".
+ */
+export const fullRun = (h, form = "core") => {
   const work = join(h.root, "var/lib/alcove-host-pull/work");
   return [
     `git ls-remote --exit-code ${REPOSITORY_URL} refs/heads/main`,
@@ -495,11 +597,7 @@ export const fullRun = (h) => {
       `--certificate-github-workflow-sha ${TIP}`,
       `${work}/${ARCHIVE}`,
     ].join(" "),
-    "git init -q",
-    `git fetch -q --depth 1 ${REPOSITORY_URL} refs/heads/main`,
-    "git rev-parse FETCH_HEAD",
-    "git checkout -q --detach FETCH_HEAD",
-    "npm ci --no-audit --no-fund --ignore-scripts --workspace packages/peerjs-broker in ",
+    ...(form === "core" ? CORE_STAGING : []),
     "chown -R 0:0 ",
     ...installs(TIP),
   ];
@@ -519,8 +617,9 @@ export const expectSteps = (calls, steps) => {
   steps.forEach((step, index) => expect(calls[index]).toContain(step));
 };
 
-/** Asserts `calls` is a full run of TIP. */
-export const expectFullRun = (h, calls) => expectSteps(calls, fullRun(h));
+/** Asserts `calls` is a full run of TIP from an archive of `form`. */
+export const expectFullRun = (h, calls, form = "core") =>
+  expectSteps(calls, fullRun(h, form));
 
 /**
  * Runs pull.sh and asserts its exit status, its recorded outcome, and that no

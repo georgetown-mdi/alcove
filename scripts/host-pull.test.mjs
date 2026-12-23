@@ -3,6 +3,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -18,6 +19,8 @@ import {
   BUNDLE,
   DEPLOYED,
   GREEN,
+  HOST_TREE_FILES,
+  HOST_TREE_MEMBERS,
   NOT_GATING,
   OTHER,
   PULL_DIR,
@@ -335,6 +338,150 @@ describeOnScriptHost("pull.sh", () => {
     );
     expect(named(r.calls, "npm")).toEqual([]);
     untouched(h);
+  });
+
+  describe("given a host tree", () => {
+    const refusal = (options, h = host()) => {
+      h.hostTree(options);
+      const r = outcome(h, "refused", 1);
+      expect(named(r.calls, "chown")).toEqual([]);
+      expect(named(r.calls, "npm")).toEqual([]);
+      expect(named(r.calls, "broker-install")).toEqual([]);
+      untouched(h);
+      return r.record.reason;
+    };
+
+    it("makes the tree from the archive alone, then runs both installs and records it", () => {
+      const h = host();
+      h.hostTree();
+      const r = outcome(h, "updated", 0);
+      expectFullRun(h, r.calls, "host-tree");
+      expect(r.record).toMatchObject({
+        deployed_commit: TIP,
+        linked_commit: TIP,
+        main_commit: TIP,
+        reason: `deployed ${TIP}`,
+      });
+      expect(h.marker()).toBe(`${TIP}\n`);
+      expect(h.trees()).toEqual([TIP, DEPLOYED]);
+      expect(h.created()).toEqual([TIP]);
+      const tree = join(h.broker, "trees", TIP);
+      const files = readdirSync(tree, { recursive: true, withFileTypes: true })
+        .filter((entry) => !entry.isDirectory())
+        .map((entry) => join(entry.parentPath, entry.name));
+      expect(files.sort()).toEqual(
+        [...HOST_TREE_FILES, "SHA256SUMS"].map((n) => join(tree, n)).sort(),
+      );
+      const mode = (name) => lstatSync(join(tree, name)).mode & 0o777;
+      expect(mode("infra/broker/install.sh")).toBe(0o755);
+      expect(mode("services/broker.mjs")).toBe(0o644);
+    });
+
+    it("replaces a tree at the tip's path that core's build made", () => {
+      const h = host();
+      h.unset("var/lib/alcove-host-pull/deployed");
+      h.set(`fail-verify-${TIP}`);
+      outcome(h, "failed", 1);
+      const packages = join(h.broker, "trees", TIP, "packages");
+      expect(existsSync(packages)).toBe(true);
+      h.unset(`fail-verify-${TIP}`);
+      h.hostTree();
+      outcome(h, "updated", 0);
+      expect(existsSync(packages)).toBe(false);
+    });
+
+    it.each([
+      ["whose signature does not verify", "bad-signature", ""],
+      ["signed for a commit other than the tip", "signed-for", OTHER],
+    ])("refuses one %s, before reading its members", (_, file, value) => {
+      const h = host();
+      h.hostTree();
+      h.set(file, value);
+      const r = outcome(h, "refused", 1);
+      expect(r.record.reason).toBe(
+        `the signature on ${ARCHIVE} does not verify as main's build of ${TIP}`,
+      );
+      expect(r.stderr).not.toContain("is a host tree");
+      expect(r.calls.at(-1)).toContain("cosign verify-blob");
+      untouched(h);
+    });
+
+    it("refuses one whose files do not match its SHA256SUMS", () => {
+      expect(refusal({ corrupt: true })).toBe(
+        `the files in ${ARCHIVE} do not match its SHA256SUMS`,
+      );
+    });
+
+    it("refuses one holding a member its SHA256SUMS does not list", () => {
+      expect(refusal({ unlisted: "infra/relay/extra.sh" })).toBe(
+        `${ARCHIVE} holds infra/relay/extra.sh, which its SHA256SUMS does not list`,
+      );
+    });
+
+    it("refuses one missing a file its SHA256SUMS lists", () => {
+      expect(refusal({ unarchived: "LICENSE" })).toBe(
+        `the files in ${ARCHIVE} do not match its SHA256SUMS`,
+      );
+    });
+
+    // Each listed with its content's digest, so the manifest checks pass.
+    it.each([
+      ["a path above its tree", () => "../escaped"],
+      ["a path that climbs out part way", () => "services/../../escaped"],
+      ["an absolute path", (h) => join(h.root, "escaped")],
+    ])("refuses one holding %s", (_, path) => {
+      const h = host();
+      const outside = path(h);
+      expect(refusal({ outside }, h)).toBe(
+        `${ARCHIVE} holds ${outside}, a path outside its tree`,
+      );
+    });
+
+    it("refuses one holding a link", () => {
+      expect(refusal({ link: "infra/link" })).toBe(
+        `${ARCHIVE} holds infra/link, which is not a file or a directory`,
+      );
+    });
+  });
+
+  describe("given an archive that is neither core's build nor a host tree", () => {
+    const refusal = (options) => {
+      const h = host();
+      h.hostTree(options);
+      const r = outcome(h, "refused", 1);
+      expect(named(r.calls, "git init")).toEqual([]);
+      untouched(h);
+      return r.record.reason;
+    };
+    const NEITHER = `${ARCHIVE} is neither core's build nor a host tree: it has`;
+
+    it("refuses one with no member of either", () => {
+      expect(refusal({ without: HOST_TREE_MEMBERS })).toBe(
+        `${NEITHER} no untrusted-text.esm.js and no services/broker.mjs`,
+      );
+    });
+
+    it.each(HOST_TREE_MEMBERS)("refuses a host tree with no %s", (name) => {
+      expect(refusal({ without: [name] })).toBe(
+        `${NEITHER} no untrusted-text.esm.js and no ${name}`,
+      );
+    });
+
+    it("refuses one with members of both", () => {
+      expect(refusal({ extra: ["untrusted-text.esm.js"] })).toBe(
+        `${NEITHER} both untrusted-text.esm.js and services/broker.mjs`,
+      );
+    });
+
+    it("refuses one that is not an archive", () => {
+      const h = host();
+      h.serve(ARCHIVE, "not an archive\n");
+      const r = outcome(h, "refused", 1);
+      expect(r.record.reason).toBe(
+        `the member names of ${ARCHIVE} could not be read`,
+      );
+      untouched(h);
+    });
   });
 
   it("skips the day when main moved between the read and the fetch", () => {
