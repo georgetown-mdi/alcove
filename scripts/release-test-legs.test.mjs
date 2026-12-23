@@ -1,17 +1,24 @@
 // The release's ship gate is the CLI and web pull-request workflows, each
 // called whole, and a job that reads their results. This holds that every
 // suite is in one of the two calls, that no image is built or published without
-// them, that every job of both runs on a tag and on a dry run, and that a leg
-// that did not run fails the gate. Each rule is also run against a planted
-// fault.
+// them, that every job of both runs on a tag and on a dry run, that none of
+// those jobs restores a cache there, and that a leg that did not run fails the
+// gate. Each rule is also run against a planted fault.
 //
 // The `if:` conditions are evaluated as JavaScript, which agrees with GitHub's
 // expressions for the `==`, `!=`, `!`, `&&` and `||` these use. What this cannot
 // see is what GitHub does with the calls: that `jobs.<id>.result` reaches the
-// caller, a dry run shows.
+// caller, a dry run shows. The restores it knows are `actions/cache`, its
+// `restore`, and setup-node's, not one another action makes by itself.
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,10 +65,23 @@ const RUN_BY_BOTH = [INTEROP];
 const GATE_JOB = "test";
 const GATED_JOBS = ["build", "publish"];
 
+const readRoot = (path) => readFileSync(resolve(ROOT, path), "utf8");
+
+/** The repository's own actions, by the `uses:` value that calls each. */
+const localActions = () =>
+  Object.fromEntries(
+    readdirSync(resolve(ROOT, ".github/actions")).map((name) => [
+      `./.github/actions/${name}`,
+      parse(readRoot(`.github/actions/${name}/action.yml`)),
+    ]),
+  );
+
 const load = () => ({
   release: workflowDocument(ROOT, `${WORKFLOW_DIR}/release.yaml`),
   cli: workflowDocument(ROOT, CALLS.cli),
   web: workflowDocument(ROOT, CALLS.web),
+  actions: localActions(),
+  manifest: JSON.parse(readRoot("package.json")),
 });
 
 const TAG_PUSH = { event_name: "push", ref: "refs/tags/v1.2.3" };
@@ -88,8 +108,81 @@ function jobsRun(document, github, { release, scope = "true" }) {
     .map(([id]) => id);
 }
 
+/** Whether an `if:` holds; one that cannot be evaluated here counts as holding. */
+function holds(condition, context) {
+  if (condition === undefined) return true;
+  try {
+    const code = String(condition).replace(/^\$\{\{|\}\}$/g, "");
+    return Boolean(runInNewContext(code, context));
+  } catch {
+    return true;
+  }
+}
+
+/** The combinations of a job's matrix, or one empty one. */
+function legsOf(job) {
+  const { include = [], ...axes } = job.strategy?.matrix ?? {};
+  const product = Object.entries(axes).reduce(
+    (legs, [name, values]) =>
+      legs.flatMap((leg) =>
+        values.map((value) => ({ ...leg, [name]: value })),
+      ),
+    [{}],
+  );
+  const legs = [
+    ...(Object.keys(axes).length > 0 ? product : []),
+    ...include,
+  ];
+  return legs.length > 0 ? legs : [{}];
+}
+
+/**
+ * setup-node restores with a `cache` input, and by itself when the root
+ * package.json names a package manager.
+ */
+function setupNodeRestores(step, manifest) {
+  if (!step.uses?.startsWith("actions/setup-node@")) return false;
+  if (step.with?.cache) return true;
+  const named =
+    manifest.packageManager ?? manifest.devEngines?.packageManager;
+  return (
+    named !== undefined &&
+    String(step.with?.["package-manager-cache"]) !== "false"
+  );
+}
+
+/** The names of the steps that restore a cache, local actions' steps included. */
+function cacheRestores(steps, context, repository) {
+  return steps.flatMap((step) => {
+    if (!holds(step.if, context)) return [];
+    const action = repository.actions[step.uses];
+    if (action !== undefined) {
+      const inputs = Object.fromEntries(
+        Object.entries(action.inputs ?? {}).map(([name, input]) => [
+          name,
+          String(input.default ?? ""),
+        ]),
+      );
+      for (const [name, value] of Object.entries(step.with ?? {})) {
+        inputs[name] = String(value).replace(/\$\{\{(.*?)\}\}/g, (_, code) =>
+          runInNewContext(code, context),
+        );
+      }
+      return cacheRestores(
+        action.runs.steps,
+        { ...context, inputs },
+        repository,
+      );
+    }
+    const restores =
+      /^actions\/cache(\/restore)?@/.test(step.uses) ||
+      setupNodeRestores(step, repository.manifest);
+    return restores ? [step.name ?? step.uses] : [];
+  });
+}
+
 /** Every way the release's test gate falls short, as messages. */
-function gateProblems({ release, ...called }) {
+function gateProblems({ release, actions, manifest, ...called }) {
   const problems = [];
   const commands = [];
   for (const [id, path] of Object.entries(CALLS)) {
@@ -125,15 +218,22 @@ function gateProblems({ release, ...called }) {
       if (tolerant.length > 0) {
         problems.push(`${id}'s ${job} succeeds on a failure`);
       }
-      const cached = steps.filter(
-        (step) =>
-          step.uses === SETUP_ACTION &&
-          step.with?.cache !== "${{ !inputs.release }}",
+      const restored = [TAG_PUSH, DISPATCH].flatMap((github) =>
+        legsOf(document.jobs[job]).flatMap((matrix) =>
+          cacheRestores(
+            steps,
+            {
+              github,
+              inputs: call.with,
+              matrix,
+              runner: { os: "Linux" },
+            },
+            { actions, manifest },
+          ),
+        ),
       );
-      // The deployed artifact's build has a rule of its own, held by
-      // signed-build-inputs.test.mjs.
-      if (cached.length > 0 && !(id === "web" && job === "package")) {
-        problems.push(`${id}'s ${job} restores a cached install`);
+      for (const step of new Set(restored)) {
+        problems.push(`${id}'s ${job} restores a cache: ${step}`);
       }
     }
   }
@@ -217,7 +317,7 @@ function scopeAnswer(github) {
 }
 
 describe("the release's test gate", () => {
-  it("runs every gating suite, on a clean install, ahead of the image builds", () => {
+  it("runs every gating suite, restoring no cache, ahead of the image builds", () => {
     expect(gateProblems(load())).toEqual([]);
   });
 
@@ -298,7 +398,42 @@ describe("the release's test gate", () => {
         delete web.jobs.suite.steps.find((step) => step.uses === SETUP_ACTION)
           .with;
       },
-      ["web's suite restores a cached install"],
+      ["web's suite restores a cache: Restore the installed dependency tree"],
+    ],
+    [
+      "a browser restored from a cache",
+      ({ web }) => {
+        web.jobs.suite.steps.find(
+          (step) => step.id === "browser-cache",
+        ).if = "matrix.playwright == 'true'";
+      },
+      ["web's suite restores a cache: Restore the Playwright browser build"],
+    ],
+    [
+      "a restore inside a local action",
+      ({ actions }) => {
+        actions["./.github/actions/docker-hub-mirror"].runs.steps.push({
+          uses: "actions/cache@v0",
+        });
+      },
+      ["cli's smb-doctor restores a cache: actions/cache@v0"],
+    ],
+    [
+      "setup-node asked to cache",
+      ({ actions }) => {
+        actions[SETUP_ACTION].runs.steps[0].with.cache = "npm";
+      },
+      expect.arrayContaining([
+        "cli's suite restores a cache: Setup Node",
+        "web's package restores a cache: Setup Node",
+      ]),
+    ],
+    [
+      "a package manager setup-node would cache for",
+      ({ manifest }) => {
+        manifest.packageManager = "npm@11.0.0";
+      },
+      expect.arrayContaining(["web's suite restores a cache: Setup Node"]),
     ],
     [
       "a call dropped from the release",

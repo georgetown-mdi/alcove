@@ -25,7 +25,7 @@ on:
   workflow_call:
     inputs:
       release:
-        description: "Run the suites on a clean install of the lockfile"
+        description: "Run the suites on a clean install of the lockfile and browser"
         type: boolean
         default: false
     outputs:
@@ -449,8 +449,11 @@ jobs:
       # directory left partial by a provisioning run that failed every attempt is
       # then never archived under this key, whose entry no later run of the same
       # playwright version could replace.
+      #
+      # A release restores and saves no browser: the install step below
+      # downloads it fresh.
       - name: Restore the Playwright browser build
-        if: matrix.playwright == 'true'
+        if: matrix.playwright == 'true' && !inputs.release
         id: browser-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -535,7 +538,7 @@ jobs:
           echo "::error::Playwright provisioning failed on all $attempts attempts; the last one $outcome"
           exit "$status"
       - name: Save the Playwright browser build
-        if: matrix.playwright == 'true' && steps.browser-cache.outputs.cache-hit != 'true'
+        if: matrix.playwright == 'true' && !inputs.release && steps.browser-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
