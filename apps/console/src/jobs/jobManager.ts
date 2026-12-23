@@ -1257,9 +1257,8 @@ interface JobManagerOptions {
   heldInvitations?: HeldInvitations;
 }
 
-/** A captured CLI child that runs one at a time: the host-key probe, the relay
- * check, the signing fingerprint, the terms apply, the invitation mint, the
- * verification, the settings save, and the terms update. */
+/** A captured CLI child that runs one at a time
+ * ({@link JobManager.runSingleFlight}). */
 type SingleFlightKind =
   | "hostKeyProbe"
   | "relayCheck"
@@ -1273,13 +1272,55 @@ type SingleFlightKind =
 /** The single-flight children that read or write the working folder's
  * `alcove.yaml` or `.alcove.key`, which hold both files from their checks
  * until the child exits ({@link JobManager.workingFolderFilesHolder}). */
-type WorkingFolderSingleFlightKind = Extract<
+export type WorkingFolderSingleFlightKind = Extract<
   SingleFlightKind,
   "invite" | "termsApply" | "configSave" | "termsUpdate"
 >;
 
-const WORKING_FOLDER_SINGLE_FLIGHTS: ReadonlyArray<WorkingFolderSingleFlightKind> =
-  ["invite", "termsApply", "configSave", "termsUpdate"];
+/** How other requests are refused while one kind of child holds the working
+ * folder's files. */
+interface WorkingFolderFlightRefusals {
+  /** What a create or a mint throws. */
+  busyError: () => Error;
+  /** What a save of the opened configuration answers. */
+  saveRefusal: Extract<
+    ConfigurationSettingsSaveResult,
+    { kind: "busy" | "refused" }
+  >;
+}
+
+/** @internal */
+export const WORKING_FOLDER_FLIGHT_REFUSALS = {
+  invite: {
+    busyError: () => new InvitationMintBusyError(),
+    saveRefusal: {
+      kind: "refused",
+      message: CONFIGURATION_INVITATION_MINT_MESSAGE,
+    },
+  },
+  termsApply: {
+    busyError: () => new TermsApplyBusyError(),
+    saveRefusal: {
+      kind: "refused",
+      message: CONFIGURATION_TERMS_APPLY_MESSAGE,
+    },
+  },
+  configSave: {
+    busyError: () => new ConfigurationSaveBusyError(),
+    saveRefusal: { kind: "busy" },
+  },
+  termsUpdate: {
+    busyError: () => new TermsUpdateBusyError(),
+    saveRefusal: {
+      kind: "refused",
+      message: CONFIGURATION_TERMS_UPDATE_MESSAGE,
+    },
+  },
+} satisfies Record<WorkingFolderSingleFlightKind, WorkingFolderFlightRefusals>;
+
+const WORKING_FOLDER_SINGLE_FLIGHTS = Object.keys(
+  WORKING_FOLDER_FLIGHT_REFUSALS,
+) as ReadonlyArray<WorkingFolderSingleFlightKind>;
 
 /**
  * The single-exchange job manager and lifecycle. Owns the CLI driver, the event
@@ -2699,18 +2740,9 @@ export class JobManager {
   /** Refuse a create or a mint while a child holds the working folder's
    * files ({@link workingFolderFilesHolder}), each with its busy error. */
   private refuseWhileWorkingFolderFilesHeld(): void {
-    switch (this.workingFolderFilesHolder()) {
-      case "invite":
-        throw new InvitationMintBusyError();
-      case "configSave":
-        throw new ConfigurationSaveBusyError();
-      case "termsApply":
-        throw new TermsApplyBusyError();
-      case "termsUpdate":
-        throw new TermsUpdateBusyError();
-      case undefined:
-        return;
-    }
+    const holder = this.workingFolderFilesHolder();
+    if (holder !== undefined)
+      throw WORKING_FOLDER_FLIGHT_REFUSALS[holder].busyError();
   }
 
   /**
@@ -3819,7 +3851,8 @@ export class JobManager {
   ): Promise<ConfigurationSettingsSaveResult> {
     if (this.shuttingDown) throw new ConsoleShuttingDownError();
     const holder = this.workingFolderFilesHolder();
-    if (holder === "configSave") return { kind: "busy" };
+    if (holder === "configSave")
+      return WORKING_FOLDER_FLIGHT_REFUSALS.configSave.saveRefusal;
     // A run in the slot may read the file, so none may see it change
     // mid-run.
     const running = this.activeSlotRecord();
@@ -3828,15 +3861,8 @@ export class JobManager {
       (running !== null && running.terminal === null)
     )
       return { kind: "refused", message: EXCHANGE_RUNNING_SAVE_MESSAGE };
-    if (holder === "termsApply")
-      return { kind: "refused", message: CONFIGURATION_TERMS_APPLY_MESSAGE };
-    if (holder === "invite")
-      return {
-        kind: "refused",
-        message: CONFIGURATION_INVITATION_MINT_MESSAGE,
-      };
-    if (holder === "termsUpdate")
-      return { kind: "refused", message: CONFIGURATION_TERMS_UPDATE_MESSAGE };
+    if (holder !== undefined)
+      return WORKING_FOLDER_FLIGHT_REFUSALS[holder].saveRefusal;
     const opened = this.openedConfiguration;
     if (
       opened === undefined ||
