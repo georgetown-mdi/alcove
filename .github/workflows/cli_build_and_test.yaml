@@ -49,26 +49,17 @@ jobs:
       - id: scope
         uses: ./.github/actions/path-scope
         with:
-          # The CLI's WebRTC signaling suite drives the PeerJS broker as a
-          # spawned process (apps/cli/test/signaling/brokerProcess.ts), and the
-          # broker's own suite runs on this gate, so the broker workspace is in
-          # scope. The CLI's unit suite is driven by
-          # fixtures packages/testkit holds (docs/TESTING.md, Shared test
-          # material), so a change confined to them re-runs the suites too, and
-          # the CLI depends on packages/cli-contract, whose own unit suite runs
-          # beside the CLI's. The WebSocket relay's suite runs on this gate
-          # too (its leg below says why), so its workspace is in scope, and so
-          # is the SFTP relay's, whose checks against the SFTP test server are
-          # in the integration suite.
+          # packages/** is one glob so that a new library package is in scope
+          # without an edit here. Of the rest: the CLI's WebRTC signaling suite
+          # drives the PeerJS broker as a spawned process
+          # (apps/cli/test/signaling/brokerProcess.ts); the CLI's unit suite is
+          # driven by fixtures packages/testkit holds (docs/TESTING.md, Shared
+          # test material); the CLI depends on packages/cli-contract; the two
+          # relays' checks run on this gate.
           paths: |
             apps/cli/**
-            packages/core/**
+            packages/**
             lib/**
-            packages/peerjs-broker/**
-            packages/websocket-relay/**
-            packages/sftp-relay/**
-            packages/testkit/**
-            packages/cli-contract/**
             package-lock.json
             tsconfig.base.json
             .github/actions/setup/**

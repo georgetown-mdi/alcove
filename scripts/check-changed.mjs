@@ -345,6 +345,7 @@ export async function repositoryFacts(root = repositoryRoot()) {
       return {
         name: json.name,
         dir: posix.dirname(path),
+        hasTests: json.scripts?.test !== undefined,
         depends: Object.keys({
           ...json.dependencies,
           ...json.devDependencies,
@@ -352,9 +353,6 @@ export async function repositoryFacts(root = repositoryRoot()) {
         }),
       };
     });
-  const unitDirs = [...scripts.test.matchAll(/-w (\S+)/g)].map(
-    ([, dir]) => dir,
-  );
   const configOf = (dir) =>
     ["vitest.config", "vite.config"]
       .flatMap((stem) =>
@@ -367,7 +365,8 @@ export async function repositoryFacts(root = repositoryRoot()) {
     (entry) => !entry.includes("*"),
   );
   const unitWorkspaces = [];
-  for (const dir of unitDirs) {
+  // The workspaces the root `npm test` runs.
+  for (const { dir } of packages.filter((pkg) => pkg.hasTests)) {
     const config = configOf(dir);
     let unit;
     let corpus;

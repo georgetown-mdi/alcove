@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, test } from "vitest";
 
+import { librarySourceDirs } from "../../../../scripts/lib/libraryPackages.mjs";
+
 // The `config` event category is keyed on the `OperatorConfigError` TYPE alone
 // (classifyTerminalError in src/eventStream.ts), and the category's definition
 // -- docs/spec/CLI_EVENTS.md -- promises an operator that what it holds is
@@ -20,7 +22,7 @@ import { describe, expect, test } from "vitest";
 //
 // What the scan reaches, which is the whole of what it claims:
 //
-// - The three product source trees below, parsed as this checkout ships them.
+// - The product source trees below, parsed as this checkout ships them.
 //   No type checker runs; every decision is syntactic.
 // - A class is identified by its DECLARATION -- file plus name, never the name
 //   alone -- and a name written in an `extends` clause or a `new` is resolved
@@ -63,11 +65,12 @@ const ROOT = resolve(
   "..",
 );
 
-// Every tree that can reach the two front ends' config classification: core
-// raises the shared members, the CLI adds its own prepare-time ones, and the web
-// keys its actionable `config` alert on the same base type. Scanning all three
-// keeps the fence with the TYPE rather than with one consumer of it.
-const SOURCE_TREES = ["packages/core/src", "apps/cli/src", "apps/web/src"];
+// Every tree that can reach the two front ends' config classification: the
+// library packages raise the shared members, the CLI adds its own prepare-time
+// ones, and the web keys its actionable `config` alert on the same base type.
+// Scanning all of them keeps the fence with the TYPE rather than with one
+// consumer of it.
+const SOURCE_TREES = [...librarySourceDirs(), "apps/cli/src", "apps/web/src"];
 
 /** A class declaration, the unit of class identity across the scanned trees. */
 interface DeclarationRef {

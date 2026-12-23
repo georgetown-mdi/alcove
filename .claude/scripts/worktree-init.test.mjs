@@ -37,6 +37,7 @@ const HELPERS = [
   "worktree-seed.mjs",
   "lib/checkCaches.mjs",
   "lib/distFreshness.mjs",
+  "lib/libraryPackages.mjs",
 ];
 const SCRIPT_IN_TREE = ".claude/scripts/worktree-init.sh";
 const REPO = fileURLToPath(new URL("../..", import.meta.url));

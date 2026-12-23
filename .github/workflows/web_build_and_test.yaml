@@ -74,21 +74,21 @@ jobs:
           # Full history so the diff can reach the pull request's merge base.
           fetch-depth: 0
       # This scope diverges from the push filter in pages_deploy.yaml on test
-      # sources: it uses the broad apps/web/** and packages/core/** globs so a
+      # sources: it uses the broad apps/web/** and packages/** globs so a
       # test-only PR (deleting or weakening assertions, or changing vitest
       # config) still runs the full suite, including the core tests on the
       # `core` and `core corpus` legs, while the deploy filter omits the
       # test/** trees. The two lists cannot be one because of that difference.
       #
-      # packages/peerjs-broker/** is here because the web dev loop and suites
-      # run the standalone broker from that workspace,
-      # packages/websocket-relay/** because the web unit suite runs the relay
-      # transport through that workspace's relay, packages/testkit/** because
-      # the web unit suite is driven by fixtures it holds, and
-      # packages/cli-contract/** because the console imports the event schema
-      # it declares. pages_deploy.yaml is here because the deploy-trigger
-      # coverage step reads its push filter, and narrowing that filter is the
-      # change the step exists to catch.
+      # packages/** is one glob so that a new library package is in scope
+      # without an edit here. Of the rest: the web dev loop and suites run the
+      # standalone broker from packages/peerjs-broker, the web unit suite runs
+      # the relay transport through packages/websocket-relay's relay and is
+      # driven by fixtures packages/testkit holds, and the console imports the
+      # event schema packages/cli-contract declares. packages/sftp-relay is
+      # excluded: no web suite reads it. pages_deploy.yaml is here because the
+      # deploy-trigger coverage step reads its push filter, and narrowing that
+      # filter is the change the step exists to catch.
       #
       # The `!` entries exclude markdown under the directory globs. The claim
       # that no suite this gate runs reads one as a fixture or input is held by
@@ -102,11 +102,7 @@ jobs:
             package-lock.json
             tsconfig.base.json
             apps/web/**
-            packages/core/**
-            packages/cli-contract/**
-            packages/peerjs-broker/**
-            packages/websocket-relay/**
-            packages/testkit/**
+            packages/**
             .github/actions/setup/**
             .github/actions/path-scope/**
             .github/actions/test-durations/**
@@ -114,11 +110,8 @@ jobs:
             .github/workflows/pages_deploy.yaml
             !lib/**/*.md
             !apps/web/**/*.md
-            !packages/core/**/*.md
-            !packages/cli-contract/**/*.md
-            !packages/peerjs-broker/**/*.md
-            !packages/websocket-relay/**/*.md
-            !packages/testkit/**/*.md
+            !packages/**/*.md
+            !packages/sftp-relay/**
             !.github/actions/setup/**/*.md
 
   # The deploy artifacts' producer: the hosted static site, `_headers`

@@ -6,8 +6,9 @@
   "license": "Apache-2.0",
   "author": "Vincent Dorie <vdorie@gmail.com>",
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "packages/core",
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
@@ -68,11 +69,11 @@
     "check:prebuild-provenance": "node scripts/verify-prebuild-provenance.mjs",
     "audit:production": "node scripts/npm-audit-retry.mjs",
     "typecheck": "node scripts/cached-checks.mjs typecheck",
-    "test": "npm run test -w packages/core -w packages/cli-contract -w packages/peerjs-broker -w packages/websocket-relay -w packages/sftp-relay -w apps/cli -w apps/web",
+    "test": "npm run test --workspaces --if-present",
     "test:scripts": "vitest run --project claude-scripts --project scripts --project hooks --project harness",
     "test:mutation": "node scripts/stryker-security.mjs",
     "test:mutation:cli": "node scripts/stryker-security.mjs cli",
-    "coverage": "npm run coverage -w packages/core -w apps/cli -w apps/web",
+    "coverage": "npm run coverage --workspaces --if-present",
     "measure:pr-checks": "node .claude/scripts/measure-pr-checks.mjs"
   },
   "keywords": [

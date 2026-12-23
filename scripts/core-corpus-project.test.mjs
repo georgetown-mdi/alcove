@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { matchesProject } from "./check-changed.mjs";
+import { compileFilter } from "./check-deploy-trigger-graph.mjs";
 import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import { WORKFLOW_DIR, pathScope, workflowDocument } from "./lib/workflows.mjs";
 
@@ -19,6 +20,14 @@ const COMMAND = "npm run test:corpus -w packages/core";
 const { scripts } = JSON.parse(
   readFileSync(resolve(ROOT, "packages/core/package.json"), "utf8"),
 );
+
+const trackedUnder = (dir) =>
+  execFileSync("git", ["ls-files", "-z", "--", dir], {
+    cwd: ROOT,
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter(Boolean);
 
 describe("core's corpus project", () => {
   it("is what test:corpus runs, and coverage takes it with unit", () => {
@@ -36,11 +45,11 @@ describe("core's corpus project", () => {
     );
     expect(suite.if).toBe("needs.scope.outputs.run == 'true'");
     expect(document.jobs["build-and-test"].needs).toContain("suite");
-    const scope = pathScope(document, WEB_WORKFLOW);
-    expect(scope).toContain("packages/core/**");
-    expect(scope.filter((glob) => glob.startsWith("!packages/core/"))).toEqual([
-      "!packages/core/**/*.md",
-    ]);
+    const scope = compileFilter(pathScope(document, WEB_WORKFLOW));
+    const unreached = trackedUnder("packages/core").filter(
+      (path) => !path.endsWith(".md") && !scope.matches(path),
+    );
+    expect(unreached).toEqual([]);
   });
 
   it("is run by the release's test job", () => {
@@ -55,12 +64,7 @@ describe("core's corpus project", () => {
     );
     const unit = projectGlobs(config, "unit");
     const corpus = projectGlobs(config, "corpus");
-    const files = execFileSync(
-      "git",
-      ["ls-files", "-z", "--", "packages/core/test"],
-      { cwd: ROOT, encoding: "utf8" },
-    )
-      .split("\0")
+    const files = trackedUnder("packages/core/test")
       .filter((path) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path))
       .filter((path) => !path.startsWith("packages/core/test/stress/"));
     const projectsOf = (path) =>

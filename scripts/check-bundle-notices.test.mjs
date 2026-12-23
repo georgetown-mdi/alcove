@@ -364,8 +364,9 @@ describe("bundleNoticesInputs", () => {
       ),
       "package-lock.json",
       "package.json",
-      "apps/*/package.json",
+      "packages/core/package.json",
       "packages/*/package.json",
+      "apps/*/package.json",
       "NOTICE",
     ]);
     expect(newPackageImports).toBe(true);

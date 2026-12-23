@@ -37,6 +37,8 @@ import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { libraryPackageDirs } from "./lib/libraryPackages.mjs";
+
 /** The repository root, the audit's working directory. */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -50,8 +52,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const AUDIT_ARGS = [
   "audit",
   "--omit=dev",
-  "-w",
-  "packages/core",
+  ...libraryPackageDirs().flatMap((dir) => ["-w", dir]),
   "-w",
   "apps/cli",
   "-w",

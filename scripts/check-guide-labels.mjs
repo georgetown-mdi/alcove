@@ -44,6 +44,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
+import { librarySourceDirs } from "./lib/libraryPackages.mjs";
 import { stripCodeSpans, stripFences } from "./lib/markdownFences.mjs";
 import {
   descendants,
@@ -62,7 +63,7 @@ export const LABEL_SOURCE_DIRS = [
   "apps/web/src",
   "apps/web/server",
   "apps/cli/src",
-  "packages/core/src",
+  ...librarySourceDirs(),
 ];
 
 const LEAD_IN = "the lead-in of a list item";

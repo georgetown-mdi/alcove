@@ -6,11 +6,13 @@
 import { extname } from "node:path";
 import ts from "typescript";
 
+import { librarySourceDirs } from "./libraryPackages.mjs";
+
 /** Shipped-source trees the egress claims are made about. */
 export const SCANNED_ROOTS = [
   "apps/web/src",
   "apps/cli/src",
-  "packages/core/src",
+  ...librarySourceDirs(),
   "packages/cli-contract/src",
   "packages/peerjs-broker/src",
   "packages/websocket-relay/src",

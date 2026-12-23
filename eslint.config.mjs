@@ -6,6 +6,9 @@ import {
   noBareStringLengthBound,
   noRegexInToMatchObject,
 } from "./eslint.boundaries.mjs";
+import { librarySourceDirs } from "./scripts/lib/libraryPackages.mjs";
+
+const LIBRARY_SOURCES = librarySourceDirs().map((dir) => `${dir}/**/*.ts`);
 
 function scopeToDir(dir, configs) {
   return configs.map((config) => {
@@ -477,9 +480,9 @@ export default tseslint.config(
     },
   },
   {
-    // The bare-root-logger emit ban also covers core/src, which runs inside the
-    // CLI integration workers; cli/src gets the same selector folded into its
-    // no-restricted-syntax block above. Separate block because flat config
+    // The bare-root-logger emit ban also covers every library package's src,
+    // which runs inside the CLI integration workers; cli/src gets the same
+    // selector folded into its no-restricted-syntax block above. Separate block because flat config
     // replaces (does not merge) a rule's options across blocks, and cli/src
     // already owns a no-restricted-syntax block for the sensitive-parse ban.
     //
@@ -494,17 +497,17 @@ export default tseslint.config(
     // And it bans the raw YAML parsers: sensitiveFile.ts (the secret-redacting
     // chokepoint, parseSensitiveYaml / editSensitiveYamlDocument) was promoted
     // from apps/cli into core, so the same ban that guards apps/cli/src and
-    // apps/web/src must guard core/src -- a raw YAML.parse leaks source bytes (a
-    // credential) into its error and warning channels, and core is now where the
+    // apps/web/src must guard the libraries -- a raw YAML.parse leaks source
+    // bytes (a credential) into its error and warning channels, and core is now where the
     // chokepoint and any future config reader live. The two chokepoint modules
     // are exempt (each owns its raw parser); tests are not matched. A genuinely
     // trusted/non-sensitive parse opts out with an eslint-disable-next-line
     // carrying a one-line why.
     //
-    // And it bans a bare string length bound: core's schemas count a length in
-    // UTF-16 code units, as the web app's do in their own blocks
+    // And it bans a bare string length bound: the libraries' schemas count a
+    // length in UTF-16 code units, as the web app's do in their own blocks
     // (noBareStringLengthBound in eslint.boundaries.mjs states what it reaches).
-    files: ["packages/core/src/**/*.ts"],
+    files: LIBRARY_SOURCES,
     ignores: [
       "packages/core/src/utils/boundedJson.ts",
       "packages/core/src/sensitiveFile.ts",
@@ -560,7 +563,7 @@ export default tseslint.config(
     // length bound and the Displayable composition ban: their exemption is from
     // the raw-parse, display-sink and root-logger bans (each owns the raw parser
     // one of them names), and a length bound written in either counts code units
-    // like every other bound under packages/core/src. A block of its own,
+    // like every other bound in a library package. A block of its own,
     // re-carrying the Displayable entries the packages-wide block sets for them,
     // because flat config replaces a rule's whole options across blocks.
     files: [
@@ -582,7 +585,7 @@ export default tseslint.config(
     // Alcove's BinaryPack encoder and the structural pre-scan never import the
     // library they are differentially tested against, so a test comparing
     // either with it compares two implementations rather than one with itself.
-    // Re-carries the packages/core/src block's entries, since flat config
+    // Re-carries the library block's entries, since flat config
     // replaces a rule's options. A dynamic import() is not matched.
     // Coverage: scripts/eslint-binarypack-library-import-ban.test.mjs.
     files: [
@@ -676,7 +679,7 @@ export default tseslint.config(
       ],
       // no-restricted-properties rather than a CallExpression selector, so the
       // ban also catches an alias, a computed access, and a destructure -- the
-      // same form and the same limits as the packages/core/src ban above.
+      // same form and the same limits as the library ban above.
       "no-restricted-properties": [
         "error",
         {

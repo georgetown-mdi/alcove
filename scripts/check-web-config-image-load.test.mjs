@@ -176,6 +176,8 @@ describe("the repository's own shape", () => {
     expect(directories).toContain("");
     expect(directories).toContain("apps/web");
     expect(directories).toContain("packages/core");
+    // The root manifest names packages/core both outright and through a glob.
+    expect(directories).toEqual([...new Set(directories)]);
   });
 
   it("finds a control import in the web test tree", () => {

@@ -102,8 +102,8 @@ and Alcove encrypts nothing on disk (the SC-28 row).
 Both are one import or one call away from going false, and neither shows in a diff a reviewer of some other change is reading for it.
 So each is held by a list a change has to edit, with a reason per entry:
 
-- `CORE_MODULES`, the packages `packages/core/src` may load. Every operation the SC-13 row names is made in core, so a core that loads no `node:crypto` and no cryptographic package leaves `crypto.subtle` as the only route to one. The PSI engine is the one cryptographic entry, and COMPLIANCE.md already keeps the PSI out of the claim.
-- `NODE_CRYPTO_USES`, the `node:crypto` members shipped source outside core uses, per file. Each names or identifies something local; none protects data. This also holds the inventory's notes on random values and digests outside core.
+- `LIBRARY_MODULES`, the packages a library package's `src/` may load, another library package aside. Every operation the SC-13 row names is made in a library package, so libraries that load no `node:crypto` and no cryptographic package leave `crypto.subtle` as the only route to one. The PSI engine is the one cryptographic entry, and COMPLIANCE.md already keeps the PSI out of the claim.
+- `NODE_CRYPTO_USES`, the `node:crypto` members shipped source outside the libraries uses, per file. Each names or identifies something local; none protects data. This also holds the inventory's notes on random values and digests outside core.
 - `ENCRYPTING_MODULES`, the modules holding an `encrypt` or `wrapKey` reference, with their count. Each encrypts for the partner or in memory. A count, not only a file, so a second encryption inside a transit module is a visible edit too.
 
 An entry nothing uses fails the check, so a list keeps no exemption its code no longer needs.
@@ -118,8 +118,8 @@ Each file is parsed alone; nothing resolves a name across files.
 These limits are published beside the claims in COMPLIANCE.md.
 
 - A primitive written out in JavaScript. No syntactic check can tell cryptography from other arithmetic.
-- Encryption a third-party library performs on an application's behalf. The SSH and WebRTC stacks encrypt the channel in transit; an application's own packages are not held to a list, only core's.
-- An encrypting call reached through a computed name, or through a module a `CORE_MODULES` package loads.
+- Encryption a third-party library performs on an application's behalf. The SSH and WebRTC stacks encrypt the channel in transit; an application's own packages are not held to a list, only the libraries'.
+- An encrypting call reached through a computed name, or through a module a `LIBRARY_MODULES` package loads.
 - Where an allowed module's output goes. The transit modules' ciphertext is written to the shared folder on a file-sync exchange, which is the channel, not storage the claim is about.
 
 ## Dependabot checklist-pin coverage
@@ -971,7 +971,7 @@ Build products are declared rather than inferred: a push carries sources, never 
 
 ### What it does not cover
 
-- Filter syntax past three shapes.
+- Filter syntax past a literal path and `prefix/**`, either negated or not and with `*` inside a segment, and `!prefix/**/*.ext`.
   GitHub's path filters are a glob language, and modelling it would be predicting a tool's parser rather than driving it.
   A pattern of another shape throws, so it fails the check rather than being matched wrongly; adding one means teaching the check the shape.
 - The reverse direction.
@@ -1237,7 +1237,7 @@ CI runs every check and every suite on the draft pull request, so each of these 
 
 ### What is kept by hand
 
-The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, and the tsc projects (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
+The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, and the tsc projects other than the library packages' (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`).
 Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the built packages and whether each dist is fresh, the scripts each check runs, and what the two skippable checks read.
 
 ## Check caches

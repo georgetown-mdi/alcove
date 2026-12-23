@@ -167,7 +167,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-06-30",
     description:
-      "Core loads no cryptographic library but the PSI engine and no node:crypto, node:crypto elsewhere in shipped source is used only as its reasoned list states, and only the listed transit modules encrypt: what COMPLIANCE.md's crypto.subtle and nothing-encrypted-on-disk statements rest on.",
+      "No library package loads a cryptographic library but the PSI engine, or any node:crypto, node:crypto elsewhere in shipped source is used only as its reasoned list states, and only the listed transit modules encrypt: what COMPLIANCE.md's crypto.subtle and nothing-encrypted-on-disk statements rest on.",
   },
   {
     script: "check:workflow-agent-models",
@@ -266,7 +266,7 @@ export const CHECKS = [
     group: INDEPENDENT,
     expiresOn: "2027-06-30",
     description:
-      'No exhaustiveness branch or "internal error" guard in packages/core/src or apps/cli/src throws a plain Error, which the CLI would exit 69 rather than 70.',
+      'No exhaustiveness branch or "internal error" guard in apps/cli/src or the src/ of any library package throws a plain Error, which the CLI would exit 69 rather than 70.',
   },
   {
     script: "check:vectors",

@@ -218,7 +218,7 @@ export function workspaceDirectories(root) {
       directories.push(pattern);
     }
   }
-  return directories;
+  return [...new Set(directories)];
 }
 
 /**
