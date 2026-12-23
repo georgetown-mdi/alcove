@@ -307,7 +307,7 @@ beforeAll(() => {
       private: true,
       exports: { ".": "./dist/built.txt" },
       scripts: {
-        build: `node -e "const fs=require('node:fs');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/built.txt','built')"`,
+        build: `node -e "const fs=require('node:fs');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/built.txt','built');fs.writeFileSync('dist/built.d.ts','export {}')"`,
       },
     }),
   );

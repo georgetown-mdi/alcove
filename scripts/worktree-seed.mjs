@@ -76,7 +76,12 @@ export function distDigest(root, name) {
   return digestOf(root, [
     ...INSTALL_INPUTS,
     ...paths.flatMap((path) => filesUnder(root, path)),
-    ...(declarations ? builtDeclarations(root) : []),
+    // Core's alone: cli-contract's own change as it builds.
+    ...(declarations
+      ? builtDeclarations(root).filter((file) =>
+          file.startsWith("packages/core/"),
+        )
+      : []),
   ]);
 }
 
