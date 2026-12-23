@@ -279,7 +279,7 @@ function safeParseWith(
 /**
  * The format version table of the exchange file. Version 2 adds the two
  * fields `0.9.0-beta.1` refuses, version 3 the replaced fingerprint, and
- * version 4 the `other_id` type in the terms or the metadata, each of which
+ * version 4 the `common_id` type in the terms or the metadata, each of which
  * every earlier build refuses. A file declaring an earlier
  * version holding any of them is read too, so an operator who adds one to a
  * file by hand, or a run that writes one in place, need not change its
@@ -313,16 +313,16 @@ export const EXCHANGE_FILE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
         EACH_ELEMENT,
         "type",
       ]),
-      name: "linkage_terms.linkage_fields[].type: other_id",
+      name: "linkage_terms.linkage_fields[].type: common_id",
       version: 4,
-      value: "other_id",
+      value: "common_id",
       readUnderEarlierVersions: true,
     }),
     Object.freeze({
       path: Object.freeze(["metadata", EACH_ELEMENT, "type"]),
-      name: "metadata[].type: other_id",
+      name: "metadata[].type: common_id",
       version: 4,
-      value: "other_id",
+      value: "common_id",
       readUnderEarlierVersions: true,
     }),
   ]),

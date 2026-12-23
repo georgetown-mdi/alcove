@@ -17,10 +17,12 @@ import type { InvitationToken } from "../src/config/invitation.ts";
 import { parseLinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import {
+  ALIAS_TYPE_META_MAP,
   inferMetadata,
   inferMetadataForEveryColumn,
-  SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
+  SEMANTIC_TYPES_DECLARED_IN_METADATA,
 } from "../src/config/metadata.ts";
+import { SEMANTIC_TYPES } from "../src/config/semanticType.ts";
 import type { Metadata } from "../src/config/metadata.ts";
 import {
   decodeTermsUpdate,
@@ -47,14 +49,14 @@ const NAME_AND_DOB_COLUMNS = ["first_name", "last_name", "dob"];
 
 // A member number both parties hold, matched beside the last name. The field's
 // name is the inviter's own; the acceptor's column is named differently.
-const termsWithOtherId: LinkageTerms = {
+const termsWithCommonId: LinkageTerms = {
   ...getDefaultLinkageTerms(
     "Agency A",
     inferMetadata(NAME_AND_DOB_COLUMNS, []),
   ),
   linkageFields: [
     { name: "last_name", type: "last_name" },
-    { name: "member_number", type: "other_id" },
+    { name: "member_number", type: "common_id" },
   ],
   linkageKeys: [
     {
@@ -64,8 +66,8 @@ const termsWithOtherId: LinkageTerms = {
   ],
 };
 
-const termsWithoutOtherId: LinkageTerms = {
-  ...termsWithOtherId,
+const termsWithoutCommonId: LinkageTerms = {
+  ...termsWithCommonId,
   linkageFields: [{ name: "last_name", type: "last_name" }],
   linkageKeys: [{ name: "last name", elements: [{ field: "last_name" }] }],
 };
@@ -92,8 +94,8 @@ async function refusalMessage(run: () => Promise<unknown>): Promise<string> {
     : (error as Error).message;
 }
 
-describe("the other_id default cleaning", () => {
-  const steps = defaultStepsForType("other_id")!;
+describe("the common_id default cleaning", () => {
+  const steps = defaultStepsForType("common_id")!;
   const clean = (value: string) => runPipeline(value, steps);
 
   test("values differing in case, spaces or punctuation clean to one value", () => {
@@ -118,23 +120,23 @@ describe("the other_id default cleaning", () => {
 
   test("the inviter and the acceptor clean their own columns the same way", () => {
     const inviterMetadata: Metadata = [
-      { name: "member", type: "other_id", role: "linkage", isPayload: false },
+      { name: "member", type: "common_id", role: "linkage", isPayload: false },
     ];
     const acceptorMetadata: Metadata = [
       {
         name: "program_number",
-        type: "other_id",
+        type: "common_id",
         role: "linkage",
         isPayload: false,
       },
     ];
     const inviter = getDefaultStandardization(
       inviterMetadata,
-      termsWithOtherId,
+      termsWithCommonId,
     ).find((t) => t.output === "member_number");
     const acceptor = getDefaultStandardization(
       acceptorMetadata,
-      deriveAcceptedLinkageTerms(termsWithOtherId, "Agency B"),
+      deriveAcceptedLinkageTerms(termsWithCommonId, "Agency B"),
     ).find((t) => t.output === "member_number");
     expect(inviter?.input).toBe("member");
     expect(acceptor?.input).toBe("program_number");
@@ -145,51 +147,114 @@ describe("the other_id default cleaning", () => {
   });
 });
 
-describe("no column is given the other_id type from its name", () => {
-  test.each([["other_id"], ["Other ID"], ["program_id"], ["client_number"]])(
-    "%s",
-    (name) => {
-      for (const mode of ["direct", "declaredOnly"] as const)
-        expect(
-          inferMetadataForEveryColumn([name], [], { mode })[0]?.type,
-        ).not.toBe("other_id");
-    },
-  );
+describe("inferring common_id from a column name", () => {
+  const MODES = ["declaredOnly", "direct"] as const;
+  const inferred = (name: string, mode: (typeof MODES)[number]) =>
+    inferMetadataForEveryColumn([name], [], { mode })[0];
 
-  test("it is the one type listed as inferred from no column name", () => {
-    expect([...SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS]).toEqual(["other_id"]);
+  test.each([
+    ["CIN"],
+    ["cin"],
+    [" Cin. "],
+    ["(CIN)"],
+    ["Medicaid ID"],
+    ["medicaid_id"],
+    ["MEDICAID-ID"],
+    ["Medicaid.Id"],
+    ["MedicaidID"],
+    ["medicaidid"],
+  ])("%j is matched on and not sent", (name) => {
+    for (const mode of MODES)
+      expect(inferred(name, mode)).toEqual({
+        name,
+        type: "common_id",
+        role: "linkage",
+        isPayload: false,
+      });
   });
 
-  test("an ID-named column still infers the record identifier", () => {
-    expect(inferMetadataForEveryColumn(["program_id"], [])[0]?.type).toBe(
-      "identifier",
+  // The name is matched whole, as every type's is: a word added before or
+  // after it gives what that shape of name gives any other type.
+  test.each([
+    ["cinema"],
+    ["Cindy"],
+    ["mother_cin"],
+    ["cin_2"],
+    ["medicaid_id_2"],
+    ["medicaid"],
+    ["C I N"],
+  ])("%j is not recognized", (name) => {
+    expect(inferred(name, "declaredOnly")?.type).toBe("other");
+    expect(inferred(name, "direct")?.type).toBe("other");
+  });
+
+  test.each([
+    ["mother_medicaid_id"],
+    ["cin_number"],
+    ["common_id"],
+    ["Common ID"],
+    ["program_id"],
+    ["client_number"],
+  ])("%j infers the record identifier", (name) => {
+    for (const mode of MODES)
+      expect(inferred(name, mode)?.type).toBe("identifier");
+  });
+
+  test("of two such columns, the first is matched on, as with other types", () => {
+    const metadata = inferMetadata(["CIN", "Medicaid ID", "last_name"], []);
+    expect(metadata.map((column) => [column.name, column.type])).toEqual([
+      ["CIN", "common_id"],
+      ["Medicaid ID", "common_id"],
+      ["last_name", "last_name"],
+    ]);
+    expect(
+      getDefaultStandardization(metadata, termsWithCommonId).find(
+        (transformation) => transformation.output === "member_number",
+      )?.input,
+    ).toBe("CIN");
+  });
+
+  test("some column name infers every type but other", () => {
+    const fromNames = new Set(
+      Object.values(ALIAS_TYPE_META_MAP).map((entry) => entry.type),
     );
+    expect(SEMANTIC_TYPES.filter((type) => !fromNames.has(type))).toEqual([
+      "other",
+    ]);
+  });
+
+  test("it is listed after the SSN types", () => {
+    expect(SEMANTIC_TYPES.slice(0, 3)).toEqual(["ssn", "ssn4", "common_id"]);
+  });
+
+  test("its missing column is declared in metadata", () => {
+    expect([...SEMANTIC_TYPES_DECLARED_IN_METADATA]).toEqual(["common_id"]);
   });
 });
 
-describe("keys over an other_id field", () => {
+describe("keys over a common_id field", () => {
   const metadata: Metadata = [
     ...inferMetadata(NAME_AND_DOB_COLUMNS, []),
-    { name: "member", type: "other_id", role: "linkage", isPayload: false },
+    { name: "member", type: "common_id", role: "linkage", isPayload: false },
   ];
 
-  test("no built-in key uses it when an Other ID column is present", () => {
+  test("no built-in key uses it when a Common ID column is present", () => {
     const terms = getDefaultLinkageTerms("Agency A", metadata);
     expect(terms.linkageKeys.length).toBeGreaterThan(0);
     expect(terms.linkageFields.map((field) => field.type)).not.toContain(
-      "other_id",
+      "common_id",
     );
   });
 
   test("the column declares a field an operator can key on", () => {
     expect(authoredLinkageFields(metadata)).toContainEqual({
-      name: "other_id",
-      type: "other_id",
+      name: "common_id",
+      type: "common_id",
     });
   });
 
   test("a key over it alone takes the one-field mark, which warns", () => {
-    const fields = termsWithOtherId.linkageFields;
+    const fields = termsWithCommonId.linkageFields;
     expect(
       linkageKeyOneFieldMark(
         { elements: [{ field: "member_number" }] },
@@ -197,11 +262,11 @@ describe("keys over an other_id field", () => {
       ),
     ).toBe("uses");
     expect(
-      linkageKeyOneFieldMark(termsWithOtherId.linkageKeys[0]!, fields),
+      linkageKeyOneFieldMark(termsWithCommonId.linkageKeys[0]!, fields),
     ).toBeUndefined();
     expect(() =>
       parseLinkageTerms({
-        ...termsWithOtherId,
+        ...termsWithCommonId,
         linkageKeys: [
           { name: "member number", elements: [{ field: "member_number" }] },
         ],
@@ -210,51 +275,51 @@ describe("keys over an other_id field", () => {
   });
 });
 
-describe("reading other_id in a partner's terms", () => {
+describe("reading common_id in a partner's terms", () => {
   test("the invitation decodes it", async () => {
     const decoded = await decodeInvitation(
       await encodeInvitation({
         version: "1",
-        linkageTerms: termsWithOtherId,
+        linkageTerms: termsWithCommonId,
         sharedSecret: SECRET,
       }),
     );
     expect(decoded.linkageTerms.linkageFields).toContainEqual({
       name: "member_number",
-      type: "other_id",
+      type: "common_id",
     });
   });
 
   test("the terms exchange parses it", () => {
-    const wire = JSON.parse(JSON.stringify(termsWithOtherId)) as unknown;
+    const wire = JSON.parse(JSON.stringify(termsWithCommonId)) as unknown;
     expect(parseLinkageTerms(wire).linkageFields).toContainEqual({
       name: "member_number",
-      type: "other_id",
+      type: "common_id",
     });
   });
 
   test("the accepting party derives its own terms over it", () => {
-    const accepted = deriveAcceptedLinkageTerms(termsWithOtherId, "Agency B");
-    expect(accepted.linkageFields).toEqual(termsWithOtherId.linkageFields);
-    expect(accepted.linkageKeys).toEqual(termsWithOtherId.linkageKeys);
+    const accepted = deriveAcceptedLinkageTerms(termsWithCommonId, "Agency B");
+    expect(accepted.linkageFields).toEqual(termsWithCommonId.linkageFields);
+    expect(accepted.linkageKeys).toEqual(termsWithCommonId.linkageKeys);
   });
 
   test("the consent summary names it as an ID", () => {
-    const summary = summarizeInvitation({ linkageTerms: termsWithOtherId });
+    const summary = summarizeInvitation({ linkageTerms: termsWithCommonId });
     expect(summary.linkageFields.map((field) => field.label)).toContain(
-      "Other ID",
+      "Common ID",
     );
     expect(summary.linkageKeys[0]?.headerFields).toEqual([
-      "other ID",
+      "common ID",
       "last name",
     ]);
   });
 });
 
-describe("files holding other_id take a version an older reader refuses", () => {
+describe("files holding common_id take a version an older reader refuses", () => {
   const filedrop = { channel: "filedrop", path: "/drop" } as const;
-  const otherIdColumn: Metadata = [
-    { name: "member", type: "other_id", role: "linkage", isPayload: false },
+  const commonIdColumn: Metadata = [
+    { name: "member", type: "common_id", role: "linkage", isPayload: false },
   ];
   const lastNameColumn: Metadata = [
     { name: "last_name", type: "last_name", role: "linkage", isPayload: false },
@@ -264,14 +329,14 @@ describe("files holding other_id take a version an older reader refuses", () => 
     const olderReader = readerBefore(EXCHANGE_FILE_VERSION_POLICY, 3);
     const minted = (linkageTerms: LinkageTerms, metadata: Metadata) =>
       mintExchangeSpec({ connection: filedrop, linkageTerms, metadata });
-    expect(minted(termsWithoutOtherId, lastNameColumn).formatVersion).toBe(1);
+    expect(minted(termsWithoutCommonId, lastNameColumn).formatVersion).toBe(1);
     expect(
-      minted(termsWithoutOtherId, [...lastNameColumn, ...otherIdColumn])
+      minted(termsWithoutCommonId, [...lastNameColumn, ...commonIdColumn])
         .formatVersion,
     ).toBe(4);
-    const holding = minted(termsWithOtherId, [
+    const holding = minted(termsWithCommonId, [
       ...lastNameColumn,
-      ...otherIdColumn,
+      ...commonIdColumn,
     ]);
     expect(holding.formatVersion).toBe(4);
     const raw = snakeizeKeys(holding);
@@ -294,8 +359,8 @@ describe("files holding other_id take a version an older reader refuses", () => 
     const raw = snakeizeKeys({
       ...mintExchangeSpec({
         connection: filedrop,
-        linkageTerms: termsWithOtherId,
-        metadata: [...lastNameColumn, ...otherIdColumn],
+        linkageTerms: termsWithCommonId,
+        metadata: [...lastNameColumn, ...commonIdColumn],
       }),
       formatVersion: 1,
     });
@@ -305,7 +370,7 @@ describe("files holding other_id take a version an older reader refuses", () => 
   test("an invitation is written at 4, and a reader of 3 says to update", async () => {
     const without: InvitationToken = {
       version: "1",
-      linkageTerms: termsWithoutOtherId,
+      linkageTerms: termsWithoutCommonId,
       sharedSecret: SECRET,
     };
     expect(
@@ -313,7 +378,7 @@ describe("files holding other_id take a version an older reader refuses", () => 
     ).toBe("1");
     const encoded = await encodeInvitation({
       ...without,
-      linkageTerms: termsWithOtherId,
+      linkageTerms: termsWithCommonId,
     });
     expect((await decodeInvitation(encoded)).version).toBe("4");
     expect(
@@ -341,11 +406,11 @@ describe("files holding other_id take a version an older reader refuses", () => 
     };
     expect(
       await versionOf(
-        await encodeTermsUpdate({ linkageTerms: termsWithoutOtherId }, secret),
+        await encodeTermsUpdate({ linkageTerms: termsWithoutCommonId }, secret),
       ),
     ).toBe("1");
     const encoded = await encodeTermsUpdate(
-      { linkageTerms: termsWithOtherId },
+      { linkageTerms: termsWithCommonId },
       secret,
     );
     expect(await versionOf(encoded)).toBe("2");

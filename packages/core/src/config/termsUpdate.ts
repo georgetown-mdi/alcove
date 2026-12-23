@@ -76,7 +76,7 @@ export function termsUpdateFor(
 const TERMS_UPDATE_KIND = "terms-update";
 
 /**
- * The format version table of the terms update. Version 2 is the `other_id`
+ * The format version table of the terms update. Version 2 is the `common_id`
  * type in the terms, which every earlier build refuses; an update stating it
  * under version 1 is read too.
  */
@@ -90,9 +90,9 @@ export const TERMS_UPDATE_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
         EACH_ELEMENT,
         "type",
       ]),
-      name: "linkageTerms.linkageFields[].type: other_id",
+      name: "linkageTerms.linkageFields[].type: common_id",
       version: 2,
-      value: "other_id",
+      value: "common_id",
       readUnderEarlierVersions: true,
     }),
   ]),

@@ -6190,7 +6190,7 @@ describe("metadataListingColumns", () => {
     "first_name",
     "dob",
     "case_manager",
-    "other_id",
+    "referral_id",
     "notes",
   ];
   const everyColumn = inferMetadataForEveryColumn(columns, []);
@@ -6206,7 +6206,7 @@ describe("metadataListingColumns", () => {
       "case_manager",
       "dob",
       "client_id",
-      "other_id",
+      "referral_id",
       "absent",
     ]);
     const inferred = inferMetadata(columns, []);
@@ -6219,8 +6219,8 @@ describe("metadataListingColumns", () => {
       role: "payload",
       isPayload: false,
     });
-    expect(byName.get("other_id")).toEqual({
-      name: "other_id",
+    expect(byName.get("referral_id")).toEqual({
+      name: "referral_id",
       type: "identifier",
       role: "payload",
       isPayload: false,
@@ -6237,7 +6237,7 @@ describe("metadataListingColumns", () => {
       "first_name",
       "dob",
       "case_manager",
-      "other_id",
+      "referral_id",
     ]);
   });
 });

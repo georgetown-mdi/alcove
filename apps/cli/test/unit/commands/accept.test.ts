@@ -1034,10 +1034,10 @@ describe("linkage pre-flight (block vs warn)", () => {
     }
   });
 
-  test("validateAccept: a key over an other_id field says how to declare the column's type", async () => {
-    // No column name infers other_id, so no CSV satisfies this key on an
-    // acceptance given its input, and the CSV advice is replaced by the
-    // metadata sentence.
+  test("validateAccept: a key over a common_id field says how to declare the column's type", async () => {
+    // No column of this CSV is one a common_id is inferred from, so an
+    // acceptance given its input cannot satisfy this key, and the CSV advice
+    // is replaced by the metadata sentence.
     const options = testOptions();
     const input = writeInputCSV(["last_name", "member_number"]);
     const base = sampleToken(FUTURE());
@@ -1047,7 +1047,7 @@ describe("linkage pre-flight (block vs warn)", () => {
         ...base.linkageTerms,
         linkageFields: [
           { name: "last_name", type: "last_name" },
-          { name: "member_number", type: "other_id" },
+          { name: "member_number", type: "common_id" },
         ],
         linkageKeys: [
           {
@@ -1075,10 +1075,11 @@ describe("linkage pre-flight (block vs warn)", () => {
       expect(raised).toBeInstanceOf(UsageError);
       const rendered = sanitizeErrorForDisplay(raised);
       expect(rendered).toContain(
-        "this CSV has no column of type other_id for linkage field member_number",
+        "this CSV has no column of type common_id for linkage field member_number",
       );
       expect(rendered.split("\n")).toContain(
-        "To fix: no column name gives a column the type other_id, so " +
+        "To fix: no column in this CSV has a name Alcove reads as the type " +
+          "common_id, so " +
           "declare the column's type in a metadata block of the exchange's " +
           "configuration, which then lists every column the exchange uses. " +
           "See https://alcoveproject.org/docs/CLI#declaring-a-columns-type. " +

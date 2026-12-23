@@ -10,7 +10,7 @@ import {
   MAX_ERROR_CAUSE_DEPTH,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-  SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
+  SEMANTIC_TYPES_DECLARED_IN_METADATA,
   singleColumnDelimiterClause,
   summarizeLinkageShortfall,
 } from "@alcove/core";
@@ -62,17 +62,35 @@ export interface LinkagePreflightMessaging {
 }
 
 /**
- * The remedy for a key over a field whose type no column name gives a column
- * ({@link SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS}): the same on every seat, since
+ * The remedy for a key over a field whose column the operator declares
+ * ({@link SEMANTIC_TYPES_DECLARED_IN_METADATA}): the same on every seat, since
  * the type is declared in the exchange's configuration wherever the terms came
  * from. The field names stand on the detail lines.
  */
 const DECLARE_COLUMN_TYPE_REMEDY =
-  `No column name gives a column the type ${[
-    ...SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS,
-  ].join(" or ")}, so declare the column's type in a metadata block of the ` +
-  "exchange's configuration, which then lists every column the exchange " +
-  `uses. See ${DECLARE_COLUMN_TYPE_DOC_URL}.`;
+  "Declare the column's type in a metadata block of the exchange's " +
+  "configuration, which then lists every column the exchange uses. See " +
+  `${DECLARE_COLUMN_TYPE_DOC_URL}.`;
+
+/**
+ * {@link DECLARE_COLUMN_TYPE_REMEDY}, led by its reason where no name in
+ * `columns` is read as one of `types`. A configuration can leave a column so
+ * named unmatched, and the remedy then states no reason.
+ */
+function declareColumnTypeRemedy(
+  columns: string[],
+  types: ReadonlyArray<SemanticType>,
+): string {
+  const named = inferMetadata(
+    columns.filter((name) => name.length > 0),
+    [],
+  ).some((column) => types.includes(column.type));
+  if (named) return DECLARE_COLUMN_TYPE_REMEDY;
+  return (
+    "No column in this CSV has a name Alcove reads as the type " +
+    `${types.join(" or ")}, so ${asClause(DECLARE_COLUMN_TYPE_REMEDY)}`
+  );
+}
 
 /** `clause` as the start of a sentence. */
 function asSentence(clause: string): string {
@@ -219,17 +237,21 @@ export function checkLinkageSatisfiability(
     ),
   ];
 
-  // A missing column is fixed in the CSV, unless its type is one only a
-  // metadata block gives, and a dead key only in the terms.
+  // A missing column is fixed in the CSV, unless its type is one a metadata
+  // block declares, and a dead key only in the terms.
   const needsDeclaredType = (field: { type: SemanticType }, column?: string) =>
-    column === undefined &&
-    SEMANTIC_TYPES_NO_COLUMN_NAME_INFERS.has(field.type);
+    column === undefined && SEMANTIC_TYPES_DECLARED_IN_METADATA.has(field.type);
   const blockingUnsatisfied = verdict.unsatisfiedFieldColumns.filter(
     ({ field }) => blockingFieldNames.has(field.name),
   );
-  const declareType = blockingUnsatisfied.some(({ field, column }) =>
-    needsDeclaredType(field, column),
-  );
+  const typesToDeclare = [
+    ...new Set(
+      blockingUnsatisfied
+        .filter(({ field, column }) => needsDeclaredType(field, column))
+        .map(({ field }) => field.type),
+    ),
+  ];
+  const declareType = typesToDeclare.length > 0;
   const csvStillCovers = blockingUnsatisfied.some(
     ({ field, column }) => !needsDeclaredType(field, column),
   );
@@ -246,7 +268,7 @@ export function checkLinkageSatisfiability(
     ? "To fix: " +
       asClause(
         [
-          DECLARE_COLUMN_TYPE_REMEDY,
+          declareColumnTypeRemedy(columns, typesToDeclare),
           asSentence(
             remedies.length > 0
               ? `${remedies.join(" and ")}, ${messaging.blockRemedy}`

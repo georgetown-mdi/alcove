@@ -530,7 +530,7 @@ Where that configuration signs and the invitation states no fingerprint, the inv
 
 If `INPUT_FILE` is provided, its columns are checked against the invitation's terms before you are asked to confirm. Acceptance stops unless the input can satisfy **every** linkage key the terms declare; there is no partial acceptance. The error names what is short and writes no files. The remedy is a fresh invitation over terms both files can satisfy, agreed on out of band. Three shapes stop it:
 
-- **The input cannot produce a key's fields** -- the columns are absent, or have a type the terms' cleaning cannot bind. The error names the fields and the keys they cost; supply a CSV covering them, or agree on new terms. No column name gives a column the type `other_id`, so a key over an `other_id` field stops this way on any CSV, and the error points to [Declaring a column's type](#declaring-a-columns-type).
+- **The input cannot produce a key's fields** -- the columns are absent, or have a type the terms' cleaning cannot bind. The error names the fields and the keys they cost; supply a CSV covering them, or agree on new terms. Few column names give a column the type `common_id` ([which do](spec/DEFAULT_STANDARDIZATION.md#type-inference-from-column-names)), so a key over a `common_id` field stops this way on a CSV with none of them, and the error points to [Declaring a column's type](#declaring-a-columns-type).
 - **A key's own cleaning can never produce a value** -- a `parse_date` whose `input_format` omits a component, or a `substring` whose window reads nothing from a value of any length. The key is named even though its columns are present; the fix is a corrected invitation.
 - **The terms declare no linkage key at all.**
 
@@ -538,7 +538,7 @@ If `INPUT_FILE` is provided, its columns are checked against the invitation's te
 
 ### Declaring a column's type
 
-A column whose type no column name gives (`other_id`) is typed in a [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) block of the exchange's configuration, which then lists every column the exchange uses.
+A `common_id` column whose name does not give it that type is typed in a [`metadata`](EXCHANGE_REFERENCE.md#input-metadata) block of the exchange's configuration, which then lists every column the exchange uses.
 
 - **A configuration is already there.** Add the block to it and run the command again.
 - **A first `alcove accept` given an input file.** The refusal writes no configuration, so there is nothing to edit. Run `alcove accept` with the invitation and no input file (and, on the online form, no URL), add the block to the configuration it writes, then run `alcove exchange` with your input file.

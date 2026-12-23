@@ -455,7 +455,7 @@ export function parsedBodyRefusals(
  * (docs/spec/INVITATION_TOKEN.md#version-policy). An older reader takes no
  * value for the absence of the SFTP relay url or the inviter's signing
  * fingerprint, so a token naming either is written at that field's version and
- * every other token at version 1. Version 4 is the `other_id` type in the
+ * every other token at version 1. Version 4 is the `common_id` type in the
  * terms, which every earlier build refuses; a token stating it under an
  * earlier version is read too.
  */
@@ -479,9 +479,9 @@ export const INVITATION_VERSION_POLICY: FormatVersionPolicy = Object.freeze({
         EACH_ELEMENT,
         "type",
       ]),
-      name: "linkageTerms.linkageFields[].type: other_id",
+      name: "linkageTerms.linkageFields[].type: common_id",
       version: 4,
-      value: "other_id",
+      value: "common_id",
       readUnderEarlierVersions: true,
     }),
   ]),

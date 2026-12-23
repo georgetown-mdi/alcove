@@ -285,12 +285,14 @@ test("no alias table key is a key the identifier or record-number lists hold", (
   const endsAsNoRecordNumber = (key: string) =>
     NOT_RECORD_NUMBER_LOOKUP_KEY_ENDINGS.some((ending) => key.endsWith(ending));
   expect([...tableKeys, ...listKeys].filter(endsAsNoRecordNumber)).toEqual([]);
+  // The table is looked up before the `_id` rule, so each of these is a name
+  // that rule does not read.
   expect(
     tableKeys.filter(
       (key) =>
         key.endsWith("_id") && ALIAS_TYPE_META_MAP[key].type !== "identifier",
     ),
-  ).toEqual([]);
+  ).toEqual(["medicaid_id"]);
 });
 
 // --- inferMetadata: MRN, run-together ids and record numbers ----------------

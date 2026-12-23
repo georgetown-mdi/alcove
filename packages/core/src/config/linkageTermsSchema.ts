@@ -470,9 +470,9 @@ interface Ssn4Field {
  * An ID both parties hold for the same person, such as a program or member
  * number. Unlike `identifier`, it can be matched on.
  */
-interface OtherIdField {
+interface CommonIdField {
   name: string;
-  type: "other_id";
+  type: "common_id";
   constraints?: AnyConstraints;
 }
 interface PhoneNumberField {
@@ -540,7 +540,7 @@ export type LinkageField =
   | DateOfBirthField
   | SsnField
   | Ssn4Field
-  | OtherIdField
+  | CommonIdField
   | PhoneNumberField
   | EmailAddressField
   | StreetNumberField
@@ -575,7 +575,7 @@ const LinkageFieldSchema: z.ZodType<LinkageField> = z.discriminatedUnion(
       ...linkageFieldBase(SSNConstraintsSchema),
     }),
     z.object({
-      type: z.literal("other_id"),
+      type: z.literal("common_id"),
       ...linkageFieldBase(AnyConstraintsSchema),
     }),
     z.object({

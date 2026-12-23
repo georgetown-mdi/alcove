@@ -928,7 +928,7 @@ examples below use the `MM/DD/YYYY` default.
 | `"1/1/1901"` | `null` |
 | `"01/01/1985"` | `"19850101"` |
 
-### `other_id`
+### `common_id`
 
 ```yaml
 steps:
@@ -959,13 +959,13 @@ A step for one ID's own format, such as extracting a fixed pattern or padding
 to a fixed width, is not part of the default; a party adds it in its own
 standardization, and both parties must add the same step.
 
-Review and consent show an `other_id` field as Other ID, without its name, and
+Review and consent show a `common_id` field as Common ID, without its name, and
 list the fields of one type once.
-Two `other_id` fields in a partner's terms therefore show as one, and each
-binds to the accepting party's first `other_id` column unless that party's own
+Two `common_id` fields in a partner's terms therefore show as one, and each
+binds to the accepting party's first `common_id` column unless that party's own
 standardization binds it to another.
 
-No column name infers this type
+Only the column names the `common_id` row lists infer this type
 ([Type inference from column names](#type-inference-from-column-names)).
 
 | Input | Result |
@@ -2154,6 +2154,7 @@ whitespace.
 | ------------- | -------------------------- | ------ | ------------ |
 | `ssn` | `ssn`, `social`, `social_security`, `socialsecurity`, `soc_sec`, `socsec`, `social_sec`, `socialsec`, `soc_security`, `socsecurity`, `ssn_number`, `ssnnumber`, `ssn_no`, `ssnno`, `ssn_num`, `ssnnum`, `ssn_nbr`, `ssnnbr`, `ss_number`, `ssnumber`, `ss_no`, `ssno`, `ss_num`, `ssnum`, `ss_nbr`, `ssnbr`, `social_number`, `socialnumber`, `social_no`, `socialno`, `social_num`, `socialnum`, `social_nbr`, `socialnbr`, `social_security_number`, `social_securitynumber`, `socialsecurity_number`, `socialsecuritynumber`, `social_security_no`, `social_securityno`, `socialsecurity_no`, `socialsecurityno`, `social_security_num`, `social_securitynum`, `socialsecurity_num`, `socialsecuritynum`, `social_security_nbr`, `social_securitynbr`, `socialsecurity_nbr`, `socialsecuritynbr`, `soc_sec_number`, `soc_secnumber`, `socsec_number`, `socsecnumber`, `soc_sec_no`, `soc_secno`, `socsec_no`, `socsecno`, `soc_sec_num`, `soc_secnum`, `socsec_num`, `socsecnum`, `soc_sec_nbr`, `soc_secnbr`, `socsec_nbr`, `socsecnbr`, `social_sec_number`, `social_secnumber`, `socialsec_number`, `socialsecnumber`, `social_sec_no`, `social_secno`, `socialsec_no`, `socialsecno`, `social_sec_num`, `social_secnum`, `socialsec_num`, `socialsecnum`, `social_sec_nbr`, `social_secnbr`, `socialsec_nbr`, `socialsecnbr`, `soc_security_number`, `soc_securitynumber`, `socsecurity_number`, `socsecuritynumber`, `soc_security_no`, `soc_securityno`, `socsecurity_no`, `socsecurityno`, `soc_security_num`, `soc_securitynum`, `socsecurity_num`, `socsecuritynum`, `soc_security_nbr`, `soc_securitynbr`, `socsecurity_nbr`, `socsecuritynbr` | `linkage` | `false` |
 | `ssn4` | `ssn4` | `linkage` | `false` |
+| `common_id` | `cin`, `medicaid_id`, `medicaidid` | `linkage` | `false` |
 | `first_name` | `first_name`, `firstname`, `fname` | `linkage` | `false` |
 | `last_name` | `last_name`, `lastname`, `lname` | `linkage` | `false` |
 | `date_of_birth` | `date_of_birth`, `dateofbirth`, `dob` | `linkage` | `false` |
@@ -2178,10 +2179,10 @@ The `ssn` and `phone_number` rows list each spelling with every `_` between
 its words either kept or dropped, so `SocialSecurity Number` and
 `HomePhone No` infer as well.
 
-The table has no `other_id` row, and no name infers that type.
-A party types a column `other_id` in its own `metadata`.
-A name such as `other_id` or `program_id` infers `identifier` by the `_id`
-rule below.
+The `common_id` row lists no spelling of the type's own name.
+A name such as `common_id` or `program_id` infers `identifier` by the `_id`
+rule below, and a party types such a column `common_id` in its own
+`metadata`.
 
 Two rules sit outside the table, and only the second depends on the inference mode.
 Direct mode is a run on an input file with no invitation and no
@@ -2204,8 +2205,9 @@ block, and an invitation composed from an input file.
   A header ending in a lowercase `no`, such as `Casino`, is not a record number.
   Nor is a name whose lookup key ends in `yes_no` or `yesno`, such as
   `Consent Yes No`.
-  The table is looked up first, so a name it lists, such as `ssn_number` or
-  `StreetNo`, keeps its table type and is not a record number.
+  The table is looked up first, so a name it lists, such as `Medicaid ID`,
+  `ssn_number`, or `StreetNo`, keeps its table type and is neither an `_id`
+  name nor a record number.
 - Any other name absent from the table infers nothing when declared-only, and
   `type: other`, `role: payload`, `is_payload: true` in direct mode.
 
