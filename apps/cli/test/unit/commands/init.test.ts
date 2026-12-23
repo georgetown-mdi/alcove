@@ -16,12 +16,12 @@ import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
 } from "@alcove/core/defaults/builtInLinkageTerms";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   getDiagnosticSink,
   getLogger,
   setDiagnosticSink,
-} from "@alcove/core/utils/logger";
+} from "@alcove/untrusted-text/logger";
 
 import {
   FIELD_DOCS,

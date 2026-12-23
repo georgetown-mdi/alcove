@@ -273,7 +273,7 @@ export const CHECKS = [
     group: SHARED,
     expiresOn: "2027-06-30",
     description:
-      "Every known-answer vector under packages/core/test/vectors/ still reproduces from its generator.",
+      "Every known-answer vector under packages/testkit/vectors/ still reproduces from its generator.",
   },
   {
     script: "check:protocol-version-bump",

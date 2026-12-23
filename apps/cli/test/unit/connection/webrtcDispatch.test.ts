@@ -63,9 +63,9 @@ vi.mock("@openmined/psi.js", () => ({
 // initiator/responder handshake completes over it. Capture the info lines (one
 // of them is asserted below), silence the rest, and stub the PSI exchange, which
 // would otherwise need the WASM stack and a dataset.
-vi.mock("@alcove/core/utils/logger", async (importActual) => {
+vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/utils/logger")>();
+    await importActual<typeof import("@alcove/untrusted-text/logger")>();
   return {
     ...actual,
     getLogger: (_name: string) => ({
@@ -120,8 +120,8 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
     typeof import("@alcove/core/defaults/builtInLinkageTerms")
   >("@alcove/core/defaults/builtInLinkageTerms");
   const { PeerAbortError } = await vi.importActual<
-    typeof import("@alcove/core/errors")
-  >("@alcove/core/errors");
+    typeof import("@alcove/errors/errors")
+  >("@alcove/errors/errors");
   const { NEXT_SECRET_STORE_FAILED_ABORT_REASON } = await vi.importActual<
     typeof import("@alcove/core/partnerAbortFrame")
   >("@alcove/core/partnerAbortFrame");
@@ -283,11 +283,11 @@ const { FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE, finalFrameUnconfirmed } =
 const { failureRemedy, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
   await import("../../../src/failureRemedy");
 const { ConnectionError, UsageError, RoundSetLimitError } =
-  await import("@alcove/core/errors");
+  await import("@alcove/errors/errors");
 const { markFailureCause } = await import("@alcove/core/failureCause");
 const { NEW_INVITATION_REMEDY } = await import("@alcove/core/auth");
 const { DISPLAY_TRUNCATION_MARKER } =
-  await import("@alcove/core/utils/sanitizeForDisplay");
+  await import("@alcove/untrusted-text/sanitizeForDisplay");
 const { EncryptedMessageConnection } =
   await import("@alcove/core/connection/encryptedMessageConnection");
 const {
@@ -305,7 +305,7 @@ const { generateSharedSecret } = await import("@alcove/core/config/connection");
 const { getDefaultLinkageTerms } =
   await import("@alcove/core/defaults/builtInLinkageTerms");
 const { sanitizeErrorForDisplay } =
-  await import("@alcove/core/utils/sanitizeErrorForDisplay");
+  await import("@alcove/untrusted-text/sanitizeErrorForDisplay");
 const { fakeRegistrar, jsonResponse, registrationAnswer } =
   await import("../relayRegistrarFake");
 const { StandardizedDataset } = await import("@alcove/core/standardization");
@@ -363,7 +363,7 @@ const SECRET = generateSharedSecret();
 const interopVectors = JSON.parse(
   fs.readFileSync(
     new URL(
-      "../../../../../packages/core/test/vectors/webrtc-interop-vectors.json",
+      "../../../../../packages/testkit/vectors/webrtc-interop-vectors.json",
       import.meta.url,
     ),
     { encoding: "utf8" },
@@ -896,7 +896,7 @@ test("a finished exchange whose last message the partner never confirmed warns t
 
 test("a handshake that completes without the encryption is refused and no exchange runs", async () => {
   mockState.reportEncryptionOff = true;
-  const { ConnectionError } = await import("@alcove/core/errors");
+  const { ConnectionError } = await import("@alcove/errors/errors");
   const outcomes = await Promise.allSettled([
     runParty("inviter"),
     runParty("acceptor"),
@@ -914,7 +914,7 @@ test("a handshake that completes without the encryption is refused and no exchan
 });
 
 test("any other close failure of a finished exchange is not raised to the operator", async () => {
-  const { ConnectionError } = await import("@alcove/core/errors");
+  const { ConnectionError } = await import("@alcove/errors/errors");
   pair.inviter.close = async () => {
     throw new ConnectionError("the data channel did not close", "transport");
   };

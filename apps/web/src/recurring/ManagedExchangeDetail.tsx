@@ -9,7 +9,7 @@ import {
   Textarea,
 } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { alertRoleFor } from "@theme";
 

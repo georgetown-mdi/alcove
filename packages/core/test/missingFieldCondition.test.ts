@@ -10,7 +10,7 @@ import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import {
   LinkageTermsUnsatisfiableError,
   RoundSetLimitError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   assertFirstRoundWithinPartnerCeiling,
   assertFirstRoundWithinSetMaximum,

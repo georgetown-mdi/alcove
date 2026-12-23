@@ -1,5 +1,5 @@
 import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
-import { OperatorConfigError } from "@alcove/core/errors";
+import { OperatorConfigError } from "@alcove/errors/errors";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";
 import type { CertificateBody } from "@alcove/core/records/signingIdentity";

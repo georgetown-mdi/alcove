@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import { anchoredPath, namesSameFile } from "@alcove/cli-contract/config-paths";
-import { UsageError } from "@alcove/core/errors";
-import { getLogger } from "@alcove/core/utils/logger";
+import { UsageError } from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import { ConfigWriteError, DEFAULT_CONFIG_PATH, saveConfig } from "../config";

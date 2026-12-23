@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { DEFAULT_MAX_DISPLAY_LENGTH } from "../src/utils/sanitizeForDisplay.ts";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   isWebSocketRelayRefusal,
   registrarNotContactedReason,

@@ -1,4 +1,4 @@
-import type { getLogger } from "@alcove/core/utils/logger";
+import type { getLogger } from "@alcove/untrusted-text/logger";
 
 import { detectFileConflicts } from "./fileUtils";
 import {

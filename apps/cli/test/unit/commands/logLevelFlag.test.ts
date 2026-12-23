@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 import { logLevelFlag } from "../../../src/util/logging";
 import {

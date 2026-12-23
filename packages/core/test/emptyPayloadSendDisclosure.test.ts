@@ -10,7 +10,7 @@ import {
   termsStatingDeclaredPayloadSend,
 } from "../src/config/metadata.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import { ProtocolRefusalError } from "../src/errors.ts";
+import { ProtocolRefusalError } from "@alcove/errors/errors";
 
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { Metadata } from "../src/config/metadata.ts";

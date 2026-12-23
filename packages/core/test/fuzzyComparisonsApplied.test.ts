@@ -28,8 +28,8 @@ import {
   StandardizedField,
 } from "../src/standardization.ts";
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "../src/fanOutFunctions.ts";
-import { UsageError } from "../src/errors.ts";
-import { getLogger } from "../src/utils/logger.ts";
+import { UsageError } from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import type {
   GenerateFuzzyComparisons,
   LinkageKey,

@@ -5,12 +5,12 @@ import {
   FrameSizeExceededError,
   TransportOperationStalledError,
   UsageError,
-} from "@alcove/core/errors";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   createCappedSink,

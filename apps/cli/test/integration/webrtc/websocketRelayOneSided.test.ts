@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { generateSharedSecret } from "@alcove/core/config/connection";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
   deriveRelayExchangeId,

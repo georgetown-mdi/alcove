@@ -7,11 +7,11 @@ import {
   TransportWriteIndeterminateError,
   UsageError,
   statesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { startInProcessSftpServer } from "../sftpServer";

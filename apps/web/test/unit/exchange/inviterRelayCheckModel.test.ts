@@ -3,8 +3,8 @@ import { describe, expect, test } from "vitest";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
-import { ConnectionError } from "@alcove/core/errors";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { ConnectionError } from "@alcove/errors/errors";
 import { RELAY_CHECK_BOUND_MS } from "@alcove/core/relayCheck";
 
 import {

@@ -17,6 +17,8 @@
     "test:unit": "vitest run --project unit"
   },
   "dependencies": {
-    "@alcove/core": "file:../../packages/core"
+    "@alcove/core": "file:../../packages/core",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text"
   }
 }

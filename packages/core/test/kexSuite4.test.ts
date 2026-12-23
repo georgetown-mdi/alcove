@@ -29,8 +29,11 @@ import {
   historyProof,
   historyVerifierBytes,
 } from "../src/rotationHistory.ts";
-import { fromBase64Url, toBase64Url } from "../src/utils/crypto.ts";
-import { AuthenticationError, type ConnectionError } from "../src/errors.ts";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
+import {
+  AuthenticationError,
+  type ConnectionError,
+} from "@alcove/errors/errors";
 import {
   createMessagePipe,
   type MessageConnection,
@@ -271,9 +274,12 @@ interface KexVectors {
 }
 
 const vectors: KexVectors = JSON.parse(
-  readFileSync(new URL("./vectors/kex-vectors.json", import.meta.url), {
-    encoding: "utf-8",
-  }),
+  readFileSync(
+    new URL("../../testkit/vectors/kex-vectors.json", import.meta.url),
+    {
+      encoding: "utf-8",
+    },
+  ),
 );
 const v4 = vectors.suite4;
 
@@ -643,7 +649,7 @@ describe("ML-KEM-1024 feature detection", () => {
           ? Promise.reject(new Error("NotSupportedError"))
           : generateKey(algorithm, extractable, usages)) as never);
       const fresh = await import("../src/kex.ts");
-      const freshErrors = await import("../src/errors.ts");
+      const freshErrors = await import("@alcove/errors/errors");
       const [a] = createMessagePipe();
       const sent: unknown[] = [];
       a.send = (message) => {

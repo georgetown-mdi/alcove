@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { UsageError } from "../../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import {
   MAX_SFTP_RELAY_URL_LENGTH,
   SftpRelayUrlError,

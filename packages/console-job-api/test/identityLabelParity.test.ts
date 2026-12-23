@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { BIDI_CONTROL_PATTERN } from "@alcove/core/utils/nameControls";
+import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/core/config/linkageTermsSchema";
 
 import {

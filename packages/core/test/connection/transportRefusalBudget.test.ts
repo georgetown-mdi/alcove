@@ -14,15 +14,15 @@ import {
   FrameSizeExceededError,
   TransportOperationStalledError,
   statesItsOwnNextStep,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
-} from "../../src/utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   MAX_ERROR_CAUSE_DEPTH,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 // The renderer's own cause-link separator, read back out of a two-link render
 // rather than restated here, so splitting a rendered chain into its links cannot

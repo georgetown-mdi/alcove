@@ -1,4 +1,4 @@
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { expect } from "vitest";
 
 // Assert that `p` rejects with a ConnectionError of `kind`, and return the

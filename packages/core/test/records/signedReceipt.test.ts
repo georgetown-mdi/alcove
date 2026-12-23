@@ -24,7 +24,7 @@ import {
   fromBase64Url,
   hkdfDerive,
   toBase64Url,
-} from "../../src/utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -32,7 +32,7 @@ import {
 } from "../../src/records/signingIdentity.ts";
 import { verifyDualSignedRecord } from "../../src/records/signedReceiptVerification.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { PeerAbortError, ConnectionError } from "../../src/errors.ts";
+import { PeerAbortError, ConnectionError } from "@alcove/errors/errors";
 import { MAX_NODE_COUNT } from "../../src/utils/camelizeKeys.ts";
 
 import type {
@@ -1511,7 +1511,7 @@ describe("a receipt read with its carried terms set aside", () => {
 // also checked below, since sign and verify share the byte construction.
 describe("cross-implementation vectors", () => {
   const vectorsPath = new URL(
-    "../vectors/signed-receipt-vectors.json",
+    "../../../testkit/vectors/signed-receipt-vectors.json",
     import.meta.url,
   );
   const { vectors } = JSON.parse(readFileSync(vectorsPath, "utf8")) as {

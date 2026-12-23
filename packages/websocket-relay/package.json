@@ -20,11 +20,13 @@
     "src"
   ],
   "dependencies": {
-    "@alcove/core": "file:../../packages/core",
+    "@alcove/relay-protocol": "file:../../packages/relay-protocol",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "@alcove/websocket-service": "file:../../packages/websocket-service",
     "ws": "^8.23.3"
   },
   "devDependencies": {
+    "@alcove/core": "file:../../packages/core",
     "@alcove/peerjs-broker": "file:../../packages/peerjs-broker",
     "@alcove/testkit": "file:../../packages/testkit",
     "@types/ws": "^8.18.2",

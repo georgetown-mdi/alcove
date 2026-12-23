@@ -18,7 +18,7 @@ import {
   verifyCertificateSelfSignature,
   verifyPartnerSuccession,
 } from "../../src/records/signingIdentity.ts";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 
 import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";
 import type {
@@ -75,7 +75,10 @@ interface ReceiptBundle {
 
 function readJson<T>(name: string): T {
   return JSON.parse(
-    readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"),
+    readFileSync(
+      new URL(`../../../testkit/vectors/${name}`, import.meta.url),
+      "utf8",
+    ),
   ) as T;
 }
 

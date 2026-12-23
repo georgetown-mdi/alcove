@@ -20,7 +20,7 @@ import type {
   WebRTCEndpoint,
 } from "@alcove/core/config/invitation";
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
  * The CLI half of the CLI<->web WebRTC interop conformance check.
@@ -32,7 +32,7 @@ import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
  * locator, the peer id it registers under and the one it addresses, and the
  * handshake role it takes. This file drives only the CLI's own constructions,
  * against the shared known-answer vectors in
- * packages/core/test/vectors/webrtc-interop-vectors.json. Both mint directions
+ * packages/testkit/vectors/webrtc-interop-vectors.json. Both mint directions
  * are covered: the vectors' invitation is minted in the shape the WEB app emits,
  * for a CLI acceptor consuming it, and `signaling.cliMintedEndpoints` fixes the
  * locator a CLI inviter emits from a ws/wss URL for a browser acceptor to
@@ -77,7 +77,7 @@ interface InteropVectors {
 const vectors = JSON.parse(
   readFileSync(
     new URL(
-      "../../../../../packages/core/test/vectors/webrtc-interop-vectors.json",
+      "../../../../../packages/testkit/vectors/webrtc-interop-vectors.json",
       import.meta.url,
     ),
     { encoding: "utf8" },

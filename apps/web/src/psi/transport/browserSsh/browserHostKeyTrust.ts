@@ -11,7 +11,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 import type { FailureCause } from "@alcove/core/failureCause";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";

@@ -30,7 +30,7 @@ import {
   hkdfDerive,
   hmacSha256,
   toBase64Url,
-} from "../../src/utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import { encodeRawInvitation } from "../utils/support.ts";
 
 const SECRET = "A".repeat(43);

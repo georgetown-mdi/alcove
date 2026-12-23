@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 

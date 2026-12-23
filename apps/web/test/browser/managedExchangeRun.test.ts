@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { waitFor } from "@alcove/testkit/waitFor";
 
-import { InternalConsistencyError } from "@alcove/core/errors";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";

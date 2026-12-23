@@ -2,7 +2,7 @@ import { PSI_ELEMENT_BYTES } from "../connection/psiElementScan.ts";
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "../../errors.ts";
+} from "@alcove/errors/errors";
 import { maximumMatchingSize } from "./roundResolution.ts";
 
 // The secret state of a count-only exchange under the sender's permutation

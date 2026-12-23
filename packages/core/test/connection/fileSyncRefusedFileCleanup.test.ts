@@ -6,7 +6,7 @@ import {
   serializeFileSyncMessage,
 } from "../../src/connection/fileSyncFraming.ts";
 import { ackMarkerName } from "../../src/connection/fileSyncNames.ts";
-import { ConnectionError, UsageError } from "../../src/errors.ts";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   driveUntilError,
   makeRetainConn,

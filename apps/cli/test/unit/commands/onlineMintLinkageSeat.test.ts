@@ -10,9 +10,9 @@ import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerm
 import {
   LinkageTermsUnsatisfiableError,
   UsageError,
-} from "@alcove/core/errors";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/errors/errors";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 // The two steps an online invitation reaches after its linkage gate, spied so a
 // refusal can be pinned as arriving before either: `runOnlineBootstrap` is the

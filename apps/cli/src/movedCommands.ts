@@ -1,6 +1,6 @@
 import type { Argv } from "yargs";
 
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 import { parseOrExit } from "./util/flags";
 

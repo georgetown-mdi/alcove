@@ -8,15 +8,15 @@ import {
   checkWebSocketRelayProof,
   deriveWebSocketRelayProofKey,
   parseWebSocketRelayProof,
-} from "@alcove/core/websocketRelayProof";
+} from "@alcove/relay-protocol/websocketRelayProof";
 import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/core/failureCause";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { PEERJS_CHUNK_MTU } from "@alcove/core/connection/webrtcOutboundBound";
 import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   openWebSocketRelayConnection,

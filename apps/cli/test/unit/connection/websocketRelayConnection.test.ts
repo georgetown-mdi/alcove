@@ -14,7 +14,7 @@ import {
   ConnectionError,
   UsageError,
   statesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
@@ -23,13 +23,13 @@ import {
   deriveRelayExchangeId,
   deriveRelayKey,
 } from "@alcove/core/relayCredential";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   checkWebSocketRelayProof,
   deriveWebSocketRelayProofKey,
   parseWebSocketRelayProof,
-} from "@alcove/core/websocketRelayProof";
-import { WebSocketRelayCloseCode } from "@alcove/core/websocketRelayCloseCodes";
+} from "@alcove/relay-protocol/websocketRelayProof";
+import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 import {
   FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,

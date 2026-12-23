@@ -5,7 +5,7 @@ import {
   BoundedInboundFrames,
   boundedInboundFramesWithBounds,
 } from "@alcove/core/connection/webrtcInboundBounds";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import {
   WEBRTC_CHUNK_ENVELOPE_FIXTURES,
   WEBRTC_CHUNK_SEQUENCE_FIXTURES,

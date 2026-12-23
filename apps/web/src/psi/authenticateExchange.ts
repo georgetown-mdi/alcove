@@ -4,14 +4,14 @@ import {
   errorMessage,
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import { authenticateConnection } from "@alcove/core/auth";
 import { detectSupportedVersions } from "@alcove/core/kex";
 import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
 
 import type { AuthResult, RotationState } from "@alcove/core/auth";
-import type { ConnectionErrorKind } from "@alcove/core/errors";
+import type { ConnectionErrorKind } from "@alcove/errors/errors";
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";

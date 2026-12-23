@@ -4,7 +4,7 @@ import { Alert, Anchor, Button, Text, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 import { Dropzone } from "@mantine/dropzone";
 import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   CSV_DELIMITER_LOCAL_NOTICE,

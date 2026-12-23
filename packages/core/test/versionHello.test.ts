@@ -23,7 +23,7 @@ import {
   AuthenticationError,
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   createMessagePipe,
   type MessageConnection,
@@ -36,7 +36,11 @@ import {
   envelopeVersionForFrame,
   envelopeVersionToWrite,
 } from "../src/connection/fileSyncFraming.ts";
-import { enc, fromBase64Url, toBase64Url } from "../src/utils/crypto.ts";
+import {
+  enc,
+  fromBase64Url,
+  toBase64Url,
+} from "@alcove/crypto-primitives/crypto";
 import { deriveKeyAgreement } from "../src/kex.ts";
 import { drawRotationValue, wrapRotationValue } from "../src/nextSecret.ts";
 import { authenticateConnection, type AuthResult } from "../src/auth.ts";

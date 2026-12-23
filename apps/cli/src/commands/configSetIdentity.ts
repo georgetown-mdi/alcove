@@ -1,10 +1,10 @@
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
-} from "@alcove/core/utils/operatorSuppliedText";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   CertificateBody,
   OwnCertificateFingerprints,

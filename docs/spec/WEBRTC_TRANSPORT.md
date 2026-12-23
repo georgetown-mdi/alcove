@@ -54,7 +54,7 @@ party cannot complete a handshake with each other, so the pairing -- together
 with the request-encryption flag each side sends, `true` from either rendezvous side (see
 [Application-layer encryption](#application-layer-encryption)) -- is pinned by
 the cross-application conformance vectors at
-[`packages/core/test/vectors/webrtc-interop-vectors.json`](../../packages/core/test/vectors/webrtc-interop-vectors.json),
+[`packages/testkit/vectors/webrtc-interop-vectors.json`](../../packages/testkit/vectors/webrtc-interop-vectors.json),
 which each application's own suite asserts its own side against. See
 [KEY_EXCHANGE.md](KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation) for what the
 file records.
@@ -599,7 +599,7 @@ partner calls the connection lost, and the two parties' holds add up
 - A cascade or count-only round builds its set, and a cascade round resolves
   its matches, in paced stretches. The pacer reads the clock every **1,024**
   records and yields to the event loop at the first record boundary after
-  **50 ms** of work (`packages/core/src/internal/utils/eventLoop.ts`), so a stretch is
+  **50 ms** of work (`packages/large-collections/src/eventLoop.ts`), so a stretch is
   bounded by 50 ms plus one stretch of records. The work between paced passes,
   such as the sorts, is not paced. Both values are arbitrary working values.
 - What still holds the thread on an open channel is bounded by one frame or

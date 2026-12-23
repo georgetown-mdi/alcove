@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 import { deriveRelayKey } from "../src/relayCredential.ts";
-import { deriveRelayRegistrarProofKey } from "../src/relayRegistrarProof.ts";
+import { deriveRelayRegistrarProofKey } from "@alcove/relay-protocol/relayRegistrarProof";
 import type { RendezvousRole } from "../src/rendezvous.ts";
-import { toHex } from "../src/utils/crypto.ts";
+import { toHex } from "@alcove/crypto-primitives/crypto";
 import {
   buildWebSocketRelayProof,
   checkWebSocketRelayProof,
@@ -13,12 +13,12 @@ import {
   parseWebSocketRelayProof,
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   WebSocketRelayProofRefusedError,
-} from "../src/websocketRelayProof.ts";
+} from "@alcove/relay-protocol/websocketRelayProof";
 import type {
   WebSocketRelayProof,
   WebSocketRelayProofRefusal,
-} from "../src/websocketRelayProof.ts";
-import { webSocketRelayProofRefusalFixtures } from "../src/testing/websocketRelayProofFixtures.ts";
+} from "@alcove/relay-protocol/websocketRelayProof";
+import { webSocketRelayProofRefusalFixtures } from "@alcove/relay-protocol/testing/websocketRelayProofFixtures";
 
 interface RelayProofVectors {
   inputs: {
@@ -46,7 +46,7 @@ function fromHex(hex: string): Uint8Array<ArrayBuffer> {
 
 const vectors: RelayProofVectors = JSON.parse(
   readFileSync(
-    new URL("./vectors/relay-proof-vectors.json", import.meta.url),
+    new URL("../../testkit/vectors/relay-proof-vectors.json", import.meta.url),
     "utf8",
   ),
 ) as RelayProofVectors;

@@ -21,7 +21,7 @@ import {
   OperatorConfigError,
   StandardizationTermsError,
   UsageError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { singlePassDatasetExceedsCap } from "../../src/internal/singlePassSize.ts";
 import {
   failureCauseOf,
@@ -33,7 +33,7 @@ import {
 } from "../../src/fanOutFunctions.ts";
 import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "../../src/linkageTermsPolicy.ts";
 import { MAX_NAME_LENGTH } from "../../src/config/linkageTermsSchema.ts";
-import { getLogger } from "../../src/utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 

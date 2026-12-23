@@ -15,8 +15,8 @@ import {
 import { deriveNextSecret } from "../src/nextSecret.ts";
 import { historyProof } from "../src/rotationHistory.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import { AuthenticationError } from "../src/errors.ts";
-import { toBase64Url } from "../src/utils/crypto.ts";
+import { AuthenticationError } from "@alcove/errors/errors";
+import { toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { encodeHello } from "../src/versionHello.ts";
 
 // The hello runKex sends by default, which these hand-rolled peers send too.
@@ -53,9 +53,12 @@ interface Vectors {
 }
 
 const vectors: Vectors = JSON.parse(
-  readFileSync(new URL("./vectors/kex-vectors.json", import.meta.url), {
-    encoding: "utf-8",
-  }),
+  readFileSync(
+    new URL("../../testkit/vectors/kex-vectors.json", import.meta.url),
+    {
+      encoding: "utf-8",
+    },
+  ),
 );
 
 function fromHex(hex: string): Uint8Array<ArrayBuffer> {

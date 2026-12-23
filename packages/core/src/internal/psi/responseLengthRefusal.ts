@@ -7,14 +7,14 @@ import {
   annotate,
   annotationKey,
   annotationOf,
-} from "../../failureAnnotation.ts";
+} from "@alcove/errors/failureAnnotation";
 import {
   PSI_RESPONSE_LENGTH_ABORT_REASON,
   sendAbort,
 } from "../../partnerAbortFrame.ts";
 
 import type { MessageConnection } from "../../connection/messageConnection.ts";
-import type { PartnerProtocolRefusalError } from "../../errors.ts";
+import type { PartnerProtocolRefusalError } from "@alcove/errors/errors";
 
 const RESPONSE_LENGTH_REFUSAL = annotationKey<true>(
   "a PSI response refused for its length",

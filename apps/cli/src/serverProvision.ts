@@ -6,8 +6,8 @@ import {
   requestProvisionedServerAddress,
   serverProvisionOf,
 } from "@alcove/core/config/serverProvision";
-import { InternalConsistencyError } from "@alcove/core/errors";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { InternalConsistencyError } from "@alcove/errors/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,
   ConnectionConfigAwaitingAddress,

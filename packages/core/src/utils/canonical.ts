@@ -1,9 +1,9 @@
 import canonicalize from "canonicalize";
 import { z } from "zod";
 
-import { UsageError } from "../errors.ts";
-import { redactPrivateKeyMaterial } from "./sanitizeErrorForDisplay.ts";
-import { loneSurrogateIndex } from "./wellFormedString.ts";
+import { UsageError } from "@alcove/errors/errors";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 
 // Canonical encoding for receipt and record artifacts (RFC 8785, JSON
 // Canonicalization Scheme): the same logical object must serialize to a

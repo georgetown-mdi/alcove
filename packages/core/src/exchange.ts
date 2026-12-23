@@ -1,4 +1,4 @@
-import { getLogger } from "./utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   assertCountOnlyTransmitsNoColumn,
   assertDeclaredPayloadColumnsPresent,
@@ -44,8 +44,8 @@ import { columnValues, inferDateFormatWithCounts } from "./utils/date.ts";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "./utils/sanitizeErrorForDisplay.ts";
-import { rawDecodeErrorDescription } from "./utils/describeDecodeError.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
 import { snakeizeKey } from "./utils/camelizeKeys.ts";
 import type { CSVRow } from "./file.ts";
 import {
@@ -127,7 +127,7 @@ import {
   RoundCapacityError,
   UsageError,
   AlgorithmDivergenceError,
-} from "./errors.ts";
+} from "@alcove/errors/errors";
 import type {
   Metadata,
   MetadataInferenceMode,

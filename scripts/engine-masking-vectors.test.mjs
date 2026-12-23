@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 // reference generates.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE = "packages/core/test/vectors/psi-p384-masking-vectors.json";
+const SOURCE = "packages/testkit/vectors/psi-p384-masking-vectors.json";
 const COPY =
   "engine/private_set_intersection/cpp/packed/testdata/psi-p384-masking-vectors.json";
 

@@ -35,7 +35,7 @@ import {
   ROOT_OPAQUE_VALUE_KEYS,
   type KeyFoldCollisionError,
 } from "../../utils/camelizeKeys.ts";
-import { fittedPathSegment } from "../../utils/describeDecodeError.ts";
+import { fittedPathSegment } from "@alcove/untrusted-text/describeDecodeError";
 
 /** An object with keys to compare: an array is walked by element instead. */
 function isKeyedObject(value: unknown): value is Record<string, unknown> {

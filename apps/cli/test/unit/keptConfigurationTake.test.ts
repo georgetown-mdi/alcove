@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import type { ConnectionConfig } from "@alcove/core/config/connection";
 

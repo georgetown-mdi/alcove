@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { default as EventEmitter } from "eventemitter3";
 
 import { BROWSER_QUEUE_BYTE_CAPACITY } from "@alcove/core/connection/messageConnection";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/core/connection/binaryPackBounds";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/core/config/waitDefaults";
 import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";

@@ -11,7 +11,7 @@ import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
@@ -27,11 +27,11 @@ import {
   authorityMovingSignalingField,
   deriveRendezvousPeerId,
 } from "@alcove/core/rendezvous";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "../libraryIncompatibility";
 import {
@@ -67,7 +67,7 @@ import type {
   RunRelayConnection,
   RunTurnServer,
 } from "@alcove/core/relayCredential";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type {
   DtlsVersion,
   RTCDataChannel,

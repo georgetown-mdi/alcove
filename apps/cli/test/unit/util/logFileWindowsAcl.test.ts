@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { configureLogFile } from "../../../src/util/logging";

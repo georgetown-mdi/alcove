@@ -4,11 +4,11 @@ import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
   MAX_RECONNECT_ATTEMPTS,
 } from "@alcove/core/config/connection";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   ConnectionConfig,
   FileSyncOptions,

@@ -11,7 +11,7 @@ import "@mantine/core/styles.css";
 
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/core/config/connection";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { BROWSER_SFTP_RETAINED_FILES_REFUSAL } from "@psi/acceptInvitation";

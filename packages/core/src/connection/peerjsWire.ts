@@ -1,6 +1,6 @@
 import { unpack } from "peerjs-js-binarypack";
 
-import { ConnectionError } from "../errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { encodeBinaryPackValue } from "./binaryPackEncode.ts";
 import {
   binaryByteLength,

@@ -2,8 +2,8 @@ import {
   clipToRenderedCost,
   DEFAULT_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
-} from "../utils/sanitizeForDisplay.ts";
-import { redactPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
  * The figures of the SFTP transports' operation bounds, shared by the CLI's

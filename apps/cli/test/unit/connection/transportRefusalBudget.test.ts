@@ -3,14 +3,14 @@ import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,
   TransportOperationStalledError,
-} from "@alcove/core/errors";
-import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/errors/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/core/config/invitation";
 
 import { frameSizeExceededError } from "../../../src/connection/frameSizeGuard";

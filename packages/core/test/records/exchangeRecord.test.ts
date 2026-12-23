@@ -20,11 +20,11 @@ import {
   fromBase64Url,
   randomBytes,
   toBase64Url,
-} from "../../src/utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import {
   sanitizeErrorChainLinks,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type {
   CommittedPayload,
@@ -1385,7 +1385,10 @@ interface RecordVector {
 
 const { vectors } = JSON.parse(
   readFileSync(
-    new URL("../vectors/exchange-record-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/exchange-record-vectors.json",
+      import.meta.url,
+    ),
     { encoding: "utf8" },
   ),
 ) as { vectors: RecordVector[] };

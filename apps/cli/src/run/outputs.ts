@@ -6,8 +6,8 @@ import {
   undeclaredColumnsForOwnResult,
 } from "@alcove/core/exchange";
 import { buildOutputTableRows } from "@alcove/core/payloadExchange";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { OutputTableRows } from "@alcove/core/payloadExchange";
 

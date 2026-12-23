@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { webSocketRelayProofRefusalFixtures } from "@alcove/core/testing/websocketRelayProofFixtures";
+import { webSocketRelayProofRefusalFixtures } from "@alcove/relay-protocol/testing/websocketRelayProofFixtures";
 
 import { RelayCloseCode } from "../src/protocol.ts";
 
 import { EXCHANGE_ID, RELAY_KEY, connect, startRelay } from "./harness.ts";
 
-import type { WebSocketRelayProofRefusal } from "@alcove/core/websocketRelayProof";
-import type { WebSocketRelayProofFixture } from "@alcove/core/testing/websocketRelayProofFixtures";
+import type { WebSocketRelayProofRefusal } from "@alcove/relay-protocol/websocketRelayProof";
+import type { WebSocketRelayProofFixture } from "@alcove/relay-protocol/testing/websocketRelayProofFixtures";
 
 import type { RunningRelay } from "./harness.ts";
 

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { statesItsOwnNextStep } from "@alcove/core/errors";
+import { statesItsOwnNextStep } from "@alcove/errors/errors";
 
 import {
   BrowserSshPasswordNotOfferedError,

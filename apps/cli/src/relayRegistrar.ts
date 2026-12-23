@@ -4,7 +4,7 @@
 // with the web app, and re-exported here.
 
 import { hasMintedTurnEntry } from "@alcove/core/config/connection";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,

@@ -17,7 +17,7 @@ import {
   startRelay,
 } from "./harness.ts";
 
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 import type { Party, RunningRelay } from "./harness.ts";
 

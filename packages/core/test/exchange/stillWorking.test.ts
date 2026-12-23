@@ -7,7 +7,7 @@ import {
   PartnerProtocolRefusalError,
   PeerAbortError,
   statesItsOwnNextStep,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   createMessagePipe,
   QueuedMessageConnection,

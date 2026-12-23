@@ -10,7 +10,7 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { VERIFY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { fetchMountEntries } from "@psi/jobClient/sftpAuthoringClient";

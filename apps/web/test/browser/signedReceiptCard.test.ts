@@ -36,7 +36,7 @@ import { RUN_DIAGNOSTICS_DEFAULT } from "@psi/runDiagnosticsModel";
 import { ReviewCreateSection } from "@exchange/ReviewCreateSection";
 import { editorFromCsv } from "@psi/inviterEditor";
 
-import certVectorsRaw from "../../../../packages/core/test/vectors/signing-cert-vectors.json?raw";
+import certVectorsRaw from "../../../../packages/testkit/vectors/signing-cert-vectors.json?raw";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";

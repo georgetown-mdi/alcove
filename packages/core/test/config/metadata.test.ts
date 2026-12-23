@@ -14,7 +14,7 @@ import {
   safeParseMetadata,
   disclosedColumnNames,
 } from "../../src/config/metadata.ts";
-import { UsageError } from "../../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import { buildOutputTable } from "../../src/payloadExchange.ts";
 
 import type { Metadata } from "../../src/config/metadata.ts";

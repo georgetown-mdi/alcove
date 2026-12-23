@@ -4,15 +4,15 @@ import { inferMetadata } from "@alcove/core/config/metadata";
 import {
   LinkageTermsUnsatisfiableError,
   UsageError,
-} from "@alcove/core/errors";
-import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+} from "@alcove/errors/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import {
   sanitizeErrorForDisplay,
   CAUSE_DEPTH_ELISION_MARKER,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
-import type { getLogger } from "@alcove/core/utils/logger";
+import type { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   checkLinkageSatisfiability,

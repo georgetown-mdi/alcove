@@ -10,7 +10,7 @@ import {
   InternalConsistencyError,
   ProtocolRefusalError,
   ConnectionError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";

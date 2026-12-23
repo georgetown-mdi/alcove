@@ -9,9 +9,9 @@ import { afterEach, expect, test, vi } from "vitest";
 // the result table and the record this test reads are built by the real ones.
 const logCapture = vi.hoisted(() => ({ infos: [] as string[] }));
 
-vi.mock("@alcove/core/utils/logger", async (importActual) => {
+vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/utils/logger")>();
+    await importActual<typeof import("@alcove/untrusted-text/logger")>();
   return {
     ...actual,
     getLogger: () => ({

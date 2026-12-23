@@ -9,7 +9,7 @@ import {
   markPsiLibraryFailure,
   PeerAbortError,
   ConnectionError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,

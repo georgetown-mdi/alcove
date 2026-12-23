@@ -9,7 +9,7 @@
 
 import { generateKeyPairSync } from "node:crypto";
 
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,

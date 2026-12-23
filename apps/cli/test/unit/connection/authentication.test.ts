@@ -9,7 +9,7 @@ import {
   fromEventConnection,
   createMessagePipe,
 } from "@alcove/core/connection/messageConnection";
-import { statesItsOwnNextStep } from "@alcove/core/errors";
+import { statesItsOwnNextStep } from "@alcove/errors/errors";
 import type { HandshakeRole } from "@alcove/core/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 

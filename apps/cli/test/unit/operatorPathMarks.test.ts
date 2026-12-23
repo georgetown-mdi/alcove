@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { getLogger } from "@alcove/core/utils/logger";
-import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
   ExchangeRecord,
   VerificationKeys,
@@ -24,7 +24,7 @@ import { openInputSource } from "../../src/util/dataIo";
 // and the CSV input reader compose about the OPERATOR's own path marks that
 // path, so the display sink shows it as they typed it instead of escaping every
 // separator and handing back a path they cannot copy into a command
-// (packages/core/src/utils/operatorSuppliedText.ts).
+// (packages/untrusted-text/src/operatorSuppliedText.ts).
 //
 // The provisioning gate that every command writing a configuration and key
 // pair shares (invite, accept, init, the zero-setup run) is one of those sinks.

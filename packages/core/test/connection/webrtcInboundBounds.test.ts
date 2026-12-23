@@ -1,7 +1,7 @@
 import { unpack } from "peerjs-js-binarypack";
 import { expect, test } from "vitest";
 
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { KEX_MESSAGE_MAX_BYTES } from "../../src/connection/frameSize.ts";
 import {
   MAX_CHUNKS_PER_REASSEMBLY,

@@ -13,16 +13,16 @@ import {
   requestProvisionedServerAddress,
   withProvisionedServerAddress,
 } from "../../src/config/serverProvision.ts";
-import type { getLoggerForVerbosity } from "../../src/utils/logger.ts";
+import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import { computeHostKeyFingerprint } from "../../src/utils/sshHostKey.ts";
 import {
   MAX_ERROR_CAUSE_DEPTH,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-} from "../../src/utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 // The connect-option tests never dial, and construction only needs a
 // FileTransportClient reference, so an inert stub suffices. The probe behavior

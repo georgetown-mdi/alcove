@@ -9,7 +9,7 @@ import { runPipeline } from "@alcove/core/standardization";
 // ASCII-only `\s`), with expected values pinned from re2js itself. Replaying it in
 // the browser is the cross-build check that matters most -- it exercises exactly
 // the inputs on which an ESM/CJS build or version divergence would appear first.
-import divergentVectorsRaw from "../../../../packages/core/test/vectors/transform-regex-divergent-vectors.json?raw";
+import divergentVectorsRaw from "../../../../packages/testkit/vectors/transform-regex-divergent-vectors.json?raw";
 // The companion to packages/core/test/transformRegexVectors.test.ts: it runs
 // the same checked-in transform-regex vectors through the browser build of
 // @alcove/core in real Chromium, proving the CLI (Node) and web (browser)
@@ -19,7 +19,7 @@ import divergentVectorsRaw from "../../../../packages/core/test/vectors/transfor
 // Imported as raw text and parsed with the browser's own JSON.parse (mirroring the
 // Node suite's readFileSync + JSON.parse) rather than via the bundler's JSON
 // import, matching canonical.test.ts.
-import vectorsRaw from "../../../../packages/core/test/vectors/transform-regex-vectors.json?raw";
+import vectorsRaw from "../../../../packages/testkit/vectors/transform-regex-vectors.json?raw";
 
 interface Vector {
   name: string;

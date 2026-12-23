@@ -12,18 +12,18 @@ import { singleColumnDelimiterClause } from "@alcove/core/csvDelimiter";
 import {
   chainDetailCauses,
   LinkageTermsUnsatisfiableError,
-} from "@alcove/core/errors";
-import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+} from "@alcove/errors/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import {
   decideLinkageTermsVerdict,
   summarizeLinkageShortfall,
 } from "@alcove/core/linkageSatisfiability";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   keepFirstPartyLineBreaks,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { Metadata } from "@alcove/core/config/metadata";
 import type { SemanticType } from "@alcove/core/config/semanticType";

@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   decodeInvitation,
   encodeInvitation,

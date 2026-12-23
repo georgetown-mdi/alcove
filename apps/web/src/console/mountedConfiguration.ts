@@ -1,4 +1,4 @@
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,

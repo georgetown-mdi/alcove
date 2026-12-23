@@ -1,14 +1,14 @@
 import type { Argv, Arguments } from "yargs";
 
 import { matchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   prepareForExchange,
   resolveExchangeInputs,
 } from "@alcove/core/exchange";
 import { signingKeyHandleFromIdentity } from "@alcove/core/records/signingIdentity";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { MatchingKeyUnavailableReason } from "@alcove/core/config/matchingKeyAvailability";
 import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";

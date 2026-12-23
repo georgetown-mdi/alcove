@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import type { IMessage } from "./message.ts";
 

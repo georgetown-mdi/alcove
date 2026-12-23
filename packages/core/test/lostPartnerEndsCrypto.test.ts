@@ -1,4 +1,4 @@
-import { ConnectionError } from "../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { afterEach, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
@@ -8,7 +8,7 @@ import { EncryptedMessageConnection } from "../src/connection/encryptedMessageCo
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import { InProcessPsiEngine } from "../src/psi/psiEngine.ts";
 import { PsiOperationStoppedError } from "../src/psi/psiWorkerEngine.ts";
-import { getLogger } from "../src/utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";

@@ -15,7 +15,7 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   PeerAbortError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { HeldPermutation } from "../../src/internal/psi/countOnlyPermutation.ts";
 import {
   CountOnlyDummies,

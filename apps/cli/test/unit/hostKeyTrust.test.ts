@@ -5,8 +5,8 @@ import path from "node:path";
 
 import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
-import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/core/failureAnnotation";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import {
   failureCauseOf,
   failureCauseSentence,
@@ -16,12 +16,12 @@ import {
 import {
   getDiagnosticSink,
   setDiagnosticSink,
-} from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_ENDPOINT_HOST_LENGTH } from "@alcove/core/config/invitation";
 import { keyTypeFromBlob } from "@alcove/core/utils/sshHostKey";
 import type { ConnectionConfig } from "@alcove/core/config/connection";

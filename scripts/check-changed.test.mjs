@@ -1209,7 +1209,7 @@ describe("the inputs the skippable checks derive", () => {
     ["check:egress-claims", "apps/cli/src/index.ts"],
     ["check:guide-labels", "docs/CLI.md"],
     ["check:init-template-coverage", "apps/cli/src/configTemplate.ts"],
-    ["check:internal-fault-throws", "packages/core/src/errors.ts"],
+    ["check:internal-fault-throws", "packages/errors/src/errors.ts"],
     ["check:internal-imports", "packages/sftp-relay/src/standalone.ts"],
     ["check:routetree", "apps/web/src/routes/index.tsx"],
     ["check:run-failure-sink", "apps/web/src/theme.ts"],

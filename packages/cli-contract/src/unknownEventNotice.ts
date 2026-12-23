@@ -2,7 +2,7 @@
 // it fell outside it, shared by every reader of the stream so each states what
 // arrived the same way.
 
-import { redactAndFitUnescaped } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndFitUnescaped } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /** The budget of each value an {@link unknownEventNotice} quotes. */
 export const UNKNOWN_EVENT_VALUE_MAX_LENGTH = 64;

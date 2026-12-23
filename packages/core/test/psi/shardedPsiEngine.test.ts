@@ -9,7 +9,7 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   ShardStalledError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import {
   ShardedPsiEngine,

@@ -10,7 +10,7 @@ import { createElement } from "react";
 // the isolation below is measured on the styles that ship.
 import "@mantine/core/styles.css";
 
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   demotionNotice,

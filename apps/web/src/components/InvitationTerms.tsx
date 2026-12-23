@@ -73,7 +73,7 @@ import type {
   InvitationKeySummary,
 } from "@alcove/core/consent/invitationSummary";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { OneFieldKeyMark } from "@alcove/core/consent/oneFieldKey";
 

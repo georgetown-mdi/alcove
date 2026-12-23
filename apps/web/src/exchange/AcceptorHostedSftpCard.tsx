@@ -1,6 +1,6 @@
 import { Stack, Text } from "@mantine/core";
 
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { HostedSftpConnectionFields } from "./HostedSftpConnectionFields";
 import { SftpRelaySetting } from "./SftpRelaySetting";

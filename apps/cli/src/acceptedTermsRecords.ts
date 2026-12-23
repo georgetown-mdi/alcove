@@ -14,11 +14,11 @@
  */
 
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { RelayLocator } from "@alcove/core/config/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";

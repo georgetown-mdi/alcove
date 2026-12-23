@@ -2,7 +2,10 @@ import {
   PSI_ELEMENT_BYTES,
   psiSetElementCount,
 } from "../internal/connection/psiElementScan.ts";
-import { InternalConsistencyError, ShardStalledError } from "../errors.ts";
+import {
+  InternalConsistencyError,
+  ShardStalledError,
+} from "@alcove/errors/errors";
 import { chunkRanges } from "./psiChunks.ts";
 import { knownEngineMode } from "./psiEngine.ts";
 

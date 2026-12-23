@@ -1,18 +1,18 @@
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/core/failureCause";
 import { classifyFailure } from "@alcove/core/failureClass";
-import { getLogger } from "@alcove/core/utils/logger";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ConnectionConfig } from "@alcove/core/config/connection";
 import type { FailureCause } from "@alcove/core/failureCause";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";

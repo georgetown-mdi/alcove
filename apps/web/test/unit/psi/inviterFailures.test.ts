@@ -6,11 +6,11 @@ import {
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/core/connection/frameSize";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   ACCEPTOR_DEFAULT_RELAY_OFF_REMEDY,

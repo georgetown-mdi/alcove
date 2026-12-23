@@ -2,7 +2,7 @@ import fs from "node:fs";
 
 import { FormatMigrationError } from "@alcove/core/config/formatMigration";
 import { reasonTermsCannotStateIdentity } from "@alcove/core/config/linkageTermsSchema";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   certificateFromIdentityDocument,
   MlDsa87SigningUnavailableError,
@@ -16,7 +16,7 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
   OwnCertificateFingerprints,
@@ -24,7 +24,7 @@ import type {
   SigningIdentity,
   SigningIdentityV2,
 } from "@alcove/core/records/signingIdentity";
-import type { MessageWithOperatorText } from "@alcove/core/utils/operatorSuppliedText";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import {
   rewriteFileOwnerOnly,

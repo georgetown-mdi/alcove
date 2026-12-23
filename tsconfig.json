@@ -1,6 +1,11 @@
 {
   "files": [],
   "references": [
+    { "path": "packages/crypto-primitives" },
+    { "path": "packages/errors" },
+    { "path": "packages/large-collections" },
+    { "path": "packages/untrusted-text" },
+    { "path": "packages/relay-protocol" },
     { "path": "packages/core" },
     { "path": "packages/peerjs-broker" },
     { "path": "packages/websocket-relay" },

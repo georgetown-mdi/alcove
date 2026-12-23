@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { deriveAcceptedLinkageTerms } from "../src/config/acceptedLinkageTerms.ts";
 import { transformRefusalIn } from "../src/linkageSatisfiability.ts";
 import { runPipeline } from "../src/standardization.ts";
-import { UsageError } from "../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import type {
   LinkageTerms,
   TransformStep,

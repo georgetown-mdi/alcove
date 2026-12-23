@@ -1,6 +1,6 @@
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { REMOVED_EXCHANGE_ID_TEXT } from "@alcove/core/relayRegistrarClient";
-import { relayRegistrarAuthorization } from "@alcove/core/relayRegistrarProof";
+import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";

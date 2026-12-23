@@ -291,9 +291,9 @@ Each of the first five throws `InvitationDecodeError` with a fixed message conta
 
 1. **Length** (`tooLong`): a string longer than `MAX_ENCODED_INVITATION_LENGTH` is refused before anything else reads it.
 2. **Too short** (`tooShort`): a string of 6 characters or fewer has no body.
-3. **Body encoding** (`notBase64Url`): the body is decoded by `fromBase64Url` (`packages/core/src/utils/crypto.ts`), which refuses a length that leaves a remainder of 1 when divided by 4 and any character outside `A-Z`, `a-z`, `0-9`, `-` and `_`, apart from up to two trailing `=`.
+3. **Body encoding** (`notBase64Url`): the body is decoded by `fromBase64Url` (`packages/crypto-primitives/src/crypto.ts`), which refuses a length that leaves a remainder of 1 when divided by 4 and any character outside `A-Z`, `a-z`, `0-9`, `-` and `_`, apart from up to two trailing `=`.
 4. **Checksum** (`checksumMismatch`): the first 4 bytes of the SHA-256 digest of the decoded body bytes, base64url-encoded, are compared with the last 6 characters as strings.
-5. **JSON** (`notJson`): the bytes are parsed by `parseBoundedJson` (`packages/core/src/utils/boundedJson.ts`), which checks the structure bounds over the bytes, decodes them as UTF-8 with invalid sequences refused, and then calls `JSON.parse`.
+5. **JSON** (`notJson`): the bytes are parsed by `parseBoundedJson` (`packages/untrusted-text/src/boundedJson.ts`), which checks the structure bounds over the bytes, decodes them as UTF-8 with invalid sequences refused, and then calls `JSON.parse`.
    A structure over a bound, invalid UTF-8 and malformed JSON are all reported as `notJson`.
 6. **Version**: a string `version` of up to nine digits above the newest this build reads is refused with `ZodError`, naming both versions; a longer one, and any `version` that is not a string, fail the schema step below and are refused as unreadable.
 7. **Schema**: the parsed value is validated against `InvitationTokenSchema`, which throws `ZodError` on a failure.

@@ -14,7 +14,7 @@ import {
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { formatCount } from "@alcove/core/utils/formatCount";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   fetchJobInputProfile,

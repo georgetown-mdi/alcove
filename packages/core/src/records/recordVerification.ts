@@ -4,11 +4,11 @@ import { readableFormatVersions } from "../config/formatMigration.ts";
 import {
   distinctMatchedRows,
   DistinctValues,
-} from "../internal/utils/distinctValues.ts";
+} from "@alcove/large-collections/distinctValues";
 import {
   firstPartyNote,
   sanitizeForDisplay,
-} from "../utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type {
   CommitmentName,
@@ -17,7 +17,7 @@ import type {
   VerificationKeys,
 } from "./exchangeRecord.ts";
 import type { CanonicalValue } from "../utils/canonical.ts";
-import type { Displayable } from "../utils/sanitizeForDisplay.ts";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
 import type { CSVRow } from "../file.ts";
 import type { FormatMigrations } from "../config/formatMigration.ts";

@@ -3,7 +3,7 @@ import {
   annotate,
   annotationKey,
   annotationOf,
-} from "@alcove/core/failureAnnotation";
+} from "@alcove/errors/failureAnnotation";
 
 /** Which store a run keeps its key in. */
 export type KeyStoreKind = "file" | "vault";

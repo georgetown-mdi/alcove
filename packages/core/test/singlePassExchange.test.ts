@@ -14,7 +14,7 @@ import {
 import {
   PeerAbortError,
   PayloadDisclosureDivergenceError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 
 import type { BuiltExchangeRecord } from "../src/records/exchangeRecord.ts";
 import type {

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { ConnectionError, UsageError } from "@alcove/core/errors";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 
 import {

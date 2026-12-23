@@ -81,7 +81,7 @@ import {
   UsageError,
   ConnectionError,
   markStatesItsOwnNextStep,
-} from "../errors.ts";
+} from "@alcove/errors/errors";
 import { receivePsiBinaryFrame } from "../internal/psi/psiBinaryFrame.ts";
 import { abortOnResponseLengthRefusal } from "../internal/psi/responseLengthRefusal.ts";
 import {
@@ -112,17 +112,17 @@ import {
   wordListEntryBytes,
   wordListSource,
 } from "../internal/psi/uint32ListParts.ts";
-import { DistinctValues } from "../internal/utils/distinctValues.ts";
+import { DistinctValues } from "@alcove/large-collections/distinctValues";
 import {
   EventLoopPacer,
   PACED_STRETCH_RECORDS,
   runPaced,
   type PaceableSteps,
-} from "../internal/utils/eventLoop.ts";
+} from "@alcove/large-collections/eventLoop";
 import {
   MAX_MAP_SHARD_ENTRIES,
   ShardedMap,
-} from "../internal/psi/shardedMap.ts";
+} from "@alcove/large-collections/shardedMap";
 import {
   receiveCountReport,
   sendCountReport,
@@ -134,8 +134,8 @@ import {
   type CountOnlyRoundWidths,
 } from "../internal/psi/countOnlyRounds.ts";
 
-import { getLoggerForVerbosity } from "../utils/logger.ts";
-import { ISSUES_URL } from "../projectLinks.ts";
+import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
+import { ISSUES_URL } from "@alcove/errors/projectLinks";
 
 interface IndexIterationPair {
   theirIndex: number;

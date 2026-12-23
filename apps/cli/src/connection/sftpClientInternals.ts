@@ -3,7 +3,7 @@
 // Re-verify on any bump:
 // docs/spec/SFTP_STACK.md.
 
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 import { REPORT_LIBRARY_INCOMPATIBILITY } from "./libraryIncompatibility";
 

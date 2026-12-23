@@ -5,7 +5,7 @@
 import fs from "node:fs";
 
 import { DEFAULT_CSV_DELIMITER } from "@alcove/core/csvDelimiter";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,
@@ -14,8 +14,8 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { createOwnerOnlyWriteStream } from "../fileUtils";
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";

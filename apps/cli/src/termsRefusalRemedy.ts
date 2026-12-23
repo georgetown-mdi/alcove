@@ -11,7 +11,7 @@ import {
   annotate,
   annotationKey,
   annotationOf,
-} from "@alcove/core/failureAnnotation";
+} from "@alcove/errors/failureAnnotation";
 import {
   partnerTermsApplyCommands,
   partnerTermsUpdateCommands,
@@ -21,7 +21,7 @@ import {
   termsDifferenceRefusedBy,
 } from "@alcove/core/protocolSetup";
 import { matchedFieldColumns } from "@alcove/core/standardization";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { Metadata } from "@alcove/core/config/metadata";
 import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";

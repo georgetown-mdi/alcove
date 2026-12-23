@@ -5,7 +5,7 @@
 
 import { LinkageTermsSchema } from "./config/linkageTermsSchema.ts";
 import { canonicalString, CanonicalEncodingError } from "./utils/canonical.ts";
-import { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay.ts";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   bareTermsValue,
   compatibilityMessage,

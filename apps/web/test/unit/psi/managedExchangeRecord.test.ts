@@ -5,7 +5,7 @@ import {
 import { describe, expect, test } from "vitest";
 import { CSV_DELIMITER_DETECT } from "@alcove/core/csvDelimiter";
 import { FormatMigrationError } from "@alcove/core/config/formatMigration";
-import { InternalConsistencyError } from "@alcove/core/errors";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
 import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";

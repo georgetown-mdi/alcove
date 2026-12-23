@@ -2,7 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, test } from "vitest";
 
-import { UsageError, ConnectionError } from "../../src/errors.ts";
+import { UsageError, ConnectionError } from "@alcove/errors/errors";
 import type { ServerProvision } from "../../src/config/connection.ts";
 import {
   MAX_ENDPOINT_HOST_LENGTH,
@@ -18,7 +18,7 @@ import {
   serverProvisionOf,
   withProvisionedServerAddress,
 } from "../../src/config/serverProvision.ts";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 const BEARER = "provision-bearer-0123";
 const PATH = "/wake/path-token-4567";

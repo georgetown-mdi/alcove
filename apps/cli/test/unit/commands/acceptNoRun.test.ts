@@ -11,19 +11,19 @@ import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
 import { disclosedColumnNames } from "@alcove/core/config/metadata";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ConnectionConfig } from "@alcove/core/config/connection";
 import type {
   ConnectionEndpoint,

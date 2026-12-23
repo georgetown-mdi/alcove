@@ -140,7 +140,7 @@ type Vectors = {
   refusals: Array<{ name: string; hex: string }>
 }
 
-// A copy of packages/core/test/vectors/psi-p384-masking-vectors.json, kept
+// A copy of packages/testkit/vectors/psi-p384-masking-vectors.json, kept
 // identical by scripts/engine-masking-vectors.test.mjs.
 const vectorsFile: Vectors = JSON.parse(
   fs.readFileSync(

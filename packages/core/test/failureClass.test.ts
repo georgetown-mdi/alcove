@@ -9,7 +9,7 @@ import {
   PeerAbortError,
   ProtocolRefusalError,
   UsageError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   classifyFailure,
   firstLinkBehindTransportWraps,
@@ -26,7 +26,7 @@ import {
 } from "../src/partnerAbortFrame.ts";
 import { shardStalledError } from "../src/psi/shardedPsiEngine.ts";
 import { ReceiptVerificationError } from "../src/records/signedReceipt.ts";
-import { MAX_ERROR_CAUSE_DEPTH } from "../src/utils/sanitizeErrorForDisplay.ts";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 function behindTransport(cause: unknown): ConnectionError {
   return new ConnectionError("the message send failed", "transport", {

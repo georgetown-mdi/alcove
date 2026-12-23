@@ -7,7 +7,7 @@ import {
   exchangeRecordOwedButUnbuilt,
 } from "../../src/exchange/failureRecords.ts";
 import { buildOwedExchangeRecord } from "../../src/internal/exchange/owedRecord.ts";
-import { getLogger } from "../../src/utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord.ts";
 

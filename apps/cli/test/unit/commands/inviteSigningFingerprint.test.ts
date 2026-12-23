@@ -8,12 +8,12 @@ import type { Arguments } from "yargs";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { inferMetadata } from "@alcove/core/config/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { OperatorConfigError, UsageError } from "@alcove/core/errors";
+import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import type { SigningConfig } from "@alcove/core/config/signing";
 
 import {

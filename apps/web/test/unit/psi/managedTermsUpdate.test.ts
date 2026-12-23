@@ -12,7 +12,7 @@ import {
   inferMetadata,
 } from "@alcove/core/config/metadata";
 import { PLACEHOLDER_IDENTITY } from "@alcove/core/config/partyIdentityLabel";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";

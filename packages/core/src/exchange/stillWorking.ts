@@ -7,7 +7,7 @@ import {
   markStatesItsOwnNextStep,
   PartnerProtocolRefusalError,
   PeerAbortError,
-} from "../errors.ts";
+} from "@alcove/errors/errors";
 import { PARTNER_SILENCE_BOUND_MS } from "../config/waitDefaults.ts";
 import { failureCauseSentence, markFailureCause } from "../failureCause.ts";
 import {

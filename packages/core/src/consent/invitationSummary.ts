@@ -13,7 +13,7 @@ import {
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   displayText,
-} from "../utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { linkageKeyIsLessCertain } from "./lessCertainKey.ts";
 import { linkageKeyOneFieldMark } from "./oneFieldKey.ts";
 import type { OneFieldKeyMark } from "./oneFieldKey.ts";
@@ -26,7 +26,7 @@ import {
   frozenLookupTable,
   frozenLookupTableEntry,
 } from "../internal/utils/frozenLookupTable.ts";
-import { redactAndSanitizeForDisplay } from "../utils/sanitizeErrorForDisplay.ts";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactAndDisplayPartyIdentity } from "../records/partyIdentityDisplay.ts";
 
 import {
@@ -60,7 +60,7 @@ import type {
   TransformStep,
 } from "../config/linkageTermsSchema.ts";
 import type { Algorithm } from "../config/algorithm.ts";
-import type { Displayable } from "../utils/sanitizeForDisplay.ts";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /**
  * Label per linkage-field type. `type` is a schema-validated enum, so the

@@ -87,7 +87,10 @@ interface IndexTableVectors {
 
 const vectors: IndexTableVectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/index-table-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/index-table-vectors.json",
+      import.meta.url,
+    ),
     "utf-8",
   ),
 );

@@ -15,7 +15,7 @@ import {
 import type { ColumnMetadata } from "../src/config/metadata.ts";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import { MAX_TRANSFORM_PATTERN_LENGTH } from "../src/config/linkageTermsSchema.ts";
-import { UnknownStandardizationFunctionError } from "../src/errors.ts";
+import { UnknownStandardizationFunctionError } from "@alcove/errors/errors";
 import { getDefaultStandardization } from "../src/defaults/builtInStandardization.ts";
 import { safeParseStandardization } from "../src/config/standardizationSchema.ts";
 

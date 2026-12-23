@@ -18,13 +18,13 @@ import {
 import {
   errorWithPartnerCauseLinks,
   partnerOriginText,
-} from "@alcove/core/utils/partnerOriginText";
+} from "@alcove/untrusted-text/partnerOriginText";
 import {
   keepFirstPartyLineBreaks,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
-import { PeerAbortError } from "@alcove/core/errors";
+import { PeerAbortError } from "@alcove/errors/errors";
 import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/core/testing/failureCauseSamples";
 
 import {

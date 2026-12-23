@@ -13,7 +13,7 @@ import {
 import { checkValueConstraints } from "@alcove/core/valueConstraints";
 import { isStepValid } from "@alcove/core/standardizationStepParams";
 import { runPipeline } from "@alcove/core/standardization";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { ColumnSamples } from "@psi/columnSamples";
 

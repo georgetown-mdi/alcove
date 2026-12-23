@@ -1,7 +1,7 @@
 import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core/config/connection";
 import { formatSftpUrl } from "@alcove/core/config/sftpUrl";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 

@@ -14,10 +14,10 @@ import {
   type RelayRegistrarUnreachableFailure,
 } from "./failureCause.ts";
 import { deriveRelayExchangeId, deriveRelayKey } from "./relayCredential.ts";
-import { relayRegistrarAuthorization } from "./relayRegistrarProof.ts";
-import { parseBoundedJson } from "./utils/boundedJson.ts";
-import { readBoundedJsonBody } from "./utils/boundedJsonBody.ts";
-import { enc } from "./utils/crypto.ts";
+import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
+import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
+import { enc } from "@alcove/crypto-primitives/crypto";
 
 /** How long one registrar request may take before it counts as unanswered. */
 export const RELAY_REGISTRAR_REQUEST_TIMEOUT_MS = 15_000;

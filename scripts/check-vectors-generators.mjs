@@ -3,7 +3,7 @@
 // failing conformance assertion could be silenced by editing a vectors file
 // instead of fixing the code.
 //
-// Classifies every entry under packages/core/test/vectors/ as GENERATED_VECTORS
+// Classifies every entry under packages/testkit/vectors/ as GENERATED_VECTORS
 // (regenerated and compared), VERIFIERS (run elsewhere, named per entry) or
 // UNGENERATED_VECTORS (listed with a reason on every run). Fails (exit 1) on an
 // unclassified entry, a regenerated file that differs from the checked-in one
@@ -34,7 +34,7 @@ import {
 } from "./lib/regenerationChecks.mjs";
 
 /** The vectors directory this check covers, relative to the repository root. */
-export const VECTORS_DIRECTORY = "packages/core/test/vectors";
+export const VECTORS_DIRECTORY = "packages/testkit/vectors";
 
 // The values masked before a comparison, as the JSON key holding each and the
 // shape that key's value takes. The shape is half the excuse: a value that stops

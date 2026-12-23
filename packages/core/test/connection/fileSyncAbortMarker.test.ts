@@ -8,7 +8,7 @@ import {
   ConnectionError,
   UsageError,
   statesItsOwnNextStep,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   serializeFileSyncMessage,
   MESSAGE_TYPE_OBJECT,
@@ -20,8 +20,8 @@ import {
 import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import { exchangeTerms } from "../../src/protocolSetup.ts";
 import { PROTOCOL_VERSION } from "../../src/versionHello.ts";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
-import { toBase64Url } from "../../src/utils/crypto.ts";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { toBase64Url } from "@alcove/crypto-primitives/crypto";
 import {
   abortMarkerBody,
   abortMarkerName,

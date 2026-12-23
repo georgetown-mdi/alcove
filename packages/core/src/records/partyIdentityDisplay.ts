@@ -4,13 +4,13 @@
 // Alcove runs as. Every sink that shows a party identity routes through here
 // and displays the same marker, so it is treated as an absence, not a name.
 
-import { redactAndSanitizeForDisplay } from "../utils/sanitizeErrorForDisplay.ts";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   displayText,
   sanitizeForDisplay,
-} from "../utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import type { Displayable } from "../utils/sanitizeForDisplay.ts";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /**
  * What a surface shows in place of a party's identity when the party supplied

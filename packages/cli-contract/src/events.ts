@@ -4,7 +4,7 @@
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 
 import type { HandshakeSecretKind } from "@alcove/core/auth";
-import type { OlderVersionSide } from "@alcove/core/errors";
+import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { FailureCause } from "@alcove/core/failureCause";
 import type { ImplementedKexSuite } from "@alcove/core/kex";
 import type {

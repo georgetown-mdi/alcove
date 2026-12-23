@@ -6,7 +6,7 @@
  * check).
  */
 
-import type { ConnectionError } from "@alcove/core/errors";
+import type { ConnectionError } from "@alcove/errors/errors";
 
 import type {
   ParkedWebSocketRelayConnection,

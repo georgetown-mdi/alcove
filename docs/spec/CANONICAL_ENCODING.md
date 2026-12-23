@@ -381,7 +381,7 @@ keep this document free of raw non-ASCII and control bytes; their exact `value`,
 ## Test vectors
 
 A machine-readable set of test vectors is checked in at
-[`packages/core/test/vectors/canonical-vectors.json`](../../packages/core/test/vectors/canonical-vectors.json).
+[`packages/testkit/vectors/canonical-vectors.json`](../../packages/testkit/vectors/canonical-vectors.json).
 It is a JSON object with a `vectors` array; each entry has:
 
 | Field | Meaning |

@@ -1,10 +1,10 @@
 // What an ACCEPTOR runs after adopting an inviter's terms. It reads terms
 // already parsed by the schema in linkageTermsSchema.ts.
 
-import { AcceptedTermsShapeError, UsageError } from "../errors.ts";
+import { AcceptedTermsShapeError, UsageError } from "@alcove/errors/errors";
 import { snakeizeKey } from "../utils/camelizeKeys.ts";
-import { BIDI_CONTROL_PATTERN } from "../utils/nameControls.ts";
-import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
+import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
+import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   assertBothSidedDeduplicateImplemented,
   assertCountOnlyTermsShape,

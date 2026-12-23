@@ -171,9 +171,9 @@ const DISPLAYABLE_VALUE = [
 ].join(", ");
 
 // What composes an error's text: the constructor of any Error class (the
-// built-ins and every subclass in packages/core/src/errors.ts, each named
+// built-ins and every subclass in packages/errors/src/errors.ts, each named
 // `...Error`), and the two composers that fold labelled fragments into a cause
-// chain -- chainDetailCauses (packages/core/src/errors.ts), which builds one
+// chain -- chainDetailCauses (packages/errors/src/errors.ts), which builds one
 // Error per fragment, and fittedCauseLink
 // (packages/core/src/connection/transportOperationBounds.ts), whose result is
 // one such fragment.
@@ -210,7 +210,7 @@ const noDisplayableAsErrorArgument = ERROR_TEXT_POSITIONS.map((position) => ({
 // the OPERATOR's own path composes it through the mark, so the display sink
 // shows the path as they typed it instead of escaping every separator and
 // handing back a path they cannot copy into a command
-// (packages/core/src/utils/operatorSuppliedText.ts).
+// (packages/untrusted-text/src/operatorSuppliedText.ts).
 //
 // A path is recognized by NAME, which is the only origin evidence text alone
 // holds -- this config runs no TypeScript program. Three shapes, all of them
@@ -518,7 +518,7 @@ export default tseslint.config(
     //
     // This block also forces all parsing of untrusted JSON (a partner wire
     // frame, a transport-controlled file, an invitation token) through the
-    // single chokepoint in packages/core/src/utils/boundedJson.ts, which
+    // single chokepoint in packages/untrusted-text/src/boundedJson.ts, which
     // structurally bounds the body before JSON.parse so a pathological object or
     // array cannot drive the parser into an uncatchable, process-terminating
     // abort. Banning the raw access here stops a new reader silently reopening
@@ -539,7 +539,7 @@ export default tseslint.config(
     // (noBareStringLengthBound in eslint.boundaries.mjs states what it reaches).
     files: LIBRARY_SOURCES,
     ignores: [
-      "packages/core/src/utils/boundedJson.ts",
+      "packages/untrusted-text/src/boundedJson.ts",
       "packages/core/src/sensitiveFile.ts",
     ],
     // Fail CI on a stray or rule-silencing disable so the ban cannot be quietly
@@ -583,7 +583,7 @@ export default tseslint.config(
           object: "JSON",
           property: "parse",
           message:
-            "Parse untrusted JSON (a partner frame, transport file, or invitation token) through packages/core/src/utils/boundedJson.ts (parseBoundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot crash the parser. A trusted parse: eslint-disable-next-line with a one-line justification.",
+            "Parse untrusted JSON (a partner frame, transport file, or invitation token) through packages/untrusted-text/src/boundedJson.ts (parseBoundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot crash the parser. A trusted parse: eslint-disable-next-line with a one-line justification.",
         },
       ],
     },
@@ -597,7 +597,7 @@ export default tseslint.config(
     // re-carrying the Displayable entries the packages-wide block sets for them,
     // because flat config replaces a rule's whole options across blocks.
     files: [
-      "packages/core/src/utils/boundedJson.ts",
+      "packages/untrusted-text/src/boundedJson.ts",
       "packages/core/src/sensitiveFile.ts",
     ],
     // Fail CI on a stray or rule-silencing disable, as the block above does for
@@ -716,7 +716,7 @@ export default tseslint.config(
           object: "JSON",
           property: "parse",
           message:
-            "Parse a peer's signaling frame through parseBoundedJson (@alcove/core/utils/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the broker every peer shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
+            "Parse a peer's signaling frame through parseBoundedJson (@alcove/untrusted-text/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the broker every peer shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
         },
       ],
     },
@@ -773,7 +773,7 @@ export default tseslint.config(
           object: "JSON",
           property: "parse",
           message:
-            "Parse a party's relay frame through parseBoundedJson (@alcove/core/utils/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the relay every pairing shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
+            "Parse a party's relay frame through parseBoundedJson (@alcove/untrusted-text/boundedJson); it structurally bounds the body before JSON.parse so a pathological object/array cannot abort the relay every pairing shares. A trusted parse: eslint-disable-next-line with a one-line justification.",
         },
       ],
     },

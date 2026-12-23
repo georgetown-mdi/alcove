@@ -1,7 +1,7 @@
 import { pack, unpack } from "peerjs-js-binarypack";
 import { expect, test } from "vitest";
 
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import {
   PEERJS_CHUNK_MTU,
   PeerJsFrameEncoder,

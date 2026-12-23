@@ -4,7 +4,10 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
-import { isPsiLibraryFailure, ProtocolRefusalError } from "../../src/errors.ts";
+import {
+  isPsiLibraryFailure,
+  ProtocolRefusalError,
+} from "@alcove/errors/errors";
 import { classifyFailure } from "../../src/failureClass.ts";
 
 import type {

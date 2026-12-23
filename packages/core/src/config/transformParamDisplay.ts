@@ -1,5 +1,5 @@
 import { snakeizeKey } from "../utils/camelizeKeys.ts";
-import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
+import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
  * The most parameters one step may declare, and the most the consent summary

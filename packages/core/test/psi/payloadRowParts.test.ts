@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { MAX_PAYLOAD_ENTRIES } from "../../src/config/linkageTermsSchema.ts";
-import { ConnectionError, InternalConsistencyError } from "../../src/errors.ts";
+import {
+  ConnectionError,
+  InternalConsistencyError,
+} from "@alcove/errors/errors";
 import { joinPayloadParts } from "../../src/payloadExchange.ts";
 import {
   MATCHED_LIST_PART_HEADER_BYTES,

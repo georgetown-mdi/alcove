@@ -1,4 +1,7 @@
-import { ConnectionError, DeliveryUnconfirmedError } from "../../src/errors.ts";
+import {
+  ConnectionError,
+  DeliveryUnconfirmedError,
+} from "@alcove/errors/errors";
 import { readFileSync } from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -15,7 +18,7 @@ import {
 import {
   MAX_JSON_OBJECT_KEYS,
   MAX_JSON_NESTING_DEPTH,
-} from "../../src/utils/boundedJson.ts";
+} from "@alcove/untrusted-text/boundedJson";
 import {
   createMessagePipe,
   fromEventConnection,
@@ -1311,7 +1314,10 @@ interface AeadEnvelopeVector {
 
 const aeadVectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/aead-envelope-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/aead-envelope-vectors.json",
+      import.meta.url,
+    ),
     {
       encoding: "utf8",
     },

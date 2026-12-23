@@ -5,7 +5,7 @@ import {
   MAX_RAW_INVITATION_LENGTH,
   readInvitationText,
 } from "@alcove/core/config/invitation";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import type {
   InvitationTextRefusal,
   InvitationToken,

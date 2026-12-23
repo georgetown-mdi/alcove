@@ -1,5 +1,5 @@
 import type { Connection } from "../internal/connection/transportConnection.ts";
-import { ConnectionError, asConnectionError } from "../errors.ts";
+import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 import { MAX_WEBRTC_FRAME_BYTES } from "./binaryPackBounds.ts";
 import { binaryByteLength } from "./binaryValue.ts";
 import {

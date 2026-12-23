@@ -1,10 +1,10 @@
-import { ConnectionError, UsageError } from "./errors.ts";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   MAX_SIGNALING_DISCOVERY_BYTES,
   SIGNALING_DISCOVERY_PATH,
   signalingServerFromDiscoveryDocument,
 } from "./signalingDiscovery.ts";
-import { readBoundedJsonBody } from "./utils/boundedJsonBody.ts";
+import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 
 /** How long the read of a web app's published coordination server may take. */
 export const SIGNALING_DISCOVERY_TIMEOUT_MS = 15_000;

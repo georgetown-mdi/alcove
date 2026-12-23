@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import {
   runProtocol,

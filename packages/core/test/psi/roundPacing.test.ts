@@ -23,7 +23,7 @@ import {
   PACED_STRETCH_RECORDS,
   runPaced,
   runUnpaced,
-} from "../../src/internal/utils/eventLoop.ts";
+} from "@alcove/large-collections/eventLoop";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";

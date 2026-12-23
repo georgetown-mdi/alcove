@@ -14,7 +14,7 @@ import "@mantine/core/styles.css";
 import {
   OperatorConfigError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,

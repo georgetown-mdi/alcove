@@ -10,12 +10,12 @@ import fs from "node:fs";
 import { anchoredPath, besideFile } from "@alcove/cli-contract/config-paths";
 import { safeParseConnectionRelayUrls } from "@alcove/core/config/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 
 import {

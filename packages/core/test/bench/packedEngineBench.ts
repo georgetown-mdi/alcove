@@ -38,7 +38,7 @@ import {
   hashToCurve,
   multiply,
   toBigInt,
-} from "../psi/p384MaskingReference.ts";
+} from "@alcove/testkit/p384MaskingReference";
 import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 

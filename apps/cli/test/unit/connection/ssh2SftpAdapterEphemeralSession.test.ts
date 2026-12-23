@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 
 import { describe, expect, test, vi } from "vitest";
 import { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { markFailureCause } from "@alcove/core/failureCause";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";

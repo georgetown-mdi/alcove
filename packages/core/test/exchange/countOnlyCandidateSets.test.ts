@@ -4,7 +4,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.ts";
 import { DEFAULT_LINKAGE_RULE_SET } from "../../src/defaults/builtInLinkageTerms.ts";
-import { UsageError } from "../../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "../../src/exchange.ts";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
 import {

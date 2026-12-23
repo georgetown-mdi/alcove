@@ -9,7 +9,7 @@ import { createElement, useState } from "react";
 import {
   AuthenticationError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   failureCauseSentence,
   markFailureCause,

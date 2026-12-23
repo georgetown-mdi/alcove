@@ -2,7 +2,7 @@ import {
   RELAY_CHECK_BOUND_MS,
   turnUrlTransport,
 } from "@alcove/core/relayCheck";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   defaultRelayRefusalReason,
@@ -10,7 +10,7 @@ import {
 } from "@psi/transport/defaultRelayRefusal";
 
 import type { DefaultRelayRefusal } from "@psi/transport/defaultRelayRefusal";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeRelayCheckLine } from "@psi/transport/exchangeRelayCheck";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
 import type { RunRelayHosts } from "@psi/transport/runRelayPlan";

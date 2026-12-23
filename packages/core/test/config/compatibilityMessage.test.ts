@@ -22,13 +22,13 @@ import type { LinkageTerms } from "../../src/config/linkageTermsSchema.ts";
 import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
-} from "../../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   controlCharacterMarker,
   replaceControlCharactersForDisplay,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { readMessage } from "../utils/compatibilityMessageReader.ts";
 
 // --- Reading a composed diagnostic back --------------------------------------

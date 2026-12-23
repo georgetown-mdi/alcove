@@ -6,7 +6,7 @@ import {
   connectionEndReader,
   type MessageConnection,
 } from "../../connection/messageConnection.ts";
-import { InternalConsistencyError } from "../../errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import {
   declaredFanOutFunction,
   declaredKeyWidth,
@@ -19,10 +19,13 @@ import {
 } from "../fuzzyComparisons.ts";
 import { elementValueWidthBound } from "../keyElementWidth.ts";
 import { linkageRounds } from "../../linkageKeyCondition.ts";
-import { DistinctValues } from "../utils/distinctValues.ts";
-import { EventLoopPacer, PACED_STRETCH_RECORDS } from "../utils/eventLoop.ts";
+import { DistinctValues } from "@alcove/large-collections/distinctValues";
+import {
+  EventLoopPacer,
+  PACED_STRETCH_RECORDS,
+} from "@alcove/large-collections/eventLoop";
 import { drawBlockOrders, HeldPermutation } from "./countOnlyPermutation.ts";
-import { MAX_MAP_SHARD_ENTRIES } from "./shardedMap.ts";
+import { MAX_MAP_SHARD_ENTRIES } from "@alcove/large-collections/shardedMap";
 
 import type {
   LinkageKey,

@@ -14,14 +14,14 @@ import {
   TERMS_UPDATE_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
 import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core/config/termsUpdate";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { isEncodedTermsUpdate } from "@alcove/console-job-api/termsUpdate";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { CapturedChildStop } from "./capturedCliChild";
-import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 import type { TermsUpdateFileAnswer } from "@alcove/console-job-api/termsUpdate";
 
 /** The child's budget: a local read of two files and an optional write of

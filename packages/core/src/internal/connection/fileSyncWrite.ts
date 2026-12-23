@@ -8,8 +8,8 @@ import {
   UsageError,
   errorMessage,
   statesItsOwnNextStep,
-} from "../../errors.ts";
-import { redactPrivateKeyMaterial } from "../../utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/errors/errors";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { FileTransportClient } from "../../connection/fileSyncConnection.ts";
 
 /**

@@ -14,7 +14,7 @@ import {
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
   PARTNER_SILENCE_BOUND_MS,
 } from "@alcove/core/config/waitDefaults";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import type {
   ConnectionConfig,
   ServerProvision,

@@ -8,7 +8,7 @@ import {
   hmacSha256,
   sha256,
   hkdfDerive,
-} from "./utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import type { HandshakeRole } from "./connection/handshakeRole.ts";
 import {
   isReceiveDeadlineFailure,
@@ -20,7 +20,7 @@ import {
   LocalCopyBehindError,
   PartnerCopyBehindError,
   markPeerWaitTimeout,
-} from "./errors.ts";
+} from "@alcove/errors/errors";
 import { markFailureCause } from "./failureCause.ts";
 import {
   drawRotationValue,

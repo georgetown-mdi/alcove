@@ -18,7 +18,7 @@ import { applyStandaloneUpgradeBounds } from "@alcove/websocket-service/standalo
 
 import type { StandaloneOptions } from "./standaloneOptions.ts";
 
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { AddressInfo } from "node:net";
 
 /**

@@ -8,7 +8,7 @@
 
 import { z } from "zod";
 
-import { UsageError } from "../errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 
 /** Upper bound on an SFTP relay url, in UTF-16 code units. */
 export const MAX_SFTP_RELAY_URL_LENGTH = 1024;

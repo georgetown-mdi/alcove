@@ -28,20 +28,20 @@ import {
   PeerAbortError,
   RoundSetLimitError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { inferDateInputFormatFromSource } from "@alcove/core/inferDateInputFormat";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import {
   getDiagnosticSink,
   getLogger,
   setDiagnosticSink,
-} from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactUrlCredentials } from "@alcove/core/utils/urlComponents";
 import { CsvRowParseError, CSV_LINE_BYTE_CEILING } from "@alcove/core/file";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 import { INFER_DATE_SCAN_CAP } from "@alcove/core/utils/date";
-import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
+import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
   ConnectionConfig,
   SFTPConnectionConfig,
@@ -3142,7 +3142,7 @@ describe("runOnlineBootstrap", () => {
 
   // Both messages below name the operator's own configuration and key paths, so
   // each marks the path it names and the sink shows it as they typed it rather
-  // than escaping every separator (packages/core/src/utils/operatorSuppliedText.ts).
+  // than escaping every separator (packages/untrusted-text/src/operatorSuppliedText.ts).
   // The fixture path holds backslashes off Windows too, where a backslash is a
   // legal filename character, so the doubling a missed mark causes is visible
   // wherever the suite runs. The rest of this cluster's sinks are driven in

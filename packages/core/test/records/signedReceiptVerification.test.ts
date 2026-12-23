@@ -1974,7 +1974,10 @@ describe("the verifier's own succession predecessor", async () => {
 describe("cross-implementation bundle", () => {
   const { bundle } = JSON.parse(
     readFileSync(
-      new URL("../vectors/signed-receipt-vectors.json", import.meta.url),
+      new URL(
+        "../../../testkit/vectors/signed-receipt-vectors.json",
+        import.meta.url,
+      ),
       "utf8",
     ),
   ) as {

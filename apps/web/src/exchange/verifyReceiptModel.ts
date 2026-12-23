@@ -40,11 +40,11 @@ import {
 } from "@alcove/core/records/recordVerification";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
 import { FormatMigrationError } from "@alcove/core/config/formatMigration";
-import { InternalConsistencyError } from "@alcove/core/errors";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/core/receiptVerdictText";
 import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
 import { verificationTerms } from "@alcove/core/records/verificationTerms";
 
@@ -81,7 +81,7 @@ import type {
   TermsHashStatus,
 } from "@alcove/core/records/recordVerification";
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";

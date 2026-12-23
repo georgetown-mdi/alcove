@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 
-import { InternalConsistencyError } from "@alcove/core/errors";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 

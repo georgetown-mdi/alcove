@@ -12,12 +12,12 @@ import {
 import {
   describeDecodeError,
   rawDecodeErrorDescription,
-} from "@alcove/core/utils/describeDecodeError";
-import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/describeDecodeError";
+import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { ZodError } from "zod";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /**
  * Why the accept route could not open the invitation in its link, shaped by the

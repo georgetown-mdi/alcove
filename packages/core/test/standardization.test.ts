@@ -32,9 +32,9 @@ import {
 import {
   UnknownStandardizationFunctionError,
   UsageError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import * as linearRegex from "../src/internal/utils/linearRegex.ts";
-import { getLogger } from "../src/utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { snakeizeKey } from "../src/utils/camelizeKeys.ts";
 import { inferMetadata } from "../src/config/metadata.ts";
 import type { ColumnMetadata } from "../src/config/metadata.ts";

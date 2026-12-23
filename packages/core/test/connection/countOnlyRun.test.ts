@@ -17,7 +17,7 @@ import {
   UsageError,
   AlgorithmDivergenceError,
   ConnectionError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { withHostilePayload } from "../utils/hostilePayload.ts";
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
 

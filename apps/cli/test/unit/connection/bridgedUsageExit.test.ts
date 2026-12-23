@@ -9,7 +9,7 @@ import {
   ConnectionError,
   TransportWriteIndeterminateError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import type { FileInfo } from "@alcove/core/connection/fileSyncConnection";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import { MESSAGE_ENVELOPE_VERSION } from "@alcove/core/connection/fileSyncFraming";

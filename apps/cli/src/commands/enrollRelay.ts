@@ -1,6 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 
-import { ConnectionError, UsageError } from "@alcove/core/errors";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import type { RelayRegistrar } from "@alcove/core/config/connection";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";

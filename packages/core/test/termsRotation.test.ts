@@ -32,12 +32,12 @@ import {
   PeerAbortError,
   ProtocolRefusalError,
   statesItsOwnNextStep,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   fromBase64Url,
   randomBytes,
   toBase64Url,
-} from "../src/utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import { recordingConnection } from "./utils/recordingConnection.ts";
 

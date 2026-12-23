@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { hardenUpgradeSurface } from "@alcove/websocket-service/standaloneUpgradeBounds";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   developmentSecurityResponseHeaders,

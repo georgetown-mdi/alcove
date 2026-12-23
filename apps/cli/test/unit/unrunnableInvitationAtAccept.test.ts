@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 import { decodeAndValidateInvitation } from "../../src/invitationDecode";
 import { encodeRawInvitation } from "../support";

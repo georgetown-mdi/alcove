@@ -14,7 +14,7 @@ import {
   endpointRequiresRetainedFiles,
 } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/core/config/connection";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   ACCEPTED_INVITATION_ALLOWED_RELAYS_SCOPE,

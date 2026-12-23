@@ -11,7 +11,7 @@ import {
   SIGNALING_DISCOVERY_PATH,
   signalingServerFromDiscoveryDocument,
 } from "@alcove/core/signalingDiscovery";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { OWN_SIGNALING_PATH } from "@psi/transport/signalingAddress";
 

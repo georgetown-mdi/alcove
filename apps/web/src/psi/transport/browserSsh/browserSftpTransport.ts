@@ -4,7 +4,7 @@ import {
   InternalConsistencyError,
   TransportOperationStalledError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   MAX_DIRECTORY_ENTRIES,
   MAX_LISTING_READDIR_BATCHES,
@@ -18,10 +18,10 @@ import {
   markFailureCause,
 } from "@alcove/core/failureCause";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/core/config/connection";
-import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
 import { SftpHeartbeat } from "@alcove/core/connection/sftpHeartbeat";
-import { redactPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SFTP_MAX_READ_BYTES, SftpClient } from "./sftp/sftpClient";
 import {

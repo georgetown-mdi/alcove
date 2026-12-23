@@ -9,7 +9,7 @@ import {
   storableManagedLocalState,
 } from "@psi/managed/managedLocalStateShape";
 
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { MockInstance } from "vitest";
 

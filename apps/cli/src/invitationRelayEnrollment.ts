@@ -11,8 +11,8 @@ import {
   invitationRelayNotEnrolledStatement,
 } from "@alcove/core/relayCheck";
 import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { HandshakeSecretKind } from "@alcove/core/auth";
 import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
 

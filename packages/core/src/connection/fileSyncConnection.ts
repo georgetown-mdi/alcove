@@ -1,13 +1,13 @@
 import { default as EventEmitter } from "eventemitter3";
 import { v4 as uuidv4 } from "uuid";
 
-import { getLoggerForVerbosity } from "../utils/logger.ts";
+import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import { pathsResolveToSameDir } from "../utils/pathCompare.ts";
 import { unrefTimer } from "../utils/promise.ts";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DEFAULT_SERVER_CONNECT_TIMEOUT_MS,
   DEFAULT_MAX_RECONNECT_ATTEMPTS,
@@ -39,7 +39,7 @@ import {
   TransportOperationStalledError,
   chainDetailCauses,
   errorMessage,
-} from "../errors.ts";
+} from "@alcove/errors/errors";
 import { cancellableDelay } from "../internal/connection/fileSyncConstants.ts";
 import { ackMarkerName, type AgreedHelloNames } from "./fileSyncNames.ts";
 import {

@@ -13,7 +13,7 @@ import {
 } from "./lib/typeScriptSources.mjs";
 
 // Coverage of the call-site shape `firstPartyNote` rests on
-// (`packages/core/src/utils/sanitizeForDisplay.ts`).
+// (`packages/untrusted-text/src/sanitizeForDisplay.ts`).
 //
 // That function exempts its argument from `DEFAULT_MAX_DISPLAY_LENGTH`, so a
 // note reaches the operator whole. Its runtime guard reads the characters of

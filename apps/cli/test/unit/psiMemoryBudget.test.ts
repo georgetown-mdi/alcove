@@ -15,7 +15,7 @@ import {
   RoundCapacityError,
   UsageError,
   statesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 
 import {

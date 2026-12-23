@@ -6,7 +6,7 @@ import {
   ConnectionError,
   InternalConsistencyError,
   RoundSetLimitError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
@@ -18,7 +18,7 @@ import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
 import { runExchange } from "@alcove/core/exchange";
@@ -119,7 +119,7 @@ import type { MessageConnection } from "@alcove/core/connection/messageConnectio
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
 import type { ReleasableTermsRotation } from "@alcove/core/protocolSetup";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
 import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
@@ -421,7 +421,7 @@ const SIDE_VECTORS = (
   JSON.parse(
     readFileSync(
       new URL(
-        "../../../../../packages/core/test/vectors/webrtc-interop-vectors.json",
+        "../../../../../packages/testkit/vectors/webrtc-interop-vectors.json",
         import.meta.url,
       ),
       { encoding: "utf8" },

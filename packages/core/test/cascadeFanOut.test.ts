@@ -21,7 +21,7 @@ import {
   StandardizedField,
   StandardizedKeyIterable,
 } from "../src/standardization.ts";
-import { getLogger } from "../src/utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { entityClusters } from "../src/psi/entityClosure.ts";
 import type {
   GenerateFuzzyComparisons,

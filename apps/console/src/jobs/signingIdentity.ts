@@ -12,7 +12,7 @@ import {
 } from "@alcove/core/records/signingIdentity";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { parseSensitiveJson } from "@alcove/core/sensitiveFile";
 
 import {

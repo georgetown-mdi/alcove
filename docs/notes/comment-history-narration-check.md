@@ -77,7 +77,7 @@ be rewritten and one a legitimate use:
 | `apps/cli/test/unit/stderrLogging.test.ts:69`         | narration ("formerly stdout")              |
 | `apps/cli/test/integration/sftpConnection.test.ts:598` | narration ("the original residual this change closes") |
 | `apps/web/test/unit/identityLabelParity.test.ts:8`    | narration ("the cross-reference each file used to hold") |
-| `packages/core/test/vectors/generate-transform-regex-vectors.mjs:5` | narration ("before this change") |
+| `packages/testkit/vectors/generate-transform-regex-vectors.mjs:5` | narration ("before this change") |
 | `.claude/scripts/verify-nonexecutable-delta.test.mjs:773` | legitimate: "this change" names an entry in a git diff the test builds |
 
 None of them fails anything until someone edits the block it sits in, which is

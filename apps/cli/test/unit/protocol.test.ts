@@ -276,9 +276,9 @@ vi.mock("../../src/transportTeardown", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/utils/logger", async (importActual) => {
+vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/utils/logger")>();
+    await importActual<typeof import("@alcove/untrusted-text/logger")>();
   return {
     ...actual,
     // Replace getLogger so that runProtocol's log.warn / log.error calls are
@@ -506,7 +506,7 @@ import {
   statesItsOwnNextStep,
   InvitationTermDivergenceError,
   ProtocolRefusalError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   runExchange,
   describeExchangeStages,
@@ -548,21 +548,21 @@ import {
   isDualCertificate,
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   sanitizeForDisplay,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
 import {
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
 } from "@alcove/core/connection/fileSyncFraming";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
-import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
+import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import { PROTOCOL_VERSION } from "@alcove/core/versionHello";
 import type {
   InactivityLimitSource,

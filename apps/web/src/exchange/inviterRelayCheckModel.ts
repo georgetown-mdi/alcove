@@ -1,5 +1,5 @@
 import { RELAY_CHECK_BOUND_MS } from "@alcove/core/relayCheck";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { REFUSALS_ENDING_THE_CHECK } from "@psi/transport/exchangeRelayCheck";
 

@@ -53,7 +53,7 @@ import {
 } from "../../src/utils/canonical.ts";
 import { MAX_ENCODED_INVITATION_LENGTH } from "../../src/config/invitation.ts";
 import { pipelineAlwaysDrops } from "../../src/linkageSatisfiability.ts";
-import { describeDecodeError } from "../../src/utils/describeDecodeError.ts";
+import { describeDecodeError } from "@alcove/untrusted-text/describeDecodeError";
 import { transformParamTypeRows } from "../../src/internal/config/transformParamTypes.ts";
 import { TRANSFORM_PARAM_COUNT_MESSAGE } from "../../src/config/transformParamDisplay.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";

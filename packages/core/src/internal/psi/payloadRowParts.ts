@@ -12,8 +12,8 @@ import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
 } from "../../config/linkageTermsSchema.ts";
-import { InternalConsistencyError } from "../../errors.ts";
-import { loneSurrogateIndex } from "../../utils/wellFormedString.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
+import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
 import {
   utf8Length,
   type BinaryListSource,

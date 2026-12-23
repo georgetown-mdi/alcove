@@ -5,7 +5,7 @@
 
 import { RelayRegistrarSchema } from "@alcove/core/config/connection";
 import { publishedSignalingServerURL } from "@alcove/core/signalingDiscovery";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   EXCHANGE_ID_PRIVACY,

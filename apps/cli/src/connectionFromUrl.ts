@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { parseSftpUrl } from "@alcove/core/config/sftpUrl";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   decodeUrlComponent,
   redactUrlCredentials,

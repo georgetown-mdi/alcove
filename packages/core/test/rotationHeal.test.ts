@@ -6,7 +6,7 @@ import { exchangeTerms } from "../src/protocolSetup.ts";
 import type { TermsRotation } from "../src/protocolSetup.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
 import type { MessageConnection } from "../src/connection/messageConnection.ts";
-import { randomBytes, toBase64Url } from "../src/utils/crypto.ts";
+import { randomBytes, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { HandshakeRole } from "../src/connection/handshakeRole.ts";
 

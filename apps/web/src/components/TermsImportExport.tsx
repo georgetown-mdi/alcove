@@ -17,7 +17,7 @@ import {
 } from "@tabler/icons-react";
 
 import { fieldSourceColumnTypes } from "@alcove/core/standardization";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   DISCLOSURE_LABELS,

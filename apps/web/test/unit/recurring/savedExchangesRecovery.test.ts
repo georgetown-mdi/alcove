@@ -4,7 +4,7 @@ import {
   FormatMigrationError,
   migrateOnRead,
 } from "@alcove/core/config/formatMigration";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   LATER_VERSION_RECORDS_CAUSE,

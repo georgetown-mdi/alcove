@@ -14,7 +14,7 @@ import {
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
 import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
 

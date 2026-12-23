@@ -147,7 +147,7 @@ export const coreModulesBesides = (modules, listName) => ({
 // import). Two things hold only for a NAMED logger built through core's
 // getLogger / getLoggerForVerbosity. Its prefixed method is where private-key
 // material is stripped out of string arguments and the `[timestamp] [LEVEL]
-// [context]` prefix is added (packages/core/src/utils/logger.ts). And in source
+// [context]` prefix is added (packages/untrusted-text/src/logger.ts). And in source
 // that runs inside the CLI integration workers, the suite's two leak-detection
 // safety checks -- the console sentinel and the withCapturedLogs capture --
 // observe named loggers only: a named logger binds the sentinel-wrapped console

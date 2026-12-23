@@ -8,11 +8,11 @@ import {
   parseSensitiveYaml,
 } from "@alcove/core/sensitiveFile";
 import { snakeizeKey, snakeizeKeys } from "@alcove/core/utils/camelizeKeys";
-import { JsonStructureBoundError } from "@alcove/core/utils/boundedJson";
+import { JsonStructureBoundError } from "@alcove/untrusted-text/boundedJson";
 import { safeParseLinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import { safeParseMetadata } from "@alcove/core/config/metadata";
 import { safeParseStandardizationTheReaderWrote } from "@alcove/core/config/standardizationSchema";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { Metadata } from "@alcove/core/config/metadata";

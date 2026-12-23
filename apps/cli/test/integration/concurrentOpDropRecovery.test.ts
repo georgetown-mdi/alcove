@@ -5,8 +5,8 @@ import { expect } from "vitest";
 import {
   TransportOperationStalledError,
   UsageError,
-} from "@alcove/core/errors";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+} from "@alcove/errors/errors";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
 import { startInProcessSftpServer } from "../sftpServer";

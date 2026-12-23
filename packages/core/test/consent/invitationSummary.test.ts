@@ -38,7 +38,7 @@ import { runPipeline } from "../../src/standardization.ts";
 import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { DATE_COLLAPSE_PROBES } from "../../src/linkageSatisfiability.ts";
 
 import type { ConnectionEndpoint } from "../../src/config/invitation.ts";

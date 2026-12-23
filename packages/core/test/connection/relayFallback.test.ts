@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { raceWebRtcAgainstRelays } from "../../src/connection/relayFallback.ts";
 
 import type {
@@ -9,7 +9,7 @@ import type {
   WebRtcPathFailure,
 } from "../../src/connection/relayFallback.ts";
 import type { MessageConnection } from "../../src/connection/messageConnection.ts";
-import type { RendezvousRole } from "../../src/rendezvousRoles.ts";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 // The fallback race over fake transports: where each role sends its start,
 // what sends it, which path wins, what is closed, and what the race hands its

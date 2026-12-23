@@ -1,5 +1,9 @@
-import { annotate, annotationKey, annotationOf } from "../failureAnnotation.ts";
-import { getLogger } from "../utils/logger.ts";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+} from "@alcove/errors/failureAnnotation";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { BuiltExchangeRecord } from "../records/exchangeRecord.ts";
 

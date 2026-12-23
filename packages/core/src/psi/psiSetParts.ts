@@ -19,7 +19,10 @@ import {
   PSI_SET_MAX_FRAMING_BYTES,
   webrtcFrameExceedsBound,
 } from "../connection/webrtcOutboundBound.ts";
-import { PartnerProtocolRefusalError, RoundCapacityError } from "../errors.ts";
+import {
+  PartnerProtocolRefusalError,
+  RoundCapacityError,
+} from "@alcove/errors/errors";
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   sendAbort,

@@ -13,10 +13,10 @@ import {
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { RelayRegistrarSchema } from "@alcove/core/config/connection";
 import { relayRegistrarLabel } from "@alcove/core/relayRegistrarClient";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   EXCHANGE_ID_PRIVACY,

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";

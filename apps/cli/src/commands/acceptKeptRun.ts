@@ -5,7 +5,7 @@ import type { ConnectionConfig } from "@alcove/core/config/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
-import type { getLogger } from "@alcove/core/utils/logger";
+import type { getLogger } from "@alcove/untrusted-text/logger";
 
 import { announceRetainMode, applyConnectionOverrides } from "../config";
 import {

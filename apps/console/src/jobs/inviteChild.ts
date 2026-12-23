@@ -12,7 +12,7 @@ import { isBareFolderName } from "@alcove/core/config/folderName";
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { CapturedChildStop } from "./capturedCliChild";
-import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 /** The child's budget: it reads the whole input file to check it against the
  * terms, so a large mounted file takes a while. */

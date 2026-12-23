@@ -3,7 +3,7 @@
 // document breaking it at parse time, and the exchange re-asserts it over the
 // agreed terms.
 
-import { UsageError } from "./errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import {
   candidateSetUnderStrategyMessage,
   QUOTED_FAN_OUT_FUNCTION_NAMES,

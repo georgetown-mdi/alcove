@@ -26,7 +26,7 @@ import {
   ProtocolRefusalError,
   RoundCapacityError,
   RoundSetLimitError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,

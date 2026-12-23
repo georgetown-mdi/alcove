@@ -15,12 +15,12 @@ import {
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { inferMetadata } from "@alcove/core/config/metadata";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import {
   deriveRelayKey,
   mintRunRelayCredential,
 } from "@alcove/core/relayCredential";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import type { WebRTCConnectionConfig } from "@alcove/core/config/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 

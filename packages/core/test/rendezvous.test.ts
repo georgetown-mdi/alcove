@@ -8,7 +8,7 @@ import {
   isBareSignalingHost,
 } from "../src/rendezvous.ts";
 import { generateSharedSecret } from "../src/config/connection.ts";
-import { fromBase64Url, toHex } from "../src/utils/crypto.ts";
+import { fromBase64Url, toHex } from "@alcove/crypto-primitives/crypto";
 
 // A fixed, valid SHARED_SECRET_REGEX secret: 43 base64url chars, all "A", which
 // decodes to 32 zero bytes. Used for the stable vectors below so the construction

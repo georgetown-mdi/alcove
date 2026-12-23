@@ -5,7 +5,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   firstPartyNote,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   EXCHANGE_RECORD_VERSION,
   buildExchangeRecord,

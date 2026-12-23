@@ -1,0 +1,18 @@
+{
+  "name": "@alcove/errors",
+  "version": "0.1.0",
+  "description": "Alcove's error classes and what a failure is annotated with",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  }
+}

@@ -16,8 +16,8 @@ import {
   isPsiLibraryFailure,
   markPsiLibraryFailure,
   PartnerProtocolRefusalError,
-} from "../errors.ts";
-import { DistinctValues } from "../internal/utils/distinctValues.ts";
+} from "@alcove/errors/errors";
+import { DistinctValues } from "@alcove/large-collections/distinctValues";
 import {
   assertIndexTableNamesEachPseudonym,
   assertResponseElementsDistinct,

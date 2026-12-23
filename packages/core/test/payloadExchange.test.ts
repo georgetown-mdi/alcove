@@ -21,8 +21,8 @@ import {
   TransportWriteIndeterminateError,
   UsageError,
   ConnectionError,
-} from "../src/errors.ts";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { readMessage } from "./utils/compatibilityMessageReader.ts";
 
 import type { CSVRow } from "../src/file.ts";

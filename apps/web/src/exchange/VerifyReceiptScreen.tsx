@@ -28,9 +28,9 @@ import {
 } from "@alcove/core/records/recordVerification";
 import { MAX_AGREED_TERMS_FILE_BYTES } from "@alcove/core/records/agreedTerms";
 import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { resultCsvDelimiter } from "@alcove/core/csvDelimiter";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -85,7 +85,7 @@ import type {
   VerdictViewModel,
 } from "./verifyReceiptModel";
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 import type { FileRejection } from "@mantine/dropzone";
 import type { ReactNode } from "react";

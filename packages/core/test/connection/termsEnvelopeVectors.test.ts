@@ -109,7 +109,10 @@ interface EnvelopeVectors {
 
 const vectors: EnvelopeVectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/terms-envelope-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/terms-envelope-vectors.json",
+      import.meta.url,
+    ),
     "utf-8",
   ),
 );

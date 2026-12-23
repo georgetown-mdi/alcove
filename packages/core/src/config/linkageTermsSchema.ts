@@ -26,9 +26,9 @@ import {
 import type { TransformParamRefusalOptions } from "../internal/config/transformParamTypes.ts";
 import { transformParamDisplayRefusals } from "./transformParamDisplay.ts";
 import { exceedsOwnKeyCount } from "../internal/utils/objectKeyCount.ts";
-import { loneSurrogateIndex } from "../utils/wellFormedString.ts";
-import { BIDI_CONTROL_PATTERN } from "../utils/nameControls.ts";
-import { holdsPrivateKeyMaterial } from "../utils/sanitizeErrorForDisplay.ts";
+import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
+import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
+import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COUNT_ONLY_SHAPE_REFUSALS,
   countOnlyShapeViolation,

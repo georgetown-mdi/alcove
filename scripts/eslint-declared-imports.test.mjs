@@ -73,7 +73,7 @@ const ACCEPTED = [
   [SRC, "node:fs"],
   [SRC, "fs/promises"],
   [SRC, "@alcove/core/file"],
-  [SRC, "@alcove/core/testing/capturedLogs"],
+  [SRC, "@alcove/untrusted-text/testing/capturedLogs"],
   [SRC, "@jobs/jobManager"],
   [SRC, "./main"],
   [SRC, "../jobs/jobManager"],

@@ -27,9 +27,9 @@ const runEvents = vi.hoisted(() => ({ ordered: [] as Array<string> }));
 // since the interrupt has to land on a live exchange -- and replace only the
 // operator logger, whose lines are recorded rather than printed, and
 // runExchange, which nothing here should reach.
-vi.mock("@alcove/core/utils/logger", async (importActual) => {
+vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/utils/logger")>();
+    await importActual<typeof import("@alcove/untrusted-text/logger")>();
   const record =
     (level: string) =>
     (...args: unknown[]) =>

@@ -14,7 +14,7 @@ import {
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   NO_RECORD_CONFIRM_BODY,

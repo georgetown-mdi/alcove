@@ -1,6 +1,6 @@
 import { Stack, Text } from "@mantine/core";
 
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { allowedRelaysCoveredKinds } from "@exchange/acceptorScreenModel";
 import { invitationReach } from "@exchange/invitationReach";

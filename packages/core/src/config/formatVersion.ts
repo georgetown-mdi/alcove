@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 
-import { fittedPathSegment } from "../utils/describeDecodeError.ts";
+import { fittedPathSegment } from "@alcove/untrusted-text/describeDecodeError";
 import {
   unreadKeyIssues,
   unrecognizedKeysAsWritten,

@@ -1,4 +1,4 @@
-import { InternalConsistencyError } from "../../errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { partnerProtocolError } from "../utils/partnerIndices.ts";
 import { indexInSorted, sortedDistinctInt32 } from "./int32Groups.ts";
 

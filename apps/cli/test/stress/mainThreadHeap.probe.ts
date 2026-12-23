@@ -10,7 +10,7 @@
 
 import { getHeapStatistics } from "node:v8";
 
-import { RoundSetLimitError } from "@alcove/core/errors";
+import { RoundSetLimitError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { summarizeDatasetConstraintViolations } from "@alcove/core/valueConstraints";

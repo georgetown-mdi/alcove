@@ -6,7 +6,7 @@ import {
   markPeerWaitTimeout,
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   failureCauseOf,
   markFailureCause,
@@ -21,7 +21,7 @@ import {
   annotate,
   annotationKey,
   annotationOf,
-} from "../src/failureAnnotation.ts";
+} from "@alcove/errors/failureAnnotation";
 
 const LABEL = annotationKey<string>("label");
 const OTHER = annotationKey<string>("label");

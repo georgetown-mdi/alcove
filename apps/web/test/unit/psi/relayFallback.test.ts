@@ -6,8 +6,8 @@ import {
   getDiagnosticSink,
   getLogger,
   setDiagnosticSink,
-} from "@alcove/core/utils/logger";
-import { ConnectionError } from "@alcove/core/errors";
+} from "@alcove/untrusted-text/logger";
+import { ConnectionError } from "@alcove/errors/errors";
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
 
 import {
@@ -27,7 +27,7 @@ import type {
 } from "@alcove/core/connection/relayFallback";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type Peer from "peerjs";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { WebRtcPathHooks } from "@psi/transport/relayFallback";
 

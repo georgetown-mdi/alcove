@@ -3,7 +3,7 @@
 import { afterEach, expect, test } from "vitest";
 import { commands } from "vitest/browser";
 
-import { AuthenticationError } from "@alcove/core/errors";
+import { AuthenticationError } from "@alcove/errors/errors";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";

@@ -30,7 +30,7 @@ import {
   InternalConsistencyError,
   PeerAbortError,
   causeChainSome,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   TermsChangeRefusedError,
   breaksRoleTieOnIdentity,
@@ -39,7 +39,7 @@ import {
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   describeResolvedRunShape,
   projectPairTable,
@@ -49,7 +49,7 @@ import {
   exchangeRecordOwedButUnbuilt,
 } from "@alcove/core/exchange/failureRecords";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
 import { runExchange } from "@alcove/core/exchange";

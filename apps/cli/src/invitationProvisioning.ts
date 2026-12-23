@@ -9,14 +9,14 @@
  */
 
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";

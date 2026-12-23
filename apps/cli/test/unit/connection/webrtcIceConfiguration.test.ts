@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { parseIceServers } from "werift";
 
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { mintRunRelayCredential } from "@alcove/core/relayCredential";
 
 import {

@@ -18,7 +18,7 @@ import type { DualSignedRecord, SignedReceiptParty } from "./signedReceipt.ts";
 import type { LinkageTerms } from "../config/linkageTermsSchema.ts";
 import type { PartnerPredecessor } from "../config/signing.ts";
 import type { HandshakeRole } from "../connection/handshakeRole.ts";
-import { InternalConsistencyError } from "../errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { CanonicalEncodingError } from "../utils/canonical.ts";
 
 // The verification consumer for the DUAL-SIGNED record (the signed evidence

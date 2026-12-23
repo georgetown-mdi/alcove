@@ -21,9 +21,13 @@ import {
 } from "../../src/records/signingIdentity.ts";
 import { FormatMigrationError } from "../../src/config/formatMigration.ts";
 import { MAX_TEXT_LENGTH } from "../../src/config/linkageTermsSchema.ts";
-import { UsageError } from "../../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import { canonicalBytes } from "../../src/utils/canonical.ts";
-import { fromBase64Url, sha256, toBase64Url } from "../../src/utils/crypto.ts";
+import {
+  fromBase64Url,
+  sha256,
+  toBase64Url,
+} from "@alcove/crypto-primitives/crypto";
 
 import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";
 import type {

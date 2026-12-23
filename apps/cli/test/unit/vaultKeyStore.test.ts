@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { describe, expect, test, vi } from "vitest";
 
 import {

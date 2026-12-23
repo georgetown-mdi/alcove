@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { maxCodeUnits } from "./utils/maxCodeUnits.ts";
-import { getLogger } from "./utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   InternalConsistencyError,
   UnknownStandardizationFunctionError,
   UsageError,
-} from "./errors.ts";
-import { redactAndSanitizeForDisplay } from "./utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/errors/errors";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   frozenLookupTable,
   frozenLookupTableEntry,
@@ -67,7 +67,7 @@ import { readRowColumn } from "./file.ts";
 import {
   DistinctValues,
   SCAN_UP_TO_VALUES,
-} from "./internal/utils/distinctValues.ts";
+} from "@alcove/large-collections/distinctValues";
 import {
   droppedSharedValues,
   type DroppedSharedValues,
@@ -75,7 +75,7 @@ import {
 } from "./internal/sharedValueScreen.ts";
 import type { CSVRow } from "./file.ts";
 import { isCalendarDateValid } from "./internal/utils/calendarDate.ts";
-import { replaceLoneSurrogates } from "./utils/wellFormedString.ts";
+import { replaceLoneSurrogates } from "@alcove/untrusted-text/wellFormedString";
 import {
   assertFuzzyExpansionAccepts,
   checksInputWithoutExpanding,

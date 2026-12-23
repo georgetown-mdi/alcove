@@ -61,8 +61,8 @@ jobs:
         with:
           paths: |
             lib/**
-            packages/core/test/vectors/psi-engine-wire-vectors.json
-            packages/core/test/vectors/verify-native-wire-vectors.mjs
+            packages/testkit/vectors/psi-engine-wire-vectors.json
+            packages/testkit/vectors/verify-native-wire-vectors.mjs
             .github/actions/path-scope/**
             .github/actions/docker-hub-mirror/**
             .github/workflows/native_alpine.yaml
@@ -102,4 +102,4 @@ jobs:
               ;;
           esac
           echo "Testing the native musl addon under $base (Dockerfile runtime stage)"
-          docker run --rm -v "$PWD":/w "$base" sh -c 'set -e; cd /w && sha256sum -c lib/openmined-psi.js-*.tgz.sha256 && mkdir -p /app && cd /app && npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund --ignore-scripts /w/lib/openmined-psi.js-*.tgz >/dev/null && cp /w/packages/core/test/vectors/verify-native-wire-vectors.mjs verify.mjs && node verify.mjs /w/packages/core/test/vectors/psi-engine-wire-vectors.json'
+          docker run --rm -v "$PWD":/w "$base" sh -c 'set -e; cd /w && sha256sum -c lib/openmined-psi.js-*.tgz.sha256 && mkdir -p /app && cd /app && npm init -y >/dev/null 2>&1 && npm install --no-audit --no-fund --ignore-scripts /w/lib/openmined-psi.js-*.tgz >/dev/null && cp /w/packages/testkit/vectors/verify-native-wire-vectors.mjs verify.mjs && node verify.mjs /w/packages/testkit/vectors/psi-engine-wire-vectors.json'

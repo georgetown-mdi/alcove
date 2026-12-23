@@ -30,14 +30,14 @@ import {
   AcceptedTermsShapeError,
   UsageError,
   InvitationTermDivergenceError,
-} from "../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   DISPLAY_TRUNCATION_MARKER,
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   controlCharacterMarker,
   sanitizeForDisplay,
-} from "../src/utils/sanitizeForDisplay.ts";
-import { sanitizeErrorForDisplay } from "../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 // --- validateCompatibility ---------------------------------------------------
 

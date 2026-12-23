@@ -26,7 +26,7 @@ The rounds read raw byte frames: the masked setup, the request, the doubly-maske
 
 - A partner's abort ends that run as a peer termination, naming the partner as the party that ended the exchange and holds the reason. The abort's reasons are partner-written text and are not read, so the refusing party's frame reaches no display.
 - Any other frame that is not binary is a classified `protocol` error naming the frame the round awaited. A peer that sends the wrong frame has refused nothing and is not reported as having refused.
-- A byte frame the PSI library rejects in the operation over it is labeled a decode failure naming the frame and keeps the library's own message as its cause. The engine tags each failure the library raises over a partner's frame (`markPsiLibraryFailure`, `packages/core/src/errors.ts`), and this label is applied to tagged failures alone.
+- A byte frame the PSI library rejects in the operation over it is labeled a decode failure naming the frame and keeps the library's own message as its cause. The engine tags each failure the library raises over a partner's frame (`markPsiLibraryFailure`, `packages/errors/src/errors.ts`), and this label is applied to tagged failures alone.
 - Every other failure ends the run on its own message: a refusal the engine names (a setup that is not strictly ascending, and one that ends inside a point, [PROTOCOL.md](PROTOCOL.md#psi-set-framing)), an engine precondition the calling party broke, a fault in the PSI worker the engine runs behind (a disposed engine, a caller breaking the worker's lockstep rule, a worker that crashed or exited under the call, a browser pool worker that made no progress for the pool's timeout), and a step stopped because the connection to the partner ended, which ends the run on that connection's error. None of these came from the partner's frame, so "failed to decode" would send the operator to the wrong party.
 
 So no arrival at these boundaries ends a run on the PSI library's own decode message, which names nothing either operator can act on, and none is labeled a decode failure that was not one.
@@ -47,7 +47,7 @@ A cascade or count-only round sends each of its PSI sets -- the setup, the reque
 | 4-7 | the set's part count, at least 1 (uint32) |
 | 8-15 | the set's byte length (uint64) |
 
-The rest of the part is the next slice of the set's bytes, in order. An empty set is one part of header alone. Known-answer vectors: `packages/core/test/vectors/psi-set-part-vectors.json`, replayed by `packages/core/test/psi/psiSetPartVectors.test.ts`.
+The rest of the part is the next slice of the set's bytes, in order. An empty set is one part of header alone. Known-answer vectors: `packages/testkit/vectors/psi-set-part-vectors.json`, replayed by `packages/core/test/psi/psiSetPartVectors.test.ts`.
 
 **The part size.** A sender fills each part to the partner's per-frame receive bound, less the header and the channel's envelope: on WebRTC the data-channel bound, weighed as in [PROTOCOL.md, The memory ceiling, and the CSV intake cap](PROTOCOL.md#the-memory-ceiling-and-the-csv-intake-cap) (267,532,399 set bytes at `MAX_WEBRTC_FRAME_BYTES` with the application envelope at envelope version 2, 267,532,635 at version 1); on SFTP or a synced folder the message-file bound (536,870,340 set bytes at `MAX_FRAME_SIZE_BYTES` inside the AEAD envelope at version 2, 536,870,832 at version 1). One function chooses it (`psiSetPartPayloadBytes`). A receiver requires no part size: each part is held to that receiver's own per-frame bound at its transport, and the set to the combined bound below.
 
@@ -93,7 +93,7 @@ Limits:
   On commit 0f5aa3fd5, ahead of messages in parts, the same four cases with the reply in one frame ended the same way.
 - **What a relay sees.** A relay that forwards the parties' frames, such as the WebSocket relay, can tell each frame's size from the chunk framing it forwards unread. In parts it can therefore tell the reply's setup, response and tail lengths apart, which give the sender's distinct-value count and its value-slot count, as it can tell each cascade round's set sizes apart. In one frame it sees only the reply's total length.
 
-Known-answer vectors: each reply frame's `partsHex` in `packages/core/test/vectors/index-table-vectors.json`, replayed by `packages/core/test/psi/indexTableVectors.test.ts`.
+Known-answer vectors: each reply frame's `partsHex` in `packages/testkit/vectors/index-table-vectors.json`, replayed by `packages/core/test/psi/indexTableVectors.test.ts`.
 
 ## A list of matched records is sent in parts
 
@@ -107,7 +107,7 @@ A cascade sends each list naming matched records -- the two index lists of each 
 | 4-7 | the list's part count, at least 1 (uint32) |
 | 8-15 | the list's entry count (uint64) |
 
-The rest of the part is its body. Known-answer vectors, one or more for each layout below: `packages/core/test/vectors/matched-list-part-vectors.json`, replayed by `packages/core/test/psi/matchedListPartVectors.test.ts`.
+The rest of the part is its body. Known-answer vectors, one or more for each layout below: `packages/testkit/vectors/matched-list-part-vectors.json`, replayed by `packages/core/test/psi/matchedListPartVectors.test.ts`.
 
 **The part body.** A word-list body is unsigned 32-bit integers, little-endian (`packages/core/src/internal/psi/uint32ListParts.ts`). In order, it contains:
 

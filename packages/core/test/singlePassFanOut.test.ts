@@ -30,7 +30,7 @@ import {
 } from "../src/internal/psi/singlePassSizing.ts";
 import { MAX_LINKAGE_ENTRIES } from "../src/config/linkageTermsSchema.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";
-import { UsageError, ConnectionError } from "../src/errors.ts";
+import { UsageError, ConnectionError } from "@alcove/errors/errors";
 import type { LinkageTerms } from "../src/config/linkageTermsSchema.ts";
 import type { AssociationTable } from "../src/psi/associationTable.ts";
 

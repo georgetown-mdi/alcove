@@ -4,7 +4,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { createMessagePipe } from "@alcove/core/connection/messageConnection";
 import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
 

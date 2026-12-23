@@ -43,7 +43,7 @@ import { MAX_CSV_FILE_BYTES } from "@alcove/core/file";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 import { MAX_SIGNALING_SERVER_URL_LENGTH } from "@alcove/core/signalingDiscovery";
 import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
-import { holdsPrivateKeyMaterial } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { maxCodeUnits } from "@alcove/core/utils/maxCodeUnits";
 
 import { INVITATION_REFERENCE_PATTERN } from "./invitationFile.ts";

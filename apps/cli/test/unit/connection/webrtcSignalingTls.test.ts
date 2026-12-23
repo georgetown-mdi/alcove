@@ -4,8 +4,8 @@ import {
   AUTHENTICATION_FAILED_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
-import { AuthenticationError } from "@alcove/core/errors";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { AuthenticationError } from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   BrokerUnreachableError,

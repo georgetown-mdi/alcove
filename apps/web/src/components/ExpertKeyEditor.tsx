@@ -26,7 +26,7 @@ import { useReducedMotion } from "@mantine/hooks";
 
 import { ONE_FIELD_KEY_COPY } from "@alcove/core/consent/consentFacts";
 import { linkageKeyOneFieldMark } from "@alcove/core/consent/oneFieldKey";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   KEY_CONDITION_CONTROL,

@@ -1,4 +1,4 @@
-import { DISPLAY_TRUNCATION_MARKER } from "@alcove/core/utils/sanitizeForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/core/config/connection";
 
 import {

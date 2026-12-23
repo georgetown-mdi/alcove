@@ -7,14 +7,14 @@ import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/core/config/waitDefa
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/core/connection/frameSize";
 import { fromEventConnection } from "@alcove/core/connection/messageConnection";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
 import { isDualCertificate } from "@alcove/core/records/signingIdentity";
 import { selectRunRelay } from "@alcove/core/relayCredential";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
-import { getLogger } from "@alcove/core/utils/logger";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,

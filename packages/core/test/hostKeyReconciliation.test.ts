@@ -3,14 +3,14 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { reconcileHostKeyFingerprints } from "../src/hostKeyReconciliation.ts";
-import { redactPrivateKeyMaterial } from "../src/utils/sanitizeErrorForDisplay.ts";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
   sanitizeForDisplay,
-} from "../src/utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { keyTypeFromBlob } from "../src/utils/sshHostKey.ts";
 import { runExchange } from "../src/exchange.ts";
 import { createMessagePipe } from "../src/connection/messageConnection.ts";

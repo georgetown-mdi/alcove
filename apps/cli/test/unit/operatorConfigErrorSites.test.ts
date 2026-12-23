@@ -87,7 +87,7 @@ interface DeclarationRef {
 const refKey = (ref: DeclarationRef): string => `${ref.file} :: ${ref.name}`;
 
 const ROOT_MEMBER: DeclarationRef = {
-  file: "packages/core/src/errors.ts",
+  file: "packages/errors/src/errors.ts",
   name: "OperatorConfigError",
 };
 
@@ -882,7 +882,7 @@ function isShadowed(node: ts.Node, name: string): boolean {
  * The `messageWithOperatorText` template a local `const` in an enclosing scope
  * binds `name` to, for a site that composes its message through the mark and
  * hands the Error the message's `.text`
- * (packages/core/src/utils/operatorSuppliedText.ts). Undefined for every other
+ * (packages/untrusted-text/src/operatorSuppliedText.ts). Undefined for every other
  * binding, which leaves the read opaque and so a recorded interpolation.
  */
 function composedMessageTemplate(
@@ -1101,8 +1101,8 @@ test("the config event category's members are the recorded ones", () => {
   // A new subclass is a second way the site list can grow: it inherits the
   // category through the instanceof check without naming the base type anywhere.
   expect([...MEMBERS].sort()).toStrictEqual([
-    "packages/core/src/errors.ts :: OperatorConfigError",
-    "packages/core/src/errors.ts :: StandardizationTermsError",
+    "packages/errors/src/errors.ts :: OperatorConfigError",
+    "packages/errors/src/errors.ts :: StandardizationTermsError",
   ]);
 });
 

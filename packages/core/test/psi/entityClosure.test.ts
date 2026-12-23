@@ -11,7 +11,7 @@ import type {
 import {
   InternalConsistencyError,
   statesItsOwnNextStep,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 
 // The closure step a party runs locally over the table the cascade left

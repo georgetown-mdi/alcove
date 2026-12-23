@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "../../src/connection/frameSize.ts";
-import { RoundSetLimitError } from "../../src/errors.ts";
+import { RoundSetLimitError } from "@alcove/errors/errors";
 import {
   describeExchangeStages,
   prepareForExchange,

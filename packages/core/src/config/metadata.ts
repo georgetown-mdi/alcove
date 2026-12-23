@@ -3,13 +3,13 @@ import { maxCodeUnits } from "../utils/maxCodeUnits.ts";
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
-} from "../utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
-import { OperatorConfigError, UsageError } from "../errors.ts";
+import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import { SEMANTIC_TYPES } from "./semanticType.ts";
 import { COUNT_ONLY_SHAPE_REFUSALS } from "../linkageTermsPolicy.ts";
 import { MAX_NAME_LENGTH, NAME_SHAPE_PATTERN } from "./linkageTermsSchema.ts";

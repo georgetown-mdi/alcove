@@ -51,7 +51,10 @@ interface InteropVectors {
 
 const vectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/webrtc-interop-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/webrtc-interop-vectors.json",
+      import.meta.url,
+    ),
     {
       encoding: "utf8",
     },

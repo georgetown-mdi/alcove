@@ -4,7 +4,7 @@ import {
   buildOutputTable,
   MATCHED_KEY_COLUMN,
 } from "../src/payloadExchange.ts";
-import { InternalConsistencyError } from "../src/errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 
 import type { Metadata } from "../src/config/metadata.ts";
 import type { PartnerPayload } from "../src/payloadExchange.ts";

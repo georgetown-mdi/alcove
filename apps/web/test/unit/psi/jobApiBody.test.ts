@@ -8,7 +8,7 @@ import {
 } from "@psi/jobClient/jobApiBody";
 
 // The response side every job-API client takes over core's bounded read
-// (whose own cases are packages/core/test/utils/boundedJsonBody.test.ts): the
+// (whose own cases are packages/untrusted-text/test/boundedJsonBody.test.ts): the
 // throwing form raises JobApiBodyError rather than the SyntaxError a platform
 // `json()` raises, and the nullable form reads a failure as null.
 

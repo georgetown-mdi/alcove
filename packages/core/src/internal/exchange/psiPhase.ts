@@ -10,14 +10,14 @@ import {
   linkViaSinglePassPSI,
 } from "../../psi/link.ts";
 import { connectionEndReader } from "../../connection/messageConnection.ts";
-import { InternalConsistencyError } from "../../errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { runsSinglePassLink } from "../../linkageTermsPolicy.ts";
 import {
   linkageRounds,
   roundMatchedKeyName,
 } from "../../linkageKeyCondition.ts";
-import { getLogger } from "../../utils/logger.ts";
-import { sanitizeErrorForDisplay } from "../../utils/sanitizeErrorForDisplay.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operationPercentTracker } from "../../exchange/stillWorking.ts";
 
 import type { LinkageTerms } from "../../config/linkageTermsSchema.ts";

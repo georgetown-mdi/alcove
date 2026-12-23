@@ -4,13 +4,13 @@ import { isDeepStrictEqual } from "node:util";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { disclosedColumnNames } from "@alcove/core/config/metadata";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { snakeizeKey } from "@alcove/core/utils/camelizeKeys";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { isCollection, isMap } from "yaml";
 import type { Document } from "yaml";

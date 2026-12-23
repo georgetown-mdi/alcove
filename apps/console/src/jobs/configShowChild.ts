@@ -8,12 +8,12 @@
  */
 
 import { CONFIG_SHOW_OUTPUT_VERSION } from "@alcove/cli-contract";
-import { parseBoundedJson } from "@alcove/core/utils/boundedJson";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
 import type { ConfigShowOutput } from "@alcove/cli-contract";
-import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 /** The child's budget: a local read and check of one file. */
 const CONFIG_SHOW_SIGTERM_MS = 15_000;

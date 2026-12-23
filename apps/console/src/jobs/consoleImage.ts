@@ -1,4 +1,4 @@
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   DEFAULT_IMAGE_REGISTRY,

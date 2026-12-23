@@ -5,16 +5,16 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { MAX_TEXT_LENGTH } from "@alcove/core/config/linkageTermsSchema";
-import { OperatorConfigError, UsageError } from "@alcove/core/errors";
+import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   generateSigningIdentity,
   computeCertificateFingerprint,
 } from "@alcove/core/records/signingIdentity";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { SigningConfig } from "@alcove/core/config/signing";
 import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
 import {

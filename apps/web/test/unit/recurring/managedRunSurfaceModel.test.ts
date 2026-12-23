@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { displayText } from "@alcove/core/utils/sanitizeForDisplay";
+import { displayText } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   MANAGED_RUN_INITIAL,

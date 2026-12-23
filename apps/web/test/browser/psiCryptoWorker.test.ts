@@ -9,7 +9,7 @@ import {
 import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
-import { ProtocolRefusalError } from "@alcove/core/errors";
+import { ProtocolRefusalError } from "@alcove/errors/errors";
 
 import {
   createBrowserPsiEngineFactory,

@@ -30,7 +30,7 @@ It is an arbitrary working value: long enough for a serverless instance's cold s
 In create mode it bounds the body read too: the read is raced against the same signal and its reader cancelled when the signal fires, so a body the timeout cuts off part-way is the same transport failure whether or not the fetch errors its own stream on the abort.
 
 **Create-mode answer.**
-The body of a `2xx` answer is read through `readBoundedJsonBody` (`packages/core/src/utils/boundedJsonBody.ts`), streamed under `MAX_PROVISION_RESPONSE_BYTES` = 32,768 bytes with `Content-Length` never trusted, and parsed through `parseBoundedJson`.
+The body of a `2xx` answer is read through `readBoundedJsonBody` (`packages/untrusted-text/src/boundedJsonBody.ts`), streamed under `MAX_PROVISION_RESPONSE_BYTES` = 32,768 bytes with `Content-Length` never trusted, and parsed through `parseBoundedJson`.
 The cap is derived from the schema below: its widest document, every host, path, fingerprint, and key code unit a six-byte `\uXXXX` escape, is (256 + 4096 + 50 + 32) x 6 + 28 = 26,632 bytes, and 32 KiB is the next power of two, leaving room for whitespace between tokens.
 The parsed value must be an object with exactly these keys, any other key refused:
 

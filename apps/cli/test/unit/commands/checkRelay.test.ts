@@ -12,7 +12,7 @@ import {
   type CheckRemedy,
 } from "@alcove/cli-contract";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { buildCli } from "../../../src/cliParser";
 import { configurationProblems } from "../../../src/commands/check";

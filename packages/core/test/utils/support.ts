@@ -6,7 +6,7 @@
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { PsiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
-import { FrameSizeExceededError } from "../../src/errors.ts";
+import { FrameSizeExceededError } from "@alcove/errors/errors";
 import type {
   FileInfo,
   FileTransportClient,

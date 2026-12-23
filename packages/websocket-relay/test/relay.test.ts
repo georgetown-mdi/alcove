@@ -5,7 +5,7 @@ import { connect as connectTcp } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket, { WebSocketServer } from "ws";
 
-import { WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS } from "@alcove/core/websocketRelayProof";
+import { WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS } from "@alcove/relay-protocol/websocketRelayProof";
 
 import {
   PAIRED_FRAME,

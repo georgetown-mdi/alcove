@@ -1,8 +1,8 @@
-import { ConnectionError } from "../errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 
 import type logLibrary from "loglevel";
 import type { MessageConnection } from "./messageConnection.ts";
-import type { RendezvousRole } from "../rendezvousRoles.ts";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
  * The fallback from WebRTC to the WebSocket relay

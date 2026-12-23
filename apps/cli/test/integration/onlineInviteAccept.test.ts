@@ -18,13 +18,13 @@ import logLibrary from "loglevel";
 import YAML from "yaml";
 import { SHARED_SECRET_REGEX } from "@alcove/core/config/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
 } from "@alcove/core/config/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
 

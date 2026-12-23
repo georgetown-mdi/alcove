@@ -14,7 +14,7 @@ import { FormatMigrationError } from "@alcove/core/config/formatMigration";
 import { ZodError } from "zod";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
   LATER_VERSION_RECORDS_CAUSE,

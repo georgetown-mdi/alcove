@@ -17,7 +17,7 @@ import { disclosedColumnNames } from "@alcove/core/config/metadata";
 import { formatCount } from "@alcove/core/utils/formatCount";
 import { isSilentEmpty } from "@alcove/core/fieldCoverage";
 import { runsSinglePassLink } from "@alcove/core/linkageTermsPolicy";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 import { termsDeclareCandidateSet } from "@alcove/core/fanOutFunctions";
 

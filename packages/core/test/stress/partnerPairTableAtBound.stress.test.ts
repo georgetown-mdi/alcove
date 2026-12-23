@@ -1,6 +1,6 @@
 import { expect, test, type TestContext } from "vitest";
 
-import { ConnectionError, UsageError } from "../../src/errors.ts";
+import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   assertPartnerPairTable,
   MAX_PARTNER_ROWS_OF_ONE_ROW,

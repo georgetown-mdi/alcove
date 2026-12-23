@@ -1,4 +1,4 @@
-import { InternalConsistencyError } from "../errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 
 // The file-sync message envelope, `version || type || seq || payload`:
 //

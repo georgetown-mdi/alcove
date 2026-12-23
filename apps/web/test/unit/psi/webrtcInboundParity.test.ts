@@ -18,7 +18,7 @@ import type {
   WebrtcFrameFixture,
 } from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
 import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
-import type { ConnectionError } from "@alcove/core/errors";
+import type { ConnectionError } from "@alcove/errors/errors";
 import type { DataConnection } from "peerjs";
 
 // This app's receive path (src/psi/transport/boundedReassembly.ts) reads every

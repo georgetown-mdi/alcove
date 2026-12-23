@@ -4,7 +4,7 @@ import { once } from "node:events";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { RELAY_PATH } from "@alcove/websocket-relay/protocol";
 import { attachWebSocketRelay } from "@alcove/websocket-relay";
 import { failureCauseOf } from "@alcove/core/failureCause";
@@ -22,7 +22,7 @@ import type {
 import type { AddressInfo } from "node:net";
 import type { MessageConnection } from "@alcove/core/connection/messageConnection";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /** The shared secret of bytes 0x00..0x1f, base64url. */
 const SHARED_SECRET = Buffer.from(

@@ -5,7 +5,7 @@
 // then the values those counts add up to. A body is read only once the words
 // its counts state are exactly the words it holds, so nothing is allocated
 // for entries the part does not hold (docs/spec/LINKAGE_MESSAGES.md, "The part body").
-import { InternalConsistencyError } from "../../errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import {
   receiveListParts,
   WORD_LIST_BODY_PREFIX_BYTES,

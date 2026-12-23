@@ -171,7 +171,7 @@ Which version is installed is fixed by the lockfile, not the spec, so the spec m
 
 ### Why it is a check
 
-Every known-answer vectors file under `packages/core/test/vectors/` has a generator beside it,
+Every known-answer vectors file under `packages/testkit/vectors/` has a generator beside it,
 and the suites assert the code reproduces the checked-in JSON.
 Nothing asserted the other direction, that the JSON is what the generator produces,
 so a failing conformance assertion could be silenced by editing the vectors file instead of fixing the code.

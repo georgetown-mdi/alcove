@@ -4,11 +4,11 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { deriveRelayExchangeId } from "@alcove/core/relayCredential";
-import { getLogger } from "@alcove/core/utils/logger";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/core/utils/sanitizeForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { RTCIceServer } from "werift";
 

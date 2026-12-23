@@ -4,14 +4,14 @@ import type { Argv, Arguments } from "yargs";
 
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
 import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { UsageError } from "@alcove/core/errors";
-import { bytesEqual } from "@alcove/core/utils/crypto";
+import { UsageError } from "@alcove/errors/errors";
+import { bytesEqual } from "@alcove/crypto-primitives/crypto";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { DEFAULT_CONFIG_PATH } from "../config";
 import { loadConfigKeyStore, readConfigDocument } from "../config/loaders";

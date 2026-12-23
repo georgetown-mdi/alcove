@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 
-import { statesItsOwnNextStep } from "@alcove/core/errors";
+import { statesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   failureCauseFromUntrusted,
   failureCauseSentence,

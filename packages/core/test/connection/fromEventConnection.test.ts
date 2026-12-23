@@ -1,4 +1,4 @@
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { expect, test } from "vitest";
 
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
@@ -8,7 +8,7 @@ import {
 } from "../../src/connection/fileSyncFraming.ts";
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
 import { fromEventConnection } from "../../src/connection/messageConnection.ts";
-import { withCapturedLogs } from "../../src/testing/capturedLogs.ts";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import logLibrary from "loglevel";
 
 import { makeMockClient } from "../utils/support.ts";

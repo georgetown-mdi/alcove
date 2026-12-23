@@ -5,12 +5,12 @@ import {
   serializeVerificationKeys,
 } from "@alcove/core/records/exchangeRecord";
 import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
-import { getLogger } from "@alcove/core/utils/logger";
-import { operatorSuppliedText } from "@alcove/core/utils/operatorSuppliedText";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type {
   ExchangeRecord,

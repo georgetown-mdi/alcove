@@ -28,7 +28,7 @@ import {
   ECDSA_P256_SIGNATURE_BYTES,
   importPrivateSigningKey,
 } from "../../src/records/signingKeys.ts";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 
 import type {
   P256PrivateJwk,
@@ -747,7 +747,10 @@ interface SigningVector {
 function readVectors(): { vectors: SigningVector[] } {
   return JSON.parse(
     readFileSync(
-      new URL("../vectors/signing-cert-vectors.json", import.meta.url),
+      new URL(
+        "../../../testkit/vectors/signing-cert-vectors.json",
+        import.meta.url,
+      ),
       "utf8",
     ),
   ) as { vectors: SigningVector[] };

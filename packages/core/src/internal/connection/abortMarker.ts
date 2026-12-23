@@ -16,15 +16,22 @@
 
 import { v4 as uuidv4 } from "uuid";
 
-import type { getLoggerForVerbosity } from "../../utils/logger.ts";
+import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
   redactPrivateKeyMaterial,
-} from "../../utils/sanitizeErrorForDisplay.ts";
-import { toBase64Url, fromBase64Url, bytesEqual } from "../../utils/crypto.ts";
-import { parseBoundedJson } from "../../utils/boundedJson.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  toBase64Url,
+  fromBase64Url,
+  bytesEqual,
+} from "@alcove/crypto-primitives/crypto";
+import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { unrefTimer } from "../../utils/promise.ts";
-import { TransportOperationStalledError, UsageError } from "../../errors.ts";
+import {
+  TransportOperationStalledError,
+  UsageError,
+} from "@alcove/errors/errors";
 import { ABORT_TOKEN_BYTES } from "../../connection/frameSize.ts";
 import { sizedControlName } from "../../connection/fileSyncNames.ts";
 import { joinFileSyncPath } from "./fileSyncPath.ts";

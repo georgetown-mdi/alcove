@@ -3,9 +3,9 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
-import { relayRegistrarAuthorization } from "@alcove/core/relayRegistrarProof";
+import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import type { RelayRegistrar } from "@alcove/core/config/connection";
 
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";

@@ -10,8 +10,12 @@ import {
   TURN_KEY_REFUSED_STATUSES,
   TURN_PROVIDER_NAMES,
 } from "./config/turnProviders.ts";
-import { ConnectionError, RoundSetLimitError } from "./errors.ts";
-import { annotate, annotationKey, annotationOf } from "./failureAnnotation.ts";
+import { ConnectionError, RoundSetLimitError } from "@alcove/errors/errors";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+} from "@alcove/errors/failureAnnotation";
 import { formatCount } from "./utils/formatCount.ts";
 import {
   singlePassCeilingBreach,
@@ -19,7 +23,7 @@ import {
 } from "./internal/singlePassSize.ts";
 
 import type { TurnProviderEntry } from "./config/connection.ts";
-import type { RoundSetLimitReason } from "./errors.ts";
+import type { RoundSetLimitReason } from "@alcove/errors/errors";
 import type { SinglePassPartySize } from "./internal/singlePassSize.ts";
 
 /** Every {@link PartnerMeetingChannel}. */

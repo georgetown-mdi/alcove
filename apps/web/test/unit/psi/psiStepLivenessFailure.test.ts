@@ -3,7 +3,7 @@ import {
   PartnerProtocolRefusalError,
   PeerAbortError,
   markStatesItsOwnNextStep,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   PARTNER_STOPPED_RESPONDING_REMEDY,
   failureCauseSentence,

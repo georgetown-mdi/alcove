@@ -6,7 +6,7 @@ import { failureFor } from "@exchange/useInviterExchange";
 import { relayedTerminalErrorOf } from "@psi/jobClient/serverJobExchangeDriver";
 import { validateAndSanitizeEvent } from "@jobs/cliDriver";
 
-import type { OlderVersionSide } from "@alcove/core/errors";
+import type { OlderVersionSide } from "@alcove/errors/errors";
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>
   (

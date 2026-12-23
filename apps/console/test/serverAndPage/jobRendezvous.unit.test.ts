@@ -10,7 +10,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/core/config/invitation";
 
 import { MAX_INPUT_NAME_LENGTH } from "@alcove/console-job-api/workInputName";

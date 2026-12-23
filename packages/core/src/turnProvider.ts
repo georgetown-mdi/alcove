@@ -11,7 +11,7 @@ import type {
 } from "./config/connection.ts";
 import { TURN_KEY_REFUSED_STATUSES } from "./config/turnProviders.ts";
 import { RELAY_CREDENTIAL_MAX_TTL_SECONDS } from "./relayCredential.ts";
-import { readBoundedJsonBody } from "./utils/boundedJsonBody.ts";
+import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 import type { FailureCauseOfKind } from "./failureCause.ts";
 
 /**

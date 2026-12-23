@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 
 import { createMessagePipe } from "../../src/connection/messageConnection.ts";
-import { ConnectionError, InternalConsistencyError } from "../../src/errors.ts";
+import {
+  ConnectionError,
+  InternalConsistencyError,
+} from "@alcove/errors/errors";
 import {
   matchedListParts,
   sendMatchedList,

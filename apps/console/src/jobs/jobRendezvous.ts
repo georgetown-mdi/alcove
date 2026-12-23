@@ -4,7 +4,7 @@ import path from "node:path";
 import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   ownPeerIdPredicate,
   parsePeerIdTemplate,

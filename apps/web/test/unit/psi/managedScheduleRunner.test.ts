@@ -2,7 +2,7 @@ import {
   AuthenticationError,
   ConnectionError,
   PeerAbortError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { beforeEach, describe, expect, test } from "vitest";
 import {
   failureCauseSentence,

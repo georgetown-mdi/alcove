@@ -5,7 +5,7 @@ import { expect } from "vitest";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
-import { replaceLoneSurrogates } from "../../src/utils/wellFormedString.ts";
+import { replaceLoneSurrogates } from "@alcove/untrusted-text/wellFormedString";
 
 /** One set of psi-engine-wire-vectors.json: inputs and the bytes they make. */
 export interface WireVectorSet {
@@ -29,7 +29,10 @@ export interface WireVectors extends WireVectorSet {
 
 export const WIRE_VECTORS: WireVectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/psi-engine-wire-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/psi-engine-wire-vectors.json",
+      import.meta.url,
+    ),
     "utf-8",
   ),
 ) as WireVectors;

@@ -28,11 +28,11 @@ import {
   OperatorConfigError,
   UsageError,
   StandardizationTermsError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { Algorithm } from "@alcove/core/config/algorithm";
 import type { ConnectionConfig } from "@alcove/core/config/connection";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";

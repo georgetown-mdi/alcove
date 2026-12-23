@@ -16,7 +16,7 @@ import {
   TransportWriteIndeterminateError,
   causeChainSome,
   statesItsOwnNextStep,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { exchangePayloads } from "../../src/payloadExchange.ts";
 import { makeMockClient } from "../utils/support.ts";
 import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";

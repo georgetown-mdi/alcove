@@ -1,6 +1,6 @@
 import Ssh2SftpClient from "ssh2-sftp-client";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
  * Constructs a raw {@link Ssh2SftpClient} whose lifecycle diagnostics route

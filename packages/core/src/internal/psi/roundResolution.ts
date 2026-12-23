@@ -1,10 +1,10 @@
-import { InternalConsistencyError } from "../../errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { Int32Builder, indexInSorted, sortedDistinct } from "./int32Groups.ts";
 import {
   PACED_STRETCH_RECORDS,
   runUnpaced,
   type PaceableSteps,
-} from "../utils/eventLoop.ts";
+} from "@alcove/large-collections/eventLoop";
 
 /**
  * Which of a round's two sides may stand in more than one accepted pair.

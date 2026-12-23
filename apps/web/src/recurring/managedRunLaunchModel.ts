@@ -14,7 +14,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/core/failureCause";
-import { RoundCapacityError, isSetTooLargeError } from "@alcove/core/errors";
+import { RoundCapacityError, isSetTooLargeError } from "@alcove/errors/errors";
 import {
   isPartnerStopAtMatchingStart,
   isShardStalled,
@@ -22,7 +22,7 @@ import {
 import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   CHANGE_SAVED_SERVER_REMEDY,

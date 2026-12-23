@@ -2,7 +2,7 @@ import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
 
 import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
-import { InternalConsistencyError, UsageError } from "@alcove/core/errors";
+import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { loadCSVFile } from "@alcove/core/file";
 import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/core/receiptVerdictText";
@@ -43,12 +43,12 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderOperatorSuppliedText,
   sanitizeErrorForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FormatMigrations } from "@alcove/core/config/formatMigration";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { PartnerPredecessor } from "@alcove/core/config/signing";
@@ -79,7 +79,7 @@ import type {
   UnanchoredCertificateClause,
 } from "@alcove/core/records/signedReceiptVerification";
 import type { AgreedTermsFileDifference } from "@alcove/core/records/verificationTerms";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   RECEIPT_VERIFICATION_FAILED_EXIT_CODE,

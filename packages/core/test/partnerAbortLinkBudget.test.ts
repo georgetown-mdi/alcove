@@ -8,17 +8,17 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "../src/connection/messageConnection.ts";
-import { MAX_PARTNER_VALUES_SHOWN } from "../src/utils/partnerOriginText.ts";
+import { MAX_PARTNER_VALUES_SHOWN } from "@alcove/untrusted-text/partnerOriginText";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
-} from "../src/utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   CAUSE_DEPTH_ELISION_MARKER,
   MAX_ERROR_CAUSE_DEPTH,
   keepFirstPartyLineBreaks,
   sanitizeErrorForDisplay,
-} from "../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 // What each abort-bearing message class of the terms exchange delivers when the
 // partner plants private-key material, a forged link boundary, a forged reason

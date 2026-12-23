@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { payloadReceiveFilledNotice } from "@alcove/core/config/recurringTerms";
 
 import {

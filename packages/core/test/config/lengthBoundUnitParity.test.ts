@@ -80,7 +80,10 @@ function metadataSending(name: string): Metadata {
 const recordVector = (
   JSON.parse(
     readFileSync(
-      new URL("../vectors/exchange-record-vectors.json", import.meta.url),
+      new URL(
+        "../../../testkit/vectors/exchange-record-vectors.json",
+        import.meta.url,
+      ),
       { encoding: "utf8" },
     ),
   ) as { vectors: Array<{ record: ExchangeRecord }> }

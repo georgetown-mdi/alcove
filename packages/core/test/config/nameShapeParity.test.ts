@@ -9,7 +9,7 @@ import { MetadataSchema } from "../../src/config/metadata.ts";
 import {
   BIDI_CONTROL_PATTERN,
   stripNameControlChars,
-} from "../../src/utils/nameControls.ts";
+} from "@alcove/untrusted-text/nameControls";
 
 // NAME_SHAPE_PATTERN is one anchored literal rather than a composition of the
 // two patterns it is the union of, so that union is measured here rather than

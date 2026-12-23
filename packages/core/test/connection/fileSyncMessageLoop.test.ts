@@ -43,11 +43,11 @@ import {
   FrameSizeExceededError,
   TransportWriteIndeterminateError,
   statesItsOwnNextStep,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "../../src/failureCause.ts";
-import { getLoggerForVerbosity } from "../../src/utils/logger.ts";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
-import { DISPLAY_TRUNCATION_MARKER } from "../../src/utils/sanitizeForDisplay.ts";
+import { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   driveUntilError,
   runPoller,

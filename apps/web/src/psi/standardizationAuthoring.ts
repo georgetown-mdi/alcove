@@ -13,7 +13,7 @@ import {
   AT_LEAST_TWO_CHARACTERS_LABEL,
   isAtLeastTwoCharactersFilter,
 } from "@alcove/core/config/transformParamDisplay";
-import { OperatorConfigError, UsageError } from "@alcove/core/errors";
+import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   STANDARDIZATION_FUNCTION_DESCRIPTORS,
   derivedFieldSteps,
@@ -31,7 +31,7 @@ import {
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/core/fanOutFunctions";
 import { StandardizationSchema } from "@alcove/core/config/standardizationSchema";
 import { lastNameColumn } from "@alcove/core/personColumns";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type {
   LinkageField,

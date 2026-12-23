@@ -10,12 +10,12 @@
 import { roundHeapSuggestionMiB } from "@alcove/cli-contract";
 import { IGNORE_FILES_OLDER_THAN_KEY } from "@alcove/core/config/connection";
 import { TURN_PROVIDER_NAMES } from "@alcove/core/config/turnProviders";
-import { markStatesItsOwnNextStep } from "@alcove/core/errors";
+import { markStatesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   annotate,
   annotationKey,
   annotationOf,
-} from "@alcove/core/failureAnnotation";
+} from "@alcove/errors/failureAnnotation";
 import {
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
@@ -46,8 +46,8 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
   type MessageWithOperatorText,
-} from "@alcove/core/utils/operatorSuppliedText";
-import { redactAndRenderOperatorSuppliedText } from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";

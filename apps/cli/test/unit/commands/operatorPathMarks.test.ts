@@ -23,9 +23,9 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { getLogger } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
@@ -85,7 +85,7 @@ import { captureProcessExit, runToExit } from "../../exitCapture";
 // a refusal, a warning, an informational line, a prompt -- marks that path, so
 // the display sink renders it as they typed it instead of escaping every
 // separator and handing back a path they cannot copy into a command
-// (packages/core/src/utils/operatorSuppliedText.ts).
+// (packages/untrusted-text/src/operatorSuppliedText.ts).
 //
 // Each case below drives one converted sink and reads the marked spans off what
 // it produced: the spans on the error for a refusal, the rendered line for a

@@ -8,7 +8,7 @@ import {
   IGNORE_FILES_OLDER_THAN_INFINITE,
   withRetainModeImplications,
 } from "@alcove/core/config/connection";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 /**
  * The server/credential overrides {@link applyConnectionOverrides} writes into a

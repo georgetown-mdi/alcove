@@ -29,13 +29,17 @@ const ADMITTED_VALUE_IMPORTS: Record<string, ReadonlyArray<string>> = {
   "node:stream": [],
   "node:sqlite": ["DatabaseSync"],
   ws: ["WebSocketServer"],
-  "@alcove/core/relayRegistrarProof": ["EXCHANGE_ID_PATTERN"],
-  "@alcove/core/rendezvousRoles": ["RENDEZVOUS_ROLES"],
-  "@alcove/core/utils/boundedJson": ["parseBoundedJson"],
-  "@alcove/core/utils/sanitizeErrorForDisplay": ["redactAndSanitizeForDisplay"],
-  "@alcove/core/utils/sanitizeForDisplay": [],
-  "@alcove/core/websocketRelayCloseCodes": ["WebSocketRelayCloseCode"],
-  "@alcove/core/websocketRelayProof": [
+  "@alcove/relay-protocol/relayRegistrarProof": ["EXCHANGE_ID_PATTERN"],
+  "@alcove/relay-protocol/rendezvousRoles": ["RENDEZVOUS_ROLES"],
+  "@alcove/untrusted-text/boundedJson": ["parseBoundedJson"],
+  "@alcove/untrusted-text/sanitizeErrorForDisplay": [
+    "redactAndSanitizeForDisplay",
+  ],
+  "@alcove/untrusted-text/sanitizeForDisplay": [],
+  "@alcove/relay-protocol/websocketRelayCloseCodes": [
+    "WebSocketRelayCloseCode",
+  ],
+  "@alcove/relay-protocol/websocketRelayProof": [
     "checkWebSocketRelayProof",
     "deriveWebSocketRelayProofKey",
     "parseWebSocketRelayProof",

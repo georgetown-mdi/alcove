@@ -7,11 +7,11 @@ import {
   AuthenticationError,
   ConnectionError,
   InternalConsistencyError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/core/failureCause";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { setDiagnosticSink, setLogLevel } from "@alcove/core/utils/logger";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 import {

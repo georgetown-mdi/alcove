@@ -1,4 +1,4 @@
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { readFileSync } from "node:fs";
 
 import { expect, test } from "vitest";
@@ -85,7 +85,10 @@ interface ListPartVectors {
 
 const vectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/matched-list-part-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/matched-list-part-vectors.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 ) as ListPartVectors;

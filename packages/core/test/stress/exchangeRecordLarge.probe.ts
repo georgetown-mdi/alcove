@@ -12,7 +12,7 @@ import {
   verifyRecordCommitments,
 } from "../../src/records/exchangeRecord.ts";
 import { buildReceiptContent } from "../../src/records/signedReceipt.ts";
-import { randomBytes } from "../../src/utils/crypto.ts";
+import { randomBytes } from "@alcove/crypto-primitives/crypto";
 
 import type {
   CommittedPayload,

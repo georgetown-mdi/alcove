@@ -66,7 +66,10 @@ interface IntersectionVectors {
 
 const { vectors }: IntersectionVectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/psi-intersection-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/psi-intersection-vectors.json",
+      import.meta.url,
+    ),
     "utf-8",
   ),
 );

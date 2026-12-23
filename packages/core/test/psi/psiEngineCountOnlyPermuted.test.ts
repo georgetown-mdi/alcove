@@ -7,7 +7,7 @@ import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.
 import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import {
   assertIndexTableNamesEachPseudonym,
   assertResponseElementsDistinct,
@@ -40,7 +40,7 @@ import {
   isSquare,
   toFixedBytes,
   uncompressed,
-} from "./p384MaskingReference.ts";
+} from "@alcove/testkit/p384MaskingReference";
 
 // The count-only-permuted engine mode at the PsiEngine boundary
 // (docs/spec/PSI_C.md, PSI-C: the sender's permutation, the index table,

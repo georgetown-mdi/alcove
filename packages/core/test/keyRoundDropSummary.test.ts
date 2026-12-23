@@ -17,7 +17,7 @@ import {
   MAX_ROW_LINES_PER_KEY_ROUND,
   FAN_OUT_CANDIDATES_PER_ELEMENT,
 } from "../src/standardization.ts";
-import { getLogger } from "../src/utils/logger.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { PsiEngine } from "../src/psi/psiEngine.ts";
 import type { Output } from "../src/config/linkageTermsSchema.ts";

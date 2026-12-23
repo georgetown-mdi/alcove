@@ -5,9 +5,9 @@ import path from "node:path";
 
 import { expect } from "vitest";
 import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/core/config/connection";
-import { TransportOperationStalledError } from "@alcove/core/errors";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { TransportOperationStalledError } from "@alcove/errors/errors";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SFTP_HEARTBEAT_INTERVAL_MS } from "../../src/connection/sftpHeartbeat";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";

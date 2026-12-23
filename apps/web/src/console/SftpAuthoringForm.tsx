@@ -16,7 +16,7 @@ import {
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { isBareSftpHost, isSftpPort } from "@alcove/core/config/sftpUrl";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 

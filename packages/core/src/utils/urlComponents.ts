@@ -1,4 +1,4 @@
-import { UsageError } from "../errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 
 /**
  * Render a URL as a string with any embedded credentials (the userinfo

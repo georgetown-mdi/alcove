@@ -983,7 +983,7 @@ jobs:
         run: |
           set -euo pipefail
           work=$(mktemp -d)
-          jq '.vectors[1].identityFile' packages/core/test/vectors/signing-cert-vectors.json >"$work/v1.json"
+          jq '.vectors[1].identityFile' packages/testkit/vectors/signing-cert-vectors.json >"$work/v1.json"
           chmod 600 "$work/v1.json"
           sudo chown 1000:1000 "$work" "$work/v1.json"
           identity="$work/identity.json"

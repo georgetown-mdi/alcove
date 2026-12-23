@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
 import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
 

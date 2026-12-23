@@ -1,7 +1,7 @@
 import {
   InvitationTermDivergenceError,
   PayloadDisclosureDivergenceError,
-} from "../../errors.ts";
+} from "@alcove/errors/errors";
 import { declaresNoPayloadColumn } from "../../linkageTermsPolicy.ts";
 import {
   INVITATION_DEDUPLICATE_DIVERGENCE_ABORT_REASON,

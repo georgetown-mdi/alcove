@@ -53,7 +53,7 @@ import { readFileSync } from "node:fs";
 // The parameter shapes Alcove's own calls put on the wire:
 // packages/core/src/connection/encryptedMessageConnection.ts imports a raw
 // 256-bit AES-GCM key and a 12-byte IV, the four helpers in
-// packages/core/src/utils/crypto.ts derive 32 bytes with HKDF-SHA-256 under a
+// packages/crypto-primitives/src/crypto.ts derive 32 bytes with HKDF-SHA-256 under a
 // zero salt, sign with HMAC-SHA-256, and digest with SHA-256, and
 // packages/core/src/kex.ts agrees a session key over P-256.
 const AES_KEY_BYTES = 32;

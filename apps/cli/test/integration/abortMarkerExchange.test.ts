@@ -53,8 +53,8 @@ const fault = vi.hoisted(() => ({
 vi.mock("@alcove/core/exchange", async (importActual) => {
   const actual = await importActual<typeof import("@alcove/core/exchange")>();
   const { ConnectionError } = await vi.importActual<
-    typeof import("@alcove/core/errors")
-  >("@alcove/core/errors");
+    typeof import("@alcove/errors/errors")
+  >("@alcove/errors/errors");
   return {
     ...actual,
     runExchange: ((conn, role, prepared, options) => {
@@ -80,8 +80,8 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   };
 });
 
-import { PeerAbortError, ConnectionError } from "@alcove/core/errors";
-import { withCapturedLogs } from "@alcove/core/testing/capturedLogs";
+import { PeerAbortError, ConnectionError } from "@alcove/errors/errors";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { runProtocol, type ProtocolConnectionConfig } from "../../src/protocol";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";

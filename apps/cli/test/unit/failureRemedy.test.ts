@@ -10,7 +10,7 @@ import {
   PeerAbortError,
   RoundCapacityError,
   UsageError,
-} from "@alcove/core/errors";
+} from "@alcove/errors/errors";
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseSentence,

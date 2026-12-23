@@ -34,19 +34,19 @@ import {
   NAME_SHAPE_MESSAGE,
 } from "../../src/config/linkageTermsSchema.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
-import { UsageError } from "../../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import { NestingDepthExceededError } from "../../src/utils/camelizeKeys.ts";
 import {
   describeDecodeError,
   rawDecodeErrorDescription,
-} from "../../src/utils/describeDecodeError.ts";
-import { sanitizeErrorForDisplay } from "../../src/utils/sanitizeErrorForDisplay.ts";
+} from "@alcove/untrusted-text/describeDecodeError";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
-} from "../../src/utils/sanitizeForDisplay.ts";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
   CLOSED_CLASS_COUNTED_REPEATS,
   ESCAPED_CARET_COUNTED_REPEATS,

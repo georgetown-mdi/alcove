@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 
 import "@mantine/core/styles.css";
 

@@ -1,5 +1,5 @@
 import { MAX_PSI_DECODE_ELEMENTS } from "../connection/frameSize.ts";
-import { RoundSetLimitError, UsageError } from "../errors.ts";
+import { RoundSetLimitError, UsageError } from "@alcove/errors/errors";
 import { setOverLimitError, type RoundSetScope } from "../failureCause.ts";
 import {
   candidateSetIsImplementedForStrategy,
@@ -23,7 +23,7 @@ import {
   termsDeclareCandidateSet,
 } from "../standardization.ts";
 import { linkageRounds } from "../linkageKeyCondition.ts";
-import { yieldToEventLoop } from "../internal/utils/eventLoop.ts";
+import { yieldToEventLoop } from "@alcove/large-collections/eventLoop";
 
 import type { LinkageRound } from "../linkageKeyCondition.ts";
 import type { MessageConnection } from "../connection/messageConnection.ts";

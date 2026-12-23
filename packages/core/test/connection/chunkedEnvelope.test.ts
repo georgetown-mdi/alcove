@@ -22,11 +22,11 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "../../src/connection/messageConnection.ts";
-import { ConnectionError } from "../../src/errors.ts";
+import { ConnectionError } from "@alcove/errors/errors";
 import { authenticateConnection } from "../../src/auth.ts";
 import { supportedVersions } from "../../src/kex.ts";
 import { deriveAeadKey } from "../../src/auth.ts";
-import { toBase64Url } from "../../src/utils/crypto.ts";
+import { toBase64Url } from "@alcove/crypto-primitives/crypto";
 import type { HandshakeRole } from "../../src/connection/handshakeRole.ts";
 
 // The chunk size, lowered per test so a frame of a few bytes spans several
@@ -539,7 +539,10 @@ describe("the connection's frame bounds under version 2", () => {
 
 const vectors = JSON.parse(
   readFileSync(
-    new URL("../vectors/aead-chunked-envelope-vectors.json", import.meta.url),
+    new URL(
+      "../../../testkit/vectors/aead-chunked-envelope-vectors.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 ) as {

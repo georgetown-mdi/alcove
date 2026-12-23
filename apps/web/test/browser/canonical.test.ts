@@ -21,7 +21,7 @@ import {
 // the Node suite's readFileSync + JSON.parse) rather than via the bundler's
 // JSON import: the lone-surrogate vector is valid JSON but the bundler's JSON
 // loader cannot represent an unpaired surrogate in the module it emits.
-import vectorsRaw from "../../../../packages/core/test/vectors/canonical-vectors.json?raw";
+import vectorsRaw from "../../../../packages/testkit/vectors/canonical-vectors.json?raw";
 
 type Vector =
   | {

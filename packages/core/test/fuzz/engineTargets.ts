@@ -20,7 +20,7 @@ import {
   isSquare,
   P384_CURVE,
   toBigInt,
-} from "../psi/p384MaskingReference.ts";
+} from "@alcove/testkit/p384MaskingReference";
 import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
 import {
   countAllocation,

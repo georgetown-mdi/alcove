@@ -1,4 +1,4 @@
-import { AcceptedTermsShapeError, UsageError } from "@alcove/core/errors";
+import { AcceptedTermsShapeError, UsageError } from "@alcove/errors/errors";
 import {
   assertDeduplicateImplemented,
   countOnlyShapeViolation,
@@ -11,7 +11,7 @@ import { assertTransformsCompile } from "@alcove/core/linkageSatisfiability";
 import { deriveAcceptedLinkageTerms } from "@alcove/core/config/acceptedLinkageTerms";
 import { isBareSftpHost } from "@alcove/core/config/sftpUrl";
 import { resolveLinkageCardinality } from "@alcove/core/exchange";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type { DeploymentProfile } from "@utils/clientConfig";
 import type { ReviewedKeptConfiguration } from "@alcove/cli-contract";

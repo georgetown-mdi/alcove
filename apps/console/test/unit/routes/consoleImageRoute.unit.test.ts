@@ -2,7 +2,7 @@ import fs from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { resolveConsoleImage, warnConsoleImage } from "@jobs/consoleImage";
 

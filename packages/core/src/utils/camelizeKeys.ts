@@ -1,5 +1,5 @@
-import { UsageError } from "../errors.ts";
-import { fittedPathSegment } from "./describeDecodeError.ts";
+import { UsageError } from "@alcove/errors/errors";
+import { fittedPathSegment } from "@alcove/untrusted-text/describeDecodeError";
 import { exceedsOwnKeyCount } from "../internal/utils/objectKeyCount.ts";
 
 /**

@@ -52,7 +52,10 @@ import {
 } from "../../src/connection/messageConnection.ts";
 import { entityClusters } from "../../src/psi/entityClosure.ts";
 import type { EntityClusterSummary } from "../../src/psi/entityClosure.ts";
-import { InternalConsistencyError, ConnectionError } from "../../src/errors.ts";
+import {
+  InternalConsistencyError,
+  ConnectionError,
+} from "@alcove/errors/errors";
 import { matchedPairCount } from "../../src/exchange.ts";
 import { buildOutputTable, preparePayload } from "../../src/payloadExchange.ts";
 import type { Metadata } from "../../src/config/metadata.ts";

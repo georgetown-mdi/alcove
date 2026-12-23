@@ -7,7 +7,7 @@ import { decodeInvitation } from "@alcove/core/config/invitation";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { relayRegistrarAuthorization } from "@alcove/core/relayRegistrarProof";
+import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 
 import {
   MANAGED_RELAY_REENROLLMENT_STEP,

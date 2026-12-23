@@ -26,7 +26,7 @@ import {
   hmacSha256,
   randomBytes,
   toBase64Url,
-} from "../../src/utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 
 import type {
   CommittedPayload,

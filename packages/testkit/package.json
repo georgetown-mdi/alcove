@@ -11,6 +11,7 @@
     "./cliParty": "./src/cliParty.ts",
     "./loopbackTlsCert": "./src/loopbackTlsCert.ts",
     "./nativeSshd": "./src/nativeSshd.ts",
+    "./p384MaskingReference": "./src/p384MaskingReference.ts",
     "./preflightInventory": "./src/preflightInventory.ts",
     "./prerequisiteGate": "./src/prerequisiteGate.ts",
     "./requireCliBuild": "./src/requireCliBuild.ts",

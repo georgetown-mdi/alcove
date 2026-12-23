@@ -31,7 +31,10 @@ const CAP = 256;
 const { record: recordVector, keys: keysVector } = (
   JSON.parse(
     readFileSync(
-      new URL("../vectors/exchange-record-vectors.json", import.meta.url),
+      new URL(
+        "../../../testkit/vectors/exchange-record-vectors.json",
+        import.meta.url,
+      ),
       { encoding: "utf8" },
     ),
   ) as { vectors: Array<{ record: ExchangeRecord; keys: VerificationKeys }> }

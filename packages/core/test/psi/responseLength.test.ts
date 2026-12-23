@@ -10,7 +10,7 @@ import { PSI_ELEMENT_BYTES } from "../../src/internal/connection/psiElementScan.
 import {
   PartnerProtocolRefusalError,
   PeerAbortError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { classifyFailure } from "../../src/failureClass.ts";
 import {
   PSI_RESPONSE_LENGTH_ABORT_REASON,

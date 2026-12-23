@@ -24,7 +24,7 @@ import {
   isPsiLibraryFailure,
   ConnectionError,
   ProtocolRefusalError,
-} from "../../src/errors.ts";
+} from "@alcove/errors/errors";
 import { classifyFailure } from "../../src/failureClass.ts";
 import { candidatePositionCount } from "../../src/internal/psi/roundGrouping.ts";
 import { singlePassReplyByteCap } from "../../src/internal/psi/singlePassSizing.ts";

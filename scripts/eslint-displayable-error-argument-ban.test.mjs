@@ -88,7 +88,7 @@ const LINTER_WARM_UP_TIMEOUT_MS = 30_000;
 // there fails this rather than leaving the canary pointed at nothing.
 const CORE_FILE_FIRST_PARSE = resolve(
   repoRoot,
-  "packages/core/src/utils/sanitizeForDisplay.ts",
+  "packages/untrusted-text/src/sanitizeForDisplay.ts",
 );
 
 // Each entry is a statement body appended to a preamble that declares the

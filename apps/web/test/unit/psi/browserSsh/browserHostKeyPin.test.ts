@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { AuthenticationError } from "@alcove/core/errors";
+import { AuthenticationError } from "@alcove/errors/errors";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
 import { computeHostKeyFingerprint } from "@alcove/core/utils/sshHostKey";
 

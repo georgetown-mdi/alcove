@@ -29,7 +29,7 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
  * The handshake role each ONE-SHOT web flow hands the key exchange, taken from
@@ -63,7 +63,7 @@ interface InteropVectors {
 const vectors = JSON.parse(
   readFileSync(
     new URL(
-      "../../../../../packages/core/test/vectors/webrtc-interop-vectors.json",
+      "../../../../../packages/testkit/vectors/webrtc-interop-vectors.json",
       import.meta.url,
     ),
     { encoding: "utf8" },

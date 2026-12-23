@@ -6,7 +6,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/core/failureCause";
-import { ConnectionError } from "@alcove/core/errors";
+import { ConnectionError } from "@alcove/errors/errors";
 import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
 import { generateSharedSecret } from "@alcove/core/config/connection";
 

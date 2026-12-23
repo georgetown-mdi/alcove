@@ -8,7 +8,7 @@ import {
   writeDisplayableLine,
   writeLine,
 } from "../src/standaloneRunner.ts";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import type { Server } from "node:http";
 

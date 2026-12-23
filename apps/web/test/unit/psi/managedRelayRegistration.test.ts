@@ -5,7 +5,7 @@ import {
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
 
-import { relayRegistrarAuthorization } from "@alcove/core/relayRegistrarProof";
+import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 

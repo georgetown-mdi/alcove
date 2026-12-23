@@ -13,7 +13,7 @@ import {
   TEXT_CONTROL_CHAR_PATTERN,
   TEXT_DIRECTION_MESSAGE,
 } from "@alcove/core/config/linkageTermsSchema";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import {
@@ -27,17 +27,17 @@ import {
   SIGNING_IDENTITY_V2_VERSION,
   signingKeyHandleFromIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { getLogger } from "@alcove/core/utils/logger";
-import { BIDI_CONTROL_PATTERN } from "@alcove/core/utils/nameControls";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   holdsPrivateKeyMaterial,
   redactAndRenderOperatorSuppliedText,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
 import type {
   SigningCertificate,

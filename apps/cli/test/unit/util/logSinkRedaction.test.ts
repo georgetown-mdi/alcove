@@ -8,7 +8,7 @@ import {
   getDiagnosticSink,
   getLogger,
   setDiagnosticSink,
-} from "@alcove/core/utils/logger";
+} from "@alcove/untrusted-text/logger";
 
 import {
   configureLogFile,

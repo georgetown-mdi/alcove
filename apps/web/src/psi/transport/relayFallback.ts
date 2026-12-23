@@ -1,7 +1,10 @@
-import { ConnectionError, InternalConsistencyError } from "@alcove/core/errors";
+import {
+  ConnectionError,
+  InternalConsistencyError,
+} from "@alcove/errors/errors";
 import { deriveRelayKey } from "@alcove/core/relayCredential";
 import { failureCauseOf } from "@alcove/core/failureCause";
-import { getLogger } from "@alcove/core/utils/logger";
+import { getLogger } from "@alcove/untrusted-text/logger";
 import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
 
 import { parkWebSocketRelayConnection } from "./websocketRelayConnection";
@@ -12,7 +15,7 @@ import type {
   WebRtcPathFailure,
 } from "@alcove/core/connection/relayFallback";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "./runConnection";
 import type { WebSocketRelayConnectionOptions } from "./websocketRelayConnection";
 import type { WebSocketRelayForRun } from "./runRelayPlan";

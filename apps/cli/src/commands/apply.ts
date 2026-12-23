@@ -12,7 +12,7 @@ import {
   decodeTermsUpdate,
   TermsUpdateRefusedError,
 } from "@alcove/core/config/termsUpdate";
-import { UsageError } from "@alcove/core/errors";
+import { UsageError } from "@alcove/errors/errors";
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import {
   changedPartnerBoundTerms,
@@ -24,12 +24,12 @@ import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
-} from "@alcove/core/utils/operatorSuppliedText";
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   keepFirstPartyLineBreaks,
   redactAndRenderOperatorSuppliedText,
   redactAndSanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeErrorForDisplay";
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LinkageTerms } from "@alcove/core/config/linkageTermsSchema";
 import type { TermsUpdate } from "@alcove/core/config/termsUpdate";

@@ -17,23 +17,23 @@ import {
   NAME_SHAPE_MESSAGE,
 } from "@alcove/core/config/linkageTermsSchema";
 import { getDefaultLinkageTerms } from "@alcove/core/defaults/builtInLinkageTerms";
-import { OperatorConfigError, UsageError } from "@alcove/core/errors";
+import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import { StandardizedField } from "@alcove/core/standardization";
 import {
   MAX_NESTING_DEPTH,
   NestingDepthExceededError,
   snakeizeKeys,
 } from "@alcove/core/utils/camelizeKeys";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
   renderedDisplayCost,
   sanitizeForDisplay,
   controlCharacterMarker,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
-import { operatorSuppliedSpans } from "@alcove/core/utils/operatorSuppliedText";
+import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   applyConnectionOverrides,
   assertNoConfigPlaceholder,

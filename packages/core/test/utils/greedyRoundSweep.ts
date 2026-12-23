@@ -1,4 +1,4 @@
-import { InternalConsistencyError } from "../../src/errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import {
   indexInSorted,
   sortedDistinct,
@@ -12,7 +12,7 @@ import {
   PACED_STRETCH_RECORDS,
   runUnpaced,
   type PaceableSteps,
-} from "../../src/internal/utils/eventLoop.ts";
+} from "@alcove/large-collections/eventLoop";
 
 /**
  * The greedy sweep the one-to-one resolution is measured against, kept as a

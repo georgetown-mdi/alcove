@@ -23,8 +23,8 @@ import {
   selectRunRelay,
 } from "@alcove/core/relayCredential";
 import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
-import { sanitizeErrorForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/core/utils/sanitizeForDisplay";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { turnUrlStunUrl } from "@alcove/core/config/connection";
 
 import {

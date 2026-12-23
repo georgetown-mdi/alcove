@@ -32,7 +32,7 @@ import type {
   LinkageTerms,
   TransformStep,
 } from "../../config/linkageTermsSchema.ts";
-import { InternalConsistencyError } from "../../errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 
 /**
  * @internal

@@ -29,11 +29,12 @@
     "webrtc"
   ],
   "dependencies": {
-    "@alcove/core": "file:../../packages/core",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "@alcove/websocket-service": "file:../../packages/websocket-service",
     "ws": "^8.23.3"
   },
   "devDependencies": {
+    "@alcove/core": "file:../../packages/core",
     "@alcove/testkit": "file:../../packages/testkit",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.16"

@@ -11,14 +11,14 @@ import {
   ProtocolRefusalError,
   ShardStalledError,
   UsageError,
-} from "./errors.ts";
-import type { OlderVersionSide } from "./errors.ts";
+} from "@alcove/errors/errors";
+import type { OlderVersionSide } from "@alcove/errors/errors";
 import {
   LOCAL_FAULT_ABORT_REASON,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
 } from "./partnerAbortFrame.ts";
 import { ReceiptVerificationError } from "./records/signedReceipt.ts";
-import { MAX_ERROR_CAUSE_DEPTH } from "./utils/sanitizeErrorForDisplay.ts";
+import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
  * What a failure means to the operator, one class per failure

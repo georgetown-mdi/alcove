@@ -1,5 +1,5 @@
 import { writeCanonicalBytes } from "../../utils/canonical.ts";
-import { hmacSha256 } from "../../utils/crypto.ts";
+import { hmacSha256 } from "@alcove/crypto-primitives/crypto";
 
 const INITIAL_CAPACITY = 1 << 12;
 

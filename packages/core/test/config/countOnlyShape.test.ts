@@ -23,7 +23,7 @@ import {
   encodeInvitation,
 } from "../../src/config/invitation.ts";
 import { assertAlgorithmImplemented } from "../../src/exchange.ts";
-import { UsageError } from "../../src/errors.ts";
+import { UsageError } from "@alcove/errors/errors";
 import { encodeRawInvitation } from "../utils/support.ts";
 
 // The count-only shape refusals (docs/spec/PSI_C.md, PSI-C) are enforced

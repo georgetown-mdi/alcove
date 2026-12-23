@@ -9,9 +9,13 @@ import {
   OperatorConfigError,
   StandardizationTermsError,
   UsageError,
-} from "./errors.ts";
+} from "@alcove/errors/errors";
 import { singleColumnDelimiterClause } from "./csvDelimiter.ts";
-import { annotate, annotationKey, annotationOf } from "./failureAnnotation.ts";
+import {
+  annotate,
+  annotationKey,
+  annotationOf,
+} from "@alcove/errors/failureAnnotation";
 import type { Standardization } from "./config/standardizationSchema.ts";
 import type {
   LinkageField,
@@ -29,7 +33,7 @@ import {
   termsCandidateSetRefusal,
 } from "./linkageTermsPolicy.ts";
 import { frozenLookupTable } from "./internal/utils/frozenLookupTable.ts";
-import { redactPrivateKeyMaterial } from "./utils/sanitizeErrorForDisplay.ts";
+import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   applyStep,
   commitCompiledTransforms,

@@ -2,7 +2,7 @@ import type {
   ConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/core/config/connection";
-import type { RendezvousRole } from "@alcove/core/rendezvousRoles";
+import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**
  * Return `connection` holding `role`: `alcove invite` stamps `inviter` and

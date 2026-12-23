@@ -6,7 +6,7 @@
 
 import logLibrary from "loglevel";
 
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 /**
  * Name of the SSH trace logger. Separate from the adapter's logger so it follows

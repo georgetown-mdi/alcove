@@ -21,7 +21,7 @@ import {
   SELF_AUTHORED_EXCHANGE_FACTS,
 } from "@alcove/core/consent/consentFacts";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
-import { getLogger, setDiagnosticSink } from "@alcove/core/utils/logger";
+import { getLogger, setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import {
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,

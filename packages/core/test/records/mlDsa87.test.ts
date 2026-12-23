@@ -14,7 +14,7 @@ import {
 } from "../../src/records/mlDsa87.ts";
 import { ML_DSA_87_PROBE_VECTOR } from "../../src/internal/records/mlDsa87ProbeVector.ts";
 import { SigningError } from "../../src/records/signingKeys.ts";
-import { fromBase64Url, toBase64Url } from "../../src/utils/crypto.ts";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 
 const MESSAGE = new TextEncoder().encode("a fixed test message");
 

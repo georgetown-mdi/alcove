@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 
-import { partnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import { partnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 import {
   CLI_CHILD_NODE_FLAG,
@@ -9,7 +9,7 @@ import {
 } from "./cliDriver";
 
 import type { ChildProcess } from "node:child_process";
-import type { PartnerOriginText } from "@alcove/core/utils/partnerOriginText";
+import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";
 
 /**
  * The one spawn boundary the console's short-lived CLI drivers cross: the

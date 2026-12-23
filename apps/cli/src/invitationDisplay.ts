@@ -26,13 +26,13 @@ import {
   matchedFieldsWithColumns,
   summarizeInvitation,
 } from "@alcove/core/consent/invitationSummary";
-import { InternalConsistencyError } from "@alcove/core/errors";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 import { partnerTermsApplyCommands } from "@alcove/core/partnerCommands";
-import { redactAndSanitizeForDisplay } from "@alcove/core/utils/sanitizeErrorForDisplay";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   displayText,
   sanitizeForDisplay,
-} from "@alcove/core/utils/sanitizeForDisplay";
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
   ALLOWED_RELAYS_SCOPE,
@@ -57,8 +57,8 @@ import type {
   InvitationKeySummary,
   InvitationSummary,
 } from "@alcove/core/consent/invitationSummary";
-import type { getLogger } from "@alcove/core/utils/logger";
-import type { Displayable } from "@alcove/core/utils/sanitizeForDisplay";
+import type { getLogger } from "@alcove/untrusted-text/logger";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 /**
  * Where one rendered line of the consent surface is written. The renderer takes

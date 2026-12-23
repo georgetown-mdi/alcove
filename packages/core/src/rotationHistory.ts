@@ -5,7 +5,7 @@ import {
   hkdfDerive,
   hmacSha256,
   toBase64Url,
-} from "./utils/crypto.ts";
+} from "@alcove/crypto-primitives/crypto";
 
 // The rotation history: a verifier per retired secret, and the proofs and
 // behind notices the key exchange makes under them when no secret matches.

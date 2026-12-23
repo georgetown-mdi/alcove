@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { afterEach, expect, vi } from "vitest";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { TransportOperationStalledError } from "@alcove/core/errors";
+import { TransportOperationStalledError } from "@alcove/errors/errors";
 
 import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";

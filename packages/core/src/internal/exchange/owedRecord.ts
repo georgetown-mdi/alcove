@@ -1,8 +1,8 @@
 import { observedPartnerCertificateMismatch } from "../../records/signingIdentity.ts";
 import { buildExchangeRecord } from "../../records/exchangeRecord.ts";
 import { toCommittedPayload } from "../../payloadExchange.ts";
-import { getLogger } from "../../utils/logger.ts";
-import { sanitizeErrorForDisplay } from "../../utils/sanitizeErrorForDisplay.ts";
+import { getLogger } from "@alcove/untrusted-text/logger";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type { LinkageTerms } from "../../config/linkageTermsSchema.ts";
 import type { PreparedExchange } from "../../exchange.ts";

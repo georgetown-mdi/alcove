@@ -10,7 +10,7 @@ import {
   deserializeFileSyncMessage,
   IncompatibleEnvelopeVersionError,
 } from "../../src/connection/fileSyncFraming.ts";
-import { InternalConsistencyError } from "../../src/errors.ts";
+import { InternalConsistencyError } from "@alcove/errors/errors";
 
 const textPayload = (s: string): Uint8Array => new TextEncoder().encode(s);
 
