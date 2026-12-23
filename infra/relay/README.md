@@ -199,8 +199,8 @@ other repository-level coupling is the docker Dependabot entry for
    and launch the instance. On the project's AWS account,
    [`infra/relay-cloud`](../relay-cloud/README.md) declares all three, and
    [`aws/provision.md`](aws/provision.md) holds the host-side steps. A host
-   that runs the WebSocket relay also needs the Node workspace tree
-   [The WebSocket relay](#the-websocket-relay) names.
+   that runs the WebSocket relay also needs Node and the signed archive's
+   tree, which [The WebSocket relay](#the-websocket-relay) names.
 2. Put `/etc/alcove-relay/relay.env` on the host from
    [`relay.env.example`](relay.env.example) and set the realm, and the names
    [the 443 front](#the-443-front) routes. Every script refuses to run without
@@ -235,7 +235,12 @@ These steps bring up a new host. On the project's host, later commits of
 runs this directory's `install.sh`, and so `verify.sh`, from each new commit's
 tree, and rolls back to the previous commit when either fails. The pull is
 opt-in: a host built from this reference without it takes a later commit only
-when its operator runs `install.sh` from that commit's checkout.
+when its operator runs `install.sh` from that commit's checkout. A host that
+runs the WebSocket relay instead follows
+[`infra/broker/README.md`, Taking a later commit](../broker/README.md#taking-a-later-commit),
+leaving out the broker's restart and `install.sh` where it runs no broker: the
+WebSocket relay runs from the signed archive's tree, which a checkout does not
+change.
 
 ## The files
 
@@ -257,7 +262,7 @@ when its operator runs `install.sh` from that commit's checkout.
 | `import-legacy-mapping.sh` | Carries the text mapping an install from before the secrets table's own mapping kept into the table, and deletes it once the table reads back every row; `install.sh` runs it. See [Per-exchange keys](#per-exchange-keys), The mapping |
 | `sweep-exchanges.sh`, `alcove-relay-sweep.service`, `.timer` | Revokes every exchange whose registration has lapsed, every ten minutes. See [Per-exchange keys](#per-exchange-keys), Lifetime |
 | `registrar.py`, `alcove-relay-registrar.service` | The optional HTTPS registrar, which registers and revokes through `relay_table.py`: it enrolls an exchange for a caller holding the relay-owner token, or for any caller where enrollment without a token is on, and rotates or revokes it for a caller proving it holds the exchange's key. See [The registrar](#the-registrar) |
-| `alcove-relay-websocket.service` | The optional [WebSocket relay](#the-websocket-relay) on `127.0.0.1`, from the host's Node workspace tree, as the relay image's account; `install.sh` fills in that account and the relay's port and starts it only where `relay.env` names the relay |
+| `alcove-relay-websocket.service` | The optional [WebSocket relay](#the-websocket-relay) on `127.0.0.1`, from the signed archive's tree, as the relay image's account; `install.sh` fills in that account and the relay's port and starts it only where `relay.env` names the relay |
 | `websocket-pair.py` | Two sockets at the WebSocket relay over TLS, paired under one exchange's key and passing one message and the close; `verify.sh` runs it through the front |
 | `websocket-address-limit.py` | Eight sockets at the WebSocket relay over TLS from one address and one from another, all upgraded, and a ninth from the first, closed unanswered; `verify.sh` runs it through the front to check its bound for each client address |
 | `verify.sh` | Drives a real TURNS handshake, a TLS 1.0 and a TLS 1.1 handshake on 443 that the front must refuse, a Binding through the front that coturn must answer with the client's own address rather than a loopback one, a real allocation, a probe that an allocation toward an internal address is refused, and the secrets table: two keys registered for the run both allocate, an unregistered key and a credential keyed with a key's decoded bytes are refused, and a revoked key's new allocation is refused. Each name in `ALCOVE_RELAY_FRONT_ROUTES` must answer on 443 with a certificate that verifies for it. Where the host holds a registrar token it also asks the registrar, at its own name on 443 where it has one: a registration with the token reaches the mapping and the table, calls with no token or a wrong one are then answered 401 and change nothing, and a revocation with the token removes the key from both; with no token it says it skipped the registrar. Where `relay.env` names the WebSocket relay it runs `websocket-pair.py` through the front at that name: two sockets pair under a key registered for the run, and one message and the close cross; it then runs `websocket-address-limit.py` through the front from the address it connects from and from `127.0.0.1`. With no name it says it skipped the WebSocket relay. Its exchanges are under the ids `alcove-verify-a`, `-b`, `-registrar`, and `-websocket`, a prefix every other caller is refused. On exit it revokes them, each in one transaction, and warns naming the exchange id, never the key, for any it could not revoke. Passes only on an observed refusal: a question that could not be asked reports UNCLEAR and fails. Connects to the realm's name by default; `ALCOVE_RELAY_VERIFY_CONNECT` overrides the TCP connect target while the realm still names the SNI and TURN realm -- `install.sh` sets it to the instance's private address for the end-of-install run, because EC2 does not hairpin an instance's traffic back to its own Elastic IP, while the daily timer stays on the public name so it fails if that path breaks. `ALCOVE_RELAY_VERIFY_WAIT` sets how many seconds it retries a TLS handshake for the realm through the 443 front, and then a Binding through it to coturn, waiting for a just-(re)started front and coturn behind it to come up; 30 by default |
@@ -845,33 +850,26 @@ stops and disables it where that is unset.
   admitted here as by coturn, and a revoked or swept one is not. It opens no
   connection of its own.
 - **The unit.** `alcove-relay-websocket.service` runs
-  `/usr/local/bin/node --import tsx packages/websocket-relay/src/standalone.ts`
-  as the relay image's account, which owns the table, from the Node
-  workspace tree at `/opt/alcove-broker/src`: the tree
-  [`infra/broker/README.md`, Install](../broker/README.md#install), steps 1
-  to 6, sets up, which [the host pull](../host-pull/README.md) keeps at
-  `main` on the project's host. The broker workspace's install there has
-  every package the relay imports (measured on 2026-10-19 against a scoped
-  `npm ci` of that workspace alone). The tree also needs core's
-  `websocket-relay.esm.js`, with the chunks it imports, in
-  `packages/core/dist`, which the broker core build
-  ([docs/RELEASES.md](../../docs/RELEASES.md#the-broker-core-build)) includes
-  beside the broker's entry, under the same `SHA256SUMS` manifest and
-  signature. `install.sh` checks for them and for `/usr/local/bin/node` where
-  the name is set, and stops before it changes anything when one is missing;
-  a tree whose core build predates the relay's entry is refused with that
-  cause. After the start it waits up to 120 s, each probe at most 2 s, for
+  `/usr/local/bin/node services/websocket-relay.mjs` as the relay image's
+  account, which owns the table, from the tree at `/opt/alcove-broker/src`:
+  the signed archive ([docs/RELEASES.md](../../docs/RELEASES.md#the-broker-core-build))
+  that [`infra/broker/README.md`, Install](../broker/README.md#install),
+  steps 1 and 4 to 6, verifies and unpacks, and which
+  [the host pull](../host-pull/README.md) keeps at `main` on the project's
+  host. `install.sh` checks for that file and for `/usr/local/bin/node` where
+  the name is set, and stops before it changes anything when either is
+  missing. After the start it waits up to 120 s, each probe at most 2 s, for
   the relay to answer a plain request on `/relay` with `404`.
-- **One process.** The unit runs `node` with tsx's loader rather than
-  `npm start`, which runs npm, tsx's own process and then node; why, and
-  what was measured:
+- **One process.** The file holds the relay with every module it uses beside
+  Node's own, so the unit runs `node` and nothing else, under
+  `MemoryMax=129M`. What that uses and what was measured:
   [webrtc-relay-deployment.md, The WebSocket relay's unit](../../docs/notes/webrtc-relay-deployment.md#the-websocket-relays-unit).
 - **The sandbox.** The broker's ([`infra/broker/README.md`,
   Exposure](../broker/README.md#exposure)): no capability, connections to and
   from loopback alone (`IPAddressDeny=any`, `IPAddressAllow=localhost`), and
-  the whole file system read-only except a private `/tmp`, where tsx keeps
-  its cache, and its own state directory, `/var/lib/alcove-relay-websocket`
-  (`StateDirectory=`, mode 700), where it keeps its counters file.
+  the whole file system read-only except a private `/tmp` and its own state
+  directory, `/var/lib/alcove-relay-websocket` (`StateDirectory=`, mode 700),
+  where it keeps its counters file.
   `/etc/alcove-relay` is hidden from it (`InaccessiblePaths=`):
   the relay image's account owns the rendered `turnserver.conf`, which holds
   coturn's static authentication secret where the host keeps one, and the

@@ -63,7 +63,7 @@ const READ_RUNS = {
   ),
   "check:bundle-notices": program(
     "check-bundle-notices.mjs",
-    `for (const name of ["core", "cli", "sftpRelay"]) {
+    `for (const name of ["core", "cli", "sftpRelay", "broker", "websocketRelay"]) {
   const { workspace, config } = check.BUNDLES[name];
   process.chdir(root + "/" + workspace);
   await import(root + "/" + workspace + "/" + config);

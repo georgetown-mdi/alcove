@@ -12,10 +12,9 @@
 #
 #   install.sh
 #
-# It installs units, configuration and the broker's system user only. The
-# broker's workspace under /opt/alcove-broker/src (Node, the clone, the scoped
-# install, core's built entry point) is a precondition, set up as README.md,
-# Install, describes; this script refuses to run without it.
+# It installs units, configuration and the broker's system user only. Node and
+# the signed archive's tree at /opt/alcove-broker/src are preconditions, set up
+# as README.md, Install, describes; this script refuses to run without them.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -56,12 +55,9 @@ RENDERED="$(ALCOVE_BROKER_ENV_FILE="$ENV_FILE" "$HERE/render-config.sh")"
 ACME_ENV="${ALCOVE_BROKER_ACME_ENV:-/etc/alcove-relay/acme.env}"
 [ -f "$ACME_ENV" ] || die "no $ACME_ENV, which has the ACME contact and challenge; see broker.env.example"
 
-[ -x "$ROOT/usr/local/bin/npm" ] || die "alcove-broker.service runs /usr/local/bin/npm, which this host does not have; see README.md, Install"
-[ -x "$SRC/node_modules/.bin/tsx" ] || die "no broker workspace install at $SRC; see README.md, Install"
-[ -e "$SRC/node_modules/@alcove/websocket-service/package.json" ] \
-  || die "the workspace install at $SRC has no @alcove/websocket-service, which the broker imports: it predates this checkout. Install again; see README.md, Install"
-[ -s "$SRC/packages/core/dist/untrusted-text.esm.js" ] \
-  || die "$SRC has no built core entry point the broker imports; see README.md, Install"
+[ -x "$ROOT/usr/local/bin/node" ] || die "alcove-broker.service runs /usr/local/bin/node, which this host does not have. Install Node there; see README.md, Install, step 1"
+[ -s "$SRC/services/broker.mjs" ] \
+  || die "$SRC has no services/broker.mjs, which alcove-broker.service runs. Unpack a commit's signed archive and link $SRC to it; see README.md, Install, steps 5 and 6"
 [ "$(command -v docker || true)" = "$ROOT/usr/bin/docker" ] \
   || die "alcove-broker-tls.service runs /usr/bin/docker, which is not docker on this host"
 command -v lego >/dev/null 2>&1 || die "lego is not installed; see Certificates in infra/relay/README.md"

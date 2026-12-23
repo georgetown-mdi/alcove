@@ -12,6 +12,7 @@
     "./nativeSshd": "./src/nativeSshd.ts",
     "./preflightInventory": "./src/preflightInventory.ts",
     "./prerequisiteGate": "./src/prerequisiteGate.ts",
+    "./serviceArguments": "./src/serviceArguments.ts",
     "./waitFor": "./src/waitFor.ts"
   }
 }

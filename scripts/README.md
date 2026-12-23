@@ -57,8 +57,9 @@ check off it. Beside them:
 - `assemble-native-windows-tree.mjs`, the assembly of the native Windows
   install's tree from the staged runtime, the pinned Node.js release and the
   launcher, which `native_package.yaml` runs and zips;
-- `pack-broker-core.mjs`, the packer of the core files the signaling broker
-  runs, which `broker_core_build.yaml` archives, signs, and publishes;
+- `pack-relay-host.mjs`, the packer of the tree the relay host runs, its two
+  services as one file each among it, which `broker_core_build.yaml` signs and
+  publishes;
 - `release-line.mjs`, the newest-release-line decision `release.yaml` reads
   before it deploys production or moves the `latest` image tags;
 - `release-read-back.mjs`, the verification of a published release's version

@@ -2,7 +2,7 @@
 // server bundles the `bundleNotices()` plugin writes them as a comment at the
 // head of each chunk; Rollup and Rolldown (under Vite) both run it, from
 // packages/core/rollup.config.ts, apps/cli/rollup.config.ts,
-// packages/sftp-relay/rollup.config.mjs and the console server half of
+// scripts/lib/serviceBundle.mjs and the console server half of
 // apps/web/vite.console.config.ts. For the browser builds, the console client
 // and apps/web/vite.hosted.config.ts, the `bundleNoticesFile()` plugins write
 // them to one file beside the page, so the page downloads none of it. scripts/check-bundle-notices.mjs holds every

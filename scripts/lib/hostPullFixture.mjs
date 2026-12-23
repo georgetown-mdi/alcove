@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -160,8 +160,15 @@ done
 // While $F/script-only-kill exists, a timeout whose signals reach the command
 // alone, as the kill-after KILL of uutils timeout (Ubuntu 26.04) does, on a
 // host whose /usr/bin/timeout is GNU's and signals the whole process group.
+// Never runs an install script the fixture did not write: the repository's name
+// literal paths under /etc and /opt. One that is executable is stood in for by
+// the fixture's stub of the same path.
 const TIMEOUT_STUB = String.raw`
 printf '%s\n' "$*" >> "$F/timeouts"
+if [ "$1" = -k ] && [ "$(sed -n 2p "$4")" != "F='$F'" ]; then
+  [ -x "$4" ] || exit 126
+  set -- "$1" "$2" "$3" "$F/stub-scripts/${"$"}{4#"$F"/opt/alcove-broker/trees/*/}"
+fi
 [ -e "$F/script-only-kill" ] && [ "$1" = -k ] || exec /usr/bin/timeout "$@"
 after="$2"; bound="$3"; shift 3
 "$@" &
@@ -399,6 +406,23 @@ const hostTreeArchive = (
   packArchive(path, dir, members, sparse);
 };
 
+let packedArchive;
+
+// The archive broker_core_build.yaml publishes for the checkout this runs in,
+// packed by its command, once per test file.
+const realArchive = (path) => {
+  if (packedArchive === undefined) {
+    const packed = join(fixtureDir("host-pull-packed-"), "archive");
+    execFileSync(process.execPath, [
+      join(repo, "scripts/pack-relay-host.mjs"),
+      `${packed}-tree`,
+      packed,
+    ]);
+    packedArchive = readFileSync(packed);
+  }
+  writeFileSync(path, packedArchive);
+};
+
 let builtArchive;
 
 // The archive of the build as published, the same bytes for every commit, built
@@ -520,7 +544,11 @@ export const host = () => {
     `if [ "$1" = -u ]; then cat '${root}/uid' 2>/dev/null || echo 0; else exec /usr/bin/id "$@"; fi`,
   );
   for (const [path, body] of Object.entries(TREE_STUBS)) {
-    for (const tree of ["remote", `opt/alcove-broker/trees/${DEPLOYED}`]) {
+    for (const tree of [
+      "remote",
+      "stub-scripts",
+      `opt/alcove-broker/trees/${DEPLOYED}`,
+    ]) {
       writeStub(join(root, tree, path), `${head}\n${body}`);
     }
   }
@@ -560,14 +588,15 @@ export const host = () => {
     existsSync(createdPath)
       ? readFileSync(createdPath, "utf8").split("\n").filter(Boolean).sort()
       : [];
-  // main moves to the commit, with its push runs green and its build, or its
-  // host tree, published and signed for it.
+  // main moves to the commit, with its push runs green and its build, its host
+  // tree, or the archive realArchive() packs, published and signed for it.
   const publish = (commit, form = "core") => {
     writeFileSync(join(root, "tip"), commit);
     writeFileSync(join(root, "signed-for"), commit);
     runs(GREEN.map((run) => ({ ...run, head_sha: commit })));
     const archive = `alcove-broker-core-${commit}.tar.gz`;
-    if (form === "host-tree") hostTreeArchive(root, join(served, archive));
+    if (form === "packed") realArchive(join(served, archive));
+    else if (form === "host-tree") hostTreeArchive(root, join(served, archive));
     else publishedArchive(root, join(served, archive));
     writeFileSync(join(served, `${archive}.sigstore.json`), "{}\n");
   };

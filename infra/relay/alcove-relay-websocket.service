@@ -5,8 +5,8 @@
 # ALCOVE_RELAY_WEBSOCKET_NAME.
 #
 # It runs as the relay image's account, which owns the secrets table it reads
-# the exchange keys from, under node with tsx's loader, from the Node workspace
-# tree infra/broker/README.md, Install, sets up. The sandbox is the broker's
+# the exchange keys from, as one file under node, from the tree
+# infra/broker/README.md, Install, sets up. The sandbox is the broker's
 # (infra/broker/README.md, Exposure), with the whole file system read-only
 # except its own state directory, where it keeps the counters file the
 # metrics publisher reads (README.md, Monitoring).
@@ -25,7 +25,7 @@ Type=simple
 User=__ALCOVE_RELAY_IMAGE_UID__
 Group=__ALCOVE_RELAY_IMAGE_GID__
 WorkingDirectory=/opt/alcove-broker/src
-ExecStart=/usr/local/bin/node --import tsx packages/websocket-relay/src/standalone.ts --host 127.0.0.1 --port __ALCOVE_RELAY_WEBSOCKET_PORT__ --key-table /var/lib/alcove-relay/turndb --counters-file /var/lib/alcove-relay-websocket/counters
+ExecStart=/usr/local/bin/node services/websocket-relay.mjs --host 127.0.0.1 --port __ALCOVE_RELAY_WEBSOCKET_PORT__ --key-table /var/lib/alcove-relay/turndb --counters-file /var/lib/alcove-relay-websocket/counters
 StateDirectory=alcove-relay-websocket
 StateDirectoryMode=0700
 Restart=on-failure

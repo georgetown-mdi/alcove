@@ -6,6 +6,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { serviceArguments } from "@alcove/testkit/serviceArguments";
+
 import { stopChild } from "../stopChild";
 
 /**
@@ -13,7 +15,9 @@ import { stopChild } from "../stopChild";
  * child process over a key table of its own, so the CLI's relay transport is
  * driven against the real relay rather than a stand-in. Runs under `tsx`'s
  * loader in one process, so a figure read from the child, its resident set
- * among them, is the relay's own and not a launcher's.
+ * among them, is the relay's own and not a launcher's; ALCOVE_TEST_SERVICES_DIR
+ * runs the built file instead (docs/TESTING.md, The relay host's services as
+ * built).
  */
 
 /** What the runner prints once it is listening (packages/websocket-relay/src/standalone.ts). */
@@ -81,7 +85,14 @@ export function startWebSocketRelayProcess(
 
   const child = spawn(
     process.execPath,
-    [`--import=${tsxLoader}`, runner, "--key-table", keyTable],
+    [
+      ...serviceArguments("websocket-relay.mjs", [
+        `--import=${tsxLoader}`,
+        runner,
+      ]),
+      "--key-table",
+      keyTable,
+    ],
     {
       cwd: relayRoot,
       env: { ...process.env, ...env },

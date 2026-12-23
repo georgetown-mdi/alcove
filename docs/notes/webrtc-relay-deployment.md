@@ -379,9 +379,10 @@ front's configuration and the certificate renewal are tracked in
   `DynamicUser=yes` stopped npm starting without a home directory
   (`uv_os_homedir returned ENOENT`); with `HOME` and `RuntimeDirectory=` set it
   also scored 0.9, SAFE, but left its runtime directory behind owned by the
-  released uid, so the static user was chosen. Stopping the unit left it
-  `failed` (npm exits 143 on SIGTERM); `SuccessExitStatus=143` makes a stop
-  leave it `inactive`.
+  released uid, so the static user was chosen. The unit then ran `npm start`,
+  and stopping it left it `failed` (npm exits 143 on SIGTERM) until
+  `SuccessExitStatus=143` was set; the built file exits 0 on SIGTERM, so the
+  tracked unit does not set it.
 - **Logging.** The front's access log records the request path without its
   query string from 2026-10-07 on
   ([PRIVACY.md](../../PRIVACY.md#hosted-web-application)), and a test over the
@@ -531,19 +532,28 @@ Not measured, and so owed before the front is called deployed:
 
 ### The WebSocket relay's unit
 
-`alcove-relay-websocket.service` runs the relay as one process, `node` with
-tsx's loader, rather than `npm start`, which runs npm, tsx's own process and
-then node ([`infra/relay/README.md`, The WebSocket
-relay](../../infra/relay/README.md#the-websocket-relay)). The reason is
-memory on the project's host:
+`alcove-relay-websocket.service` runs the relay as one process, `node` on the
+built file `services/websocket-relay.mjs` ([`infra/relay/README.md`, The
+WebSocket relay](../../infra/relay/README.md#the-websocket-relay)), and
+`alcove-broker.service` runs the broker the same way. Memory on the project's
+host is one reason. Idle resident memory, summed over each form's processes,
+one start of each in the development container on 2026-12-23 (arm64, Node
+26.13.0), read 6 s after the start:
 
-- idle, three starts of each in the development container on 2026-10-19
-  (x86-64, Node 26.12.0);
-- the `npm start` chain held about 213 MB resident in all;
-- the unit's form held about 82 MB, tsx's esbuild service included.
+| service | form | processes | resident |
+| --- | --- | --- | --- |
+| WebSocket relay | the built file | 1 | 66 MB |
+| WebSocket relay | `node --import tsx` on its source | 2 | 113 MB |
+| broker | the built file | 1 | 66 MB |
+| broker | `node --import tsx` on its source | 2 | 114 MB |
+| broker | `npm start` | 4 | 206 MB |
 
-On the project's host, through `verify.sh` on 2026-10-19, the relay's
-resident set peaked at about 81 MB and its cgroup at about 94 MiB.
+The sum counts a page two processes share twice.
+
+The relay unit's `MemoryMax=129M` dates from the `node --import tsx` form. That
+form's resident set peaked at about 81 MB on the project's host, through
+`verify.sh` on 2026-10-19, and its cgroup at about 94 MiB. The built file has
+not been measured there.
 
 ## The proposed epic
 

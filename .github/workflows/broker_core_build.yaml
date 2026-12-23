@@ -1,20 +1,23 @@
 name: Broker Core Build
 run-name: ${{ github.event_name == 'push' && format('Broker core build {0}', github.sha) || format('Broker core build dry run on {0}', github.ref_name) }}
 
-# Builds the part of @alcove/core the broker's host runs, the standalone
-# signaling broker's entry and the WebSocket relay's, signs it keylessly with
-# Cosign, and on a push to main publishes it as assets of the
-# one `broker-core-build` prerelease, named by commit. The broker's host cannot
-# build core itself; infra/broker/README.md, Install, is how it takes and
-# verifies this build, and docs/RELEASES.md says why the prerelease is not a
-# release.
+# Builds the tree the relay host runs, the signaling broker and the WebSocket
+# relay as one file each beside the infra/ folders the host installs from
+# (scripts/pack-relay-host.mjs), signs its archive keylessly with Cosign, and on
+# a push to main publishes it as assets of the one `broker-core-build`
+# prerelease, named by commit. infra/broker/README.md, Install, is how a host
+# takes and verifies it, and docs/RELEASES.md says why the prerelease is not a
+# release. This file's name is part of the signing identity a host checks, and a
+# host asks for the archive by its name, so both keep the names they have.
 #
 # A pull request that can change the build runs the build, the signature and
 # its verification under its own ref, and publishes nothing. Not a merge gate.
 #
 # Three jobs so each holds one permission: the build runs the repository's
-# dependencies with read access only, the signing job runs no repository code,
-# and the publishing job, the only one holding contents: write, runs neither.
+# dependencies with read access only; the signing job installs none, and runs
+# one script from its own checkout of the commit, which compares the archive
+# with it (scripts/check-relay-host-archive.mjs); and the publishing job, the
+# only one holding contents: write, runs no dependency and no repository code.
 
 on:
   push:
@@ -22,12 +25,21 @@ on:
   pull_request:
     paths:
       - "packages/**"
+      - "infra/broker/**"
+      - "infra/host-pull/**"
+      - "infra/relay/**"
+      - "infra/tmpfiles.d/**"
+      - "LICENSE.md"
+      - "NOTICE"
       - "scripts/lib/bundleNotices.mjs"
+      - "scripts/lib/serviceBundle.mjs"
       - "package-lock.json"
       - "lib/**"
       - ".github/actions/setup/**"
       - ".github/workflows/broker_core_build.yaml"
-      - "scripts/pack-broker-core.mjs"
+      - "scripts/pack-relay-host.mjs"
+      - "scripts/check-relay-host-archive.mjs"
+      - "scripts/lib/relayHostTree.mjs"
 
 # A run on main is never cancelled, so a publish is never cut off between its
 # upload and its pruning; a newer push waits for it.
@@ -40,7 +52,7 @@ permissions:
 
 jobs:
   build:
-    name: Build and pack the broker's core
+    name: Build and pack the relay host's tree
     # A pull request from a fork is given no OIDC token, so the signing job
     # below could not run for it.
     if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -60,19 +72,12 @@ jobs:
         with:
           cache: "false"
 
-      # Owner, group and times fixed, so a rebuild of one commit packs the same
-      # archive bytes whenever the built files are the same.
-      - name: Pack the entry points and the chunks they import
+      - name: Pack the services and the folders the host installs from
         id: pack
         run: |
           set -euo pipefail
           archive="alcove-broker-core-${GITHUB_SHA}.tar.gz"
-          node scripts/pack-broker-core.mjs packages/core/dist broker-core >"${RUNNER_TEMP}/members"
-          mapfile -t members <"${RUNNER_TEMP}/members"
-          commit_time="$(git log -1 --format=%ct HEAD)"
-          tar --sort=name --owner=0 --group=0 --numeric-owner \
-            --mtime="@${commit_time}" --mode=u=rw,go=r \
-            -C broker-core -cf - -- "${members[@]}" | gzip -n -9 >"${archive}"
+          node scripts/pack-relay-host.mjs relay-host-tree "${archive}"
           tar -tzvf "${archive}"
           echo "archive=${archive}" >>"$GITHUB_OUTPUT"
           digest="$(sha256sum "${archive}")"
@@ -96,7 +101,9 @@ jobs:
       # The OIDC token Fulcio issues the signing certificate against.
       id-token: write
     env:
-      ALCOVE_ARCHIVE: ${{ needs.build.outputs.archive }}
+      # In a directory of its own, so the artifact's files cannot land among the
+      # checkout's below.
+      ALCOVE_ARCHIVE: unsigned/${{ needs.build.outputs.archive }}
       ALCOVE_ARCHIVE_SHA256: ${{ needs.build.outputs.sha256 }}
     steps:
       - name: Install Cosign
@@ -106,6 +113,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: broker-core-unsigned
+          path: unsigned
 
       - name: Check the archive is the one the build produced
         run: |
@@ -119,6 +127,22 @@ jobs:
             echo "${ALCOVE_ARCHIVE} does not match the digest the build reported"
             exit 1
           fi
+
+      # The archive holds scripts the relay host runs as root, and the build job
+      # ran the repository's dependencies over the checkout it packed them from.
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Compare the archive with the commit
+        run: node source/scripts/check-relay-host-archive.mjs "${ALCOVE_ARCHIVE}"
 
       # Keyless, as release.yaml signs the images: the certificate names this
       # workflow's path and the ref the run came from, and the bundle written
@@ -205,7 +229,7 @@ jobs:
             exit 0
           fi
           bundle="${ALCOVE_ARCHIVE}.sigstore.json"
-          notes="The core build the signaling broker runs, for commit ${GITHUB_SHA} on main. Not a release of Alcove: see docs/RELEASES.md, The broker core build."
+          notes="The tree the relay host runs, the signaling broker and the WebSocket relay included, for commit ${GITHUB_SHA} on main. Not a release of Alcove: see docs/RELEASES.md, The broker core build."
           if ! gh release view "${ALCOVE_RELEASE_TAG}" >/dev/null 2>&1; then
             gh release create "${ALCOVE_RELEASE_TAG}" --prerelease --latest=false \
               --target "${GITHUB_SHA}" --title "Broker core build (not a release)" \

@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
+import { serviceArguments } from "@alcove/testkit/serviceArguments";
 import {
   SIGNALING_HEADERS_TIMEOUT_MS,
   SIGNALING_PREHANDSHAKE_IDLE_MS,
@@ -100,8 +101,10 @@ async function startRunner(
   const child = spawn(
     process.execPath,
     [
-      require.resolve("tsx/cli"),
-      "src/standalone.ts",
+      ...serviceArguments("websocket-relay.mjs", [
+        require.resolve("tsx/cli"),
+        "src/standalone.ts",
+      ]),
       "--key-table",
       keyTablePath,
       ...extraArgs,

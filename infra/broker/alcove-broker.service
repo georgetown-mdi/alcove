@@ -10,9 +10,7 @@ Group=alcove-broker
 WorkingDirectory=/opt/alcove-broker/src
 Environment=ALCOVE_BROKER_HOST=127.0.0.1
 Environment=ALCOVE_BROKER_PORT=9411
-ExecStart=/usr/local/bin/npm start -w packages/peerjs-broker -- --path /api
-# npm exits 143 when a stop sends SIGTERM.
-SuccessExitStatus=143
+ExecStart=/usr/local/bin/node services/broker.mjs --path /api
 Restart=always
 RestartSec=5
 StandardOutput=journal

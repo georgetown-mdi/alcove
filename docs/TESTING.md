@@ -268,6 +268,24 @@ command path. Each party also has a hard deadline of its own, so a stalled
 run is reported with its exit status and the tail of its diagnostics instead of
 running until the framework kills the worker under it.
 
+### The relay host's services as built
+
+A relay host runs the signaling broker and the WebSocket relay as one built file each ([RELEASES.md](RELEASES.md#the-broker-core-build)), while the suites that spawn either run its TypeScript.
+`ALCOVE_TEST_SERVICES_DIR` runs the CLI's suites and the WebSocket relay's standalone test against the built files instead; it names the `services` directory of a packed tree, by an absolute path:
+
+```sh
+npm run build -w packages/core
+packed="$(mktemp -d)"
+node scripts/pack-relay-host.mjs "${packed}/tree" "${packed}/tree.tar.gz"
+export ALCOVE_TEST_SERVICES_DIR="${packed}/tree/services"
+npm run test:integration:webrtc -w apps/cli
+npx vitest run packages/websocket-relay/test/standalone.test.ts
+```
+
+The web application's suites start the broker from its TypeScript whatever the variable holds (`apps/web/test/utils/standaloneBroker.ts`).
+Every other suite of the two workspaces imports their modules, so it runs against the sources alone.
+CI does not set the variable: `scripts/pack-relay-host.test.mjs` starts both files there as their systemd units do, and `scripts/relay-websocket.test.mjs` pairs two parties through the built relay.
+
 ### The backend-agnostic project
 
 The integration files no SFTP backend differentiates are a third project,
