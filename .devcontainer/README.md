@@ -592,7 +592,7 @@ the same mounts plus one, and it adds:
   digest. AWS publishes no checksum file, so re-verify a version bump the same
   way rather than pasting a digest from the download. A bump arrives as a
   Dependabot pull request moving the `aws-cli` stage of
-  `.github/tool-versions/Dockerfile`, which fails `scripts/tool-versions.test.mjs`
+  `scripts/tool-versions/Dockerfile`, which fails `scripts/tool-versions.test.mjs`
   until the same pull request sets `AWSCLI_VERSION`. The two digests move by
   hand in that pull request, each re-verified as above.
 - **The Docker CLIENT only** (`docker-ce-cli`, from Docker's signed apt

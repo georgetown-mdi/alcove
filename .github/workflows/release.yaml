@@ -336,7 +336,7 @@ jobs:
 
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
-      # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
+      # in scripts/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
       # fails until every setup-buildx-action step, in this workflow and in
       # image_smoke.yaml, passes it.
       - name: Set up Docker Buildx
@@ -533,15 +533,15 @@ jobs:
       # index in the registry that this job can no longer sign.
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        # One Cosign release for both jobs' signatures, the version the Docker
-        # Hub signing was measured with. Dependabot moves it in the cosign stage
-        # of .github/tool-versions/Dockerfile, and scripts/tool-versions.test.mjs
-        # holds every cosign-release input to that stage.
+        # One Cosign release for both jobs' signatures, on the 3.1 line the
+        # Docker Hub signing was measured with. Dependabot moves it in the cosign
+        # stage of scripts/tool-versions/Dockerfile, and
+        # scripts/tool-versions.test.mjs holds every cosign-release input to it.
         with:
-          cosign-release: v3.1.4
+          cosign-release: v3.1.6
 
       # The buildx that merges and tags the images. Dependabot moves it in the
-      # buildx stage of .github/tool-versions/Dockerfile, and
+      # buildx stage of scripts/tool-versions/Dockerfile, and
       # scripts/tool-versions.test.mjs holds this version to that stage. The
       # checksum, from the release's checksums.txt, moves by hand with it. The
       # job fails unless `docker buildx` then reports this version.
@@ -1006,7 +1006,7 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.4
+          cosign-release: v3.1.6
 
       # The buildx the publish job runs, installed the same way.
       - name: Install buildx
@@ -1357,7 +1357,7 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.4
+          cosign-release: v3.1.6
 
       # helm package names the file after Chart.yaml's name and version, so a
       # chart not named alcove-chart at the tag's version writes no file under
@@ -1586,7 +1586,7 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.4
+          cosign-release: v3.1.6
 
       - name: Fetch the unsigned manifest
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1709,10 +1709,10 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /.github/wrangler/package.json
-            /.github/wrangler/package-lock.json
+            /scripts/wrangler/package.json
+            /scripts/wrangler/package-lock.json
       - name: Install the deploy tool from its lockfile
-        working-directory: .github/wrangler
+        working-directory: scripts/wrangler
         run: npm ci --no-audit --no-fund
       - name: Download the site
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1765,8 +1765,8 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.147.0"
-          workingDirectory: .github/wrangler
+          wranglerVersion: "4.175.0"
+          workingDirectory: scripts/wrangler
           command: pages deploy ${{ runner.temp }}/site --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }} --branch=main --commit-hash=${{ github.sha }}
       # As in pages_deploy.yaml: after the site, and skipped while the
       # environment sets no CLOUDFLARE_DEMO_PAGES_PROJECT.
@@ -1799,8 +1799,8 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4.147.0"
-          workingDirectory: .github/wrangler
+          wranglerVersion: "4.175.0"
+          workingDirectory: scripts/wrangler
           command: pages deploy ${{ runner.temp }}/demo-site --project-name=${{ vars.CLOUDFLARE_DEMO_PAGES_PROJECT }} --branch=main --commit-hash=${{ github.sha }}
 
   # As in pages_deploy.yaml: a job of its own, holding no credentials, since it
@@ -1886,7 +1886,7 @@ jobs:
 
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
-      # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
+      # in scripts/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
       # fails until every setup-buildx-action step, in this workflow and in
       # image_smoke.yaml, passes it.
       - name: Set up Docker Buildx

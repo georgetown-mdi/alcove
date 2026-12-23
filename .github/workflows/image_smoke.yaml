@@ -185,7 +185,7 @@ jobs:
 
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
-      # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
+      # in scripts/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
       # fails until every setup-buildx-action step, in this workflow and in
       # release.yaml, passes it.
       - name: Set up Docker Buildx
@@ -1391,7 +1391,7 @@ jobs:
 
       # The BuildKit image, pinned by digest where the
       # action's default floats on `buildx-stable-1`. Dependabot moves the pin
-      # in .github/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
+      # in scripts/builder-images/Dockerfile, and scripts/dockerhub-login.test.mjs
       # fails until every setup-buildx-action step, in this workflow and in
       # release.yaml, passes it.
       - name: Set up Docker Buildx

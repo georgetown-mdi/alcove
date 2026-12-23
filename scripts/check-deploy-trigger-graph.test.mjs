@@ -753,7 +753,7 @@ describe("the deploy-credential rule", () => {
     const job = uploadJob();
     job.steps = [
       deployToolCheckout(),
-      { run: "npm ci", "working-directory": ".github/wrangler" },
+      { run: "npm ci", "working-directory": "scripts/wrangler" },
       ...job.steps,
     ];
     expect(deployCredentialFindings(deployWorkflows(job))).toEqual([]);

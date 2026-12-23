@@ -28,7 +28,7 @@ import { readWorkflows, parseWorkflow } from "./lib/workflows.mjs";
 // actions, none of which pull today.
 //
 // It also holds the builder image the buildx steps pass equal to the pin in
-// .github/builder-images/Dockerfile, which Dependabot moves.
+// scripts/builder-images/Dockerfile, which Dependabot moves.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -96,7 +96,7 @@ const BUILDER_MIRROR =
 
 // The builder image the setup steps pass, pinned by stage name in a Dockerfile
 // Dependabot reads, since it reads no action input.
-const BUILDER_IMAGES_DOCKERFILE = ".github/builder-images/Dockerfile";
+const BUILDER_IMAGES_DOCKERFILE = "scripts/builder-images/Dockerfile";
 const MOVE_WITH_BUILDER_IMAGES = `set every such step's input to the digest ${BUILDER_IMAGES_DOCKERFILE} pins`;
 const builderImagePins = new Map(
   [

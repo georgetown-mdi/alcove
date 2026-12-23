@@ -206,12 +206,12 @@ updates:
       default-days: 7
 
   # The BuildKit image the release and image smoke builds run.
-  # .github/builder-images/Dockerfile is its pin's home, since no Dependabot
+  # scripts/builder-images/Dockerfile is its pin's home, since no Dependabot
   # block reads the action inputs that pass it; a bump here fails
   # scripts/dockerhub-login.test.mjs until the same pull request moves those
   # inputs by hand.
   - package-ecosystem: docker
-    directory: "/.github/builder-images"
+    directory: "/scripts/builder-images"
     target-branch: "staging"
     schedule:
       interval: weekly
@@ -223,12 +223,12 @@ updates:
       default-days: 7
 
   # The wrangler the Cloudflare Pages upload jobs install from
-  # .github/wrangler/package-lock.json before cloudflare/wrangler-action runs.
+  # scripts/wrangler/package-lock.json before cloudflare/wrangler-action runs.
   # A bump here does not move the wranglerVersion those steps pass:
   # scripts/signed-build-inputs.test.mjs holds it equal to the locked version
   # and fails until the same pull request edits all six steps by hand.
   - package-ecosystem: npm
-    directory: "/.github/wrangler"
+    directory: "/scripts/wrangler"
     target-branch: "staging"
     schedule:
       interval: weekly
@@ -336,14 +336,14 @@ updates:
   # reference comparison sets up, the development container's AWS CLI, the
   # OpenTofu the infrastructure workflows install, and the buildx the release
   # merges, tags, and copies its images with.
-  # .github/tool-versions/Dockerfile holds each as an image tag, since no
+  # scripts/tool-versions/Dockerfile holds each as an image tag, since no
   # Dependabot block reads those consumers; a bump here fails
   # scripts/tool-versions.test.mjs until the same pull request moves the
   # consumer by hand. An AWS CLI bump also re-verifies the archive digests as
   # .devcontainer/README.md describes, and a buildx bump also moves the
   # checksum in its install steps.
   - package-ecosystem: docker
-    directory: "/.github/tool-versions"
+    directory: "/scripts/tool-versions"
     target-branch: "staging"
     schedule:
       interval: weekly

@@ -12,13 +12,13 @@ import {
 } from "./lib/workflows.mjs";
 
 // Holds each tool version a workflow input, a step's env, or a Dockerfile ARG
-// names equal to the tag of its stage in .github/tool-versions/Dockerfile, the
-// file the Dependabot docker entry for /.github/tool-versions moves, since no
+// names equal to the tag of its stage in scripts/tool-versions/Dockerfile, the
+// file the Dependabot docker entry for /scripts/tool-versions moves, since no
 // Dependabot block reads those consumers. A bump there fails here until the
 // same pull request moves the consumer.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TOOL_VERSIONS_DOCKERFILE = ".github/tool-versions/Dockerfile";
+const TOOL_VERSIONS_DOCKERFILE = "scripts/tool-versions/Dockerfile";
 const MOVE_WITH_TOOL_VERSIONS = `set it to the release ${TOOL_VERSIONS_DOCKERFILE} names`;
 
 const toolTags = new Map(

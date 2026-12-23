@@ -1265,7 +1265,7 @@ describe("the inputs the skippable checks derive", () => {
     ])
       expect(ran([path]), path).toContain("check:bundle-notices");
     for (const path of [
-      ".github/wrangler/package.json",
+      "scripts/wrangler/package.json",
       "engine/package.json",
       "apps/cli/src/index.ts",
     ])
