@@ -30,6 +30,8 @@
     "resolve": "contents: read"
   },
   "image_smoke.yaml": {
+    "arm64": "contents: read",
+    "docker_hub_repositories": "contents: read",
     "kubernetes_example": "contents: read",
     "restricted_egress": "contents: read",
     "sftp_relay": "contents: read",

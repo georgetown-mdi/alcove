@@ -361,7 +361,8 @@ That equality is asserted in the build rather than left to the bumper: the
 unless it is what `AL2023_RELEASEVER` names, so a digest moved on its own reddens
 the image build instead of producing a green one whose userland and package layer
 came from different releases. Its reach is the architecture being built, each
-having a rootfs of its own, and `image_smoke.yaml` builds `amd64` alone. The
+having a rootfs of its own, and `image_smoke.yaml` builds `arm64` only on a
+release pull request or a dispatch. The
 release workflow's `workflow_dispatch` dry run builds both Dockerfiles for
 `amd64` and `arm64`, so it runs this assertion, and the build's others, on each
 architecture before a tag. The dry run checks the value and cannot supply it:

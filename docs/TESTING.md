@@ -772,6 +772,19 @@ durations themselves stay a tracked limit recorded in
 [docs/spec/WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#the-clean-close), read
 across runs before anything tighter gates on them.
 
+## Image smoke
+
+`.github/workflows/image_smoke.yaml` builds the default image and the FIPS variant and runs each as an operator does.
+
+- **On every pull request that can change an image, weekly, and on a dispatch**, on amd64: both images' roles, exchanges, file permissions, package lists, and vulnerability scan, and the SFTP relay image.
+- **On a pull request from a `release/` branch and on a dispatch alone**, on arm64: the build of both Alcove images, the version each reports, the variant's FIPS provider, the console's page, and a signed exchange. The same runs check that each Docker Hub repository a release copies to exists and is public ([RELEASES.md](RELEASES.md#the-docker-hub-copy)).
+
+To run the arm64 jobs on any other branch, for example after changing a Dockerfile, dispatch the workflow on it: `gh workflow run image_smoke.yaml --ref <branch>`.
+
+**The signed exchange.** `scripts/signed-exchange-smoke.mjs <image>` runs on both images and both architectures.
+It takes the steps of [From a quick exchange to signed receipts](CLI.md#from-a-quick-exchange-to-signed-receipts) with each party's signing identity in the folder mounted at `/run/signing`, and passes only when `alcove receipt verify` reports each party's signed receipt as verified.
+It needs Docker alone, so it also runs on a workstation against a local image, and it removes the containers and volumes it makes.
+
 ## Kubernetes example check
 
 `scripts/kubernetes-example-check.mjs` applies the Kubernetes manifests in [DEPLOYMENT.md](DEPLOYMENT.md#kubernetes-and-openshift), read out of that section, to a kind cluster.
@@ -779,7 +792,7 @@ Each of two namespaces enforces the Pod Security `restricted` profile.
 In the first the pods run as the doc writes them, with no `runAsUser`, so as the image's own uid 1000; in the second with a random `runAsUser`, `runAsGroup: 0`, and the same value as `fsGroup`, as OpenShift's `restricted-v2` SCC assigns them.
 In each it checks that the profile admits both pod templates, runs the provisioning Job's exchange and one from the CronJob against a partner Job over a shared folder, checks that applying the provisioning Job a second time fails with exit 64, runs `alcove doctor mount` on the shared folder in the CronJob's pod, and reads back the key file's mode and owner and both result files.
 It refuses a doc pod without the four hardened settings the doc names (`hardeningGaps`), and gives every fixture pod the doc's container settings and `emptyDir` scratch volumes, so both halves of each exchange run on a read-only root; the read-back pod confirms that a write to the image's `/work` fails as a read-only file system.
-The image smoke runs one exchange per image with the Docker form of the same settings: the default image's authenticated exchange over a bind mount, and the variant's quick exchange.
+The [image smoke](#image-smoke) runs its bind-mount, quick, and signed exchanges with the Docker form of the same settings.
 The key claim is bound to a `local` volume, which applies `fsGroup` where kind's default local-path storage does not, so the read-back mode is the one the doc's `fsGroupChangePolicy` leaves: with `Always` in its place the check fails on a key file at mode 660.
 
 Then, in two more namespaces under the same two identities, it installs the Helm chart in `charts/alcove` ([DEPLOYMENT.md](DEPLOYMENT.md#installing-with-helm)) in the order that section gives: installed suspended, provisioned by an upgrade, and upgraded back to the CronJob.
