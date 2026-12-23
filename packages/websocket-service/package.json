@@ -16,8 +16,7 @@
   },
   "scripts": {
     "test": "vitest run --project unit",
-    "test:unit": "vitest run --project unit",
-    "coverage": "vitest run --project unit --coverage"
+    "test:unit": "vitest run --project unit"
   },
   "files": [
     "src"

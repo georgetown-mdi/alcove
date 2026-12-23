@@ -15,11 +15,6 @@ export default defineConfig({
       "../../scripts/lib/skippedLegReporter.mjs",
       "../../scripts/lib/jsonReportReporter.mjs",
     ],
-    coverage: {
-      provider: "v8",
-      reporter: ["text", "html", "lcov"],
-      include: ["src/**"],
-    },
     projects: [
       {
         test: {
