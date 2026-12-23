@@ -1,8 +1,47 @@
 #!/usr/bin/env node
-// Claude Code statusline: model | context usage | session cost | plan usage.
-// Reads the statusline JSON payload on stdin, prints a single line.
+// Claude Code statusline: model | context usage | session cost | weekly plan
+// usage. Reads the statusline JSON payload on stdin, prints a single line, and
+// logs the weekly usage under ~/.claude.
 
-import { statSync } from "node:fs";
+import { appendFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const READINGS = join(homedir(), ".claude", "usage-readings.jsonl");
+const LAST_READING = join(homedir(), ".claude", "usage-readings.last");
+
+// The weekly share is account-wide, so a reading covers every session. The log
+// is what .claude/scripts/retro/review-day.mjs reads, taking differences
+// between lines.
+function logWeeklyReading(status) {
+  const weekly = status.rate_limits?.seven_day;
+  if (!Number.isFinite(weekly?.used_percentage)) return;
+  // A session idle across a reset still holds the old week's reading.
+  const { resets_at: resetsAt } = weekly;
+  if (Number.isFinite(resetsAt) && resetsAt * 1000 <= Date.now()) return;
+  const key = `${weekly.used_percentage}|${weekly.resets_at ?? ""}`;
+  try {
+    let last = "";
+    try {
+      last = readFileSync(LAST_READING, "utf8");
+    } catch {
+      /* first reading */
+    }
+    if (last === key) return;
+    appendFileSync(
+      READINGS,
+      `${JSON.stringify({
+        t: new Date().toISOString(),
+        weeklyUsedPercent: weekly.used_percentage,
+        resetsAt: weekly.resets_at ?? null,
+        session: status.session_id ?? null,
+      })}\n`,
+    );
+    writeFileSync(LAST_READING, key);
+  } catch {
+    /* an unwritable log skips the reading; the line still prints */
+  }
+}
 
 const RED = "\x1b[31m";
 const YELLOW = "\x1b[33m";
@@ -95,12 +134,9 @@ process.stdin.on("end", () => {
   const totalCost = status.cost?.total_cost_usd;
   if (Number.isFinite(totalCost)) parts.push(`$${totalCost.toFixed(2)}`);
 
-  const fiveHour = status.rate_limits?.five_hour?.used_percentage;
+  logWeeklyReading(status);
   const sevenDay = status.rate_limits?.seven_day?.used_percentage;
-  const planSpans = [];
-  if (Number.isFinite(fiveHour)) planSpans.push(`5h ${Math.round(fiveHour)}%`);
-  if (Number.isFinite(sevenDay)) planSpans.push(`7d ${Math.round(sevenDay)}%`);
-  if (planSpans.length > 0) parts.push(planSpans.join(" "));
+  if (Number.isFinite(sevenDay)) parts.push(`7d ${Math.round(sevenDay)}%`);
 
   process.stdout.write(parts.join(" | "));
 });
