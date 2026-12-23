@@ -1,0 +1,3 @@
+- It is harmless with the worker as it is: the takeover claims each open window, which keeps running the code it loaded, and `CACHE_VERSION` is the same across deployments, so the takeover purges no cache from under that code. -> The takeover claims each open window, which keeps running the code it loaded, and deletes every file an earlier deployment's worker stored.
+- - -> Code such a window has not loaded yet comes from the browser's HTTP cache.
+- - -> Where that no longer has it, the load fails, since the server has only the new deployment's files, and a run that needs that code fails with it (`apps/web/test/integration/serviceWorkerDeploymentPurge.test.ts`).

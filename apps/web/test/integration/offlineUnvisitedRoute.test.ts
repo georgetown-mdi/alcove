@@ -22,7 +22,6 @@ const WARM_TIMEOUT_MS = 30_000;
 
 const shellRoutes = serviceWorkerStringArray("SHELL_ROUTES");
 const shellPath = serviceWorkerString("SHELL_PATH");
-const assetCache = `alcove-assets-${serviceWorkerString("CACHE_VERSION")}`;
 const hashedAssetPathsIn = serviceWorkerAssetExtractor();
 
 /** The routes opened offline: every warmed route but the one loaded online, with
@@ -50,12 +49,15 @@ describe.each(deployments)(
     let served: Served | undefined;
     let browser: Browser | undefined;
     let base = "";
+    let assetCache = "";
     const routeAssets = new Set<string>();
 
     beforeAll(async () => {
       if (!available) return;
       served = await serve();
       base = served.base;
+      const worker = await fetch(`${base}/serviceWorker.js`);
+      assetCache = `alcove-assets-${serviceWorkerString("DEPLOYMENT", await worker.text())}`;
       for (const route of shellRoutes) {
         const response = await fetch(`${base}${route}`);
         for (const path of hashedAssetPathsIn(await response.text()))

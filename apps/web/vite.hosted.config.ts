@@ -23,6 +23,7 @@ import { clientModuleGraphGuard } from "./hosted/moduleGraphGuard.ts";
 import { deployGraphRecorderFromEnv } from "./hosted/deployGraphRecorder.ts";
 import { hostedHeadersFile } from "./hosted/headersFile.ts";
 import { hostedRouteDocuments } from "./hosted/routeDocuments.ts";
+import { hostedServiceWorkerDeployment } from "./hosted/serviceWorkerDeployment.ts";
 import { hostedSignalingDiscoveryFile } from "./hosted/signalingDiscoveryFile.ts";
 
 const appRoot = import.meta.dirname;
@@ -54,6 +55,7 @@ const hostedConfig = {
     hostedSignalingDiscoveryFile(),
     clientModuleGraphGuard(),
     notices.client,
+    hostedServiceWorkerDeployment(),
   ],
   worker: {
     plugins: () => [
@@ -92,7 +94,8 @@ const hostedConfig = {
  * reaches a server-only module or `diffie-hellman`
  * (hosted/moduleGraphGuard.ts), and on a default relay variable the page
  * would refuse at load (vite.config.ts). The page names the release tag or
- * commit it was built from (hosted/buildIdentity.ts).
+ * commit it was built from (hosted/buildIdentity.ts), and the app-shell worker
+ * the deployment it belongs to (hosted/serviceWorkerDeployment.ts).
  */
 export default defineConfig((configEnv) => {
   requireHostedSignalingServer(configEnv);

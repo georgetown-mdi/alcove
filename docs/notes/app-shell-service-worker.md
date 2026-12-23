@@ -24,9 +24,19 @@ The strategy is chosen per request class, against the shape of what `vite build`
 - **Build assets: cache-first.** Vite emits them content-hashed under `/assets/`, so a URL names its bytes and a hit cannot be stale. A new deployment's document references new URLs, which miss and are fetched.
 - **The manifest and icons: cache-first with a background refresh.** Their URLs are stable and they are tiny, and an install prompt raised offline needs them present.
 
-Two consequences follow. First, "cache-first" is safe here only because of the content hashing; it would be the wrong default for any unhashed asset, which is why the set that gets it is an enumerated list rather than a catch-all. Second, the asset cache is capped and trimmed oldest-first, because a continuously deployed origin otherwise accumulates every past deployment's chunks.
+Two consequences follow. First, "cache-first" is safe here only because of the content hashing; it would be the wrong default for any unhashed asset, which is why the set that gets it is an enumerated list rather than a catch-all. Second, the asset cache is capped and trimmed oldest-first, because a worker that stays in control while the origin is redeployed otherwise accumulates the chunks of every deployment its pages load.
 
 A URL names its bytes only when the server sent those bytes. A static host answers a path it does not have, such as a previous deployment's chunk, with its fallback document as 200 `text/html`; stored under an `/assets/` URL, that document would be served in place of the code until the trim reached it. So every write of a build asset, icon, or the manifest stores a response only when its content type is the one its file extension names. A mismatch is served to the page and not stored.
+
+### One set of caches per deployment
+
+The names of the worker's caches contain the deployment it belongs to, so a new deployment's worker fills caches of its own while it waits, and deletes every other cache when it activates. A stored entry is served without a check, so this is what bounds how long an entry some other script wrote can be served.
+
+The hosted build names the deployment (`apps/web/hosted/serviceWorkerDeployment.ts`): a digest of the path and bytes of every file it writes, filled into its copy of the worker.
+
+- **A digest rather than the commit.** One commit built with another coordination server or relay is another deployment, and two builds of one source in one configuration are the same one. Vite's `.vite/manifest.json` is left out, because its order varies between builds of the same source and the app never loads it.
+- **It changes the worker's bytes.** A browser installs a worker only when its script differs from the one it has, so a value kept anywhere else would not be noticed.
+- **The cost.** Measured on 2026-12-23 in Chromium against two hosted builds differing only in their commit, installing the second fetched 54 files (3.5 MB uncompressed), all of them renamed by the change. The files both builds share came from the browser's HTTP cache, and the launch after the takeover fetched none.
 
 ### One cached document, not one per route
 
@@ -54,6 +64,8 @@ A new worker does **not** call `skipWaiting()` on install. Taking over immediate
 The order in which the banner's Reload does that is what keeps the choice the operator's. It starts the reload and posts the message from the page's own `pagehide`, the first moment the reload is known to be going through -- so an operator who answers the beforeunload confirmation with Stay keeps the page, its code, and the pending update exactly as they were, and the banner's Reload applies it whenever they are ready. The takeover posted at `pagehide` is the cold start that page would have handed the update anyway. A persisted `pagehide` is skipped: that is the back/forward cache freezing the page, which can be restored still running this code.
 
 A takeover is origin-wide while the banner is per tab, and an installed PWA holding recurring exchanges is ordinarily open in more than one place, so the tab that applies an update is not the only one announcing it. That takeover clears every other tab's waiting worker, leaving those banners with no worker left to message. Applying one falls back to a plain reload, which loads the code the takeover already activated. The waiting worker is read first, so an update that superseded the announced one is still messaged rather than skipped past by the fallback.
+
+A tab the takeover did not reload keeps running the code it loaded. Code it has not loaded yet comes from the browser's HTTP cache, since the takeover deleted the stored copy; where that has dropped it, the load fails until the tab is reloaded, because the host serves only the new deployment's files.
 
 The waiting worker is therefore the accurate form of "an update is available", not a way to defer one indefinitely: the network-first document means an online client already renders the current deployment's HTML.
 

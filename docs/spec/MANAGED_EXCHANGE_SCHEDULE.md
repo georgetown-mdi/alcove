@@ -443,11 +443,14 @@ weeks, so the runner applies a waiting version itself:
 - **The one exception to the holds.** A takeover the runner stopped waiting
   for cannot be withdrawn: the new worker takes over whenever the outgoing
   worker finishes its work in flight, which can be during a later run in any
-  window, past every hold below. It is harmless with the worker as it is: the
-  takeover claims each open window, which keeps running the code it loaded,
-  and `CACHE_VERSION` is the same across deployments, so the takeover purges
-  no cache from under that code. Only the reload is held back, and it waits
-  for a later window's first attempt.
+  window, past every hold below. The takeover claims each open window, which
+  keeps running the code it loaded, and deletes every file an earlier
+  deployment's worker stored. Code such a window has not loaded yet comes from
+  the browser's HTTP cache. Where that no longer has it, the load fails, since
+  the server has only the new deployment's files, and a run that needs that
+  code fails with it
+  (`apps/web/test/integration/serviceWorkerDeploymentPurge.test.ts`). Only the
+  reload is held back, and it waits for a later window's first attempt.
 - **What a page warms.** A page that finds a worker waiting when it loads
   does not ask the outgoing worker to warm the routes, since the new worker
   warms them once it controls the page.

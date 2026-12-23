@@ -41,37 +41,38 @@
  *     cold start), or when a client applying it posts SKIP_WAITING_MESSAGE: as
  *     it unloads on its operator's Reload, or, between the installed app's
  *     scheduled runs, before the reload that follows. Swapping under a live
- *     client would purge, on activate, the very asset cache that client's
- *     already-loaded code lazily fetches from -- during an exchange, on an app
- *     whose exchanges are long-running and interactive. The waiting worker is
- *     the honest form of "an update is available"; it is not a way to defer one
- *     indefinitely. The unload-time post also means the confirming reload
- *     itself is dispatched while the old worker is still the controller: the
- *     new worker's rules govern from its activate-and-claim onward, and fully
- *     at the next load.
+ *     client purges, on activate, the asset cache that client's already-loaded
+ *     code lazily fetches from -- during an exchange, on an app whose exchanges
+ *     are long-running and interactive. The waiting worker is the accurate form
+ *     of "an update is available"; it is not a way to defer one indefinitely.
+ *     The unload-time post also means the confirming reload itself is
+ *     dispatched while the old worker is still the controller: the new worker's
+ *     rules govern from its activate-and-claim onward, and fully at the next
+ *     load.
  *
- * CACHE_VERSION names the caching scheme, not the deployment: activate deletes
- * every cache whose name is not in CURRENT_CACHES, so bumping it discards
- * everything the previous scheme wrote.
+ * DEPLOYMENT is part of every cache's name, so each deployment's worker fills
+ * caches of its own, and activate deletes every cache whose name is not in
+ * CURRENT_CACHES: everything an earlier deployment stored, and anything else
+ * written to those caches.
  */
 
 "use strict";
 
-/** The caching scheme's version. Bump it when the cache layout or the entries a
- * cache may hold change; activate then discards the previous scheme's caches --
- * including, per {@link claimAndDiscardOldCaches}, the asset cache a client left
- * open in another tab is still fetching from. */
-const CACHE_VERSION = "v2";
+/** The deployment this worker belongs to. The hosted build replaces the value
+ * with a digest of its whole output (`apps/web/hosted/serviceWorkerDeployment.ts`),
+ * which also changes this file's bytes, without which a browser installs no new
+ * worker. */
+const DEPLOYMENT = "not-deployed";
 
 /** Holds the one cached navigation document plus {@link STATIC_ASSETS}. */
-const SHELL_CACHE = `alcove-shell-${CACHE_VERSION}`;
+const SHELL_CACHE = `alcove-shell-${DEPLOYMENT}`;
 
 /** Holds content-hashed build assets under {@link ASSET_PATH_PREFIX}. It is the
  * one cache here that grows with use, so every writer of it must also bring it
  * back within {@link MAX_ASSET_ENTRIES}; the writers are named and held to that
  * in `apps/web/test/unit/serviceWorkerAssetCache.test.ts`, so a third one cannot
  * appear unnoticed. */
-const ASSET_CACHE = `alcove-assets-${CACHE_VERSION}`;
+const ASSET_CACHE = `alcove-assets-${DEPLOYMENT}`;
 
 /** The caches this worker owns; activate deletes every other cache. */
 const CURRENT_CACHES = [SHELL_CACHE, ASSET_CACHE];
@@ -112,10 +113,10 @@ const STATIC_ASSETS = [
 
 /**
  * The cap on cached build assets. Each deployment's shell graph is a few dozen
- * files and the cache is only ever added to, so without a cap a continuously
- * deployed origin accumulates every past deployment's chunks. Oldest entries go
- * first (CacheStorage enumerates in insertion order), which is also
- * least-recently-added.
+ * files and the cache is only ever added to while its worker is in control, so
+ * without a cap it accumulates the chunks of every later deployment a page loads
+ * before a new worker takes over. Oldest entries go first (CacheStorage
+ * enumerates in insertion order), which is also least-recently-added.
  */
 const MAX_ASSET_ENTRIES = 240;
 
@@ -307,8 +308,8 @@ async function warmRouteAssets() {
 }
 
 /**
- * Activate: discard every cache this scheme does not own, then take control of
- * already-open clients. Claiming matters on the first install -- the page that
+ * Activate: discard every cache this deployment does not own, then take control
+ * of already-open clients. Claiming matters on the first install -- the page that
  * registered the worker is otherwise uncontrolled until its next navigation, so
  * nothing it loads reaches a cache and a reload straight into offline finds
  * nothing. Claiming on activate takes control of whatever client is open. A
@@ -317,12 +318,11 @@ async function warmRouteAssets() {
  * app between scheduled runs is, and reloads on the claim
  * (`apps/web/src/utils/appShellUpdate.ts`). A SECOND client of the same
  * origin, left open in another tab, is claimed here while it goes on running
- * the old code: the discard beside the claim purges
- * nothing today because CACHE_VERSION is constant across deployments, and
- * bumping it would take that tab's asset cache out from under it. The claim does
- * not depend on the discard: a storage that will not enumerate leaves the old
- * caches in place, which costs disk, while an unclaimed worker leaves the page
- * uncontrolled.
+ * the old code, whose stored chunks the discard has deleted: one it has not
+ * loaded yet comes from the browser's HTTP cache, or fails to load if that has
+ * dropped it, since the server no longer has the file. The claim does not depend
+ * on the discard: a storage that will not enumerate leaves the old caches in
+ * place, while an unclaimed worker leaves the page uncontrolled.
  */
 async function claimAndDiscardOldCaches() {
   await tryCache(async () => {
@@ -482,14 +482,15 @@ async function addAllIndividually(cache, paths) {
  * Store `paths` in the asset cache, then bring it back within
  * {@link MAX_ASSET_ENTRIES}. The trim belongs to every writer of that cache
  * rather than the fetch path alone: every page load warms every route's code,
- * so a writer that added without trimming would let a continuously deployed
- * origin accumulate past deployments' chunks whatever the cap says.
+ * so a writer that added without trimming would let the cache of a worker that
+ * stays in control across deployments grow whatever the cap says.
  *
  * The trim runs after the batch, not before it, so nothing this batch just wrote
  * is dropped while an older entry survives: first to go is what has been stored
- * longest -- an earlier deployment's chunks, then earlier routes of this same
- * warm. A batch larger than the whole cap is the one case that loses entries of
- * its own, keeping the {@link MAX_ASSET_ENTRIES} it stored last.
+ * longest -- the chunks of the oldest deployment loaded under this worker, then
+ * earlier routes of this same warm. A batch larger than the whole cap is the
+ * one case that loses entries of its own, keeping the {@link MAX_ASSET_ENTRIES}
+ * it stored last.
  */
 async function cacheAssetsWithinCap(paths) {
   const assets = await tryCache(() => caches.open(ASSET_CACHE));
@@ -526,7 +527,7 @@ async function trimCache(cache, max) {
  * It is the one document of this origin the server never rendered, so it is also
  * the one that would carry no security headers unless they are written here. The
  * four below are the literal mirror of `securityResponseHeaders` in
- * `packages/page-serving/src/securityHeaders.ts` (a worker with no build step
+ * `packages/page-serving/src/securityHeaders.ts` (a classic script
  * cannot import it); `apps/web/test/unit/utils/serviceWorker.test.ts` holds this
  * response against that module, so the mirror cannot drift. */
 function uncachedOfflineResponse() {

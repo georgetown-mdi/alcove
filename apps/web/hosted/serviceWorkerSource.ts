@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 // outside the test tree because the hosted build reads SHELL_ROUTES too, and
 // the build and the tests must read the one list the same way.
 
-/** The worker as it ships. */
+/** The worker as it ships, apart from the `DEPLOYMENT` the hosted build fills
+ * in (`serviceWorkerDeployment.ts`). */
 export const serviceWorkerPath = fileURLToPath(
   new URL("../public/serviceWorker.js", import.meta.url),
 );
@@ -31,11 +32,13 @@ export function serviceWorkerConstant(name: string): number {
 /** A string constant declared at the worker's top level, read from its source
  * for the same reason as {@link serviceWorkerConstant} -- and, for a value the
  * client half declares its own copy of, so a test can hold the two against each
- * other rather than against a literal. */
-export function serviceWorkerString(name: string): string {
-  const match = new RegExp(`const ${name} = "([^"]*)";`).exec(
-    serviceWorkerSource(),
-  );
+ * other rather than against a literal. `source` defaults to the worker in
+ * `public/`; the hosted build's copy differs in its `DEPLOYMENT`. */
+export function serviceWorkerString(
+  name: string,
+  source: string = serviceWorkerSource(),
+): string {
+  const match = new RegExp(`const ${name} = "([^"]*)";`).exec(source);
   if (match === null)
     throw new Error(`serviceWorker.js declares no string const ${name}`);
   return match[1];

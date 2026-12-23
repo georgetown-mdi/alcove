@@ -8,6 +8,7 @@ import {
   createServiceWorkerHarness,
   navigationRequest,
   serviceWorkerConstant,
+  serviceWorkerString,
   serviceWorkerStringArray,
   settleBackgroundWork,
   subresourceRequest,
@@ -21,8 +22,9 @@ import type { ServiceWorkerHarness } from "../../utils/serviceWorkerHarness";
 // what Chromium does own -- that an offline shell renders the list from the
 // local store -- is test/browser/offlineShell.test.ts.
 
-const SHELL_CACHE = "alcove-shell-v2";
-const ASSET_CACHE = "alcove-assets-v2";
+const DEPLOYMENT = serviceWorkerString("DEPLOYMENT");
+const SHELL_CACHE = `alcove-shell-${DEPLOYMENT}`;
+const ASSET_CACHE = `alcove-assets-${DEPLOYMENT}`;
 
 /** The app document as the server renders it: the asset graph the worker reads at
  * install is discovered from these references. */
@@ -144,16 +146,22 @@ describe("install", () => {
 });
 
 describe("activate", () => {
-  test("discards every cache outside the current scheme and claims open clients", async () => {
+  test("deletes every other deployment's caches, keeps its own, and claims open clients", async () => {
     const harness = servedHarness();
-    await harness.seedCache("alcove-shell-v0");
-    await harness.seedCache("alcove-assets-v0");
+    await harness.seedCache("alcove-shell-v2");
+    await harness.seedCache("alcove-assets-v2");
+    await harness.seedCache("alcove-shell-1111111111111111");
+    await harness.seedCache("alcove-assets-1111111111111111");
     await harness.seedCache("something-else");
     await harness.install();
+    expect(harness.cacheNames()).toContain("alcove-assets-1111111111111111");
+    const stored = harness.cachedUrls(ASSET_CACHE);
 
     await harness.activate();
 
     expect(harness.cacheNames().sort()).toEqual([ASSET_CACHE, SHELL_CACHE]);
+    expect(harness.cachedUrls(ASSET_CACHE)).toEqual(stored);
+    expect(stored).toEqual([`${HARNESS_ORIGIN}/assets/index-AAAA1111.js`]);
     expect(harness.clientsClaimed).toBe(1);
   });
 });

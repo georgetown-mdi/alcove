@@ -346,6 +346,9 @@ traffic passes through it, and no exchange work happens in it.
   the app updates itself, it says so once. When a scheduled run goes ahead on
   the older version because something held the update back, the exchange's
   run history says so and names what held it.
+- Applying an update deletes the older version's stored code for every window
+  of the app. Another window still open on the older version keeps running; if
+  a screen there does not open, reload that window.
 - An update replaces the app's cached code, not the browser's storage: the
   recurring exchanges, their secrets, and the accounting stay. A new version
   reads what an earlier one stored, and saves it in its own format the next

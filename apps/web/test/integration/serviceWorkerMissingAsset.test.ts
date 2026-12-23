@@ -102,7 +102,7 @@ describe("the service worker on a host that answers a missing asset with its app
           (request) => new URL(request.url).pathname,
         );
       },
-      `alcove-assets-${serviceWorkerString("CACHE_VERSION")}`,
+      `alcove-assets-${serviceWorkerString("DEPLOYMENT")}`,
     );
 
     expect(served.controlled).toBe(true);
